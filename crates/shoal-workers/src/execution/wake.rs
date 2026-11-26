@@ -10,8 +10,7 @@ use anyhow::Result;
 use crate::{
     agents::PromptWake,
     caller::Caller,
-    client::connection,
-    client::connection::CommandPaths,
+    client::{agents, connection::CommandPaths},
     model::ExecutionPlan,
     protocol::AgentMethod,
     terminal::{PromptSession, WAKE_PROMPT},
@@ -108,7 +107,8 @@ async fn await_wake(
     hooked: Option<ExecutionId>,
 ) {
     loop {
-        match request(paths, workspace, due, hooked.clone()).await {
+        let workspace = SpaceSelector::id(workspace);
+        match agents::await_wake(paths, workspace, due, hooked.clone()).await {
             Ok(()) => return,
             Err(_) => tokio::time::sleep(RETRY_INTERVAL).await,
         }
@@ -129,21 +129,6 @@ async fn report_typing(paths: &CommandPaths, workspace: &SpaceId, execution: &Ex
 /// A failed wait or prompt retries no sooner than this, so a persistent
 /// failure does not spin.
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
-
-async fn request(
-    paths: &CommandPaths,
-    workspace: &SpaceId,
-    due: bool,
-    hooked: Option<ExecutionId>,
-) -> Result<()> {
-    let method = AgentMethod::AwaitAgentWake {
-        workspace: SpaceSelector::id(workspace),
-        due,
-        hooked,
-    };
-    let (_stream, body) = connection::open(paths, method).await?;
-    body.into_result().map(drop)
-}
 
 #[cfg(test)]
 mod tests;

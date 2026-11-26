@@ -14,8 +14,10 @@ use tokio::{
 
 use super::program_status::Reporter;
 use crate::{
-    client::connection,
-    client::connection::CommandPaths,
+    client::{
+        connection::{self, CommandPaths},
+        executions,
+    },
     model::Protection,
     paths::Paths,
     process::identity::Identity,
@@ -82,7 +84,7 @@ impl Link {
         method: ExecutionMethod,
         limit: Duration,
     ) -> Result<(Self, Body)> {
-        let (reader, writer, body) = connection::open_split(paths, method, limit).await?;
+        let (reader, writer, body) = executions::execute(paths, method, limit).await?;
         Ok((Self::new(reader, writer), body))
     }
 

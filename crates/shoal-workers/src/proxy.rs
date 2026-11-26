@@ -106,8 +106,8 @@ pub(super) async fn send_from(
         return false;
     };
     if !origin.upgraded.load(Ordering::Relaxed) {
-        match crate::client::connection::call(paths, report).await {
-            Ok(_) => return true,
+        match crate::client::agents::report(paths, report).await {
+            Ok(()) => return true,
             Err(error) if error.is::<shoal_protocol::connection::ProtocolMismatch>() => {
                 origin.upgraded.store(true, Ordering::Relaxed);
             }
@@ -173,7 +173,7 @@ pub async fn send_relayed(paths: &CommandPaths, report: &str) -> Result<i32> {
         ),
         "the proxy-report worker sends only a wrapper's reports"
     );
-    crate::client::connection::call(paths, report).await?;
+    crate::client::agents::report(paths, report).await?;
     Ok(0)
 }
 

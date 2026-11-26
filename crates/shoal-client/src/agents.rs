@@ -4,7 +4,7 @@ use shoal_protocol::agents::GitCredential;
 
 use shoal_ids::execution_ids::ExecutionId;
 
-use crate::connection::{Daemon, Prepared, request};
+use crate::connection::{Daemon, Prepared, call, open, request};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
@@ -86,6 +86,31 @@ pub async fn report_wake_end(
     ended: WakeEnd,
 ) -> Result<()> {
     request(daemon, AgentMethod::ReportWakeEnd { space, ended }).await
+}
+
+/// Wait until whether the agent of `workspace` is idle with undelivered
+/// messages or queued item updates matches `due`. With `hooked`, the
+/// execution whose agent a hook of its own wakes, it counts only while that
+/// hook cannot wake it.
+pub async fn await_wake(
+    daemon: &impl Daemon,
+    workspace: SpaceSelector,
+    due: bool,
+    hooked: Option<ExecutionId>,
+) -> Result<()> {
+    let method = AgentMethod::AwaitAgentWake {
+        workspace,
+        due,
+        hooked,
+    };
+    let (_stream, body) = open(daemon, method).await?;
+    body.into_result().map(drop)
+}
+
+/// Send `report`, one of the reports a wrapper makes about its agent and
+/// its proxy; whatever the daemon answers but an error took it.
+pub async fn report(daemon: &impl Daemon, report: AgentMethod) -> Result<()> {
+    call(daemon, report).await.map(drop)
 }
 
 /// Record that the interrupt key typed into `execution` of `space` ended

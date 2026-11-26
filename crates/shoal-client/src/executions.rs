@@ -1,9 +1,31 @@
 //! Requests a tracked execution makes about its own run.
-use crate::connection::{Daemon, Prepared, request};
+use std::time::Duration;
+
+use tokio::{
+    io::BufReader,
+    net::unix::{OwnedReadHalf, OwnedWriteHalf},
+};
+
+use crate::connection::{Daemon, Prepared, open_split, request};
 use shoal_protocol::{
-    executions::ExecutionKind, processes::Identity, protocol::ExecutionMethod,
+    executions::ExecutionKind,
+    processes::Identity,
+    protocol::{Body, ExecutionMethod},
     space_names::SpaceSelector,
 };
+
+/// Register the execution `execute`, an [`ExecutionMethod::Execute`], and
+/// keep its connection for the execution's lifetime: the halves the
+/// wrapper reads controls from and writes events to, and the daemon's first
+/// reply. `limit` bounds the daemon's silence before each frame of that
+/// reply.
+pub async fn execute(
+    daemon: &impl Daemon,
+    execute: ExecutionMethod,
+    limit: Duration,
+) -> anyhow::Result<(BufReader<OwnedReadHalf>, OwnedWriteHalf, Body)> {
+    open_split(daemon, execute, limit).await
+}
 
 /// Refuse a caller other than a merge execution the user authorized.
 pub async fn check_merge(daemon: &impl Daemon) -> anyhow::Result<()> {
