@@ -24,7 +24,6 @@ use super::{
 };
 use crate::{
     caller::Caller,
-    client::connection,
     client::connection::CommandPaths,
     config::permissions::Pushes,
     env,
@@ -868,11 +867,7 @@ async fn prepare_push_gate(
     if permissions.push.value == Pushes::Direct {
         return Ok(Default::default());
     }
-    let method = crate::protocol::WorkspaceMethod::VerifyWorkspace {
-        workspace: workspace.clone(),
-        on_branch: false,
-    };
-    let workspace: crate::model::Workspace = connection::request(paths, method).await?;
+    let workspace = crate::client::workspaces::verify(paths, workspace.clone(), false).await?;
     super::agent_git::push_gate::Launch::prepare(paths, &workspace.path)
         .await
         .context("the push permission")

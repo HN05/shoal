@@ -202,31 +202,28 @@ async fn confirm_grant(
     name: &str,
     source: &SecretSpecification,
 ) -> Result<()> {
-    let paths = caller.paths;
-    use crate::protocol::{Body, SecretMethod};
-    use shoal_protocol::{approvals::DecisionStatus, secrets::SecretRequest};
-    let method = SecretMethod::SecretAcquire {
-        workspace: own_space(tool, name, caller.env)?,
-        name: name.to_owned(),
-        request: SecretRequest {
-            reason: None,
-            source: Some(source.clone()),
-        },
+    use crate::client::leases::{Acquisition, acquire_secret};
+    use shoal_protocol::secrets::SecretRequest;
+    let request = SecretRequest {
+        reason: None,
+        source: Some(source.clone()),
     };
-    let body = crate::client::connection::call(paths, method)
+    let workspace = own_space(tool, name, caller.env)?;
+    let acquisition = acquire_secret(workspace, name.to_owned(), request)
+        .send(caller.paths)
         .await
         .with_context(|| format!("{tool} needs secrets.{name}"))?;
-    match body {
-        Body::SecretGrant(_) => Ok(()),
-        Body::ApprovalRequest(request) if request.status == DecisionStatus::Denied => bail!(
+    match acquisition {
+        Acquisition::Acquired(_) => Ok(()),
+        Acquisition::ApprovalDenied(request) => bail!(
             "{tool} needs secrets.{name}: the user denied approval {}",
             request.number
         ),
-        Body::ApprovalRequest(request) => bail!(
+        Acquisition::ApprovalPending(request) => bail!(
             "{tool} needs secrets.{name}: approval {} is pending; retry after the user decides",
             request.number
         ),
-        body => Err(body.unexpected("SecretGrant or ApprovalRequest")),
+        Acquisition::Busy(message) => bail!("{tool} needs secrets.{name}: {message}"),
     }
 }
 
