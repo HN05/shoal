@@ -252,13 +252,16 @@ fn request_to(daemon: &impl Daemon, method: impl Into<Method>) -> Request {
 
 /// The open stream and the daemon's first reply to `method`, which may be a
 /// [`Body::Error`].
-pub async fn open(daemon: &impl Daemon, method: impl Into<Method>) -> Result<(UnixStream, Body)> {
+pub(crate) async fn open(
+    daemon: &impl Daemon,
+    method: impl Into<Method>,
+) -> Result<(UnixStream, Body)> {
     let (reader, body) = open_buffered(daemon, method).await?;
     Ok((reader.into_inner(), body))
 }
 
 /// [`open`], keeping the frames the reader buffered after the first reply.
-pub async fn open_buffered(
+pub(crate) async fn open_buffered(
     daemon: &impl Daemon,
     method: impl Into<Method>,
 ) -> Result<(BufReader<UnixStream>, Body)> {
@@ -301,7 +304,7 @@ pub async fn open_buffered(
 
 /// [`open_buffered`] with the stream split, so a task can own the receive
 /// half. `limit` bounds the daemon's silence before each frame of its reply.
-pub async fn open_split(
+pub(crate) async fn open_split(
     daemon: &impl Daemon,
     method: impl Into<Method>,
     limit: Duration,
@@ -511,7 +514,7 @@ async fn reply(stream: &mut (impl AsyncBufRead + Unpin), request: &Request) -> R
 }
 
 /// One request. A daemon's error reply fails as `code: message`.
-pub async fn call(daemon: &impl Daemon, method: impl Into<Method>) -> Result<Body> {
+pub(crate) async fn call(daemon: &impl Daemon, method: impl Into<Method>) -> Result<Body> {
     let method = method.into();
     let duration = if method.controls_daemon() {
         timing::ADMIN_REQUEST_TIMEOUT
@@ -598,7 +601,7 @@ impl<T> Sendable for PreparedPages<T> {
     }
 }
 
-pub async fn request<T>(daemon: &impl Daemon, method: impl Into<Method>) -> Result<T>
+pub(crate) async fn request<T>(daemon: &impl Daemon, method: impl Into<Method>) -> Result<T>
 where
     T: TryFrom<Body, Error = anyhow::Error>,
 {
@@ -606,7 +609,7 @@ where
 }
 
 /// The items of every page the daemon sends for `method` before `ok`.
-pub async fn pages<T>(daemon: &impl Daemon, method: impl Into<Method>) -> Result<Vec<T>>
+pub(crate) async fn pages<T>(daemon: &impl Daemon, method: impl Into<Method>) -> Result<Vec<T>>
 where
     Vec<T>: TryFrom<Body, Error = anyhow::Error>,
 {
@@ -624,7 +627,7 @@ where
 }
 
 /// The `what` the daemon sends for `method` as pieces of its JSON, joined.
-pub async fn joined<T: DeserializeOwned>(
+pub(crate) async fn joined<T: DeserializeOwned>(
     daemon: &impl Daemon,
     method: impl Into<Method>,
     what: &str,
