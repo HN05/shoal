@@ -78,7 +78,7 @@ where
 {
     let env = crate::env::without_secrets(inherited);
     let space = spec.machine_space().cloned();
-    let id = crate::client::operations::start(paths, spec, env).await?;
+    let id = crate::client::operations::start(paths, spec, Some(env)).await?;
     follow_started(paths, json, display, OperationRef { id, space }).await
 }
 

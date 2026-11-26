@@ -47,7 +47,7 @@ pub(super) async fn run(ctx: &CommandContext<CreateArgs>, args: CreateArgs) -> R
         let mut claimed = creation.clone();
         claimed.launch.claim = claim;
         let env = crate::env::without_secrets(&ctx.env);
-        preparation::start(&ctx.paths, claimed, env).await
+        preparation::start(&ctx.paths, claimed, Some(env)).await
     })
     .await?;
     // From the user's terminal it enters the workspace as a start without

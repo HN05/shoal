@@ -97,10 +97,11 @@ pub fn move_request(order: MoveOrder) -> connection::Prepared<Started> {
 }
 
 /// Start `spec` with `env`, returning the started operation's ID to follow.
+/// Without `env`, it runs in the daemon's environment.
 pub async fn start(
     daemon: &impl Daemon,
     spec: OperationSpec,
-    env: BTreeMap<String, String>,
+    env: Option<BTreeMap<String, String>>,
 ) -> Result<String> {
     let Started { id } = start_request(spec, env).send(daemon).await?;
     Ok(id)
@@ -110,12 +111,9 @@ pub async fn start(
 /// the space it works in judges it.
 pub fn start_request(
     spec: OperationSpec,
-    env: BTreeMap<String, String>,
+    env: Option<BTreeMap<String, String>>,
 ) -> connection::Prepared<Started> {
-    connection::Prepared::new(OperationMethod::StartOperation {
-        spec,
-        env: Some(env),
-    })
+    connection::Prepared::new(OperationMethod::StartOperation { spec, env })
 }
 
 pub async fn cancel(daemon: &impl Daemon, operation: OperationRef) -> Result<()> {

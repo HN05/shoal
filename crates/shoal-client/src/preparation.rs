@@ -75,7 +75,7 @@ impl NewWorkspace {
         }
     }
 
-    fn method(self, env: BTreeMap<String, String>) -> OperationMethod {
+    fn method(self, env: Option<BTreeMap<String, String>>) -> OperationMethod {
         let Self {
             repository,
             start,
@@ -106,7 +106,7 @@ impl NewWorkspace {
             agent,
             waiting,
             blockers,
-            env: Some(env),
+            env,
             queue_entry,
         }
     }
@@ -146,7 +146,7 @@ impl NewChild {
         }
     }
 
-    fn method(self, env: BTreeMap<String, String>) -> OperationMethod {
+    fn method(self, env: Option<BTreeMap<String, String>>) -> OperationMethod {
         let Self {
             parent,
             name,
@@ -166,7 +166,7 @@ impl NewChild {
             issue,
             claim,
             agent,
-            env: Some(env),
+            env,
         }
     }
 }
@@ -208,16 +208,17 @@ pub async fn create<'d, D: Daemon>(
     creation: impl Into<Creation>,
     env: BTreeMap<String, String>,
 ) -> Result<Preparing<'d, D>> {
-    let started = start(daemon, creation, env).await?;
+    let started = start(daemon, creation, Some(env)).await?;
     Preparing::follow(daemon, started).await
 }
 
 /// [`create`] without following the preparation, as for one that waits for
-/// its agent's blockers.
+/// its agent's blockers. Without `env`, the preparation runs in the
+/// daemon's environment.
 pub async fn start<D: Daemon>(
     daemon: &D,
     creation: impl Into<Creation>,
-    env: BTreeMap<String, String>,
+    env: Option<BTreeMap<String, String>>,
 ) -> Result<StartedWorkspace> {
     let method = match creation.into() {
         Creation::Workspace(new) => new.method(env),
@@ -225,7 +226,7 @@ pub async fn start<D: Daemon>(
         Creation::Placed(creation) => OperationMethod::StartCreation {
             launch: Box::new(creation.launch),
             below: creation.below,
-            env: Some(env),
+            env,
         },
     };
     connection::request(daemon, method).await
@@ -241,7 +242,7 @@ pub async fn prepare<'d, D: Daemon>(
         workspace: SpaceSelector::id(&workspace.id),
         steps,
     };
-    let operation = crate::operations::start(daemon, spec, env).await?;
+    let operation = crate::operations::start(daemon, spec, Some(env)).await?;
     let started = StartedWorkspace {
         operation: Some(operation),
         workspace: Box::new(workspace.clone()),

@@ -147,7 +147,7 @@ pub(in crate::cli::commands) fn opening_pull() -> Acting {
             workspace,
             options: Default::default(),
         };
-        crate::client::operations::start_request(spec, Default::default())
+        crate::client::operations::start_request(spec, None)
     })
 }
 

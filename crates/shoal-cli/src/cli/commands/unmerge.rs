@@ -51,6 +51,6 @@ fn show_unmerged(ctx: &CommandContext<UnmergeArgs>, unmerged: Unmerged) -> Resul
 pub(super) fn unmerging() -> Acting {
     Acting::request(|workspace| {
         let spec = OperationSpec::Unmerge { workspace };
-        crate::client::operations::start_request(spec, Default::default())
+        crate::client::operations::start_request(spec, None)
     })
 }

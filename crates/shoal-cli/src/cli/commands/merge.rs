@@ -54,7 +54,7 @@ fn merging_work() -> Acting {
             workspace,
             options: Default::default(),
         };
-        crate::client::operations::start_request(spec, Default::default())
+        crate::client::operations::start_request(spec, None)
     })
 }
 

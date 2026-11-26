@@ -102,7 +102,7 @@ fn preparing(steps: Preparation) -> Acting {
             workspace,
             steps: steps.clone(),
         };
-        crate::client::operations::start_request(spec, Default::default())
+        crate::client::operations::start_request(spec, None)
     })
 }
 

@@ -2081,35 +2081,23 @@ fn already_closed_issues_are_rejected_before_creating_workspaces() {
 
 #[test]
 fn an_apps_creation_rejects_a_closed_issue_before_creating_a_workspace() {
-    use shoal_client::connection;
-    use shoal_protocol::protocol::{
-        OperationMethod,
-        operations::{StartedWorkspace, WorkspaceStart},
-    };
+    use shoal_client::preparation::{self, NewWorkspace};
+    use shoal_protocol::protocol::operations::WorkspaceStart;
     let runtime = tokio::runtime::Runtime::new().unwrap();
     {
         let fixture = issue_fixture("github.com");
         write_issue_state(&fixture, "Closed");
         let before = fixture.ok(&["list"]);
         let app = fixture.connector();
-        let create = OperationMethod::StartWorkspace {
-            repository: fixture.repo.to_str().unwrap().into(),
-            start: WorkspaceStart::Name("closed-work".into()),
+        let create = NewWorkspace {
             base: Some("HEAD".into()),
-            path: None,
-            git_profile: None,
-            parent: None,
-            options: Default::default(),
-            env: None,
             issue: Some("316".parse().unwrap()),
-            claim: Default::default(),
-            pr: None,
-            agent: None,
-            queue_entry: None,
-            waiting: None,
-            blockers: Vec::new(),
+            ..NewWorkspace::new(
+                fixture.repo.to_str().unwrap().into(),
+                WorkspaceStart::Name("closed-work".into()),
+            )
         };
-        let refused = runtime.block_on(connection::request::<StartedWorkspace>(&app, create));
+        let refused = runtime.block_on(preparation::start(&app, create, None));
         assert!(refused.is_err(), "expected a refusal: {refused:?}");
         assert_eq!(fixture.ok(&["list"]), before);
     }
@@ -2117,36 +2105,25 @@ fn an_apps_creation_rejects_a_closed_issue_before_creating_a_workspace() {
 
 #[test]
 fn an_apps_workspace_on_an_issue_takes_its_title_without_a_name() {
-    use shoal_client::connection;
-    use shoal_protocol::protocol::{
-        OperationMethod,
-        operations::{StartedWorkspace, WorkspaceStart},
-    };
+    use shoal_client::preparation::{self, NewWorkspace};
+    use shoal_protocol::protocol::operations::WorkspaceStart;
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let fixture = issue_fixture("github.com");
     write_issue_state(&fixture, "Open");
     let app = fixture.connector();
-    let create = OperationMethod::StartWorkspace {
-        repository: fixture.repo.to_str().unwrap().into(),
-        start: WorkspaceStart::Name("app-work".into()),
+    let create = NewWorkspace {
         base: Some("HEAD".into()),
-        path: None,
-        git_profile: None,
-        parent: None,
-        options: Default::default(),
-        env: None,
         issue: Some("316".parse().unwrap()),
         // Beside the fixture's workspace on the issue.
         claim: shoal_protocol::links::issue::Claim::Shared,
-        pr: None,
-        agent: None,
-        queue_entry: None,
-        waiting: None,
-        blockers: Vec::new(),
+        ..NewWorkspace::new(
+            fixture.repo.to_str().unwrap().into(),
+            WorkspaceStart::Name("app-work".into()),
+        )
     };
 
     let started = runtime
-        .block_on(connection::request::<StartedWorkspace>(&app, create))
+        .block_on(preparation::start(&app, create, None))
         .unwrap();
 
     assert_eq!(started.workspace.name, "Issue");
@@ -2163,16 +2140,12 @@ fn an_apps_workspace_on_an_issue_takes_its_title_without_a_name() {
 #[test]
 fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
     use shoal_client::{
-        connection::request,
-        operations::{Followed, Following},
+        operations::{self, Followed, Following},
+        preparation::{self, NewWorkspace},
     };
     use shoal_protocol::{
-        protocol::{
-            OperationMethod,
-            operations::{
-                OperationRef, OperationSpec, Preparation, QueuedLaunch, Started, StartedWorkspace,
-                WorkspaceStart,
-            },
+        protocol::operations::{
+            OperationRef, OperationSpec, Preparation, QueuedLaunch, WorkspaceStart,
         },
         space_names::SpaceSelector,
     };
@@ -2200,24 +2173,13 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         })
     };
     let start = |start: WorkspaceStart, agent: Option<QueuedLaunch>| {
-        let method = OperationMethod::StartWorkspace {
-            repository: fixture.repo.to_str().unwrap().into(),
-            start,
-            base: None,
-            path: None,
-            git_profile: None,
-            parent: None,
-            options: Default::default(),
-            env: None,
-            issue: None,
-            claim: Default::default(),
-            pr: None,
+        let new = NewWorkspace {
             agent: agent.map(|agent| Box::new(agent.into())),
-            waiting: None,
-            blockers: Vec::new(),
-            queue_entry: None,
+            ..NewWorkspace::new(fixture.repo.to_str().unwrap().into(), start)
         };
-        let started: StartedWorkspace = runtime.block_on(request(&app, method)).unwrap();
+        let started = runtime
+            .block_on(preparation::start(&app, new, None))
+            .unwrap();
         follow(started.operation.unwrap());
         started.workspace
     };
@@ -2244,28 +2206,30 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         None,
     );
     assert_eq!(blockers(), serde_json::json!(["its setup"]));
-    let setup_only = OperationMethod::StartOperation {
-        spec: OperationSpec::Prepare {
-            workspace: SpaceSelector::id(&workspace.id),
-            steps: Preparation {
-                setup: true,
-                ..Default::default()
-            },
+    let setup_only = OperationSpec::Prepare {
+        workspace: SpaceSelector::id(&workspace.id),
+        steps: Preparation {
+            setup: true,
+            ..Default::default()
         },
-        env: None,
     };
-    let started: Started = runtime.block_on(request(&app, setup_only)).unwrap();
-    follow(started.id);
+    let started = runtime
+        .block_on(operations::start(&app, setup_only, None))
+        .unwrap();
+    follow(started);
     assert_eq!(blockers(), serde_json::json!(["its setup"]));
     assert!(!workspace.path.join("agent-started").exists());
 }
 
 #[test]
 fn an_app_follows_the_setup_of_a_workspace_it_creates() {
-    use shoal_client::operations::{Followed, Following};
+    use shoal_client::{
+        operations::{Followed, Following},
+        preparation::{self, NewWorkspace},
+    };
     use shoal_protocol::{
         protocol::{
-            ErrorCode, OperationMethod,
+            ErrorCode,
             operations::{
                 Ended, OperationRef, Outcome, Progress, StartedWorkspace, Step, WorkspaceStart,
             },
@@ -2290,27 +2254,15 @@ fn an_app_follows_the_setup_of_a_workspace_it_creates() {
     let app = fixture.connector();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let start = |name: &str| {
-        let create = OperationMethod::StartWorkspace {
-            repository: fixture.repo.to_str().unwrap().into(),
-            start: WorkspaceStart::Name(name.into()),
+        let create = NewWorkspace {
             base: Some("HEAD".into()),
-            path: None,
-            git_profile: None,
-            parent: None,
-            options: Default::default(),
-            env: None,
-            issue: None,
-            claim: Default::default(),
-            pr: None,
-            agent: None,
-            queue_entry: None,
-            waiting: None,
-            blockers: Vec::new(),
+            ..NewWorkspace::new(
+                fixture.repo.to_str().unwrap().into(),
+                WorkspaceStart::Name(name.into()),
+            )
         };
         runtime
-            .block_on(shoal_client::connection::request::<StartedWorkspace>(
-                &app, create,
-            ))
+            .block_on(preparation::start(&app, create, None))
             .unwrap()
     };
     let follow = |started: &StartedWorkspace| {

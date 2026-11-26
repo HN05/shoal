@@ -2521,33 +2521,23 @@ fn an_apps_workspace_linking_a_pr_takes_its_title_without_a_name() {
     let pull = forgejo_pull(7, "open", "fix", &"7".repeat(40));
     script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
     fixture.ok(&["list"]);
-    let start = shoal_protocol::protocol::OperationMethod::StartWorkspace {
-        repository: fixture.repo.to_str().unwrap().into(),
-        start: shoal_protocol::protocol::operations::WorkspaceStart::Name("app-pr".into()),
+    use shoal_client::preparation::{self, NewWorkspace};
+    let start = NewWorkspace {
         base: Some("HEAD".into()),
-        path: None,
-        git_profile: None,
-        parent: None,
-        options: Default::default(),
-        issue: None,
-        claim: Default::default(),
         pr: Some(
             "https://forge.example/team/project/pulls/7"
                 .parse()
                 .unwrap(),
         ),
-        agent: None,
-        waiting: None,
-        blockers: Vec::new(),
-        env: None,
-        queue_entry: None,
+        ..NewWorkspace::new(
+            fixture.repo.to_str().unwrap().into(),
+            shoal_protocol::protocol::operations::WorkspaceStart::Name("app-pr".into()),
+        )
     };
 
     let started = tokio::runtime::Runtime::new()
         .unwrap()
-        .block_on(shoal_client::connection::request::<
-            shoal_protocol::protocol::operations::StartedWorkspace,
-        >(&fixture.connector(), start))
+        .block_on(preparation::start(&fixture.connector(), start, None))
         .unwrap();
 
     assert_eq!(started.workspace.name, "PR 7");
