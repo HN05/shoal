@@ -108,7 +108,7 @@ impl NewAlert {
 
 /// The columns [`row`] reads, of `alerts a` joined with the spaces it is
 /// for (`r`) and names (`s`) as [`FROM`] joins them.
-const COLUMNS: &str = "a.id,a.created_at,a.kind,a.sender,a.recipient_id,
+const COLUMNS: &str = "a.id,a.seq,a.created_at,a.kind,a.sender,a.recipient_id,
     r.number AS recipient_number,r.name AS recipient_name,a.space,a.space_id,
     s.number AS number,a.message,a.read,a.relayed_files";
 
@@ -142,6 +142,7 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Alert> {
     };
     Ok(Alert {
         id: row.get("id")?,
+        seq: row.get("seq")?,
         created_at: row.get("created_at")?,
         kind: row.get("kind")?,
         sender: row.get("sender")?,
@@ -265,7 +266,7 @@ fn insert_row(
 fn prune_read(tx: &Write<'_>) -> Result<()> {
     tx.execute(
         "DELETE FROM alerts WHERE read=1
-            AND id <= (SELECT id FROM alerts ORDER BY id DESC LIMIT 1 OFFSET ?1)",
+            AND seq <= (SELECT seq FROM alerts ORDER BY seq DESC LIMIT 1 OFFSET ?1)",
         [RETAINED as i64],
     )?;
     Ok(())

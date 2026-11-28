@@ -207,7 +207,12 @@ states!(Sender {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Alert {
+    /// Its number, which selects it while it is unread, and which a hub
+    /// gives again some time after it is read.
     pub id: i64,
+    /// Its place in the order its machine recorded alerts in, which never
+    /// goes back, as a renumbered or reused number may.
+    pub seq: i64,
     pub created_at: crate::time::UnixTime,
     pub kind: AlertKind,
     pub sender: Sender,
@@ -269,10 +274,10 @@ impl Alert {
     }
 }
 
-/// Where a follow of the user's alerts stands: the highest number it
-/// delivered of each machine's alerts, since each machine's come in their
-/// own order. Written as this machine's number, then `,MACHINE=NUMBER` for
-/// each other machine.
+/// Where a follow of the user's alerts stands: the furthest place it
+/// delivered in each machine's order of its alerts, since each machine's
+/// come in their own order. Written as this machine's place, then
+/// `,MACHINE=PLACE` for each other machine.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertCursor {
     pub here: i64,
@@ -287,7 +292,7 @@ impl AlertCursor {
             None => self.here,
             Some(machine) => self.elsewhere.get(&machine.id).copied().unwrap_or(0),
         };
-        alert.id <= delivered
+        alert.seq <= delivered
     }
 
     /// Move past `alert`, which the follow delivered.
@@ -296,15 +301,15 @@ impl AlertCursor {
             None => &mut self.here,
             Some(machine) => self.elsewhere.entry(machine.id.clone()).or_default(),
         };
-        *delivered = (*delivered).max(alert.id);
+        *delivered = (*delivered).max(alert.seq);
     }
 }
 
 impl std::fmt::Display for AlertCursor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.here)?;
-        for (machine, number) in &self.elsewhere {
-            write!(f, ",{machine}={number}")?;
+        for (machine, place) in &self.elsewhere {
+            write!(f, ",{machine}={place}")?;
         }
         Ok(())
     }
@@ -318,9 +323,9 @@ impl std::str::FromStr for AlertCursor {
         let here = parts.next().unwrap_or_default().trim().parse()?;
         let mut elsewhere = std::collections::BTreeMap::new();
         for part in parts {
-            let (machine, number) = (part.split_once('='))
-                .ok_or_else(|| anyhow::anyhow!("{part:?} is not MACHINE=NUMBER"))?;
-            elsewhere.insert(machine.to_owned().into(), number.parse()?);
+            let (machine, place) = (part.split_once('='))
+                .ok_or_else(|| anyhow::anyhow!("{part:?} is not MACHINE=PLACE"))?;
+            elsewhere.insert(machine.to_owned().into(), place.parse()?);
         }
         Ok(Self { here, elsewhere })
     }

@@ -14,7 +14,7 @@ fn database() -> Connection {
 
 fn alert(id: i64, message: &str) -> Alert {
     serde_json::from_value(json!({
-        "id": id, "created_at": 0, "kind": "message", "sender": "user",
+        "id": id, "seq": id, "created_at": 0, "kind": "message", "sender": "user",
         "message": message, "read": false,
     }))
     .unwrap()

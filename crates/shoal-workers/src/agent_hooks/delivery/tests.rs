@@ -104,6 +104,7 @@ fn only_prompts_the_user_submits_reply_in_the_chat() {
 fn alert(text: &str) -> Alert {
     Alert {
         id: 1,
+        seq: 1,
         created_at: UnixTime::from_seconds(0),
         kind: shoal_protocol::alerts::AlertKind::Message,
         sender: shoal_protocol::alerts::Sender::User,

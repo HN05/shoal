@@ -57,6 +57,7 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
 fn kept_on(machine: &str, id: i64, created_at: i64) -> Alert {
     Alert {
         id,
+        seq: id,
         created_at: crate::time::UnixTime::from_seconds(created_at),
         kind: AlertKind::Message,
         sender: shoal_protocol::alerts::Sender::User,

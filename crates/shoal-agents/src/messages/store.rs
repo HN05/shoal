@@ -169,7 +169,7 @@ fn one_delivery(mut alerts: Vec<Alert>) -> Result<Vec<Alert>> {
 fn all_unread(db: &Connection, space_id: &SpaceId) -> Result<Unread> {
     let alerts = alerts::select(
         db,
-        "WHERE a.recipient_id=?1 AND a.read=0 ORDER BY a.id",
+        "WHERE a.recipient_id=?1 AND a.read=0 ORDER BY a.seq",
         [space_id],
     )?;
     let wakes = db.query_row(
@@ -195,7 +195,7 @@ pub fn user_alert_unread(db: &Connection, space_id: &SpaceId) -> Result<bool> {
 pub fn every_unread(db: &Connection) -> Result<Vec<Alert>> {
     alerts::select(
         db,
-        "WHERE a.recipient_id IS NOT NULL AND a.read=0 ORDER BY a.id",
+        "WHERE a.recipient_id IS NOT NULL AND a.read=0 ORDER BY a.seq",
         [],
     )
 }

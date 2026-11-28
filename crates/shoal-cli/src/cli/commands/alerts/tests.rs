@@ -3,6 +3,7 @@ use crate::time::UnixTime;
 fn terminal_notification_is_one_osc_9_sequence_without_control_characters() {
     let notification = shoal_protocol::alerts::Alert {
         id: 1,
+        seq: 1,
         created_at: UnixTime::from_seconds(0),
         sender: shoal_protocol::alerts::Sender::Shoal,
         recipient: None,
@@ -25,6 +26,7 @@ fn terminal_notification_is_one_osc_9_sequence_without_control_characters() {
 fn listed_alerts_name_the_files_sent_with_them() {
     let notification = shoal_protocol::alerts::Alert {
         id: 1,
+        seq: 1,
         created_at: UnixTime::from_seconds(0),
         sender: shoal_protocol::alerts::Sender::Shoal,
         recipient: None,
@@ -55,6 +57,7 @@ fn listed_alerts_name_the_files_sent_with_them() {
 fn another_machine_s_alert_names_that_machine() {
     let notification = shoal_protocol::alerts::Alert {
         id: 1,
+        seq: 1,
         created_at: UnixTime::from_seconds(0),
         sender: shoal_protocol::alerts::Sender::Shoal,
         recipient: None,

@@ -312,8 +312,8 @@ impl Notifications {
             .store
             .read(move |tx| {
                 let clauses = match unread_only {
-                    true => "WHERE a.recipient_id IS NULL AND a.read=0 ORDER BY a.id LIMIT ?1",
-                    false => "WHERE a.recipient_id IS NULL ORDER BY a.id DESC LIMIT ?1",
+                    true => "WHERE a.recipient_id IS NULL AND a.read=0 ORDER BY a.seq LIMIT ?1",
+                    false => "WHERE a.recipient_id IS NULL ORDER BY a.seq DESC LIMIT ?1",
                 };
                 alerts::select(tx, clauses, [limit])
             })
@@ -332,7 +332,7 @@ impl Notifications {
             .read(move |tx| {
                 alerts::select(
                     tx,
-                    "WHERE a.recipient_id IS NULL AND a.read=0 AND a.id>?1 ORDER BY a.id LIMIT ?2",
+                    "WHERE a.recipient_id IS NULL AND a.read=0 AND a.seq>?1 ORDER BY a.seq LIMIT ?2",
                     params![here, limit],
                 )
             })
@@ -392,7 +392,7 @@ impl Notifications {
             .await
     }
 
-    /// Delete every notification, read or not. Ids keep increasing, so a
+    /// Delete every notification, read or not. Places keep increasing, so a
     /// following stream's cursor still sees later ones.
     pub async fn clear(&self) -> Result<Cleared> {
         self.store
@@ -406,9 +406,10 @@ impl Notifications {
     }
 }
 
-/// Every alert to the user this machine keeps, by number.
+/// Every alert to the user this machine keeps, in the order it recorded
+/// them.
 pub fn kept(db: &rusqlite::Connection) -> Result<Vec<Alert>> {
-    alerts::select(db, "WHERE a.recipient_id IS NULL ORDER BY a.id", [])
+    alerts::select(db, "WHERE a.recipient_id IS NULL ORDER BY a.seq", [])
 }
 
 /// `here` and `elsewhere` in the order they were recorded.
@@ -417,16 +418,16 @@ pub fn merged(here: Vec<Alert>, elsewhere: impl Iterator<Item = Alert>) -> Vec<A
     merged.sort_by(|a, b| {
         let key = |alert: &Alert| {
             let machine = alert.machine.as_ref().map(|machine| machine.id.clone());
-            (alert.created_at, machine, alert.id)
+            (alert.created_at, machine, alert.seq)
         };
         key(a).cmp(&key(b))
     });
     merged
 }
 
-/// `alerts`, in the order they come, but each machine's in the order of
-/// its numbers, which a renumbered one breaks, so a follow that stops
-/// partway passes none of a machine's numbers it did not deliver.
+/// `alerts`, in the order they come, but each machine's in its own order,
+/// which a change of a machine's clock breaks, so a follow that stops
+/// partway passes none of a machine's places it did not deliver.
 fn in_each_machines_order(mut alerts: Vec<Alert>) -> Vec<Alert> {
     let machine = |alert: &Alert| alert.machine.as_ref().map(|machine| machine.id.clone());
     let mut places: std::collections::BTreeMap<Option<MemberId>, Vec<usize>> = Default::default();
@@ -435,7 +436,7 @@ fn in_each_machines_order(mut alerts: Vec<Alert>) -> Vec<Alert> {
     }
     for places in places.values() {
         let mut taken: Vec<Alert> = places.iter().map(|&place| alerts[place].clone()).collect();
-        taken.sort_by_key(|alert| alert.id);
+        taken.sort_by_key(|alert| alert.seq);
         for (&place, alert) in places.iter().zip(taken) {
             alerts[place] = alert;
         }

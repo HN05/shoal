@@ -636,7 +636,7 @@ async fn found_spaces_too_large_for_a_frame_arrive_in_pages() {
 #[test]
 fn an_answer_for_another_machine_names_the_machine_that_keeps_its_files() {
     let alert: Alert = serde_json::from_value(json!({
-        "id": 1, "created_at": 0, "kind": "message", "sender": "user", "message": "See",
+        "id": 1, "seq": 1, "created_at": 0, "kind": "message", "sender": "user", "message": "See",
         "read": false,
         "files": [{"id": 3, "space": "w", "name": "chart.png", "path": "/repo/.attachments/chart.png"}],
     }))

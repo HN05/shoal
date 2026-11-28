@@ -247,7 +247,7 @@ impl Fixture {
             .read(move |db| {
                 Ok(db
                     .prepare(
-                        "SELECT message FROM alerts WHERE recipient_id=?1 AND read=0 ORDER BY id",
+                        "SELECT message FROM alerts WHERE recipient_id=?1 AND read=0 ORDER BY seq",
                     )?
                     .query_map([&id], |row| row.get(0))?
                     .collect::<rusqlite::Result<_>>()?)

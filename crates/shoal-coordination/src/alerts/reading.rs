@@ -187,7 +187,7 @@ fn listed(db: &Connection, recipient: Option<&SpaceId>, unread_only: bool) -> Re
         true => String::new(),
         false => format!("WHERE {}", filters.join(" AND ")),
     };
-    let clauses = format!("{filter} ORDER BY a.id");
+    let clauses = format!("{filter} ORDER BY a.seq");
     match recipient {
         Some(recipient) => super::select(db, &clauses, [recipient]),
         None => super::select(db, &clauses, []),

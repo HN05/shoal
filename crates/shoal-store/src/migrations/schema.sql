@@ -676,7 +676,7 @@ CREATE TABLE "alerts" (
     message TEXT NOT NULL,
     wakes INTEGER NOT NULL DEFAULT 1 CHECK(wakes IN (0,1)),
     for_user INTEGER NOT NULL DEFAULT 0 CHECK(for_user IN (0,1)),
-    read INTEGER NOT NULL DEFAULT 0 CHECK(read IN (0,1)), in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)), relayed_files TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(relayed_files)),
+    read INTEGER NOT NULL DEFAULT 0 CHECK(read IN (0,1)), in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)), relayed_files TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(relayed_files)), seq INTEGER,
     CHECK(sender <> 'space' OR space_id IS NOT NULL)
 );
 
@@ -1211,6 +1211,11 @@ CREATE TABLE "workspaces" (
         CHECK(pending_plan IS NOT NULL OR (base_commit IS NOT NULL AND git_dir IS NOT NULL))
         CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), lifecycle_generation INTEGER NOT NULL DEFAULT 0, pending_source TEXT, pending_checkpoint INTEGER);
 
+CREATE TABLE alert_sequence (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    last INTEGER NOT NULL
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1346,6 +1351,8 @@ CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
 
 CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
 
+CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
@@ -1373,6 +1380,8 @@ INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 INSERT INTO "journal_pruned" VALUES (0);
 
 INSERT INTO "app_revisions" VALUES (1, 0);
+
+INSERT INTO "alert_sequence" VALUES (1, 0);
 
 CREATE TRIGGER space_agent_state_turn_kept AFTER DELETE ON space_agent_state
 WHEN OLD.space_id IN (SELECT id FROM spaces) BEGIN
@@ -1744,4 +1753,9 @@ END;
 CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
 WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
     SELECT journal_append('setup_failed', NEW.id, json_object('error', NEW.error));
+END;
+
+CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
+    UPDATE alert_sequence SET last=last+1;
+    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
 END;

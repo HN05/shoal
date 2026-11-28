@@ -6,6 +6,7 @@ fn sent_at(times: &[i64]) -> Vec<Alert> {
         .enumerate()
         .map(|(n, &created_at)| Alert {
             id: i64::try_from(n).unwrap(),
+            seq: i64::try_from(n).unwrap(),
             created_at: UnixTime::from_seconds(created_at),
             kind: shoal_daemon_base::alerts::AlertKind::Message,
             sender: shoal_daemon_base::alerts::Sender::User,
