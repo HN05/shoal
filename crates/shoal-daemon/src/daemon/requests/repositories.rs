@@ -385,7 +385,7 @@ impl Scoped for RepositoryMethod {
                 manager
                     .coordination
                     .caller_permissions(manager, caller, repository.as_ref());
-            crate::config::edit::ensure_permissions_held(changes, &held.await?)?;
+            crate::config_file::edits::ensure_permissions_held(changes, &held.await?)?;
         }
         manager
             .coordination

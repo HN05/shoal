@@ -33,6 +33,16 @@ would accept unknown keys and lose their error positions.
 them alike. The protocol carries a target's repository layers as JSON that the
 caller reads. The daemon resolves what a launch needs.
 
+Within `shoal-core`, `config` assembles. Each module that a section
+configures, such as `secrets`, `triggers` or `proxy`, owns that section's types
+and validation, and never reads `config`. `config` declares their fields,
+calls their validation and resolves their values. A check that combines
+sections, such as which secrets agents receive, lives in `config`.
+
+`[agents]` and `[machine.agents]` keep their schema in `config`, because they
+merge field by field across layers through its option declarations. `config`
+hands `ai` each tool as those tables describe it.
+
 ### References between options
 
 A layer's `same_as` references travel with the layer. Shoal takes them out of

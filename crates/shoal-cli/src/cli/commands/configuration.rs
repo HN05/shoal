@@ -1,5 +1,4 @@
 use crate::cli::ui::Acting;
-use crate::config_file::ConfigExt;
 use anyhow::{Context as _, Result, ensure};
 use std::path::PathBuf;
 
@@ -15,7 +14,8 @@ use crate::{
         ui,
     },
     client::connection::CommandPaths,
-    config::{Config, edit::Change, options::Entry, resolve::Stack},
+    config::{Config, options::Entry, resolve::Stack},
+    config_file::edits::Change,
     protocol::ConfigTarget,
     scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
@@ -109,7 +109,7 @@ async fn ensure_edits_held(ctx: &Context, changes: &[Change]) -> Result<()> {
         return Ok(());
     }
     let held = crate::client::permissions::held_permissions(&ctx.paths, None).await?;
-    crate::config::edit::ensure_permissions_held(changes, &held)
+    crate::config_file::edits::ensure_permissions_held(changes, &held)
 }
 
 pub(super) async fn reload(ctx: &Context) -> Result<i32> {

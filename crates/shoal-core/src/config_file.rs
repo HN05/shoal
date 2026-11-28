@@ -1,6 +1,8 @@
-//! The config files on disk: edits hold a lock, check the whole result
-//! before saving and keep the previous file as a backup. A development build
-//! leaves the user's own config directory to the installed Shoal.
+//! The config files on disk and how they change safely: edits hold a lock,
+//! preserve the file's formatting, save only what their caller's check
+//! accepts and keep the previous file as a backup. A development build
+//! leaves the user's own config directory to the installed Shoal. What the
+//! settings are, and which writes are valid, `config` decides.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -13,15 +15,12 @@ use crate::fsutil::{
     atomic::{Permissions, ReplaceOptions},
 };
 
-use crate::config::{
-    Config, PACKAGED, Shared,
-    edit::{self, Change},
-};
-use crate::paths::Paths;
-
 pub mod copies;
+pub mod edits;
 pub(crate) mod upgrade;
 mod user_config;
+
+use edits::Change;
 
 pub use user_config::refuse_user_config;
 
@@ -37,7 +36,7 @@ pub fn edit(
 }
 
 /// [`edit`] while the caller holds `path`'s edit lock.
-fn edit_held(
+pub(crate) fn edit_held(
     path: PathBuf,
     changes: &[Change],
     check: impl FnOnce(&str) -> Result<()>,
@@ -46,7 +45,7 @@ fn edit_held(
         .with_context(|| format!("read {}", path.display()))?
         .unwrap_or_default();
     let text = upgrade::upgrade(&text).unwrap_or(text);
-    let edited = edit::apply(&text, changes)?;
+    let edited = edits::apply(&text, changes)?;
     check(&edited)?;
     replace(path, &edited)
 }
@@ -78,17 +77,6 @@ fn lock_file(path: &Path) -> Result<fs::File> {
         .truncate(false)
         .write(true)
         .open(path.with_extension("toml.lock"))?)
-}
-
-/// Hold the edit locks of the global config and the shared config while
-/// the returned files live. Every holder of both takes the global file's
-/// first, so none waits on another that waits for it.
-fn lock_global_files(paths: &Paths) -> Result<(fs::File, fs::File)> {
-    let locks = (lock(&Config::path(paths))?, lock(&Shared::path(paths))?);
-    // Loading them under these locks cannot take them to upgrade them.
-    upgrade::upgrade_held(&Config::path(paths))?;
-    upgrade::upgrade_held(&Shared::path(paths))?;
-    Ok(locks)
 }
 
 /// Replace `path` with `text`, keeping the previous file as `<path>.backup`.
@@ -157,7 +145,7 @@ fn keep_backup(path: &Path, backup: &Path) -> std::io::Result<bool> {
 
 /// Write `packaged` at `path` unless a file already exists there. Whether
 /// this call created it.
-fn install_at(path: &Path, packaged: &str) -> Result<bool> {
+pub(crate) fn install_at(path: &Path, packaged: &str) -> Result<bool> {
     refuse_user_config(path)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
@@ -174,93 +162,6 @@ fn install_at(path: &Path, packaged: &str) -> Result<bool> {
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(error).with_context(|| format!("create {}", path.display())),
-    }
-}
-
-fn packaged(name: &str) -> Result<&'static str> {
-    PACKAGED
-        .iter()
-        .find(|(candidate, _)| *candidate == name)
-        .map(|(_, text)| *text)
-        .with_context(|| format!("unknown packaged config: {name}"))
-}
-
-/// The global config's writes; those that replace a file hold its edit lock.
-pub trait ConfigExt: Sized {
-    /// Write the commented template unless a config file already exists.
-    /// Returns the path and whether this call created it.
-    fn install(paths: &Paths) -> Result<(PathBuf, bool)>;
-
-    /// Write a fresh template, first moving any existing file to
-    /// `config.toml.backup` (replacing an older backup). Returns the path and
-    /// the backup, if one was made.
-    fn reset(paths: &Paths) -> Result<(PathBuf, Option<PathBuf>)>;
-
-    /// Apply `changes` together, saving only when the result is valid.
-    fn edit(paths: &Paths, changes: &[edit::Change]) -> Result<(PathBuf, Option<PathBuf>)>;
-
-    /// Apply `changes` to the shared config together, saving only when it
-    /// is valid on its own and under this machine's own file.
-    fn edit_shared(paths: &Paths, changes: &[edit::Change]) -> Result<(PathBuf, Option<PathBuf>)>;
-
-    fn install_named(paths: &Paths, name: &str) -> Result<(PathBuf, Option<PathBuf>)>;
-
-    /// [`Self::load`] under both files' edit locks, so a concurrent edit is
-    /// read whole rather than while its file is moved aside. A build that
-    /// may not write the files reads them without the locks, whose files it
-    /// would create there.
-    fn load_settled(paths: &Paths) -> Result<Self>;
-}
-
-impl ConfigExt for Config {
-    fn install(paths: &Paths) -> Result<(PathBuf, bool)> {
-        let path = Self::path(paths);
-        let created = install_at(&path, packaged("default")?)?;
-        Ok((path, created))
-    }
-
-    fn reset(paths: &Paths) -> Result<(PathBuf, Option<PathBuf>)> {
-        Self::install_named(paths, "default")
-    }
-
-    fn edit(paths: &Paths, changes: &[edit::Change]) -> Result<(PathBuf, Option<PathBuf>)> {
-        // Each file's edits check it against the other, which no edit may
-        // change meanwhile.
-        let _locks = lock_global_files(paths)?;
-        let shared = Shared::load(paths)?;
-        edit_held(Self::path(paths), changes, |edited| {
-            Self::parse_over(edited, &shared, paths)
-                .map(drop)
-                .context("invalid edited config")
-        })
-    }
-
-    fn edit_shared(paths: &Paths, changes: &[edit::Change]) -> Result<(PathBuf, Option<PathBuf>)> {
-        let _locks = lock_global_files(paths)?;
-        let own = Self::path(paths);
-        let own = fsutil::read_optional(&own)
-            .with_context(|| format!("read {}", own.display()))?
-            .unwrap_or_default();
-        edit_held(Shared::path(paths), changes, |edited| {
-            let shared = Shared::parse(edited, paths).context("invalid edited shared config")?;
-            Self::parse_over(&own, &shared, paths)
-                .map(drop)
-                .context("the edited shared config does not combine with this machine's config")
-        })
-    }
-
-    fn install_named(paths: &Paths, name: &str) -> Result<(PathBuf, Option<PathBuf>)> {
-        let text = packaged(name)?;
-        let _locks = lock_global_files(paths)?;
-        Self::parse_over(text, &Shared::load(paths)?, paths)
-            .with_context(|| format!("validate packaged config {name}"))?;
-        replace(Self::path(paths), text)
-    }
-
-    fn load_settled(paths: &Paths) -> Result<Self> {
-        let writable = refuse_user_config(&Self::path(paths)).is_ok();
-        let _locks = writable.then(|| lock_global_files(paths)).transpose()?;
-        Self::load(paths)
     }
 }
 

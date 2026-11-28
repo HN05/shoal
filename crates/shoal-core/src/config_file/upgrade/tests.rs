@@ -45,7 +45,6 @@ fn a_file_left_unwritten_fails_to_load_naming_the_levels() {
 
 #[test]
 fn a_load_under_the_edit_locks_upgrades_the_files_it_holds() {
-    use crate::config_file::ConfigExt;
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());
     let own = "[machine]\nkeep_awake = true\n";

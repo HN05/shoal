@@ -1,5 +1,4 @@
 //! `Manager`, the daemon's shared state, with its configuration.
-use crate::config_file::ConfigExt;
 use crate::paths::StateFiles;
 
 use crate::{config::Config, daemon::store::Store, paths::Paths};

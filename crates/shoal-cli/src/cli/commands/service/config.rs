@@ -1,5 +1,4 @@
 //! `shoal config install` and `shoal config reset`.
-use crate::config_file::ConfigExt;
 use anyhow::Result;
 
 use crate::cli::{commands::configuration, context::Context, ui};

@@ -43,7 +43,7 @@ impl Repositories {
         &self,
         daemon: &dyn Daemon,
         selector: impl Into<Selector>,
-        changes: Vec<config::edit::Change>,
+        changes: Vec<shoal_core::config_file::edits::Change>,
     ) -> Result<LocalConfigEdit> {
         let _registry = self.gates.lock_registry().await;
         let repo = self.repository(selector).await?;

@@ -1,8 +1,9 @@
 //! Shoal's configuration: the global file, the repository schema its
-//! repository layers share, and the settings they resolve to.
+//! repository layers share, and the settings they resolve to. It assembles
+//! the sections other modules own, and checks its writes of the global
+//! files against the config they leave.
 pub(crate) mod agents;
 pub(crate) mod apps;
-pub mod edit;
 pub mod forges;
 pub mod gate;
 pub mod git_profiles;
@@ -24,6 +25,7 @@ pub mod templates;
 #[cfg(test)]
 mod tests;
 pub mod values;
+mod write;
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};

@@ -2,7 +2,6 @@
 use super::super::resume::queue::{restore_stopped, saved_agents};
 use crate::cli::commands::resume::reports::QueuedExt;
 use crate::client::output::resume::Queued;
-use crate::config_file::ConfigExt;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::StoppedExecutions;
@@ -21,7 +20,8 @@ use crate::{
         output::{Palette, Style},
         ui,
     },
-    config::{Config, edit::Change},
+    config::Config,
+    config_file::edits::Change,
     model::{Execution, MovedRepository, RepositoryMoves, Spaces},
     protocol::{QueuedLaunches, UntrackedProcesses},
 };

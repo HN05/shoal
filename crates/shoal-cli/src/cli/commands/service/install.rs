@@ -1,5 +1,4 @@
 //! `shoal daemon install`.
-use crate::config_file::ConfigExt;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, ensure};

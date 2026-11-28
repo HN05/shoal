@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 
 use super::start;
-use crate::config_file::ConfigExt;
 use crate::{
     cli::{args::service::ConfigSetupArgs, context::Context, ui},
     config::{Config, modes},
