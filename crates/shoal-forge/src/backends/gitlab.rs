@@ -8,7 +8,7 @@ use crate::{
     hosts::Hosting,
     transport::{
         account::Account,
-        api::{Request, TransportRequests, encode, full_page},
+        api::{Request, TransportRequests, full_page},
         backend::{Backend, LoginHint},
         response::Response,
     },
@@ -39,10 +39,6 @@ impl Hosting for GitLab {
 }
 
 impl Backend for GitLab {
-    fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String {
-        format!("projects/{}/{path}", encode(&repo.path, false))
-    }
-
     fn login_hint(&self) -> &'static str {
         "GitLab API request failed; private projects need a token under [machine.forges.\"<host>\"]"
     }

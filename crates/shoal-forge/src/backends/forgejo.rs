@@ -46,10 +46,6 @@ impl Hosting for Forgejo {
 }
 
 impl Backend for Forgejo {
-    fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String {
-        format!("repos/{}/{path}", repo.path)
-    }
-
     fn login_hint(&self) -> &'static str {
         "Forgejo API request failed; private repositories need a token under [machine.forges.\"<host>\"]"
     }

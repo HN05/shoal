@@ -47,10 +47,6 @@ impl Hosting for Bitbucket {
 }
 
 impl Backend for Bitbucket {
-    fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String {
-        format!("repositories/{}/{path}", repo.path)
-    }
-
     fn login_hint(&self) -> &'static str {
         "Bitbucket API request failed; private repositories need a token under [machine.forges.\"bitbucket.org\"]"
     }

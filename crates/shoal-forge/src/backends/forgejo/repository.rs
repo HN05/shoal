@@ -8,10 +8,6 @@ use crate::{
 use shoal_forge_types::{ForgeRepo, backends::forgejo::Forgejo};
 
 impl Repositories for Forgejo {
-    async fn pushable(&self, repo: &ForgeRepo, account: &Account) -> Result<bool> {
-        github_rest::pushable(repo, account).await
-    }
-
     /// Forgejo refuses a second fork, so an existing one is looked up first.
     async fn fork(&self, repo: &ForgeRepo, account: &Account) -> Result<String> {
         match owned_fork(repo, account).await? {

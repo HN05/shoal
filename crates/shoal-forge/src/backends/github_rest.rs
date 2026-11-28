@@ -18,6 +18,7 @@ use crate::{
         reaction::{Listed, ReactionShapes, Subject},
         review::reviewers::team_name,
     },
+    repo::RepositoryShapes,
     transport::{
         account::Account,
         api::{Request, TransportRequests, encode},
@@ -302,6 +303,21 @@ impl<T: GitHubShapes + Supports> JobShapes for T {
     }
 }
 
+impl<T: GitHubShapes> RepositoryShapes for T {
+    fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String {
+        format!("repos/{}/{path}", repo.path)
+    }
+
+    /// The repository's read says whether `account` may push.
+    async fn pushable(&self, repo: &ForgeRepo, account: &Account) -> Result<bool> {
+        let read = repo
+            .send(account, &Request::get(format!("repos/{}", repo.path)))
+            .await
+            .hint_login(&repo.kind())?;
+        Ok(read["permissions"]["push"] == true)
+    }
+}
+
 /// An issue or PR as its REST item reports it, for item views; its
 /// discussion and a PR's automatic merge are read apart. Teams that review
 /// a PR belong to the organization `owner` that owns its repository.
@@ -563,18 +579,6 @@ pub(crate) fn draft_change(current: &Current, edit: &Edit) -> Option<bool> {
             .as_ref()
             .is_some_and(|pr| pr.draft != *draft)
     })
-}
-
-/// Whether the repository's read grants `account` push access.
-pub(crate) async fn pushable(
-    repo: &ForgeRepo,
-    account: &crate::transport::account::Account,
-) -> Result<bool> {
-    let read = repo
-        .send(account, &Request::get(format!("repos/{}", repo.path)))
-        .await
-        .hint_login(&repo.kind())?;
-    Ok(read["permissions"]["push"] == true)
 }
 
 /// Ask the forge to fork the repository into the account's namespace and
