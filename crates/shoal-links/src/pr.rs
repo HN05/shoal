@@ -115,7 +115,7 @@ impl RegistrationChange {
         titles::forget(db, id, &self.removed)?;
         store_registration(db, id, self.registration.as_ref())?;
         for url in &self.added {
-            crate::records::drop_recorded(db, id, url.url(), None)?;
+            links.drop_recorded_for_assignment(db, id, url.url())?;
             events::record_link(
                 db,
                 id,

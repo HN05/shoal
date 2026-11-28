@@ -29,12 +29,7 @@ fn ensure_unassigned(db: &Connection, id: &SpaceId, kind: LinkKind, url: &str) -
 /// Drop the recorded relations of `url` but `kept`, journaling each as
 /// unlinked. What they kept stays, so the relation that replaces them
 /// carries on from it.
-pub fn drop_recorded(
-    db: &Write<'_>,
-    id: &SpaceId,
-    url: &str,
-    kept: Option<Relation>,
-) -> Result<()> {
+fn drop_recorded(db: &Write<'_>, id: &SpaceId, url: &str, kept: Option<Relation>) -> Result<()> {
     let dropped = db
         .prepare(
             "DELETE FROM space_items WHERE space_id=?1 AND url=?2 AND relation IS NOT ?3
@@ -128,6 +123,17 @@ impl Links {
         let urls: Vec<String> = removed.into_iter().map(|(_, url)| url).collect();
         forget_activity(db, id, &urls)?;
         Ok(urls.len())
+    }
+
+    /// Drop the recorded relations of `url`, which its assignment replaces,
+    /// journaling each as unlinked.
+    pub fn drop_recorded_for_assignment(
+        &self,
+        db: &Write<'_>,
+        id: &SpaceId,
+        url: &str,
+    ) -> Result<()> {
+        drop_recorded(db, id, url, None)
     }
 
     /// Drop what assigned items kept while linked, their replay cursors and review

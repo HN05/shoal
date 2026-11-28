@@ -31,14 +31,8 @@ use shoal_protocol::{
     protocol::{ItemContext, RepoTarget},
 };
 
-use crate::{
-    Links,
-    daemon::Daemon,
-    forges,
-    issue::assignees::AssignerOf,
-    proposals::{OpenOutcomeExt, Proposer, proposer},
-    space::LinkSpace,
-};
+use super::{OpenOutcomeExt, Proposer, proposer};
+use crate::{Links, daemon::Daemon, forges, issue::assignees::AssignerOf, space::LinkSpace};
 
 /// Why `--link` is refused outside a workspace or chat.
 const LINK_NEEDS_SPACE: &str =

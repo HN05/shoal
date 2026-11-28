@@ -24,13 +24,8 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use super::{ensure_branch_head, head_repository};
-use crate::{
-    Links,
-    daemon::Daemon,
-    issue::assignees::AssignerOf,
-    proposals::{OpenOutcomeExt, proposer},
-};
+use super::{OpenOutcomeExt, ensure_branch_head, head_repository, proposer};
+use crate::{Links, daemon::Daemon, issue::assignees::AssignerOf};
 
 impl Links {
     /// Link the open PR of the workspace's branch, or open one as its agent

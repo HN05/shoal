@@ -22,13 +22,15 @@ use shoal_forge_types::{
     items::{
         action::{Action, Edit},
         change::ItemChange,
-        item::{Item, ItemState},
+        item::{Item, ItemState, Opened},
         link::ItemKind,
         reference::{ItemInput, ItemRef},
     },
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    agent::Agent,
+    links::OpenOutcome,
     model::{ReviewMark, Workspace},
     protocol::RepoTarget,
 };
@@ -42,6 +44,34 @@ use crate::{
     space::LinkSpace,
     wait::changes::OwnChange,
 };
+
+/// Building the outcome of opening an item.
+pub trait OpenOutcomeExt {
+    fn opened(opened: Opened) -> Self;
+}
+
+impl OpenOutcomeExt for OpenOutcome {
+    fn opened(opened: Opened) -> Self {
+        Self::Opened(Box::new(opened))
+    }
+}
+
+/// A scoped caller, which proposes what its permissions keep it from
+/// opening directly.
+#[derive(Debug, Clone, Default)]
+pub struct Proposer {
+    /// The agent running the command, when Shoal tracks one.
+    pub agent: Option<Agent>,
+}
+
+/// A scoped `caller` as a proposer, naming the agent it runs for; unscoped
+/// callers open directly.
+pub async fn proposer(daemon: &dyn Daemon, caller: Option<&Caller>) -> Option<Proposer> {
+    let caller = caller?;
+    Some(Proposer {
+        agent: daemon.proposing_agent(caller).await,
+    })
+}
 
 impl Links {
     /// Apply `action` to the item `input` names in the `target` repository,

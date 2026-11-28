@@ -19,7 +19,7 @@ use shoal_protocol::{
 };
 
 use crate::{
-    Links, daemon::Daemon, forges, issue::assignees::AssignerOf, proposals::OpenOutcomeExt,
+    Links, actions::OpenOutcomeExt, daemon::Daemon, forges, issue::assignees::AssignerOf,
     target::named_or_linked,
 };
 

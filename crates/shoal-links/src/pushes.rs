@@ -28,8 +28,9 @@ use shoal_refs::{BranchName, CommitId};
 
 use crate::{
     Links,
+    actions::{Proposer, proposer},
     daemon::{Daemon, ProposalKind},
-    proposals::{Proposer, proposal, proposer},
+    proposals::proposal,
     space::LinkSpace,
 };
 

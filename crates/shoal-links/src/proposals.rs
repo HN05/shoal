@@ -26,20 +26,19 @@ use shoal_forge_types::{
     items::{
         action::{Action, Edit},
         create::{NewIssue, NewPull},
-        item::{Item, Opened},
+        item::Item,
         link::{ItemKind, LinkKind},
         reference::{ItemInput, ItemRef},
     },
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    agent::Agent,
     approvals::{
         ApprovalRequest, DecisionStatus, Duplicate, Finding, ISSUE, IssueSpecification, PR,
         ProposalDecision, ProposedAt, PullSpecification, PushSpecification, Specification, Target,
     },
     config::repo::Lifetime,
-    links::{OpenOutcome, Proposed},
+    links::Proposed,
     model::{Assigner, Workspace},
     time::UnixTime,
 };
@@ -47,28 +46,10 @@ use shoal_refs::CommitId;
 
 use crate::{
     Links,
+    actions::Proposer,
     daemon::{Daemon, ProposalKind},
     space::LinkSpace,
 };
-
-/// Building the outcome of opening an item.
-pub trait OpenOutcomeExt {
-    fn opened(opened: Opened) -> Self;
-}
-
-impl OpenOutcomeExt for OpenOutcome {
-    fn opened(opened: Opened) -> Self {
-        Self::Opened(Box::new(opened))
-    }
-}
-
-/// A scoped caller, which proposes what its permissions keep it from
-/// opening directly.
-#[derive(Debug, Clone, Default)]
-pub struct Proposer {
-    /// The agent running the command, when Shoal tracks one.
-    pub agent: Option<Agent>,
-}
 
 /// The workspace branch was renamed or moved past the commit a PR proposal
 /// was made for, or its pushed commit differs.
@@ -86,18 +67,6 @@ impl std::fmt::Display for Moved {
 }
 
 impl std::error::Error for Moved {}
-
-/// A scoped `caller` as a proposer, naming the agent it runs for; unscoped
-/// callers open directly.
-pub async fn proposer(
-    daemon: &dyn Daemon,
-    caller: Option<&shoal_daemon_base::callers::Caller>,
-) -> Option<Proposer> {
-    let caller = caller?;
-    Some(Proposer {
-        agent: daemon.proposing_agent(caller).await,
-    })
-}
 
 impl Links {
     /// Record `issue` for the user's approval instead of opening it, in the
