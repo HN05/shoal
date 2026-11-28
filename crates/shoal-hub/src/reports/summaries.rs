@@ -80,7 +80,7 @@ impl Hub {
         approvals.retain(|request| request.status == DecisionStatus::Pending);
         let running = running_agents(daemon.running_agents().await?);
         let records = self.records.clone();
-        let parents = (self.store).run(move |db| records.parent_ids(db)).await?;
+        let parents = (self.store).read(move |db| records.parent_ids(db)).await?;
         let with_agents = daemon.with_agents().await?;
         let around = Around {
             stopped,

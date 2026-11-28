@@ -35,7 +35,7 @@ impl Hub {
         }
         let records = self.records.clone();
         let mut below_elsewhere = (self.store)
-            .run(move |db| records.below_elsewhere(db))
+            .read(move |db| records.below_elsewhere(db))
             .await?;
         // A scoped caller sees those below the other machines' spaces it sees.
         below_elsewhere.retain(|(_, parent)| {

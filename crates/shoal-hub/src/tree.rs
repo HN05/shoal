@@ -45,7 +45,7 @@ impl Hub {
         let found = async {
             let records = self.records.clone();
             let pairs = (self.store)
-                .run(move |db| records.below_elsewhere(db))
+                .read(move |db| records.below_elsewhere(db))
                 .await?;
             if pairs.is_empty() {
                 return anyhow::Ok(Vec::new());
@@ -150,7 +150,7 @@ impl Hub {
         let owned = id.clone();
         let records = self.records.clone();
         let parent = (self.store)
-            .run(move |db| records.parent_id(db, &owned))
+            .read(move |db| records.parent_id(db, &owned))
             .await?;
         let Some(parent) = parent else {
             return Ok(None);
@@ -260,7 +260,7 @@ impl Hub {
         let owned = id.clone();
         let records = self.records.clone();
         let first = (self.store)
-            .run(move |db| records.first_absent_above(db, &owned))
+            .read(move |db| records.first_absent_above(db, &owned))
             .await?;
         let Some(first) = first else {
             return Ok(None);
@@ -380,7 +380,7 @@ impl Hub {
                 let owned = id.clone();
                 let records = self.records.clone();
                 let first = (self.store)
-                    .run(move |db| records.first_absent_above(db, &owned))
+                    .read(move |db| records.first_absent_above(db, &owned))
                     .await?;
                 let Some(first) = first else {
                     return Ok(None);
