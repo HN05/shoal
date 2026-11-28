@@ -64,14 +64,14 @@ impl Spaces {
         };
         ensure_unused(&path)?;
         self.store
-            .run(move |db| store::ensure_path_unrecorded(db, &path))
+            .read(move |db| store::ensure_path_unrecorded(db, &path))
             .await
     }
 
     async fn free_directory(&self, from: &str) -> Result<String> {
         let base = shoal_protocol::space_names::directory_name(from);
         self.store
-            .run(move |db| super::availability::free_directory(db, &base))
+            .read(move |db| super::availability::free_directory(db, &base))
             .await
     }
 

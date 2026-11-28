@@ -112,7 +112,7 @@ impl Spaces {
     ) -> Result<BTreeSet<SpaceId>> {
         let repository_id = repository_id.cloned();
         self.store
-            .run(move |db| recorded_ids(db, repository_id.as_ref()))
+            .read(move |db| recorded_ids(db, repository_id.as_ref()))
             .await
     }
 }
@@ -155,7 +155,7 @@ pub async fn remove(layout: Layout, ids: Vec<SpaceId>) -> Result<Removed> {
 
 /// The chats without a repository when `repository_id` is `None`.
 fn recorded_ids(
-    db: &mut Connection,
+    db: &Connection,
     repository_id: Option<&RepositoryId>,
 ) -> Result<BTreeSet<SpaceId>> {
     Ok(db

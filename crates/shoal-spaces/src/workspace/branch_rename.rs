@@ -221,7 +221,7 @@ impl Spaces {
     pub async fn ensure_no_pending_rename(&self, id: &SpaceId) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .run(move |db| store::ensure_no_pending_rename(db, &id))
+            .read(move |db| store::ensure_no_pending_rename(db, &id))
             .await
     }
 

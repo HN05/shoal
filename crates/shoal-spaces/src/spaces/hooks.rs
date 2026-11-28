@@ -51,7 +51,7 @@ impl Spaces {
         }
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 crate::store::exists(
                     db,
                     "SELECT 1 FROM spaces LEFT JOIN workspaces USING (id)

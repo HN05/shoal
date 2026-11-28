@@ -50,7 +50,7 @@ impl Spaces {
         workspace_id: &SpaceId,
     ) -> Result<Option<ChangedOnBothSides>> {
         let id = workspace_id.to_owned();
-        self.store.run(move |db| recorded::get(db, &id)).await
+        self.store.read(move |db| recorded::get(db, &id)).await
     }
 
     /// None unless the last check covered the committed HEAD.
@@ -67,7 +67,7 @@ impl Spaces {
 
     async fn record_changed_on_both_sides(&self, check: &ConflictCheck) -> Result<()> {
         let check = check.clone();
-        self.store.run(move |db| recorded::save(db, &check)).await
+        self.store.write(move |db| recorded::save(db, &check)).await
     }
 
     /// None when the target already has HEAD's changes, as

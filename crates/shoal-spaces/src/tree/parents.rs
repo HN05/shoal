@@ -144,7 +144,7 @@ impl Spaces {
                 .await;
         }
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 super::ready_parent(db, repository.as_ref(), &parent)?;
                 Ok(())
             })

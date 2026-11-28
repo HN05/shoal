@@ -113,7 +113,7 @@ impl Spaces {
     async fn agent_runs(&self, id: &SpaceId, cancelled: &[IdleRestore]) -> Result<bool> {
         let (id, records) = (id.to_owned(), self.records.clone());
         let running = (self.store)
-            .run(move |db| records.running_agents(db, &id))
+            .read(move |db| records.running_agents(db, &id))
             .await?;
         Ok(running.iter().any(|execution| {
             !cancelled
@@ -142,7 +142,7 @@ impl Spaces {
     async fn agent_stopped_at(&self, id: &SpaceId) -> Result<Option<UnixTime>> {
         let id = id.to_owned();
         (self.store)
-            .run(move |db| events::agent_stopped_at(db, &id))
+            .read(move |db| events::agent_stopped_at(db, &id))
             .await
     }
 

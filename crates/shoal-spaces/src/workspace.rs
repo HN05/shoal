@@ -52,7 +52,7 @@ impl Spaces {
     pub async fn list_workspaces_within(&self, root: Option<&SpaceId>) -> Result<Vec<Workspace>> {
         let (root, records) = (root.cloned(), self.records.clone());
         self.store
-            .run(move |db| workspaces_within(db, &*records, root.as_ref()))
+            .read(move |db| workspaces_within(db, &*records, root.as_ref()))
             .await
     }
 
@@ -66,21 +66,21 @@ impl Spaces {
     pub async fn workspace_has_executions(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| Ok(crate::executions::execution_count(db, &id, None)? > 0))
+            .read(move |db| Ok(crate::executions::execution_count(db, &id, None)? > 0))
             .await
     }
 
     /// In every state.
     pub async fn workspace_executions(&self, id: &SpaceId) -> Result<Vec<Execution>> {
         let id = id.to_owned();
-        self.store.run(move |db| store::executions(db, &id)).await
+        self.store.read(move |db| store::executions(db, &id)).await
     }
 
     /// Counts without decoding the records.
     pub async fn workspace_execution_count(&self, id: &SpaceId) -> Result<usize> {
         let id = id.to_owned();
         self.store
-            .run(move |db| crate::executions::execution_count(db, &id, None))
+            .read(move |db| crate::executions::execution_count(db, &id, None))
             .await
     }
 
@@ -89,7 +89,7 @@ impl Spaces {
         let id = id.to_owned();
         let records = self.records.clone();
         self.store
-            .run(move |db| recorded_workspace(db, &*records, &id))
+            .read(move |db| recorded_workspace(db, &*records, &id))
             .await
     }
 
@@ -115,7 +115,7 @@ impl Spaces {
         let resources = daemon.list_resources(Some(&selector)).await?;
         let mut inspection = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(Inspection {
                     issues,
                     completion,
@@ -141,7 +141,7 @@ impl Spaces {
         let id = id.to_owned();
         let recorded = self
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET active_at=unixepoch() WHERE id=?1",
                     [id],
@@ -159,7 +159,7 @@ impl Spaces {
     pub async fn active_at(&self, id: &SpaceId) -> Result<Option<crate::time::UnixTime>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET active_at=unixepoch() WHERE id=?1 AND active_at IS NULL",
                     [&id],

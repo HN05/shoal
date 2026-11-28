@@ -88,7 +88,7 @@ async fn deleting_every_workspaces_files_spares_active_ones() {
     let (active_id, unresolved_id) = (active.id.clone(), unresolved.id.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             seeds::bare_execution(db, "agent", &active_id, ExecutionState::Running)?;
             seeds::bare_execution(db, "command", &unresolved_id, ExecutionState::Unknown)
         })
@@ -203,7 +203,7 @@ async fn expiry_refuses_results_whose_directory_was_replaced() {
     let id = audit.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM removed_space_files WHERE space_id=?1", [id])?;
             Ok(())
         })

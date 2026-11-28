@@ -148,7 +148,7 @@ async fn undone_keeps_an_unreadable_completion() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_completion(space_id,record,cause) VALUES (?1,'{','manual')",
                 [id],

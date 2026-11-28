@@ -317,7 +317,7 @@ pub fn keep_removed(
 }
 
 /// As when `files rm` deleted them all.
-pub(super) fn forget_expired(db: &mut Connection) -> Result<()> {
+pub(super) fn forget_expired(db: &Connection) -> Result<()> {
     db.execute(
         "DELETE FROM removed_space_files WHERE expires_at <= unixepoch()
             AND space_id NOT IN (SELECT space_id FROM space_files)",

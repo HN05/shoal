@@ -498,7 +498,7 @@ async fn only_a_conversion_that_restarts_its_agent_moves_it() {
     // A relocation moves it until its restart is queued.
     let space = id.clone();
     (manager.store)
-        .run(move |db| pending::forget(db, &space))
+        .write(move |db| pending::forget(db, &space))
         .await
         .unwrap();
     let moving = manager.spaces.relocating.mark(&id);

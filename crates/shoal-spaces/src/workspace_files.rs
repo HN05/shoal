@@ -217,7 +217,9 @@ impl Spaces {
     /// Includes the files kept for a removed space of that ID. Oldest first.
     pub async fn attached_files(&self, selector: &SpaceSelector) -> Result<Vec<AttachedFile>> {
         let space = self.file_space(selector).await?;
-        self.store.run(move |db| records::list(db, &space.id)).await
+        self.store
+            .read(move |db| records::list(db, &space.id))
+            .await
     }
 
     /// For an alert to send. This machine keeps the copies.
@@ -243,7 +245,7 @@ impl Spaces {
         };
         let gone = self
             .store
-            .run(move |db| records::gone_space(db, &id))
+            .read(move |db| records::gone_space(db, &id))
             .await?;
         gone.ok_or(error)
     }
@@ -342,7 +344,7 @@ impl Spaces {
             .lock_files_home(daemon, &self.space_home(daemon, &space).await?)
             .await?;
         let id = space.id.clone();
-        let mut files = self.store.run(move |db| records::list(db, &id)).await?;
+        let mut files = self.store.read(move |db| records::list(db, &id)).await?;
         if !names.is_empty() || !ids.is_empty() {
             let missing = missing_selection(&files, &names, &ids);
             ensure!(
@@ -366,7 +368,7 @@ impl Spaces {
             // gate waits for it.
             let _admission = daemon.lock_connections().await;
             let (home, _files) = self.lock_files_home(daemon, &key).await?;
-            let files = self.store.run(move |db| records::idle(db, &key)).await?;
+            let files = self.store.read(move |db| records::idle(db, &key)).await?;
             deleted.extend(self.delete_files(&home, files).await?);
         }
         Ok(deleted)
@@ -374,7 +376,7 @@ impl Spaces {
 
     pub async fn files_homes(&self, daemon: &dyn Daemon) -> Result<Vec<HomeKey>> {
         let repositories = daemon.repositories().await?.into_iter();
-        let roots = self.store.run(|db| records::roots(db)).await?;
+        let roots = self.store.read(|db| records::roots(db)).await?;
         Ok((repositories.map(HomeKey::Repository))
             .chain(roots.into_iter().map(|root| HomeKey::Root(root.into())))
             .collect())

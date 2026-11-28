@@ -584,7 +584,7 @@ impl Spaces {
         let (commit, reference) = recorded_base(repo, base).await?;
         let (id, recorded_commit) = (workspace.id.clone(), commit.clone());
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET base_commit=?2,base_ref=?3 WHERE id=?1",
                     params![id, recorded_commit, reference],

@@ -48,7 +48,7 @@ impl Spaces {
         let identity = off_runtime::run(move || directory_identity(&path)).await?;
         let id = workspace.id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT OR REPLACE INTO removal_directories(workspace_id,identity) VALUES (?1,?2)",
                     params![id, identity],
@@ -62,7 +62,7 @@ impl Spaces {
         let id = workspace.id.clone();
         let recorded = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT identity FROM removal_directories WHERE workspace_id=?1",

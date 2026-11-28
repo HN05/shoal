@@ -87,7 +87,7 @@ impl Spaces {
     pub async fn within_subtree(&self, ancestor: &SpaceId, id: &SpaceId) -> Result<bool> {
         let (ancestor, id) = (ancestor.to_owned(), id.to_owned());
         self.store
-            .run(move |db| Ok(subtree(db, &ancestor)?.contains(&id)))
+            .read(move |db| Ok(subtree(db, &ancestor)?.contains(&id)))
             .await
     }
 
@@ -95,7 +95,7 @@ impl Spaces {
     #[cfg(any(test, feature = "test-support"))]
     pub async fn subtree(&self, id: &SpaceId) -> Result<Vec<SpaceId>> {
         let id = id.to_owned();
-        self.store.run(move |db| subtree(db, &id)).await
+        self.store.read(move |db| subtree(db, &id)).await
     }
 
     /// Nearest first: the spaces below it and the chats in each workspace's
@@ -103,7 +103,7 @@ impl Spaces {
     pub async fn spaces_taken_with(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .prepare(&format!(
                         "{} SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM taken
@@ -122,7 +122,7 @@ impl Spaces {
     pub async fn taken_first(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .prepare(&format!(
                         "SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch
@@ -141,14 +141,14 @@ impl Spaces {
     pub async fn ancestors(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| shoal_store::tree::ancestors(db, &id))
+            .read(move |db| shoal_store::tree::ancestors(db, &id))
             .await
     }
 
     /// By name.
     pub async fn children(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
-        self.store.run(move |db| children(db, &id)).await
+        self.store.read(move |db| children(db, &id)).await
     }
 
     /// Counts spaces on other machines too.
@@ -167,7 +167,7 @@ impl Spaces {
         id: &SpaceId,
     ) -> Result<Vec<SpaceRef>> {
         let (id, own) = (id.to_owned(), daemon.own_agents().await?);
-        self.store.run(move |db| delegated(db, &id, &own)).await
+        self.store.read(move |db| delegated(db, &id, &own)).await
     }
 
     pub async fn tracked_agents(&self, daemon: &dyn Daemon) -> TrackedAgents {

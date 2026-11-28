@@ -66,7 +66,7 @@ async fn a_chat_runs_only_in_a_ready_workspace_with_its_worktree() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [id])?;
             Ok(())
         })

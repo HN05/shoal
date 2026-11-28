@@ -73,7 +73,7 @@ async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
     assert!(manager.spaces.chat_by_id(&talk.id).await.unwrap().is_none());
     let id = talk.id.clone();
     let pending = (manager.store)
-        .run(move |db| crate::conversions::pending(db, &id))
+        .read(move |db| crate::conversions::pending(db, &id))
         .await
         .unwrap();
     let Some(Pending::Workspace(converting)) = pending else {

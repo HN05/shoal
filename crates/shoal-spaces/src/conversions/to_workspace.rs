@@ -215,7 +215,10 @@ impl Spaces {
 
     pub async fn converting(&self, id: &SpaceId) -> Result<bool> {
         let space = id.clone();
-        let pending = self.store.run(move |db| super::pending(db, &space)).await?;
+        let pending = self
+            .store
+            .read(move |db| super::pending(db, &space))
+            .await?;
         Ok(pending.is_some())
     }
 
@@ -226,7 +229,10 @@ impl Spaces {
             return Ok(true);
         }
         let space = id.clone();
-        let pending = self.store.run(move |db| super::pending(db, &space)).await?;
+        let pending = self
+            .store
+            .read(move |db| super::pending(db, &space))
+            .await?;
         Ok(pending.is_some_and(|pending| pending.restarts_agent()))
     }
 }

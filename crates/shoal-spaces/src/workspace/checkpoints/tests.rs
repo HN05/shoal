@@ -51,7 +51,7 @@ impl Fixture {
         let id = self.workspace.id.clone();
         self.manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE checkpoints SET expires_at=?3 WHERE workspace_id=?1 AND number=?2",
                     params![id, number, expires_at],
@@ -162,7 +162,7 @@ async fn the_archive_limit_caps_only_an_agents_checkpoint() {
         .checkpoint_after_agent(&**manager, &f.workspace.id)
         .await;
     let id = f.workspace.id.clone();
-    let agents = (manager.store.run(move |db| latest(db, &id)).await)
+    let agents = (manager.store.read(move |db| latest(db, &id)).await)
         .unwrap()
         .unwrap();
     assert_eq!(agents.cause, CheckpointCause::AgentStopped);
@@ -404,7 +404,7 @@ async fn expiry_deletes_expired_and_unowned_checkpoints_and_adopts_removal_refs(
     let id = f.workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
             Ok(())
         })
@@ -415,7 +415,7 @@ async fn expiry_deletes_expired_and_unowned_checkpoints_and_adopts_removal_refs(
     let id = f.workspace.id.clone();
     let left = manager
         .store
-        .run(move |db| workspace_checkpoints(db, &id))
+        .write(move |db| workspace_checkpoints(db, &id))
         .await
         .unwrap();
     assert!(left.is_empty());
@@ -480,7 +480,7 @@ async fn a_starting_checkpoint_outlives_its_expiry_while_its_workspace_exists() 
     let (id, number) = (f.workspace.id.clone(), start.number);
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE workspaces SET copied_from='removed',starting_checkpoint=?2 WHERE id=?1",
                 params![id, number],

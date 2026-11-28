@@ -142,7 +142,7 @@ impl Spaces {
     pub async fn completion_cause(&self, id: &SpaceId) -> Result<EventCause> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT cause FROM space_completion WHERE space_id=?1",
@@ -159,7 +159,7 @@ impl Spaces {
         let id = id.to_owned();
         let error = format!("{error:#}");
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE space_completion SET error=?2 WHERE space_id=?1",
                     rusqlite::params![id, error],

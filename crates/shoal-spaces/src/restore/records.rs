@@ -106,7 +106,9 @@ impl Spaces {
             kind: kept_workspace(&workspace.part, checkpoint),
         };
         let record = removed.clone();
-        self.store.run(move |db| self::record(db, &record)).await?;
+        self.store
+            .write(move |db| self::record(db, &record))
+            .await?;
         Ok(removed)
     }
 
@@ -122,7 +124,9 @@ impl Spaces {
         // As for a workspace, its links and parent are final now.
         let removed = self.present_removal_record(daemon, id, None, cause).await?;
         let record = removed.clone();
-        self.store.run(move |db| self::record(db, &record)).await?;
+        self.store
+            .write(move |db| self::record(db, &record))
+            .await?;
         Ok(removed)
     }
 
@@ -251,7 +255,7 @@ impl Spaces {
     /// them.
     pub async fn removed_spaces(&self) -> Result<Vec<RemovedSpace>> {
         self.store
-            .run(|db| {
+            .read(|db| {
                 Ok(db
                     .prepare(&format!(
                         "SELECT {COLUMNS} FROM removed_spaces WHERE expires_at > unixepoch()

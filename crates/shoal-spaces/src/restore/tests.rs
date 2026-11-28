@@ -32,7 +32,7 @@ async fn record(manager: &Fixture, id: &str) -> Option<RemovedSpace> {
     let id = id.to_owned();
     manager
         .store
-        .run(move |db| super::records::stored(db, &id.into()))
+        .write(move |db| super::records::stored(db, &id.into()))
         .await
         .unwrap()
 }
@@ -137,7 +137,7 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
     let soon = crate::time::UnixTime::now() + RESTORE_CLAIM / 2;
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE removed_spaces SET expires_at=?2, checkpoint_expires_at=?2
                     WHERE space_id=?1",
@@ -172,7 +172,7 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
     let id = workspace.id.clone();
     let (checkpoint_expiry, files_expiry): (crate::time::UnixTime, crate::time::UnixTime) = manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             Ok(db.query_row(
                 "SELECT expires_at,
                         (SELECT expires_at FROM removed_space_files WHERE space_id=?1)
@@ -587,7 +587,7 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
     // them as before.
     let parents: Vec<Option<String>> = manager
         .store
-        .run(|db| {
+        .read(|db| {
             Ok(db
                 .prepare("SELECT parent_id FROM space_files")?
                 .query_map([], |row| row.get(0))?
@@ -616,7 +616,7 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
         .unwrap();
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })
@@ -982,7 +982,7 @@ async fn a_chat_without_a_repository_gets_back_the_session_files_its_root_dir_ke
         .unwrap();
     let kept = record.clone();
     (manager.store)
-        .run(move |db| crate::restore::records::record(db, &kept))
+        .write(move |db| crate::restore::records::record(db, &kept))
         .await
         .unwrap();
 

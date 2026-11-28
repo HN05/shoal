@@ -19,7 +19,7 @@ impl Spaces {
         tokio::task::spawn_blocking(move || layout.remove()).await??;
         let id = repo.id.clone();
         self.store
-            .run(move |db| records::forget_repository(db, &id))
+            .write(move |db| records::forget_repository(db, &id))
             .await
     }
 
@@ -81,7 +81,7 @@ impl Spaces {
                 failed.push(format!("{}: {error:#}", key.describe()));
             }
         }
-        self.store.run(records::forget_expired).await?;
+        self.store.write(|tx| records::forget_expired(tx)).await?;
         ensure!(failed.is_empty(), "{}", failed.join("; "));
         Ok(())
     }
@@ -90,7 +90,7 @@ impl Spaces {
         let (home, _files) = self.lock_files_home(daemon, key).await?;
         let key = key.clone();
         let expired = (self.store)
-            .run(move |db| records::expired(db, &key))
+            .read(move |db| records::expired(db, &key))
             .await?;
         for space_id in expired {
             self.delete_kept_files(&home, space_id).await?;
@@ -100,7 +100,7 @@ impl Spaces {
 
     /// Those that attached them first come first.
     pub async fn kept_results(&self) -> Result<Vec<Space>> {
-        self.store.run(|db| records::kept(db)).await
+        self.store.read(|db| records::kept(db)).await
     }
 
     /// Deletes only where `holds` says the files or their directories are,

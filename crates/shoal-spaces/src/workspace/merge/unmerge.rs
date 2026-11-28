@@ -33,7 +33,7 @@ impl Spaces {
         let Some(id) = selector.given_id().cloned() else {
             return Err(error);
         };
-        let removed = self.store.run({
+        let removed = self.store.read({
             let id = id.clone();
             move |db| removed_name(db, &id)
         });

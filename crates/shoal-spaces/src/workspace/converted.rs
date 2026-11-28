@@ -168,7 +168,7 @@ impl Spaces {
         let id = chat.clone();
         let pending = self
             .store
-            .run(move |db| crate::conversions::pending(db, &id))
+            .read(move |db| crate::conversions::pending(db, &id))
             .await;
         let row = match pending {
             Ok(Some(crate::conversions::Pending::Workspace(to))) => to.chat,

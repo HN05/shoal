@@ -185,7 +185,7 @@ impl Spaces {
 
     pub async fn unpublished_progress(&self) -> Result<Vec<SpaceId>> {
         self.store
-            .run(|db| {
+            .read(|db| {
                 Ok(db
                     .prepare(
                         "SELECT space_id FROM space_progress

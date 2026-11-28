@@ -106,7 +106,7 @@ impl Spaces {
     pub async fn ensure_takes_agents(&self, selector: &SpaceSelector) -> Result<()> {
         let space = self.space(selector).await?;
         let id = space.id.clone();
-        let pending = self.store.run(move |db| super::pending(db, &id)).await?;
+        let pending = self.store.read(move |db| super::pending(db, &id)).await?;
         let (kind, name) = (space.kind(), &space.name);
         match pending {
             Some(super::Pending::Chat(_)) => bail!(

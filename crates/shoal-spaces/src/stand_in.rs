@@ -282,7 +282,7 @@ impl StandIn {
         &self,
         selector: impl Into<Selector>,
     ) -> Result<Repository> {
-        let repositories = self.store.run(|db| repositories(db)).await?;
+        let repositories = self.store.write(|db| repositories(db)).await?;
         Ok(crate::repository::select(&repositories, selector)
             .await?
             .clone())
@@ -2260,7 +2260,7 @@ impl shoal_coordination::daemon::Repositories for StandIn {
     }
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.store.run(|db| repositories(db)))
+        Box::pin(self.store.write(|db| repositories(db)))
     }
 
     fn space_settings_in<'a>(

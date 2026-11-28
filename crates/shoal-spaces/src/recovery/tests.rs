@@ -28,7 +28,7 @@ async fn recovery_reads_only_its_executions_without_inspection_details() -> Resu
         let id = workspace.id.clone();
         manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO space_completion(space_id,record) VALUES (?1,'invalid')",
                     [&id],
@@ -86,7 +86,7 @@ async fn failed_repair_restores_the_state_it_reserved_from() -> Result<()> {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')",
                 [&id],

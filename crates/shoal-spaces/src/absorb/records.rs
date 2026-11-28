@@ -90,7 +90,7 @@ impl Spaces {
     ) -> Result<(SpaceLinks, Vec<String>)> {
         let (id, records) = (from.clone(), self.records.clone());
         let links = (self.store)
-            .run(move |db| records.space_links(db, &id))
+            .read(move |db| records.space_links(db, &id))
             .await?;
         self.unlink_all(daemon, from, &links).await?;
         let mut warnings = daemon.relink_space(to, &links, caller).await;

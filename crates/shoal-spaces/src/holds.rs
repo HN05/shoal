@@ -212,7 +212,7 @@ impl Spaces {
     pub async fn user_holds(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
         (self.store)
-            .run(move |db| {
+            .read(move |db| {
                 store::exists(
                     db,
                     "SELECT 1 FROM space_holds WHERE space_id=?1 AND placed_by=?2",
@@ -225,7 +225,7 @@ impl Spaces {
     pub async fn has_holds(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| store::exists(db, "SELECT 1 FROM space_holds WHERE space_id=?1", [id]))
+            .read(move |db| store::exists(db, "SELECT 1 FROM space_holds WHERE space_id=?1", [id]))
             .await
     }
 }

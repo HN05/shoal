@@ -46,7 +46,7 @@ impl Fixture {
             commit(&workspace.path, file);
         }
         let id = workspace.id.clone();
-        (manager.store.run(move |db| {
+        (manager.store.write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,'http://127.0.0.1:1/team/repo/issues/1')",
                 [id],
@@ -145,7 +145,7 @@ async fn saved_agents_do_not_hide_active_commands_from_merged_cleanup() {
     let id = f.workspace.id.clone();
     f.manager
         .store
-        .run(move |db| seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown))
+        .write(move |db| seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown))
         .await
         .unwrap();
     assert!(f.kept_after(5).await);

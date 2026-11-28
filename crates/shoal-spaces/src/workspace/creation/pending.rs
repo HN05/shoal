@@ -335,7 +335,7 @@ impl Spaces {
     ) -> Result<Creation> {
         let id = workspace.id.clone();
         let checkpoint = (self.store)
-            .run(move |db| super::super::checkpoints::find(db, &id, number))
+            .read(move |db| super::super::checkpoints::find(db, &id, number))
             .await?
             .with_context(|| {
                 format!(

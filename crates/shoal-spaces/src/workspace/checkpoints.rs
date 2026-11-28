@@ -211,7 +211,7 @@ impl Spaces {
         next: &Checkpoint,
     ) -> Result<Option<Checkpoint>> {
         let id = workspace.id.clone();
-        let Some(mut latest) = self.store.run(move |db| latest(db, &id)).await? else {
+        let Some(mut latest) = self.store.read(move |db| latest(db, &id)).await? else {
             return Ok(None);
         };
         let repo = daemon
@@ -222,7 +222,7 @@ impl Spaces {
         }
         latest.expires_at = latest.expires_at.max(next.expires_at);
         let record = latest.clone();
-        let extended = self.store.run(move |db| extend(db, &record)).await?;
+        let extended = self.store.write(move |db| extend(db, &record)).await?;
         Ok(extended.then_some(latest))
     }
 
@@ -238,7 +238,7 @@ impl Spaces {
         };
         let id = workspace.id;
         self.store
-            .run(move |db| checkpoint_page(db, &id, after.unwrap_or_default()))
+            .read(move |db| checkpoint_page(db, &id, after.unwrap_or_default()))
             .await
             .map(Some)
     }
@@ -251,7 +251,7 @@ impl Spaces {
         let (id, name) = (workspace.id.clone(), workspace.name.clone());
         let space = workspace.number;
         self.store
-            .run(move |db| find(db, &id, number))
+            .read(move |db| find(db, &id, number))
             .await?
             .with_context(|| {
                 format!(
@@ -398,7 +398,7 @@ impl Spaces {
         let (id, own) = (workspace_id.to_owned(), own.cloned());
         let records = self.records.clone();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let others = records.other_executions(db, Some(&id), own.as_ref())?;
                 Ok(others.into_iter().next().map(|(_, execution)| execution))
             })
@@ -440,7 +440,7 @@ impl Spaces {
     /// not skip the rest.
     pub async fn expire_checkpoints(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut failed = Vec::new();
-        if let Err(error) = self.store.run(|db| delete_expired_removals(db)).await {
+        if let Err(error) = self.store.write(|db| delete_expired_removals(db)).await {
             failed.push(format!("{error:#}"));
         }
         for repo in daemon.repositories().await? {
@@ -488,7 +488,7 @@ impl Spaces {
         let repository_id = repo.id.clone();
         let kept = self
             .store
-            .run(move |db| {
+            .write(move |db| {
                 delete_expired(db, &repository_id)?;
                 let before = UnixTime::now() - retention;
                 crate::changes::records::expire(db, &repository_id, before)?;

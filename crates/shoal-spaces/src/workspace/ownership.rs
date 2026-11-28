@@ -446,7 +446,7 @@ impl Spaces {
         }
         let id = workspace.id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET git_dir=?2 WHERE id=?1",
                     params![id, git_dir.to_str()],

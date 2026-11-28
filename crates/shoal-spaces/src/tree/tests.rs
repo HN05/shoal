@@ -370,7 +370,7 @@ async fn a_parent_must_be_a_space_of_the_same_repository() {
         .unwrap();
     let ensured = manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             crate::tree::ensure_parent(db, Some(&repos[0].id), &SpaceId::from("new"), &foreign.id)
         })
         .await;

@@ -41,7 +41,7 @@ impl Spaces {
         let records = self.records.clone();
         let links = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 let mut links = Vec::new();
                 for id in within {
                     // Only an issue or PR can be assigned.
@@ -85,7 +85,7 @@ impl Spaces {
         let label = name.clone();
         let mut ids = self
             .store
-            .run(move |db| records.leasing_workspaces(db, &name))
+            .read(move |db| records.leasing_workspaces(db, &name))
             .await?;
         ids.retain(|id| within.contains(id));
         ensure!(!ids.is_empty(), "no workspace holds resource {label}");

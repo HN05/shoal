@@ -30,7 +30,7 @@ impl Spaces {
     ) -> Result<Option<RenameIntent>> {
         let id = workspace_id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT branch FROM workspace_renames WHERE workspace_id=?1",
@@ -76,7 +76,7 @@ impl Spaces {
     /// Keeps the recorded identity.
     pub(super) async fn cancel_rename(&self, workspace_id: &SpaceId) -> Result<()> {
         let id = workspace_id.to_owned();
-        self.store.run(move |db| release(db, &id)).await
+        self.store.write(move |db| release(db, &id)).await
     }
 }
 

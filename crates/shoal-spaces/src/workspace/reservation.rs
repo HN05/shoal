@@ -21,7 +21,7 @@ impl Spaces {
     ) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET state=?2, error=?3 WHERE id=?1",
                     params![id, state, error],
@@ -87,7 +87,7 @@ impl Spaces {
 
     async fn lifecycle(&self, id: &SpaceId) -> Result<Option<Lifecycle>> {
         let id = id.to_owned();
-        self.store.run(move |db| lifecycle(db, &id)).await
+        self.store.read(move |db| lifecycle(db, &id)).await
     }
 
     /// Excludes every other lifecycle operation until the state is restored.

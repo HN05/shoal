@@ -52,7 +52,7 @@ async fn cut_short(name: &str) -> Result<(Fixture, Workspace)> {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 r#"UPDATE workspaces SET state=?2,git_dir=NULL,
                     pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,

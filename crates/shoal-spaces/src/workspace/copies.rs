@@ -156,7 +156,7 @@ impl Spaces {
     pub(super) async fn removed_source_name(&self, id: &SpaceId) -> Result<Option<String>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT removed.name FROM workspaces copy
@@ -408,7 +408,7 @@ impl Spaces {
         let owned = id.to_owned();
         let checkpoint = self
             .store
-            .run(move |db| super::checkpoints::find(db, &owned, number))
+            .read(move |db| super::checkpoints::find(db, &owned, number))
             .await?;
         let Some(checkpoint) = checkpoint else {
             anyhow::bail!(
@@ -639,7 +639,7 @@ impl Spaces {
         let (id, source_id) = (id.to_owned(), source.workspace_id.clone());
         let (checkpoint, head) = (source.checkpoint(), source.head.clone());
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET copied_from=?2,copied_from_checkpoint=?3,
                         starting_checkpoint=?4,starting_index=?5,

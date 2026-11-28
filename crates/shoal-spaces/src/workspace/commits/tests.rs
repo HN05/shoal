@@ -402,7 +402,7 @@ async fn a_prs_workspace_is_reused_and_moved_to_its_new_head_unless_it_has_work(
     let id = opened.workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE workspaces SET active_at=1 WHERE id=?1", [id])?;
             Ok(())
         })

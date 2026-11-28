@@ -226,7 +226,7 @@ impl Spaces {
         let branch = crate::git::checked_out_branch(&workspace.path).await?;
         let id = workspace.id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET observed_branch=?2 WHERE id=?1 AND observed_branch IS NOT ?2",
                     rusqlite::params![id, branch],

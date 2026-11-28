@@ -108,7 +108,7 @@ impl Spaces {
         let waiting_threads = self.waiting_threads(daemon, space.id()).await?;
         let id = space.id().to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(Attention {
                     unread_notifications,
                     waiting_threads,

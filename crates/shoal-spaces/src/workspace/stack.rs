@@ -69,7 +69,7 @@ impl Spaces {
         let base = match base {
             Some(base) => Some(
                 self.store
-                    .run(move |db| base_workspace(db, &repository_id, &base))
+                    .read(move |db| base_workspace(db, &repository_id, &base))
                     .await?,
             ),
             None => None,

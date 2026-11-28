@@ -94,7 +94,7 @@ impl Spaces {
     /// In a stable order.
     pub async fn kept_branch_repositories(&self) -> Result<Vec<RepositoryId>> {
         self.store
-            .run(|db| {
+            .read(|db| {
                 let mut statement = db.prepare(
                     "SELECT DISTINCT repository_id FROM kept_branches ORDER BY repository_id",
                 )?;
@@ -272,7 +272,7 @@ impl Spaces {
     /// Replaces an earlier record of the same branch.
     async fn save_kept_branch(&self, record: Record) -> Result<()> {
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO kept_branches(repository_id,branch,head,kept_at) VALUES (?1,?2,?3,?4)
                         ON CONFLICT(repository_id,branch) DO UPDATE
@@ -292,7 +292,7 @@ impl Spaces {
     pub async fn kept_records(&self, repository_id: &RepositoryId) -> Result<Vec<Record>> {
         let repository_id = repository_id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let mut statement = db.prepare(
                     "SELECT repository_id,branch,head,kept_at FROM kept_branches
                         WHERE repository_id=?1 ORDER BY kept_at, branch",
@@ -315,7 +315,7 @@ impl Spaces {
     async fn forget_kept_branch(&self, record: &Record) -> Result<()> {
         let (repository_id, branch) = (record.repository_id.clone(), record.branch.clone());
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "DELETE FROM kept_branches WHERE repository_id=?1 AND branch=?2",
                     params![repository_id, branch],

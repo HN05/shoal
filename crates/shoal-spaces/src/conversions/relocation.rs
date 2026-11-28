@@ -81,7 +81,10 @@ impl Spaces {
     /// and the relocation reads the conversion as that stop left it, or
     /// after the new agent runs, which it stops.
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        let pending = self.store.run(|db| super::pending::all_pending(db)).await?;
+        let pending = self
+            .store
+            .read(|db| super::pending::all_pending(db))
+            .await?;
         #[cfg(any(test, feature = "test-support"))]
         LISTED.notify_one();
         for id in pending.into_iter().map(|(id, _)| id) {
@@ -95,7 +98,10 @@ impl Spaces {
     /// Reads the conversion again under the hand-overs.
     async fn relocate(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let space = id.clone();
-        let pending = self.store.run(move |db| super::pending(db, &space)).await?;
+        let pending = self
+            .store
+            .read(move |db| super::pending(db, &space))
+            .await?;
         let Some(pending) = pending else {
             return Ok(());
         };
@@ -105,7 +111,10 @@ impl Spaces {
         // Read again once the turn ended, with the reports that change it,
         // its agent's sessions and its preparation's end, held off.
         let space = id.clone();
-        let pending = self.store.run(move |db| super::pending(db, &space)).await?;
+        let pending = self
+            .store
+            .read(move |db| super::pending(db, &space))
+            .await?;
         let Some(pending) = pending else {
             return Ok(());
         };
@@ -301,7 +310,10 @@ impl Spaces {
             self.hold_converting_agent(id).await?;
         }
         let space = id.to_owned();
-        let pending = self.store.run(move |db| super::pending(db, &space)).await?;
+        let pending = self
+            .store
+            .read(move |db| super::pending(db, &space))
+            .await?;
         let Some(Pending::Workspace(ToWorkspace {
             mode,
             chat,
@@ -332,7 +344,10 @@ impl Spaces {
     /// removal of the spaces above it.
     pub async fn hand_over_before_removal(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let space = id.to_owned();
-        let pending = self.store.run(move |db| super::pending(db, &space)).await?;
+        let pending = self
+            .store
+            .read(move |db| super::pending(db, &space))
+            .await?;
         if let Some(Pending::Workspace(_)) = pending {
             let stop = ConversionStop {
                 holds: false,
@@ -520,7 +535,7 @@ impl Spaces {
         let space = id.to_owned();
         if let Err(error) = self
             .store
-            .run(move |db| super::pending::forget(db, &space))
+            .write(move |db| super::pending::forget(db, &space))
             .await
         {
             log!("conversion of {id} not forgotten: {error:#}");

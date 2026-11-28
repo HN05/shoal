@@ -25,7 +25,7 @@ impl Spaces {
         let id = id.to_owned();
         let cleanup_at = UnixTime::now() + grace;
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 Ok(
                     db.query_row(statement, rusqlite::params![id, cleanup_at], |row| {
                         row.get(0)
@@ -39,7 +39,7 @@ impl Spaces {
     pub async fn cleanup_at(&self, id: &SpaceId) -> Result<Option<UnixTime>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT cleanup_at FROM cleanup_grace WHERE space_id=?1",
@@ -54,7 +54,7 @@ impl Spaces {
     /// Each removal attempt in the pass claims its grace period again.
     pub async fn begin_grace_pass(&self) -> Result<()> {
         self.store
-            .run(|db| {
+            .write(|db| {
                 db.execute("UPDATE cleanup_grace SET claimed=0", [])?;
                 Ok(())
             })
@@ -65,7 +65,7 @@ impl Spaces {
     /// grace period.
     pub async fn end_unclaimed_grace(&self) -> Result<()> {
         self.store
-            .run(|db| {
+            .write(|db| {
                 db.execute("DELETE FROM cleanup_grace WHERE claimed=0", [])?;
                 Ok(())
             })

@@ -81,7 +81,7 @@ impl Spaces {
         if self.gates.exiting().is_some() {
             return Ok(());
         }
-        for waiting in self.store.run(waiting_preparations).await? {
+        for waiting in self.store.read(|tx| waiting_preparations(tx)).await? {
             let workspace = waiting.workspace.clone();
             if let Err(error) = self.advance_waiting(daemon, waiting).await {
                 log!("the waiting preparation of {workspace} did not advance: {error:#}");
@@ -103,7 +103,7 @@ impl Spaces {
             None => Ok(()),
             Some(PreparationWait::Stopped) => {
                 let id = workspace.id.clone();
-                (self.store).run(move |db| end_wait(db, &id)).await
+                (self.store).write(move |db| end_wait(db, &id)).await
             }
             Some(waits) => bail!(
                 "the preparation of {} waits for {waits} and starts once that clears; `shoal rm {}` removes the workspace",
@@ -212,7 +212,7 @@ impl Spaces {
             .await;
         if claimed.is_err() {
             let ending = id.clone();
-            self.store.run(move |db| end_wait(db, &ending)).await?;
+            self.store.write(move |db| end_wait(db, &ending)).await?;
         }
         claimed
     }
@@ -232,7 +232,7 @@ impl Spaces {
             .transpose()?;
         let waits = serde_json::to_string(waits)?;
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO waiting_preparations(workspace_id,steps,env,scope_space_id,for_agent,waits)
                      VALUES (?1,?2,?3,?4,?5,?6)",
@@ -253,7 +253,7 @@ impl Spaces {
         let id = id.clone();
         let (was, now) = (serde_json::to_string(was)?, serde_json::to_string(now)?);
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE waiting_preparations SET waits=?3 WHERE workspace_id=?1 AND waits=?2",
                     params![id, was, now],
@@ -291,7 +291,7 @@ fn stopped() -> Result<String> {
     Ok(serde_json::to_string(&PreparationWait::Stopped)?)
 }
 
-fn waiting_preparations(db: &mut rusqlite::Connection) -> Result<Vec<Waiting>> {
+fn waiting_preparations(db: &rusqlite::Connection) -> Result<Vec<Waiting>> {
     let rows = db
         .prepare("SELECT workspace_id,for_agent,waits FROM waiting_preparations")?
         .query_map([], |row| {
@@ -314,7 +314,7 @@ fn waiting_preparations(db: &mut rusqlite::Connection) -> Result<Vec<Waiting>> {
 }
 
 /// For one that starts another way.
-fn end_wait(db: &mut rusqlite::Connection, id: &SpaceId) -> Result<()> {
+fn end_wait(db: &rusqlite::Connection, id: &SpaceId) -> Result<()> {
     db.execute(
         "DELETE FROM waiting_preparations WHERE workspace_id=?1",
         [id],

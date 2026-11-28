@@ -21,7 +21,7 @@ impl Spaces {
     /// Running or stopped.
     pub async fn space(&self, selector: &SpaceSelector) -> Result<Space> {
         let owned = selector.clone();
-        let found = self.store.run(move |db| selected(db, &owned)).await?;
+        let found = self.store.read(move |db| selected(db, &owned)).await?;
         let space = match found {
             // A removal may delete it once it is selected.
             Some((SpaceKind::Workspace, id)) => self.find_workspace(&id).await?.map(Space::from),
@@ -45,7 +45,7 @@ impl Spaces {
     /// took it, while the journal keeps the removal.
     pub async fn missing_space(&self, selector: &SpaceSelector) -> anyhow::Error {
         let removal = match selector.given_id().cloned() {
-            Some(id) => self.store.run(move |db| events::removal(db, &id)).await,
+            Some(id) => self.store.read(move |db| events::removal(db, &id)).await,
             None => Ok(None),
         };
         let message = match removal {
@@ -61,7 +61,7 @@ impl Spaces {
         let owned = id.to_owned();
         let kind = self
             .store
-            .run(move |db| super::space_kind(db, &owned))
+            .read(move |db| super::space_kind(db, &owned))
             .await?;
         Ok(match kind {
             Some(SpaceKind::Workspace) => self.find_workspace(id).await?.map(Space::from),
@@ -128,7 +128,7 @@ impl Spaces {
     pub async fn space_exists(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id]))
+            .read(move |db| crate::store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id]))
             .await
     }
 

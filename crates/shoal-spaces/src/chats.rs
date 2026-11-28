@@ -313,7 +313,7 @@ impl Spaces {
     pub async fn chats_in(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .prepare(
                         "SELECT id,name FROM spaces JOIN chats USING(id)
@@ -336,7 +336,7 @@ impl Spaces {
     pub async fn chat_home(&self, id: &SpaceId) -> Result<Option<SpaceId>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(
                     (db.query_row("SELECT workspace_id FROM chats WHERE id=?1", [id], |row| {
                         row.get(0)
@@ -351,7 +351,7 @@ impl Spaces {
     pub async fn chat_runs_in(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let chats: Vec<SpaceId> = db
                     .prepare("SELECT id FROM chats WHERE workspace_id=?1")?
                     .query_map([id], |row| row.get(0))?
@@ -432,7 +432,7 @@ impl Spaces {
     ) -> Result<shoal_protocol::scope_tokens::ScopeToken> {
         let id = id.to_owned();
         let token = (self.store)
-            .run(move |db| shoal_coordination::scope::tokens::agent_token(db, &id))
+            .read(move |db| shoal_coordination::scope::tokens::agent_token(db, &id))
             .await?;
         token.context("no such chat")
     }

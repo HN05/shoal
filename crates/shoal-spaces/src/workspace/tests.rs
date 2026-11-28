@@ -25,7 +25,7 @@ async fn records_report_only_running_executions() {
         let id = workspace.id.clone();
         manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT OR REPLACE INTO executions(id,space_id,state) VALUES ('run',?1,?2)",
                     [id.as_str(), state],

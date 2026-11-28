@@ -377,7 +377,7 @@ impl Spaces {
     async fn record_starting_commit(&self, id: &SpaceId, commit: CommitId) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET start_commit=?2,base_commit=?2 WHERE id=?1",
                     rusqlite::params![id, commit],
@@ -391,7 +391,7 @@ impl Spaces {
     async fn record_diff_ref(&self, id: &SpaceId, reference: String) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE workspaces SET base_ref=?2 WHERE id=?1",
                     rusqlite::params![id, reference],

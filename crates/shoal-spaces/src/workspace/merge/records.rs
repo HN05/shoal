@@ -86,7 +86,7 @@ impl Spaces {
             result,
             method: plan.method,
         };
-        self.store.run(move |db| insert(db, &merge)).await?;
+        self.store.write(move |db| insert(db, &merge)).await?;
         let pushed = self.pushed_merges(&plan.repo, default).await?;
         self.forget_merges(pushed).await
     }
@@ -163,14 +163,14 @@ impl Spaces {
         default: &BranchName,
     ) -> Result<Vec<RecordedMerge>> {
         let (id, default) = (repo.id.clone(), default.clone());
-        self.store.run(move |db| list(db, &id, &default)).await
+        self.store.read(move |db| list(db, &id, &default)).await
     }
 
     async fn forget_merges(&self, ids: Vec<i64>) -> Result<()> {
         if ids.is_empty() {
             return Ok(());
         }
-        self.store.run(move |db| delete(db, &ids)).await
+        self.store.write(move |db| delete(db, &ids)).await
     }
 }
 

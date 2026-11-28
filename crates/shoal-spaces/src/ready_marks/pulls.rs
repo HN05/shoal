@@ -73,7 +73,7 @@ impl Spaces {
         let (id, records) = (space.id.to_owned(), self.records.clone());
         let linked = self
             .store
-            .run(move |db| records.assigned_items(db, &id, Some(ItemKind::Pr)));
+            .read(move |db| records.assigned_items(db, &id, Some(ItemKind::Pr)));
         let mut urls = linked.await?;
         if let Some(url) = explicit {
             urls.retain(|linked| linked == url);

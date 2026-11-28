@@ -100,7 +100,7 @@ async fn corrupt_completion(manager: &Fixture, workspace: &Workspace) {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_completion(space_id,record) VALUES (?1,'invalid')",
                 [id],
@@ -278,7 +278,7 @@ async fn failed_checkout() -> (Fixture, Workspace) {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 r#"UPDATE workspaces SET state=?2,git_dir=NULL,
                     pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,
@@ -332,7 +332,7 @@ async fn removal_check_counts_only_its_executions_without_inspection_details() {
         let other_id = other.id;
         manager
             .store
-            .run(move |db| seeds::bare_execution(db, "other", &other_id, ExecutionState::Running))
+            .write(move |db| seeds::bare_execution(db, "other", &other_id, ExecutionState::Running))
             .await
             .unwrap();
         let check = manager
@@ -350,7 +350,7 @@ async fn removal_check_counts_only_its_executions_without_inspection_details() {
         let id = workspace.id.clone();
         manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 seeds::bare_execution(db, "running", &id, ExecutionState::Running)?;
                 seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown)?;
                 // A wrapper the daemon cannot read counts as running.
@@ -385,7 +385,7 @@ async fn deleted_removal_checks_executions_without_inspection_details() {
             let id = workspace.id.clone();
             manager
                 .store
-                .run(move |db| seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown))
+                .write(move |db| seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown))
                 .await
                 .unwrap();
         }
@@ -483,7 +483,7 @@ async fn the_users_removal_takes_a_workspace_whose_setup_never_started() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| seeds::bare_execution(db, "setup", &id, ExecutionState::Running))
+        .write(move |db| seeds::bare_execution(db, "setup", &id, ExecutionState::Running))
         .await
         .unwrap();
     let selected = SpaceSelector::id(&workspace.id);
@@ -508,7 +508,7 @@ async fn the_users_removal_takes_a_workspace_whose_setup_never_started() {
 
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("DELETE FROM executions WHERE id='setup'", [])?;
             Ok(())
         })
@@ -530,7 +530,7 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 r#"UPDATE workspaces SET state='preparing',base_ref=NULL,base_commit=NULL,
                     pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,
@@ -566,7 +566,7 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
     let (id, recorded) = (workspace.id.clone(), base.clone().unwrap());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE workspaces SET base_ref=?2,base_commit=?3 WHERE id=?1",
                 rusqlite::params![id, recorded.reference, recorded.commit],
@@ -1405,7 +1405,7 @@ async fn a_removal_moves_results_up_in_the_transaction_that_deletes_it() {
     let id = bottom.id.clone();
     let parent: Option<SpaceId> = manager
         .store
-        .run(move |db| {
+        .read(move |db| {
             Ok(db.query_row(
                 "SELECT parent_id FROM space_files WHERE space_id=?1",
                 [id],

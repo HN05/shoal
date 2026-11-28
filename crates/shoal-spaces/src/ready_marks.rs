@@ -273,7 +273,7 @@ impl Spaces {
     ) -> Result<Vec<ReviewMark>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let mut selected = list(db, &id)?;
                 selected.retain(|mark| match (&explicit, kind) {
                     (Some(url), _) => mark.url.as_ref() == Some(url),

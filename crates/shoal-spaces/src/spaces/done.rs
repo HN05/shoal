@@ -94,7 +94,7 @@ impl Spaces {
 
     pub async fn completion(&self, id: &SpaceId) -> Result<Option<Completion>> {
         let id = id.to_owned();
-        self.store.run(move |db| recorded(db, &id)).await
+        self.store.read(move |db| recorded(db, &id)).await
     }
 
     /// As `shoal done --integrated` records it, keeping what a completion

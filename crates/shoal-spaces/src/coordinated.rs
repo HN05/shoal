@@ -26,7 +26,7 @@ impl Spaces {
         let records = self.records.clone();
         let states = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 ids.iter()
                     .map(|id| coordinator_state(db, &*records, id, &own, &agents))
                     .collect::<Result<Vec<_>>>()
@@ -51,7 +51,7 @@ impl Spaces {
         let owned = id.to_owned();
         let working = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(match working_coordinator(db, &owned, &own, &agents)? {
                     Working::Here(coordinator) => {
                         Some(tree::agent_runs(db, &coordinator, &agents)?)

@@ -109,7 +109,7 @@ impl Spaces {
                 let root_dir = removed.chat()?.root_dir.clone();
                 Some((removed.space_id, removed.name, root_dir))
             });
-        let files = self.store.run(|db| outside_file_homes(db)).await?;
+        let files = self.store.read(|db| outside_file_homes(db)).await?;
         for (id, name, root_dir) in live.chain(removed).chain(files) {
             if !homes.iter().any(|(known, ..)| *known == id) {
                 homes.push((id, name, root_dir));

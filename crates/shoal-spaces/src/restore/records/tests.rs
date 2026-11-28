@@ -62,7 +62,7 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
     let record = record.clone();
     let owner = record.clone();
     let checkpoints: i64 = (manager.store)
-        .run(move |db| {
+        .read(move |db| {
             Ok(db.query_row(
                 "SELECT COUNT(*) FROM checkpoints WHERE workspace_id=?1",
                 [&owner],

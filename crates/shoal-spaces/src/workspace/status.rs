@@ -45,7 +45,7 @@ impl Spaces {
         let workspace_id = workspace.id.clone();
         let setup_finished = self
             .store
-            .run(move |db| setup_finished(db, &workspace_id))
+            .read(move |db| setup_finished(db, &workspace_id))
             .await?;
         workspace.usage = self.workspace_usage(&workspace.id);
         workspace.job = daemon.workspace_job(&workspace.id).await?;
