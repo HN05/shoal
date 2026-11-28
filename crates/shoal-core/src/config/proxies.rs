@@ -2,48 +2,16 @@
 //! reach their upstream through.
 use std::collections::BTreeMap;
 
-use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
+use anyhow::{Result, ensure};
 
-use crate::value::Value;
+use crate::proxy::Proxy;
 
 pub(crate) type Proxies = BTreeMap<String, Proxy>;
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Proxy {
-    /// The `http` or `https` server root requests go to, such as
-    /// CLIProxyAPI's; without one, each agent's go where they would without
-    /// the proxy.
-    #[serde(default)]
-    pub(crate) upstream: Option<String>,
-    /// The key the upstream gets instead of the agent's own credentials;
-    /// without one, the agent's pass through. Only an `upstream` takes one,
-    /// so an agent's own API never gets a gateway's key.
-    #[serde(default)]
-    pub key: Option<Value>,
-}
 
 pub(crate) fn validate(proxies: &Proxies) -> Result<()> {
     for (name, proxy) in proxies {
         crate::validate::name("proxy", name)?;
-        if let Some(upstream) = &proxy.upstream {
-            shoal_proxy::Upstream::parse(upstream)
-                .with_context(|| format!("machine.proxies.{name}.upstream"))?;
-        }
-        ensure!(
-            proxy.key.is_none() || proxy.upstream.is_some(),
-            "machine.proxies.{name}.key needs an upstream"
-        );
-        if let Some(key) = &proxy.key {
-            crate::value::validate(key, &format!("machine.proxies.{name}.key"))?;
-        }
-        if let Some(Value::Written(key)) = &proxy.key {
-            ensure!(
-                !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_graphic()),
-                "machine.proxies.{name}.key must be visible ASCII text"
-            );
-        }
+        proxy.validate(name)?;
     }
     Ok(())
 }

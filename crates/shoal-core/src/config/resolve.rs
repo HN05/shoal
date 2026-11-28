@@ -34,7 +34,7 @@ pub struct Effective {
     pub resume_commands: crate::named_commands::Commands,
     /// The proxy each AI tool's tracked agents reach their upstream through.
     #[serde(skip)]
-    pub(crate) proxies: BTreeMap<String, crate::config::proxies::Proxy>,
+    pub(crate) proxies: BTreeMap<String, crate::proxy::Proxy>,
     /// The secrets agents receive: every one but those a webhook trigger
     /// of the repository or the global config signs requests with.
     #[serde(skip)]
@@ -269,7 +269,7 @@ impl Effective {
     pub(crate) fn new(
         settings: Settings,
         tools: crate::ai::Tools,
-        proxies: BTreeMap<String, crate::config::proxies::Proxy>,
+        proxies: BTreeMap<String, crate::proxy::Proxy>,
         agent_secrets: crate::secrets::Secrets,
     ) -> Self {
         let commands = |command: fn(&AgentTool) -> &Option<Vec<String>>| {
@@ -404,7 +404,7 @@ impl Effective {
             .map_or(crate::ai::IntegrationKind::None, |tool| tool.integration)
     }
 
-    pub(crate) fn proxy(&self, agent: &Agent) -> Option<&crate::config::proxies::Proxy> {
+    pub(crate) fn proxy(&self, agent: &Agent) -> Option<&crate::proxy::Proxy> {
         self.proxies.get(agent.name())
     }
 }
