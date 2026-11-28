@@ -850,7 +850,7 @@ CREATE TABLE "hub_user_alerts" (
     id INTEGER NOT NULL,
     alert TEXT NOT NULL CHECK (json_valid(alert)), read_marked INTEGER NOT NULL DEFAULT 0
     CHECK(read_marked IN (0,1)), deleted INTEGER NOT NULL DEFAULT 0
-    CHECK(deleted IN (0,1)),
+    CHECK(deleted IN (0,1)), seq INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(member_id, id)
 );
 

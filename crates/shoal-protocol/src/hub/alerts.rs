@@ -91,9 +91,32 @@ pub struct AlertNumbering {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertMarks {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub read: Vec<i64>,
+    pub read: Vec<MarkedAlert>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub deleted: Vec<i64>,
+    pub deleted: Vec<MarkedAlert>,
+}
+
+/// The alert a mark acts on: its number, and its place in its machine's
+/// order, which a mark sent before the hub gave the number again does not
+/// match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MarkedAlert {
+    pub id: i64,
+    pub seq: i64,
+}
+
+impl MarkedAlert {
+    pub fn of(alert: &Alert) -> Self {
+        Self {
+            id: alert.id,
+            seq: alert.seq,
+        }
+    }
+
+    /// Whether it is `alert`.
+    pub fn is(&self, alert: &Alert) -> bool {
+        self.id == alert.id && self.seq == alert.seq
+    }
 }
 
 impl AlertMarks {

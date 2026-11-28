@@ -50,14 +50,21 @@ impl Elsewhere {
         let Some(kept) = self.0.get_mut(machine) else {
             return;
         };
-        for id in &marks.read {
-            if let Some(alert) = kept.get_mut(id) {
+        for marked in &marks.read {
+            if let Some(alert) = kept.get_mut(&marked.id).filter(|alert| marked.is(alert)) {
                 alert.read = true;
             }
         }
-        for id in &marks.deleted {
-            kept.remove(id);
+        for marked in &marks.deleted {
+            if kept.get(&marked.id).is_some_and(|alert| marked.is(alert)) {
+                kept.remove(&marked.id);
+            }
         }
+    }
+
+    /// `machine`'s alert numbered `id`.
+    pub(super) fn alert(&self, machine: &MemberId, id: i64) -> Option<&Alert> {
+        self.0.get(machine)?.get(&id)
     }
 
     pub(super) fn clear(&mut self) {

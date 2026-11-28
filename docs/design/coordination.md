@@ -104,7 +104,9 @@ The copy keeps the change until that machine reports doing the same, so no
 report sent meanwhile undoes it.
 
 A clear covers exactly the alerts the clearing machine knew of. Alerts an
-offline machine records after it stay.
+offline machine records after it stay. A read or a clear names each alert by
+its number and its place in its machine's order, so one that arrives after
+the hub gave the number to a newer alert leaves that alert alone.
 
 Withdrawing an alert goes to its machine, found by its number among the
 unread copies.

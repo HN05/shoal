@@ -8,7 +8,10 @@ use anyhow::{Result, ensure};
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    alerts::Cleared, hub::alerts::AlertMarks, protocol::AlertsFor, space_names::SpaceSelector,
+    alerts::Cleared,
+    hub::alerts::{AlertMarks, MarkedAlert},
+    protocol::AlertsFor,
+    space_names::SpaceSelector,
 };
 use shoal_store::Write;
 
@@ -106,9 +109,9 @@ impl Coordination {
         if !users.is_empty() {
             self.notifications.mark_read(users).await?;
         }
-        for (machine, read) in elsewhere {
+        for (machine, ids) in elsewhere {
             let marks = AlertMarks {
-                read,
+                read: self.notifications.marked(&machine, &ids),
                 ..AlertMarks::default()
             };
             self.mark_elsewhere(daemon, &machine, marks).await?;
@@ -128,10 +131,14 @@ impl Coordination {
     /// they recorded since.
     pub async fn clear_users_alerts(&self, daemon: &dyn Daemon) -> Result<Cleared> {
         let mut cleared = self.notifications.clear().await?;
-        let mut elsewhere: BTreeMap<MemberId, Vec<i64>> = BTreeMap::new();
+        let mut elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>> = BTreeMap::new();
         for alert in self.notifications.copies() {
-            if let Some(machine) = alert.machine {
-                elsewhere.entry(machine.id).or_default().push(alert.id);
+            if let Some(machine) = &alert.machine {
+                let marked = MarkedAlert::of(&alert);
+                elsewhere
+                    .entry(machine.id.clone())
+                    .or_default()
+                    .push(marked);
             }
         }
         for (machine, deleted) in elsewhere {
@@ -145,13 +152,13 @@ impl Coordination {
         Ok(cleared)
     }
 
-    /// Mark the alerts `ids` read that the machine `machine` keeps, as a
-    /// follow that delivered them names it.
+    /// Mark the alerts `read` read that the machine `machine` keeps, as a
+    /// follow that delivered them names them.
     pub async fn mark_copies_read(
         &self,
         daemon: &dyn Daemon,
         machine: &MemberId,
-        read: Vec<i64>,
+        read: Vec<MarkedAlert>,
     ) -> Result<()> {
         let marks = AlertMarks {
             read,

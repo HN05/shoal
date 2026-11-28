@@ -6,6 +6,7 @@ use rusqlite::Connection;
 
 mod agent_modes;
 mod alert_attachments;
+mod alert_marks;
 mod alert_places;
 mod approval_columns;
 mod approval_record_fields;
@@ -33,7 +34,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 347;
+pub const SCHEMA_VERSION: i64 = 348;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -303,6 +304,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         347,
         include_str!("migrations/0347_alert_number_reuse.sql"),
         None,
+    ),
+    (
+        348,
+        include_str!("migrations/0348_alert_copy_places.sql"),
+        Some(Step::Before(alert_marks::place_held_marks)),
     ),
 ];
 

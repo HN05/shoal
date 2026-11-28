@@ -18,7 +18,7 @@ use shoal_ids::member_ids::MemberId;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Cleared, Sent};
 use shoal_protocol::{
     alerts::AlertCursor,
-    hub::alerts::{AlertCopies, AlertMarks},
+    hub::alerts::{AlertCopies, AlertMarks, MarkedAlert},
 };
 
 /// Operations on the client type [`AlertKind`] that only the `shoal` command uses.
@@ -212,16 +212,16 @@ impl Notifications {
         }
         (self.store)
             .write(move |tx| {
-                for id in &marks.read {
+                for marked in &marks.read {
                     tx.execute(
-                        "UPDATE alerts SET read=1 WHERE id=?1 AND recipient_id IS NULL",
-                        [id],
+                        "UPDATE alerts SET read=1 WHERE id=?1 AND seq=?2 AND recipient_id IS NULL",
+                        params![marked.id, marked.seq],
                     )?;
                 }
-                for id in &marks.deleted {
+                for marked in &marks.deleted {
                     tx.execute(
-                        "DELETE FROM alerts WHERE id=?1 AND recipient_id IS NULL",
-                        [id],
+                        "DELETE FROM alerts WHERE id=?1 AND seq=?2 AND recipient_id IS NULL",
+                        params![marked.id, marked.seq],
                     )?;
                 }
                 Ok(())
@@ -236,6 +236,15 @@ impl Notifications {
     pub fn mark_copies(&self, machine: &MemberId, marks: &AlertMarks) {
         self.elsewhere.lock().unwrap().mark(machine, marks);
         self.recorded();
+    }
+
+    /// The alerts numbered `ids` among this machine's copies of `machine`'s,
+    /// as marks name them.
+    pub fn marked(&self, machine: &MemberId, ids: &[i64]) -> Vec<MarkedAlert> {
+        let elsewhere = self.elsewhere.lock().unwrap();
+        (ids.iter())
+            .filter_map(|id| elsewhere.alert(machine, *id).map(MarkedAlert::of))
+            .collect()
     }
 
     /// This machine's copy of another machine's alert `id`: the unread one,

@@ -34,7 +34,7 @@ fn the_hub_s_copy_of_another_machine_s_alert_takes_its_place() -> Result<()> {
     migrate(&mut db)?;
     assert_eq!(
         rows(&db, "hub_user_alerts")?,
-        [r#"('desk', 4, '{"id":4,"seq":4}', 0, 0)"#]
+        [r#"('desk', 4, '{"id":4,"seq":4}', 0, 0, 4)"#]
     );
     Ok(())
 }

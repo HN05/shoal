@@ -80,8 +80,8 @@ fn what_another_machine_did_stays_until_the_alert_s_machine_reports_doing_it() {
     let unread = || vec![alert(1, "one"), alert(2, "two")];
     report(&mut db, "desk", UsersAlerts::Whole(unread()));
     let marks = AlertMarks {
-        read: vec![1],
-        deleted: vec![2],
+        read: vec![MarkedAlert { id: 1, seq: 1 }],
+        deleted: vec![MarkedAlert { id: 2, seq: 2 }],
     };
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     mark(&tx, &desk, &marks).unwrap();
@@ -97,5 +97,24 @@ fn what_another_machine_did_stays_until_the_alert_s_machine_reports_doing_it() {
     let mut read = alert(1, "one");
     read.read = true;
     report(&mut db, "desk", UsersAlerts::Whole(vec![read]));
+    assert_eq!(pending(&db, &desk).unwrap(), AlertMarks::default());
+}
+
+#[test]
+fn a_mark_of_an_alert_whose_number_another_took_since_changes_nothing() {
+    let mut db = database();
+    let desk = MemberId::from("desk".to_owned());
+    // The desk's alert 1 is a newer one than the copy a machine marked.
+    let mut newer = alert(1, "newer");
+    newer.seq = 9;
+    report(&mut db, "desk", UsersAlerts::Whole(vec![newer]));
+    let stale = MarkedAlert { id: 1, seq: 1 };
+    let marks = AlertMarks {
+        read: vec![stale],
+        deleted: vec![stale],
+    };
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    assert_eq!(mark(&tx, &desk, &marks).unwrap(), None);
+    tx.commit().unwrap();
     assert_eq!(pending(&db, &desk).unwrap(), AlertMarks::default());
 }

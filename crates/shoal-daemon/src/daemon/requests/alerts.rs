@@ -15,6 +15,7 @@ use super::super::{
 use super::acting::acting;
 use crate::protocol::{self, AlertMethod, AlertTarget, AlertsFor, Body, Response};
 use shoal_protocol::alerts::AlertCursor;
+use shoal_protocol::hub::alerts::MarkedAlert;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn handle(
@@ -186,7 +187,7 @@ async fn watch_alerts(
         let batch = manager.notifications.after(&after, 100).await?;
         for alert in batch {
             after.deliver(&alert);
-            let (id, machine) = (alert.id, alert.machine.clone());
+            let (id, seq, machine) = (alert.id, alert.seq, alert.machine.clone());
             let response = Response::new(request_id, Body::Alert(alert));
             protocol::write(&mut writer, &response).await?;
             if keep_unread {
@@ -198,7 +199,8 @@ async fn watch_alerts(
                 None => manager.notifications.mark_read(vec![id]).await?,
                 Some(machine) => {
                     let coordination = &manager.coordination;
-                    let marked = coordination.mark_copies_read(&*manager, &machine.id, vec![id]);
+                    let read = vec![MarkedAlert { id, seq }];
+                    let marked = coordination.mark_copies_read(&*manager, &machine.id, read);
                     marked.await?
                 }
             }

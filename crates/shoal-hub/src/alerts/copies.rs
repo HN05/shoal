@@ -11,7 +11,7 @@ use shoal_protocol::{
     alerts::Alert,
     hub::{
         Machine,
-        alerts::{AlertCopies, AlertMarks, UsersAlerts},
+        alerts::{AlertCopies, AlertMarks, MarkedAlert, UsersAlerts},
     },
 };
 use tokio::sync::broadcast;
@@ -70,7 +70,7 @@ pub(crate) fn record(
     };
     let mut removed = Vec::new();
     for id in gone {
-        let shown = !marks_of(tx, member, id)?.is_some_and(|marks| marks.deleted);
+        let shown = !cleared(tx, member, id)?;
         let deleted = tx.execute(
             "DELETE FROM hub_user_alerts WHERE member_id=?1 AND id=?2",
             params![member, id],
@@ -82,20 +82,25 @@ pub(crate) fn record(
     let mut changed = Vec::new();
     for mut alert in alerts {
         alert.machine = Some(machine.clone());
-        let marks = marks_of(tx, member, alert.id)?.unwrap_or_default();
+        let marks = marks_of(tx, member, MarkedAlert::of(&alert))?.unwrap_or_default();
         if marks.deleted {
             continue;
         }
         let read_marked = marks.read && !alert.read;
         alert.read |= marks.read;
+        // A copy of a newer alert that took the number drops the marks of
+        // the one before.
         let updated = tx.execute(
-            "INSERT INTO hub_user_alerts(member_id, id, alert, read_marked) VALUES (?1,?2,?3,?4)
+            "INSERT INTO hub_user_alerts(member_id, id, seq, alert, read_marked)
+                VALUES (?1,?2,?3,?4,?5)
              ON CONFLICT(member_id, id) DO UPDATE
-                SET alert=excluded.alert, read_marked=excluded.read_marked
+                SET seq=excluded.seq, alert=excluded.alert, read_marked=excluded.read_marked,
+                    deleted=0
                 WHERE alert IS NOT excluded.alert OR read_marked IS NOT excluded.read_marked",
             params![
                 member,
                 alert.id,
+                alert.seq,
                 serde_json::to_string(&alert)?,
                 read_marked
             ],
@@ -115,8 +120,8 @@ pub(crate) fn mark(
     marks: &AlertMarks,
 ) -> Result<Option<AlertCopies>> {
     let mut changed = Vec::new();
-    for &id in &marks.read {
-        let Some(mut alert) = shown(tx, member, id)? else {
+    for marked in &marks.read {
+        let Some(mut alert) = shown(tx, member, *marked)? else {
             continue;
         };
         if alert.read {
@@ -125,18 +130,19 @@ pub(crate) fn mark(
         alert.read = true;
         tx.execute(
             "UPDATE hub_user_alerts SET alert=?3, read_marked=1 WHERE member_id=?1 AND id=?2",
-            params![member, id, serde_json::to_string(&alert)?],
+            params![member, marked.id, serde_json::to_string(&alert)?],
         )?;
         changed.push(alert);
     }
     let mut removed = Vec::new();
-    for &id in &marks.deleted {
+    for marked in &marks.deleted {
         let deleted = tx.execute(
-            "UPDATE hub_user_alerts SET deleted=1 WHERE member_id=?1 AND id=?2 AND deleted=0",
-            params![member, id],
+            "UPDATE hub_user_alerts SET deleted=1
+                WHERE member_id=?1 AND id=?2 AND seq=?3 AND deleted=0",
+            params![member, marked.id, marked.seq],
         )?;
         if deleted > 0 {
-            removed.push(id);
+            removed.push(marked.id);
         }
     }
     Ok(changes(member, changed, removed))
@@ -146,16 +152,22 @@ pub(crate) fn mark(
 /// not reported doing yet.
 pub(crate) fn pending(db: &Connection, member: &MemberId) -> Result<AlertMarks> {
     let mut statement = db.prepare(
-        "SELECT id, deleted FROM hub_user_alerts
+        "SELECT id, seq, deleted FROM hub_user_alerts
             WHERE member_id=?1 AND (read_marked=1 OR deleted=1) ORDER BY id",
     )?;
-    let rows = statement.query_map([member], |row| Ok((row.get(0)?, row.get(1)?)));
+    let rows = statement.query_map([member], |row| {
+        let marked = MarkedAlert {
+            id: row.get(0)?,
+            seq: row.get(1)?,
+        };
+        Ok((marked, row.get(2)?))
+    });
     let mut marks = AlertMarks::default();
     for row in rows? {
-        let (id, deleted): (i64, bool) = row?;
+        let (marked, deleted): (MarkedAlert, bool) = row?;
         match deleted {
-            true => marks.deleted.push(id),
-            false => marks.read.push(id),
+            true => marks.deleted.push(marked),
+            false => marks.read.push(marked),
         }
     }
     Ok(marks)
@@ -200,13 +212,14 @@ fn changes(member: &MemberId, changed: Vec<Alert>, mut removed: Vec<i64>) -> Opt
     })
 }
 
-/// What another machine did to `member`'s alert `id` that it has not
+/// What another machine did to `member`'s alert `marked` that it has not
 /// reported doing, none without a copy of it.
-fn marks_of(db: &Connection, member: &MemberId, id: i64) -> Result<Option<Marks>> {
+fn marks_of(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Option<Marks>> {
     Ok(db
         .query_row(
-            "SELECT read_marked, deleted FROM hub_user_alerts WHERE member_id=?1 AND id=?2",
-            params![member, id],
+            "SELECT read_marked, deleted FROM hub_user_alerts
+                WHERE member_id=?1 AND id=?2 AND seq=?3",
+            params![member, marked.id, marked.seq],
             |row| {
                 Ok(Marks {
                     read: row.get(0)?,
@@ -217,13 +230,24 @@ fn marks_of(db: &Connection, member: &MemberId, id: i64) -> Result<Option<Marks>
         .optional()?)
 }
 
-/// The hub's copy of `member`'s alert `id`, unless another machine
+/// Whether another machine cleared the hub's copy of `member`'s alert
+/// `id`.
+fn cleared(db: &Connection, member: &MemberId, id: i64) -> Result<bool> {
+    shoal_store::exists(
+        db,
+        "SELECT 1 FROM hub_user_alerts WHERE member_id=?1 AND id=?2 AND deleted=1",
+        params![member, id],
+    )
+}
+
+/// The hub's copy of `member`'s alert `marked`, unless another machine
 /// cleared it.
-fn shown(db: &Connection, member: &MemberId, id: i64) -> Result<Option<Alert>> {
+fn shown(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Option<Alert>> {
     let alert: Option<String> = db
         .query_row(
-            "SELECT alert FROM hub_user_alerts WHERE member_id=?1 AND id=?2 AND deleted=0",
-            params![member, id],
+            "SELECT alert FROM hub_user_alerts
+                WHERE member_id=?1 AND id=?2 AND seq=?3 AND deleted=0",
+            params![member, marked.id, marked.seq],
             |row| row.get(0),
         )
         .optional()?;
