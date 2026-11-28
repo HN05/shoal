@@ -32,4 +32,4 @@ pub use migrations::SCHEMA_VERSION;
 pub use ports::ports;
 pub use rows::{REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, repository, workspace};
 pub use sql::{exists, json_column, json_text, narrowing_column};
-pub use store::{Store, write_transaction};
+pub use store::Store;

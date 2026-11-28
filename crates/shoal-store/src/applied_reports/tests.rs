@@ -1,7 +1,7 @@
 use anyhow::bail;
 
 use super::*;
-use crate::{test_support::migrated, write_transaction};
+use crate::{store::write_transaction, test_support::migrated};
 
 /// Apply `report` in a transaction of its own, counting it in `applied`.
 fn apply(db: &mut Connection, report: &ReportId, applied: &mut u32) -> Result<Option<()>> {

@@ -65,9 +65,9 @@ should take another shape, change it now, while that is cheap.
 
 ### Daemon code
 
-- A store operation that needs a transaction runs in `Store::write`, or in
-  `Store::read` when it only reads. One that opens its own on `Store::run`
-  says why.
+- A store operation runs in `Store::write`, or in `Store::read` when it only
+  reads. One that commits or rolls back on its own, such as a claim that keeps
+  a grant but drops a busy outcome, runs in `Store::write_committing`.
 - Refuse a request only for a reason `docs/design/overview.md` accepts. Support
   any other request instead, or file an issue for it when that lies outside the
   change.

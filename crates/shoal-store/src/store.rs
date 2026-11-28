@@ -46,9 +46,9 @@ impl Store {
     }
 
     /// Run once on the connection's blocking worker, waiting for queue space.
-    /// Prefer `write` or `read`; this suits an operation that manages its own
-    /// transactions or needs none.
-    pub async fn run<T: Send + 'static>(
+    /// Only the store's own code reaches the raw connection: the migration
+    /// opens its own transaction, since tests migrate plain connections.
+    pub(crate) async fn run<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
@@ -107,9 +107,9 @@ impl Store {
     }
 }
 
-/// Run `operation` in an immediate transaction on `db`, as [`Store::write`]
-/// does, for an operation that runs several transactions on the worker.
-pub fn write_transaction<T>(
+/// Run `operation` in an immediate transaction on `db`, committing when it
+/// succeeds.
+pub(crate) fn write_transaction<T>(
     db: &mut Connection,
     operation: impl FnOnce(&Transaction<'_>) -> Result<T>,
 ) -> Result<T> {

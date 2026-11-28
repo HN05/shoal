@@ -139,6 +139,18 @@ an unfinished transaction discards the connection before the next operation.
 
 ### Transactions
 
+Every store operation runs in a transaction, so its writes commit or roll back
+as a whole. A write takes an immediate transaction that commits when the
+operation succeeds and rolls back when it fails. A read takes a deferred
+transaction on a query-only connection, so a write inside a read fails instead
+of turning it into a write. An operation that decides its own outcome takes
+the write transaction itself: committing keeps its changes, and dropping it
+rolls them back. Only the store's own code, such as the migration, reaches the
+connection outside a transaction.
+
+An operation that must not let one failure undo another, such as delivering
+each space's turn retry, runs one transaction for each.
+
 An atomic claim takes a short transaction. Slow operations stay outside
 transactions. Failures and migrations keep ownership as it was.
 
