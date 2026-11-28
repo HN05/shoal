@@ -15,13 +15,15 @@ use std::{
     path::PathBuf,
 };
 
+use crate::process::executable::Invoked;
+
 mod inherited;
 mod kept;
 mod lease;
+pub mod responsibility;
 mod sweep;
 
-pub(crate) use inherited::invoked;
-pub use inherited::{Invoked, take as take_inherited};
+pub use inherited::take as take_inherited;
 use lease::Lease;
 
 /// The file each copy's users hold a shared lock on.

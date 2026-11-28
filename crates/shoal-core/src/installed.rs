@@ -20,7 +20,7 @@ impl Executable {
     /// the file the process it replaced was started through as it was then,
     /// so an upgrade during the replacement shows too.
     pub fn current() -> Self {
-        if let Some(invoked) = crate::releases::invoked() {
+        if let Some(invoked) = crate::process::executable::inherited() {
             return Self {
                 path: Some(invoked.path.clone()),
                 identity: invoked.identity,

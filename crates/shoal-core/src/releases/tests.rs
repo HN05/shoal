@@ -1,7 +1,7 @@
 use std::fs;
 
 use super::*;
-use crate::{env, fsutil::FileIdentity};
+use crate::{env, fsutil::FileIdentity, process::executable::Invoked};
 
 fn variable<'a>(replacement: &'a Replacement, name: &str) -> Option<&'a OsString> {
     replacement

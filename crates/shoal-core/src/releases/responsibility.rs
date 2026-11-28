@@ -6,7 +6,7 @@
 //! program by itself, so a restarted agent asks for Claude Code's own grant.
 //! An execution wrapper outlives what it starts, so it claims responsibility
 //! and everything it runs uses Shoal's grant.
-use crate::releases::Releases;
+use super::Releases;
 
 /// Make this process responsible for itself and everything it starts, by
 /// replacing it with a copy of its release in `releases`, or with its own
@@ -39,7 +39,8 @@ mod macos {
 
     use crate::{
         env,
-        releases::{Invoked, Releases, Replacement},
+        process::executable::Invoked,
+        releases::{Releases, Replacement},
     };
 
     pub(super) unsafe fn claim(releases: Option<&Releases>) {

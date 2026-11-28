@@ -1,11 +1,77 @@
-//! The executable this process runs, and the path it was started through.
+//! The executable this process runs, and the path it was started through,
+//! including the path a process this one replaced handed it.
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
-use crate::fsutil::executables::is_executable;
+use crate::{
+    env,
+    fsutil::{FileIdentity, executables::is_executable},
+};
+
+/// The path a process was started through, and the file there at the time.
+#[derive(Debug, Clone)]
+pub struct Invoked {
+    pub(crate) path: PathBuf,
+    pub(crate) identity: Option<FileIdentity>,
+}
+
+impl Invoked {
+    /// `path`, with the file there now.
+    pub fn at(path: PathBuf) -> Self {
+        let identity = FileIdentity::of(&path).ok();
+        Self { path, identity }
+    }
+
+    /// Whether the file at the path is still the one there at the time; not
+    /// once an upgrade replaced or removed it.
+    pub(crate) fn unchanged(&self) -> bool {
+        self.identity
+            .is_some_and(|identity| FileIdentity::of(&self.path).is_ok_and(|now| now == identity))
+    }
+
+    /// The variables that hand this path to the program this process
+    /// replaces itself with.
+    pub(crate) fn handover(&self) -> io::Result<Vec<(&'static str, OsString)>> {
+        let mut variables = vec![(env::RELEASE_INVOKED, self.path.clone().into_os_string())];
+        if let Some(identity) = self.identity {
+            variables.push((
+                env::RELEASE_INVOKED_IDENTITY,
+                serde_json::to_string(&identity)?.into(),
+            ));
+        }
+        Ok(variables)
+    }
+}
+
+static INHERITED: OnceLock<Option<Invoked>> = OnceLock::new();
+
+/// Keep the path the process this one replaced handed it, and drop the
+/// variables so they never reach the programs this one starts.
+///
+/// # Safety
+/// Call before any other thread exists.
+pub(crate) unsafe fn take_inherited() {
+    let invoked = std::env::var_os(env::RELEASE_INVOKED).map(|path| Invoked {
+        path: path.into(),
+        identity: std::env::var(env::RELEASE_INVOKED_IDENTITY)
+            .ok()
+            .and_then(|identity| serde_json::from_str(&identity).ok()),
+    });
+    for name in [env::RELEASE_INVOKED, env::RELEASE_INVOKED_IDENTITY] {
+        // SAFETY: the caller guarantees no other thread reads the environment.
+        unsafe { std::env::remove_var(name) };
+    }
+    let _ = INHERITED.set(invoked);
+}
+
+/// The path the process this one replaced was started through.
+pub(crate) fn inherited() -> Option<&'static Invoked> {
+    INHERITED.get()?.as_ref()
+}
 
 /// The absolute path this process was started through. Unlike `current_exe`
 /// on Linux, it keeps an installation symlink instead of resolving into a
@@ -15,7 +81,7 @@ use crate::fsutil::executables::is_executable;
 /// process it replaced handed it, while the file there is the one it was then.
 pub(crate) fn invoked_executable() -> io::Result<PathBuf> {
     let current = running_executable()?;
-    if let Some(invoked) = crate::releases::invoked() {
+    if let Some(invoked) = inherited() {
         return Ok(if invoked.unchanged() {
             invoked.path.clone()
         } else {

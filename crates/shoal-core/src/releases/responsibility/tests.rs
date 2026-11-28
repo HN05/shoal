@@ -5,10 +5,7 @@ use std::{
 };
 
 use super::macos::{Attributes, Image};
-use crate::{
-    env,
-    releases::{Invoked, Replacement},
-};
+use crate::{env, process::executable::Invoked, releases::Replacement};
 
 unsafe extern "C" {
     fn responsibility_get_pid_responsible_for_pid(pid: libc::pid_t) -> libc::pid_t;

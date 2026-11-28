@@ -21,8 +21,9 @@ use crate::{
     fsutil::{FileIdentity, descriptors::set_inherited},
     model::ExecutionPlan,
     paths::Paths,
+    process::executable::Invoked,
     protocol::{Control, ExecutionEvent, timing},
-    releases::{Invoked, Releases, Replacement},
+    releases::{Releases, Replacement},
     sessions::Origin,
     workers::{Worker, internal_command},
 };

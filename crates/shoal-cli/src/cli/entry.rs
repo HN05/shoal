@@ -5,8 +5,8 @@ use futures_util::future::LocalBoxFuture;
 
 use crate::cli::{self, Cli};
 use crate::{
-    WORKER_STACK, client, daemon_handoff::Handoff, env, git, paths::Paths, process, profile,
-    releases, stdout,
+    WORKER_STACK, client, daemon_handoff::Handoff, env, git, paths::Paths, profile, releases,
+    stdout,
 };
 
 /// Runs the daemon in this process, given its state, whether its service
@@ -43,7 +43,7 @@ pub fn run(daemon: RunDaemon) {
             .map(|paths| releases::Releases::new(paths.releases()));
         // SAFETY: no other threads exist before the runtime starts, and the
         // startup variables removed below still reach the replacement.
-        unsafe { process::responsibility::claim(releases) };
+        unsafe { releases::responsibility::claim(releases) };
     }
     cli.daemon_handoff = Handoff::take().unwrap_or_else(|error| {
         eprintln!("error: {error:#}");
