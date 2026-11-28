@@ -451,6 +451,29 @@ async fn a_reset_and_a_failure_hold_the_retry_in_either_order() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_postponed_delivery_keeps_a_reset_recorded_after_it_failed() -> Result<()> {
+    let (fixture, workspace, execution) = agent("").await;
+    report(&fixture, &workspace, execution.as_str(), AgentState::Idle).await;
+    let (id, execution) = (workspace.id.clone(), execution.clone());
+    let reset = UnixTime::from_seconds(4_000_000_000_000);
+    let due_at = fixture
+        .agents
+        .store
+        .write(move |tx| {
+            let failure = TurnFailure::RateLimited.into();
+            let failed_at = UnixTime::from_seconds(1000);
+            record_failure(tx, &id, &execution, failure, failed_at, 0.5)?;
+            // The reset lands between the failed delivery and its postponement.
+            record_reset(tx, &execution, Some(reset))?;
+            postpone(tx, &id, failed_at + secs(FIRST_DELAY_SECS))?;
+            Ok::<_, anyhow::Error>(get(tx, &id)?.context("held retry")?.due_at)
+        })
+        .await?;
+    assert_eq!(due_at, reset + RESET_MARGIN);
+    Ok(())
+}
+
+#[tokio::test]
 async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result<()> {
     let (fixture, workspace, execution) = agent("").await;
     report(&fixture, &workspace, execution.as_str(), AgentState::Idle).await;

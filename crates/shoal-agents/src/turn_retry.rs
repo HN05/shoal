@@ -366,9 +366,11 @@ fn deliver(
     Ok(due.deliverable)
 }
 
+/// Hold the space's retry until at least `due_at`, keeping a later
+/// deadline, such as one a reset recorded after the failed delivery.
 fn postpone(db: &Connection, space_id: &SpaceId, due_at: UnixTime) -> Result<()> {
     db.execute(
-        "UPDATE space_turn_retries SET due_at=?2 WHERE space_id=?1 AND delivered=0",
+        "UPDATE space_turn_retries SET due_at=MAX(due_at,?2) WHERE space_id=?1 AND delivered=0",
         params![space_id, due_at],
     )?;
     Ok(())
