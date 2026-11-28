@@ -415,7 +415,7 @@ impl Config {
         let tools = crate::ai::tools(&agents);
         crate::config::proxies::validate_routes(&tools, &self.machine.proxies)?;
         let proxies = crate::config::proxies::routes(&tools, &self.machine.proxies);
-        let agent_secrets = crate::secrets::for_agents(&settings, &self.triggers(), layers);
+        let agent_secrets = resolve::agent_secrets(&settings, &self.triggers(), layers);
         Ok(Effective::new(settings, tools, proxies, agent_secrets))
     }
 }

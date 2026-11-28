@@ -767,3 +767,30 @@ fn named_tables_report_replacement_by_name() {
     assert_eq!(effective.commands["check"], ["check"]);
     assert!(!effective.commands.contains_key("claude"));
 }
+
+#[test]
+fn agents_never_receive_a_secret_a_webhook_signs_with() {
+    let config = Config::from_toml(
+        "[secrets.GLOBAL_HOOK]\nvalue = { cmd = ['true'] }\n[secrets.API_KEY]\nvalue = { cmd = ['true'] }\n\
+         [triggers.forge]\non = 'webhook'\nsecret = 'GLOBAL_HOOK'\nsignature = 'forgejo'\n",
+    )
+    .unwrap();
+    let layers = ConfigLayers {
+        local_config: parse(
+            "[secrets.REPO_HOOK]\nvalue = { cmd = ['true'] }\n[secrets.CHECKOUT_HOOK]\nvalue = { cmd = ['true'] }\n\
+             [triggers.issues]\non = 'webhook'\nsecret = 'REPO_HOOK'\nsignature = 'github'\n",
+        )
+        .unwrap(),
+        // A trigger of the checkout's file, which a worktree's can lack.
+        signing_secrets: ["CHECKOUT_HOOK".to_owned()].into(),
+        ..Default::default()
+    };
+
+    let settings = config.resolve(&layers).unwrap();
+
+    assert_eq!(
+        settings.agent_secrets.keys().collect::<Vec<_>>(),
+        ["API_KEY"]
+    );
+    assert_eq!(settings.secrets.len(), 4);
+}

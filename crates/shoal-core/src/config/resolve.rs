@@ -1,7 +1,10 @@
 //! One declaration of each repository-overridable option drives both
 //! layering and provenance, so a reported layer is the one whose value is in
 //! effect.
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
 
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -230,6 +233,25 @@ fn levels(layers: &[RepoConfig]) -> (RepoConfig, RepoConfig) {
     };
     let (global, repository) = layers.split_at(3);
     (level(global), level(repository))
+}
+
+/// The secrets of `settings` that agents receive: every one but those a
+/// webhook trigger signs requests with, of `settings`, of the global
+/// config's `global` triggers or that `layers` name, so that no agent can
+/// sign its own and start spaces as the user.
+pub(crate) fn agent_secrets(
+    settings: &Settings,
+    global: &crate::triggers::Triggers,
+    layers: &ConfigLayers,
+) -> crate::secrets::Secrets {
+    let triggers = (settings.triggers.values()).chain(global.values());
+    let signing: BTreeSet<&str> = (triggers.filter_map(|trigger| trigger.signing_secret()))
+        .chain(layers.signing_secrets.iter().map(String::as_str))
+        .collect();
+    (settings.secrets.iter())
+        .filter(|(name, _)| !signing.contains(name.as_str()))
+        .map(|(name, secret)| (name.clone(), secret.clone()))
+        .collect()
 }
 
 #[cfg(any(test, feature = "test-support"))]
