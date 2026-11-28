@@ -295,8 +295,9 @@ A job is expected to use the 95th percentile of the resident memory its latest
 - Before a job has run, it counts at what a starting agent counts at.
 
 Until its runner ends, a job reserves what it is expected to use beyond what
-its workspace used at the latest usage sample. Before the first sample it
-reserves all of it.
+its workspace holds now. On Linux that is the working set of the scopes its
+work runs in, as its peaks count it. Elsewhere, and where it runs in no scope,
+it is the latest usage sample. Before either reading it reserves all of it.
 
 Shoal reserves no CPU for a job. Instead, a job beside running ones waits
 while the machine's CPU has been busy at or above `[machine.overload.warning]

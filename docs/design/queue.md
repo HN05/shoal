@@ -196,6 +196,10 @@ therefore reserves what it has yet to use: its expected memory less what its
 workspace uses now. Counting it only while it is young would let each pass
 admit another job against memory the running ones will soon need.
 
+What the workspace uses is read as its peaks are, from its scopes' working
+set. A usage sample counts no page cache, so a job at its peak would still
+reserve its active cache, which the slice's reading already holds.
+
 ### Busy CPU
 
 A job beside running ones waits while the CPU has stayed at or above the CPU

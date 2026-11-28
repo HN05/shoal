@@ -17,7 +17,7 @@ pub struct JobLoad {
     pub age: Duration,
     /// What its runs are expected to use.
     pub cost: JobCost,
-    /// What its workspace used at the latest usage sample.
+    /// What its workspace holds now, as its peaks count it.
     pub memory: Option<u64>,
 }
 
@@ -39,8 +39,9 @@ impl Runner {
             loads.push(JobLoad {
                 age: now.duration_since(job.launched_at.unwrap_or(now)),
                 cost: self.job_cost(&job.repository_id, &job.job).await?,
-                memory: (job.workspace_id.and_then(|id| daemon.workspace_usage(&id)))
-                    .map(|usage| usage.memory_bytes),
+                memory: job
+                    .workspace_id
+                    .and_then(|id| workspace_memory(daemon, &id)),
             });
         }
         Ok(loads)
@@ -84,6 +85,16 @@ impl Runner {
                 job: job.job,
             });
         Ok(starting.chain(running).collect())
+    }
+}
+
+/// What the job's workspace `id` holds now, as its peaks count it: the
+/// working set of the scopes its work runs in, or the latest usage sample
+/// where it runs in none.
+fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
+    match shoal_core::process::work_slice::space_working_set(id) {
+        Ok(Some(working_set)) => Some(working_set),
+        Ok(None) | Err(_) => daemon.workspace_usage(id).map(|usage| usage.memory_bytes),
     }
 }
 

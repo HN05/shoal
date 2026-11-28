@@ -59,8 +59,7 @@ pub struct Agents {
     pub settled_memory: u64,
     pub measured: u32,
     /// The memory the jobs starting or running have yet to use: what each
-    /// is expected to use beyond what its workspace used at the latest
-    /// sample.
+    /// is expected to use beyond what its workspace holds now.
     pub job_reservation: u64,
     /// Commands and seed builds running.
     pub commands: u32,
@@ -83,8 +82,8 @@ pub enum Activity {
     /// An agent awaiting reattachment or resume, which runs nothing here.
     Stopped,
     /// A CI job admitted this long ago, expected to use `cost`, whose
-    /// workspace used `memory` at the latest usage sample, `None` without
-    /// one.
+    /// workspace holds `memory` now, as its peaks count it, `None` where it
+    /// cannot be read.
     Job {
         age: Duration,
         cost: JobCost,
@@ -243,8 +242,8 @@ impl Agents {
 
     /// The memory the jobs among `activities` have yet to use: each one's
     /// expected memory, or an agent's start before it has run, less what its
-    /// workspace used at the latest sample, the whole of it without one. The
-    /// machine's memory reading already holds what a job uses.
+    /// workspace holds now, the whole of it without a reading. The machine's
+    /// memory reading already holds what a job uses.
     fn job_reservation(&self, activities: &[Activity]) -> u64 {
         let agent = self.agent_memory();
         activities

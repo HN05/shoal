@@ -1,7 +1,11 @@
 //! Where Shoal's work slice on Linux, [`SLICE`], and the scopes of its work
-//! sit in the control-group hierarchy, and which processes run in them.
+//! sit in the control-group hierarchy, which processes run in them and
+//! what a space's scopes hold.
 //! Starting work there and capping the slice's memory belong to `service`.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use shoal_ids::space_ids::SpaceId;
 
 /// The slice of the user's service manager Shoal's work runs in, which
 /// systemd nests in `shoal.slice`.
@@ -18,8 +22,44 @@ pub(crate) fn scope_space(groups: &str) -> Option<&str> {
     let slice = format!("/shoal.slice/{SLICE}/");
     let path = (groups.lines()).find_map(|line| line.strip_prefix("0::"))?;
     let unit = path.split_once(&slice)?.1.split('/').next()?;
+    unit_space(unit)
+}
+
+/// The ID of the space a scope's `unit` was named for; `None` for a unit
+/// not named for a space.
+fn unit_space(unit: &str) -> Option<&str> {
     let named = unit.strip_prefix(SCOPE_PREFIX)?.strip_suffix(".scope")?;
     Some(named.rsplit_once('-')?.0)
+}
+
+/// The working set of the scopes the work of `space` runs in, as their
+/// peaks count it; `None` without the slice or a scope of the space in it.
+pub fn space_working_set(space: &SpaceId) -> Result<Option<u64>> {
+    let Some(slice) = control_group() else {
+        return Ok(None);
+    };
+    working_set_in(&slice, space)
+}
+
+/// The working set of the scopes named for `space` in the slice's control
+/// group `slice`; a scope gone while it is read holds nothing.
+fn working_set_in(slice: &Path, space: &SpaceId) -> Result<Option<u64>> {
+    let entries = match std::fs::read_dir(slice) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error).with_context(|| format!("read {}", slice.display())),
+    };
+    let mut total = None;
+    for entry in entries {
+        let entry = entry.with_context(|| format!("read {}", slice.display()))?;
+        let name = entry.file_name();
+        if name.to_str().and_then(unit_space) != Some(space.as_str()) {
+            continue;
+        }
+        let held = super::control_group::working_set(&entry.path())?;
+        total = Some(total.unwrap_or(0u64).saturating_add(held.unwrap_or(0)));
+    }
+    Ok(total)
 }
 
 /// The slice's control group, where the user's service manager keeps it;
