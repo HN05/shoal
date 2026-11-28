@@ -846,7 +846,7 @@ impl RunningAgent {
         bounded(self.executing).await.unwrap().unwrap();
         let id = self.workspace.id.clone();
         (manager.store)
-            .run(move |db| {
+            .write(move |db| {
                 let mut query = db.prepare(
                     "SELECT kind, record FROM space_events WHERE space_id=?1
                      AND kind IN ('agent_stopped','agent_exited')",

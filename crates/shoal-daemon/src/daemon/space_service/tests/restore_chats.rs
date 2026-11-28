@@ -65,7 +65,7 @@ async fn a_removed_chat_comes_back_under_its_id_below_its_parent() {
     assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
     let id = chat.id.clone();
     let last: String = (manager.store)
-        .run(move |db| {
+        .read(move |db| {
             Ok(db.query_row(
                 "SELECT kind FROM space_events
                     WHERE space_id=?1 ORDER BY id DESC LIMIT 1",

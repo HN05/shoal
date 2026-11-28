@@ -91,7 +91,7 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
     let (_root, manager) = crate::daemon::test_support::manager().await;
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             owners(db)?;
             for key in ["approve", "deny"] {
                 let mut request = sample(&SpaceId::from("owner"), Target::Simulator);
@@ -232,7 +232,7 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
     }
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE workspaces SET state='failed' WHERE id='owner'", [])?;
             Ok(())
         })
@@ -443,7 +443,7 @@ async fn a_withdrawn_request_is_never_announced_afterwards() {
 async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates() -> Result<()> {
     let (root, manager) = crate::daemon::test_support::manager().await;
     let path = root.path().to_owned();
-    manager.store.run(move |db| {
+    manager.store.write(move |db| {
             owners(db)?;
             db.execute("UPDATE workspaces SET path=?1 WHERE id='owner'", [path.to_str().unwrap()])?;
             for (id, scope, status) in [
@@ -473,7 +473,7 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
     );
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             assert!(by_key(db, "global")?.is_some());
             assert_eq!(
                 db.query_row("SELECT COUNT(*) FROM resource_leases", [], |r| r
@@ -493,7 +493,7 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
         .await?;
     manager
         .store
-        .run(|db| {
+        .read(|db| {
             assert!(by_key(db, "global")?.is_none());
             assert!(!by_key(db, "repo")?.unwrap().active);
             assert_eq!(

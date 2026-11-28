@@ -17,7 +17,7 @@ async fn launched_ago(manager: &Manager, id: &str, seconds: u64) {
     let id = id.to_owned();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE ci_jobs SET launched_at=?2 WHERE id=?1",
                 params![id, at],

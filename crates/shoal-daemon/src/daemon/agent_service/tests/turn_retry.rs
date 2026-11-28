@@ -82,7 +82,7 @@ const RETRY_ON: &str = "[agents.claude]\nretry = true\n";
 
 async fn retry(manager: &Manager, workspace: &Workspace) -> Option<TurnRetry> {
     let id = workspace.id.clone();
-    manager.store.run(move |db| get(db, &id)).await.unwrap()
+    manager.store.read(move |db| get(db, &id)).await.unwrap()
 }
 
 async fn fail(
@@ -226,7 +226,7 @@ async fn a_chats_failed_turn_waits_past_its_reset_until_the_chat_is_done() {
     let id = chat.id.clone();
     let pending = || {
         let id = id.clone();
-        manager.store.run(move |db| get(db, &id))
+        manager.store.read(move |db| get(db, &id))
     };
     assert_eq!(
         pending().await.unwrap().map(|retry| retry.due_at),
@@ -261,7 +261,7 @@ const DISK_OFF: &str = "[machine.overload.disk]\nenabled = false\n";
 async fn end_execution(manager: &Manager, id: &ExecutionId) {
     let id = id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM executions WHERE id=?1", [id])?;
             Ok(())
         })

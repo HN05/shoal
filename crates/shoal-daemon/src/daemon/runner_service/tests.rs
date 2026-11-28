@@ -186,7 +186,7 @@ pub(super) async fn fixture(jobs: Vec<Value>, settings: &str) -> Fixture {
     let id = repo.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
                  VALUES (?1,?2,5,'runner-uuid','runner-token')",
@@ -379,7 +379,7 @@ pub(super) async fn github_fixture() -> GitHubFixture {
     let id = repo.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO runners(repository_id,forge_repository) VALUES (?1,?2)",
                 rusqlite::params![id, origin],
@@ -711,7 +711,7 @@ async fn a_restart_during_a_claim_keeps_a_started_command_and_removes_the_rest()
         .unwrap();
     let forget_execution = || {
         let id = claimed[0].id.clone();
-        manager.store.run(move |db| {
+        manager.store.write(move |db| {
             db.execute("UPDATE ci_jobs SET execution_id=NULL WHERE id=?1", [id])?;
             Ok(())
         })
@@ -879,7 +879,7 @@ async fn watch_pull(manager: &Manager, space: &SpaceId, url: Option<String>) {
     let space = space.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             match url {
                 Some(url) => db.execute(
                     "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
@@ -1363,7 +1363,7 @@ async fn connect_runner(
     let claimed = workspace.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE ci_jobs SET execution_id=?1 WHERE workspace_id=?2",
                 rusqlite::params![plan.id, claimed],
@@ -1715,7 +1715,7 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
     .unwrap_err();
     let reruns: i64 = manager
         .store
-        .run(|db| Ok(db.query_row("SELECT COUNT(*) FROM ci_job_reruns", [], |row| row.get(0))?))
+        .read(|db| Ok(db.query_row("SELECT COUNT(*) FROM ci_job_reruns", [], |row| row.get(0))?))
         .await
         .unwrap();
     assert_eq!(reruns, 0);
@@ -2030,7 +2030,7 @@ async fn removing_a_job_whose_execution_is_not_recorded_yet_cancels_its_run() {
     // As if removal came between the runner's start and its record.
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE ci_jobs SET execution_id=NULL WHERE id=?1", [id])?;
             Ok(())
         })
@@ -2065,7 +2065,7 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
             serde_json::to_string(wrapper).unwrap(),
             serde_json::to_string(child).unwrap(),
         );
-        manager.store.run(move |db| {
+        manager.store.write(move |db| {
             db.execute(
                 "UPDATE executions SET state='unknown',wrapper=?2,child=?3,group_id=?4 WHERE id=?1",
                 rusqlite::params![execution, wrapper, child, group],
@@ -2194,7 +2194,7 @@ pub(super) async fn finish_ended_jobs(manager: &Manager) {
 pub(super) async fn sample_peaks(manager: &Manager) {
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE ci_jobs SET peak_memory=6000000", [])?;
             Ok(())
         })
@@ -2205,7 +2205,7 @@ pub(super) async fn sample_peaks(manager: &Manager) {
 /// Whether each claimed job's run is cut short.
 pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
     (manager.store)
-        .run(|db| {
+        .write(|db| {
             let mut statement = db.prepare("SELECT cut_short FROM ci_jobs ORDER BY started_at")?;
             let rows = statement.query_map([], |row| row.get(0))?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -2218,7 +2218,7 @@ pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
 pub(super) async fn usage_runs(manager: &Manager) -> i64 {
     manager
         .store
-        .run(|db| Ok(db.query_row("SELECT count(*) FROM run_usage", [], |row| row.get(0))?))
+        .read(|db| Ok(db.query_row("SELECT count(*) FROM run_usage", [], |row| row.get(0))?))
         .await
         .unwrap()
 }

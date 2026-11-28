@@ -42,7 +42,7 @@ async fn failed_start(
     let id = child.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE workspaces SET state=?2,error='setup failed',setup_finished=0 WHERE id=?1",
                 params![id, WorkspaceState::Failed],

@@ -458,7 +458,7 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
     assert!(manager.spaces.chats().await.unwrap().is_empty());
     // The journal ends the start it recorded.
     let ended = (manager.store)
-        .run(|db| {
+        .write(|db| {
             Ok(db.query_row(
                 "SELECT kind FROM space_events
                  WHERE space_id=(SELECT space_id FROM space_events
@@ -490,7 +490,7 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
     let (id, repository) = (chat.id.clone(), repo.id.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let entry = seeds::QueueEntry {
                 repository: Some(repository),
                 space: Some(id),
@@ -523,7 +523,7 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
         .unwrap();
     let left = manager
         .store
-        .run(|db| {
+        .write(|db| {
             let executions = shoal_store::all_executions(db)?.len();
             Ok(executions + shoal_store::test_support::queue::entry_count(db)?)
         })

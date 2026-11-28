@@ -55,7 +55,7 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
             .is_empty()
     );
     let chat_column: bool = (manager.store)
-        .run(|db| Ok(db.query_row("SELECT chat FROM removed_spaces", [], |row| row.get(0))?))
+        .write(|db| Ok(db.query_row("SELECT chat FROM removed_spaces", [], |row| row.get(0))?))
         .await
         .unwrap();
     assert!(chat_column);

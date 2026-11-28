@@ -52,7 +52,7 @@ impl shoal_runner::daemon::Executions for Manager {
 
     fn execution_recorded<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<bool>> {
         let id = id.to_owned();
-        Box::pin(self.store.run(move |db| {
+        Box::pin(self.store.read(move |db| {
             crate::daemon::store::exists(db, "SELECT 1 FROM executions WHERE id=?1", [id])
         }))
     }

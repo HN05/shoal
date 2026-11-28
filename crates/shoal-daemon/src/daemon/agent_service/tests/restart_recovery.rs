@@ -47,7 +47,7 @@ async fn interrupted(
     let saved = (id.clone(), workspace_id.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let mut recorded = test_support::execution(id.as_str(), workspace_id.as_str());
             recorded.state = ExecutionState::Unknown;
             (recorded.wrapper, recorded.child, recorded.group_id) = (Some(wrapper), child, group);

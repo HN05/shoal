@@ -498,7 +498,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     let id = execution.plan.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE executions SET agent='claude' WHERE id=?1", [id])?;
             Ok(())
         })
@@ -669,7 +669,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
     assert!(copy.exists(), "a removed workspace keeps its files");
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })

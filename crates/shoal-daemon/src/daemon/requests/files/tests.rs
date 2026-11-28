@@ -22,7 +22,7 @@ async fn long_file_listings_go_in_pages() {
     let (id, repository_id) = (workspace.id.clone(), repo.id.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             for n in 0..1000 {
                 db.execute(
                     "INSERT INTO space_files

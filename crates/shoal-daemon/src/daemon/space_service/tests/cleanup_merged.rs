@@ -72,7 +72,7 @@ impl Fixture {
         let id = self.workspace.id.clone();
         self.manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO space_issue(space_id,url) VALUES (?1,'http://127.0.0.1:1/team/repo/issues/1')",
                     [id],
@@ -93,7 +93,7 @@ impl Fixture {
         let id = self.workspace.id.clone();
         self.manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("DELETE FROM space_issue WHERE space_id=?1", [id])?;
                 Ok(())
             })
@@ -106,7 +106,7 @@ impl Fixture {
         let id = self.workspace.id.clone();
         self.manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("UPDATE workspaces SET active_at=0 WHERE id=?1", [id])?;
                 Ok(())
             })
@@ -290,7 +290,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
     let id = f.workspace.id.clone();
     f.manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE cleanup_grace SET cleanup_at=0 WHERE space_id=?1",
                 [id],
@@ -585,7 +585,7 @@ async fn watching_a_pr(f: &Fixture, merged: bool) -> (String, shoal_forge::test_
     };
     let id = f.workspace.id.clone();
     (f.manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 rusqlite::params![id, serde_json::to_string(&registration)?],

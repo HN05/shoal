@@ -82,7 +82,7 @@ async fn busy_request(priority: u8, from_space: bool) -> (Fixture, bool) {
     fixture.sleep(&execution).await;
     let manager = &fixture.manager;
     let id = fixture.workspace.id.clone();
-    let prioritized = manager.store.run(move |db| {
+    let prioritized = manager.store.write(move |db| {
         db.execute(
             "INSERT INTO space_priority(space_id,priority) VALUES (?1,?2)",
             rusqlite::params![id, priority],

@@ -41,7 +41,7 @@ pub(crate) async fn register_watch(manager: &Manager, id: &SpaceId, url: &str) {
     };
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT OR REPLACE INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 params![id, serde_json::to_string(&registration)?],

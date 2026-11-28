@@ -17,7 +17,7 @@ async fn watch_pr(manager: &Manager, workspace: &crate::model::Workspace) {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 rusqlite::params![id, r#"{"urls":["https://example.com/o/r/pulls/1"]}"#],
@@ -83,7 +83,7 @@ async fn an_idle_agent_has_work_while_its_watched_pr_is_open() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM space_item_activity WHERE space_id=?1", [id])?;
             Ok(())
         })

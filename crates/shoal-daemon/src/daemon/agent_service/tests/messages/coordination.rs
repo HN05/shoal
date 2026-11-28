@@ -163,7 +163,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
     let id = worker.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM space_agent_state WHERE space_id=?1", [id])?;
             Ok(())
         })

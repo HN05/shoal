@@ -50,7 +50,7 @@ impl Spaces for Manager {
         let id = id.to_owned();
         Box::pin(
             self.store
-                .run(move |db| shoal_links::linked::assigned_items(db, &id, Some(kind))),
+                .read(move |db| shoal_links::linked::assigned_items(db, &id, Some(kind))),
         )
     }
 

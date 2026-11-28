@@ -436,7 +436,7 @@ async fn scoped_lookups_find_items_and_leases_in_the_subtree() {
         let id = id.clone();
         manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO space_items(space_id,relation,kind,url)
                      VALUES (?1,'related','issue',?2),(?1,'related','ci',?3)",
@@ -1117,7 +1117,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
                 .unwrap();
             let pending = manager
                 .store
-                .run(move |db| crate::daemon::approvals::pending_count(db, &id))
+                .read(move |db| crate::daemon::approvals::pending_count(db, &id))
                 .await
                 .unwrap();
             let numbers: Vec<_> = requests.iter().map(|request| request.number).collect();
@@ -1210,7 +1210,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
     let requester = child.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "DELETE FROM space_agent_state WHERE space_id=?1",
                 [&requester],
@@ -1730,7 +1730,7 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
     let repository = repository.expect("the child is in a repository");
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let number = |item| shoal_protocol::item_numbers::ItemNumber {
                 space: shoal_ids::space_ids::SpaceNumber::new(0),
                 item,
@@ -1892,7 +1892,7 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
     let parent_id = parent.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "DELETE FROM access_requests WHERE space_id=?1 AND target_key='secret/token'",
                 [&parent_id],
@@ -2144,7 +2144,7 @@ async fn routed_decisions_preserve_the_displayed_and_authorized_request() {
         let key = shown.key.clone();
         manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("DELETE FROM access_requests WHERE id=?1", [&key])?;
                 Ok(())
             })
@@ -2288,7 +2288,7 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
             }
             // Model the number being reassigned to an outside record after authorization.
             let replacement_owner = other.id.clone();
-            manager.store.run(move |db| {
+            manager.store.write(move |db| {
                 if approval_request {
                     db.execute(
                         "UPDATE access_requests SET space_id=?1 WHERE space_number=?2 AND number=?3",
@@ -2307,7 +2307,7 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
             );
             manager
                 .store
-                .run(move |db| {
+                .write(move |db| {
                     let params = rusqlite::params![number.space, number.item];
                     if approval_request {
                         db.execute(

@@ -220,7 +220,7 @@ async fn another_execution_refuses_a_refresh_and_the_callers_own_does_not() {
     let main = add_commit(&f.repo.path, "later");
     let id = workspace.id.clone();
     (f.manager.store)
-        .run(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
+        .write(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
         .await
         .unwrap();
     let refused = f.refresh(&workspace).await.unwrap_err().to_string();

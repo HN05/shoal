@@ -26,7 +26,7 @@ fn records() -> Arc<dyn shoal_spaces::daemon::Records> {
     })
 }
 
-fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
+fn seed_interrupted_operations(db: &Connection) -> Result<()> {
     seeds::repository(db, &test_support::repository("repo", Path::new("/repo")))?;
     for state in WorkspaceState::ALL {
         let id = state.to_string();
@@ -63,7 +63,7 @@ fn requested_clean(workspace: SpaceId) -> CleanRequest {
     }
 }
 
-fn operation_snapshot(db: &mut Connection) -> Result<Vec<String>> {
+fn operation_snapshot(db: &Connection) -> Result<Vec<String>> {
     shoal_store::test_support::text_rows(
         db,
         &[
@@ -111,11 +111,14 @@ fn quarantined_snapshot() -> Vec<String> {
 async fn startup_quarantines_transient_workspaces_and_preserves_settled_states() -> Result<()> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path().join("state.db")).await?;
-    store.run(seed_interrupted_operations).await?;
+    store.write(|tx| seed_interrupted_operations(tx)).await?;
     // A second quarantine finds nothing left to change.
     for _ in 0..2 {
         interrupted_operations(&store, records()).await?;
-        assert_eq!(store.run(operation_snapshot).await?, quarantined_snapshot());
+        assert_eq!(
+            store.read(|tx| operation_snapshot(tx)).await?,
+            quarantined_snapshot()
+        );
     }
     Ok(())
 }
@@ -124,9 +127,9 @@ async fn startup_quarantines_transient_workspaces_and_preserves_settled_states()
 async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path().join("state.db")).await?;
-    store.run(seed_interrupted_operations).await?;
+    store.write(|tx| seed_interrupted_operations(tx)).await?;
     store
-        .run(|db| {
+        .write(|db| {
             db.execute_batch(
                 "CREATE TRIGGER fail_quarantine BEFORE UPDATE OF state ON executions
                     BEGIN SELECT RAISE(ABORT, 'quarantine blocked'); END;",
@@ -134,14 +137,17 @@ async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
             Ok(())
         })
         .await?;
-    let before = store.run(operation_snapshot).await?;
+    let before = store.read(|tx| operation_snapshot(tx)).await?;
     let error = interrupted_operations(&store, records()).await.unwrap_err();
     assert!(format!("{error:#}").contains("quarantine blocked"));
-    assert_eq!(store.run(operation_snapshot).await?, before);
+    assert_eq!(store.read(|tx| operation_snapshot(tx)).await?, before);
     store
-        .run(|db| Ok(db.execute_batch("DROP TRIGGER fail_quarantine;")?))
+        .write(|db| Ok(db.execute_batch("DROP TRIGGER fail_quarantine;")?))
         .await?;
     interrupted_operations(&store, records()).await?;
-    assert_eq!(store.run(operation_snapshot).await?, quarantined_snapshot());
+    assert_eq!(
+        store.read(|tx| operation_snapshot(tx)).await?,
+        quarantined_snapshot()
+    );
     Ok(())
 }

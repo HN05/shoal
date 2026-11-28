@@ -102,7 +102,7 @@ impl Manager {
         let id_owned = id.to_owned();
         let urls = self
             .store
-            .run(move |db| {
+            .write(move |db| {
                 Ok(
                     shoal_links::linked::assigned_items(db, &id_owned, Some(ItemKind::Pr))?
                         .into_iter()
@@ -665,7 +665,7 @@ async fn chat_above_linked_workspace(manager: &Arc<Manager>, root: &std::path::P
     let id = below.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![id, ISSUE.as_str()],
@@ -1319,7 +1319,7 @@ async fn hook_responses_fit_messages_and_updates_together() {
     let id = child.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             for n in 0..63 {
                 queue_update(db, &id, large_update(n, n))?;
             }
@@ -1380,7 +1380,7 @@ async fn a_delivery_too_large_for_one_response_arrives_in_parts() {
     let id = child.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             for n in 0..63 {
                 queue_update(db, &id, large_update(n, 0))?;
             }
@@ -1453,7 +1453,7 @@ async fn deliveries_left_out_of_a_response_stay_pending_whole() {
     let id = child.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             for n in 0..63 {
                 queue_update(db, &id, large_update(n, n / 3))?;
             }
@@ -1606,7 +1606,7 @@ async fn a_hooked_agent_is_due_a_wake_once_no_wait_has_run_for_a_while() {
     let delay = UNWATCHED_WAKE_DELAY.as_secs() as i64;
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE space_agent_state SET since=since-?2 WHERE space_id=?1",
                 rusqlite::params![id, delay],
@@ -1801,7 +1801,7 @@ async fn own_changes_are_not_reported_back_to_the_workspace() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let change = OwnChange {
                 url: PR.as_str(),
                 authored: vec!["discussion:2".into()],
@@ -1889,7 +1889,7 @@ async fn edits_are_reported_except_the_workspaces_own() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let change = OwnChange {
                 url: PR.as_str(),
                 authored: Vec::new(),
@@ -2066,7 +2066,7 @@ async fn a_coordinators_own_edit_reaches_only_a_child_agent() {
             let links = manager.links.clone();
             manager
                 .store
-                .run(move |db| {
+                .write(move |db| {
                     let change = OwnChange {
                         url: CHILD_PR.as_str(),
                         authored: Vec::new(),
@@ -2205,7 +2205,7 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![id, ISSUE.as_str()],
@@ -2264,7 +2264,7 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_completion(space_id,record) VALUES (?1,'{}')",
                 [id],
@@ -2456,7 +2456,7 @@ async fn linked_filters_preserve_other_cursors_and_unlink_drops_inflight_activit
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![id, ISSUE.as_str()],
@@ -2647,7 +2647,7 @@ async fn acknowledgement_keeps_queued_updates_and_those_a_newer_wait_needs() {
     let (id, update) = (workspace.id.clone(), queued.clone());
     manager
         .store
-        .run(move |db| queue_update(db, &id, update))
+        .write(move |db| queue_update(db, &id, update))
         .await
         .unwrap();
     let newer = manager.links.waits().start(&workspace.id);
@@ -2776,7 +2776,7 @@ async fn cursors_survive_restart_are_workspace_owned_and_clear_on_unwatch() {
     assert_eq!(
         restarted
             .store
-            .run(move |db| Ok(db.query_row(
+            .read(move |db| Ok(db.query_row(
                 "SELECT COUNT(*) FROM pr_activity WHERE space_id=?1",
                 [id],
                 |row| row.get::<_, i64>(0)
@@ -2942,7 +2942,7 @@ async fn unfiltered_waits_without_a_pr_report_new_branch_conflicts() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![id, ISSUE.as_str()],
@@ -3683,7 +3683,7 @@ async fn a_stopped_chat_is_polled_as_a_workspace_is() {
     // Its agent stops, as Shoal stops one that sleeps.
     let id = chat.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM executions WHERE space_id=?1", [id])?;
             Ok(())
         })

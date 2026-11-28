@@ -30,7 +30,7 @@ async fn age_messages(manager: &Manager, workspace: &Workspace, seconds: i64) {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE alerts SET created_at=created_at-?2 WHERE recipient_id=?1",
                 rusqlite::params![id, seconds],

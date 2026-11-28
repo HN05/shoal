@@ -104,7 +104,7 @@ impl Following {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
         (self.manager.store)
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE merge_runs SET merged_at=?2 WHERE space_id=?1",
                     params![id, started],
@@ -123,7 +123,7 @@ async fn completion_cleanup_waits_for_the_runs_of_a_merge() {
     // Without a PR watch, completion cleanup alone decides the removal.
     let (id, pr) = (workspace.id.clone(), following.pr.clone());
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [&id])?;
             db.execute(
                 "INSERT INTO merge_runs(space_id,pr_url,merge_commit,branch,merged_at)
@@ -182,7 +182,7 @@ async fn pr_cleanup_waits_for_a_poll_to_see_the_merge() {
     };
     let id = workspace.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE pr_cleanup SET record=?2 WHERE space_id=?1",
                 params![id, serde_json::to_string(&registration)?],
@@ -229,7 +229,7 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     register_watch(manager, &chat.id, &following.pr).await;
     let id = chat.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM executions WHERE space_id=?1", [id])?;
             Ok(())
         })
@@ -270,7 +270,7 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     let id = chat.id.clone();
     let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE merge_runs SET merged_at=?2 WHERE space_id=?1",
                 params![id, started],
@@ -291,7 +291,7 @@ async fn opening(watch: bool, runs: Value) -> Following {
     let (id, pr) = (following.workspace.id.clone(), following.pr.clone());
     let links = following.manager.links.clone();
     (following.manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [&id])?;
             links.record(db, &id, Relation::Opened, LinkKind::Pr, &pr, Some("Fix"))
         })

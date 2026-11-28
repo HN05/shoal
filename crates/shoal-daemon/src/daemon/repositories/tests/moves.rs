@@ -643,7 +643,7 @@ async fn a_queued_or_running_review_holds_back_the_move() -> Result<()> {
     // Nothing runs it here, so it stays queued.
     manager
         .store
-        .run({
+        .write({
             let id = workspace.id.clone();
             move |db| {
                 shoal_reviews::store::queue(
@@ -682,7 +682,9 @@ async fn a_waiting_ci_job_lets_the_move_go_and_a_starting_one_holds_it_back() ->
             job: Some(job.clone()),
             ..seeds::QueueEntry::new(state.as_str(), QueueKind::Job, state)
         };
-        manager.store.run(move |db| seeds::queue_entry(db, &entry))
+        manager
+            .store
+            .write(move |db| seeds::queue_entry(db, &entry))
     };
     queue(QueueState::Starting).await?;
     assert!(
@@ -696,7 +698,7 @@ async fn a_waiting_ci_job_lets_the_move_go_and_a_starting_one_holds_it_back() ->
 
     manager
         .store
-        .run(|db| agent_queue::jobs::remove(db, &QueueState::Starting.as_str().into()))
+        .write(|db| agent_queue::jobs::remove(db, &QueueState::Starting.as_str().into()))
         .await?;
     queue(QueueState::Queued).await?;
     manager

@@ -124,7 +124,7 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
         .await?;
     let agent_id = agent.plan.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE executions SET agent='claude' WHERE id=?1",
                 [agent_id],

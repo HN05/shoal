@@ -167,7 +167,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
         if pending_rename {
             git(&workspace.path, &["branch", "-m", "new/topic"]);
             let id = workspace.id.clone();
-            manager.store.run(move |db| {
+            manager.store.write(move |db| {
                 db.execute("INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')", [&id])?;
                 db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [&id])?;
                 Ok(())
@@ -202,7 +202,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
         assert!(!git(&checkout, &["rev-parse", branch]).is_empty());
         let remaining = manager
             .store
-            .run(|db| {
+            .write(|db| {
                 Ok(
                     db.query_row("SELECT COUNT(*) FROM workspace_renames", [], |row| {
                         row.get::<_, i64>(0)
@@ -254,7 +254,7 @@ async fn failed_step_does_not_skip_later_steps() {
         .unwrap();
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute_batch(
                 "CREATE TEMP TRIGGER full_disk BEFORE UPDATE ON space_completion
                      BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
@@ -322,7 +322,7 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
     let record = r#"{"url":null,"head":null,"error":null}"#;
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 rusqlite::params![id, record],
@@ -359,7 +359,7 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
     let id = invalid.id.clone();
     let stored: String = manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             Ok(db.query_row(
                 "SELECT record FROM pr_cleanup WHERE space_id=?1",
                 [id],
@@ -1098,7 +1098,7 @@ async fn pr_cleanup_skips_a_base_whose_stacked_workspace_elsewhere_stalled() {
     let registration = serde_json::json!({ "urls": ["https://example.invalid/o/r/pulls/1"] });
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 rusqlite::params![id, registration.to_string()],
@@ -1296,7 +1296,7 @@ async fn completion_cleanup_removes_a_done_chat_whatever_prs_it_watches() {
     let id = chat.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 rusqlite::params![id, record],
@@ -1414,7 +1414,7 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat_and_its_workspaces
     let id = chat.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,'https://forge/o/r/issues/1')",
                 [id],

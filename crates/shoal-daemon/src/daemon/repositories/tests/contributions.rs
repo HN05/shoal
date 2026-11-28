@@ -35,7 +35,7 @@ async fn contribution(manager: &Arc<Manager>, root: &std::path::Path) -> Reposit
     let id = repo.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE repositories SET contribution=1 WHERE id=?1", [id])?;
             Ok(())
         })
@@ -66,7 +66,7 @@ async fn a_borrowed_contribution_stays_available() {
     let (id, path) = (repo.id.clone(), repo.path.display().to_string());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute_batch("INSERT INTO resource_pools VALUES ('global','pool','{}');")?;
             db.execute(
                 "INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,created_at)
@@ -96,7 +96,7 @@ async fn a_borrowed_contribution_stays_available() {
         .unwrap();
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("DELETE FROM resource_leases WHERE id='lease'", [])?;
             Ok(())
         })
@@ -217,7 +217,7 @@ async fn a_contribution_goes_once_its_workspaces_and_checkpoints_are_gone() {
 
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute_batch(
                 "UPDATE checkpoints SET expires_at=0; UPDATE removed_spaces SET expires_at=0;",
             )?;
@@ -305,7 +305,7 @@ async fn an_ended_chats_files_keep_a_contribution_until_they_expire() {
 
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             db.execute("UPDATE removed_spaces SET expires_at=0", [])?;
             Ok(())
@@ -365,7 +365,7 @@ async fn a_contribution_stays_while_a_stopped_job_waits_to_rerun() {
     let id = repo.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO ci_job_reruns(run_url,job_id,job_name,repository_id,stopped_at)
                  VALUES ('https://forge.example/team/repo/actions/runs/6',8,'rust',?1,0)",

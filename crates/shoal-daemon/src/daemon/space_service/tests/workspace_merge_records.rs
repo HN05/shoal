@@ -51,7 +51,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
     assert!(
         manager
             .store
-            .run(|db| recorded(db))
+            .write(|db| recorded(db))
             .await
             .unwrap()
             .is_empty()
@@ -71,7 +71,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
         head.clone(),
     ];
     assert_eq!(
-        manager.store.run(|db| recorded(db)).await.unwrap(),
+        manager.store.write(|db| recorded(db)).await.unwrap(),
         std::slice::from_ref(&fast_forward)
     );
 
@@ -88,7 +88,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
     assert_eq!(git(&repo, &["rev-parse", "main^2"]).trim(), head);
     let merge_commit = ["worker".to_owned(), head, main, result.clone()];
     assert_eq!(
-        manager.store.run(|db| recorded(db)).await.unwrap(),
+        manager.store.write(|db| recorded(db)).await.unwrap(),
         [fast_forward.clone(), merge_commit.clone()]
     );
 
@@ -115,7 +115,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
     commit(&repo, "later");
     manager.spaces.record_merge(&plan).await.unwrap();
     assert_eq!(
-        manager.store.run(|db| recorded(db)).await.unwrap(),
+        manager.store.write(|db| recorded(db)).await.unwrap(),
         [
             fast_forward,
             merge_commit,

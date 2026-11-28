@@ -13,7 +13,7 @@ mod journal;
 /// Record the live workspaces `plan` and `other`, and the journal of `fix`,
 /// which was below `plan` until its removal: created, an agent that worked
 /// and exited, then removed, recorded in `plan`'s log too.
-fn journal(db: &mut rusqlite::Connection) -> anyhow::Result<()> {
+fn journal(db: &rusqlite::Connection) -> anyhow::Result<()> {
     seeds::ready_workspace(db, "repo", "plan", "plan")?;
     seeds::ready_workspace(db, "repo", "other", "other")?;
     let fix = |event| test_support::workspace_event("fix-id", "fix", Path::new("/fix"), event);
@@ -90,7 +90,7 @@ fn caller(space: &str) -> Caller {
 #[tokio::test]
 async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
     let (_temp, manager) = manager().await;
-    manager.store.run(journal).await.unwrap();
+    manager.store.write(|tx| journal(tx)).await.unwrap();
     let fix = SpaceSelector::from("fix-id");
     // A removed space's name selects nothing.
     assert!(
@@ -137,7 +137,7 @@ async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
 #[tokio::test]
 async fn a_scoped_caller_reads_its_own_log_and_those_of_spaces_below_it() {
     let (_temp, manager) = manager().await;
-    manager.store.run(journal).await.unwrap();
+    manager.store.write(|tx| journal(tx)).await.unwrap();
     let narrowed = |caller_space: &str, space: &str| {
         let manager = manager.clone();
         let (caller, mut selector) = (caller(caller_space), Some(SpaceSelector::from(space)));

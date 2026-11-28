@@ -47,7 +47,7 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
     let (id, path) = (workspace.id.clone(), directory.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE workspaces SET path=?2 WHERE id=?1",
                 rusqlite::params![id, path.to_str()],

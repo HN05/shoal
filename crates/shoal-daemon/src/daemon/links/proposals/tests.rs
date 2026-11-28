@@ -122,7 +122,7 @@ async fn the_sweep_keeps_only_files_pending_proposals_attach() {
     // its files.
     manager
         .store
-        .run(|db| Ok(db.execute("DELETE FROM spaces WHERE kind='workspace'", [])?))
+        .write(|db| Ok(db.execute("DELETE FROM spaces WHERE kind='workspace'", [])?))
         .await
         .unwrap();
     manager.links.sweep_proposal_files(&*manager).await.unwrap();

@@ -620,7 +620,7 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
         let id = workspace.id.clone();
         manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE space_agent_state SET since=since-?2 WHERE space_id=?1",
                     rusqlite::params![id, idle_for],

@@ -252,7 +252,7 @@ async fn a_review_protection_stops_is_queued_again() {
     assert!(
         manager
             .store
-            .run(move |db| store::waits_for_recovery(db, id))
+            .write(move |db| store::waits_for_recovery(db, id))
             .await
             .unwrap()
     );
@@ -985,7 +985,7 @@ async fn a_pr_review_reads_the_head_its_workspace_moved_to_while_it_waited() {
     let (id, commit) = (workspace.id.clone(), moved.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE workspaces SET start_commit=?2 WHERE id=?1",
                 rusqlite::params![id, commit],

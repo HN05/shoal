@@ -35,7 +35,7 @@ async fn a_launch_in_a_child_ranks_with_its_ready_parent_ahead_of_earlier_launch
     let ids = (parent.id.clone(), child.id.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let (parent, child) = &ids;
             seeds::parent(db, child, parent)?;
             // A ready mark makes the parent's work finishing.
@@ -109,7 +109,7 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
     let ids = [&base, &stacked, &asking, &holder].map(|workspace| workspace.id.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let [base, stacked, asking, holder] = &ids;
             db.execute(
                 "UPDATE workspaces SET base_workspace_id=?1 WHERE id=?2",
@@ -301,7 +301,7 @@ async fn queue_labelled(
     let url = format!("https://forge.example/team/{}/issues/{number}", repo.id);
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![id, url],
@@ -375,7 +375,7 @@ async fn a_space_with_several_issues_takes_the_highest_any_of_their_labels_maps_
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             for (number, label) in [(1, "urgent"), (2, "later")] {
                 let url = format!("https://forge.example/team/repo/issues/{number}");
                 db.execute(
@@ -490,7 +490,7 @@ async fn assign_labelled(
     ];
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![id, issue_url],
@@ -563,7 +563,7 @@ async fn a_launch_shares_the_areas_of_existing_workspaces_issues_and_prs() {
     let chat_id = chat.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![chat_id, chat_issue],

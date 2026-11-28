@@ -118,7 +118,7 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
     );
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
                  VALUES (?1,?2,5,'u','t')",
@@ -168,7 +168,7 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
     assert!(jobs(&manager).await.is_empty());
     let passed: i64 = manager
         .store
-        .run(|db| Ok(db.query_row("SELECT count(*) FROM ci_passed_jobs", [], |row| row.get(0))?))
+        .read(|db| Ok(db.query_row("SELECT count(*) FROM ci_passed_jobs", [], |row| row.get(0))?))
         .await
         .unwrap();
     assert_eq!(passed, 0);
@@ -194,7 +194,7 @@ async fn a_job_ranks_with_its_workspace_ahead_of_that_workspaces_restore() {
     let ids = (repo.id.clone(), topic.id.clone(), other.id.clone());
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             let (repository, topic, other) = &ids;
             for (id, workspace) in [("first", other), ("restore", topic)] {
                 let entry = seeds::QueueEntry {
@@ -296,7 +296,7 @@ async fn a_waiting_job_serves_the_workspace_that_links_its_pr_after_it_queued() 
         (repo.id.clone(), format!("http://{}/team/repo", server.host));
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
                  VALUES (?1,?2,5,'u','t')",
@@ -316,7 +316,7 @@ async fn a_waiting_job_serves_the_workspace_that_links_its_pr_after_it_queued() 
     );
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 params![pull_id, json!({"urls": [url]}).to_string()],

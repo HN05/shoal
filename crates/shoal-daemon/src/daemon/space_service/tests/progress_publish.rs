@@ -147,7 +147,7 @@ impl Assigned {
         let (id, registration) = (workspace.id.clone(), serde_json::json!({ "urls": [url] }));
         manager
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                     params![id, registration.to_string()],
@@ -354,7 +354,7 @@ async fn a_pr_that_cannot_be_edited_leaves_the_others_updated_and_the_change_pen
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             for (at, url) in urls.iter().enumerate() {
                 db.execute(
                     "INSERT INTO space_items(space_id,relation,kind,url,created_at)

@@ -36,7 +36,7 @@ async fn end_grace(manager: &Manager, workspace: &Workspace) {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE cleanup_grace SET cleanup_at=0 WHERE space_id=?1",
                 [id],

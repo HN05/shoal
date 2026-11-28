@@ -125,7 +125,7 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
     );
     let id = workspace.id.clone();
     let pending = (manager.store)
-        .run(move |db| crate::daemon::conversions::pending(db, &id))
+        .read(move |db| crate::daemon::conversions::pending(db, &id))
         .await
         .unwrap();
     assert!(pending.is_none());
@@ -178,7 +178,7 @@ async fn an_agent_waits_where_it_runs_while_the_workspaces_setup_failed() {
     let (workspace, _process, token, _issued) = converted(root.path(), &manager).await;
     let id = workspace.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [id])?;
             Ok(())
         })
@@ -250,7 +250,7 @@ async fn a_stop_while_the_workspace_is_set_up_stops_the_converting_agent() {
     let (workspace, mut process, _token, _issued) = converted(root.path(), &manager).await;
     let id = workspace.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE workspaces SET state='preparing' WHERE id=?1", [id])?;
             Ok(())
         })

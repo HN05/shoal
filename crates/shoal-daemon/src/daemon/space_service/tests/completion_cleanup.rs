@@ -186,7 +186,7 @@ async fn issue_and_watch_completion_wait_for_explicit_done() {
     .to_string();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             // Without an origin, any issue or PR lookup would record an error.
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",

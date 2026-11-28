@@ -79,7 +79,7 @@ impl Fixture {
 
     /// The method and result of each recorded merge, oldest first.
     async fn recorded(&self) -> Vec<(String, String)> {
-        let listed = self.manager.store.run(|db| {
+        let listed = self.manager.store.write(|db| {
             let mut statement =
                 db.prepare("SELECT method,result_commit FROM merges ORDER BY id")?;
             let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;

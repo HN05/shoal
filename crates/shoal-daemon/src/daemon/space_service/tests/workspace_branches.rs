@@ -616,7 +616,7 @@ async fn incomplete_removal_allows_refresh_recovery_and_diagnosis() {
     let id = f.repo_id.clone();
     f.manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO repository_removals(repository_id) VALUES (?1)",
                 [id],
@@ -1617,7 +1617,7 @@ async fn creation_check_refuses_what_creation_refuses_without_creating() {
     let id = f.repo_id.clone();
     f.manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO repository_removals(repository_id) VALUES (?1)",
                 [id],

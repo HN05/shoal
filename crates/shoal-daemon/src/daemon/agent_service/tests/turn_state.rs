@@ -52,7 +52,7 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
+        .write(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
         .await
         .unwrap();
     let selected = SpaceSelector::id(&workspace.id);
@@ -66,7 +66,7 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
     // A repeated state keeps its start time and records no change.
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE space_agent_state SET since=since-60", [])?;
             Ok(())
         })
@@ -92,7 +92,7 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
 
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("DELETE FROM executions WHERE id='agent'", [])?;
             Ok(())
         })
@@ -128,7 +128,7 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
             Ok(())
         })
@@ -143,11 +143,11 @@ async fn workspaces_show_no_state_while_the_reporting_execution_is_unknown() {
     let workspace = workspace(&manager, &temp).await;
     let id = workspace.id.clone();
     (manager.store)
-        .run(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
+        .write(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
         .await
         .unwrap();
     let set_execution = |state: ExecutionState| {
-        manager.store.run(move |db| {
+        manager.store.write(move |db| {
             db.execute(
                 "UPDATE executions SET state=?1 WHERE id='agent'",
                 params![state],

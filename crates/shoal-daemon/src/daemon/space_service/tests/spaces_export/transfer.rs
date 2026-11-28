@@ -290,7 +290,7 @@ async fn import_writes_nothing_while_the_repository_moves() {
     let id = target_repo.id.clone();
     importing
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO repository_moves
                     (repository_id,source,destination,source_id,destination_id,states)

@@ -57,7 +57,7 @@ async fn job(manager: &Manager, repository: &Repository, name: &str, for_spaces:
         )
     };
     (manager.store)
-        .run(move |db| seeds::queue_entry(db, &entry))
+        .write(move |db| seeds::queue_entry(db, &entry))
         .await
         .unwrap();
 }

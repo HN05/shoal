@@ -199,7 +199,7 @@ async fn a_report_recorded_before_a_restart_still_moves_the_workspace() {
     let recorded = shoal_store::jobs::JobColumns::of(&recorded).unwrap();
     let id = job.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE ci_jobs SET job=?2,handle=?3 WHERE id=?1",
                 rusqlite::params![id, recorded.job, recorded.handle],

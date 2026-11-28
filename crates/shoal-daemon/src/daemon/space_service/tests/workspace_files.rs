@@ -178,7 +178,7 @@ async fn an_agents_files_name_its_kind_and_session() {
     let id = nested.execution_id().unwrap().to_owned();
     let recorded: Option<ExecutionId> = manager
         .store
-        .run(move |db| {
+        .read(move |db| {
             Ok(db.query_row(
                 "SELECT agent_execution FROM executions WHERE id=?1",
                 [id],
@@ -390,7 +390,7 @@ async fn results_outlive_removal_as_long_as_its_record() {
     let id = child.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM removed_space_files WHERE space_id=?1", [id])?;
             Ok(())
         })
@@ -595,7 +595,7 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
 
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })
@@ -629,7 +629,7 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
     );
     let left: i64 = manager
         .store
-        .run(|db| {
+        .write(|db| {
             Ok(
                 db.query_row("SELECT COUNT(*) FROM removed_space_files", [], |row| {
                     row.get(0)
@@ -711,7 +711,7 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
     assert!(copy.exists());
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })
@@ -800,7 +800,7 @@ async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_
         .unwrap();
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })
@@ -1058,7 +1058,7 @@ async fn files_sent_with_messages_are_listed_until_they_expire() {
     assert!(listed.path().unwrap().exists());
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })
@@ -1068,7 +1068,7 @@ async fn files_sent_with_messages_are_listed_until_they_expire() {
     assert!(!listed.path().unwrap().exists());
     let left = manager
         .store
-        .run(|db| {
+        .read(|db| {
             Ok(db.query_row("SELECT COUNT(*) FROM space_files", [], |row| {
                 row.get::<_, i64>(0)
             })?)

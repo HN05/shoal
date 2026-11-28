@@ -957,7 +957,7 @@ async fn an_agent_with_a_working_agent_below_it_does_not_sleep_for_room() {
     let (child, worker) = agent(&manager, &repo.id, "child", working).await;
     let (above, below) = (parent.id.clone(), child.id.clone());
     (manager.store)
-        .run(move |db| crate::daemon::tree::set_parent(db, &below, Some(&above)))
+        .write(move |db| crate::daemon::tree::set_parent(db, &below, Some(&above)))
         .await
         .unwrap();
     let queued =
@@ -1092,7 +1092,7 @@ async fn a_pr_comment_restores_an_agent_asleep_while_away_whose_wrapper_is_gone(
     // Its wrapper went without restoring it, and its execution ended.
     let ended = execution.plan.id.clone();
     (manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM executions WHERE id=?1", [ended])?;
             Ok(())
         })
@@ -1118,7 +1118,7 @@ async fn cache_expires_in(manager: &Manager, workspace: &Workspace, offset: i64)
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE space_agent_state
                  SET prompt_cache_expires_at=unixepoch()+?2 WHERE space_id=?1",

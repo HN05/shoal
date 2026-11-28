@@ -102,7 +102,7 @@ async fn unknown_execution_blocks_stop_and_unattended_removal_even_when_missing(
             let id = workspace.id.clone();
             manager
                 .store
-                .run(move |db| seeds::bare_execution(db, "legacy", &id, ExecutionState::Unknown))
+                .write(move |db| seeds::bare_execution(db, "legacy", &id, ExecutionState::Unknown))
                 .await
                 .unwrap();
             if missing {
@@ -192,7 +192,7 @@ async fn acknowledged_stop_forgets_an_execution_without_launch_identity() {
     (legacy.state, legacy.wrapper) = (ExecutionState::Unknown, Some(dead));
     manager
         .store
-        .run(move |db| seeds::execution(db, &legacy, None))
+        .write(move |db| seeds::execution(db, &legacy, None))
         .await
         .unwrap();
     // Waiting for confirmation is not a failure the workspace records.
@@ -286,7 +286,7 @@ async fn stale_birth_identity_never_authorizes_signaling_a_live_group() {
         (recorded.wrapper, recorded.child) = (Some(stale.clone()), Some(stale));
         recorded.group_id = Some(live.pid);
         (manager.store)
-            .run(move |db| seeds::execution(db, &recorded, None))
+            .write(move |db| seeds::execution(db, &recorded, None))
             .await
             .unwrap();
         let stopped = manager

@@ -85,7 +85,7 @@ async fn queue_comment(manager: &Manager, id: &SpaceId, url: &str, message: Stri
         workspace: None,
     };
     let id = id.clone();
-    (manager.store.run(move |db| queue_update(db, &id, update)))
+    (manager.store.write(move |db| queue_update(db, &id, update)))
         .await
         .unwrap();
 }
@@ -93,7 +93,7 @@ async fn queue_comment(manager: &Manager, id: &SpaceId, url: &str, message: Stri
 /// What the hub holds for the offline machine `desk` to tell, oldest first.
 async fn held(manager: &Manager) -> Vec<Told> {
     let calls = (manager.store)
-        .run(|db| {
+        .write(|db| {
             let mut statement =
                 db.prepare("SELECT call FROM hub_queue WHERE member_id='desk' ORDER BY seq")?;
             let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
@@ -202,7 +202,7 @@ async fn activity_stays_on_the_cursor_while_the_hub_cannot_be_reached() -> Resul
     manager.links.pass_up_delegated_activity(&*manager).await?;
 
     let outbox = (manager.store)
-        .run(|db| {
+        .read(|db| {
             Ok(db.query_row("SELECT COUNT(*) FROM hub_outbox", [], |row| {
                 row.get::<_, i64>(0)
             })?)
@@ -210,7 +210,7 @@ async fn activity_stays_on_the_cursor_while_the_hub_cannot_be_reached() -> Resul
         .await?;
     assert_eq!(outbox, 0_i64);
     let pending = (manager.store)
-        .run(|db| {
+        .write(|db| {
             Ok(
                 db.query_row("SELECT COUNT(*) FROM pending_updates", [], |row| {
                     row.get::<_, i64>(0)

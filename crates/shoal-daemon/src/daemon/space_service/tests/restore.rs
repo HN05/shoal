@@ -31,7 +31,7 @@ async fn record(manager: &Manager, id: &str) -> Option<RemovedSpace> {
     let id = id.to_owned();
     manager
         .store
-        .run(move |db| shoal_spaces::restore::records::stored(db, &id.into()))
+        .write(move |db| shoal_spaces::restore::records::stored(db, &id.into()))
         .await
         .unwrap()
 }
@@ -59,7 +59,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,'https://forge/team/repo/issues/1')",
                 [id],
@@ -130,7 +130,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     let expires_at = removed.expires_at;
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE removed_spaces SET expires_at=unixepoch() WHERE space_id=?1",
                 [&id],
@@ -156,7 +156,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE removed_spaces SET expires_at=?2 WHERE space_id=?1",
                 rusqlite::params![id, expires_at],
@@ -178,7 +178,7 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE removed_spaces SET expires_at=0 WHERE space_id=?1",
                 [&id],
@@ -218,7 +218,7 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO space_issue(space_id,url,title) VALUES (?1,'https://github.com/acme/repo/issues/1','Fix it')",
                 [&id],
@@ -264,7 +264,7 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
     assert_eq!(restored.opened.workspace.id, workspace.id);
     let id = workspace.id.clone();
     let kinds: Vec<String> = (manager.store)
-        .run(move |db| {
+        .read(move |db| {
             Ok(db
                 .prepare(
                     "SELECT kind FROM space_events

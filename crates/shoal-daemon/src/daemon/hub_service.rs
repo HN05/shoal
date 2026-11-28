@@ -73,7 +73,7 @@ impl Spaces for Manager {
         Box::pin(async move {
             let (id, agents) = (id.clone(), self.spaces.tracked_agents(self).await);
             (self.store)
-                .run(move |db| tree::coordinator_of(db, &id, &agents))
+                .read(move |db| tree::coordinator_of(db, &id, &agents))
                 .await
         })
     }
@@ -82,7 +82,7 @@ impl Spaces for Manager {
         Box::pin(async move {
             let (id, agents) = (id.clone(), self.spaces.tracked_agents(self).await);
             let found = (self.store)
-                .run(move |db| tree::receiver_from(db, &id, &agents))
+                .read(move |db| tree::receiver_from(db, &id, &agents))
                 .await?;
             Ok(found.map(|found| match found {
                 tree::Receiver::Here(id) => Receiver::Here(id),
@@ -99,7 +99,7 @@ impl Spaces for Manager {
         Box::pin(async move {
             let agents = self.spaces.tracked_agents(self).await;
             (self.store)
-                .run(move |db| tree::with_agents(db, &agents))
+                .read(move |db| tree::with_agents(db, &agents))
                 .await
         })
     }

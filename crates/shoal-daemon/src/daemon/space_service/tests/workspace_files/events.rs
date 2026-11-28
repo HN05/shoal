@@ -242,7 +242,7 @@ async fn every_deletion_records_one_removed_event_per_file() {
     let id = expired.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM removed_space_files WHERE space_id=?1", [id])?;
             Ok(())
         })
@@ -333,7 +333,7 @@ async fn a_chats_file_events_name_the_chat() {
         .unwrap();
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })
@@ -402,7 +402,7 @@ async fn the_file_events_of_a_chat_without_a_repository_name_none() {
         .unwrap();
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE removed_space_files SET expires_at=0", [])?;
             Ok(())
         })

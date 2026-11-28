@@ -529,7 +529,7 @@ async fn stop_executions(
 async fn workspaces_with_unprotected_executions(manager: &Manager) -> Result<Vec<SpaceId>> {
     let executions: Vec<(ExecutionId, SpaceId)> = manager
         .store
-        .run(|db| {
+        .read(|db| {
             Ok(db
                 .prepare(
                     "SELECT id, space_id FROM executions

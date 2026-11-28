@@ -64,7 +64,7 @@ async fn link(manager: &Manager, id: &str, pr: &str, issue: Option<&str>) {
     let issue = issue.map(str::to_owned);
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 params![id, registration.to_string()],
@@ -338,7 +338,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM spaces WHERE id=?1", [id])?;
             Ok(())
         })

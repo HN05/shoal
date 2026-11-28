@@ -154,7 +154,7 @@ async fn a_chats_progress_is_its_own_and_goes_with_it() {
     let id = chat.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM spaces WHERE id=?1", [&id])?;
             Ok(
                 db.query_row("SELECT COUNT(*) FROM space_progress", [], |row| {

@@ -27,7 +27,7 @@ async fn restart_waits_for_background_work_and_executions_that_cannot_reattach()
     // commands from releases before reattachment.
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             let workspace = seeds::ready_workspace(db, "repo", "workspace", "work")?;
             seeds::bare_execution(db, "legacy", &workspace.id, ExecutionState::Running)?;
             seeds::bare_execution(db, "unknown", &workspace.id, ExecutionState::Unknown)

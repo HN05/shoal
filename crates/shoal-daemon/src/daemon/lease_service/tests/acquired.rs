@@ -131,7 +131,7 @@ impl Fixture {
             created_at: since,
             ..seeds::QueueEntry::new("restore", QueueKind::Restore, QueueState::Queued)
         };
-        let queued = (self.manager.store).run(move |db| seeds::queue_entry(db, &entry));
+        let queued = (self.manager.store).write(move |db| seeds::queue_entry(db, &entry));
         queued.await.unwrap();
         (self.manager.agents)
             .end_test_execution(&*self.manager, execution.clone())
@@ -531,7 +531,7 @@ async fn releasing_an_ended_agents_leases_leaves_the_workspace_idle() {
     fixture.lease_simulator("agent", fixture.its_agent()).await;
     let manager = &fixture.manager;
     let id = fixture.workspace.id.clone();
-    (manager.store.run(move |db| {
+    (manager.store.write(move |db| {
         db.execute("UPDATE workspaces SET active_at=1 WHERE id=?1", [id])?;
         Ok(())
     }))
@@ -539,7 +539,7 @@ async fn releasing_an_ended_agents_leases_leaves_the_workspace_idle() {
     .unwrap();
 
     // The agent's record goes, as its end deletes it.
-    let ended = manager.store.run(move |db| {
+    let ended = manager.store.write(move |db| {
         db.execute("DELETE FROM executions WHERE id=?1", [execution_id])?;
         Ok(())
     });

@@ -242,7 +242,7 @@ pub fn wait_launched<'a>(
             let id = site.id.clone();
             let recorded = manager
                 .store
-                .run(move |db| {
+                .write(move |db| {
                     Ok(store::executions(db, &id)?
                         .iter()
                         .filter(|record| record.group_id.is_some())
@@ -270,7 +270,7 @@ pub fn wait_paused<'a>(
             let id = site.id.clone();
             let paused = manager
                 .store
-                .run(move |db| {
+                .write(move |db| {
                     Ok(store::executions(db, &id)?
                         .iter()
                         .any(|record| record.wrapper.is_some() && record.group_id.is_none()))
@@ -329,7 +329,7 @@ pub async fn record_group(
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE executions SET group_id=?2 WHERE space_id=?1",
                 rusqlite::params![id, group],
@@ -344,7 +344,7 @@ pub async fn record_group(
 pub async fn execution_agent(manager: &Manager, id: ExecutionId) -> Option<crate::agent::Agent> {
     manager
         .store
-        .run(move |db| crate::daemon::executions::execution_agent(db, &id))
+        .write(move |db| crate::daemon::executions::execution_agent(db, &id))
         .await
         .unwrap()
 }

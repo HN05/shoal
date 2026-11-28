@@ -148,7 +148,7 @@ impl Manager {
         let space = id.clone();
         let state = self
             .store
-            .run(move |db| crate::daemon::turn_state::get(db, &space))
+            .read(move |db| crate::daemon::turn_state::get(db, &space))
             .await?;
         let Some(idle) = state.filter(|status| status.state == crate::state::AgentState::Idle)
         else {

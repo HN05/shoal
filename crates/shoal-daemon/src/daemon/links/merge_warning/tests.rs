@@ -157,7 +157,7 @@ async fn a_pr_finds_the_record_of_the_workspace_that_links_it() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 params![id, serde_json::to_string(&registration)?],

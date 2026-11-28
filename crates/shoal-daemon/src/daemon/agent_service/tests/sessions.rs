@@ -504,7 +504,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         assert_eq!(
             manager
                 .store
-                .run(|db| Ok(pending::list(db, None)?.len()))
+                .read(|db| Ok(pending::list(db, None)?.len()))
                 .await?,
             1
         );
@@ -524,7 +524,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         assert_eq!(
             reopened
                 .store
-                .run(|db| Ok(pending::list(db, None)?.len()))
+                .read(|db| Ok(pending::list(db, None)?.len()))
                 .await?,
             1
         );
@@ -540,7 +540,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         assert!(
             reopened
                 .store
-                .run(|db| pending::list(db, None))
+                .read(|db| pending::list(db, None))
                 .await?
                 .is_empty()
         );
@@ -584,7 +584,7 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
         .await?;
     manager
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute_batch(
                 "CREATE TRIGGER refuse_execution_delete BEFORE DELETE ON executions
             BEGIN SELECT RAISE(ABORT, 'delete failed'); END;",
@@ -610,7 +610,7 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
     assert!(
         manager
             .store
-            .run(|db| pending::list(db, None))
+            .read(|db| pending::list(db, None))
             .await?
             .is_empty()
     );
