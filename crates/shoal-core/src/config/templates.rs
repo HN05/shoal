@@ -9,7 +9,7 @@ use crate::{
     subject::{IssueFields, Subject},
 };
 
-pub(crate) use crate::placeholders::render;
+use crate::placeholders::render;
 
 const WORKSPACE_FACTS: &str = include_str!("templates/facts/workspace.md");
 const COMMIT_WORKSPACE_FACTS: &str = include_str!("templates/facts/commit_workspace.md");

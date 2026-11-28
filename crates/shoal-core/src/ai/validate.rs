@@ -1,6 +1,6 @@
 //! Validation of the AI tools the settings and this machine describe.
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     path::{Path, PathBuf},
 };
 
@@ -202,15 +202,16 @@ fn refuse_arguments(argv: &[String], placeholders: &[&str]) -> Result<()> {
     }
 }
 
-/// Each configured skill directory is absolute or under the home.
-pub(crate) fn skill_dirs(
-    machine: &BTreeMap<String, crate::config::agents::MachineAgent>,
+/// Each tool's configured skill directory, by the tool's name, is absolute
+/// or under the home.
+pub(crate) fn skill_dirs<'a>(
+    directories: impl IntoIterator<Item = (&'a str, Option<&'a Path>)>,
     home: &Path,
 ) -> Result<()> {
-    for (name, agent) in machine {
+    for (name, directory) in directories {
         crate::validate::name("AI tool", name)?;
         not_reserved(name)?;
-        if let Some(directory) = &agent.skill_dir {
+        if let Some(directory) = directory {
             skill_dir(directory, home)
                 .with_context(|| format!("machine.agents.{name}.skill_dir"))?;
         }

@@ -66,13 +66,5 @@ pub fn skill_dirs(tools: &Tools, home: &Path) -> Result<BTreeMap<String, Option<
         .collect()
 }
 
-/// The AI tools the global config under `home` describes, read without the
-/// daemon's paths.
-pub fn load(home: &Path) -> Result<Tools> {
-    let config = crate::config::Config::load_unchecked(home)?;
-    validate::skill_dirs(&config.machine.agents, home)?;
-    config.tools()
-}
-
 #[cfg(test)]
 mod tests;

@@ -9,7 +9,7 @@ use crate::named_commands::Commands;
 
 fn parse(text: &str) -> Result<Tools> {
     let config = crate::config::Config::from_toml(text)?;
-    validate::skill_dirs(&config.machine.agents, Path::new("/home"))?;
+    crate::config::agents::validate_skill_dirs(&config.machine.agents, Path::new("/home"))?;
     Ok(config.resolve(&Default::default())?.tools)
 }
 
@@ -55,7 +55,7 @@ fn skill_delivery_follows_the_machines_references() {
         "[machine.agents]\ncodex = { same_as = \"claude\" }\n\
          [machine.agents.claude]\nskill_dir = '/skills'\n",
     );
-    let tools = load(&paths.home).unwrap();
+    let tools = crate::config::Config::load_tools(&paths.home).unwrap();
     let directories = skill_dirs(&tools, &paths.home).unwrap();
     assert_eq!(directories["codex"], Some("/skills".into()));
 }

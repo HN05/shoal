@@ -60,7 +60,7 @@ pub(super) fn run(
     );
     let home = crate::fsutil::home::home_dir()?;
     ensure!(home.is_absolute(), "HOME must be an absolute path");
-    let directories = crate::ai::skill_dirs(&crate::ai::load(&home)?, &home)?;
+    let directories = crate::ai::skill_dirs(&crate::config::Config::load_tools(&home)?, &home)?;
     let destinations: Vec<_> = if agent == "all" {
         // Only tools in use: a missing directory means the tool has no skills here.
         directories
@@ -181,7 +181,7 @@ fn any_holds_shoal_skills(directories: impl IntoIterator<Item = PathBuf>) -> Res
 fn installed_directories() -> Result<BTreeSet<PathBuf>> {
     let home = crate::fsutil::home::home_dir()?;
     ensure!(home.is_absolute(), "HOME must be an absolute path");
-    let directories = crate::ai::skill_dirs(&crate::ai::load(&home)?, &home)?;
+    let directories = crate::ai::skill_dirs(&crate::config::Config::load_tools(&home)?, &home)?;
     Ok(directories.into_values().flatten().collect())
 }
 

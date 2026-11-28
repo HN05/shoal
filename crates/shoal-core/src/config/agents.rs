@@ -1,7 +1,10 @@
 //! `[agents.<name>]`: how each AI tool launches, merged field by field across
 //! layers, and `[machine.agents.<name>]`: what it needs of this machine. The
 //! configuration reference describes each option.
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -99,6 +102,17 @@ pub(crate) fn built_in() -> BTreeMap<String, AgentToolConfig> {
             (name, agent)
         })
         .collect()
+}
+
+/// Each configured skill directory of this machine's tools is one Shoal
+/// can install into.
+pub(crate) fn validate_skill_dirs(
+    machine: &BTreeMap<String, MachineAgent>,
+    home: &Path,
+) -> Result<()> {
+    let directories =
+        (machine.iter()).map(|(name, agent)| (name.as_str(), agent.skill_dir.as_deref()));
+    crate::ai::validate::skill_dirs(directories, home)
 }
 
 /// Each AI tool described by its resolved settings and this machine's.

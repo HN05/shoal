@@ -264,7 +264,7 @@ fn oneshot_args(
 fn substitute(template: &[String], fields: &[(&str, &str)]) -> Vec<OsString> {
     template
         .iter()
-        .map(|arg| crate::config::templates::render(arg, fields).into())
+        .map(|arg| crate::placeholders::render(arg, fields).into())
         .collect()
 }
 

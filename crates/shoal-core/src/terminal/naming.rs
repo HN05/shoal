@@ -43,7 +43,7 @@ impl PlaceName {
     }
 
     fn fill(&self, template: &str, branch: &str, name: &str) -> String {
-        crate::config::templates::render(
+        crate::placeholders::render(
             template,
             &[
                 ("{repo}", &self.repo),

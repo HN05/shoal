@@ -239,6 +239,14 @@ impl Config {
         })
     }
 
+    /// The AI tools the global config under `home` describes, read without
+    /// the daemon's paths.
+    pub fn load_tools(home: &Path) -> Result<crate::ai::Tools> {
+        let config = Self::load_unchecked(home)?;
+        agents::validate_skill_dirs(&config.machine.agents, home)?;
+        config.tools()
+    }
+
     /// [`Self::load`] with the template files beside each file standing in
     /// for its omitted inline templates.
     pub fn load_with_templates(paths: &Paths) -> Result<Self> {
@@ -349,7 +357,7 @@ impl Config {
         for layer in layers {
             layer.validate()?;
         }
-        crate::ai::validate::skill_dirs(&machine.agents, &paths.home)?;
+        agents::validate_skill_dirs(&machine.agents, &paths.home)?;
         crate::config::proxies::validate(&machine.proxies)?;
         crate::config::proxies::validate_references(&machine.agents, &machine.proxies)?;
         self.root_dir(paths)?;
