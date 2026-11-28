@@ -57,7 +57,7 @@ async fn retry(fixture: &Fixture, workspace: &Workspace) -> Option<TurnRetry> {
     fixture
         .agents
         .store
-        .run(move |db| get(db, &id))
+        .read(move |db| get(db, &id))
         .await
         .unwrap()
 }
@@ -329,7 +329,7 @@ async fn a_failed_turn_with_retry_off_is_told_once_until_a_turn_goes_through() {
     let failure = fixture
         .agents
         .store
-        .run(move |db| super::unretried::failure(db, &id))
+        .write(move |db| super::unretried::failure(db, &id))
         .await
         .unwrap();
     assert_eq!(failure, Some(TurnFailure::Other));
@@ -552,7 +552,7 @@ async fn rerun(fixture: &Fixture, workspace: &Workspace) -> (ExecutionId, Receiv
 async fn stored_reset(fixture: &Fixture, execution: &ExecutionId) -> Option<UnixTime> {
     let execution = execution.to_owned();
     (fixture.agents.store)
-        .run(move |db| upstream_reset(db, &execution))
+        .write(move |db| upstream_reset(db, &execution))
         .await
         .unwrap()
 }
@@ -576,7 +576,7 @@ async fn upstream(
 async fn end_execution(fixture: &Fixture, id: &ExecutionId) {
     let id = id.clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM executions WHERE id=?1", [id])?;
             Ok(())
         })

@@ -329,42 +329,13 @@ fn due(db: &Connection, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>
     Ok(Some(due))
 }
 
-/// What delivering the due retries did.
-struct Delivered {
-    /// Whether a message was queued.
-    queued: bool,
-    /// The spaces whose retry could not be delivered, with why; each is
-    /// tried again after the first delay.
-    failed: Vec<(SpaceId, anyhow::Error)>,
-    /// When the next retry is due.
-    next: Option<UnixTime>,
-}
-
-/// Deliver each retry due at `now`, each space's on its own, so one
-/// that cannot be delivered, such as to a full message queue, holds up no
-/// other and waits the first delay again.
-fn deliver_due(db: &mut Connection, records: &dyn Records, now: UnixTime) -> Result<Delivered> {
-    let mut queued = false;
-    let mut failed = Vec::new();
-    for space_id in due_spaces(db, now)? {
-        match shoal_store::write_transaction(db, |tx| deliver(tx, records, &space_id, now)) {
-            Ok(delivered) => queued |= delivered,
-            Err(error) => {
-                postpone(db, &space_id, now + Duration::from_secs(FIRST_DELAY_SECS))?;
-                failed.push((space_id, error));
-            }
-        }
-    }
-    let next = db.query_row(
+/// When the next retry not yet delivered is due.
+fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
+    Ok(db.query_row(
         "SELECT MIN(due_at) FROM space_turn_retries WHERE delivered=0",
         [],
         |row| row.get(0),
-    )?;
-    Ok(Delivered {
-        queued,
-        failed,
-        next,
-    })
+    )?)
 }
 
 /// Ask the agent to continue when the space's retry is still due at
@@ -501,20 +472,37 @@ impl Agents {
         })
     }
 
-    /// Deliver the retries due at `now`, as [`deliver_due`] does; when the
+    /// Deliver the retries due at `now`, each space's in a write of its
+    /// own, so one that cannot be delivered, such as to a full message
+    /// queue, holds up no other and waits the first delay again. When the
     /// next one is due.
     pub async fn deliver_turn_retries(&self, now: UnixTime) -> Result<Option<UnixTime>> {
-        let records = self.records.clone();
-        let delivered = (self.store)
-            .run(move |db| deliver_due(db, &*records, now))
-            .await?;
-        for (workspace, error) in &delivered.failed {
-            log!("turn retry for {workspace} not delivered: {error:#}");
+        let due = self.store.read(move |tx| due_spaces(tx, now)).await?;
+        for space_id in due {
+            self.deliver_turn_retry(space_id, now).await?;
         }
-        if delivered.queued {
-            self.signals.message_queued();
+        self.store.read(|tx| next_due(tx)).await
+    }
+
+    /// Deliver the space's retry due at `now`, or postpone it by the first
+    /// delay when that fails.
+    async fn deliver_turn_retry(&self, space_id: SpaceId, now: UnixTime) -> Result<()> {
+        let (records, id) = (self.records.clone(), space_id.clone());
+        match (self.store)
+            .write(move |tx| deliver(tx, &*records, &id, now))
+            .await
+        {
+            Ok(true) => self.signals.message_queued(),
+            Ok(false) => {}
+            Err(error) => {
+                log!("turn retry for {space_id} not delivered: {error:#}");
+                let due_at = now + Duration::from_secs(FIRST_DELAY_SECS);
+                (self.store)
+                    .write(move |tx| postpone(tx, &space_id, due_at))
+                    .await?;
+            }
         }
-        Ok(delivered.next)
+        Ok(())
     }
 }
 
