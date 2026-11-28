@@ -10,6 +10,7 @@ use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_core::shoal_dirs::ShoalDir;
 use shoal_daemon_base::notifications::Coordinators;
+use shoal_daemon_base::root_moves::{OutsideChat, Running};
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -19,8 +20,6 @@ use shoal_protocol::{
 };
 use shoal_refs::BranchName;
 use tokio::sync::watch;
-
-use crate::moves::{Running, chats::OutsideChat};
 
 /// The spaces whose settings the repositories' layers resolve, that a
 /// repository's removal takes, and that a move of its directory or of
