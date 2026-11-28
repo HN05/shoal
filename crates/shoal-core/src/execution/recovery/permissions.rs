@@ -1,7 +1,7 @@
 //! Changing the permissions that saved agents and last sessions restore with.
-use crate::config::permissions::PermissionChange;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::config::permissions::PermissionChange;
 
 use anyhow::Result;
 

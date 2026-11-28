@@ -4,6 +4,7 @@
 use std::{collections::BTreeMap, str::FromStr};
 
 use anyhow::{Context, Result, bail, ensure};
+use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::launches::{ItemChoice, Launch, SpaceChoice, StartTarget};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_schedule::priority::Priority;
@@ -11,7 +12,6 @@ use shoal_schedule::priority::Priority;
 use super::{input::Input, template::Template};
 use crate::{
     agent::{Agent, ModelChoice},
-    config::{modes::ModeName, permissions::PermissionsConfig},
     forge::items::{link::LinkKind, reference::ItemInput},
 };
 

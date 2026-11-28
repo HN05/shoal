@@ -30,9 +30,9 @@ pub struct Recovery {
     /// The model and effort the agent runs with, which its restore keeps.
     pub model: ModelChoice,
     /// The mode the agent started in, which its restore keeps.
-    pub mode: crate::config::modes::ModeName,
+    pub mode: shoal_protocol::config::modes::ModeName,
     /// The `--permission` narrowing it started with, which its restore keeps.
-    pub narrowing: crate::config::permissions::PermissionsConfig,
+    pub narrowing: shoal_protocol::config::permissions::PermissionsConfig,
     pub command: Vec<OsString>,
     pub automatic: bool,
     /// Whether `command` carries the handoff message as the agent's prompt.
