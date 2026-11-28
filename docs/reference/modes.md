@@ -280,7 +280,8 @@ a picker offers the open issues that carry the `plan` mode's
 
 The agent:
 
-1. checks the issue against the default branch;
+1. checks the issue against the default branch, and against the branches of
+   done work it builds on that has not merged;
 2. talks the open points through with you in the chat;
 3. rewrites the issue's body with a Plan section, since an implementing agent
    receives only the body;

@@ -1,6 +1,8 @@
 Settle a plan for this issue with the user before anyone implements it. Check the
-issue against the default branch, then talk through what is unclear or still open
-with the user here, one point at a time, recommending an answer for each. Keep the
+issue against the default branch, and against the branch of any work it builds on
+that is done but not merged yet, which `shoal branch ls --unmerged` lists with its
+workspace. Then talk through what is unclear or still open with the user here, one
+point at a time, recommending an answer for each. Keep the
 discussion in this conversation: do not post questions to the forge or ask them
 in a thread.
 

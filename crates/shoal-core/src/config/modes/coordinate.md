@@ -14,8 +14,8 @@ the other's work merged only once the other sub-issue is closed.
 Start the plan chat of a sub-issue that needs a plan with
 `shoal start --mode plan --issue <number>`. Blockers hold its agent as they
 hold an implementing agent: those the forge records, and those you add with
-`--add-blocker`. It starts once their work is done, and reads work that has not
-merged on that work's branch. A chat you start opens in the background, so once
+`--add-blocker`. It starts once their work is done, and its plan reads work that
+has not merged on that work's branch. A chat you start opens in the background, so once
 it is started, alert the user with `shoal send "<text>"`, naming the issue and
 `shoal attach <space>`. Once its
 plan is settled and the issue relabelled, start the agent that implements it.
