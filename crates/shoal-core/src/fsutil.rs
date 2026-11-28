@@ -21,5 +21,14 @@ pub fn read_optional(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
+/// Whether `a` and `b` name one directory, through symlinks when both exist.
+pub fn same_directory(a: &Path, b: &Path) -> bool {
+    a == b
+        || matches!(
+            (fs::canonicalize(a), fs::canonicalize(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use crate::{client::connection::CommandPaths, env};
+use crate::{client::connection::CommandPaths, env, fsutil};
 use shoal_core::secrets::{MANIFEST, Manifest, exported_names, fetch};
 use shoal_protocol::{
     approvals::SecretSpecification,
@@ -213,13 +213,11 @@ fn path_after(path: &OsStr, launchers: &Path) -> Result<OsString> {
     let entries: Vec<_> = std::env::split_paths(path).collect();
     let start = entries
         .iter()
-        .position(|entry| env::same_directory(entry, launchers))
+        .position(|entry| fsutil::same_directory(entry, launchers))
         .map_or(0, |index| index + 1);
-    Ok(std::env::join_paths(
-        entries[start..]
-            .iter()
-            .filter(|entry| !env::same_directory(entry, launchers)),
-    )?)
+    Ok(std::env::join_paths(entries[start..].iter().filter(
+        |entry| !fsutil::same_directory(entry, launchers),
+    ))?)
 }
 
 #[cfg(test)]

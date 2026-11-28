@@ -2,10 +2,7 @@
 //! build leaves the user's own state directory, whose daemon serves every
 //! running agent, to the installed Shoal, as it leaves the user's other files;
 //! apps reach that daemon whatever their build.
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
 
@@ -131,21 +128,12 @@ fn refuse_user_state(state: &Path) -> Result<()> {
     };
     let user = home.join(DEFAULT_STATE);
     ensure!(
-        !same_directory(state, &user),
+        !crate::fsutil::same_directory(state, &user),
         "a development build does not use the user's state directory {}; pass --state-dir with a temporary directory, or set {}=1 to use it",
         user.display(),
         shoal_protocol::env::DEV_USER_FILES
     );
     Ok(())
-}
-
-/// Whether `a` and `b` name one directory, through symlinks when both exist.
-pub(crate) fn same_directory(a: &Path, b: &Path) -> bool {
-    a == b
-        || matches!(
-            (fs::canonicalize(a), fs::canonicalize(b)),
-            (Ok(a), Ok(b)) if a == b
-        )
 }
 
 #[cfg(test)]

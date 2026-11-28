@@ -15,5 +15,5 @@ pub fn changes_user_files() -> bool {
 pub fn changes_files_under(home: &std::path::Path) -> bool {
     changes_user_files()
         || crate::fsutil::home::account_home()
-            .is_some_and(|user| !crate::paths::same_directory(home, &user))
+            .is_some_and(|user| !crate::fsutil::same_directory(home, &user))
 }

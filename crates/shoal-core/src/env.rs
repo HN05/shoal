@@ -206,7 +206,7 @@ pub fn path_without_secret_tools() -> Option<OsString> {
     std::env::join_paths(std::env::split_paths(&path).filter(|entry| {
         !directories
             .iter()
-            .any(|directory| same_directory(directory, entry))
+            .any(|directory| crate::fsutil::same_directory(directory, entry))
     }))
     .ok()
 }
@@ -414,13 +414,6 @@ pub fn own_chat() -> Option<SpaceId> {
 /// names its own workspace, as a scope a starter handed it does.
 pub(crate) fn workspace_scope() -> bool {
     is_scoped() && own_chat().is_none()
-}
-
-pub fn same_directory(a: &std::path::Path, b: &std::path::Path) -> bool {
-    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
-    }
 }
 
 static LAUNCH_QUEUE_ENTRY: std::sync::OnceLock<QueueEntryId> = std::sync::OnceLock::new();

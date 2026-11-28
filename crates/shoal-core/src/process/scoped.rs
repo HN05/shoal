@@ -72,7 +72,7 @@ pub fn inherits_scope(state: &Path) -> bool {
         || recorded_ancestor(state)
         || identity::scoped_ancestor_state_dirs()
             .iter()
-            .any(|dir| env::same_directory(dir, state))
+            .any(|dir| fsutil::same_directory(dir, state))
 }
 
 /// True when an ancestor of this process is recorded in `state`.
