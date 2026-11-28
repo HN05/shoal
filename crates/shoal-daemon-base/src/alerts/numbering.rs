@@ -25,7 +25,7 @@ pub fn next(tx: &Write<'_>) -> Result<Option<i64>> {
             above
         }
     };
-    tx.execute("UPDATE hub_alert_numbering SET taken=?1", [number])?;
+    took(tx, number)?;
     Ok(Some(number))
 }
 
@@ -56,7 +56,22 @@ pub fn renumber(tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
     if super::exists(tx, to)? {
         return Ok(false);
     }
-    Ok(tx.execute("UPDATE alerts SET id=?2 WHERE id=?1", params![from, to])? > 0)
+    let renumbered = tx.execute("UPDATE alerts SET id=?2 WHERE id=?1", params![from, to])? > 0;
+    if renumbered {
+        took(tx, to)?;
+    }
+    Ok(renumbered)
+}
+
+/// Remember that an alert here took `number`. The highest number taken
+/// only grows, so a number taken above it while the hub cannot be reached
+/// passes every one taken before, however low the spares since.
+fn took(tx: &Write<'_>, number: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_alert_numbering SET taken=?1 WHERE taken<?1",
+        [number],
+    )?;
+    Ok(())
 }
 
 /// What this machine keeps of the hub's sequence.

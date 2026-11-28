@@ -123,3 +123,18 @@ async fn only_a_read_alert_recorded_before_gives_its_number_up() {
         .unwrap();
     assert_eq!(left, [2, 3]);
 }
+
+#[tokio::test]
+async fn a_number_taken_offline_passes_every_number_taken_before_lower_spares() {
+    let (_temp, store) = store().await;
+    let numbers = store
+        .write(|tx| {
+            numbered(tx, &[2, 3], 50, 0)?;
+            let taken = [record(tx)?, record(tx)?];
+            tx.execute("DELETE FROM alerts", [])?;
+            Ok([taken[0], taken[1], record(tx)?])
+        })
+        .await
+        .unwrap();
+    assert_eq!(numbers, [2, 3, 51]);
+}
