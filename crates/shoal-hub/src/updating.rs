@@ -5,7 +5,7 @@ use anyhow::Result;
 use shoal_core::update::{self, HOMEBREW_UPGRADE, Installed, RELEASES, Target};
 use shoal_protocol::hub::{HubUpdate, link::Call, link::Reply};
 
-use super::answers::unexpected;
+use super::session::unexpected;
 use crate::{
     Hub,
     daemon::Daemon,

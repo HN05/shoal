@@ -5,7 +5,7 @@ use shoal_protocol::hub::shared_config::FileName;
 use shoal_protocol::hub::sharing;
 
 use super::*;
-use crate::shared_config::SharedFiles;
+use crate::sharing::config::SharedFiles;
 
 fn mode(name: &str) -> FileName {
     FileName::Mode(name.into())

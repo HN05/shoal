@@ -59,9 +59,6 @@ pub mod routing;
 pub mod sealing;
 pub mod serving;
 pub mod session;
-mod shared_config;
-mod shared_local_configs;
-mod shared_repositories;
 mod sharing;
 #[cfg(test)]
 mod stand_in;
@@ -134,11 +131,11 @@ pub struct Hub {
     /// The spaces of this machine the hub took in its last report.
     reported: reports::Reported,
     /// This machine's side of the shared config.
-    shared_files: shared_config::Files,
+    shared_files: sharing::config::Files,
     /// This machine's side of the shared repositories.
-    shared_repositories: shared_repositories::Repositories,
+    shared_repositories: sharing::repositories::Repositories,
     /// This machine's side of the shared repositories' local configs.
-    shared_local_configs: shared_local_configs::LocalConfigs,
+    shared_local_configs: sharing::local_configs::LocalConfigs,
     /// As the hub: the capacity each machine last reported.
     capacities: placement::Capacities,
     /// Wakes the measuring of this machine's capacity before its time.

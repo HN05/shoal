@@ -13,13 +13,14 @@ use shoal_protocol::hub::{
     numbering::Numbering,
 };
 
-use crate::{Hub, daemon::Daemon, packages::takeovers};
+use crate::{Hub, daemon::Daemon};
 
 mod fences;
 mod numbers;
 mod records;
 mod repositories;
 mod stored;
+pub(crate) mod takeovers;
 
 pub(super) use records::{forget, owner};
 

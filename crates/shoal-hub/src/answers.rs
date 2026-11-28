@@ -15,8 +15,8 @@ use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{
     alerts, directory, members,
-    packages::{self, Continuation, Sent, takeovers},
-    session::Calls,
+    packages::{self, Continuation, Sent},
+    session::{Calls, unexpected},
 };
 use crate::{
     Hub,
@@ -395,7 +395,7 @@ impl Hub {
                 directory::forget(tx, &member.id)?;
                 alerts::forget(tx, &member.id)?;
                 super::queue::forget(tx, &member.id)?;
-                takeovers::forget(tx, &member.id)?;
+                directory::takeovers::forget(tx, &member.id)?;
                 packages::forget_sleep(tx, &member.id)?;
                 packages::forget(tx, &member.id)?;
                 let fetched = super::value_fetches::of(tx, &member.id)?;
@@ -421,7 +421,7 @@ impl Hub {
                 directory::forget(tx, &member)?;
                 alerts::forget(tx, &member)?;
                 super::queue::forget(tx, &member)?;
-                takeovers::forget(tx, &member)?;
+                directory::takeovers::forget(tx, &member)?;
                 packages::forget_sleep(tx, &member)?;
                 packages::forget(tx, &member)
             })
@@ -484,8 +484,4 @@ pub(crate) fn overview(reply: Reply) -> Result<Overview> {
         Reply::Members(overview) => Ok(overview),
         reply => Err(unexpected(reply)),
     }
-}
-
-pub(super) fn unexpected(reply: Reply) -> anyhow::Error {
-    anyhow!("the hub answered with an unexpected {reply:?}")
 }

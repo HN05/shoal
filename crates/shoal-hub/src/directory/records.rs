@@ -10,8 +10,7 @@ use shoal_protocol::hub::directory::{
     Conflict, Keeps, Kept, KeptRemoved, Listed, Report, SpaceSummary,
 };
 
-use super::{super::members, numbers, repositories, stored::Stored};
-use crate::packages::takeovers;
+use super::{super::members, numbers, repositories, stored::Stored, takeovers};
 use crate::time::UnixTime;
 
 /// Apply `member`'s `report`, and the conflicts it newly raised: the space

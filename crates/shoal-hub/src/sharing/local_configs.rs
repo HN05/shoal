@@ -36,7 +36,7 @@ pub(crate) struct SharedLocalConfigs;
 
 /// A machine's side of the shared local configs.
 #[derive(Default)]
-pub(super) struct LocalConfigs {
+pub(crate) struct LocalConfigs {
     sharing: Sharing,
     /// The problem with each shared local config the user last heard of,
     /// which keeps it from the hub.

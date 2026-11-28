@@ -27,7 +27,7 @@ pub(crate) struct SharedFiles;
 
 /// A machine's side of the shared files.
 #[derive(Default)]
-pub(super) struct Files {
+pub(crate) struct Files {
     sharing: Sharing,
     /// The problem with the shared files the user last heard of, which
     /// keeps them from the hub.

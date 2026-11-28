@@ -1,5 +1,8 @@
+use std::collections::HashSet;
+
 use super::*;
 use crate::{
+    directory::takeovers::record_takeover,
     packages::tests::{hub, report, send},
     test_support::linked,
 };

@@ -15,7 +15,12 @@ use shoal_protocol::{
 };
 
 use super::sending;
-use crate::{Hub, answers::unexpected, daemon::Daemon, log, session::Calls};
+use crate::{
+    Hub,
+    daemon::Daemon,
+    log,
+    session::{Calls, unexpected},
+};
 
 impl Hub {
     /// As the hub: have `member`, whose link `calls` just opened, retire

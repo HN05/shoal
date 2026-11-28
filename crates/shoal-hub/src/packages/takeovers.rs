@@ -1,15 +1,11 @@
 //! Taking a space over from the package the hub keeps of it.
-use rusqlite::Connection;
-use shoal_store::Write;
 use std::{
-    collections::HashSet,
     io::BufReader,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::{OptionalExtension as _, params};
+use anyhow::{Context as _, Result, bail};
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
@@ -18,8 +14,8 @@ use shoal_protocol::hub::{
 };
 
 use crate::{
-    Hub, answers::unexpected, daemon::Daemon, directory, membership, streams::Streams,
-    time::UnixTime,
+    Hub, daemon::Daemon, directory::takeovers::owners_package, membership, session::unexpected,
+    streams::Streams, time::UnixTime,
 };
 
 impl Hub {
@@ -139,69 +135,6 @@ impl Hub {
             .await?;
         Ok(kept.filter(|(member, _)| handed || !connected.contains(member)))
     }
-}
-
-/// The machine the directory lists the space `id` under and when it built
-/// the package the hub keeps of it, if it sent one.
-fn owners_package(tx: &Connection, id: &SpaceId) -> Result<Option<(MemberId, UnixTime)>> {
-    let Some(owner) = directory::owner(tx, id)? else {
-        return Ok(None);
-    };
-    Ok(tx
-        .query_row(
-            "SELECT built_at FROM hub_packages WHERE space_id=?1 AND member_id=?2",
-            params![id, owner],
-            |row| row.get(0),
-        )
-        .optional()?
-        .map(|built_at| (owner, built_at)))
-}
-
-/// Record that `claimer`'s claim of the space `id` takes it over from the
-/// hub's package. Refused unless the machine the directory lists it under
-/// is another than `claimer` and not among the `connected` ones, or it
-/// `handed` the space over to `claimer`.
-pub(crate) fn record_takeover(
-    tx: &Write<'_>,
-    id: &SpaceId,
-    claimer: &MemberId,
-    (connected, handed): (&HashSet<MemberId>, bool),
-) -> Result<()> {
-    let Some((owner, _)) = owners_package(tx, id)? else {
-        bail!("the hub keeps no package of space {id} to take it over from");
-    };
-    ensure!(&owner != claimer, "space {id} is already this machine's");
-    ensure!(
-        handed || !connected.contains(&owner),
-        "the machine of space {id} is connected again, so the space stays there; shoal move {id} --machine moves it"
-    );
-    tx.execute(
-        "INSERT INTO hub_takeovers(space_id, member_id, taken_at) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
-            taken_at=excluded.taken_at",
-        params![id, owner, UnixTime::now()],
-    )?;
-    Ok(())
-}
-
-/// Whether another machine took the space `id` over from `member`, which
-/// has yet to retire its copy.
-pub(crate) fn taken_from(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
-    let taken = tx
-        .query_row(
-            "SELECT 1 FROM hub_takeovers WHERE space_id=?1 AND member_id=?2",
-            params![id, member],
-            |_| Ok(()),
-        )
-        .optional()?;
-    Ok(taken.is_some())
-}
-
-/// Forget the takeovers of spaces taken from `member`, as once the hub
-/// revoked it.
-pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("DELETE FROM hub_takeovers WHERE member_id=?1", [member])?;
-    Ok(())
 }
 
 #[cfg(test)]

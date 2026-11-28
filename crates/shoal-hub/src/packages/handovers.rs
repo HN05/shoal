@@ -17,9 +17,9 @@ use shoal_schedule::placement::snapshot::Request;
 use super::{Continuation, Sent};
 use crate::{
     Hub,
-    answers::unexpected,
     daemon::Daemon,
     log,
+    session::unexpected,
     streams::{Outgoing, Streams},
 };
 pub(crate) use state::Handovers;

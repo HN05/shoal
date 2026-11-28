@@ -18,14 +18,17 @@ use shoal_protocol::hub::{
     sharing::{self, Copies, Edits},
 };
 
-use crate::{
-    Hub, daemon::Daemon, log, membership, session::Calls, shared_config::SharedFiles,
-    shared_local_configs::SharedLocalConfigs, shared_repositories::SharedRepositories,
-};
+use crate::{Hub, daemon::Daemon, log, membership, session::Calls};
+use config::SharedFiles;
+use local_configs::SharedLocalConfigs;
+use repositories::SharedRepositories;
 
 mod agreed;
+pub(crate) mod config;
 pub(crate) mod copies;
 pub(crate) mod items;
+pub(crate) mod local_configs;
+pub(crate) mod repositories;
 mod values;
 
 /// How often a machine looks at its shared items for edits; a reload, or

@@ -32,7 +32,7 @@ pub(crate) struct SharedRepositories;
 
 /// A machine's side of the shared repositories.
 #[derive(Default)]
-pub(super) struct Repositories {
+pub(crate) struct Repositories {
     sharing: Sharing,
     cloning: Cloning,
 }

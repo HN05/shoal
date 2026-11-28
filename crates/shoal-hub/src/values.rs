@@ -227,7 +227,7 @@ fn answered(reply: Reply) -> Result<String, Unanswered> {
         Reply::Value(Resolved(value)) => Ok(value),
         Reply::Unreachable { message } => Err(Unanswered::Unreachable(anyhow!(message))),
         Reply::Failed { message } => Err(Unanswered::Failed(anyhow!(message))),
-        reply => Err(Unanswered::Failed(super::answers::unexpected(reply))),
+        reply => Err(Unanswered::Failed(super::session::unexpected(reply))),
     }
 }
 

@@ -17,6 +17,11 @@ use crate::{
     transport::{Channel, Sender},
 };
 
+/// The error of a call answered with a `reply` of another kind.
+pub(crate) fn unexpected(reply: Reply) -> anyhow::Error {
+    anyhow!("the hub answered with an unexpected {reply:?}")
+}
+
 /// How long a call waits for its reply.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
