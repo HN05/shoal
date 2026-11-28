@@ -111,7 +111,7 @@ impl Hub {
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
             return Ok(false);
         };
-        Ok(chain_from(&directory, id.clone()).contains(&root))
+        Ok(reaches_in(&directory, &root, id))
     }
 
     /// The spaces with an agent above the space `id` on other machines,
@@ -418,6 +418,12 @@ fn with_agents(chain: Vec<SpaceId>, directory: &Directory, online: bool) -> Vec<
 /// What a machine reports of a space's permissions: its effective ones,
 /// and for a chat without a repository its tree's modes.
 pub(super) type Reported = (Option<Permissions>, Vec<ChainedMode>);
+
+/// Whether a scope that reaches the space `root` reaches the space `id`
+/// as `directory` lists the tree: `id` is below `root`, or is it.
+pub(super) fn reaches_in(directory: &Directory, root: &SpaceId, id: &SpaceId) -> bool {
+    chain_from(directory, id.clone()).contains(root)
+}
 
 /// `first` and the spaces above it in `directory`, nearest first.
 fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {

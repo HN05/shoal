@@ -1,10 +1,21 @@
-//! What the daemon's tests of the hub share: two sides of a link.
+//! What the daemon's tests of the hub share: two sides of a link, and a
+//! stand-in for the hub that a machine joins.
 use std::sync::Arc;
 
-use shoal_protocol::hub::link::{Call, Reply};
+use shoal_ids::member_ids::MemberId;
+use shoal_protocol::{
+    hub::{
+        Membership, Route,
+        link::{Call, Reply},
+    },
+    time::UnixTime,
+};
 use tokio::{io::BufReader, task::JoinHandle};
 
 use crate::{
+    Hub,
+    identity::{Identity, KeyPair},
+    membership::{self, Joined},
     session::{Calls, serve},
     streams::{Incoming, Outgoing},
     transport::Channel,
@@ -19,25 +30,62 @@ pub struct Linked {
 }
 
 pub fn linked() -> Linked {
+    answering(|_| Reply::Left)
+}
+
+/// Two sides of a link, each serving it, whose writer answers each call
+/// with `answer` and whose opener answers with [`Reply::Left`].
+fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Linked {
     let (ours, theirs) = tokio::io::duplex(1 << 20);
-    let side = |stream: tokio::io::DuplexStream, peer: &str| {
+    let side = |stream: tokio::io::DuplexStream, peer: &str, answer: Answer| {
         let (read, write) = tokio::io::split(stream);
         let channel = Channel::lines(BufReader::new(read), write);
         let calls = Calls::new(channel.sender(), peer);
         let served = calls.clone();
         let task = tokio::spawn(async move {
-            let answer = |_: Call| async { (Reply::Left, ()) };
+            let answer = |call: Call| std::future::ready((answer(call), ()));
             serve(channel, &served, answer, std::future::pending()).await;
         });
         (calls, task)
     };
-    let (opener, first) = side(ours, "the writer");
-    let (writer, second) = side(theirs, "the opener");
+    let (opener, first) = side(ours, "the writer", Arc::new(|_| Reply::Left));
+    let (writer, second) = side(theirs, "the opener", Arc::new(answer));
     Linked {
         opener,
         writer,
         _served: [first, second],
     }
+}
+
+/// How one side of a link answers each call.
+type Answer = Arc<dyn Fn(Call) -> Reply + Send + Sync>;
+
+/// Have `hub` join a stand-in for the hub as the machine `member`, over a
+/// link on which the stand-in answers each call with `answer`. The link
+/// lasts as long as the returned [`Linked`].
+pub async fn join_stand_in(
+    hub: &Hub,
+    member: &str,
+    answer: impl Fn(Call) -> Reply + Send + Sync + 'static,
+) -> Linked {
+    let key = KeyPair::generate().unwrap();
+    let joined = Joined {
+        membership: Membership {
+            member: MemberId::from(member.to_owned()),
+            name: member.to_owned(),
+            through: Route::Command(vec!["true".to_owned()]),
+            joined_at: UnixTime::from_seconds(0),
+        },
+        hub_key: Identity::new(&key).unwrap().public,
+        key,
+        revoked: false,
+    };
+    (hub.store.write(move |tx| membership::save(tx, &joined)))
+        .await
+        .unwrap();
+    let link = answering(answer);
+    hub.member.set(Some(link.opener.clone()), None);
+    link
 }
 
 impl Linked {

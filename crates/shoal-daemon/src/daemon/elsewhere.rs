@@ -14,18 +14,18 @@ use tokio::net::UnixStream;
 use super::{
     Server,
     answer::{self, OperationGuard},
-    hub_service::{Elsewhere, Unanswered},
+    hub_service::{Elsewhere, Owner, Unanswered},
     manager::Manager,
     relayed::Relayed,
     scope::Caller,
 };
 use crate::refusal::Refusal;
 
-/// What another machine answers `operation` from: the request's caller
-/// and its refusal here for the space it targets, when this machine has none
-/// of that space and the hub lists it on another; none for a request this
-/// machine answers, or whose scope token it does not know, which its scope
-/// check refuses.
+/// What another machine answers `operation` from: the request's caller,
+/// its refusal here for the space it targets and that space's owner, when
+/// this machine has none of that space and the hub lists it on another;
+/// none for a request this machine answers, or whose scope token it does
+/// not know, which its scope check refuses.
 pub(super) async fn targeted(
     manager: &Manager,
     routing: Option<&Routing<'_>>,
@@ -40,18 +40,23 @@ pub(super) async fn targeted(
     if manager.spaces.holds_space(&space).await.unwrap_or(true) {
         return None;
     }
-    if !matches!(manager.hub.machine_of(manager, &space).await, Ok(Some(_))) {
+    let Ok(Some(owner)) = manager.hub.owner_of(manager, &space).await else {
         return None;
-    }
+    };
     let caller = scoped_caller(manager, routing.scope).await.ok()??;
     let refusal = Refusal::absent(&space, format!("no space {space}")).into();
-    Some(Targeted { caller, refusal })
+    Some(Targeted {
+        caller,
+        refusal,
+        owner,
+    })
 }
 
 /// A request another machine answers, as [`targeted`] finds it.
 pub(super) struct Targeted {
     pub caller: Option<Caller>,
     pub refusal: anyhow::Error,
+    pub owner: Owner,
 }
 
 /// The space `target` is in, for a request from `scope`; none where a
@@ -111,6 +116,8 @@ pub(super) struct Failed<'a> {
     pub routing: Option<Routing<'a>>,
     /// Its caller, when its scope accepted it.
     pub caller: Option<Option<Caller>>,
+    /// The machine that runs the space it targets, when it was found already.
+    pub owner: Option<Owner>,
     /// The daemon operation it holds while it is answered.
     pub operation: OperationGuard,
 }
@@ -129,6 +136,7 @@ pub(super) async fn answer(
         refused,
         routing,
         caller,
+        owner,
         operation,
     } = failed;
     let (Some(routing), Some(space)) = (routing, Refusal::absent_space(error)) else {
@@ -152,7 +160,7 @@ pub(super) async fn answer(
     match server
         .manager
         .hub
-        .answer_elsewhere(&*server.manager, space, unanswered)
+        .answer_elsewhere(&*server.manager, space, owner, unanswered)
         .await
     {
         None => reply(&mut stream, request_id, refused).await,

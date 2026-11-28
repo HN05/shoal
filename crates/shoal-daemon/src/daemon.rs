@@ -649,6 +649,7 @@ async fn serve_request(
                 refused: answer::refusal(&error),
                 routing,
                 caller: None,
+                owner: None,
                 operation: operation_guard,
             };
             return elsewhere::answer(stream, &server, request.id, failed).await;
@@ -659,6 +660,7 @@ async fn serve_request(
                 refused: answer::refusal(&targeted.refusal),
                 routing,
                 caller: Some(targeted.caller),
+                owner: Some(targeted.owner),
                 operation: operation_guard,
             };
             return elsewhere::answer(stream, &server, request.id, failed).await;
@@ -680,6 +682,7 @@ async fn serve_request(
                 refused: answer::failure(&error),
                 routing,
                 caller: Some(caller),
+                owner: None,
                 operation: operation_guard,
             };
             elsewhere::answer(stream, &server, request.id, failed).await
@@ -757,7 +760,7 @@ enum Accepted {
     Refused(anyhow::Error),
     /// Another joined machine runs the space it targets, which this one
     /// refuses as absent.
-    Elsewhere(elsewhere::Targeted),
+    Elsewhere(Box<elsewhere::Targeted>),
     /// It was answered already, as in another protocol.
     Answered,
 }
@@ -787,7 +790,7 @@ async fn accept(
         return Ok(Accepted::Answered);
     }
     if let Some(targeted) = elsewhere::targeted(&server.manager, routing, operation).await {
-        return Ok(Accepted::Elsewhere(targeted));
+        return Ok(Accepted::Elsewhere(Box::new(targeted)));
     }
     Ok(
         match scope::authorize(&server.manager, scope, operation).await {

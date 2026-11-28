@@ -9,7 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{
         Member,
-        directory::{Keeps, Listed},
+        directory::{Directory, Keeps, Listed},
         link::{Call, Reply},
         routing::{Delivery, Forwarded, Vouched, VouchedSpace},
     },
@@ -26,6 +26,7 @@ use crate::{
     Hub,
     daemon::Daemon,
     refusal::{Reason, Refusal},
+    tree::reaches_in,
 };
 
 /// A request for a space this machine has none of, as its caller sent it.
@@ -55,19 +56,45 @@ pub enum Elsewhere {
     Duplex(Incoming, Outgoing),
 }
 
+/// The other joined machine that runs a space, as the hub's directory
+/// lists it, with that directory, which the rest of a request for the space
+/// reads instead of asking the hub again.
+pub struct Owner {
+    pub machine: Member,
+    pub listed: Listed,
+    directory: Directory,
+}
+
 impl Hub {
     /// The answer to `request`, which named `space` that this machine does not
-    /// have, from the machine the hub lists the space on. For a removed space's
-    /// record or files, it asks the machine that keeps them. Returns none when
-    /// no other machine has it, so the request's own refusal stands.
+    /// have, from `owner`, the machine the hub lists the space on, else from
+    /// the machine the hub's directory names. Returns none when no other
+    /// machine has it, so the request's own refusal stands.
     pub async fn answer_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceSelector,
+        owner: Option<Owner>,
+        request: Unanswered<'_>,
+    ) -> Option<Result<Elsewhere>> {
+        match owner {
+            Some(owner) => Some(self.forward(daemon, &owner, space, request).await),
+            None => self.answer_found(daemon, space, request).await,
+        }
+    }
+
+    /// The answer to `request` for `space` from the machine the hub's
+    /// directory lists the space on. For a removed space's record or files,
+    /// it asks the machine that keeps them. Returns none when no other
+    /// machine has it.
+    async fn answer_found(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceSelector,
         request: Unanswered<'_>,
     ) -> Option<Result<Elsewhere>> {
-        let (machine, listed) = match self.machine_of(daemon, space).await {
-            Ok(Some(found)) => found,
+        let owner = match self.owner_of(daemon, space).await {
+            Ok(Some(owner)) => owner,
             Ok(None) => {
                 let keeps = request.kept?;
                 return self.answer_kept(daemon, space, keeps, request).await;
@@ -89,10 +116,7 @@ impl Hub {
                 return None;
             }
         };
-        Some(
-            self.forward(daemon, &machine, space, &listed, request)
-                .await,
-        )
+        Some(self.forward(daemon, &owner, space, request).await)
     }
 
     /// The other joined machine whose space `selector` names, as the hub's
@@ -102,14 +126,25 @@ impl Hub {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Option<(Member, Listed)>> {
-        let Some(view) = self.hub_view(daemon, None).await? else {
+        let owner = self.owner_of(daemon, selector).await?;
+        Ok(owner.map(|owner| (owner.machine, owner.listed)))
+    }
+
+    /// The other joined machine whose space `selector` names, with the
+    /// hub's directory it was found in; none on a machine in no hub.
+    pub async fn owner_of(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<Option<Owner>> {
+        let Some((own, directory)) = self.hub_directory(daemon).await? else {
             return Ok(None);
         };
-        let directory = &view.directory;
-        let mut listed = (directory.spaces.iter())
-            .filter(|listed| selector.selects(&listed.space.id, listed.space.number));
+        let mut listed = (directory.spaces.iter()).filter(|listed| {
+            listed.machine != own && selector.selects(&listed.space.id, listed.space.number)
+        });
         let listed = match (listed.next(), listed.next()) {
-            (Some(listed), None) => listed,
+            (Some(listed), None) => listed.clone(),
             (None, _) => return Ok(None),
             // As while the hub renumbers one of them.
             (Some(_), Some(_)) => {
@@ -119,8 +154,14 @@ impl Hub {
                 return Err(Refusal::new(Reason::NotFound, message).into());
             }
         };
-        let machine = directory.machine(&listed.machine).cloned();
-        Ok(machine.map(|machine| (machine, listed.clone())))
+        let Some(machine) = directory.machine(&listed.machine).cloned() else {
+            return Ok(None);
+        };
+        Ok(Some(Owner {
+            machine,
+            listed,
+            directory,
+        }))
     }
 
     /// The answer to `request` for what `keeps` says of the removed space
@@ -171,20 +212,22 @@ impl Hub {
         Ok(keeper.and_then(|kept| directory.machine(&kept.machine).cloned()))
     }
 
-    /// Forward `request` for the space `space` to `machine`, unless it
+    /// Forward `request` for the space `space` to its `owner`, unless it
     /// stays on that machine.
     async fn forward(
         &self,
         daemon: &dyn Daemon,
-        machine: &Member,
+        owner: &Owner,
         space: &SpaceSelector,
-        listed: &Listed,
         request: Unanswered<'_>,
     ) -> Result<Elsewhere> {
+        let Owner {
+            machine, listed, ..
+        } = owner;
         let method = forwardable(&request, space, machine)?;
         if request.forwarding == Forwarding::Reported && !machine.connected {
             return self
-                .reported(daemon, machine, space, listed, request.caller)
+                .reported(daemon, owner, space, request.caller)
                 .await
                 .map(Elsewhere::Reported);
         }
@@ -277,28 +320,26 @@ impl Hub {
         }
     }
 
-    /// What the offline `machine` last reported of the space `space` names, as
-    /// the hub lists it in `listed`. `caller`'s scope must reach it, as the
+    /// What the offline machine of `owner` last reported of the space `space`
+    /// names, as the hub lists it. `caller`'s scope must reach it, as the
     /// owning machine would check.
     async fn reported(
         &self,
         daemon: &dyn Daemon,
-        machine: &Member,
+        owner: &Owner,
         space: &SpaceSelector,
-        listed: &Listed,
         caller: Option<&Caller>,
     ) -> Result<Box<ReportedStatus>> {
         if let Some(caller) = caller
-            && !self
-                .reaches_elsewhere(daemon, caller, &listed.space.id)
-                .await?
+            && let Some(root) = daemon.reach_root(Some(caller)).await?
+            && !reaches_in(&owner.directory, &root, &owner.listed.space.id)
         {
             let message = format!("space {space} is outside this space's scope");
             return Err(Refusal::new(Reason::NotFound, message).into());
         }
         Ok(Box::new(ReportedStatus {
-            space: listed.clone(),
-            machine: machine.clone(),
+            space: owner.listed.clone(),
+            machine: owner.machine.clone(),
         }))
     }
 

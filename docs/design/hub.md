@@ -168,9 +168,10 @@ a lease taken for it, or a space created there.
 
 A request names the space it acts on, or a thread or approval request of a
 space. The caller's daemon finds that space here, or else in the hub's
-directory, before it handles the request. A thread a space's process opens is
-numbered in its own space, so only the user's thread requests go to the space
-they name.
+directory, before it handles the request. It asks the hub for the directory
+once per request, and forwards the request to the machine it found there. A
+thread a space's process opens is numbered in its own space, so only the
+user's thread requests go to the space they name.
 
 A request for another machine's space goes through the hub to that machine.
 That machine decides it as it decides its own callers' requests, and names

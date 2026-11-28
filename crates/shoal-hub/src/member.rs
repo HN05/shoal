@@ -139,7 +139,7 @@ impl Link {
 
     /// Keep the link's `calls` and its `problem`, which may quote what the
     /// other side sent, as [`shown`] bounds it.
-    fn set(&self, calls: Option<Arc<Calls>>, problem: Option<String>) {
+    pub(super) fn set(&self, calls: Option<Arc<Calls>>, problem: Option<String>) {
         let problem = problem.as_deref().map(shown);
         *self.state.lock().unwrap() = State { calls, problem };
     }
