@@ -134,13 +134,13 @@ impl Records for AgentRecords {
     fn issue_workspaces(
         &self,
         db: &Connection,
-        repository: &RepositoryId,
+        repository: Option<&RepositoryId>,
         url: &str,
     ) -> Result<Vec<Workspace>> {
         Ok(db
             .prepare(&format!(
                 "SELECT {WORKSPACE_COLUMNS} FROM spaces JOIN workspaces USING(id)
-                 WHERE repository_id=?1
+                 WHERE (?1 IS NULL OR repository_id=?1)
                  AND id IN (SELECT space_id FROM space_issue WHERE url=?2) ORDER BY name"
             ))?
             .query_map(params![repository, url], shoal_store::workspace)?

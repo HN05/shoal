@@ -436,8 +436,8 @@ A blocked launch queues even without a limit. It starts once:
 - every workspace that blocks it is done at its current HEAD,
 - every chat is done,
 - every queued agent has opened its workspace and that workspace is done, and
-- every issue is closed, or done in a workspace of the repository that links
-  it.
+- every issue is closed, or done in a workspace that links it, one of the
+  repository or of any repository for a chat without one.
 
 A removed space or queued agent no longer blocks. A commit after `shoal done`
 blocks the launch again. Shoal reads issue state every 30 seconds.

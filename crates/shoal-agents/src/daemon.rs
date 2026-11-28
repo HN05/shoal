@@ -764,11 +764,12 @@ pub trait Records: Send + Sync {
         id: &ExecutionId,
     ) -> Result<Option<shoal_protocol::demos::Launch>>;
 
-    /// The workspaces of `repository` that link the issue at `url`, by name.
+    /// The workspaces of `repository`, or of any repository for none, that
+    /// link the issue at `url`, by name.
     fn issue_workspaces(
         &self,
         db: &Connection,
-        repository: &RepositoryId,
+        repository: Option<&RepositoryId>,
         url: &str,
     ) -> Result<Vec<Workspace>>;
 

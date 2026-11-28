@@ -15,7 +15,8 @@ use crate::daemon::{
     test_support::{commit, configure, git, manager, repository},
     workspace_files::Attacher,
 };
-use crate::model::{Repository, SpaceKind};
+use crate::forge::items::{link::LinkKind, reference::ItemInput};
+use crate::model::{Relation, Repository, SpaceKind};
 use crate::state::BlockerKind;
 
 /// A registered repository whose origin is a Forgejo forge where open issue
@@ -189,6 +190,46 @@ async fn a_chat_without_a_repository_names_an_issue_blocker_by_its_url() {
 
     assert_eq!(master.space.repository_id, None);
     assert_eq!(forge.entry(&master).await.blockers, [forge.issue(41)]);
+}
+
+#[tokio::test]
+async fn a_chat_without_a_repository_starts_once_a_workspace_linking_its_issue_is_done() {
+    let forge = Forge::new().await;
+    let manager = &forge.manager;
+    // The forge serves no Git, so the worktree starts from the local main.
+    let base = Some("main".to_owned());
+    let fix = (manager.create_workspace(&forge.repo.id, "fix".into(), base, None, None))
+        .await
+        .unwrap();
+    let fixing = SpaceSelector::id(&fix.id);
+    let issue = ItemInput::Url(forge.issue(41).parse().unwrap());
+    (manager.links)
+        .link_item(
+            &**manager,
+            &fixing,
+            LinkKind::Issue,
+            &issue,
+            Relation::Assigned,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let master = forge.start(|launch| {
+        launch.target = None;
+        launch.mode = Some("orchestrate".into());
+        launch.blockers = vec![forge.issue(41)];
+    });
+    let entry = forge.entry(&master.await.unwrap()).await;
+    assert_eq!(entry.blockers, ["fix"]);
+
+    (manager.spaces)
+        .mark_space_done(&**manager, &fixing, Done::default(), &Attacher::User)
+        .await
+        .unwrap();
+    manager.agents.dispatch_queue(&**manager).await.unwrap();
+    let started = STARTED.lock().unwrap().clone();
+    assert!(started.iter().any(|(id, _)| *id == entry.id));
 }
 
 #[tokio::test]

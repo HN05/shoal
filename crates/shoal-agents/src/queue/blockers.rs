@@ -55,8 +55,8 @@ struct Done {
     head: CommitId,
 }
 
-/// A recorded blocker of a waiting launch or a space in `repository`; a
-/// chat without one has only space and forge blockers that clear.
+/// A recorded blocker of a waiting launch or a space in `repository`, or in
+/// none, whose issue blockers any repository's workspaces may clear.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Recorded {
     repository: Option<RepositoryId>,
@@ -312,14 +312,9 @@ impl Agents {
             }
             BlockerKind::Issue => {
                 let (url, records) = (target.clone(), self.records.clone());
-                let linked = match repository {
-                    Some(repository) => {
-                        (self.store)
-                            .run(move |db| records.issue_workspaces(db, &repository, &url))
-                            .await?
-                    }
-                    None => Vec::new(),
-                };
+                let linked = (self.store)
+                    .run(move |db| records.issue_workspaces(db, repository.as_ref(), &url))
+                    .await?;
                 self.issue_progress(daemon, target, linked).await
             }
             // Only the forge says when these clear; its poll forgets them then.

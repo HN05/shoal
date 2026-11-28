@@ -142,7 +142,7 @@ impl Records for StandInRecords {
     fn issue_workspaces(
         &self,
         _: &Connection,
-        _: &RepositoryId,
+        _: Option<&RepositoryId>,
         _: &str,
     ) -> Result<Vec<Workspace>> {
         Ok(Vec::new())
