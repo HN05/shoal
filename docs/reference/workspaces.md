@@ -369,8 +369,8 @@ workspace shows the first of these that holds:
   `shoal done --undo` or `shoal resume` withdraws the completion.
 - `working`, `ready` and the other [agent states](agents.md#agent-state).
 - `process running` while a command, or an agent that reports no state, runs.
-- `parent working` while no agent of its own has ever started there and the
-  agent of the nearest space above with one works, as when that agent's
+- `parent working` while the space has no agent of its own and the agent of
+  the nearest space above with one works, as when that agent's
   subagents work in a child it created.
 - `inactive`.
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::daemon::{executions::ExecutionKind, manager::Manager};
 use crate::{
-    daemon::test_support::{manager, repository},
+    daemon::test_support::{discard_agent, manager, repository, save_last_session},
     model::{CleanupReason, Workspace},
     state::AgentState,
 };
@@ -119,15 +119,18 @@ async fn report(manager: &Manager, workspace: &Workspace, state: AgentState) {
 }
 
 #[tokio::test]
-async fn a_child_that_had_its_own_agent_lists_as_before() {
+async fn a_child_lists_as_its_coordinators_work_once_its_agent_is_discarded() {
     let (root, manager) = manager().await;
     let (parent, child) = split_child(&manager, root.path()).await;
     report(&manager, &parent, AgentState::Working).await;
     finish(&manager, start_agent(&manager, &child).await).await;
+    save_last_session(&manager, &child.id);
     assert!(!parent_working(&manager, &child).await);
-    // The daemon keeps that the child had an agent across restarts.
+    // The daemon keeps the child's stopped agent across restarts.
     let reopened: Arc<Manager> = Manager::open(manager.paths.clone()).await.unwrap();
     assert!(!parent_working(&reopened, &child).await);
+    discard_agent(&manager, &child.id).await;
+    assert!(parent_working(&manager, &child).await);
 }
 
 #[tokio::test]
@@ -147,12 +150,18 @@ async fn idle_cleanup_keeps_a_child_without_an_agent_while_its_coordinator_runs(
 }
 
 #[tokio::test]
-async fn idle_cleanup_takes_a_child_that_had_its_own_agent_while_its_coordinator_runs() {
+async fn idle_cleanup_keeps_a_child_whose_agent_was_discarded_while_its_coordinator_runs() {
     let (root, manager) = manager().await;
     let (parent, child) = split_child(&manager, root.path()).await;
     let _parent_agent = start_agent(&manager, &parent).await;
     finish(&manager, start_agent(&manager, &child).await).await;
+    save_last_session(&manager, &child.id);
     assert_eq!(kept(&manager, &child).await, None);
+    discard_agent(&manager, &child.id).await;
+    assert_eq!(
+        kept(&manager, &child).await,
+        Some(CleanupReason::ParentAgentRunning)
+    );
 }
 
 #[tokio::test]
@@ -251,7 +260,7 @@ async fn idle_cleanup_keeps_a_child_while_its_chat_becomes_a_workspace() {
 }
 
 #[tokio::test]
-async fn idle_cleanup_keeps_a_stopped_chat_while_its_coordinator_runs() {
+async fn idle_cleanup_keeps_a_chat_whose_agent_was_discarded_while_its_coordinator_runs() {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
     let repo = manager
@@ -275,10 +284,13 @@ async fn idle_cleanup_keeps_a_stopped_chat_while_its_coordinator_runs() {
             .unwrap())
         .err()
     };
-    // Its own agent does its work while it runs, and the coordinator's once
-    // it stopped.
+    // Its own agent does its work while it runs or is saved, and the
+    // coordinator's once it was discarded.
     assert_eq!(chat_kept().await, Some(CleanupReason::AgentRunning));
     manager.agents.end_executions(&*manager, &chat.id).await;
+    save_last_session(&manager, &chat.id);
+    assert_eq!(chat_kept().await, None);
+    discard_agent(&manager, &chat.id).await;
     assert_eq!(chat_kept().await, Some(CleanupReason::ParentAgentRunning));
     finish(&manager, started).await;
     assert_eq!(chat_kept().await, None);

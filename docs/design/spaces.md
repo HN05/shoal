@@ -187,13 +187,11 @@ Shoal does not track those subagents. Their hooks report under the
 coordinator's scope from its directory, so Shoal cannot tell which child a
 subagent works in.
 
-A workspace where no agent of its own has ever started is therefore its
-coordinator's work. Its recorded mode tells whether one has. It lists as
-`parent working` while the coordinator's agent works. Idle cleanup keeps it
-while that agent runs, in any turn state, since subagents may outlast a turn
-and a coordinator may wait for the user mid-delegation. A chat below the
-coordinator whose agent stopped is its work the same way, so idle cleanup keeps
-that chat too.
+A space without an agent of its own, a workspace or a chat, is therefore its
+coordinator's work. It lists as `parent working` while the coordinator's agent
+works. Idle cleanup keeps it while that agent runs, in any turn state, since
+subagents may outlast a turn and a coordinator may wait for the user
+mid-delegation.
 
 Claude Code's worktree hooks make the worktree it creates for a subagent such a
 child. Its isolation thus needs no worktree that Shoal does not own.
