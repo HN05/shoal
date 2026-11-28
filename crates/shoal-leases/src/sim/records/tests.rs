@@ -32,8 +32,9 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("state.db");
     let store = Store::open(path.clone()).await?;
-    let mut db = open_database(&path)?;
-    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let mut connection = open_database(&path)?;
+    let before = shoal_store::test_support::write(&mut connection)?;
+    let db = &before;
     let mut sim = record("b", Some("A"), None);
     save(db, &sim)?;
     save(db, &record("a", None, Some("A")))?;
@@ -62,8 +63,11 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     save(db, &sim)?;
     assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a"]);
     assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
+    // The reopened store migrates what the claim committed.
+    before.commit()?;
     drop(store);
     drop(Store::open(path).await?);
+    let db = &shoal_store::test_support::write(&mut connection)?;
     assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
     sim.last_workspace_id = Some("B".into());
     sim.state = SimulatorState::Failed;
