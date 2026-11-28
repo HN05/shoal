@@ -29,8 +29,8 @@ pub(super) async fn choose(ctx: &Context, alerts: &[Alert]) -> Result<i32> {
         return Ok(0);
     }
     let picked = ui::pick_with_keys(ctx, "Alert> ", entries(alerts), KeyBindings(BINDINGS))?;
-    let alert = (alerts.iter())
-        .find(|alert| alert.id.to_string() == picked.id)
+    let alert = (picked.id.parse::<usize>().ok())
+        .and_then(|place| alerts.get(place))
         .context("picker returned an unknown alert")?;
     match picked.action {
         AlertAction::Print => {
@@ -44,13 +44,18 @@ pub(super) async fn choose(ctx: &Context, alerts: &[Alert]) -> Result<i32> {
     }
 }
 
+/// An entry for each of `alerts`, newest first, picked by its place in
+/// `alerts`, since two machines' alerts may share a number.
 fn entries(alerts: &[Alert]) -> ui::Entries {
     let now = crate::time::UnixTime::now();
-    let newest: Vec<&Alert> = alerts.iter().rev().collect();
-    let rows = newest.iter().map(|alert| cells(alert, now)).collect();
+    let newest: Vec<(usize, &Alert)> = alerts.iter().enumerate().rev().collect();
+    let rows = newest.iter().map(|(_, alert)| cells(alert, now)).collect();
     let limit = ui::picker_width().map(|width| WidthLimit { column: 4, width });
     let labels = ui::aligned_to(rows, Palette::picker(), limit);
-    (newest.iter().map(|alert| alert.id.to_string()))
+    (newest.iter().map(|(place, _)| place.to_string()))
         .zip(labels)
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
