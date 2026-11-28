@@ -2,10 +2,7 @@
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::{
-    repo::RepositoryShapes,
-    transport::{account::Account, api::Request, resend::Transient, response::Response},
-};
+use crate::transport::{account::Account, api::Request, resend::Transient, response::Response};
 use shoal_forge_types::{
     ForgeRepo,
     backends::{ForgeKind, Routes},
@@ -26,11 +23,18 @@ impl ForgeKind {
     }
 }
 
+/// How the forge's API shapes the endpoints under a repository.
+#[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
+pub(crate) trait RepositoryEndpoints {
+    /// The API endpoint for `path` under the repository.
+    fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String;
+}
+
 /// How a forge's requests are sent beyond its [`Routes`]: its endpoints,
 /// sign-in, requests and pages.
 /// Methods that need the repository take it as `repo`.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
-pub(crate) trait Backend: RepositoryShapes + Routes {
+pub(crate) trait Backend: RepositoryEndpoints + Routes {
     /// What a failed read as the user most likely needs.
     fn login_hint(&self) -> &'static str;
 

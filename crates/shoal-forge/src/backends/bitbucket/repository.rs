@@ -7,6 +7,7 @@ use crate::{
     transport::{
         account::Account,
         api::{TransportRequests, encode},
+        backend::RepositoryEndpoints,
     },
 };
 use shoal_forge_types::{ForgeRepo, backends::bitbucket::Bitbucket};
@@ -17,11 +18,13 @@ impl Repositories for Bitbucket {
     }
 }
 
-impl RepositoryShapes for Bitbucket {
+impl RepositoryEndpoints for Bitbucket {
     fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String {
         format!("repositories/{}/{path}", repo.path)
     }
+}
 
+impl RepositoryShapes for Bitbucket {
     async fn pushable(&self, repo: &ForgeRepo, account: &Account) -> Result<bool> {
         let query = encode(
             &format!("repository.full_name={}", literal(&repo.path)),

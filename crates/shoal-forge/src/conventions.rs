@@ -8,10 +8,7 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use serde_json::Value;
 
-use crate::{
-    items::ItemShapes,
-    transport::{account::Account, api::TransportRequests},
-};
+use crate::transport::{account::Account, api::TransportRequests};
 use labels::LabelRequests;
 use shoal_forge_types::{
     ForgeRepo,
@@ -49,6 +46,14 @@ pub(crate) trait Conventions {
     fn milestone(&self, listed: &Value) -> Option<(String, u64)> {
         Some((listed["title"].as_str()?.to_owned(), listed["id"].as_u64()?))
     }
+}
+
+/// Where the forge looks for description templates.
+#[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
+pub(crate) trait Templates {
+    /// Where the forge looks for the description templates of a new item
+    /// of `kind`, in its lookup order.
+    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)>;
 }
 
 /// A new PR's description: a supplied `body` verbatim, otherwise a line

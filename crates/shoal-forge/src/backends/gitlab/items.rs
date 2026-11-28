@@ -5,7 +5,7 @@ use shoal_refs::BranchName;
 use super::GitLab;
 use crate::{
     backends::rest,
-    conventions::{Lookup, draft::DraftMarker},
+    conventions::draft::DraftMarker,
     items::{
         ItemShapes, Items,
         create::Head,
@@ -348,16 +348,6 @@ impl ItemShapes for GitLab {
             endpoint,
             Some(json!({ "body": body })),
         ))
-    }
-
-    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)> {
-        match kind {
-            ItemKind::Pr => vec![(
-                ".gitlab/merge_request_templates",
-                Lookup::File("default.md"),
-            )],
-            ItemKind::Issue => vec![(".gitlab", Lookup::Directory("issue_templates"))],
-        }
     }
 }
 

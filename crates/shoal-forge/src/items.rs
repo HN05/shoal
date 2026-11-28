@@ -20,7 +20,6 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 
 use crate::{
-    conventions::Lookup,
     items::{comment::Found, create::Head, item::ItemRequests, reaction::Subject},
     transport::{
         account::Account,
@@ -89,10 +88,6 @@ pub(crate) trait ItemShapes {
         subject: Subject,
         body: &str,
     ) -> Result<Request>;
-
-    /// Where the forge looks for the description templates of a new item
-    /// of `kind`, in its lookup order.
-    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)>;
 }
 
 /// What each forge does its own way with issues and PRs.

@@ -6,7 +6,6 @@ use super::{Bitbucket, literal};
 use crate::{
     backends::rest,
     capability,
-    conventions::Lookup,
     items::{
         ItemShapes, Items,
         comment::Found,
@@ -311,10 +310,6 @@ impl ItemShapes for Bitbucket {
             comment_endpoint(repo, kind, number, subject)?,
             Some(json!({ "content": { "raw": body } })),
         ))
-    }
-
-    fn template_lookups(&self, _kind: ItemKind) -> Vec<(&'static str, Lookup)> {
-        Vec::new()
     }
 }
 

@@ -11,13 +11,9 @@ use crate::{
 };
 use shoal_forge_types::{ForgeRepo, backends::ForgeKind, capability::Capability};
 
-/// How the forge's API shapes a repository: the endpoints under it and who
-/// may push to it.
+/// How the forge tells who may push to a repository.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait RepositoryShapes {
-    /// The API endpoint for `path` under the repository.
-    fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String;
-
     /// Whether `account` may push branches to the repository.
     async fn pushable(&self, repo: &ForgeRepo, account: &Account) -> Result<bool>;
 }

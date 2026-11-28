@@ -9,7 +9,7 @@ use crate::{
     branches::OpenPulls,
     capability::Supports,
     ci::{CiCheck, check, runs::JobShapes},
-    conventions::{Lookup, draft::DraftMarker},
+    conventions::{Lookup, Templates, draft::DraftMarker},
     items::{
         ItemShapes,
         create::Head,
@@ -22,7 +22,7 @@ use crate::{
     transport::{
         account::Account,
         api::{Request, TransportRequests, encode},
-        backend::LoginHint,
+        backend::{LoginHint, RepositoryEndpoints},
     },
 };
 use shoal_forge_types::activity::view::{Comment, Details, PrDetails};
@@ -210,7 +210,9 @@ impl<T: GitHubShapes> ItemShapes for T {
             Some(json!({ "body": body })),
         ))
     }
+}
 
+impl<T: GitHubShapes> Templates for T {
     fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)> {
         match kind {
             ItemKind::Pr => TEMPLATE_DIRS
@@ -324,11 +326,13 @@ impl<T: GitHubShapes + Supports> JobShapes for T {
     }
 }
 
-impl<T: GitHubShapes> RepositoryShapes for T {
+impl<T: GitHubShapes> RepositoryEndpoints for T {
     fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String {
         format!("repos/{}/{path}", repo.path)
     }
+}
 
+impl<T: GitHubShapes> RepositoryShapes for T {
     /// The repository's read says whether `account` may push.
     async fn pushable(&self, repo: &ForgeRepo, account: &Account) -> Result<bool> {
         let read = repo

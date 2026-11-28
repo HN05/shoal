@@ -1,8 +1,11 @@
 use serde_json::Value;
 
 use super::GitLab;
-use crate::{conventions::Conventions, transport::api::TransportRequests};
-use shoal_forge_types::ForgeRepo;
+use crate::{
+    conventions::{Conventions, Lookup, Templates},
+    transport::api::TransportRequests,
+};
+use shoal_forge_types::{ForgeRepo, items::link::ItemKind};
 
 impl Conventions for GitLab {
     /// GitLab's scoped labels are named `key::value`.
@@ -14,5 +17,17 @@ impl Conventions for GitLab {
     /// lists both open and closed ones unless asked for one state.
     fn milestones_endpoint(&self, repo: &ForgeRepo) -> String {
         repo.repo_endpoint("milestones?include_ancestors=true")
+    }
+}
+
+impl Templates for GitLab {
+    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)> {
+        match kind {
+            ItemKind::Pr => vec![(
+                ".gitlab/merge_request_templates",
+                Lookup::File("default.md"),
+            )],
+            ItemKind::Issue => vec![(".gitlab", Lookup::Directory("issue_templates"))],
+        }
     }
 }
