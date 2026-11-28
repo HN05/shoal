@@ -3,14 +3,17 @@
 //! issue it starts on.
 use std::sync::Arc;
 
+use shoal_protocol::assignments::Done;
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
 use shoal_protocol::model::QueueEntry;
 use shoal_protocol::protocol::Launched;
+use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::{
     manager::Manager,
     queued_starts::fake::STARTED,
-    test_support::{configure, git, manager, repository},
+    test_support::{commit, configure, git, manager, repository},
+    workspace_files::Attacher,
 };
 use crate::model::{Repository, SpaceKind};
 use crate::state::BlockerKind;
@@ -186,4 +189,51 @@ async fn a_chat_without_a_repository_names_an_issue_blocker_by_its_url() {
 
     assert_eq!(master.space.repository_id, None);
     assert_eq!(forge.entry(&master).await.blockers, [forge.issue(41)]);
+}
+
+#[tokio::test]
+async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_done() {
+    use crate::daemon::agent_service::tests::queue::{create, register};
+    let (temp, manager) = manager().await;
+    configure(
+        &manager,
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [agents.claude]\ncommand = ['sh']\n",
+    )
+    .await;
+    let api = create(&manager, &register(&manager, &temp, "api").await, "api").await;
+    let web = create(&manager, &register(&manager, &temp, "web").await, "web").await;
+    let launch = Launch {
+        mode: Some("orchestrate".into()),
+        agent: Some("claude".into()),
+        blockers: vec![api.id.to_string(), web.id.to_string()],
+        ..Launch::default()
+    };
+    let daemon = manager.daemon();
+    let launched = (manager.spaces)
+        .launch(&daemon, launch, LaunchSource::Manual, None)
+        .await
+        .unwrap();
+    let entry = launched.entry.unwrap();
+    assert_eq!(entry.blockers, ["api", "web"]);
+
+    for done in [&api, &web] {
+        // Each repository's initial commit is the same.
+        std::fs::write(done.path.join("own"), done.name.as_str()).unwrap();
+        commit(&done.path, "own");
+        (manager.spaces)
+            .mark_space_done(
+                &*manager,
+                &SpaceSelector::id(&done.id),
+                Done::default(),
+                &Attacher::User,
+            )
+            .await
+            .unwrap();
+    }
+    // Their histories are unrelated, so nothing compares them.
+    manager.agents.dispatch_queue(&*manager).await.unwrap();
+    let started = STARTED.lock().unwrap().clone();
+    assert!(started.iter().any(|(id, _)| *id == entry.id));
+    manager.agents.queue_entries(&*manager).await.unwrap();
 }

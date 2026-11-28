@@ -34,6 +34,19 @@ enum Progress {
     Waiting(String),
 }
 
+impl Progress {
+    /// As it holds a launch that `stacks` its worktree on a done blocker's
+    /// branch, as one in a repository may. A launch without a repository
+    /// opens no worktree, so a done blocker of any repository is complete
+    /// for it, and never compared with the others' histories.
+    fn for_launch(self, stacks: bool) -> Self {
+        match self {
+            Self::Done(_) if !stacks => Self::Complete,
+            progress => progress,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Done {
     name: String,
@@ -246,6 +259,7 @@ impl Agents {
         let mut known = HashMap::new();
         let mut entries: HashMap<QueueEntryId, Vec<Progress>> = HashMap::new();
         for (entry, blocker) in recorded {
+            let stacks = blocker.repository.is_some();
             let progress = match known.get(&blocker) {
                 Some(progress) => progress,
                 None => {
@@ -253,7 +267,10 @@ impl Agents {
                     known.entry(blocker).or_insert(found)
                 }
             };
-            entries.entry(entry).or_default().push(progress.clone());
+            entries
+                .entry(entry)
+                .or_default()
+                .push(progress.clone().for_launch(stacks));
         }
         Ok(entries)
     }

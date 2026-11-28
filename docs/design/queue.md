@@ -369,7 +369,9 @@ restack on merge carries them to the default branch. A commit after `shoal
 done` is new work and blocks them again.
 
 One launch builds on one branch. Done blockers on separate branches therefore
-wait until all but one merge.
+wait until all but one merge. A launch without a repository opens no
+worktree, so it builds on none, and its done blockers, of any repository, all
+clear it.
 
 A launch that blocks another becomes its workspace once it opens one. Removed
 work clears, since nothing is left to wait for.
