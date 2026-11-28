@@ -117,10 +117,7 @@ def filled(args, values):
 
 
 def sampler(output):
-    """The command that records what it runs with samply to `output`, none
-    without one."""
-    if output is None:
-        return ()
+    """The command that records what it runs with samply to `output`."""
     return ("samply", "record", "--save-only", "-o", str(output), "--")
 
 
@@ -183,10 +180,9 @@ def prepare(options, machines):
     caller, hub, owner = machines
     caller.join(hub)
     owner.join(hub)
-    values = {"repo": fixture_repository(owner)}
-    owner.run(filled(["repo", "add", "{repo}", "--name", "project"], values), check=True)
-    space = owner.json(["create", "project", "--branch", "profiled"])["id"]
-    values["space"] = visible_across(owner, caller, space)
+    repo = fixture_repository(owner)
+    space = owner.create_workspace(owner.register(repo, "project"), "profiled")
+    values = {"repo": repo, "space": visible_across(owner, caller, space)}
     run_setups(owner, options.setup, values)
     return caller, values
 
@@ -197,19 +193,32 @@ def run_setups(machine, setups, values):
 
 
 def profile(options, machines, sandbox):
-    record = (lambda name: sandbox / f"{name}.json.gz") if options.sample else (lambda _: None)
+    recording = recorder(options, sandbox)
     with contextlib.ExitStack() as running:
         for machine in machines:
-            running.enter_context(machine.running(sampler(record(f"{machine.name}-daemon"))))
+            running.enter_context(machine.running(recording(f"{machine.name}-daemon")))
         caller, values = prepare(options, machines)
         command = filled(options.command, values)
         # One untimed run warms caches, and is the one samply records.
-        caller.run(command, prefix=sampler(record("cli")))
-        offsets = {machine.name: machine.log_path.stat().st_size for machine in machines}
+        caller.run(command, prefix=recording("cli"))
+        offsets = log_offsets(machines)
         walls, cli_lines = measure(caller, command, options.runs)
         lines = [(caller.name, line) for line in cli_lines]
         lines += daemon_lines(machines, offsets, caller, cli_lines)
     report(walls, summarize(lines, options.runs), machines, sandbox)
+
+
+def recorder(options, sandbox):
+    """The command prefix that records a run named `name` with samply into
+    `sandbox` under --sample, none without it."""
+    if not options.sample:
+        return lambda name: ()
+    return lambda name: sampler(sandbox / f"{name}.json.gz")
+
+
+def log_offsets(machines):
+    """Where each machine's daemon log ends now, by machine name."""
+    return {machine.name: machine.log_path.stat().st_size for machine in machines}
 
 
 def main():

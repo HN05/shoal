@@ -83,6 +83,15 @@ class Machine:
         wait_until(f"the link of {self.name} to the hub",
                    lambda: self.json(["status"])["daemon"]["hub"].get("connected") is True)
 
+    def register(self, repo, name):
+        """Register the repository at `repo` as `name`, and return the name."""
+        self.run(["repo", "add", str(repo), "--name", name], check=True)
+        return name
+
+    def create_workspace(self, repository, branch):
+        """The ID of a new workspace of `repository` on the new branch `branch`."""
+        return self.json(["create", repository, "--branch", branch])["id"]
+
     def listed(self, space):
         """The space `space` as this machine lists it, none until it does."""
         listed = self.json(["list"])
