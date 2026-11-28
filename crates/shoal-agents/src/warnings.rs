@@ -112,6 +112,11 @@ async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, SpaceKind)> {
 /// machine's load without asking the agent to change its work.
 const HEADS_UP: &str = "This is information only; it needs no action from you.";
 
+/// What a memory warning tells the agent of admission, which opens again only
+/// once memory reads safe.
+const HELD: &str =
+    "New heavy agents, CI jobs and commands wait to start until memory is healthy again.";
+
 /// The warning of memory pressure, the machine's or, where `limited`,
 /// that of Shoal's work against its memory limit.
 pub fn memory(settings: &Overload, limited: bool) -> Warning {
@@ -128,15 +133,16 @@ pub fn memory(settings: &Overload, limited: bool) -> Warning {
         )
     } else {
         format!(
-            "Memory pressure is high: {used} in use passed {}% or memory stall {}%, and Shoal stops an agent at {}% in use or at {}% stall of every task.",
+            "Memory pressure is high: {used} in use passed {}%, or every task stalled on memory {}% of the time, and Shoal stops an agent at {}% in use or once every task stalls {}% of the time for {} seconds.",
             settings.warning.memory_used_percent,
             settings.warning.memory_stall_percent,
             settings.memory.used_percent,
             settings.memory.stall_percent,
+            settings.memory.sustained_seconds,
         )
     };
     Warning {
-        load: level,
+        load: format!("{level} {HELD}"),
         remedy: None,
     }
 }

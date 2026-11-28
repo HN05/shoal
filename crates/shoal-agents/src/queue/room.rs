@@ -158,7 +158,7 @@ fn memory_free(sample: HostSample, room: Room) -> Option<u64> {
         Room::Staggered => None,
         Room::Idle => match sample.memory {
             MemoryState::Healthy => sample.memory_room,
-            MemoryState::Warning | MemoryState::Critical => Some(0),
+            MemoryState::Unhealthy | MemoryState::Critical => Some(0),
             MemoryState::Unavailable => None,
         },
     }

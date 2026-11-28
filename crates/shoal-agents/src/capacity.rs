@@ -27,10 +27,16 @@ pub struct HostSample {
 
 pub use shoal_daemon_base::jobs::JobCost;
 
+/// Memory against the overload levels, as admission reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemoryState {
+    /// Below every recovery level: heavy work starts as room allows.
     Healthy,
-    Warning,
+    /// Past a warning level, or not yet back below every recovery level:
+    /// heavy work waits, light agents start.
+    Unhealthy,
+    /// Past a stop level, or stall past its own before it has held: nothing
+    /// starts.
     Critical,
     Unavailable,
 }
@@ -340,14 +346,15 @@ fn reading_memory(
 }
 
 /// Stall that has yet to hold counts as critical here: it starts nothing,
-/// though it stops nothing yet.
+/// though it stops nothing yet. Memory is healthy only once it is safe, the
+/// rule restores wait for, so a quiet sample amid stall reopens nothing.
 fn memory_state(pressure: load::MemoryPressure) -> MemoryState {
     if pressure.critical || pressure.stalled {
         MemoryState::Critical
-    } else if pressure.warning {
-        MemoryState::Warning
-    } else {
+    } else if pressure.safe {
         MemoryState::Healthy
+    } else {
+        MemoryState::Unhealthy
     }
 }
 
@@ -426,13 +433,14 @@ fn sample_disk(
 /// start fits when its memory stays below what is left under the warning
 /// threshold once every warming agent uses what it is expected to and every job
 /// what it has yet to use. Critical or unavailable memory and disk readings
-/// leave none. An idle machine, where nothing runs or starts, always starts
-/// one.
+/// leave none, and unhealthy memory leaves no memory. An idle machine, where
+/// nothing runs or starts, starts one while memory is healthy.
 pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     if blocked(sample, settings) {
         return Room::Held(HeldBy::Reading);
     }
-    if agents.warming + agents.settled + agents.jobs + agents.commands == 0 {
+    let idle = agents.warming + agents.settled + agents.jobs + agents.commands == 0;
+    if idle && sample.memory == MemoryState::Healthy {
         return Room::Idle;
     }
     if agents.newest.is_some_and(|age| age < STAGGER) {
@@ -444,9 +452,10 @@ pub fn room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
 /// What measured memory and disk leave for a command or seed build beside
 /// `agents`, as [`room`] leaves it for an agent but for the stagger, since
 /// its reservation counts its whole expected memory from its start. With no
-/// job, command or seed build running, one starts whatever it is expected
-/// to use: the agents it runs beside free no memory by its waiting, so it
-/// would wait for good. Low disk holds back every one, the first too.
+/// job, command or seed build running and memory healthy, one starts
+/// whatever it is expected to use: the agents it runs beside free no memory
+/// by its waiting, so it would wait for good. Low disk holds back every one,
+/// the first too.
 pub fn measured_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     if blocked(sample, settings) {
         return Room::Held(HeldBy::Reading);
@@ -454,7 +463,7 @@ pub fn measured_room(sample: HostSample, agents: Agents, settings: &Overload) ->
     if disk(sample.disk_free, settings) != Disk::Healthy {
         return Room::Held(HeldBy::Disk);
     }
-    if agents.jobs + agents.commands == 0 {
+    if agents.jobs + agents.commands == 0 && sample.memory == MemoryState::Healthy {
         return Room::Idle;
     }
     free_room(sample, agents, settings)
@@ -470,7 +479,7 @@ fn free_room(sample: HostSample, agents: Agents, settings: &Overload) -> Room {
     let Some(free) = sample.memory_room else {
         return Room::Held(HeldBy::Reading);
     };
-    // Memory past its warning leaves nothing, whatever the percentage says.
+    // Unhealthy memory leaves nothing, whatever the percentage says.
     let free = match sample.memory {
         MemoryState::Healthy => free,
         _ => 0,

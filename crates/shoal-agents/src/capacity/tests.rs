@@ -230,13 +230,13 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
     let settings = Overload::default();
     let one = Agents::count([running(WARM_UP, Some(GIB))]);
     assert_eq!(room(sample(2 * GIB), one, &settings).fits_agent(), Ok(()));
-    // Memory past its warning leaves no room, whatever is left below it.
-    let warning = HostSample {
-        memory: MemoryState::Warning,
+    // Unhealthy memory leaves no room, whatever is left below its warning.
+    let unhealthy = HostSample {
+        memory: MemoryState::Unhealthy,
         ..sample(20 * GIB)
     };
     assert_eq!(
-        room(warning, one, &settings).fits_agent(),
+        room(unhealthy, one, &settings).fits_agent(),
         Err(Some(HeldBy::Memory {
             needed: GIB,
             left: 0,
@@ -257,11 +257,18 @@ fn memory_disk_and_the_stagger_stop_starts_and_critical_readings_block_even_the_
     let recent = Agents::count([job(Duration::from_secs(1), None, None)]);
     assert_eq!(room(sample(20 * GIB), recent, &settings), Room::Staggered);
     assert_eq!(Room::Staggered.fits_agent(), Err(None));
-    // An idle machine starts one whatever memory and disk leave, and stopped
-    // agents run nothing.
+    // An idle machine starts one whatever healthy memory and disk leave, and
+    // stopped agents run nothing. Unhealthy memory starts none there either.
     for idle in [Agents::default(), Agents::count([Activity::Stopped])] {
-        assert_eq!(room(warning, idle, &settings), Room::Idle);
         assert_eq!(room(low_disk, idle, &settings), Room::Idle);
+        assert_eq!(room(sample(0), idle, &settings), Room::Idle);
+        assert_eq!(
+            room(unhealthy, idle, &settings).fits_agent(),
+            Err(Some(HeldBy::Memory {
+                needed: 2 * GIB,
+                left: 0,
+            }))
+        );
     }
     for blocked in [
         HostSample {
@@ -326,10 +333,43 @@ fn memory_stall_holds_starts_as_memory_in_use_does() {
     );
     let warning = load::MemoryPressure {
         warning: true,
+        safe: false,
         ..calm
     };
-    assert_eq!(memory_state(warning), MemoryState::Warning);
+    assert_eq!(memory_state(warning), MemoryState::Unhealthy);
     assert_eq!(memory_state(calm), MemoryState::Healthy);
+}
+
+#[test]
+fn admission_stays_held_after_a_warning_until_memory_is_safe() {
+    let settings = Overload::default();
+    let one = Agents::count([running(WARM_UP, Some(GIB))]);
+    let admits = |pressure| {
+        let sample = HostSample {
+            memory: memory_state(pressure),
+            ..sample(20 * GIB)
+        };
+        room(sample, one, &settings).fits_agent().is_ok()
+    };
+    let calm = load::MemoryPressure {
+        critical: false,
+        stalled: false,
+        warning: false,
+        safe: true,
+    };
+    let warning = load::MemoryPressure {
+        warning: true,
+        safe: false,
+        ..calm
+    };
+    assert!(!admits(warning));
+    // One quiet sample, while the one-minute average stays past recovery.
+    let quiet = load::MemoryPressure {
+        safe: false,
+        ..calm
+    };
+    assert!(!admits(quiet));
+    assert!(admits(calm));
 }
 
 #[test]
@@ -410,6 +450,18 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
     // Agents alone free nothing by its waiting, however recent their start.
     let agents = [Activity::Starting(Duration::ZERO), running(WARM_UP, None)];
     assert_eq!(room(&agents[..]), Room::Idle);
+    // Unhealthy memory holds back even the first.
+    let unhealthy = HostSample {
+        memory: MemoryState::Unhealthy,
+        ..sample(20 * GIB)
+    };
+    assert_eq!(
+        measured_room(unhealthy, Agents::count(agents), &settings).fits_measured(GIB),
+        Err(Some(HeldBy::Memory {
+            needed: GIB,
+            left: 0,
+        }))
+    );
     // Low disk holds it back all the same.
     let low_disk = HostSample {
         disk_free: Some(settings.warning.disk_free_bytes() - 1),

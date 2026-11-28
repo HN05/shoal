@@ -121,3 +121,18 @@ fn warnings_are_single_lines_within_the_message_limit() {
         }
     }
 }
+
+#[test]
+fn a_memory_warning_names_the_stall_levels_and_holds_admission() {
+    let mut settings = Overload::default();
+    (
+        settings.warning.memory_stall_percent,
+        settings.memory.stall_percent,
+    ) = (4, 9);
+    let (text, _) = memory(&settings, false).for_space(SpaceKind::Workspace);
+    assert!(text.contains(HELD), "{text}");
+    if cfg!(not(target_os = "macos")) {
+        assert!(text.contains("stalled on memory 4%"), "{text}");
+        assert!(text.contains("stalls 9%"), "{text}");
+    }
+}

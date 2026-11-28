@@ -89,7 +89,21 @@ how hard to push the machine, rather than the windows and intervals of the
 mechanism. Memory protection stays the safety net when settled agents grow
 later.
 
-An idle machine always admits one agent. Critical readings admit none.
+Admission opens only while memory reads healthy: below every recovery level,
+the rule restores wait for. Past a warning, heavy work waits until then. Stall
+can hover at its warning level, and a single quiet sample would otherwise
+reopen admission and let memory in use, far from its own levels, admit a burst
+of starts onto a thrashing machine. The one-minute average that recovery reads
+settles only once the stall has. Between healthy and the stop level, room is
+nothing.
+
+An idle machine admits one agent, and the first command or seed build starts
+whatever its estimate, only while memory is healthy. Critical readings admit
+none.
+
+A light agent starts past a warning too: its memory is small, and the user
+usually starts one to decide something. Critical readings hold it as they
+hold every start.
 
 ## Memory kept for higher-ranked work
 

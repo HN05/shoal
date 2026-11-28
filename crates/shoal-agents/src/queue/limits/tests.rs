@@ -491,6 +491,25 @@ fn a_light_agent_needs_no_memory_room_but_waits_out_critical_readings_and_low_di
         agent: 2 * GIB,
     })));
     assert!(admitted(&room(capacity::Room::Staggered)));
+    // Memory past its warning holds back heavy work, not a light agent;
+    // stall past its stop level holds back both.
+    let measured = |memory| {
+        let sample = capacity::HostSample {
+            memory,
+            memory_room: Some(20 * GIB),
+            disk_free: Some(u64::MAX),
+        };
+        let agents = capacity::Agents::count([capacity::Activity::Running {
+            age: capacity::WARM_UP,
+            memory: Some(GIB),
+        }]);
+        room(capacity::room(sample, agents, &Default::default()))
+    };
+    let heavy = waiting(&[("a1", "a")]);
+    let unhealthy = measured(capacity::MemoryState::Unhealthy);
+    assert!(admitted(&unhealthy));
+    assert!(admit(&["a".into()], &heavy, &unhealthy, false).is_empty());
+    assert!(!admitted(&measured(capacity::MemoryState::Critical)));
     for held in [HeldBy::Reading, HeldBy::Disk] {
         assert!(
             !admitted(&room(capacity::Room::Held(held.clone()))),

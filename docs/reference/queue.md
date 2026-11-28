@@ -55,15 +55,22 @@ space's removal free its slot.
 An agent of a
 [light](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
 mode holds no slot. It starts at once, whatever the agent limits and the
-memory in use. Critical or missing readings and low disk still hold it back,
-as they hold every start.
+memory in use, past a memory warning too. Critical or missing readings and low
+disk still hold it back, as they hold every start.
 
 ## Dynamic admission
 
 Under `dynamic`, agents start one at a time, at least 10 seconds apart. Each
-start needs room below the memory and disk thresholds of
-[`[machine.overload.warning]`](load.md#warnings), which
+start needs memory to read healthy, and room below the memory and disk
+thresholds of [`[machine.overload.warning]`](load.md#warnings), which
 [`load`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine) sets.
+
+Memory reads healthy below both memory levels of
+`[machine.overload.recovery]`: memory in use, and on Linux the stall of some
+task over the last minute. It is the rule
+[restores](#restores-that-wait-for-healthy-readings) wait for. Past a memory
+warning, no heavy agent, CI job, command or seed build starts until memory
+reads healthy again, so one quiet sample amid stall starts nothing.
 
 CPU holds back no agent. Only a [CI job](ci.md#job-admission) beside running ones
 waits for it.
@@ -81,9 +88,8 @@ A start must fit the memory left below the warning threshold, after:
 - every running [CI job](ci.md#job-admission), command and seed build uses
   what it has yet to use.
 
-No agent starts while memory stall is past its warning level. With no agent
-running, one starts however little room memory and disk leave, unless a
-reading below stops it.
+With no agent running and memory healthy, one starts however little room
+memory and disk leave, unless a reading below stops it.
 
 ### Readings and disk
 
@@ -124,8 +130,9 @@ use of that.
 - It does not wait the 10 seconds between starts, since it counts at its whole
   estimate from its start. An agent or job admitted beside it waits for the
   next pass.
-- With no CI job, command or seed build running, one starts whatever it
-  needs, since the agents beside it free no memory by its waiting.
+- With no CI job, command or seed build running and memory healthy, one
+  starts whatever it needs, since the agents beside it free no memory by its
+  waiting.
 - Under a fixed `machine.max_heavy_agents`, they start at once.
 - A waiting command ranks with its workspace. A seed build ranks at priority
   0, so it starts after the work of every other priority, however long it

@@ -178,7 +178,9 @@ agent. The alert names the threshold.
 What a warning asks depends on its signal:
 
 - A memory or CPU warning tells the agent that load is high and that it needs
-  no action.
+  no action. A memory warning names its levels, and says that heavy work waits
+  to start until memory is healthy again, as
+  [dynamic admission](queue.md#dynamic-admission) holds it.
 - A disk warning asks a workspace's agent to free space in its own worktree.
   The agent deletes a build's output whole or not at all, and leaves other
   worktrees and Shoal's directories beside them to Shoal.
