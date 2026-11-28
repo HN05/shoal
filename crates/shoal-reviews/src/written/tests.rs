@@ -1,5 +1,9 @@
 use super::*;
-use crate::{required::Gate, reviews::ReviewState, stand_in::Fixture};
+use crate::{
+    required::Gate,
+    reviews::{ReviewState, Verdict},
+    stand_in::Fixture,
+};
 use shoal_protocol::threads::Outcome;
 
 async fn fixture() -> Fixture {

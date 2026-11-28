@@ -11,6 +11,7 @@ use crate::{
     daemon::Records,
     reviews::{
         Author, FailureReason, Posted, Review, ReviewId, ReviewState, ReviewStatus, ReviewTarget,
+        Verdict,
     },
 };
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -277,6 +278,17 @@ pub fn hold_reopen(db: &Write<'_>, id: ReviewId, thread: i64, reason: &str) -> R
     Ok(())
 }
 
+/// What a review submitted with `comments` says: it approves when its
+/// writer says so, else asks for changes when it comments, else only
+/// comments.
+pub(crate) fn verdict(approve: bool, comments: usize) -> Verdict {
+    match (approve, comments) {
+        (true, _) => Verdict::Approve,
+        (false, 0) => Verdict::Comment,
+        (false, _) => Verdict::RequestChanges,
+    }
+}
+
 /// Finish running review `id` as its reviewer submitted it, with `summary`
 /// and the verdict its threads give, at the commits its run recorded:
 /// post the reopens it held and let its threads post as any thread does.
@@ -291,7 +303,7 @@ pub fn submit_run(
     now: UnixTime,
 ) -> Result<bool> {
     let comments = records.review_threads(tx, id)?.len();
-    let verdict = crate::written::verdict(approve, comments);
+    let verdict = verdict(approve, comments);
     let submitted = tx.execute(
         "UPDATE reviews SET state=?2,summary=?3,verdict=?4,ended_at=?5 WHERE id=?1 AND state=?6",
         params![

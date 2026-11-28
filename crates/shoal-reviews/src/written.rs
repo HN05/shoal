@@ -8,7 +8,7 @@ use crate::{
     Reviews,
     daemon::{Daemon, Records},
     model::Workspace,
-    reviews::{Review, ReviewId, Verdict},
+    reviews::{Review, ReviewId},
     validate,
 };
 
@@ -109,7 +109,7 @@ impl Reviews {
                     head: &head,
                     base: &base,
                     summary: summary.as_deref(),
-                    verdict: verdict(approve, comments),
+                    verdict: crate::store::verdict(approve, comments),
                 };
                 let submitted = store::submit(tx, id, &submitted, now)?;
                 if submitted {
@@ -181,17 +181,6 @@ pub(crate) fn validate_summary(summary: &str) -> Result<()> {
         "a review's summary is at most {MAX_SUMMARY_LEN} bytes"
     );
     Ok(())
-}
-
-/// What a review submitted with `comments` says: it approves when its
-/// writer says so, else asks for changes when it comments, else only
-/// comments.
-pub(crate) fn verdict(approve: bool, comments: usize) -> Verdict {
-    match (approve, comments) {
-        (true, _) => Verdict::Approve,
-        (false, 0) => Verdict::Comment,
-        (false, _) => Verdict::RequestChanges,
-    }
 }
 
 /// Cancel the pending reviews the space `space` writes, and those of it,
