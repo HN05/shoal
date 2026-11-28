@@ -355,7 +355,7 @@ impl Notifications {
     pub async fn unread(&self) -> Result<u64> {
         let here = self
             .store
-            .run(|db| {
+            .read(|db| {
                 let count: i64 = db.query_row(
                     "SELECT COUNT(*) FROM alerts WHERE recipient_id IS NULL AND read=0",
                     [],
@@ -372,7 +372,7 @@ impl Notifications {
     pub async fn unread_of_space(&self, space_id: &SpaceId) -> Result<u64> {
         let space_id = space_id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let count: i64 = db.query_row(
                     "SELECT COUNT(*) FROM alerts
                         WHERE recipient_id IS NULL AND read=0 AND space_id=?1",
@@ -403,7 +403,7 @@ impl Notifications {
     /// following stream's cursor still sees later ones.
     pub async fn clear(&self) -> Result<Cleared> {
         self.store
-            .run(|db| {
+            .write(|db| {
                 let cleared = db.execute("DELETE FROM alerts WHERE recipient_id IS NULL", [])?;
                 Ok(Cleared {
                     cleared: u64::try_from(cleared)?,

@@ -51,7 +51,7 @@ fn ran(time: &AgentTime, repository: &str, mode: &str) -> Option<u64> {
 async fn running(journaled: impl FnOnce(&Connection) + Send + 'static) -> AgentTime {
     let (_temp, store) = store().await;
     store
-        .run(move |db| {
+        .write(move |db| {
             seeds::ready_workspace(db, "repo", "a", "a")?;
             seeds::ready_workspace(db, "repo", "b", "b")?;
             seeds::ready_workspace(db, "other", "c", "c")?;

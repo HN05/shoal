@@ -453,7 +453,7 @@ pub async fn record_agent(store: &Store, id: &SpaceId, kind: EventKind, agent: A
     }
     let space = id.clone();
     let recorded = store
-        .run(move |db| insert_agent(db, &space, kind, agent))
+        .write(move |db| insert_agent(db, &space, kind, agent))
         .await;
     if let Err(error) = recorded {
         log!("agent event of {id} not recorded: {error:#}");
@@ -465,7 +465,7 @@ pub async fn record_agent(store: &Store, id: &SpaceId, kind: EventKind, agent: A
 pub async fn record_shoal(store: &Store, details: ShoalEventDetails) {
     let kind = details.kind;
     let recorded = store
-        .run(move |db| journal::append_shoal(db, &details))
+        .write(move |db| journal::append_shoal(db, &details))
         .await;
     if let Err(error) = recorded {
         log!("{kind} not recorded: {error:#}");
@@ -488,7 +488,7 @@ pub async fn record_shoal_outcome(
 pub async fn record_alert(store: &Store, id: &SpaceId, message: String, alerts: Vec<i64>) {
     let space = id.clone();
     let recorded = store
-        .run(move |db| {
+        .write(move |db| {
             let alert = AlertEvent { message, alerts };
             journal::append(db, &space, SpaceEvent::AlertSent { alert })
         })
@@ -503,7 +503,7 @@ pub async fn record_alert(store: &Store, id: &SpaceId, message: String, alerts: 
 pub async fn record_job_ended(store: &Store, id: &SpaceId, job: JobEndedEvent) {
     let space = id.clone();
     let recorded = store
-        .run(move |db| {
+        .write(move |db| {
             let job = Box::new(job);
             journal::append(db, &space, SpaceEvent::JobEnded { job })
         })
@@ -526,7 +526,7 @@ pub fn record_command_ran(
 /// The ID of the journal's newest event.
 pub async fn latest_id(store: &Store) -> Result<EventCursor> {
     store
-        .run(|db| {
+        .read(|db| {
             Ok(
                 db.query_row("SELECT COALESCE(MAX(id),0) FROM space_events", [], |r| {
                     r.get(0)
@@ -549,7 +549,9 @@ pub async fn page(
         cursor.is_none_or(|cursor| cursor.id() >= 0),
         "event cursor must be nonnegative"
     );
-    store.run(move |db| replay(db, cursor, pruned, limit)).await
+    store
+        .read(move |db| replay(db, cursor, pruned, limit))
+        .await
 }
 
 /// Leave the workspace `id`, whose removal for `cause` failed with `error`,
@@ -598,7 +600,7 @@ pub async fn record_retained(
     let id = id.to_owned();
     let error = format!("{error:#}");
     store
-        .run(move |db| record(db, &id, SpaceEvent::Retained, cause, Some(&error)))
+        .write(move |db| record(db, &id, SpaceEvent::Retained, cause, Some(&error)))
         .await
 }
 

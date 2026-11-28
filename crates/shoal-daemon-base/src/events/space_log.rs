@@ -24,7 +24,7 @@ pub async fn read(
 /// The removed space `id`, while the journal keeps its removal.
 pub async fn removed(store: &Store, id: SpaceId) -> Result<Option<SpaceId>> {
     store
-        .run(move |db| Ok(super::removal(db, &id)?.map(|removal| removal.space_id)))
+        .read(move |db| Ok(super::removal(db, &id)?.map(|removal| removal.space_id)))
         .await
 }
 
@@ -32,7 +32,7 @@ pub async fn removed(store: &Store, id: SpaceId) -> Result<Option<SpaceId>> {
 /// space's log recorded it.
 pub async fn parent_at_removal(store: &Store, id: SpaceId) -> Result<Option<SpaceId>> {
     store
-        .run(move |db| {
+        .read(move |db| {
             Ok(db
                 .query_row(
                     "SELECT space_id FROM space_events

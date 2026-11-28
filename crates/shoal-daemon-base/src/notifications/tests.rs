@@ -37,7 +37,7 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
     }
     notifications
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE alerts SET read=1 WHERE id>1", [])?;
             Ok(())
         })

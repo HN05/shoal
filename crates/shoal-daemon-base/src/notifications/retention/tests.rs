@@ -31,7 +31,7 @@ async fn notifications() -> (tempfile::TempDir, Notifications) {
         .await
         .unwrap();
     store
-        .run(|db| {
+        .write(|db| {
             seeds::ready_workspace(db, "short", "in-short", "a")?;
             seeds::ready_workspace(db, "long", "in-long", "b")?;
             db.execute_batch(
@@ -50,7 +50,7 @@ async fn record(notifications: &Notifications, space: Option<&str>, message: &st
     let (space, message) = (space.map(str::to_owned), message.to_owned());
     notifications
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO alerts(created_at,kind,sender,space_id,message)
                     VALUES (unixepoch()-?1,'workspace_removed','shoal',?2,?3)",

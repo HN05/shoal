@@ -40,7 +40,7 @@ async fn an_agent_ends_once_whether_a_stop_or_its_exit_reports_it() {
         (EventKind::AgentStarted, agent("e2", None)),
     ];
     let events = store
-        .run(move |db| {
+        .write(move |db| {
             seeds::ready_workspace(db, "r", "w", "worker")?;
             for (kind, agent) in recorded {
                 insert_agent(db, &SpaceId::from("w"), kind, agent)?;

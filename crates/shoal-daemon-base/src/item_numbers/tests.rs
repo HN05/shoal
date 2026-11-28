@@ -29,7 +29,7 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
     let temp = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store(temp.path().join("state.db")).await?;
     store
-        .run(|db| {
+        .write(|db| {
             spaces(db)?;
             let first = next(db, &SpaceId::from("first"))?;
             assert_eq!(
@@ -71,7 +71,7 @@ async fn a_number_of_the_other_kind_names_the_right_command() -> Result<()> {
     let temp = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store(temp.path().join("state.db")).await?;
     store
-        .run(|db| {
+        .write(|db| {
             spaces(db)?;
             let asked = ItemNumber {
                 space: 1.into(),

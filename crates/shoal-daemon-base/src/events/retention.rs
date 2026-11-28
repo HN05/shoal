@@ -23,7 +23,7 @@ struct Gone {
 /// Forget the events of each space gone for longer than its `retention`,
 /// and Shoal's own events older than the global retention.
 pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
-    let gone = store.run(|db| gone(db)).await?;
+    let gone = store.read(|db| gone(db)).await?;
     let expired = expired(gone, retention).await;
     let shoal_kept_from = UnixTime::now() - retention.of(None).await;
     store

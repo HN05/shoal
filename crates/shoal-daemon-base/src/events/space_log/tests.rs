@@ -58,7 +58,7 @@ fn ids(entries: &[LogEntry]) -> Vec<EventCursor> {
 async fn a_restore_shows_as_restored_rather_than_created_again() {
     let (_temp, store) = store().await;
     store
-        .run(|db| {
+        .write(|db| {
             for event in [
                 created(),
                 SpaceEvent::Removed,
@@ -89,7 +89,7 @@ async fn a_restore_shows_as_restored_rather_than_created_again() {
 /// between another space's events, in a history longer than a batch.
 async fn long_history(store: &Store) -> (Vec<EventCursor>, Vec<EventCursor>) {
     store
-        .run(|db| {
+        .write(|db| {
             let (mut entries, mut every) = (Vec::new(), Vec::new());
             let created = record(db, "fix", created())?;
             entries.push(created);

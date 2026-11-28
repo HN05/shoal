@@ -139,7 +139,7 @@ impl ForgeAccess {
     async fn recorded_forge_type(&self, host: &str) -> Result<Option<ForgeKind>> {
         let host = host.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT kind FROM forge_hosts WHERE host=?1",
@@ -153,7 +153,7 @@ impl ForgeAccess {
 
     async fn recorded_forge_hosts(&self) -> Result<Vec<Recorded>> {
         self.store
-            .run(|db| {
+            .read(|db| {
                 Ok(db
                     .prepare("SELECT host,kind,scheme FROM forge_hosts ORDER BY host")?
                     .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -170,7 +170,7 @@ impl ForgeAccess {
     ) -> Result<()> {
         let (host, scheme) = (host.to_owned(), scheme.to_owned());
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO forge_hosts(host,kind,scheme) VALUES (?1,?2,?3)
                         ON CONFLICT(host) DO UPDATE SET kind=excluded.kind, scheme=excluded.scheme",

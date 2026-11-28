@@ -68,7 +68,7 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
     let (_temp, store) = store().await;
     let decade = 3651 * 24 * 3600;
     store
-        .run(move |db| {
+        .write(move |db| {
             journal(db, "long-gone", created(), decade + 60)?;
             journal(db, "long-gone", SpaceEvent::Removed, decade)?;
             // A later event of a gone space, such as one its kept files
@@ -92,7 +92,7 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
         .await
         .unwrap();
     expire(&store, &Fixed).await.unwrap();
-    let left = store.run(|db| spaces(db)).await.unwrap();
+    let left = store.write(|db| spaces(db)).await.unwrap();
     assert_eq!(left, ["just-removed", "restorable"]);
 }
 
@@ -111,7 +111,7 @@ async fn shoal_s_own_events_stay_for_the_global_retention() {
         anyhow::Ok(())
     };
     store
-        .run(move |db| {
+        .write(move |db| {
             shoal(db, "old", decade)?;
             shoal(db, "new", 0)?;
             Ok(())
@@ -120,7 +120,7 @@ async fn shoal_s_own_events_stay_for_the_global_retention() {
         .unwrap();
     expire(&store, &Fixed).await.unwrap();
     let left: Vec<String> = store
-        .run(|db| {
+        .write(|db| {
             Ok(db
                 .prepare("SELECT record FROM space_events")?
                 .query_map([], |row| row.get(0))?

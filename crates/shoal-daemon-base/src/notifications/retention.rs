@@ -18,7 +18,7 @@ impl Notifications {
     /// Delete the notifications recorded longer ago than the retention of
     /// their space's repository, reading each repository's once.
     pub async fn expire(&self, retention: &dyn Retention) -> Result<()> {
-        let repositories = self.store.run(|db| repositories(db)).await?;
+        let repositories = self.store.read(|db| repositories(db)).await?;
         let now = UnixTime::now();
         let mut kept_from = Vec::new();
         for repository in repositories {
