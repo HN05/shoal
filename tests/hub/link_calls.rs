@@ -29,7 +29,7 @@ fn profiled() -> Base {
 
 /// The subjects of the `kind` timing lines `machine`'s daemon printed after
 /// the first `from` bytes of its stderr.
-fn timed(machine: &mut Base, from: usize, kind: &str) -> Vec<String> {
+fn timed(machine: &Base, from: usize, kind: &str) -> Vec<String> {
     let output = machine.daemon.output();
     let prefix = format!("profile {kind} ");
     (output[from..].lines())
@@ -43,7 +43,7 @@ fn timed(machine: &mut Base, from: usize, kind: &str) -> Vec<String> {
 
 /// The link calls of [`REQUEST_CALLS`] `machine`'s daemon made after the
 /// first `from` bytes of its stderr.
-fn request_calls(machine: &mut Base, from: usize) -> Vec<String> {
+fn request_calls(machine: &Base, from: usize) -> Vec<String> {
     let calls = timed(machine, from, "link");
     let named = |call: &String| {
         let name = call.split(' ').next().unwrap_or_default();
@@ -55,7 +55,7 @@ fn request_calls(machine: &mut Base, from: usize) -> Vec<String> {
 #[test]
 fn a_request_for_another_machine_s_space_makes_one_link_call_and_none_there() {
     let hub = machine(true, "app");
-    let (mut laptop, mut desk) = (profiled(), profiled());
+    let (laptop, desk) = (profiled(), profiled());
     let laptop_id = join(&laptop, &hub, "laptop");
     join(&desk, &hub, "desk");
     let there = workspace(&laptop, "on-laptop");
@@ -63,14 +63,11 @@ fn a_request_for_another_machine_s_space_makes_one_link_call_and_none_there() {
     let (desk_from, laptop_from) = (desk.daemon.output().len(), laptop.daemon.output().len());
     desk.ok(&["log", &number]);
     wait_for("the laptop's answer", || {
-        let answers = timed(&mut laptop, laptop_from, "answer");
+        let answers = timed(&laptop, laptop_from, "answer");
         answers
             .contains(&"serve space_log".to_owned())
             .then_some(())
     });
-    assert_eq!(request_calls(&mut desk, desk_from), ["route space_log"]);
-    assert_eq!(
-        request_calls(&mut laptop, laptop_from),
-        Vec::<String>::new()
-    );
+    assert_eq!(request_calls(&desk, desk_from), ["route space_log"]);
+    assert_eq!(request_calls(&laptop, laptop_from), Vec::<String>::new());
 }

@@ -1,7 +1,6 @@
 use std::{
     fs::File,
-    io::{Read, Seek},
-    os::unix::process::CommandExt,
+    os::unix::{fs::FileExt, process::CommandExt},
     path::Path,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
@@ -78,14 +77,17 @@ impl DaemonGuard {
         let _ = self.child.wait();
     }
 
-    /// What the daemon wrote to stderr so far.
-    pub fn output(&mut self) -> String {
-        let mut output = String::new();
-        if let Some(stderr) = &mut self.stderr {
-            let _ = stderr.rewind();
-            let _ = stderr.read_to_string(&mut output);
+    /// What the daemon wrote to stderr so far. It reads at positions, since
+    /// the daemon writes through a clone of the file that shares its offset.
+    pub fn output(&self) -> String {
+        let mut output = Vec::new();
+        if let Some(stderr) = &self.stderr {
+            let mut chunk = vec![0; 1 << 16];
+            while let Ok(read @ 1..) = stderr.read_at(&mut chunk, output.len() as u64) {
+                output.extend_from_slice(&chunk[..read]);
+            }
         }
-        output
+        String::from_utf8_lossy(&output).into_owned()
     }
 
     /// Whether the daemon is still running and what it logged, so a failed
