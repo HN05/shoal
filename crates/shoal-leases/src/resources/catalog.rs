@@ -52,7 +52,7 @@ impl Leases {
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<ResourceLease>> {
         let owner = self.workspace_filter(daemon, selector).await?;
-        self.store.run(move |db| leases(db, owner.as_ref())).await
+        self.store.read(move |db| leases(db, owner.as_ref())).await
     }
 
     pub async fn resource_catalog(

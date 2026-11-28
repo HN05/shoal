@@ -91,7 +91,7 @@ impl Leases {
     ) -> Result<CleanRequest> {
         uuid::Uuid::parse_str(&request.request_id)?;
         let id = request.request_id.clone();
-        let previous = self.store.run(move |db| records::find(db, &id)).await?;
+        let previous = self.store.read(move |db| records::find(db, &id)).await?;
         let audit = if let Some(mut audit) = previous {
             ensure!(
                 audit.workspace_id == workspace.id
@@ -147,7 +147,7 @@ impl Leases {
 
     pub async fn save_clean_request(&self, audit: &CleanRequest) -> Result<()> {
         let audit = audit.clone();
-        self.store.run(move |db| records::save(db, &audit)).await
+        self.store.write(move |db| records::save(db, &audit)).await
     }
 
     /// The clean requests of the workspace `selector` names, or of all of
@@ -165,7 +165,7 @@ impl Leases {
             "history limit must be between 1 and 50"
         );
         self.store
-            .run(move |db| records::history(db, owner.as_ref(), limit, before))
+            .read(move |db| records::history(db, owner.as_ref(), limit, before))
             .await
     }
 }

@@ -185,7 +185,7 @@ impl Leases {
     pub async fn reserved_ports(&self, space: Option<&SpaceId>) -> Result<Vec<PortReservation>> {
         let space = space.cloned();
         self.store
-            .run(move |db| store::ports(db, space.as_ref()))
+            .read(move |db| store::ports(db, space.as_ref()))
             .await
     }
 

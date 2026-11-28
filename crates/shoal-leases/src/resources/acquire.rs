@@ -1,7 +1,7 @@
 //! Acquiring a resource lease: claiming it in one transaction, renewing one
 //! held under the same name, and freeing capacity asleep agents hold.
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, Transaction, params};
 use shoal_ids::space_ids::SpaceId;
 use std::collections::BTreeSet;
 use uuid::Uuid;
@@ -142,8 +142,8 @@ impl Leases {
         let (scope, definition) = (claim.scope.clone(), claim.definition.clone());
         let request = claim.request.clone();
         let records = self.records.clone();
-        let claimed = self.store.run(move |db| {
-            acquire_lease(db, &*records, claimant, scope, definition, request, related)
+        let claimed = self.store.write_committing(move |tx| {
+            acquire_lease(tx, &*records, claimant, scope, definition, request, related)
         });
         Ok(Claim {
             guard: Some(guard),
@@ -220,11 +220,11 @@ pub(super) struct Claimant {
 }
 
 /// Claim or renew atomically. Approval and grant outcomes commit; busy outcomes
-/// leave the pool definition and access records unchanged, so this opens its
-/// own transaction instead of running in `Store::write`. Earlier queued
-/// requests keep new claims busy but never block renewal or approval.
+/// leave the pool definition and access records unchanged, so this decides
+/// its own outcome in `Store::write_committing`. Earlier queued requests keep
+/// new claims busy but never block renewal or approval.
 pub(super) fn acquire_lease(
-    db: &mut Connection,
+    tx: Transaction<'_>,
     records: &dyn Records,
     claimant: Claimant,
     scope: Scope,
@@ -238,7 +238,6 @@ pub(super) fn acquire_lease(
         acquirer,
         ahead,
     } = claimant;
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     store::require_ready(&tx, &workspace_id)?;
     if let Some(existing) = named_lease(&tx, &workspace_id, &request.pool, &request.name)? {
         return renew_lease(tx, &existing, &scope, request, &acquirer).map(Claim::from);

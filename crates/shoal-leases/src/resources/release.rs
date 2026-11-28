@@ -60,7 +60,7 @@ impl Leases {
         let (id, lookup_pool, lookup_name) = (workspace.id.clone(), pool.clone(), name.clone());
         let owned = self
             .store
-            .run(move |db| releasable_lease(db, &id, &lookup_pool, &lookup_name))
+            .read(move |db| releasable_lease(db, &id, &lookup_pool, &lookup_name))
             .await?;
         if let Some(holder) = holder
             && owned.as_ref().is_none_or(|lease| lease.acquirer != *holder)

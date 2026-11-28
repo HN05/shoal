@@ -202,13 +202,13 @@ impl Leases {
     pub async fn list_simulators(&self, owner: Option<&SpaceId>) -> Result<Vec<Simulator>> {
         let owner = owner.cloned();
         self.store
-            .run(move |db| records::list(db, owner.as_ref()))
+            .read(move |db| records::list(db, owner.as_ref()))
             .await
     }
 
     async fn save_sim(&self, sim: &Simulator) -> Result<()> {
         let sim = sim.clone();
-        self.store.run(move |db| records::save(db, &sim)).await
+        self.store.write(move |db| records::save(db, &sim)).await
     }
 
     /// Record `sim` as it is, without simctl.
@@ -266,7 +266,7 @@ impl Leases {
             );
         }
         let id = sim.id.clone();
-        self.store.run(move |db| records::delete(db, &id)).await
+        self.store.write(move |db| records::delete(db, &id)).await
     }
 
     pub async fn acquire_simulator(
