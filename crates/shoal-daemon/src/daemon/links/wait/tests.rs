@@ -2059,7 +2059,9 @@ async fn a_coordinators_own_edit_reaches_only_a_child_agent() {
         let manager = &manager;
         let id = parent.id.clone();
         async move {
-            let agents = shoal_links::daemon::Spaces::tracked_agents(&**manager).await;
+            let agents = shoal_links::daemon::Spaces::own_agents(&**manager)
+                .await
+                .unwrap();
             let edited = Edited::retarget(&from.into(), &to.into());
             let links = manager.links.clone();
             manager

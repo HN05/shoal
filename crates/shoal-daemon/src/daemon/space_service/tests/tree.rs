@@ -855,8 +855,77 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
     );
 }
 
+/// A repository and a workspace `parent` in it with a tracked agent.
+async fn parent_with_agent(
+    manager: &std::sync::Arc<crate::daemon::manager::Manager>,
+    root: &std::path::Path,
+) -> (crate::model::Repository, Workspace) {
+    let checkout = repository(root, "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let parent = manager
+        .create_workspace(&repo.id, "parent".into(), None, None, None)
+        .await
+        .unwrap();
+    crate::daemon::test_support::track_agent(manager, &parent).await;
+    (repo, parent)
+}
+
+/// The names of the spaces whose activity the agent of `parent` receives.
+async fn delegated_names(
+    manager: &crate::daemon::manager::Manager,
+    parent: &Workspace,
+) -> Vec<String> {
+    (manager
+        .spaces
+        .delegated_spaces(manager, &parent.id)
+        .await
+        .unwrap())
+    .into_iter()
+    .map(|space| space.name.to_string())
+    .collect()
+}
+
 #[tokio::test]
-async fn an_agent_waiting_for_its_restore_keeps_its_workspaces_activity() {
+async fn a_stopped_chat_keeps_its_activity_until_its_agent_is_discarded() {
+    use crate::daemon::test_support::{chat, discard_agent, save_last_session};
+    let (temp, manager) = manager().await;
+    let (repo, parent) = parent_with_agent(&manager, temp.path()).await;
+    let notes = chat(&manager, "notes", "chat", Some(&repo), Some(&parent.id)).await;
+    manager.agents.end_executions(&*manager, &notes.id).await;
+    save_last_session(&manager, &notes.id);
+    assert!(delegated_names(&manager, &parent).await.is_empty());
+    discard_agent(&manager, &notes.id).await;
+    assert_eq!(delegated_names(&manager, &parent).await, ["notes"]);
+}
+
+#[tokio::test]
+async fn a_workspaces_activity_reaches_its_coordinator_once_its_agent_is_discarded() {
+    use crate::daemon::test_support::{discard_agent, save_last_session};
+    let (temp, manager) = manager().await;
+    let (_, parent) = parent_with_agent(&manager, temp.path()).await;
+    let child = manager
+        .spaces
+        .create_child(
+            &*manager,
+            &SpaceSelector::id(&parent.id),
+            "child".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    save_last_session(&manager, &child.id);
+    assert!(delegated_names(&manager, &parent).await.is_empty());
+    discard_agent(&manager, &child.id).await;
+    assert_eq!(delegated_names(&manager, &parent).await, ["child"]);
+}
+
+#[tokio::test]
+async fn a_stopped_agent_keeps_its_workspaces_activity() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -914,7 +983,7 @@ async fn an_agent_waiting_for_its_restore_keeps_its_workspaces_activity() {
         .delegated_spaces(&*manager, &parent.id)
         .await
         .unwrap();
-    assert_eq!(delegated.len(), 1, "a stopped agent receives nothing");
+    assert!(delegated.is_empty(), "a stopped agent keeps its activity");
     manager
         .agents
         .queue_agent_restore(&*manager, &started.plan.id)

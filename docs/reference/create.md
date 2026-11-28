@@ -160,8 +160,11 @@ its hooks and through an unfiltered or kind-filtered `watch`. Each update names
 its space in `workspace`.
 
 A child with an agent of its own receives its own activity and its subtree's
-instead. An agent of its own is one that reports its turn state, any agent
-Shoal tracks there, or one whose restore waits in the [agent queue](queue.md#restores).
+instead. An agent of its own is one that runs, is recorded, waits in the
+[agent queue](queue.md) or is saved for `shoal resume`, or one Shoal did not
+launch that reports its turn state. A stopped child thus keeps its activity
+for its agent. Once `shoal restore --discard-agent` discards that agent, the
+parent's agent receives it.
 
 ## Coordinators
 
@@ -180,8 +183,8 @@ notify the user:
 The user receives them instead when the space has no coordinator, or when the
 coordinator's unread alerts are full.
 
-A space without an agent of its own is its coordinator's own work, so what a
-process does there reaches the user.
+A space where no agent of its own runs is its coordinator's own work, so what
+a process does there reaches the user.
 
 A coordinator answers a thread opened below it with
 `shoal send <S.N> "<answer>"`, or passes it up with

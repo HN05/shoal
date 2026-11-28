@@ -56,6 +56,12 @@ impl OwnAgents {
     pub fn has(&self, id: &SpaceId) -> bool {
         self.runs(id) || self.waiting.contains(id)
     }
+
+    /// The JSON array of IDs that [`has_own_agent`] reads as `?2`.
+    pub fn parameter(&self) -> String {
+        let ids = self.running.union(&self.waiting).map(SpaceId::as_str);
+        serde_json::Value::from(ids.collect::<Vec<_>>()).to_string()
+    }
 }
 
 /// The one walk up: a recursive query `up(id, depth)` of the space `?1` at
@@ -105,6 +111,20 @@ pub fn has_agent(column: &str) -> String {
 /// tracked agents bound as parameter `?2`, or that of a chat that became
 /// the workspace until it is handed over to it.
 pub fn runs_agent(column: &str) -> String {
+    among_agents(column)
+}
+
+/// SQL true when the space in `column` has an agent of its own: one among
+/// the [`OwnAgents`] bound as parameter `?2`, or that of a chat that became
+/// the workspace until it is handed over to it.
+pub fn has_own_agent(column: &str) -> String {
+    among_agents(column)
+}
+
+/// SQL true when the space in `column` is among the spaces bound as
+/// parameter `?2`, or is a chat that became the workspace until it is
+/// handed over to it, whose agent the daemon may not list meanwhile.
+fn among_agents(column: &str) -> String {
     format!(
         "({column} IN (SELECT value FROM json_each(?2))
             OR EXISTS (SELECT 1 FROM space_conversions WHERE space_conversions.space_id={column}

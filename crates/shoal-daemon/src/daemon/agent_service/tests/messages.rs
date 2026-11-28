@@ -1,5 +1,4 @@
 use crate::daemon::scope::Access;
-use crate::execution::recovery::LastSessionExt;
 use crate::paths::StateFiles;
 use crate::{
     daemon::{
@@ -506,7 +505,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         .await
         .unwrap();
     // The user stopped its agent, which `shoal resume` restores.
-    save_last_session(&manager, &stopped.id);
+    crate::daemon::test_support::save_last_session(&manager, &stopped.id);
     // A record that does not parse leaves the broadcast to the others.
     std::fs::write(
         manager
@@ -551,13 +550,10 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     let chat = |name: &str| chats.iter().find(|chat| chat.name == name).unwrap();
     for stopped in [chat("paused"), chat("discarded")] {
         manager.agents.end_executions(&*manager, &stopped.id).await;
-        save_last_session(&manager, &stopped.id);
+        crate::daemon::test_support::save_last_session(&manager, &stopped.id);
     }
     // Its agent reaches nobody once discarded, as a workspace's does.
-    (manager.agents)
-        .discard_space_agent(&*manager, &SpaceSelector::id(&chat("discarded").id), None)
-        .await
-        .unwrap();
+    crate::daemon::test_support::discard_agent(&manager, &chat("discarded").id).await;
     let reached = manager
         .coordination
         .send_all_message(&*manager, None, None, "Rebase onto main".into(), Vec::new())
@@ -594,28 +590,6 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         manager.agents.queued_agent_workspaces().await.unwrap(),
         [queued.id.clone(), full.id.clone()].into()
     );
-}
-
-/// Save a last session of the space `id`, as a stop that `shoal resume`
-/// restores does.
-fn save_last_session(manager: &Manager, id: &SpaceId) {
-    crate::execution::recovery::LastSession {
-        narrowing: Default::default(),
-        mode: "worker".into(),
-        model: Default::default(),
-        turn: None,
-        execution: format!("stopped-{id}").into(),
-        agent: "claude".into(),
-        session: None,
-        moved: false,
-        copied: None,
-        origin: None,
-        stop: None,
-        converted: false,
-        handoff: None,
-    }
-    .write(&manager.paths, id)
-    .unwrap();
 }
 
 #[tokio::test]

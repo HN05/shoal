@@ -103,6 +103,42 @@ pub async fn chat(
     manager.run_chat_agent(chat, None).await.unwrap()
 }
 
+/// Save a last session of the space `id`, as an agent that `shoal resume`
+/// restores leaves when it stops.
+pub(crate) fn save_last_session(manager: &Manager, id: &SpaceId) {
+    use crate::execution::recovery::LastSessionExt as _;
+    crate::execution::recovery::LastSession {
+        narrowing: Default::default(),
+        mode: "worker".into(),
+        model: Default::default(),
+        turn: None,
+        execution: format!("stopped-{id}").into(),
+        agent: "claude".into(),
+        session: None,
+        moved: false,
+        copied: None,
+        origin: None,
+        stop: None,
+        converted: false,
+        handoff: None,
+    }
+    .write(&manager.paths, id)
+    .unwrap();
+}
+
+/// Discard the stopped agent of the space `id`, as
+/// `shoal restore --discard-agent` does.
+pub(crate) async fn discard_agent(manager: &Manager, id: &SpaceId) {
+    (manager.agents)
+        .discard_space_agent(
+            manager,
+            &shoal_protocol::space_names::SpaceSelector::id(id),
+            None,
+        )
+        .await
+        .unwrap();
+}
+
 /// Run a tracked agent in `workspace`, which coordinates the spaces below
 /// it; the execution it runs as.
 pub(crate) async fn track_agent(

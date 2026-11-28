@@ -48,6 +48,7 @@ use shoal_schedule::{
     stopping::{RunningDemo, RunningJob},
 };
 use shoal_store::lifecycle::Generation;
+use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
 use crate::{capacity::Activity, execution_connection::RecordChange, model::QueuedJob};
@@ -695,13 +696,13 @@ pub trait Records: Send + Sync {
     fn wake_asleep(&self, db: &Connection, id: &SpaceId) -> Result<()>;
 
     /// Whether the agent of the space `id`, or of a space below it whose
-    /// activity it receives while the spaces `running` have their own,
-    /// watches an open PR, whose activity starts its next turn.
+    /// activity it receives while the spaces `own` have agents of their
+    /// own, watches an open PR, whose activity starts its next turn.
     fn receives_open_pr_activity(
         &self,
         db: &Connection,
         id: &SpaceId,
-        running: &[SpaceId],
+        own: &OwnAgents,
     ) -> Result<bool>;
 
     /// The kind and ID of the space `selector` names, while it exists.

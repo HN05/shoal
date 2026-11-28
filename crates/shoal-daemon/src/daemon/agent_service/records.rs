@@ -21,7 +21,7 @@ use crate::{
         changes, links, progress, ready_marks,
         spaces::{self, Removing},
         starts, store, threads,
-        tree::{self, TrackedAgents},
+        tree::{self, OwnAgents},
     },
     model::{PreparationWait, SpaceKind, Workspace},
     state::WorkspaceState,
@@ -46,10 +46,9 @@ impl Records for AgentRecords {
         &self,
         db: &Connection,
         id: &SpaceId,
-        running: &[SpaceId],
+        own: &OwnAgents,
     ) -> Result<bool> {
-        let agents = TrackedAgents::of(running);
-        let children = tree::delegated(db, id, &agents)?
+        let children = tree::delegated(db, id, own)?
             .into_iter()
             .map(|child| child.id);
         for space in std::iter::once(id.to_owned()).chain(children) {

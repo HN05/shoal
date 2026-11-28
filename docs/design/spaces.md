@@ -67,9 +67,10 @@ now: one that runs, or one whose restore waits in the queue.
 ### An agent of its own
 
 A space has an agent of its own while one runs, is recorded, waits in the agent
-queue or is saved for `shoal resume`. One rule decides this for every space,
-whatever its kind. A stopped space thus keeps an agent of its own. A space whose
-agent was discarded has none, until another starts there.
+queue or is saved for `shoal resume`. An agent Shoal did not launch counts while
+it reports its turn state. One rule decides this for every space, whatever its
+kind. A stopped space thus keeps an agent of its own. A space whose agent was
+discarded has none, until another starts there.
 
 ### Scope through the tree
 
@@ -121,10 +122,9 @@ activity of the spaces below it that have no agent of their own, and of theirs
 in turn. Each update names its space. It arrives through the same cursors,
 deliveries and acknowledgements as the parent's own.
 
-A child's own agent takes over its subtree. That is an agent that reports its
-turn state, or one Shoal tracks there, as it tracks custom and Happy agents
-that report none. A child whose restore is queued takes over too, since its
-agent receives what arrived once it starts.
+A child's [agent of its own](#an-agent-of-its-own) takes over its subtree, and
+receives what arrived once it next runs. A stopped child thus keeps its
+activity, and one whose agent was discarded hands it to the parent.
 
 ### Stops
 

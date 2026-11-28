@@ -13,7 +13,7 @@ use crate::daemon::{
     events::{self, EventKind},
     item_numbers::ItemNumber,
     messages,
-    tree::{self, TrackedAgents},
+    tree::{self, OwnAgents},
     workspace::record_base_changed,
 };
 use crate::model::EventCause;
@@ -42,26 +42,26 @@ impl Records for LinkRecords {
         &self,
         db: &Connection,
         id: &SpaceId,
-        agents: &[SpaceId],
+        agents: &OwnAgents,
     ) -> Result<Vec<SpaceRef>> {
-        tree::delegated(db, id, &TrackedAgents::of(agents))
+        tree::delegated(db, id, agents)
     }
 
     fn receiving_paths(
         &self,
         db: &Connection,
         id: &SpaceId,
-        agents: &[SpaceId],
+        agents: &OwnAgents,
     ) -> Result<Vec<Vec<SpaceId>>> {
-        tree::receiving_paths(db, id, &TrackedAgents::of(agents))
+        tree::receiving_paths(db, id, agents)
     }
 
     fn delegated_elsewhere(
         &self,
         db: &Connection,
-        agents: &[SpaceId],
+        agents: &OwnAgents,
     ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>> {
-        tree::delegated_elsewhere(db, &TrackedAgents::of(agents))
+        tree::delegated_elsewhere(db, agents)
     }
 
     fn changed_on_both_sides(&self, db: &Connection) -> Result<Vec<(SpaceId, ChangedOnBothSides)>> {

@@ -2,7 +2,7 @@
 //! integrations that never notifies, completes, or changes cleanup.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Result, ensure};
@@ -158,6 +158,15 @@ pub fn all(db: &Connection) -> Result<Vec<(SpaceId, AgentState)>> {
     Ok(db
         .prepare("SELECT space_id,state FROM space_agent_state")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The spaces whose agent reports its turn state without an execution, as
+/// one Shoal did not launch does.
+pub(crate) fn reported_untracked(db: &Connection) -> Result<HashSet<SpaceId>> {
+    Ok(db
+        .prepare("SELECT space_id FROM space_agent_state WHERE execution_id IS NULL")?
+        .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 

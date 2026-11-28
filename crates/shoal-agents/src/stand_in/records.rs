@@ -17,6 +17,7 @@ use shoal_protocol::{
 };
 
 use crate::daemon::{Records, Removals, SpaceStatus, Steps};
+use shoal_store::tree::OwnAgents;
 
 /// No removals: the stand-in removes no space.
 pub(crate) struct StandInRemovals;
@@ -63,7 +64,7 @@ impl Records for StandInRecords {
         &self,
         _: &Connection,
         id: &SpaceId,
-        _: &[SpaceId],
+        _: &OwnAgents,
     ) -> Result<bool> {
         Ok(self.open_prs.lock().unwrap().contains(id))
     }

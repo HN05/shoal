@@ -33,6 +33,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 use shoal_refs::{BranchName, CommitId};
+use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
 use crate::space::LinkSpace;
@@ -101,7 +102,8 @@ pub trait Spaces: Send + Sync {
         named: Option<&'a str>,
     ) -> BoxFuture<'a, Result<Option<Repository>>>;
 
-    fn tracked_agents(&self) -> BoxFuture<'_, Vec<SpaceId>>;
+    /// The spaces with an agent of their own, which keep their activity.
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
 
     fn repository_workspaces<'a>(
         &'a self,
@@ -384,8 +386,8 @@ pub trait Records: Send + Sync {
     fn require_ready_space(&self, db: &Connection, id: &SpaceId) -> Result<()>;
 
     /// The spaces below `id` whose activity its agent receives, where
-    /// `agents` are the spaces whose agent the daemon tracks.
-    fn delegated(&self, db: &Connection, id: &SpaceId, agents: &[SpaceId])
+    /// `agents` are the spaces with an agent of their own.
+    fn delegated(&self, db: &Connection, id: &SpaceId, agents: &OwnAgents)
     -> Result<Vec<SpaceRef>>;
 
     /// The space `id` and those below it whose activity its agent
@@ -395,18 +397,18 @@ pub trait Records: Send + Sync {
         &self,
         db: &Connection,
         id: &SpaceId,
-        agents: &[SpaceId],
+        agents: &OwnAgents,
     ) -> Result<Vec<Vec<SpaceId>>>;
 
     /// This machine's spaces whose activity goes to a coordinator on
     /// another machine, by the space above them there: each space without
-    /// an agent whose parent runs elsewhere, then those below it whose
-    /// activity it would receive, where `agents` are the spaces whose agent
-    /// the daemon tracks.
+    /// an agent of its own whose parent runs elsewhere, then those below it
+    /// whose activity it would receive, where `agents` are the spaces with
+    /// an agent of their own.
     fn delegated_elsewhere(
         &self,
         db: &Connection,
-        agents: &[SpaceId],
+        agents: &OwnAgents,
     ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>>;
 
     /// Each workspace's last conflict check that lists files changed on

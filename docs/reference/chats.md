@@ -177,7 +177,8 @@ it ran, or in a background place.
 Once a chat's agent stops, the approval requests the chat decided come to you.
 
 A stopped chat keeps its links, files, alerts, threads, workspaces and
-`TMPDIR`. `shoal list` shows it as `stopped`.
+`TMPDIR`. Its agent receives the alerts and the activity of its links once it
+next runs. `shoal list` shows it as `stopped`.
 
 ## Remove a chat
 
@@ -212,8 +213,10 @@ below the chat once they clear. `--now` and `--focus` are refused there.
 ### Coordination
 
 While the chat's agent runs, or waits to come back on its own, the chat
-[coordinates](create.md#coordinators) the spaces below it. It receives the activity of
-those without an agent of their own.
+[coordinates](create.md#coordinators) the spaces below it.
+
+The chat's agent receives the activity of the spaces below it without an agent
+of their own, as it receives its own, once it next runs when stopped.
 
 While the chat is stopped otherwise, their events go on up, to you at the top.
 When it is removed before receiving their events, you receive the alerts they

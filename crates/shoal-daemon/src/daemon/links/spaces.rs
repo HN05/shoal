@@ -23,6 +23,7 @@ use crate::{
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
+use shoal_store::tree::OwnAgents;
 
 impl Spaces for Manager {
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>> {
@@ -100,8 +101,8 @@ impl Spaces for Manager {
         Box::pin(Manager::registered_named(self, named))
     }
 
-    fn tracked_agents(&self) -> BoxFuture<'_, Vec<SpaceId>> {
-        Box::pin(async { self.agents.running_agent_workspaces().await })
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
+        Box::pin(self.agents.own_agents())
     }
 
     fn repository_workspaces<'a>(

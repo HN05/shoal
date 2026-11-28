@@ -45,6 +45,7 @@ use shoal_protocol::{
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
+use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
 use crate::{
@@ -232,9 +233,9 @@ impl Spaces for StandIn {
         Box::pin(async { Ok(None) })
     }
 
-    fn tracked_agents(&self) -> BoxFuture<'_, Vec<SpaceId>> {
-        let agents = self.agents.lock().unwrap().iter().cloned().collect();
-        Box::pin(async { agents })
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
+        let agents: Vec<_> = self.agents.lock().unwrap().iter().cloned().collect();
+        Box::pin(async { Ok(OwnAgents::new(agents, [])) })
     }
 
     fn repository_workspaces<'a>(
@@ -497,7 +498,7 @@ impl Records for StandInRecords {
         Ok(())
     }
 
-    fn delegated(&self, _: &Connection, _: &SpaceId, _: &[SpaceId]) -> Result<Vec<SpaceRef>> {
+    fn delegated(&self, _: &Connection, _: &SpaceId, _: &OwnAgents) -> Result<Vec<SpaceRef>> {
         Ok(Vec::new())
     }
 
@@ -505,7 +506,7 @@ impl Records for StandInRecords {
         &self,
         _: &Connection,
         id: &SpaceId,
-        _: &[SpaceId],
+        _: &OwnAgents,
     ) -> Result<Vec<Vec<SpaceId>>> {
         Ok(vec![vec![id.clone()]])
     }
@@ -513,7 +514,7 @@ impl Records for StandInRecords {
     fn delegated_elsewhere(
         &self,
         _: &Connection,
-        _: &[SpaceId],
+        _: &OwnAgents,
     ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>> {
         Ok(Vec::new())
     }

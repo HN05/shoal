@@ -298,7 +298,7 @@ impl Links {
         id: &SpaceId,
     ) -> Result<Vec<SpaceRef>> {
         let (id, records) = (id.to_owned(), self.records.clone());
-        let agents = daemon.tracked_agents().await;
+        let agents = daemon.own_agents().await?;
         (self.store)
             .read(move |db| records.delegated(db, &id, &agents))
             .await

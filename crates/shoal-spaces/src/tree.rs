@@ -15,12 +15,15 @@ use crate::{
 };
 use reads::{TAKEN_FIRST, taken};
 pub use reads::{
-    agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, parent, parent_id,
-    parent_ids, receiver_from, receiving_paths, removal_depth, subtree_query, with_agents,
+    agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
+    parent_id, parent_ids, receiver_from, receiving_paths, removal_depth, subtree_query,
+    with_agents,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::tree::space_ref;
-pub use shoal_store::tree::{Receiver, TrackedAgents, coordinator_of, first_absent_above, subtree};
+pub use shoal_store::tree::{
+    OwnAgents, Receiver, TrackedAgents, coordinator_of, first_absent_above, subtree,
+};
 
 impl Spaces {
     /// Leaves out what `options` say.
@@ -163,9 +166,8 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Vec<SpaceRef>> {
-        let id = id.to_owned();
-        let agents = self.tracked_agents(daemon).await;
-        self.store.run(move |db| delegated(db, &id, &agents)).await
+        let (id, own) = (id.to_owned(), daemon.own_agents().await?);
+        self.store.run(move |db| delegated(db, &id, &own)).await
     }
 
     pub async fn tracked_agents(&self, daemon: &dyn Daemon) -> TrackedAgents {

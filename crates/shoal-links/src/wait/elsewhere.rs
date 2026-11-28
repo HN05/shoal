@@ -22,7 +22,7 @@ impl Links {
         if !daemon.reaches_hub() {
             return Ok(());
         }
-        let agents = daemon.tracked_agents().await;
+        let agents = daemon.own_agents().await?;
         let records = self.records.clone();
         let groups = (self.store)
             .read(move |db| records.delegated_elsewhere(db, &agents))

@@ -301,7 +301,7 @@ impl Links {
         own: Own,
     ) -> Result<()> {
         let id = id.to_owned();
-        let (agents, records) = (daemon.tracked_agents().await, self.records.clone());
+        let (agents, records) = (daemon.own_agents().await?, self.records.clone());
         let Target { kind, url, .. } = target;
         let Own {
             state,

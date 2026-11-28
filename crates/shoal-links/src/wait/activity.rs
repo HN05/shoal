@@ -8,6 +8,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
+use shoal_store::tree::OwnAgents;
 
 use super::{
     branch_report::{BranchReport, branch_report, watches_branch},
@@ -33,7 +34,7 @@ impl Links {
         db: &rusqlite::Connection,
         id: &SpaceId,
         change: OwnChange<'_>,
-        agents: &[SpaceId],
+        agents: &OwnAgents,
     ) -> Result<()> {
         record_received_change(&*self.records, db, id, change, agents)
     }
@@ -65,7 +66,7 @@ impl Links {
             stale,
         };
         let (id, records) = (id.to_owned(), self.records.clone());
-        let agents = daemon.tracked_agents().await;
+        let agents = daemon.own_agents().await?;
         self.store
             .write(move |tx| record_observations(&*records, tx, &id, observations, &poll, &agents))
             .await
@@ -92,7 +93,7 @@ impl Links {
         // whatever a poll or a split queues meanwhile stays pending. A chat's
         // watch shares its delivery with the chat's hooks.
         let (waits, records) = (self.waits().clone(), self.records.clone());
-        let agents = daemon.tracked_agents().await;
+        let agents = daemon.own_agents().await?;
         self.store
             // Not `write`: the commit happens inside `with_unwatched`, so no
             // wait starts before the acknowledgement lands.
@@ -142,7 +143,7 @@ fn record_observations(
     id: &SpaceId,
     observations: Vec<(String, Snapshot)>,
     poll: &Poll,
-    agents: &[SpaceId],
+    agents: &OwnAgents,
 ) -> Result<Vec<Update>> {
     let observed_at = poll.observed_at;
     records.require_ready_space(tx, id)?;
@@ -178,7 +179,7 @@ fn recorded_urls(
     db: &rusqlite::Connection,
     id: &SpaceId,
     poll: &Poll,
-    agents: &[SpaceId],
+    agents: &OwnAgents,
 ) -> Result<Option<Vec<String>>> {
     let selection = &poll.selection;
     if selection.input.is_some() {
@@ -218,7 +219,7 @@ pub(crate) fn record_received_change(
     db: &rusqlite::Connection,
     id: &SpaceId,
     change: OwnChange<'_>,
-    agents: &[SpaceId],
+    agents: &OwnAgents,
 ) -> Result<()> {
     for child in records.delegated(db, id, agents)? {
         if follows(db, &child.id, change.url)? {
@@ -235,7 +236,7 @@ pub(crate) fn links_kind(
     db: &rusqlite::Connection,
     id: &SpaceId,
     kind: Option<LinkKind>,
-    agents: &[SpaceId],
+    agents: &OwnAgents,
 ) -> Result<bool> {
     if kind.is_none() || !followed_items(db, id, kind)?.is_empty() {
         return Ok(true);

@@ -6,14 +6,18 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::tree::OwnAgents;
 
-use crate::Agents;
 use crate::execution::recovery;
+use crate::{Agents, turn_state};
 
 impl Agents {
     /// The spaces with an agent of their own: one that runs, is recorded,
-    /// waits in the agent queue or is saved for `shoal resume`.
+    /// waits in the agent queue or is saved for `shoal resume`. An agent
+    /// Shoal did not launch runs while it reports its turn state.
     pub async fn own_agents(&self) -> Result<OwnAgents> {
-        let running = self.running_agent_workspaces().await;
+        let mut running = (self.store)
+            .read(|tx| turn_state::reported_untracked(tx))
+            .await?;
+        running.extend(self.running_agent_workspaces().await);
         let mut waiting = self.recorded_agent_spaces().await?;
         waiting.extend(self.queued_agent_workspaces().await?);
         waiting.extend(self.saved_agent_spaces()?);

@@ -6,7 +6,8 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::tree::{
-    Receiver, TrackedAgents, down, first_absent_above, has_agent, runs_agent, space_ref, up,
+    OwnAgents, Receiver, TrackedAgents, down, first_absent_above, has_agent, has_own_agent,
+    runs_agent, space_ref, up,
 };
 
 use crate::model::SpaceRef;
@@ -39,6 +40,15 @@ pub fn agent_runs(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Resu
     )
 }
 
+/// Whether the space `id` has an agent of its own among `own`.
+pub fn has_own(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
+    shoal_store::exists(
+        db,
+        &format!("SELECT 1 WHERE {}", has_own_agent("?1")),
+        params![id, own.parameter()],
+    )
+}
+
 pub fn parent_id(db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
     Ok(db
         .prepare_cached("SELECT parent_id FROM space_parents WHERE space_id=?1")?
@@ -65,23 +75,22 @@ pub fn below_elsewhere(db: &Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// By the space above them there: each space without an agent whose parent
-/// runs elsewhere, then those below it whose activity it would receive, as
-/// [`delegated`] walks them.
+/// By the space above them there: each space without an agent of its own
+/// whose parent runs elsewhere, then those below it whose activity it would
+/// receive, as [`delegated`] walks them.
 pub fn delegated_elsewhere(
     db: &Connection,
-    agents: &TrackedAgents,
+    own: &OwnAgents,
 ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>> {
-    let with_agents = with_agents(db, agents)?;
     let mut groups = Vec::new();
     for (space, above) in below_elsewhere(db)? {
-        if with_agents.contains(&space) {
+        if has_own(db, &space, own)? {
             continue;
         }
-        let Some(own) = space_ref_of(db, &space)? else {
+        let Some(first) = space_ref_of(db, &space)? else {
             continue;
         };
-        let spaces = [own].into_iter().chain(delegated(db, &space, agents)?);
+        let spaces = [first].into_iter().chain(delegated(db, &space, own)?);
         groups.push((above, spaces.collect()));
     }
     Ok(groups)
@@ -147,28 +156,28 @@ pub fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
         .optional()?)
 }
 
-pub fn delegated(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<Vec<SpaceRef>> {
+pub fn delegated(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
     Ok(db
         .prepare(&format!(
             "{} SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM down
                 JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
                 WHERE depth > 0 ORDER BY depth, name",
-            down(&format!("NOT {}", has_agent("space_parents.space_id")))
+            down(&format!("NOT {}", has_own_agent("space_parents.space_id")))
         ))?
-        .query_map(params![id, agents.parameter()], space_ref)?
+        .query_map(params![id, own.parameter()], space_ref)?
         .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Each as the path of spaces down to it from the topmost space that
-/// receives `id`'s own activity: `id` itself when it has an agent,
-/// otherwise the nearest ancestor that has one, or the root.
+/// receives `id`'s own activity: `id` itself when it has an agent of its
+/// own, otherwise the nearest ancestor that has one, or the root.
 pub fn receiving_paths(
     db: &Connection,
     id: &SpaceId,
-    agents: &TrackedAgents,
+    own: &OwnAgents,
 ) -> Result<Vec<Vec<SpaceId>>> {
-    let receivers = receiving_ancestors(db, id, agents)?;
-    Ok(delegation_paths(db, id, agents)?
+    let receivers = receiving_ancestors(db, id, own)?;
+    Ok(delegation_paths(db, id, own)?
         .into_iter()
         .map(|path| receivers.iter().cloned().chain(path).collect())
         .collect())
@@ -176,33 +185,23 @@ pub fn receiving_paths(
 
 /// Topmost first: each parent while the space below it has no agent of its
 /// own.
-fn receiving_ancestors(
-    db: &Connection,
-    id: &SpaceId,
-    agents: &TrackedAgents,
-) -> Result<Vec<SpaceId>> {
+fn receiving_ancestors(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceId>> {
     Ok(db
         .prepare(&format!(
             "{} SELECT id FROM up WHERE depth > 0 ORDER BY depth DESC",
-            up(&format!("NOT {}", has_agent("up.id")))
+            up(&format!("NOT {}", has_own_agent("up.id")))
         ))?
-        .query_map(params![id, agents.parameter()], |row| row.get(0))?
+        .query_map(params![id, own.parameter()], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Each as the path of spaces from `id` down to it.
-fn delegation_paths(
-    db: &Connection,
-    id: &SpaceId,
-    agents: &TrackedAgents,
-) -> Result<Vec<Vec<SpaceId>>> {
+fn delegation_paths(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Vec<SpaceId>>> {
     db.prepare(&format!(
         "{} SELECT path FROM down ORDER BY depth, id",
-        down(&format!("NOT {}", has_agent("space_parents.space_id")))
+        down(&format!("NOT {}", has_own_agent("space_parents.space_id")))
     ))?
-    .query_map(params![id, agents.parameter()], |row| {
-        row.get::<_, String>(0)
-    })?
+    .query_map(params![id, own.parameter()], |row| row.get::<_, String>(0))?
     .map(|path| {
         Ok(path?
             .split(',')

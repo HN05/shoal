@@ -1,13 +1,13 @@
 //! Holding the operating system's sleep inhibitor while agents have work that
 //! `keep_awake` holds the machine for. `docs/design/power.md` says why the
 //! inhibitor lasts only as long as a pipe the daemon holds open.
-use shoal_ids::space_ids::SpaceId;
 use std::{process::Stdio, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
 use rusqlite::Connection;
 use shoal_core::config::{Config, machine::KeepAwake};
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_store::tree::OwnAgents;
 use tokio::{
     io::AsyncReadExt,
     process::{Child, ChildStderr, ChildStdin, Command},
@@ -134,26 +134,26 @@ async fn wanted(agents: &Agents, held_for: Work) -> Option<bool> {
 impl Agents {
     /// Whether agents have the `work` that holds the machine awake.
     pub async fn agents_have_work(&self, work: Work) -> Result<bool> {
-        let running = self.running_agent_workspaces().await;
+        let own = self.own_agents().await?;
         let records = self.records.clone();
         self.store
-            .run(move |db| agents_have_work(db, &*records, &running, work))
+            .run(move |db| agents_have_work(db, &*records, &own, work))
             .await
     }
 }
 
-/// Whether an agent has `work`, the agents of the spaces `running` its own.
+/// Whether an agent has `work`, the spaces `own` having agents of their own.
 fn agents_have_work(
     db: &Connection,
     records: &dyn Records,
-    running: &[SpaceId],
+    own: &OwnAgents,
     work: Work,
 ) -> Result<bool> {
     for (id, state) in turn_state::all(db)? {
         let work = match (state, work) {
             (AgentState::Working, _) => true,
             (AgentState::Idle, Work::TurnsAndWatches) => {
-                records.receives_open_pr_activity(db, &id, running)?
+                records.receives_open_pr_activity(db, &id, own)?
             }
             _ => false,
         };
