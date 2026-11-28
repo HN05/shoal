@@ -1,7 +1,7 @@
 use jiff::{civil::date, tz::TimeZone};
 
 use super::{ClockTime, Day, Due, Timer};
-use crate::{config::span::Span, time::UnixTime};
+use crate::{span::Span, time::UnixTime};
 
 const OSLO: &str = "Europe/Oslo";
 

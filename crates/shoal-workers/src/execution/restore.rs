@@ -13,13 +13,13 @@ use crate::{
     agent::{Agent, ModelChoice},
     agents::AgentHome,
     client::connection::CommandPaths,
-    config::named_commands::{self, Commands},
     model::ExecutionSpace,
     protocol::ConfigTarget,
 };
 use shoal_core::execution::recovery::{
     Ending, Record, RecordExt as _, Recovery, Stop, StopExt as _, resumed_prompt,
 };
+use shoal_core::named_commands::{self, Commands};
 use shoal_core::terminal::WAKE_PROMPT;
 use shoal_protocol::space_names::SpaceSelector;
 

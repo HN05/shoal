@@ -6,8 +6,9 @@ use anyhow::{Context as _, Result, ensure};
 use super::{added, agent_integration, agent_off, detached, launch_proxy, model_args};
 use crate::{
     agent::{Agent, ModelChoice},
-    config::{Effective, named_commands::Commands},
+    config::Effective,
     model::SpaceKind,
+    named_commands::Commands,
     protocol::operations::{LaunchRequest, QueuedLaunch},
     tools::ensure_program,
 };

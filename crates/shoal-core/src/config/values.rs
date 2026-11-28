@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Result, anyhow};
 use futures_util::future::BoxFuture;
 
-use super::value::{self, Value};
+use crate::value::{self, Value};
 
 pub enum Unanswered {
     /// The machine, or the hub on the way to it, cannot be reached now.

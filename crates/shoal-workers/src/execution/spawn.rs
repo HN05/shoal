@@ -13,11 +13,12 @@ use anyhow::{Context, Result};
 use tokio::process::{Child, Command};
 
 use super::Mode;
-use crate::{
-    client::connection::CommandPaths, config::value::Value, env, model::ExecutionPlan, paths::Paths,
-};
+use crate::{client::connection::CommandPaths, env, model::ExecutionPlan, paths::Paths};
 use shoal_core::execution::Terminal;
-use shoal_protocol::{config::value::ValueKey, space_names::SpaceSelector};
+use shoal_protocol::{
+    config::value::{Value, ValueKey},
+    space_names::SpaceSelector,
+};
 
 /// What an agent's or publishing child receives beyond the workspace
 /// environment: the agent Git profile and, for agents, the configured secrets
@@ -86,7 +87,7 @@ async fn read_key(
 ) -> Result<String> {
     match key.on() {
         Some(_) => daemon_key(key, daemon).await,
-        None => crate::config::value::resolve(key, variable).await,
+        None => shoal_core::value::resolve(key, variable).await,
     }
 }
 

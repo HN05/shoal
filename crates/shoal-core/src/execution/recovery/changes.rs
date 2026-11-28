@@ -6,8 +6,8 @@
 use shoal_refs::BranchName;
 
 use super::{Copied, HandoffBrief, LastSession};
-use crate::config::templates::{IssueFields, Subject};
 use crate::model::Space;
+use crate::subject::{IssueFields, Subject};
 
 /// How a space changed since its agent's session stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]

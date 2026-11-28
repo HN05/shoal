@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::*;
-use crate::config::named_commands::Commands;
+use crate::named_commands::Commands;
 
 fn parse(text: &str) -> Result<Tools> {
     let config = crate::config::Config::from_toml(text)?;

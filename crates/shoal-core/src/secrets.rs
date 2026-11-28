@@ -8,7 +8,7 @@ use std::{
     os::unix::fs::PermissionsExt,
 };
 
-use crate::{config::value::Value, env, paths::Paths};
+use crate::{env, paths::Paths, value::Value};
 use shoal_protocol::approvals::SecretSpecification;
 pub use shoal_protocol::secrets::Secret;
 pub(crate) use shoal_protocol::secrets::Secrets;
@@ -180,7 +180,7 @@ pub fn exported_names<'a>(names: impl Iterator<Item = &'a String>) -> String {
 /// Fetch the value `value` gives the secret `name`, a command's with PATH
 /// replaced by `path` and a variable's from this process's environment.
 pub async fn fetch(name: &str, value: &Value, path: Option<&OsStr>) -> Result<OsString> {
-    crate::config::value::output(value, |name| std::env::var_os(name), path)
+    crate::value::output(value, |name| std::env::var_os(name), path)
         .await
         .with_context(|| format!("secrets.{name}"))
 }
@@ -193,7 +193,7 @@ pub(crate) fn validate(secrets: &Secrets) -> Result<()> {
             !crate::env::PROTECTED.contains(&name.as_str()),
             "[secrets] cannot set {name}"
         );
-        crate::config::value::validate(&secret.value, &format!("secrets.{name}.value"))?;
+        crate::value::validate(&secret.value, &format!("secrets.{name}.value"))?;
         // Environment secrets are fetched before the agent can ask for them.
         ensure!(
             !secret.requires_approval || !secret.tools.is_empty(),

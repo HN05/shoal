@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use shoal_protocol::triggers::{SourceKind, WebhookRequest};
 use shoal_states::states;
 
-use crate::{config::span::Span, time::UnixTime};
+use crate::{span::Span, time::UnixTime};
 
 pub mod filter;
 pub mod input;

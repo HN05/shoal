@@ -7,7 +7,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 
 use super::{Agent, Agents, resolve::runs_as_agent};
-use crate::config::named_commands::{self, Commands};
+use crate::named_commands::{self, Commands};
 
 /// Each tool `agents` describes after every layer.
 pub(crate) fn validate(agents: &Agents) -> Result<()> {

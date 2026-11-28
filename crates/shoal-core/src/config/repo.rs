@@ -55,7 +55,7 @@ pub use terminal::*;
 #[options(resolved = Settings)]
 pub struct RepoConfig {
     #[option(named)]
-    pub commands: crate::config::named_commands::Commands,
+    pub commands: crate::named_commands::Commands,
     #[option(named_sections, default = crate::config::agents::built_in())]
     pub(crate) agents: BTreeMap<String, crate::config::agents::AgentToolConfig>,
     pub git_profile: Option<String>,
@@ -173,7 +173,7 @@ impl RepoConfig {
     /// Each option's value on its own; layers combine into settings that
     /// [`Stack::resolve`](crate::config::resolve::Stack::resolve) checks again.
     pub(crate) fn validate(&self) -> Result<()> {
-        crate::config::named_commands::validate(&self.commands)?;
+        crate::named_commands::validate(&self.commands)?;
         crate::config::agents::validate(&self.agents)?;
         crate::config::modes::validate(self)?;
         for name in [&self.git_profile, &self.agent.git_profile]

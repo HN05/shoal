@@ -11,8 +11,10 @@ use anyhow::{Context as _, Result};
 use super::{agent_integration, args, delivery};
 use crate::{
     agent::Agent,
-    config::{Effective, named_commands, templates},
+    config::{Effective, templates},
     model::{Chat, ChatHome, Repository, SpaceLinks, Workspace},
+    named_commands,
+    subject::IssueFields,
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
@@ -83,7 +85,7 @@ impl<'a> AgentHome<'a> {
         name: &Agent,
         mode: &crate::config::modes::ModeName,
     ) -> Result<String> {
-        let issue = templates::IssueFields::linked(self.links());
+        let issue = IssueFields::linked(self.links());
         templates::system(settings, mode, self.place(settings, name), issue.as_ref())
     }
 

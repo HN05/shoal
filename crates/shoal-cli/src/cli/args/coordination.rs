@@ -295,7 +295,7 @@ pub struct AlertListArgs {
 pub struct SleepTimerArgs {
     /// Wake the agent after this long, such as 20m or 1h30m.
     #[arg(long = "for", value_name = "DURATION")]
-    pub after: Option<crate::config::span::Span>,
+    pub after: Option<shoal_core::span::Span>,
     /// Wake the agent when the local clock next shows this time, HH:MM.
     #[arg(long, value_name = "HH:MM")]
     pub until: Option<shoal_core::triggers::timer::ClockTime>,

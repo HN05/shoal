@@ -22,6 +22,7 @@ use crate::{
     hosting::Caller,
     model::{RemovedSpace, Workspace},
     protocol::ConfigTarget,
+    subject::Subject,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -63,7 +64,7 @@ pub enum Opening {
     /// after its mode's instructions.
     New {
         mode: modes::ModeName,
-        subject: Option<templates::Subject>,
+        subject: Option<Subject>,
         note: Option<String>,
     },
     /// A session in `mode` told `message` as it is, such as one that

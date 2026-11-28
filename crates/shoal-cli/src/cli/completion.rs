@@ -16,21 +16,17 @@ use clap_complete::engine::{ArgValueCompleter, CompletionCandidate};
 
 use crate::{
     agent::Agent,
+    ai,
     cli::{
         agents,
         ui::{self, Acting},
     },
     client::connection::CommandPaths,
     client::leases,
-    config::{
-        Config,
-        modes::ModeName,
-        named_commands::{self, Commands},
-        repo::ConfigLayers,
-        resolve::Stack,
-    },
+    config::{Config, modes::ModeName, repo::ConfigLayers, resolve::Stack},
     env,
     model::{Chat, Workspace},
+    named_commands::Commands,
     paths::Paths,
     protocol::ConfigTarget,
     scoping::Scoping,
@@ -316,7 +312,7 @@ impl Typed {
         let Ok(paths) = Paths::of_command(state).map(CommandPaths::from) else {
             return Settings {
                 commands: Commands::new(),
-                launchers: named_commands::defaults(),
+                launchers: ai::default_commands(),
                 agents: crate::ai::PROVIDERS
                     .iter()
                     .filter_map(|provider| provider.name.parse().ok())
@@ -697,7 +693,7 @@ fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settings {
     let resolved = global.resolve(layers);
     let launchers = match &resolved {
         Ok(settings) => settings.launchers.clone(),
-        Err(_) => named_commands::defaults(),
+        Err(_) => ai::default_commands(),
     };
     let modes = match &resolved {
         Ok(settings) => settings

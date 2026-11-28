@@ -61,9 +61,7 @@ fn a_chats_agent_gets_its_rules_in_its_first_message_unless_it_takes_them_apart(
     let home = space.home().unwrap();
     let opening = Opening::New {
         mode: modes::ModeName::CHAT,
-        subject: Some(templates::Subject::told(
-            "You now work in a workspace.".into(),
-        )),
+        subject: Some(Subject::told("You now work in a workspace.".into())),
         note: None,
     };
     let brief = || opening.brief(&settings, &"claude".into(), home).unwrap();
@@ -99,7 +97,7 @@ fn a_new_sessions_note_ends_its_first_message() {
     let home = space.home().unwrap();
     let opening = Opening::New {
         mode: modes::ModeName::DEFAULT,
-        subject: Some(templates::Subject::told("Codex takes over.".into())),
+        subject: Some(Subject::told("Codex takes over.".into())),
         note: Some("Focus on the failing test".into()),
     };
     let brief = opening.brief(&settings, &"codex".into(), home).unwrap();

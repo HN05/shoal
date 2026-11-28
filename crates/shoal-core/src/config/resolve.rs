@@ -26,9 +26,9 @@ pub struct Effective {
     pub tools: crate::ai::Tools,
     /// Each agent's launcher, or the nearest of its bases'.
     #[serde(skip)]
-    pub launchers: crate::config::named_commands::Commands,
+    pub launchers: crate::named_commands::Commands,
     #[serde(skip)]
-    pub resume_commands: crate::config::named_commands::Commands,
+    pub resume_commands: crate::named_commands::Commands,
     /// The proxy each AI tool's tracked agents reach their upstream through.
     #[serde(skip)]
     pub(crate) proxies: BTreeMap<String, crate::config::proxies::Proxy>,
@@ -255,7 +255,7 @@ impl Effective {
                 .agents
                 .iter()
                 .filter_map(|(name, agent)| Some((name.clone(), command(agent).clone()?)))
-                .collect::<crate::config::named_commands::Commands>()
+                .collect::<crate::named_commands::Commands>()
         };
         let mut launchers = commands(|agent| &agent.command);
         crate::ai::inherit_launchers(&tools, &mut launchers);

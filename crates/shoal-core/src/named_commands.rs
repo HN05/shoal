@@ -11,10 +11,6 @@ use crate::{model::Workspace, placeholders::render_os as render};
 
 pub type Commands = BTreeMap<String, Vec<String>>;
 
-pub fn defaults() -> Commands {
-    crate::ai::default_commands()
-}
-
 pub(crate) fn validate(commands: &Commands) -> Result<()> {
     for (name, argv) in commands {
         crate::validate::lowercase_name("command", name)?;

@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use super::reports;
 use crate::{
     cli::context::Context,
-    config::templates::Subject,
     execution::recovery::{LastSession, LastSessionExt as _, changes::Change},
     model::Space,
     protocol::ConfigTarget,
+    subject::Subject,
 };
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::space_names::SpaceSelector;

@@ -24,6 +24,7 @@ mod happy;
 pub mod hooks;
 pub mod installed;
 pub mod launches;
+pub mod named_commands;
 pub mod paths;
 pub mod placeholders;
 pub mod presets;
@@ -41,7 +42,9 @@ pub mod service;
 pub mod sessions;
 pub mod shell;
 pub mod shoal_dirs;
+pub mod span;
 pub mod start_plan;
+pub mod subject;
 pub mod terminal;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -50,6 +53,7 @@ pub mod tools;
 pub mod transfer;
 pub mod triggers;
 pub mod update;
+pub mod value;
 pub mod workers;
 pub mod workspace_context;
 

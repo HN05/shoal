@@ -11,7 +11,6 @@ pub mod machine;
 pub(crate) mod mcp;
 pub mod memory_limit;
 pub mod modes;
-pub mod named_commands;
 pub mod overload;
 mod parse;
 pub mod permissions;
@@ -21,11 +20,9 @@ pub mod repo;
 pub mod resolve;
 pub(crate) mod same_as;
 pub(crate) mod shared;
-pub mod span;
 pub mod templates;
 #[cfg(test)]
 mod tests;
-pub mod value;
 pub mod values;
 
 use anyhow::{Context, Result, ensure};

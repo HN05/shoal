@@ -59,8 +59,7 @@ pub(crate) fn validate(agents: &BTreeMap<String, AgentToolConfig>) -> Result<()>
             .flatten()
         {
             let command = BTreeMap::from([(name.clone(), argv.clone())]);
-            crate::config::named_commands::validate(&command)
-                .with_context(|| format!("agents.{name}"))?;
+            crate::named_commands::validate(&command).with_context(|| format!("agents.{name}"))?;
         }
     }
     for name in agents.keys() {

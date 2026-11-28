@@ -4,11 +4,7 @@
 use std::ffi::OsStr;
 
 use super::{ADDED, Added, agent_off, programs};
-use crate::{
-    agent::Agent,
-    config::{Effective, named_commands::Commands},
-    tools::program_available,
-};
+use crate::{agent::Agent, config::Effective, named_commands::Commands, tools::program_available};
 
 /// The agents pickers and completion offer under `settings`, built-in
 /// providers first, leaving out those `settings` turn off.

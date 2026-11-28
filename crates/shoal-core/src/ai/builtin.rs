@@ -9,7 +9,7 @@ use anyhow::Result;
 
 use super::IntegrationKind;
 use crate::{
-    config::named_commands::Commands,
+    named_commands::Commands,
     reviews::output::{self, ResultFormat},
 };
 
@@ -329,7 +329,7 @@ pub(super) fn find(name: &str) -> Option<&'static Provider> {
 }
 
 /// Built-in launchers, the lowest layer of `[commands]`.
-pub(crate) fn default_commands() -> Commands {
+pub fn default_commands() -> Commands {
     PROVIDERS
         .iter()
         .map(|provider| {

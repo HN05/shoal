@@ -1,6 +1,7 @@
 //! A setting's value, as written, from a variable of the agent's
 //! environment, or from a command's standard output. A command another
-//! machine runs only the daemon reads, through [`super::values::Values`].
+//! machine runs only the daemon reads, through
+//! [`crate::config::values::Values`].
 use std::{
     ffi::{OsStr, OsString},
     process::Stdio,

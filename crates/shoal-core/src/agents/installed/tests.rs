@@ -1,5 +1,5 @@
 use super::*;
-use crate::{config::named_commands, test_support::install_test_script};
+use crate::test_support::install_test_script;
 
 #[test]
 fn agents_are_installed_only_when_every_program_they_start_is_on_path() {
@@ -8,7 +8,7 @@ fn agents_are_installed_only_when_every_program_they_start_is_on_path() {
         let path = bin.path().join(program);
         install_test_script(&path, "#!/bin/sh\n");
     }
-    let mut commands = named_commands::defaults();
+    let mut commands = crate::ai::default_commands();
     for (name, program) in [
         ("probe", "probe".to_owned()),
         ("missing", "missing".to_owned()),

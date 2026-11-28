@@ -13,7 +13,7 @@ mod resolve;
 pub(crate) mod validate;
 
 pub use builtin::PROVIDERS;
-pub(crate) use builtin::default_commands;
+pub use builtin::default_commands;
 pub(crate) use launch::Arguments;
 pub use launch::{Environment, ReviewFields, Schema, oneshot_command};
 pub use resolve::{DEFAULT_PROMPT_CACHE, Tool, tools};

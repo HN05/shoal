@@ -234,7 +234,7 @@ fn answered(reply: Reply) -> Result<String, Unanswered> {
 /// What `command` prints on this machine, as the daemon runs its own
 /// values' commands.
 async fn run_value(command: &[String]) -> Result<String> {
-    shoal_core::config::value::bounded_output(command).await
+    shoal_core::value::bounded_output(command).await
 }
 
 #[cfg(test)]

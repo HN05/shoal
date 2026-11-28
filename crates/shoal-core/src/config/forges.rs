@@ -6,8 +6,9 @@ use std::{collections::BTreeMap, sync::Arc};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
-use super::{value::Value, values::Values};
+use super::values::Values;
 use crate::forge::backends::ForgeKind;
+use crate::value::{self, Value};
 use shoal_forge::transport::{
     account::{Login, Logins, Missing, Token},
     backend::SignIn,
@@ -167,7 +168,7 @@ impl Forge {
             let (token, email) = self.credentials(whose);
             let setting = |key: &str| format!("machine.forges.{host:?}.{key}");
             if let Some(token) = token {
-                super::value::validate(token, &setting(whose.token_key()))?;
+                value::validate(token, &setting(whose.token_key()))?;
             }
             let Some(email) = email else { continue };
             let key = whose.email_key();

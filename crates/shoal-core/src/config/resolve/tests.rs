@@ -1,7 +1,7 @@
 use super::*;
 use crate::config::hooks::HookCommand;
 use crate::config::hooks::HookKind;
-use crate::config::{self, named_commands, repo::parse};
+use crate::config::{self, repo::parse};
 use serde_json::Value;
 
 /// Every option set, so an option that does not survive layering reports
@@ -503,7 +503,7 @@ fn every_option_survives_layering_in_both_directions() {
         for entry in stack.report().unwrap() {
             // The fixture leaves the built-in agents' own settings alone.
             let built_in_agent = entry.key.strip_prefix("agents.").is_some_and(|key| {
-                named_commands::defaults()
+                crate::ai::default_commands()
                     .keys()
                     .any(|name| key.starts_with(&format!("{name}.")))
             });

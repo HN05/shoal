@@ -13,7 +13,7 @@ use jiff::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{config::span::Span, time::UnixTime};
+use crate::{span::Span, time::UnixTime};
 
 /// The longest a schedule of clock times can go without one: a week, with
 /// a day to spare for a time a daylight-saving change moves.

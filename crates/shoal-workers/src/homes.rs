@@ -12,12 +12,10 @@ use crate::{
     agent::Agent,
     agents::{AgentHome, HomeRecords},
     client::connection::{CommandPaths, Daemon},
-    config::{
-        Effective,
-        named_commands::{Commands, uses_diff_base},
-    },
+    config::Effective,
     model::Workspace,
 };
+use shoal_core::named_commands::{Commands, uses_diff_base};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub async fn records(paths: &CommandPaths, selector: &SpaceSelector) -> Result<HomeRecords> {

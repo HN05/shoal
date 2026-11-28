@@ -9,9 +9,10 @@ use crate::{
     agent::Agent,
     agents::HomeRecords,
     client::queue::Hold,
-    config::{modes::ModeName, templates::Subject},
+    config::modes::ModeName,
     hosting,
     protocol::{ItemContext, operations::QueuedLaunch},
+    subject::Subject,
     terminal::{Owner, PlaceName},
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
