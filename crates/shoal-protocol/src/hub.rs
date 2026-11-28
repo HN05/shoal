@@ -7,7 +7,7 @@ use base64::Engine as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_states::{states, text_key};
 
 use crate::time::UnixTime;
@@ -234,6 +234,8 @@ pub struct Machine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Member {
     pub id: MemberId,
+    /// The number the hub gave it; 0 where only its ID is known.
+    pub number: MemberNumber,
     pub kind: MemberKind,
     pub name: String,
     /// The Shoal version it last connected with; the hub's own for the hub.
@@ -272,6 +274,7 @@ impl Member {
         Self {
             name: id.to_string(),
             id,
+            number: MemberNumber::default(),
             kind: MemberKind::Machine,
             version: None,
             joined_at: UnixTime::from_seconds(0),
@@ -282,6 +285,15 @@ impl Member {
             capacity: None,
             speeds: Default::default(),
             exclusive: None,
+        }
+    }
+
+    /// How lists name it: by its number, then its name; by its name alone
+    /// where its number is unknown.
+    pub fn label(&self) -> String {
+        match self.number.get() {
+            0 => self.name.clone(),
+            number => format!("{number} {}", self.name),
         }
     }
 
@@ -307,11 +319,23 @@ pub struct Listener {
     pub error: Option<String>,
 }
 
-/// What `shoal hub ls` shows: the hub's listener and its members.
+/// What `shoal hub ls` shows: the hub's listener, its members, and the
+/// members it revoked whose numbers it still holds back.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
     pub listener: Listener,
     pub members: Vec<Member>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revoked: Vec<RevokedMember>,
+}
+
+/// A member the hub revoked, or that left, which keeps its number until
+/// the number's quiet period ends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RevokedMember {
+    #[serde(flatten)]
+    pub member: Member,
+    pub revoked_at: UnixTime,
 }
 
 /// How a member reaches the hub.
@@ -339,6 +363,8 @@ impl fmt::Display for Route {
 pub struct Membership {
     /// The ID the hub gave this machine.
     pub member: MemberId,
+    /// The number the hub gave this machine; 0 until a welcome says.
+    pub number: MemberNumber,
     pub name: String,
     /// The URL this machine paired at, or the command it joined through.
     pub through: Route,

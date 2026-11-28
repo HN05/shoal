@@ -1,10 +1,9 @@
 //! The hub's record of its members.
 use anyhow::{Result, bail};
-use rusqlite::Connection;
-use rusqlite::{OptionalExtension as _, Row, params};
-use shoal_ids::member_ids::MemberId;
+use rusqlite::{Connection, OptionalExtension as _, Row, params};
+use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{
-    Member, MemberKind, PublicKey,
+    Member, MemberKind, PublicKey, RevokedMember,
     availability::{AvailabilitySetting, Description},
 };
 use shoal_store::Write;
@@ -12,21 +11,25 @@ use shoal_store::Write;
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_protocol::time::UnixTime;
 
+use crate::held_back;
+
 /// A member as the store holds it.
 #[derive(Debug)]
 pub struct Recorded {
     pub member: Member,
     pub key: PublicKey,
-    pub revoked: bool,
+    pub revoked_at: Option<UnixTime>,
 }
 
-const COLUMNS: &str = "id, kind, name, public_key, joined_at, version, last_seen, revoked_at";
+const COLUMNS: &str =
+    "id, number, kind, name, public_key, joined_at, version, last_seen, revoked_at";
 
 fn recorded(row: &Row<'_>, own: &PublicKey) -> rusqlite::Result<Recorded> {
     let key: PublicKey = row.get("public_key")?;
     Ok(Recorded {
         member: Member {
             id: row.get("id")?,
+            number: (row.get::<_, Option<MemberNumber>>("number")?).unwrap_or_default(),
             kind: row.get("kind")?,
             name: row.get("name")?,
             version: row.get("version")?,
@@ -39,12 +42,14 @@ fn recorded(row: &Row<'_>, own: &PublicKey) -> rusqlite::Result<Recorded> {
             speeds: Default::default(),
             exclusive: None,
         },
-        revoked: row.get::<_, Option<UnixTime>>("revoked_at")?.is_some(),
+        revoked_at: row.get("revoked_at")?,
         key,
     })
 }
 
 /// Record the hub's own machine, holding `own`, named `name`, unless it is.
+/// A host name made only of digits takes a suffix, so it never reads as a
+/// number.
 pub fn record_own(tx: &Write<'_>, own: &PublicKey, name: &str) -> Result<()> {
     let recorded: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_members WHERE public_key=?1)",
@@ -52,13 +57,17 @@ pub fn record_own(tx: &Write<'_>, own: &PublicKey, name: &str) -> Result<()> {
         |row| row.get(0),
     )?;
     if !recorded {
-        join(tx, MemberKind::Machine, name, own)?;
+        let name = match MemberNumber::selects(name) {
+            true => format!("{name}-1"),
+            false => name.to_owned(),
+        };
+        join(tx, MemberKind::Machine, &name, own)?;
     }
     Ok(())
 }
 
 /// Record a new member of `kind` named `name`, which proves `key`, under a
-/// new ID.
+/// new ID and the smallest number free.
 pub fn join(tx: &Write<'_>, kind: MemberKind, name: &str, key: &PublicKey) -> Result<MemberId> {
     let taken: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_members WHERE public_key=?1)",
@@ -69,11 +78,37 @@ pub fn join(tx: &Write<'_>, kind: MemberKind, name: &str, key: &PublicKey) -> Re
         bail!("this key is paired already; a joining machine or device makes a key of its own");
     }
     let id = MemberId::generate();
+    let now = UnixTime::now();
+    let number = free_number(tx, now)?;
     tx.execute(
-        "INSERT INTO hub_members(id, kind, name, public_key, joined_at) VALUES (?1,?2,?3,?4,?5)",
-        params![id, kind, name, key, UnixTime::now()],
+        "INSERT INTO hub_members(id, number, kind, name, public_key, joined_at)
+            VALUES (?1,?2,?3,?4,?5,?6)",
+        params![id, number, kind, name, key, now],
     )?;
     Ok(id)
+}
+
+/// The smallest number no member holds, once each revoked member whose
+/// quiet period ended by `now` gave its number up.
+fn free_number(tx: &Write<'_>, now: UnixTime) -> Result<MemberNumber> {
+    release_quiet_numbers(tx, now)?;
+    Ok(tx.query_row(
+        "WITH held(number) AS (SELECT number FROM hub_members WHERE number IS NOT NULL)
+        SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number+1 FROM held)
+            WHERE n NOT IN (SELECT number FROM held)",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
+/// Have each revoked member whose number's quiet period ended by `now`
+/// give the number up.
+fn release_quiet_numbers(tx: &Write<'_>, now: UnixTime) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_members SET number=NULL WHERE revoked_at < ?1",
+        [held_back::quiet_since(now)],
+    )?;
+    Ok(())
 }
 
 /// The member `id`, revoked or not.
@@ -95,21 +130,57 @@ pub fn name(tx: &Connection, id: &MemberId) -> Result<Option<String>> {
 
 /// Every member the hub has not revoked, its own machine first.
 pub fn list(tx: &Connection, own: &PublicKey) -> Result<Vec<Member>> {
-    let query = format!(
-        "SELECT {COLUMNS} FROM hub_members WHERE revoked_at IS NULL
-            ORDER BY public_key=?1 DESC, joined_at, id"
-    );
-    let mut statement = tx.prepare(&query)?;
-    let members = statement.query_map([own], |row| recorded(row, own))?;
-    Ok(members
-        .map(|member| member.map(|recorded| recorded.member))
-        .collect::<rusqlite::Result<_>>()?)
+    let recorded = members(tx, own, "revoked_at IS NULL", [own])?;
+    Ok(recorded
+        .into_iter()
+        .map(|recorded| recorded.member)
+        .collect())
 }
 
-/// The member that `selector`, an ID or a name only one member has, names
-/// among those the hub has not revoked.
+/// The members the hub revoked whose numbers wait out their quiet period
+/// as of `now`, by number.
+pub fn revoked(tx: &Connection, own: &PublicKey, now: UnixTime) -> Result<Vec<RevokedMember>> {
+    let since = held_back::quiet_since(now);
+    let condition = "revoked_at >= ?2 AND number IS NOT NULL";
+    let recorded = members(tx, own, condition, params![own, since])?;
+    Ok((recorded.into_iter())
+        .filter_map(|recorded| {
+            let revoked_at = recorded.revoked_at?;
+            Some(RevokedMember {
+                member: recorded.member,
+                revoked_at,
+            })
+        })
+        .collect())
+}
+
+/// The members `condition` picks, its own machine first, then by number.
+/// `params` bind the hub's key `own` as `?1`, then the condition's own.
+fn members(
+    tx: &Connection,
+    own: &PublicKey,
+    condition: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<Recorded>> {
+    let query = format!(
+        "SELECT {COLUMNS} FROM hub_members WHERE {condition}
+            ORDER BY public_key=?1 DESC, number, joined_at, id"
+    );
+    let mut statement = tx.prepare(&query)?;
+    let members = statement.query_map(params, |row| recorded(row, own))?;
+    Ok(members.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The member that `selector`, its number, its ID or a name only one
+/// member has, names among those the hub has not revoked.
 pub fn select(tx: &Connection, selector: &str, own: &PublicKey) -> Result<Member> {
     let members = list(tx, own)?;
+    if MemberNumber::selects(selector) {
+        let number = selector.parse::<MemberNumber>().ok();
+        return (members.into_iter())
+            .find(|member| Some(member.number) == number)
+            .ok_or_else(|| unknown(selector));
+    }
     if let Some(member) = members.iter().find(|member| member.id.as_str() == selector) {
         return Ok(member.clone());
     }
@@ -118,15 +189,21 @@ pub fn select(tx: &Connection, selector: &str, own: &PublicKey) -> Result<Member
         (Some(member), None) => Ok(member),
         (Some(_), Some(_)) => Err(Refusal::new(
             Reason::NotFound,
-            format!("several members are named {selector}; name one by the ID shoal hub ls shows"),
+            format!(
+                "several members are named {selector}; name one by the number shoal hub ls shows"
+            ),
         )
         .into()),
-        (None, _) => Err(Refusal::new(
-            Reason::NotFound,
-            format!("no machine or device of the hub is {selector}; shoal hub ls lists them"),
-        )
-        .into()),
+        (None, _) => Err(unknown(selector)),
     }
+}
+
+fn unknown(selector: &str) -> anyhow::Error {
+    Refusal::new(
+        Reason::NotFound,
+        format!("no machine or device of the hub is {selector}; shoal hub ls lists them"),
+    )
+    .into()
 }
 
 /// Revoke `id`'s credential, which its links then cannot open.
@@ -173,3 +250,6 @@ pub fn description(tx: &Connection, id: &MemberId) -> Result<(Option<bool>, Avai
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?)
 }
+
+#[cfg(test)]
+mod tests;

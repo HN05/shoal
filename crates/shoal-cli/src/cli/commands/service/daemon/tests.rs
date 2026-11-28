@@ -26,6 +26,7 @@ fn status_names_failing_cleanup() {
 fn status_names_why_the_link_to_the_hub_is_down() {
     let membership = shoal_protocol::hub::Membership {
         member: "m1".to_owned().into(),
+        number: 2.into(),
         name: "laptop".into(),
         through: shoal_protocol::hub::Route::Command(vec!["ssh".into(), "desk".into()]),
         joined_at: crate::time::UnixTime::from_seconds(0),

@@ -6,7 +6,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::{
     hub::{
         ExchangeKey, Mac, Member, Nonce, PublicKey, Signature,
@@ -193,6 +193,7 @@ impl Hub {
         drop(admission);
         let welcome = Frame::Welcome {
             member: member.id.clone(),
+            number: member.number,
             name: member.name.clone(),
             hub: self.own_member().await?,
         };
@@ -289,7 +290,7 @@ impl Hub {
         over: Over,
     ) -> Result<Result<Member, Refusal>> {
         let joining = match claimant {
-            Claimant::Paired(recorded) if recorded.revoked => {
+            Claimant::Paired(recorded) if recorded.revoked_at.is_some() => {
                 return Ok(Err(refusal(
                     RefusalReason::Revoked,
                     format!(
@@ -301,6 +302,12 @@ impl Hub {
             Claimant::Paired(recorded) => return Ok(Ok(recorded.member)),
             Claimant::New(joining) => joining,
         };
+        if MemberNumber::selects(&joining.name) {
+            return Ok(Err(refusal(
+                RefusalReason::Name,
+                "a name made only of digits would read as a member's number; join with another --name",
+            )));
+        }
         let admitted =
             over == Over::Socket || self.codes.take_proven(|code| proof.proves_code(code));
         if !admitted {

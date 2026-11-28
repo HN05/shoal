@@ -4,8 +4,9 @@ use super::*;
 
 /// A member `id` named `name` of `kind`, connected or last seen at `seen`.
 fn member(id: &str, name: &str, kind: &str, seen: Option<i64>) -> serde_json::Value {
+    let number: u32 = id.parse().unwrap_or(0) + 10;
     json!({
-        "id": id, "kind": kind, "name": name, "joined_at": 0,
+        "id": id, "number": number, "kind": kind, "name": name, "joined_at": 0,
         "last_seen": seen, "connected": seen.is_none(), "hub": false,
     })
 }

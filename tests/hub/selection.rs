@@ -47,7 +47,7 @@ fn offline(hub: &Base, laptop: &Base) {
 }
 
 #[test]
-fn stop_and_resume_take_the_spaces_another_machine_reports_by_its_name() {
+fn stop_and_resume_take_the_spaces_another_machine_reports_by_its_name_or_number() {
     let (hub, laptop, work) = running_on_laptop();
 
     let stopped = hub.ok(&["stop", "--machine", "laptop"]);
@@ -57,7 +57,12 @@ fn stop_and_resume_take_the_spaces_another_machine_reports_by_its_name() {
     });
     reported(&hub, &work, |space| space["resumable"] == "saved");
 
-    let resumed = hub.ok(&["resume", "--machine", "laptop"]);
+    let members = hub.ok(&["hub", "ls"])["members"].clone();
+    let listed = (members.as_array().unwrap().iter())
+        .find(|member| member["name"] == "laptop")
+        .unwrap();
+    let number = listed["number"].to_string();
+    let resumed = hub.ok(&["resume", "--machine", &number]);
     let [queued] = resumed["elsewhere"].as_array().unwrap().as_slice() else {
         panic!("expected the laptop's space to resume: {resumed}");
     };
@@ -89,7 +94,12 @@ fn a_resume_by_machine_skips_an_offline_machine_s_spaces() {
     reported(&hub, &work, |space| space["resumable"] == "saved");
     offline(&hub, &laptop);
 
-    let resumed = hub.ok(&["resume", "--machine", "laptop"]);
+    let members = hub.ok(&["hub", "ls"])["members"].clone();
+    let listed = (members.as_array().unwrap().iter())
+        .find(|member| member["name"] == "laptop")
+        .unwrap();
+    let number = listed["number"].to_string();
+    let resumed = hub.ok(&["resume", "--machine", &number]);
     let [skipped] = resumed["skipped"].as_array().unwrap().as_slice() else {
         panic!("expected the laptop's space to be skipped: {resumed}");
     };

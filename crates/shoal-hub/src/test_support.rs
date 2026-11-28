@@ -72,6 +72,7 @@ pub async fn join_stand_in(
     let joined = Joined {
         membership: Membership {
             member: MemberId::from(member.to_owned()),
+            number: Default::default(),
             name: member.to_owned(),
             through: Route::Command(vec!["true".to_owned()]),
             joined_at: UnixTime::from_seconds(0),

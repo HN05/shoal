@@ -17,6 +17,7 @@ use shoal_hub::test_support::linked;
 fn device(name: &str) -> Member {
     Member {
         id: MemberId::generate(),
+        number: Default::default(),
         kind: MemberKind::Device,
         name: name.into(),
         version: None,

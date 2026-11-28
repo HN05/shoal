@@ -61,6 +61,23 @@ revoked credential, and one that another installation's link holds.
 Pairing codes live only in the hub's memory, so a restart voids every unused
 one.
 
+### Member numbers
+
+The hub gives each member a number as it records it, the hub's own machine
+included, so a person selects a machine as briefly as a space. Requests still
+address a member by its ID, since a number is reused and an ID never is.
+
+A member's number frees once the hub revokes it, as when it leaves, and drops
+its records. The hub then holds the number back for a quiet period of seven
+days, and lists the revoked member with it meanwhile. A new member takes the
+smallest number neither held nor in its quiet period. So a number someone saw
+lately does not soon name another machine. The period is fixed, since tuning
+it buys nothing.
+
+A name made only of digits would read as a number, so the hub refuses one at
+a join, and a selector made only of digits is always a number. A joined
+machine learns its own number from the hub's welcome on each link.
+
 ## Versions
 
 The hub and its members run exactly the same release, since the protocol

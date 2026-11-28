@@ -5,7 +5,7 @@ use super::*;
 /// A machine `id`, named as its ID, online unless `offline`.
 fn member(id: &str, offline: bool) -> serde_json::Value {
     json!({
-        "id": id, "kind": "machine", "name": id, "joined_at": 0,
+        "id": id, "number": 1, "kind": "machine", "name": id, "joined_at": 0,
         "last_seen": offline.then_some(0), "connected": !offline, "hub": false,
     })
 }

@@ -117,7 +117,7 @@ fn spaces_under_one_parent_list_by_status_then_number() {
 
 fn entry(name: &str, position: Option<usize>, workspace: Option<&SpaceId>) -> QueueEntry {
     serde_json::from_value(serde_json::json!({
-        "id": name, "kind": "launch", "repository_id": "a", "name": name,
+        "id": name, "number": 1, "kind": "launch", "repository_id": "a", "name": name,
         "agent": "claude", "issue_title": "Add onboarding",
         "state": if position.is_some() { "queued" } else { "starting" },
         "position": position, "created_at": 0, "opens": workspace,
@@ -194,9 +194,9 @@ fn another_machines_space_lists_below_its_parent_naming_its_machine() {
     let view: shoal_protocol::hub::directory::HubView = serde_json::from_value(serde_json::json!({
         "machine": "desk",
         "machines": [
-            {"id": "desk", "kind": "machine", "name": "desk", "joined_at": 0,
+            {"id": "desk", "number": 2, "kind": "machine", "name": "desk", "joined_at": 0,
              "connected": true, "hub": true},
-            {"id": "laptop", "kind": "machine", "name": "laptop", "joined_at": 0,
+            {"id": "laptop", "number": 3, "kind": "machine", "name": "laptop", "joined_at": 0,
              "last_seen": 0, "connected": false, "hub": false},
         ],
         "spaces": [

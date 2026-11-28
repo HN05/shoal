@@ -35,7 +35,7 @@ fn names(spaces: &[Target]) -> Vec<&str> {
 /// The joined machine `name`, connected or not.
 fn machine(name: &str, connected: bool) -> Member {
     serde_json::from_value(serde_json::json!({
-        "id": name, "kind": "machine", "name": name, "joined_at": 0,
+        "id": name, "number": 1, "kind": "machine", "name": name, "joined_at": 0,
         "last_seen": 0, "connected": connected, "hub": false,
     }))
     .unwrap()

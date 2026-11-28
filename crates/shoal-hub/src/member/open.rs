@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::{
     hub::{
         Fingerprint, Nonce, PublicKey, Route, Signature,
@@ -56,6 +56,7 @@ pub(super) struct LinkRefused {
 /// The hub took this machine as `member`, named `name`; it holds `hub_key`.
 pub(super) struct Welcomed {
     pub member: MemberId,
+    pub number: MemberNumber,
     pub name: String,
     pub hub_key: PublicKey,
 }
@@ -165,8 +166,14 @@ impl Hub {
             .seal(exchange.keys(&transcript, Signer::Member)?)
             .await?;
         Ok(match channel.expect::<Frame>().await? {
-            Frame::Welcome { member, name, .. } => Opened::Welcomed(Welcomed {
+            Frame::Welcome {
                 member,
+                number,
+                name,
+                ..
+            } => Opened::Welcomed(Welcomed {
+                member,
+                number,
                 name,
                 hub_key: key,
             }),

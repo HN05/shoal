@@ -91,6 +91,7 @@ fn only_a_report_on_a_nearly_empty_battery_makes_a_drop_a_sleep() {
 fn machine(name: &str, availability: Availability) -> Member {
     Member {
         id: MemberId::from(name.to_owned()),
+        number: Default::default(),
         kind: MemberKind::Machine,
         name: name.into(),
         version: None,

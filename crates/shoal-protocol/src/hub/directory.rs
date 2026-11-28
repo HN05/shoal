@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
-    member_ids::MemberId,
+    member_ids::{MemberId, MemberNumber},
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
@@ -284,11 +284,18 @@ impl Directory {
         self.machines.iter().find(|machine| &machine.id == id)
     }
 
-    /// The machine `named` names, by its ID or a name only one machine has,
-    /// whatever devices are named; else why none is.
+    /// The machine `named` names, by its number, its ID or a name only one
+    /// machine has, whatever devices are named; else why none is.
     pub fn named_machine(&self, named: &str) -> Result<&Member, String> {
         let machines =
             || (self.machines.iter()).filter(|member| member.kind == super::MemberKind::Machine);
+        let unknown = || format!("the hub has no machine {named}; shoal hub ls lists them");
+        if MemberNumber::selects(named) {
+            let number = named.parse::<MemberNumber>().ok();
+            return machines()
+                .find(|machine| Some(machine.number) == number)
+                .ok_or_else(unknown);
+        }
         if let Some(machine) = machines().find(|machine| machine.id.as_str() == named) {
             return Ok(machine);
         }
@@ -296,11 +303,9 @@ impl Directory {
         match (found.next(), found.next()) {
             (Some(machine), None) => Ok(machine),
             (Some(_), Some(_)) => Err(format!(
-                "several machines are named {named}; name one by the ID shoal hub ls shows"
+                "several machines are named {named}; name one by the number shoal hub ls shows"
             )),
-            (None, _) => Err(format!(
-                "the hub has no machine {named}; shoal hub ls lists them"
-            )),
+            (None, _) => Err(unknown()),
         }
     }
 }

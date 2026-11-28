@@ -343,7 +343,7 @@ impl Hub {
         let id = id.clone();
         let recorded = self.store.read(move |tx| members::find(tx, &id, &own));
         match recorded.await? {
-            Some(recorded) if !recorded.revoked => Ok(()),
+            Some(recorded) if recorded.revoked_at.is_none() => Ok(()),
             _ => Err(anyhow!("the hub revoked this machine's credential")),
         }
     }
@@ -352,7 +352,10 @@ impl Hub {
     pub(super) async fn local_hub_overview(&self, daemon: &dyn Daemon) -> Result<Overview> {
         self.own_member().await?;
         let own = self.hub_identity().await?.public.clone();
-        let mut members = self.store.read(move |tx| members::list(tx, &own)).await?;
+        let now = UnixTime::now();
+        let (mut members, revoked) = (self.store)
+            .read(move |tx| Ok((members::list(tx, &own)?, members::revoked(tx, &own, now)?)))
+            .await?;
         let connected = self.links.connected();
         for member in &mut members {
             member.connected = member.hub || connected.contains(&member.id);
@@ -366,6 +369,7 @@ impl Hub {
         Ok(Overview {
             listener: self.hub_listener(daemon),
             members,
+            revoked,
         })
     }
 

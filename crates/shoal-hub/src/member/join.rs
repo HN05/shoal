@@ -122,12 +122,14 @@ impl Hub {
     ) -> Result<Membership> {
         let Welcomed {
             member,
+            number,
             name,
             hub_key,
         } = welcomed;
         let joined = Joined {
             membership: Membership {
                 member,
+                number,
                 name,
                 through,
                 joined_at: UnixTime::now(),

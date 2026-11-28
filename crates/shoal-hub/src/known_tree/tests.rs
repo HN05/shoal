@@ -6,7 +6,7 @@ use super::*;
 fn a_kept_tree_reads_back_with_its_machines_and_parents() {
     let directory: Directory = serde_json::from_value(json!({
         "machines": [{
-            "id": "laptop", "kind": "machine", "name": "laptop", "version": "1",
+            "id": "laptop", "number": 1, "kind": "machine", "name": "laptop", "version": "1",
             "joined_at": 1, "last_seen": 2, "connected": true, "hub": false,
         }],
         "spaces": [{

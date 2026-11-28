@@ -25,7 +25,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
-    member_ids::MemberId,
+    member_ids::{MemberId, MemberNumber},
     move_tickets::MoveTicket,
     space_ids::{SpaceId, SpaceNumber},
 };
@@ -172,6 +172,7 @@ pub enum Frame {
     /// own machine's.
     Welcome {
         member: MemberId,
+        number: MemberNumber,
         name: String,
         hub: MemberId,
     },
@@ -283,6 +284,9 @@ states! {
         Code => "code",
         /// The member's signature does not check, or names no member.
         Proof => "proof",
+        /// The joiner's name is made only of digits, which select a member
+        /// by its number.
+        Name => "name",
         /// The daemon does not take the hub role.
         NotHub => "not_hub",
         /// The hub's daemon is about to restart, and records no new member

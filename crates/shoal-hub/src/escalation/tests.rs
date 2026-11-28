@@ -6,7 +6,7 @@ use super::*;
 fn a_space_is_offline_since_its_machine_was_last_seen() {
     let machine = |id: &str, connected: bool, last_seen: Option<u64>| {
         json!({
-            "id": id, "kind": "machine", "name": id, "version": null, "joined_at": 10,
+            "id": id, "number": 1, "kind": "machine", "name": id, "version": null, "joined_at": 10,
             "last_seen": last_seen, "connected": connected, "hub": false,
         })
     };
@@ -36,7 +36,7 @@ fn a_space_is_offline_since_its_machine_was_last_seen() {
 fn a_decider_elsewhere_that_lost_its_agent_or_went_passes_its_requests_on() {
     let machine = |id: &str, connected: bool| {
         json!({
-            "id": id, "kind": "machine", "name": id, "version": null, "joined_at": 0,
+            "id": id, "number": 2, "kind": "machine", "name": id, "version": null, "joined_at": 0,
             "last_seen": 100, "connected": connected, "hub": false,
         })
     };

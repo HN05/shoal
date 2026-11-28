@@ -14,9 +14,9 @@ fn view() -> HubView {
     serde_json::from_value(serde_json::json!({
         "machine": "m-desk",
         "machines": [
-            {"id": "m-laptop", "kind": "machine", "name": "laptop", "joined_at": 0,
+            {"id": "m-laptop", "number": 1, "kind": "machine", "name": "laptop", "joined_at": 0,
              "connected": true, "hub": false},
-            {"id": "m-server", "kind": "machine", "name": "server", "joined_at": 0,
+            {"id": "m-server", "number": 2, "kind": "machine", "name": "server", "joined_at": 0,
              "connected": false, "last_seen": 0, "hub": false},
         ],
         "spaces": [space("m-laptop", "work", true), space("m-server", "build", false)],

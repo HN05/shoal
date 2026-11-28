@@ -191,6 +191,7 @@ async fn leaving_the_hub_forgets_the_values_other_machines_printed() {
     let joined = crate::membership::Joined {
         membership: shoal_protocol::hub::Membership {
             member: MemberId::from("laptop".to_owned()),
+            number: 2.into(),
             name: "laptop".into(),
             through: shoal_protocol::hub::Route::Command(vec!["false".into()]),
             joined_at: UnixTime::now(),

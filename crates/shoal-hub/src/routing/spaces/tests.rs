@@ -69,9 +69,9 @@ fn a_call_unanswered_on_its_way_keeps_its_type_without_a_takeover() {
 /// `coordinator` on `laptop`, `child` below it on `desk`, `stranger` on
 /// `desk`, and number 9 on both.
 fn directory() -> Directory {
-    let machine = |id: &str| {
+    let machine = |id: &str, number: u32| {
         json!({
-            "id": id, "kind": "machine", "name": id, "version": null,
+            "id": id, "number": number, "kind": "machine", "name": id, "version": null,
             "joined_at": 1, "last_seen": null, "connected": false, "hub": false,
         })
     };
@@ -82,7 +82,7 @@ fn directory() -> Directory {
         })
     };
     serde_json::from_value(json!({
-        "machines": [machine("desk"), machine("laptop")],
+        "machines": [machine("desk", 1), machine("laptop", 2)],
         "spaces": [
             space("laptop", "coordinator", 1, None),
             space("desk", "child", 2, Some("coordinator")),

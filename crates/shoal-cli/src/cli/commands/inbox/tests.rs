@@ -203,9 +203,9 @@ fn another_machines_thread_names_its_machine() {
     let view: shoal_protocol::hub::directory::HubView = serde_json::from_value(serde_json::json!({
         "machine": "desk",
         "machines": [
-            {"id": "desk", "kind": "machine", "name": "desk", "joined_at": 0,
+            {"id": "desk", "number": 1, "kind": "machine", "name": "desk", "joined_at": 0,
              "connected": true, "hub": true},
-            {"id": "laptop", "kind": "machine", "name": "laptop", "joined_at": 0,
+            {"id": "laptop", "number": 2, "kind": "machine", "name": "laptop", "joined_at": 0,
              "connected": true, "hub": false},
         ],
         "spaces": [{

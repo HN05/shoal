@@ -19,7 +19,7 @@ fn space(name: &str) -> Target {
 
 fn elsewhere(name: &str, machine: &str) -> Target {
     let member = serde_json::from_value(serde_json::json!({
-        "id": machine, "kind": "machine", "name": machine, "joined_at": 0,
+        "id": machine, "number": 1, "kind": "machine", "name": machine, "joined_at": 0,
         "connected": true, "hub": false,
     }));
     Target {

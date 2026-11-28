@@ -248,6 +248,7 @@ mod clean_request_columns;
 mod completion_error;
 mod conversion_columns;
 mod github_activity;
+mod hub_member_numbers;
 mod hub_numbers;
 mod item_activity_states;
 mod job_handles;

@@ -77,6 +77,7 @@ impl Known {
         let machines = (self.machines.into_iter())
             .map(|(id, name)| Member {
                 id,
+                number: Default::default(),
                 kind: MemberKind::Machine,
                 name,
                 version: None,

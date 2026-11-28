@@ -77,7 +77,7 @@ impl Hub {
             .read(move |tx| members::find(tx, &member, &own))
             .await?;
         let key = match recorded {
-            Some(recorded) if !recorded.revoked => recorded.key,
+            Some(recorded) if recorded.revoked_at.is_none() => recorded.key,
             _ => return Err(anyhow!("no paired member {}", claim.member)),
         };
         let target = request

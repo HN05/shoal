@@ -305,7 +305,7 @@ CREATE TABLE hub_members (
     last_seen INTEGER,
     revoked_at INTEGER
 , battery INTEGER CHECK(battery IN (0,1)), availability TEXT NOT NULL DEFAULT 'auto'
-    CHECK(availability IN ('auto','always_on','intermittent')), present_since INTEGER, drop_alerted INTEGER, asleep_at INTEGER);
+    CHECK(availability IN ('auto','always_on','intermittent')), present_since INTEGER, drop_alerted INTEGER, asleep_at INTEGER, number INTEGER);
 
 CREATE TABLE removal_directories (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -787,7 +787,7 @@ CREATE TABLE "hub_membership" (
     url TEXT,
     connect TEXT CHECK (json_valid(connect)),
     joined_at INTEGER NOT NULL,
-    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)),
+    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)), number INTEGER NOT NULL DEFAULT 0,
     CHECK((url IS NULL) <> (connect IS NULL))
 );
 
@@ -1343,6 +1343,8 @@ CREATE INDEX threads_opener ON threads(opener_id) WHERE opener_id IS NOT NULL;
 CREATE INDEX trigger_runs_by_trigger ON trigger_runs(scope, name, id);
 
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
+
+CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

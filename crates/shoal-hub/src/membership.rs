@@ -1,8 +1,7 @@
 //! This machine's record of the hub it joined.
 use anyhow::Result;
-use rusqlite::Connection;
-use rusqlite::{OptionalExtension as _, params};
-use shoal_ids::member_ids::MemberId;
+use rusqlite::{Connection, OptionalExtension as _, params};
+use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{Membership, PublicKey, Route};
 use shoal_store::Write;
 
@@ -21,13 +20,15 @@ pub struct Joined {
 pub fn load(tx: &Connection) -> Result<Option<Joined>> {
     Ok(tx
         .query_row(
-            "SELECT member_id, name, private_key, hub_key, url, connect, joined_at, revoked
+            "SELECT member_id, number, name, private_key, hub_key, url, connect, joined_at,
+                    revoked
                 FROM hub_membership WHERE id=1",
             [],
             |row| {
                 Ok(Joined {
                     membership: Membership {
                         member: row.get("member_id")?,
+                        number: row.get("number")?,
                         name: row.get("name")?,
                         through: through(row)?,
                         joined_at: row.get("joined_at")?,
@@ -62,6 +63,7 @@ fn through(row: &rusqlite::Row<'_>) -> rusqlite::Result<Route> {
 pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
     let Membership {
         member,
+        number,
         name,
         through,
         joined_at,
@@ -72,10 +74,11 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
     };
     tx.execute(
         "INSERT OR REPLACE INTO hub_membership(
-            id, member_id, name, private_key, hub_key, url, connect, joined_at, revoked
-        ) VALUES (1,?1,?2,?3,?4,?5,?6,?7,?8)",
+            id, member_id, number, name, private_key, hub_key, url, connect, joined_at, revoked
+        ) VALUES (1,?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![
             member,
+            number,
             name,
             joined.key.as_bytes(),
             joined.hub_key,
@@ -84,6 +87,16 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
             joined_at,
             joined.revoked
         ],
+    )?;
+    Ok(())
+}
+
+/// Record the `number` the hub welcomed the membership of `member` with,
+/// which a later join may have replaced.
+pub fn numbered(tx: &Write<'_>, member: &MemberId, number: MemberNumber) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_membership SET number=?2 WHERE id=1 AND member_id=?1",
+        params![member, number],
     )?;
     Ok(())
 }

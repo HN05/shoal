@@ -130,9 +130,12 @@ fn a_machine_joins_through_a_command_and_keeps_its_link() {
         membership["member"]
     );
     assert_eq!(named(&members, "laptop").unwrap()["kind"], "machine");
-    assert!(members.iter().any(|member| member["hub"] == true));
+    let hub_machine = members.iter().find(|member| member["hub"] == true).unwrap();
+    assert_eq!(hub_machine["number"], 1);
+    assert_eq!(named(&members, "laptop").unwrap()["number"], 2);
     let role = laptop.connected();
     assert_eq!(role["membership"]["member"], membership["member"]);
+    assert_eq!(role["membership"]["number"], 2);
     assert_eq!(
         role["route"]["command"].as_array().unwrap().last().unwrap(),
         "connect"
@@ -202,7 +205,8 @@ fn the_hub_refuses_a_revoked_credential() {
     let laptop = Machine::start("");
     laptop.join_through_command(&hub, "laptop");
     laptop.connected();
-    hub.json(&["hub", "revoke", "laptop"]);
+    let revoked = hub.json(&["hub", "revoke", "2"]);
+    assert_eq!(revoked["member"]["name"], "laptop");
     let role = laptop.role_once(|role| {
         role["connected"] == false
             && role["problem"]
@@ -210,11 +214,11 @@ fn the_hub_refuses_a_revoked_credential() {
                 .is_some_and(|p| p.contains("revoked"))
     });
     assert_eq!(role["membership"]["name"], "laptop");
-    let members = hub.json(&["hub", "ls"])["members"]
-        .as_array()
-        .unwrap()
-        .clone();
+    let overview = hub.json(&["hub", "ls"]);
+    let members = overview["members"].as_array().unwrap().clone();
     assert!(named(&members, "laptop").is_none());
+    let revoked = overview["revoked"].as_array().unwrap().clone();
+    assert_eq!(named(&revoked, "laptop").unwrap()["number"], 2);
 }
 
 #[test]
@@ -307,6 +311,13 @@ fn a_machine_that_leaves_loses_its_credential_and_route() {
 fn a_machine_joins_again_after_it_left_or_was_revoked() {
     let hub = Machine::hub();
     let laptop = Machine::start("");
+    let digits = laptop.run(&["hub", "join", "--connect", &hub.connect(), "--name", "42"]);
+    assert!(!digits.status.success(), "{}", printed(&digits));
+    assert!(
+        String::from_utf8_lossy(&digits.stderr).contains("only of digits"),
+        "{}",
+        printed(&digits)
+    );
     let first = laptop.join_through_command(&hub, "laptop");
     laptop.connected();
     laptop.json(&["hub", "leave"]);
@@ -328,6 +339,8 @@ fn a_machine_joins_again_after_it_left_or_was_revoked() {
             .count(),
         1
     );
+    // The numbers of the memberships that ended wait out their quiet period.
+    assert_eq!(named(&members, "laptop").unwrap()["number"], 4);
 }
 
 #[test]

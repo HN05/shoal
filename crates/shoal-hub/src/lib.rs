@@ -33,6 +33,7 @@ pub mod daemon;
 pub mod directory;
 mod escalation;
 mod forwarding;
+mod held_back;
 pub mod identity;
 mod installer;
 mod known_tree;

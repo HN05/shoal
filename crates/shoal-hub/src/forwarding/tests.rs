@@ -79,7 +79,7 @@ async fn a_request_told_while_the_hub_cannot_be_reached_waits_in_the_outbox() {
     let root = tempfile::tempdir().unwrap();
     let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
     let laptop: Member = serde_json::from_value(json!({
-        "id": "laptop", "kind": "machine", "name": "laptop", "version": null,
+        "id": "laptop", "number": 1, "kind": "machine", "name": "laptop", "version": null,
         "joined_at": 1, "last_seen": null, "connected": false, "hub": false,
     }))
     .unwrap();

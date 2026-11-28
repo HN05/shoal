@@ -10,6 +10,7 @@ use crate::packages::tests::hub;
 fn machine(name: &str, availability: Availability, last_seen: UnixTime) -> Member {
     Member {
         id: MemberId::from(name.to_owned()),
+        number: Default::default(),
         kind: MemberKind::Machine,
         name: name.into(),
         version: None,

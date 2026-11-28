@@ -35,7 +35,7 @@ mod join;
 mod open;
 
 use connect::Transport;
-use open::{Expected, LinkRefused, Opened, Plan};
+use open::{Expected, LinkRefused, Opened, Plan, Welcomed};
 
 /// The first wait before opening a lost link again, which doubles up to
 /// [`MAX_BACKOFF`].
@@ -303,6 +303,10 @@ impl Hub {
             Opened::Refused(refused) => return Ok(Err(*refused)),
         };
         log!("hub: connected to {route} as {}", welcomed.member);
+        let Welcomed { member, number, .. } = welcomed;
+        (self.store)
+            .write(move |tx| membership::numbered(tx, &member, number))
+            .await?;
         Ok(Ok(transport))
     }
 
