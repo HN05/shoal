@@ -123,10 +123,18 @@ See the [agent queue](../../../../../../docs/reference/queue.md).
 
 See [queue order](../../../../../../docs/reference/queue.md#queue-order).
 
-`load` says how hard Shoal may load the machine: `light` for a computer you
-work on, `full` for one that only runs agents. It sets each CPU and memory
-percentage under [`[machine.overload]`](#overload) that the file leaves out,
-and on Linux `memory_limit` when the file leaves it out.
+`load` says whose machine it is, and its levels protect what that owner needs:
+
+- `light`: a machine you work on too, such as a work laptop. It keeps the
+  machine responsive for you.
+- `balanced`: a machine that runs other things too, such as a hosted website.
+  Shoal may take most of it, and leaves room and latency for the other
+  services.
+- `full`: a machine given entirely to Shoal, for the most work done.
+
+It sets each CPU and memory percentage under
+[`[machine.overload]`](#overload) that the file leaves out, and on Linux
+`memory_limit` when the file leaves it out.
 
 `memory_limit` caps the memory that Shoal's
 [work](../../../../../../docs/reference/load.md#work-slice) holds together. It
@@ -168,7 +176,7 @@ cooldown_seconds = 5
 [machine.overload.memory]
 enabled = true                 # Opt out with false
 used_percent = 95              # RAM and disk swap in use; Linux only; 50–99
-stall_percent = 10             # Full memory stall; Linux only; 1–99
+stall_percent = 7              # Full memory stall; Linux only; 1–99
 sustained_seconds = 10         # How long the stall must hold
 
 [machine.overload.cpu]
@@ -184,7 +192,7 @@ stop_free_gib = 2              # Stop executions below this; 1 to cleanup_free_g
 [machine.overload.warning]
 enabled = true                 # Message running agents before a stop
 memory_used_percent = 85       # Linux; macOS warns at native warning pressure
-memory_stall_percent = 10      # Some memory stall; Linux; at most the stop's
+memory_stall_percent = 3       # Full memory stall; Linux; at most the stop's
 cpu_used_percent = 80
 cpu_sustained_seconds = 60
 disk_free_gib = 10
@@ -193,7 +201,7 @@ repeat_minutes = 30            # Least time between repeats per signal and works
 [machine.overload.recovery]
 enabled = true                 # Applies only with a configured resume command
 memory_used_percent = 80       # Linux; macOS requires normal pressure
-memory_stall_percent = 2       # Some memory stall over a minute; Linux
+memory_stall_percent = 1       # Some memory stall over a minute; Linux
 cpu_used_percent = 75
 sustained_seconds = 60
 ```
@@ -203,9 +211,13 @@ levels:
 
 | `load` | CPU warning / stop / recovery | Memory used warning / stop / recovery | Memory stall warning / stop / recovery |
 |---|---|---|---|
-| `light` | 60 / 80 / 55 | 75 / 90 / 70 | 5 / 5 / 1 |
-| `balanced` | 80 / 90 / 75 | 85 / 95 / 80 | 10 / 10 / 2 |
-| `full` | 95 / 100 / 90 | 95 / 98 / 90 | 20 / 20 / 5 |
+| `light` | 60 / 80 / 55 | 75 / 90 / 70 | 1 / 3 / 1 |
+| `balanced` | 80 / 90 / 75 | 85 / 95 / 80 | 3 / 7 / 1 |
+| `full` | 95 / 100 / 90 | 95 / 98 / 90 | 5 / 10 / 2 |
+
+Stall does not grow laxer with the load. A thrashing machine finishes less
+work, so `full` stops admitting where throughput starts to fall; what it gives
+Shoal is more memory and CPU.
 
 The memory warning levels are also where dynamic admission stops starting
 agents and CI jobs.
@@ -215,8 +227,10 @@ Memory percentages apply on Linux; macOS uses its native pressure levels.
 - Memory used is the share of RAM and swap on disk together in use, counting
   reclaimable cache as free. Zram swap counts as neither, since RAM holds it.
 - Memory stall is the share of time tasks wait for memory, from the kernel's
-  pressure stall information (`/proc/pressure/memory`). A kernel without it
-  is measured by memory used alone.
+  pressure stall information (`/proc/pressure/memory`). The warning and the
+  stop read full stall, the time every task waited, over ten seconds.
+  Recovery reads some stall, the time any task waited, over a minute. A kernel
+  without it is measured by memory used alone.
 - CPU usage is busy time across all cores, without I/O wait and niced time.
   Job admission counts niced time, in which jobs run, as busy.
 

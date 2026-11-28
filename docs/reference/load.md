@@ -171,7 +171,7 @@ is on, the daemon queues an [alert](alerts.md) for each space with a running
 agent. The alert names the threshold.
 
 - On Linux, memory warns when memory in use passes `memory_used_percent`, or
-  when some task has stalled waiting for memory for `memory_stall_percent` of
+  when every task has stalled waiting for memory for `memory_stall_percent` of
   the last ten seconds.
 - CPU warns once it stays above its threshold for `cpu_sustained_seconds`.
 

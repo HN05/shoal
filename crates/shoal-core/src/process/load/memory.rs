@@ -299,7 +299,7 @@ fn pressure(memory: Memory, stall: Option<Stall>, levels: &MemoryLevels) -> Memo
         critical: memory.used_at_least(levels.stop.used_percent),
         stalled: stalled(|stall| stall.full_avg10, levels.stop.stall_percent),
         warning: memory.used_at_least(levels.warning.used_percent)
-            || stalled(|stall| stall.some_avg10, levels.warning.stall_percent),
+            || stalled(|stall| stall.full_avg10, levels.warning.stall_percent),
         safe: !memory.used_at_least(levels.recovery.used_percent)
             && !stalled(|stall| stall.some_avg60, levels.recovery.stall_percent),
     }

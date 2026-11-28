@@ -11,6 +11,7 @@ fn load_sets_the_thresholds_the_file_leaves_out() {
         settings.validate().unwrap();
         assert!(settings.warning.cpu_used_percent < settings.cpu.used_percent);
         assert!(settings.warning.memory_used_percent < settings.memory.used_percent);
+        assert!(settings.warning.memory_stall_percent < settings.memory.stall_percent);
     }
     let text =
         "[warning]\ncpu_used_percent = 70\nmemory_stall_percent = 15\n[memory]\nused_percent = 96";
@@ -73,7 +74,7 @@ fn settings_are_bounded() {
         toml::from_str("[memory]\nused_percent = 85\n[recovery]\nmemory_used_percent = 80")
             .unwrap();
     config.validate().unwrap();
-    // A stall warning may equal the stop: it measures some tasks, the stop all.
+    // A stall warning may equal the stop, which waits for its window.
     let config: Overload =
         toml::from_str("[memory]\nstall_percent = 30\n[warning]\nmemory_stall_percent = 30")
             .unwrap();

@@ -7,7 +7,7 @@ const LEVELS: MemoryLevels = MemoryLevels {
     },
     warning: MemoryLevel {
         used_percent: 85,
-        stall_percent: 10,
+        stall_percent: 5,
     },
     recovery: MemoryLevel {
         used_percent: 80,
@@ -136,24 +136,53 @@ fn stall_warns_stops_and_holds_recovery_apart_from_memory_in_use() {
             safe: true,
         }
     );
-    // Some tasks stalling over ten seconds warns.
+    // Some tasks stalling over ten seconds neither warns nor stops.
     let some = pressure(Stall {
-        some_avg10: 10.0,
+        some_avg10: 50.0,
         ..CALM
     });
-    assert!(some.warning && !some.stalled && some.safe);
-    // Every task stalling stops work once it holds, never at once.
+    assert!(!some.warning && !some.stalled && some.safe);
+    // Every task stalling warns at its warning level, and stops work at its
+    // stop level once it holds, never at once.
+    let warned = pressure(Stall {
+        full_avg10: 5.0,
+        ..CALM
+    });
+    assert!(warned.warning && !warned.stalled);
     let full = pressure(Stall {
         full_avg10: 10.0,
         ..CALM
     });
     assert!(full.stalled && !full.critical);
-    // Recovery waits for stall over a minute to fall below its level.
+    // Recovery waits for stall over a minute to fall below its level, though
+    // the ten-second averages have calmed.
     let lingering = pressure(Stall {
         some_avg60: 2.0,
         ..CALM
     });
     assert!(!lingering.safe && !lingering.warning);
+}
+
+#[test]
+fn a_thrashing_machine_under_full_load_warns_and_then_stops() {
+    let mut settings = crate::config::overload::Overload::default();
+    settings.follow_load(crate::config::overload::Load::Full, &toml::Table::new());
+    let memory = linux_memory(&meminfo(5700), &swaps(0)).unwrap();
+    let pressure = |stall| pressure(memory, Some(stall), &settings.memory_levels());
+    // Zram thrashing at 43% in use: some tasks stall 21% of the time and
+    // every task 8.7%.
+    let thrashing = pressure(Stall {
+        some_avg10: 21.0,
+        some_avg60: 22.0,
+        full_avg10: 8.7,
+    });
+    assert!(thrashing.warning && !thrashing.safe && !thrashing.stalled);
+    let worse = pressure(Stall {
+        some_avg10: 25.0,
+        some_avg60: 23.0,
+        full_avg10: 10.9,
+    });
+    assert!(worse.stalled && !worse.critical);
 }
 
 #[test]

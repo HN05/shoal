@@ -12,9 +12,22 @@ gives each option.
 Protection is configured for the whole machine. Memory protection is on by
 default. CPU protection is opt-in.
 
-One `load` setting, `light`, `balanced` or `full`, sets the default CPU and
-memory thresholds. A user thus chooses how hard to load the machine without
-tuning each percentage. An explicit threshold overrides it.
+One `load` setting sets the default CPU and memory thresholds. It names whose
+machine it is, and each level protects what that owner needs:
+
+- `light` is for a machine the user works on too, such as a work laptop. It
+  protects the user's responsiveness.
+- `balanced` is for a machine that runs other things too, such as a hosted
+  website. Shoal may take most of it, and leaves room and latency for the
+  other services.
+- `full` is for a machine given entirely to Shoal. It gets the most work done.
+
+A user thus chooses by purpose, without tuning each percentage. An explicit
+threshold overrides it.
+
+What a higher level gives Shoal is memory and CPU, never laxer stall. A
+thrashing machine finishes less work, so `full` stops admitting where
+throughput starts to fall.
 
 ### CPU
 
@@ -38,6 +51,12 @@ first, and it serves kernels without stall information.
 Zram swap is no capacity, since RAM holds its compressed pages. Counting it as
 memory would put the backstop's level past the point where the machine stops
 responding.
+
+The warning and the stop read full stall, the time every task waited for
+memory, since that time is throughput lost. Some stall, the time any task
+waited, rises with ordinary reclaim and says less about lost work. Recovery
+reads some stall over a minute, so memory reads safe only once even partial
+stall has settled.
 
 Either signal counts. Memory is critical when either signal is, and safe only
 when both are.

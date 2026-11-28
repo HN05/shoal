@@ -64,14 +64,15 @@ impl Load {
     }
 
     /// The share of time tasks stall waiting for memory, as Linux's pressure
-    /// stall information reports it: some tasks over ten seconds warns, every
-    /// task over ten seconds stops, and recovery waits for some tasks over a
-    /// minute.
+    /// stall information reports it: every task over ten seconds warns and
+    /// stops, and recovery waits for some tasks over a minute. Every task
+    /// stalling is throughput lost, so no level lets it rise far: a thrashing
+    /// machine finishes less work, whatever else it runs.
     fn memory_stall(self) -> Levels {
         match self {
-            Self::Light => Levels::new(5, 5, 1),
-            Self::Balanced => Levels::new(10, 10, 2),
-            Self::Full => Levels::new(20, 20, 5),
+            Self::Light => Levels::new(1, 3, 1),
+            Self::Balanced => Levels::new(3, 7, 1),
+            Self::Full => Levels::new(5, 10, 2),
         }
     }
 }
