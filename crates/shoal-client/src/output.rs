@@ -1,6 +1,7 @@
 //! What CLI commands print with `--json`: each command prints one of these
 //! types or a type of the protocol, so a Rust program that runs `shoal
 //! --json` parses its output with Shoal's own types.
+use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 
 pub mod acquisition;
@@ -40,8 +41,8 @@ pub mod workspaces;
 
 /// A type a command prints with `--json`, which reads back as `Owned`.
 pub trait Output: Serialize {
-    /// The type the printed JSON reads back as.
-    type Owned: Serialize + DeserializeOwned;
+    /// The type the printed JSON reads back as, whose schema describes it.
+    type Owned: Serialize + DeserializeOwned + JsonSchema;
 }
 
 impl<T: Output + ?Sized> Output for &T {

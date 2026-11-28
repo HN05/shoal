@@ -1,6 +1,7 @@
 //! What `shoal daemon` prints.
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::outputs;
@@ -11,7 +12,7 @@ use shoal_protocol::{
 };
 
 /// An installed daemon service, running.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Installed {
     pub running: bool,
     pub service_file: PathBuf,
@@ -25,7 +26,7 @@ pub struct Installed {
 }
 
 /// Whether a daemon runs, and its status when it answers.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Status {
     pub running: bool,
     pub daemon: Option<DaemonStatus>,
@@ -35,7 +36,7 @@ pub struct Status {
 /// A daemon started, or stopped with whether work it stopped waits for
 /// `shoal resume` and in which spaces, after the work in progress its exit
 /// waited for.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Running {
     pub running: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -48,20 +49,20 @@ pub struct Running {
 
 /// A daemon left running, since its exit would cut off the work in progress
 /// in `blocked_by`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Kept {
     pub running: bool,
     pub blocked_by: Vec<Work>,
 }
 
 /// A daemon that reread the global config.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct Reloaded {
     pub reloaded: bool,
 }
 
 /// A packaged config installed as the global config.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ConfigInstalled {
     pub name: String,
     pub config: PathBuf,

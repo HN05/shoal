@@ -1,4 +1,5 @@
 //! What `shoal catalog` prints.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::outputs;
@@ -8,7 +9,7 @@ use shoal_protocol::{
 };
 
 /// Every kind's catalog for one workspace.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Catalog {
     pub ports: PortCatalog,
     pub simulators: SimulatorCatalog,

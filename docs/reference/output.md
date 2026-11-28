@@ -41,7 +41,8 @@ prints `code: "approval_pending"`, or `"approval_denied"`, on stdout.
 A Rust program reads every command's JSON, errors included, with the types of
 the [`shoal-client`](apps.md) library's
 [`output`](../../crates/shoal-client/src/output.rs) module and the
-`shoal-protocol` types they name.
+`shoal-protocol` types they name. Each implements `schemars::JsonSchema`,
+which describes the JSON the command prints.
 
 ## Color
 

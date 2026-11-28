@@ -1,5 +1,6 @@
 //! What `shoal hub` prints, and what a command for an offline machine's
 //! space prints while the hub holds its request.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::hub::pairing::Pairing;
 
@@ -7,7 +8,7 @@ use crate::output::outputs;
 
 /// A pairing code `shoal hub pair` printed, with what the user should know
 /// before using it, such as that it would cross the network unencrypted.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Paired {
     #[serde(flatten)]
     pub pairing: Pairing,

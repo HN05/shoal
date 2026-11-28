@@ -1,12 +1,13 @@
 //! What `shoal update` prints.
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::outputs;
 
 /// The executable `shoal update` replaced, or found current.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Update {
     pub updated: bool,
     /// The version it replaced.

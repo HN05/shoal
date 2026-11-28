@@ -1,4 +1,5 @@
 //! What a lease, hold or secret request prints when it gets nothing.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{leases::RefusalCode, output::outputs};
@@ -6,7 +7,7 @@ use shoal_protocol::approvals::ApprovalRequest;
 
 /// A request that acquired nothing: its capacity is busy, or it waits for
 /// or was denied an approval.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct NotAcquired {
     /// Always false.
     pub acquired: bool,
@@ -40,7 +41,7 @@ impl NotAcquired {
 }
 
 /// Whether a request released what it named.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct Released {
     pub released: bool,
 }

@@ -1,4 +1,5 @@
 //! What `shoal leases` prints.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::outputs;
@@ -10,7 +11,7 @@ use shoal_protocol::{
 };
 
 /// Every kind's configuration and leases for one workspace.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Leases {
     pub workspace: Workspace,
     pub ports: PortOverview,
@@ -21,7 +22,7 @@ pub struct Leases {
 
 /// One lease or active approval request a workspace holds, named as its
 /// release request needs it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Held {
     Port { name: String },
@@ -46,14 +47,14 @@ impl std::fmt::Display for Held {
 }
 
 /// The leases and active approval requests a release released.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Releases {
     pub released: Vec<Held>,
 }
 
 /// A port reservation refused for a conflict, with the port suggested
 /// instead.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Suggested {
     #[serde(flatten)]
     pub suggestion: PortSuggestion,

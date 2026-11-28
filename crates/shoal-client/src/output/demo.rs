@@ -1,4 +1,5 @@
 //! What `shoal demo` prints.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::space_names::SpaceName;
 
@@ -8,7 +9,7 @@ use crate::output::outputs;
 use shoal_protocol::demos::{Demo, Running};
 
 /// Configured and running demos, as `shoal demo ls --json` prints them.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Listing {
     pub workspace: Option<SpaceName>,
     pub configured: BTreeMap<String, Demo>,
@@ -18,7 +19,7 @@ pub struct Listing {
 outputs!(Listing);
 
 /// A demo told to stop.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Stopping {
     pub stopping: bool,
     /// The demo, or none for every demo of the workspace.
@@ -26,21 +27,21 @@ pub struct Stopping {
 }
 
 /// What a demo shows now.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Screen {
     pub name: String,
     pub screen: String,
 }
 
 /// Keys typed into a demo.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct Sent {
     pub sent: bool,
 }
 
 /// A demo another machine runs, which `shoal demo` forwards from a port
 /// of this machine until it stops.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Forwarding {
     pub name: String,
     /// The machine that runs it.

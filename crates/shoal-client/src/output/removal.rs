@@ -1,13 +1,14 @@
 //! What commands that remove spaces print: `shoal rm` and `shoal absorb`.
 use shoal_protocol::space_names::SpaceName;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::{batch::Failure, outputs};
 use shoal_protocol::{model::SpaceHold, removal::RemovalResult};
 
 /// A removed space, or one being removed, and the holds it had.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Removed {
     /// The space's name, which a removal of several reports.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -37,14 +38,14 @@ impl Removed {
 }
 
 /// A removal that goes on after the command returned.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct BackgroundRemoval {
     /// The spaces below it it takes first, each after those below it.
     pub children: Vec<SpaceName>,
 }
 
 /// The spaces a removal of several removed.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Removals {
     pub removed: Vec<Removed>,
     pub failed: Vec<Failure>,

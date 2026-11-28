@@ -1,4 +1,5 @@
 //! What `shoal status` prints, of this machine's space or another's.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::sessions::TerminalSession;
 
@@ -6,7 +7,7 @@ use crate::output::outputs;
 use shoal_protocol::{status::SpaceStatus, transcripts::Transcript};
 
 /// The daemon's space status with the terminal sessions the CLI finds.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct StatusView {
     #[serde(flatten)]
     pub status: SpaceStatus,

@@ -1,4 +1,5 @@
 //! What `shoal repo` prints.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use std::path::PathBuf;
@@ -10,7 +11,7 @@ use shoal_protocol::{
 
 use crate::output::outputs;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct LocalConfig {
     pub path: PathBuf,
     /// Unset while the file does not exist.
@@ -19,7 +20,7 @@ pub struct LocalConfig {
 
 /// A repository `shoal repo ls` lists: this machine's, or another joined
 /// machine's, which names its `machine`.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ListedRepository {
     Here(Repository),
@@ -27,7 +28,7 @@ pub enum ListedRepository {
 }
 
 /// A repository another joined machine registers, as the hub lists it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryElsewhere {
     /// The machine's name.
     pub machine: String,
@@ -52,7 +53,7 @@ impl RepositoryElsewhere {
 
 /// A repository `shoal repo rm` removed, on the machine it names, none
 /// for this one.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RemovedRepository {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,

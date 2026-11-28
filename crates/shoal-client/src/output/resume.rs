@@ -1,4 +1,5 @@
 //! What `shoal resume` prints.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::space_names::SpaceName;
 
@@ -14,7 +15,7 @@ use shoal_protocol::{
 };
 
 /// A workspace's stopped commands, which Shoal reports rather than reruns.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StoppedCommands {
     pub workspace: SpaceName,
     /// Each command's arguments.
@@ -25,7 +26,7 @@ pub struct StoppedCommands {
 }
 
 /// What a resume did.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Queued {
     pub queued: Vec<QueueEntry>,
     pub commands: Vec<StoppedCommands>,
@@ -47,7 +48,7 @@ pub struct Queued {
 
 /// The restores and launches a resume queued or started in a space of
 /// another joined machine, which that machine's queue lists.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct QueuedElsewhere {
     pub space: SpaceName,
     pub machine: String,
@@ -55,7 +56,7 @@ pub struct QueuedElsewhere {
 }
 
 /// A space whose agent can resume, and what of it resumes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ResumableSpace {
     pub space: Space,
     /// What it saved: stopped agents, last sessions and stopped commands.
@@ -76,7 +77,7 @@ impl ResumableSpace {
 
 /// What `shoal resume` without a space picks among: the spaces whose agent
 /// can resume, unfinished work first.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Resumable {
     pub spaces: Vec<ResumableSpace>,
 }

@@ -1,6 +1,7 @@
 //! What commands that act on any space, a workspace or a chat, print.
 use shoal_protocol::space_names::SpaceName;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::outputs;
@@ -11,7 +12,7 @@ use shoal_protocol::{
 
 /// A space `shoal list` prints: this machine's, or another joined
 /// machine's as that machine last reported it, which names it.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[expect(clippy::large_enum_variant, reason = "a listing holds a few spaces")]
 pub enum ListedSpace {
@@ -36,20 +37,20 @@ pub fn workspace_done(completion: &Completion) -> String {
 }
 
 /// A recorded completion, withdrawn.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Withdrawn {
     pub withdrawn: Completion,
 }
 
 /// Whether an exported environment's scope was revoked.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct Revoked {
     pub revoked: bool,
 }
 
 /// A start handed to a place beside the caller's terminal, which opens the
 /// workspace and starts its agent there.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StartedBeside {
     /// The name of the space whose agent or shell starts beside.
     pub space: SpaceName,

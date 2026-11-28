@@ -1,4 +1,5 @@
 //! What `shoal inbox` prints.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::outputs;
@@ -13,7 +14,7 @@ use shoal_protocol::{
 };
 
 /// Something that needs the user.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Item {
     /// A thread that waits for the user's reply.
@@ -93,7 +94,7 @@ pub enum Item {
 }
 
 /// What another machine's space needs of the user.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[expect(clippy::large_enum_variant, reason = "an inbox holds a few items")]
 pub enum Need {
