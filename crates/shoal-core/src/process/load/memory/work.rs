@@ -69,7 +69,7 @@ struct Slice {
 /// The work slice's reading; `None` before it exists.
 #[cfg(target_os = "linux")]
 fn slice() -> Result<Option<Slice>> {
-    let Some(group) = crate::service::work::control_group() else {
+    let Some(group) = crate::process::work_slice::control_group() else {
         return Ok(None);
     };
     let used = crate::process::control_group::held(&group).context("the work slice's memory")?;

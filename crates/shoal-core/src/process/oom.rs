@@ -134,7 +134,7 @@ fn own_scope<'a>(groups: &'a str, own: &str) -> Option<&'a str> {
 fn transient_scope(groups: &str) -> Option<&str> {
     let path = unified(groups)?;
     let unit = path.rsplit('/').next()?;
-    let transient = ["run-", crate::service::work::SCOPE_PREFIX]
+    let transient = ["run-", super::work_slice::SCOPE_PREFIX]
         .iter()
         .any(|prefix| unit.starts_with(prefix));
     (transient && unit.ends_with(".scope")).then_some(path)

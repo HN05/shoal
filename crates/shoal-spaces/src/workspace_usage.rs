@@ -480,7 +480,7 @@ pub async fn sample(
     let reading = move || {
         let mut sample = read(running, missed, usage::read, state)?;
         sample.commands = commands;
-        let holds = crate::service::work::holds;
+        let holds = crate::process::work_slice::holds;
         sample.mark_work_slice(holds);
         sample.oneshots = Oneshots::read(&oneshots, usage::read, holds)?;
         Ok(sample)

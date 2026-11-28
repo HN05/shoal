@@ -7,8 +7,8 @@ use std::sync::Arc;
 use shoal_coordination::{alerts, approvals, changes, scope, threads};
 use shoal_core::{
     agents, caches, config, daemon_handoff, daemon_owner, env, execution, fetched_copies, fsutil,
-    git, git_profile, hooks, paths, presets, process, refusal, removal, repository, service,
-    sessions, shoal_dirs, start_plan, terminal, transfer, workers,
+    git, git_profile, hooks, paths, presets, process, refusal, removal, repository, sessions,
+    shoal_dirs, start_plan, terminal, transfer, workers,
 };
 use shoal_daemon_base::{
     allocation, blockers, config_state::ConfigState, events, file_access, file_access::FileAccess,

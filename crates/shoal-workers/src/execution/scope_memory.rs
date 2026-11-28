@@ -152,7 +152,7 @@ impl Read {
 
 /// The slice's count of kills, `None` where it cannot be read.
 fn slice_count() -> Option<u64> {
-    let slice = shoal_core::service::work::control_group()?;
+    let slice = shoal_core::process::work_slice::control_group()?;
     control_group::oom_kills(&slice).ok().flatten()
 }
 

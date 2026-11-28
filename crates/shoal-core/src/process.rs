@@ -12,6 +12,7 @@ pub mod oom;
 pub mod scoped;
 pub(crate) mod tty;
 pub mod usage;
+pub mod work_slice;
 
 use anyhow::{Context, Result};
 use directories::WorkingDirectory;
