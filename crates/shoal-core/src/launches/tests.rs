@@ -262,6 +262,8 @@ fn the_arguments_other_than_the_mode_decide_the_kind_they_fit() {
     assert_eq!(fits("repo", |l| l.base = Some("main".into())), workspace);
     assert_eq!(fits("https://forge.example/o/r/pulls/8", |_| ()), workspace);
     assert_eq!(fits("repo", |l| l.pr = issue("8")), workspace);
+    // Only a workspace's worker replaces an agent.
+    assert_eq!(fits("repo", |l| l.replace = true), workspace);
     // A name, --now and blockers fit either kind.
     assert_eq!(fits("repo", |l| l.name = Some("talk".into())), None);
     assert_eq!(fits("repo", |l| l.now = true), None);

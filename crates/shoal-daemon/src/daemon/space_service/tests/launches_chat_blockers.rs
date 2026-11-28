@@ -278,3 +278,19 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
     assert!(started.iter().any(|(id, _)| *id == entry.id));
     manager.agents.queue_entries(&*manager).await.unwrap();
 }
+
+/// A start that names neither its mode nor its repository leaves a bare
+/// issue number to the repository a picker chooses, before which its check
+/// refuses nothing.
+#[tokio::test]
+async fn a_check_leaves_a_numbered_blocker_to_the_repository_a_picker_chooses() {
+    let (_temp, manager) = manager().await;
+    let launch = Launch {
+        blockers: vec!["41".into()],
+        ..Launch::default()
+    };
+
+    let checked = (manager.spaces).check_launch(&*manager, launch, None).await;
+
+    assert!(checked.unwrap().is_none());
+}

@@ -130,8 +130,12 @@ impl Spaces {
             }
             None => None,
         };
-        let work = AgentWork::on(repository, issue.as_ref());
-        self.launch_blockers(daemon, launch, work, caller).await?;
+        // Without a repository, one its picker has yet to choose reads the
+        // issues the launch names by number.
+        if repository.is_some() || !launches::fit::requires_repository(launch)? {
+            let work = AgentWork::on(repository, issue.as_ref());
+            self.launch_blockers(daemon, launch, work, caller).await?;
+        }
         match named_workspace(launch) {
             Some(workspace) => self.workspace(workspace).await.map(Some),
             None => Ok(None),

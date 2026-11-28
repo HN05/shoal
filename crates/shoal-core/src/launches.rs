@@ -5,6 +5,7 @@
 //! worktree needs a workspace.
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
+use shoal_protocol::progress::Blocker;
 use shoal_refs::BranchName;
 
 use crate::{
@@ -129,9 +130,18 @@ pub fn ensure_begins_as_chat(launch: &Launch) -> Result<()> {
 }
 
 /// The kind of space the arguments other than the mode fit: a workspace
-/// for a flag that opens or shapes a worktree or a PR or branch link.
+/// for a flag that opens or shapes a worktree, a PR or branch link, or
+/// `--replace`, which only a workspace's worker takes.
 pub(crate) fn fitting_kind(launch: &Launch) -> Option<SpaceKind> {
-    (links_branch(launch) || !worktree_flags(launch).is_empty()).then_some(SpaceKind::Workspace)
+    let workspace = links_branch(launch) || launch.replace || !worktree_flags(launch).is_empty();
+    workspace.then_some(SpaceKind::Workspace)
+}
+
+/// Whether `launch` names an issue blocker by number, which only a
+/// repository reads.
+pub(crate) fn numbers_issue_blocker(launch: &Launch) -> bool {
+    (launch.blockers.iter())
+        .any(|named| matches!(named.parse(), Ok(Blocker::Issue(ItemInput::Number(_)))))
 }
 
 /// Whether `launch` decides the kind of space it starts in: it names its

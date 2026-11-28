@@ -4,7 +4,7 @@
 use anyhow::Result;
 use shoal_protocol::launches::Launch;
 
-use super::{fitting_kind, named_issue, names_repository};
+use super::{fitting_kind, named_issue, names_repository, numbers_issue_blocker};
 use crate::{config::modes::ModeShape, model::SpaceKind};
 
 /// The spaces a mode must start: of `kind`, and in a repository or not as
@@ -37,10 +37,12 @@ pub fn fit(launch: &Launch) -> Result<ModeFit> {
 
 /// Whether the arguments of `launch` call for a repository whatever its
 /// mode: they name one, an existing workspace, an issue, which only a
-/// space in a repository starts on, or what only a workspace takes.
+/// space in a repository starts on or reads by number as a blocker, or
+/// what only a workspace takes.
 pub fn requires_repository(launch: &Launch) -> Result<bool> {
     Ok(launch.in_workspace.is_some()
         || launch.issue.is_some()
+        || numbers_issue_blocker(launch)
         || fitting_kind(launch).is_some()
         || names_repository(launch)?
         || named_issue(launch)?.is_some())
