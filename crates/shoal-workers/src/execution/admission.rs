@@ -25,7 +25,7 @@ use tokio::{
 };
 
 use crate::client::{
-    connection::CommandPaths, output::queue::held_by_label, queue::CommandAdmission,
+    connection::CommandPaths, output::queue::command_held_label, queue::CommandAdmission,
 };
 use crate::protocol::timing;
 
@@ -207,12 +207,16 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
     loop {
         match link.frame().await? {
             AdmissionFrame::Admitted => return Ok(()),
-            AdmissionFrame::Waiting { held: Some(held) } => {
+            AdmissionFrame::Waiting {
+                held: Some(held),
+                estimate,
+            } => {
                 if let Some(key) = key {
-                    eprintln!("shoal: {key} waits for {}", held_by_label(&held));
+                    let held = command_held_label(&held, estimate.as_ref());
+                    eprintln!("shoal: {key} waits for {held}");
                 }
             }
-            AdmissionFrame::Waiting { held: None } | AdmissionFrame::Recorded => {}
+            AdmissionFrame::Waiting { held: None, .. } | AdmissionFrame::Recorded => {}
             AdmissionFrame::Stop { reason } => bail!("{reason}"),
         }
     }

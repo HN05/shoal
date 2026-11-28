@@ -83,6 +83,7 @@ pub async fn admit_command(
         writer,
         reports: reports(reader),
         stopped,
+        estimate: admitting.estimate,
     };
     let Some(ran) = link.serve(&agents, admission).await? else {
         return Ok(());
@@ -104,6 +105,8 @@ struct Link {
     reports: mpsc::Receiver<Result<RunReport>>,
     /// Why protection stopped the command, once it did.
     stopped: mpsc::UnboundedReceiver<String>,
+    /// What the command is admitted at, which a waiting one is told.
+    estimate: Option<CommandEstimate>,
 }
 
 impl Link {
@@ -158,7 +161,10 @@ impl Link {
                 () = tokio::time::sleep(HELD_POLL) => {
                     let held = agents.agent_queue.held_back(&id);
                     if held.is_some() && held != told {
-                        let frame = AdmissionFrame::Waiting { held: held.clone() };
+                        let frame = AdmissionFrame::Waiting {
+                            held: held.clone(),
+                            estimate: self.estimate,
+                        };
                         protocol::write(&mut self.writer, &frame).await?;
                         told = held;
                     }
@@ -309,6 +315,7 @@ impl Agents {
             duration_ms,
             whole,
             oom_killed,
+            estimate: admitting.estimate,
         };
         let (space, repository) = (admitting.space.clone(), admitting.repository.clone());
         let record = move |tx: &shoal_store::Write<'_>| {

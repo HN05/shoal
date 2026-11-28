@@ -3,6 +3,7 @@
 use shoal_protocol::{
     executions::ServiceLimit,
     model::{HeldBy, QueueEntry},
+    runs::{CommandEstimate, EstimateSource},
     state::QueueState,
 };
 
@@ -60,6 +61,32 @@ pub fn held_by_label(held: &HeldBy) -> String {
     }
 }
 
+/// What holds a waiting `shoal run` command back, as [`held_by_label`]
+/// says it, followed while it waits for memory by whose runs its
+/// `estimate` read: `memory: needs 4.0 GiB, 1.2 GiB left; estimated from
+/// its family's runs`.
+pub fn command_held_label(held: &HeldBy, estimate: Option<&CommandEstimate>) -> String {
+    let label = held_by_label(held);
+    match (held, estimate) {
+        (HeldBy::Memory { .. }, Some(estimate)) => {
+            format!(
+                "{label}; estimated from {}",
+                estimate_source_label(estimate.source)
+            )
+        }
+        _ => label,
+    }
+}
+
+/// Whose runs a command's estimate read, as `its family's runs`.
+pub fn estimate_source_label(source: EstimateSource) -> &'static str {
+    match source {
+        EstimateSource::Own => "its own runs",
+        EstimateSource::Family => "its family's runs",
+        EstimateSource::Repository => "the repository's commands",
+    }
+}
+
 /// A size in bytes as lists show it: `512 B`, `12 KiB`, `640 MiB` or `1.5 GiB`.
 pub fn size_label(bytes: u64) -> String {
     const KIB: f64 = 1024.0;
@@ -74,3 +101,6 @@ pub fn size_label(bytes: u64) -> String {
         format!("{:.1} GiB", bytes / KIB / KIB / KIB)
     }
 }
+
+#[cfg(test)]
+mod tests;

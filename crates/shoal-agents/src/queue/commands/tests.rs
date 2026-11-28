@@ -5,10 +5,10 @@ use shoal_daemon_base::{
     run_usage::{RunKey, expected_memory},
 };
 use shoal_protocol::{
-    events::{EventItem, SpaceEvent},
+    events::{CommandRanEvent, EventItem, SpaceEvent},
     model::Workspace,
     protocol::{Body, Response},
-    runs::{AdmissionFrame, AdmitAs, CommandKey, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandEstimate, CommandKey, EstimateSource, RunReport},
     space_names::SpaceSelector,
 };
 use shoal_store::test_support::seeds;
@@ -47,23 +47,39 @@ fn fixture() -> impl Future<Output = Fixture> {
 /// Ask for admission of `shoal run test` in `workspace`, `now` or as the
 /// queue admits it.
 async fn admit(fixture: &Fixture, workspace: &Workspace, now: bool) -> Wrapper {
-    let (response, wrapper) = request(fixture, workspace, now, AdmitAs::New).await;
+    admit_command_key(fixture, workspace, test_command(), now).await
+}
+
+/// Ask for admission of `command` in `workspace`, `now` or as the queue
+/// admits it.
+async fn admit_command_key(
+    fixture: &Fixture,
+    workspace: &Workspace,
+    command: CommandKey,
+    now: bool,
+) -> Wrapper {
+    let (response, wrapper) = request(fixture, workspace, command, now, AdmitAs::New).await;
     assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
     wrapper
 }
 
-/// Ask for admission of `shoal run test` in `workspace` as `admit_as` says,
-/// with the daemon's answer.
+fn test_command() -> CommandKey {
+    CommandKey::Named("test".into())
+}
+
+/// Ask for admission of `command` in `workspace` as `admit_as` says, with
+/// the daemon's answer.
 async fn request(
     fixture: &Fixture,
     workspace: &Workspace,
+    command: CommandKey,
     now: bool,
     admit_as: AdmitAs,
 ) -> (Response, Wrapper) {
     let (client, server) = UnixStream::pair().unwrap();
     let request = CommandRequest {
         space: SpaceSelector::id(&workspace.id),
-        command: CommandKey::Named("test".into()),
+        command,
         now,
         admit_as,
     };
@@ -89,8 +105,13 @@ async fn request(
 }
 
 fn whole_run(peak: u64) -> RunReport {
+    reported_run("run", peak)
+}
+
+/// A whole run that reached `peak`, reported as `report`.
+fn reported_run(report: &str, peak: u64) -> RunReport {
     RunReport::Ran {
-        report: "run".into(),
+        report: report.into(),
         peak,
         duration_ms: 60_000,
         whole: true,
@@ -121,14 +142,17 @@ async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
 }
 
 /// The `Command ran` entries of the journal.
-async fn command_runs(fixture: &Fixture) -> usize {
+async fn command_runs(fixture: &Fixture) -> Vec<CommandRanEvent> {
     let page = events::page(&fixture.agents.store, None, None, 1000);
     let (items, _) = page.await.unwrap();
-    let ran = |item: &&EventItem| match item {
-        EventItem::Event(event) => matches!(event.details.event, SpaceEvent::CommandRan { .. }),
-        _ => false,
+    let ran = |item: EventItem| match item {
+        EventItem::Event(event) => match event.details.event {
+            SpaceEvent::CommandRan { command } => Some(*command),
+            _ => None,
+        },
+        _ => None,
     };
-    items.iter().filter(ran).count()
+    items.into_iter().filter_map(ran).collect()
 }
 
 #[tokio::test]
@@ -142,7 +166,42 @@ async fn a_run_reported_again_is_recorded_once() {
         assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
         wrapper.end(whole_run(3 * GIB)).await;
     }
-    assert_eq!(command_runs(&fixture).await, 1);
+    assert_eq!(command_runs(&fixture).await.len(), 1);
+}
+
+#[tokio::test]
+async fn new_arguments_are_admitted_at_their_family_s_median() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    let argv = |filter: &str| {
+        let words = ["cargo", "nextest", "run", "-E", filter];
+        CommandKey::Argv(words.map(str::to_owned).to_vec())
+    };
+    for (filter, peak) in [
+        ("test(a)", 2 * GIB),
+        ("test(b)", 6 * GIB),
+        ("test(c)", 7 * GIB),
+    ] {
+        let mut wrapper = admit_command_key(&fixture, &workspace, argv(filter), true).await;
+        assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+        wrapper.end(reported_run(filter, peak)).await;
+    }
+    let mut wrapper = admit_command_key(&fixture, &workspace, argv("test(d)"), true).await;
+    assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
+    wrapper.end(whole_run(GIB)).await;
+    let estimates: Vec<_> = (command_runs(&fixture).await.into_iter())
+        .map(|ran| ran.estimate)
+        .collect();
+    let family = CommandEstimate {
+        memory: 6 * GIB,
+        source: EstimateSource::Family,
+    };
+    assert_eq!(
+        estimates.first(),
+        Some(&None),
+        "the first command has no estimate"
+    );
+    assert_eq!(estimates.last(), Some(&Some(family)));
 }
 
 #[tokio::test]
@@ -254,13 +313,21 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
     let running = |execution: &str| AdmitAs::Running {
         execution: execution.into(),
     };
-    let (refused, _) = request(&fixture, &workspace, false, running("other")).await;
+    let (refused, _) = request(
+        &fixture,
+        &workspace,
+        test_command(),
+        false,
+        running("other"),
+    )
+    .await;
     assert!(
         matches!(refused.body, Body::Error { .. }),
         "{:?}",
         refused.body
     );
-    let (response, mut wrapper) = request(&fixture, &workspace, false, running("own")).await;
+    let (response, mut wrapper) =
+        request(&fixture, &workspace, test_command(), false, running("own")).await;
     assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
     assert_eq!(wrapper.frame().await, AdmissionFrame::Admitted);
 }

@@ -18,7 +18,7 @@ pub use tree::{Elsewhere, Listing, space_tree_rows};
 use anyhow::Result;
 use futures_util::future::join_all;
 
-pub use crate::client::output::queue::{held_by_label, size_label};
+pub use crate::client::output::queue::{estimate_source_label, held_by_label, size_label};
 use crate::{
     cli::{
         list_status::{ListStatus, ListStatusStyle},

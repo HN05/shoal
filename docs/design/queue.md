@@ -244,7 +244,8 @@ stops a run that turns out bigger, which runs again.
 
 A configured command without runs, and arguments whose family has no whole
 runs, take the median of the estimates of the repository's commands instead.
-Only a repository's first command counts at nothing.
+Only a repository's first command counts at nothing. `shoal log` and a waiting
+command's message say whose runs its estimate read.
 
 ### Reservation of a command
 

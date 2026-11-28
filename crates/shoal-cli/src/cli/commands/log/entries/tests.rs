@@ -186,3 +186,24 @@ fn a_cleanup_run_shows_its_removals_and_its_failure() {
     assert_eq!(label, "Cleanup failed");
     assert_eq!(details, "denied");
 }
+
+#[test]
+fn a_command_s_run_names_the_estimate_it_was_admitted_at() {
+    let gib = 1u64 << 30;
+    let ran = |estimate: serde_json::Value| {
+        let mut command = serde_json::json!({"command": {"argv": ["cargo", "nextest", "run"]},
+            "peak": 7 * gib, "duration_ms": 192_000, "whole": true});
+        if !estimate.is_null() {
+            command["estimate"] = estimate;
+        }
+        details(serde_json::json!({"kind": "command_ran", "command": command}))
+    };
+    assert_eq!(
+        ran(serde_json::json!({"memory": 6 * gib, "source": "family"})),
+        "cargo nextest run: peak 7.0 GiB in 3m 12s, estimated 6.0 GiB from its family's runs"
+    );
+    assert_eq!(
+        ran(serde_json::Value::Null),
+        "cargo nextest run: peak 7.0 GiB in 3m 12s"
+    );
+}

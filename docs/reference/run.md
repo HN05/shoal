@@ -49,10 +49,12 @@ command's earlier runs used is free, so the builds and tests on a machine take
 turns instead of running it out of memory together. The
 [agent queue](queue.md#commands-and-seed-builds) admits the command at that
 estimate. Meanwhile `shoal queue` lists it and the command prints what it
-waits for, such as `waits for memory: needs 12.0 GiB, 7.0 GiB left`. `--now`
-runs it at once, as the space's [`limits` permission](modes.md#permitted-actions)
-allows. It starts only the first run at once: a run that protection stopped
-waits for healthy readings all the same. A configured `edit` command waits like any other; `shoal edit` with
+waits for, such as
+`waits for memory: needs 12.0 GiB, 7.0 GiB left; estimated from its family's runs`.
+`--now` runs it at once, as the space's
+[`limits` permission](modes.md#permitted-actions) allows. It starts only the
+first run at once: a run that protection stopped waits for healthy readings all
+the same. A configured `edit` command waits like any other; `shoal edit` with
 `$VISUAL` or `$EDITOR` does not wait.
 
 A `shoal run` inside an admitted command, such as one a configured script
@@ -69,7 +71,7 @@ command without such runs takes the median of the repository's command
 estimates, and the repository's first command starts as soon as anything fits.
 The [design](../design/queue.md#expected-memory-of-a-command) says why. Each
 run adds a `Command ran` entry to the space's [log](log.md) with its peak
-memory and how long it ran.
+memory, how long it ran and the estimate it waited for.
 
 Under memory pressure, [protection](load.md) stops the newest commands holding
 memory before it stops any agent. A stopped command prints

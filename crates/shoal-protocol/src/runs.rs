@@ -83,8 +83,13 @@ pub enum AdmitAs {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AdmissionFrame {
     /// The command waits; `held` says for what at the last admission pass,
-    /// none before one has weighed it.
-    Waiting { held: Option<HeldBy> },
+    /// none before one has weighed it, and `estimate` what it is expected
+    /// to use, none before its repository has run a command.
+    Waiting {
+        held: Option<HeldBy>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        estimate: Option<CommandEstimate>,
+    },
     /// The command may run, and holds its admission until it ends.
     Admitted,
     /// Protection stopped the command for `reason`: the wrapper stops it,
