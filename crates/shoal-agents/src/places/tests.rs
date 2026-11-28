@@ -168,7 +168,7 @@ async fn a_place_closes_with_the_workspace_its_record_names() -> Result<()> {
     fixture
         .agents
         .store
-        .run(move |db| record_chat_place(db, &chat, &pane))
+        .write(move |db| record_chat_place(db, &chat, &pane))
         .await?;
     assert_eq!(
         fixture

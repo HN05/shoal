@@ -173,7 +173,7 @@ impl Agents {
     async fn retry_session_closes(&self, daemon: &dyn Daemon, id: Option<String>) {
         let pending = self
             .store
-            .run(move |db| pending::list(db, id.as_deref()))
+            .read(move |db| pending::list(db, id.as_deref()))
             .await;
         match pending {
             Ok(pending) => {
@@ -199,7 +199,7 @@ impl Agents {
             host.close(&self.paths.state, place, &close.owner).await?;
         }
         self.store
-            .run(move |db| pending::forget(db, &close.id))
+            .write(move |db| pending::forget(db, &close.id))
             .await
     }
 

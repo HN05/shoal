@@ -561,7 +561,7 @@ impl Agents {
     pub async fn job_could_start(&self, daemon: &dyn Daemon) -> Result<bool> {
         let records = self.records.clone();
         let any_runner = (self.store)
-            .run(move |db| records.runners_registered(db))
+            .read(move |db| records.runners_registered(db))
             .await?;
         if !any_runner {
             return Ok(false);

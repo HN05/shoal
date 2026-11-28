@@ -117,7 +117,7 @@ async fn the_blockers_of_waiting_launches_are_read_with_the_workspace_each_opens
     let read = fixture
         .agents
         .store
-        .run(|db| crate::queue::blockers::waiting_on(db));
+        .write(|db| crate::queue::blockers::waiting_on(db));
     let read = read.await.unwrap();
     let waiting: Vec<_> = (read.iter())
         .map(|blocker| (&blocker.entry, blocker.space.as_ref()))

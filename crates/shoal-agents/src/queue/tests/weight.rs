@@ -15,7 +15,7 @@ async fn a_light_agent_holds_no_slot_and_starts_beside_full_limits() {
     let id = workspace.id.clone();
     // A heavy agent fills the one slot; a light one beside it takes none.
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             for (execution, mode) in [("heavy", "worker"), ("light", "triage")] {
                 let mut agent = shoal_protocol::test_support::execution(execution, id.as_str());
                 agent.state = ExecutionState::Unknown;

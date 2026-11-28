@@ -8,7 +8,7 @@ async fn database() -> Result<(tempfile::TempDir, Store)> {
     let root = tempfile::tempdir()?;
     let store = Store::open(root.path().join("state.sqlite")).await?;
     store
-        .run(|db| {
+        .write(|db| {
             seeds::ready_workspace(db, "repo", "workspace", "work")?;
             db.execute_batch(
                 "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
@@ -73,7 +73,7 @@ async fn a_failed_deletion_rolls_back_the_whole_expiry() -> Result<()> {
     let (_root, store) = database().await?;
     // Fail the second deletion regardless of the query's row order.
     store
-        .run(|db| {
+        .write(|db| {
             Ok(db.execute_batch(
                 "CREATE TRIGGER fail_expiry AFTER DELETE ON agent_queue
                  WHEN (SELECT count(*) FROM agent_queue) = 1
@@ -86,7 +86,7 @@ async fn a_failed_deletion_rolls_back_the_whole_expiry() -> Result<()> {
         .await
         .expect_err("expiry must fail on the second deletion");
     store
-        .run(|db| {
+        .write(|db| {
             assert_eq!(remaining(db)?, ["launch", "opened", "restore"]);
             Ok(db.execute_batch("DROP TRIGGER fail_expiry;")?)
         })
@@ -96,7 +96,7 @@ async fn a_failed_deletion_rolls_back_the_whole_expiry() -> Result<()> {
         .await?;
     assert_eq!(failures.len(), 3);
     store
-        .run(|db| {
+        .read(|db| {
             assert!(remaining(db)?.is_empty());
             Ok(())
         })

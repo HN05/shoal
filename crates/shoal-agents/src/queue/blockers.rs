@@ -188,7 +188,7 @@ impl Agents {
     ) -> Result<()> {
         let (repository, records) = (repository.cloned(), self.records.clone());
         self.store
-            .run(move |db| ensure_spaces_exist(db, &*records, repository.as_ref(), &blockers))
+            .read(move |db| ensure_spaces_exist(db, &*records, repository.as_ref(), &blockers))
             .await
     }
 
@@ -197,7 +197,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
-        let recorded = self.store.run(waiting_blockers).await?;
+        let recorded = self.store.read(|tx| waiting_blockers(tx)).await?;
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
             readiness.insert(entry, readiness_of(progress).await?);
@@ -215,7 +215,7 @@ impl Agents {
     ) -> Result<Option<Readiness>> {
         let workspace = workspace.to_owned();
         let recorded = (self.store)
-            .run(move |db| opening_blockers(db, &workspace))
+            .read(move |db| opening_blockers(db, &workspace))
             .await?;
         let Some(recorded) = recorded else {
             return Ok(None);
@@ -237,7 +237,7 @@ impl Agents {
     ) -> Result<()> {
         let released = workspace.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",
                     params![BlockerKind::Setup, released],
@@ -283,7 +283,7 @@ impl Agents {
         } = blocker.clone();
         match kind {
             BlockerKind::Launch => {
-                let name = self.store.run(move |db| launch_name(db, &target)).await?;
+                let name = self.store.read(move |db| launch_name(db, &target)).await?;
                 Ok(name.map_or(Progress::Complete, Progress::Waiting))
             }
             BlockerKind::Space => {
@@ -291,7 +291,7 @@ impl Agents {
                 let query = id.clone();
                 match self
                     .store
-                    .run(move |db| shoal_store::spaces::find_workspace(db, &query))
+                    .read(move |db| shoal_store::spaces::find_workspace(db, &query))
                     .await?
                 {
                     Some(workspace) => self.workspace_progress(daemon, workspace).await,
@@ -303,7 +303,7 @@ impl Agents {
                 let workspace = SpaceId::from(target);
                 let name = self
                     .store
-                    .run(move |db| shoal_store::spaces::find_workspace(db, &workspace))
+                    .read(move |db| shoal_store::spaces::find_workspace(db, &workspace))
                     .await?
                     .map(|workspace| workspace.name);
                 Ok(name.map_or(Progress::Complete, |name| {
@@ -313,7 +313,7 @@ impl Agents {
             BlockerKind::Issue => {
                 let (url, records) = (target.clone(), self.records.clone());
                 let linked = (self.store)
-                    .run(move |db| records.issue_workspaces(db, repository.as_ref(), &url))
+                    .read(move |db| records.issue_workspaces(db, repository.as_ref(), &url))
                     .await?;
                 self.issue_progress(daemon, target, linked).await
             }
@@ -407,7 +407,7 @@ impl Agents {
 
     /// The issues, PRs and CI runs queued launches wait for.
     pub async fn queued_forge_blockers(&self) -> Result<HashSet<Target>> {
-        self.store.run(forge_blockers).await
+        self.store.read(|tx| forge_blockers(tx)).await
     }
 
     /// Forget the queued launches' blockers that `lookups` says cleared.
@@ -417,13 +417,13 @@ impl Agents {
             .map(|(target, _)| target.clone())
             .collect();
         self.store
-            .run(move |db| forget_blockers(db, &cleared))
+            .write(move |db| forget_blockers(db, &cleared))
             .await
     }
 }
 
 /// Each blocker of the waiting launches with its entry, in queue order.
-fn waiting_blockers(db: &mut Connection) -> Result<Vec<(QueueEntryId, Recorded)>> {
+fn waiting_blockers(db: &Connection) -> Result<Vec<(QueueEntryId, Recorded)>> {
     Ok(db
         .prepare(
             "SELECT d.entry_id,q.repository_id,d.kind,d.target
@@ -474,7 +474,7 @@ pub fn waiting_on(db: &Connection) -> Result<Vec<WaitingBlocker>> {
 
 /// The blockers besides its setup of the launch waiting to open
 /// `workspace`, if one does.
-fn opening_blockers(db: &mut Connection, workspace: &SpaceId) -> Result<Option<Vec<Recorded>>> {
+fn opening_blockers(db: &Connection, workspace: &SpaceId) -> Result<Option<Vec<Recorded>>> {
     let launch: Option<(QueueEntryId, RepositoryId)> = db
         .query_row(
             "SELECT id,repository_id FROM agent_queue
@@ -512,7 +512,7 @@ fn launch_name(db: &Connection, id: &str) -> Result<Option<String>> {
 }
 
 /// The issues, PRs and CI runs queued launches wait for.
-fn forge_blockers(db: &mut Connection) -> Result<HashSet<Target>> {
+fn forge_blockers(db: &Connection) -> Result<HashSet<Target>> {
     Ok(db
         .prepare("SELECT DISTINCT kind,target FROM agent_queue_blockers WHERE kind IN (?1,?2,?3)")?
         .query_map(
@@ -522,7 +522,7 @@ fn forge_blockers(db: &mut Connection) -> Result<HashSet<Target>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-fn forget_blockers(db: &mut Connection, cleared: &[Target]) -> Result<()> {
+fn forget_blockers(db: &Connection, cleared: &[Target]) -> Result<()> {
     for (kind, target) in cleared {
         db.execute(
             "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",

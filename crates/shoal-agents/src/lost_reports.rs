@@ -204,7 +204,7 @@ impl Agents {
         let query = execution.clone();
         let found = self
             .store
-            .run(move |db| shoal_store::find_execution(db, &query))
+            .read(move |db| shoal_store::find_execution(db, &query))
             .await?;
         let Some(found) = found.filter(|found| found.space_id == *space) else {
             return Ok(Reporter::Gone);
@@ -227,7 +227,7 @@ impl Agents {
         let id = space.to_owned();
         let current = self
             .store
-            .run(move |db| crate::turn_state::get(db, &id))
+            .read(move |db| crate::turn_state::get(db, &id))
             .await?;
         Ok(self.report_times.is_latest(space, current.as_ref(), made))
     }

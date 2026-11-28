@@ -221,7 +221,7 @@ async fn load_leaves_a_coordinator_running_above_an_agent_it_cannot_reach() {
     // Recorded as the daemon that tracked it left it.
     let id = unreached.plan.id.clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE executions SET agent='claude' WHERE id=?1", [id])?;
             Ok(())
         })

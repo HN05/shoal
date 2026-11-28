@@ -32,7 +32,7 @@ impl Agents {
             agent: agent.to_owned(),
         };
         self.store
-            .run(move |db| record_waiting_restore(db, &restore).map(|_| ()))
+            .write(move |db| record_waiting_restore(db, &restore).map(|_| ()))
             .await
     }
 
@@ -46,7 +46,7 @@ impl Agents {
             let id = execution.to_owned();
             let state = self
                 .store
-                .run(move |db| {
+                .read(move |db| {
                     Ok(db
                         .query_row(
                             "SELECT state FROM agent_queue WHERE execution_id=?1",
@@ -76,7 +76,7 @@ impl Agents {
         self.agent_queue.revoke_restore(execution);
         let execution = execution.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE agent_queue SET state=?2 WHERE execution_id=?1",
                     params![execution, QueueState::Queued],
@@ -92,7 +92,7 @@ impl Agents {
         let execution = execution.to_owned();
         let removed = self
             .store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("DELETE FROM agent_queue WHERE execution_id=?1", [execution])?;
                 Ok(())
             })

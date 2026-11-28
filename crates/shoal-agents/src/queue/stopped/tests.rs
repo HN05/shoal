@@ -26,7 +26,7 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
     let state = if starting { "starting" } else { "queued" };
     let execution = execution.to_owned();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
                      execution_id,state,created_at,seen_at,space_id)
@@ -43,7 +43,7 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
 async fn a_conversions_or_a_starting_restore_moves_the_agent() {
     let fixture = Fixture::new().await;
     (fixture.agents.store)
-        .run(|db| {
+        .write(|db| {
             seeds::ready_workspace(db, "repo", "workspace", "work")?;
             Ok(())
         })
@@ -60,7 +60,7 @@ async fn a_conversions_or_a_starting_restore_moves_the_agent() {
     assert!(moves().await.unwrap());
 
     (fixture.agents.store)
-        .run(|db| Ok(db.execute("DELETE FROM agent_queue WHERE id='converted'", [])?))
+        .write(|db| Ok(db.execute("DELETE FROM agent_queue WHERE id='converted'", [])?))
         .await
         .unwrap();
     queue_restore(&fixture, "starting", true, false).await;

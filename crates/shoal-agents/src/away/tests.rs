@@ -70,7 +70,7 @@ async fn a_space_has_something_to_do_while_its_agent_works_or_waits_to_be_restor
     let launching = fixture.workspace("launching").await;
     let (idle_id, launching_id) = (idle.id.clone(), launching.id.clone());
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             // A launch, whose agent never ran, has nothing to carry.
             db.execute(
                 "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
@@ -196,7 +196,7 @@ async fn a_working_chat_takes_the_workspace_whose_worktree_it_runs_in() {
     .unwrap();
     fixture.daemon.spaces.lock().unwrap().push(chat);
     (fixture.agents.store)
-        .run(|db| {
+        .write(|db| {
             db.execute(
                 "INSERT INTO space_agent_state(space_id,state,since) VALUES ('chat','working',1)",
                 [],

@@ -137,7 +137,7 @@ impl Agents {
         let own = self.own_agents().await?;
         let records = self.records.clone();
         self.store
-            .run(move |db| agents_have_work(db, &*records, &own, work))
+            .read(move |db| agents_have_work(db, &*records, &own, work))
             .await
     }
 }

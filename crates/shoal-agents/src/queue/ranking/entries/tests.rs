@@ -13,7 +13,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
     let repo = fixture.repository().await;
     let id = repo.id.clone();
     let queued_after = (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             let insert = |entry: &str| {
                 db.execute(
                     "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,state,created_at)

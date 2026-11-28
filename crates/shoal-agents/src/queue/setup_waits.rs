@@ -40,7 +40,7 @@ impl Agents {
         let _gate = self.agent_queue.lock_admission().await;
         let workspace = workspace.to_owned();
         let released = (self.store)
-            .run(move |db| released_at_once(db, &workspace))
+            .read(move |db| released_at_once(db, &workspace))
             .await?;
         // A restore that runs the agent itself holds its entry meanwhile.
         let held = self.agent_queue.held();
@@ -79,7 +79,7 @@ impl Agents {
     pub async fn launch_awaiting_setup(&self, workspace: &SpaceId) -> Result<Option<QueueEntry>> {
         let workspace = workspace.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let query = format!("SELECT {ENTRY_COLUMNS} {AWAITING_SETUP}");
                 let selection = params![workspace, QueueKind::Launch, QueueState::Queued];
                 Ok(db.query_row(&query, selection, entry).optional()?)

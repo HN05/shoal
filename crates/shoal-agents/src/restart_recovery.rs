@@ -248,7 +248,7 @@ impl Agents {
             let id = space.id.clone();
             let executions = self
                 .store
-                .run(move |db| shoal_store::executions(db, &id))
+                .read(move |db| shoal_store::executions(db, &id))
                 .await?;
             for execution in executions {
                 if execution.state != ExecutionState::Unknown {
@@ -339,7 +339,7 @@ impl Agents {
         let id = id.to_owned();
         let execution = self
             .store
-            .run(move |db| shoal_store::find_execution(db, &id))
+            .read(move |db| shoal_store::find_execution(db, &id))
             .await?;
         Ok(execution.is_some_and(|execution| execution.state == ExecutionState::Unknown))
     }

@@ -226,7 +226,7 @@ impl Agents {
     pub async fn reported_turn(&self, id: &ExecutionId) -> Option<AgentState> {
         let execution = id.to_owned();
         let reported = (self.store)
-            .run(move |db| reported_by_execution(db, &execution))
+            .read(move |db| reported_by_execution(db, &execution))
             .await;
         reported.unwrap_or_else(|error| {
             crate::log!("turn of execution {id} unreadable: {error:#}");
@@ -241,7 +241,7 @@ impl Agents {
     pub async fn keep_stopped_turn(&self, id: &ExecutionId, scan: Option<&Scan>) {
         let query = id.to_owned();
         let kept = async {
-            let reported = self.store.run(move |db| reported_by(db, &query)).await?;
+            let reported = self.store.read(move |db| reported_by(db, &query)).await?;
             let Some(turn) = reported else {
                 return Ok(());
             };
@@ -327,7 +327,7 @@ impl Agents {
         state: AgentState,
     ) -> Result<AgentStatus> {
         let id = daemon.space(selector).await?.id.to_owned();
-        let recorded = self.store.run(move |db| get(db, &id)).await?;
+        let recorded = self.store.read(move |db| get(db, &id)).await?;
         Ok(recorded.unwrap_or_else(|| unrecorded(state, UnixTime::now())))
     }
 

@@ -202,7 +202,7 @@ impl Agents {
             return None;
         }
         let execution = id.to_owned();
-        let recorded = self.store.run(move |db| get(db, &execution)).await;
+        let recorded = self.store.read(move |db| get(db, &execution)).await;
         recorded.unwrap_or_else(|error| {
             log!("stop of execution {id} unreadable: {error:#}");
             None
@@ -247,7 +247,7 @@ impl Agents {
     /// restore is cancelled.
     pub async fn forget_agent_stop(&self, id: &ExecutionId) {
         let execution = id.to_owned();
-        if let Err(error) = self.store.run(move |db| delete(db, &execution)).await {
+        if let Err(error) = self.store.write(move |db| delete(db, &execution)).await {
             log!("stop of execution {id} not forgotten: {error:#}");
         }
     }
@@ -343,7 +343,7 @@ impl Agents {
         }
         let execution = id.to_owned();
         let recorded = (self.store)
-            .run(move |db| set(db, &execution, &protection))
+            .write(move |db| set(db, &execution, &protection))
             .await;
         if let Err(error) = recorded {
             log!("stop of reattached execution {id} not recorded: {error:#}");

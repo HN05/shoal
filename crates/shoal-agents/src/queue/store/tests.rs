@@ -7,7 +7,7 @@ async fn the_last_sequence_number_holds_after_the_newest_entry_leaves() {
     let repo = fixture.repository().await;
     let id = repo.id.clone();
     let (before, after) = (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,state,created_at)
                  VALUES ('gone','launch',?1,'gone','claude','{}','{}','queued',10)",
@@ -41,7 +41,7 @@ async fn the_waiting_launches_are_read_with_their_issues_labels() {
     let waiting = labelled("waiting").await;
     assert_eq!(started.state, QueueState::Starting);
 
-    let read = fixture.agents.store.run(|db| labelled_launches(db));
+    let read = fixture.agents.store.write(|db| labelled_launches(db));
     let launch = LabelledLaunch {
         id: waiting.id,
         repository: waiting.repository_id.unwrap(),
@@ -57,10 +57,9 @@ async fn a_launch_queues_the_agent_of_the_workspace_it_opens_alone() {
     let launched = crate::queue::tests::add(&fixture, "launched").await;
     let launched = launched.entry.unwrap().space().unwrap().clone();
 
-    let queues = fixture
-        .agents
-        .store
-        .run(move |db| Ok([launched, other.id].map(|space| queues_agent_of(db, &space).unwrap())));
+    let queues = fixture.agents.store.write(move |db| {
+        Ok([launched, other.id].map(|space| queues_agent_of(db, &space).unwrap()))
+    });
     assert_eq!(queues.await.unwrap(), [true, false]);
 }
 
@@ -74,7 +73,7 @@ async fn a_waiting_job_queues_in_its_repository_without_holding_work_there() {
         "run": {"url": "https://forge.example/team/repo/actions/runs/1", "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
     }))
     .unwrap();
-    let read = fixture.agents.store.run(move |db| {
+    let read = fixture.agents.store.write(move |db| {
         crate::queue::jobs::queue(db, &repo, &job)?;
         let read = |repository| {
             Ok::<_, anyhow::Error>((queues_in(db, repository)?, queues_work_in(db, repository)?))

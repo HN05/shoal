@@ -662,7 +662,7 @@ impl Agents {
         }
         let record_id = id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE executions SET child=NULL,group_id=NULL WHERE id=?1",
                     [record_id],
@@ -688,7 +688,7 @@ impl Agents {
         let stopped = async {
             let record = self
                 .store
-                .run(move |db| shoal_store::find_execution(db, &query_id))
+                .read(move |db| shoal_store::find_execution(db, &query_id))
                 .await?
                 .ok_or_else(|| anyhow::anyhow!("execution no longer exists"))?;
             let scan = scan_processes(&record).await?;
@@ -1016,7 +1016,7 @@ impl Agents {
         let execution = id.to_owned();
         let recorded = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT agent,space_id FROM executions WHERE id=?1 AND agent IS NOT NULL",
@@ -1061,7 +1061,7 @@ impl Agents {
     pub async fn recorded_agent_spaces(&self) -> anyhow::Result<HashSet<SpaceId>> {
         let agents = self
             .store
-            .run(|db| shoal_store::agent_executions(db))
+            .read(|tx| shoal_store::agent_executions(tx))
             .await?;
         Ok(agents.into_keys().collect())
     }

@@ -221,7 +221,7 @@ async fn the_sweep_retries_failed_closes_once_the_workspace_is_gone() {
     assert_eq!(host.closed(), ["live"]);
     let id = workspace.id.clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE owned_places SET space_id='gone' WHERE space_id=?1",
                 [id],

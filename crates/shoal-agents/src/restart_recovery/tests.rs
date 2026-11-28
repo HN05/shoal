@@ -78,7 +78,7 @@ async fn interrupted(
     let group = child.as_ref().map(|child| child.pid);
     let saved = (id.clone(), workspace_id.clone());
     (locked.fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             let mut recorded =
                 shoal_protocol::test_support::execution(id.as_str(), workspace_id.as_str());
             recorded.state = ExecutionState::Unknown;
@@ -285,7 +285,7 @@ async fn ended_in_place(locked: &Locked, id: &str, wrapper: &Identity, origin: &
     let (id, space) = (id.to_owned(), locked.workspace.id.clone());
     let (wrapper, origin) = (wrapper.clone(), origin.clone());
     (locked.fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             let mut recorded = shoal_protocol::test_support::execution(&id, space.as_str());
             recorded.state = ExecutionState::Unknown;
             recorded.wrapper = Some(wrapper);
@@ -362,7 +362,7 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
     // exited before its identity was read.
     unstarted(&locked, "started", &wrapper).await;
     (locked.fixture.agents.store)
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE executions SET group_id=1 WHERE id='started'", [])?;
             Ok(())
         })

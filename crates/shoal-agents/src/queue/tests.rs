@@ -109,7 +109,7 @@ pub(crate) async fn queued(fixture: &Fixture, name: &str) -> String {
 pub(crate) async fn abandon_starts(fixture: &Fixture) {
     let past = crate::time::UnixTime::now() - START_GRACE - Duration::from_secs(1);
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE agent_queue SET seen_at=?1", [past])?;
             Ok(())
         })
@@ -425,7 +425,7 @@ async fn each_agent_execution_uses_its_own_slot() {
     let id = workspace.id.clone();
     // Two agents await reattachment in one workspace after a daemon restart.
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             for execution in ["first", "second"] {
                 seeds::bare_execution(db, execution, &id, ExecutionState::Unknown)?;
             }
@@ -453,7 +453,7 @@ async fn a_ci_jobs_runner_awaiting_reattachment_holds_no_agent_slot() {
     let id = workspace.id.clone();
     // A job's runner awaits reattachment after a daemon restart.
     (fixture.agents.store)
-        .run(move |db| seeds::bare_execution(db, "runner", &id, ExecutionState::Unknown))
+        .write(move |db| seeds::bare_execution(db, "runner", &id, ExecutionState::Unknown))
         .await
         .unwrap();
     (fixture.records.job_workspaces.lock().unwrap()).insert(workspace.id.clone());
@@ -717,7 +717,7 @@ async fn restart_keeps_restores_in_order_without_starting_one_twice() {
     // over its restore, which waits for healthy readings and a free slot.
     let gone = agents[1].0.clone();
     (restarted.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("DELETE FROM executions WHERE id=?1", [gone])?;
             Ok(())
         })
@@ -904,7 +904,7 @@ async fn a_source_this_build_cannot_read_leaves_the_entry_consumed() {
         .unwrap();
     let id = entry.id.clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             let unknown = r#"{"kind":"webhook"}"#;
             db.execute(
                 "UPDATE agent_queue SET source=?2 WHERE id=?1",
@@ -1004,7 +1004,7 @@ async fn a_launch_waiting_for_setup_takes_a_permission_change() {
     let narrowing = async || {
         let id = entry.id.clone();
         (fixture.agents.store)
-            .run(move |db| {
+            .write(move |db| {
                 let row = "SELECT * FROM agent_queue WHERE id=?1";
                 Ok(db.query_row(row, [id], super::store::planned_start)?)
             })
@@ -1151,7 +1151,7 @@ async fn limit_claude(fixture: &Fixture) -> (SpaceSelector, crate::time::UnixTim
     let mut running = shoal_protocol::test_support::execution("running", workspace.id.as_str());
     running.agent = Some("claude".into());
     (fixture.agents.store)
-        .run(move |db| seeds::execution(db, &running, None))
+        .write(move |db| seeds::execution(db, &running, None))
         .await
         .unwrap();
     let until = crate::time::UnixTime::now() + Duration::from_secs(3600);
@@ -1212,7 +1212,7 @@ async fn any_agent_of_the_tool_that_gets_an_answer_lifts_its_upstream_limit() {
     let claude = add(&fixture, "claude").await.entry.unwrap();
     let space = selector.given_id().unwrap().clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             for (id, agent) in [("codex-agent", "codex"), ("other-claude", "claude")] {
                 let mut other = shoal_protocol::test_support::execution(id, space.as_str());
                 other.agent = Some(agent.into());

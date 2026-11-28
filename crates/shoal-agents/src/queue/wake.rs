@@ -138,7 +138,7 @@ impl Agents {
         workspace_id: &SpaceId,
     ) -> Result<HashSet<ExecutionId>> {
         let id = workspace_id.to_owned();
-        let queued = self.store.run(move |db| queued_restores(db, &id)).await?;
+        let queued = self.store.read(move |db| queued_restores(db, &id)).await?;
         let carriers = self.carriers();
         let mut idle: HashSet<ExecutionId> = (queued.into_iter())
             .filter(|restore| {
@@ -163,7 +163,7 @@ impl Agents {
     /// The IDs of the restore entries that wait for an update, whose agent
     /// stopped between turns.
     pub async fn restores_waiting_for_updates(&self) -> Result<HashSet<QueueEntryId>> {
-        let restores = self.store.run(|db| restore_rows(db)).await?;
+        let restores = self.store.read(|db| restore_rows(db)).await?;
         Ok((restores.into_iter())
             .filter(|row| self.stopped_as(&row.workspace, &row.execution) == Stopped::BetweenTurns)
             .map(|row| row.id)

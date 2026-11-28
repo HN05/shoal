@@ -15,7 +15,7 @@ async fn workspace_in(fixture: &Fixture, state: ExecutionState) -> Workspace {
     let workspace = fixture.workspace("reporter").await;
     let id = workspace.id.clone();
     (fixture.agents.store)
-        .run(move |db| seeds::bare_execution(db, "agent", &id, state))
+        .write(move |db| seeds::bare_execution(db, "agent", &id, state))
         .await
         .unwrap();
     workspace
@@ -65,7 +65,7 @@ async fn state(fixture: &Fixture, workspace: &Workspace) -> Option<AgentStatus> 
     fixture
         .agents
         .store
-        .run(move |db| crate::turn_state::current(db, &id))
+        .read(move |db| crate::turn_state::current(db, &id))
         .await
         .unwrap()
 }
@@ -178,7 +178,7 @@ async fn a_lost_report_waits_for_its_execution_to_reattach() {
     fixture
         .agents
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE executions SET state='running' WHERE space_id=?1",
                 [id],
@@ -230,7 +230,7 @@ async fn a_lost_report_waits_for_its_agent_to_register() {
     fixture
         .agents
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute("UPDATE executions SET agent='claude' WHERE id='agent'", [])?;
             Ok(())
         })
@@ -300,7 +300,7 @@ async fn a_lost_report_whose_record_failed_is_recovered_on_the_next_pass() {
             fixture
                 .agents
                 .store
-                .run(move |db| {
+                .write(move |db| {
                     db.execute_batch(sql)?;
                     Ok(())
                 })
@@ -446,7 +446,7 @@ async fn a_failed_turn_lost_before_a_later_idle_report_is_still_retried() {
     let retry = fixture
         .agents
         .store
-        .run(move |db| crate::turn_retry::get(db, &id))
+        .read(move |db| crate::turn_retry::get(db, &id))
         .await
         .unwrap();
     assert!(retry.is_some(), "the failed turn is retried");

@@ -64,7 +64,7 @@ async fn a_wrapper_between_runs_reattaches_after_its_child_was_forgotten() {
     // The daemon released the exited child, then went away before answering.
     let forget = id.clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE executions SET child=NULL,group_id=NULL WHERE id=?1",
                 [forget],

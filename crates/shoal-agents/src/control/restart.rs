@@ -328,7 +328,7 @@ impl Agents {
         let execution = id.to_owned();
         match self
             .store
-            .run(move |db| shoal_store::find_execution(db, &execution))
+            .read(move |db| shoal_store::find_execution(db, &execution))
             .await
         {
             Ok(execution) => execution.and_then(|execution| execution.origin),

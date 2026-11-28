@@ -120,7 +120,7 @@ impl Agents {
         } = {
             let records = self.records.clone();
             (self.store)
-                .run(move |db| persisted_slots(db, &*records))
+                .read(move |db| persisted_slots(db, &*records))
                 .await?
         };
         let now = UnixTime::now();

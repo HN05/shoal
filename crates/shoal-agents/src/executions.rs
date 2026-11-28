@@ -291,7 +291,7 @@ impl Agents {
         let space = id.clone();
         let executions = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 let mut statement = db.prepare("SELECT id FROM executions WHERE space_id=?1")?;
                 let rows = statement.query_map([&space], |row| row.get::<_, ExecutionId>(0))?;
                 Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -311,7 +311,7 @@ impl Agents {
         let query = id.clone();
         let recorded = self
             .store
-            .run(move |db| shoal_store::find_execution(db, &query))
+            .read(move |db| shoal_store::find_execution(db, &query))
             .await
             .unwrap();
         if let Some(execution) = &recorded
@@ -872,7 +872,7 @@ impl Agents {
         let query_id = id.clone();
         let needs_scan = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(
                     shoal_store::find_execution(db, &query_id)?.is_none_or(|execution| {
                         execution.wrapper.is_some()
@@ -1086,7 +1086,7 @@ impl Agents {
         let query_id = id.to_owned();
         let execution = self
             .store
-            .run(move |db| shoal_store::find_execution(db, &query_id))
+            .read(move |db| shoal_store::find_execution(db, &query_id))
             .await?;
         let Some(execution) = execution else {
             return Ok(Some("execution record is missing".into()));

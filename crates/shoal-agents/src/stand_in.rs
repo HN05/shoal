@@ -141,7 +141,7 @@ impl StandIn {
         let id = id.to_owned();
         let store = self.store();
         store
-            .run(move |db| shoal_store::lifecycle::lifecycle(db, &id))
+            .write(move |db| shoal_store::lifecycle::lifecycle(db, &id))
             .await
     }
 

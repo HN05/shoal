@@ -15,7 +15,7 @@ async fn turn(fixture: &Fixture, id: &SpaceId) -> i64 {
     fixture
         .agents
         .store
-        .run(move |db| {
+        .read(move |db| {
             Ok(db.query_row(
                 "SELECT turn FROM space_agent_state WHERE space_id=?1",
                 [id],
@@ -34,7 +34,7 @@ async fn turn_generations_count_turn_starts_and_continue_after_the_state_goes() 
     let execution = |name: &'static str| {
         let id = id.clone();
         (fixture.agents.store)
-            .run(move |db| seeds::bare_execution(db, name, &id, ExecutionState::Running))
+            .write(move |db| seeds::bare_execution(db, name, &id, ExecutionState::Running))
     };
     execution("agent").await.unwrap();
     let selected = SpaceSelector::id(&workspace.id);
@@ -59,7 +59,7 @@ async fn turn_generations_count_turn_starts_and_continue_after_the_state_goes() 
     // The state goes with its execution, and the next one counts on.
     let ended = id.clone();
     (fixture.agents.store)
-        .run(move |db| Ok(db.execute("DELETE FROM executions WHERE space_id=?1", [ended])?))
+        .write(move |db| Ok(db.execute("DELETE FROM executions WHERE space_id=?1", [ended])?))
         .await
         .unwrap();
     execution("next").await.unwrap();
@@ -75,7 +75,7 @@ async fn an_interrupt_stays_with_the_execution_whose_turn_it_ended() {
     fixture
         .agents
         .store
-        .run(move |db| {
+        .write(move |db| {
             for execution in ["first", "second"] {
                 seeds::bare_execution(db, execution, &id, ExecutionState::Running)?;
             }
@@ -102,7 +102,7 @@ async fn an_interrupt_stays_with_the_execution_whose_turn_it_ended() {
     let interrupted = fixture
         .agents
         .store
-        .run(|db| interrupted(db, &"second".into()))
+        .write(|db| interrupted(db, &"second".into()))
         .await
         .unwrap();
     assert!(!interrupted);
@@ -290,7 +290,7 @@ async fn a_forgotten_execution_keeps_its_turn_in_the_record_it_saved() {
     fixture
         .agents
         .store
-        .run(move |db| {
+        .write(move |db| {
             for execution in ["stopped", "exited"] {
                 seeds::bare_execution(db, execution, &id, ExecutionState::Unknown)?;
             }

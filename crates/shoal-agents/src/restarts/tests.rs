@@ -243,7 +243,7 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
     // The space shows how its agent restarts.
     let id = workspace.id.clone();
     let listed = (fixture.agents.store)
-        .run(move |db| record::current(db, &id))
+        .write(move |db| record::current(db, &id))
         .await
         .unwrap();
     assert_eq!(listed, Some(waiting()));
@@ -712,7 +712,7 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     }
     // As the removal of the space deletes its record.
     (fixture.agents.store)
-        .run(|db| Ok(db.execute("DELETE FROM agent_restarts", [])?))
+        .write(|db| Ok(db.execute("DELETE FROM agent_restarts", [])?))
         .await
         .unwrap();
     fixture

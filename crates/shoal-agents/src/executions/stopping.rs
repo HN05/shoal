@@ -153,10 +153,10 @@ impl Agents {
         daemon: &dyn Daemon,
         launches: QueuedLaunches,
     ) -> Result<Vec<Space>> {
-        let mut targets = self.store.run(|db| running_workspaces(db)).await?;
+        let mut targets = self.store.read(|db| running_workspaces(db)).await?;
         let records = self.records.clone();
         let converting = (self.store)
-            .run(move |db| records.converting_to_workspaces(db))
+            .read(move |db| records.converting_to_workspaces(db))
             .await?;
         targets.extend(converting.iter().cloned());
         targets.extend(self.pending_restore_workspaces().await?);
@@ -438,7 +438,7 @@ impl Agents {
                 let id = id.to_owned();
                 let records = self.records.clone();
                 let waits = (self.store)
-                    .run(move |db| records.preparation_waits(db, &id))
+                    .read(move |db| records.preparation_waits(db, &id))
                     .await?;
                 Ok(waits.map(|_| Vec::new()))
             }
@@ -638,7 +638,7 @@ impl Agents {
             let query_id = id.clone();
             let executions = self
                 .store
-                .run(move |db| shoal_store::executions(db, &query_id))
+                .read(move |db| shoal_store::executions(db, &query_id))
                 .await?;
             if executions.is_empty() {
                 return Ok(());
@@ -687,7 +687,7 @@ impl Agents {
             let query_id = space.to_owned();
             let executions = self
                 .store
-                .run(move |db| shoal_store::executions(db, &query_id))
+                .read(move |db| shoal_store::executions(db, &query_id))
                 .await?;
             let Some(execution) = executions.iter().find(|execution| execution.id == *id) else {
                 return Ok(());

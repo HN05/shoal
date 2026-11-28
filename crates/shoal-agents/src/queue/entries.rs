@@ -264,7 +264,7 @@ impl Agents {
         let ranked = self.ranked_queue(daemon).await?;
         let oneshots = self.agent_queue.waiting_oneshots();
         let (mut entries, failed, commands) = (self.store)
-            .run(move |db| {
+            .read(move |db| {
                 let failed = super::failures::entries(db)?;
                 Ok((all_entries(db)?, failed, waiting_commands(db, oneshots)?))
             })
@@ -278,7 +278,7 @@ impl Agents {
     pub async fn queued_plan(&self, id: &QueueEntryId) -> Result<QueuedPlan> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let (entry, start) = db
                     .query_row(
                         &format!(
@@ -347,7 +347,7 @@ impl Agents {
     async fn return_start(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.to_owned();
         (self.store)
-            .run(move |db| super::store::return_start(db, &id))
+            .write(move |db| super::store::return_start(db, &id))
             .await
     }
 
@@ -367,7 +367,7 @@ impl Agents {
         self.agent_queue.release(id);
         let (id, now) = (id.to_owned(), UnixTime::now());
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE agent_queue SET seen_at=?2 WHERE id=?1",
                     params![id, now],
@@ -381,14 +381,14 @@ impl Agents {
     pub async fn queue_entry_present(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| shoal_store::exists(db, "SELECT 1 FROM agent_queue WHERE id=?1", [id]))
+            .read(move |db| shoal_store::exists(db, "SELECT 1 FROM agent_queue WHERE id=?1", [id]))
             .await
     }
 
     pub async fn queue_entry_starting(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 shoal_store::exists(
                     db,
                     "SELECT 1 FROM agent_queue WHERE id=?1 AND state=?2",
@@ -450,7 +450,7 @@ impl Agents {
     pub async fn has_queued_launch(&self, space_id: &SpaceId) -> Result<bool> {
         let space_id = space_id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 shoal_store::exists(
                     db,
                     "SELECT 1 FROM agent_queue WHERE kind=?2 AND (space_id=?1 OR opens_workspace_id=?1
@@ -465,7 +465,7 @@ impl Agents {
     /// or starts.
     pub async fn queued_agent_workspaces(&self) -> Result<HashSet<SpaceId>> {
         self.store
-            .run(|db| {
+            .read(|db| {
                 Ok(db
                     .prepare(
                         "SELECT DISTINCT COALESCE(space_id,opens_workspace_id) FROM agent_queue
@@ -577,7 +577,7 @@ impl Agents {
     pub async fn started_launch(&self, entry: &QueueEntryId) -> Result<Option<SpaceId>> {
         let entry = entry.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT workspace_id FROM started_launches

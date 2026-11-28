@@ -131,7 +131,7 @@ impl Agents {
         // lock its closes hold.
         let _ownership = self.place_ownership.lock().await;
         self.store
-            .run(move |db| insert_owned(db, &id, &origin))
+            .write(move |db| insert_owned(db, &id, &origin))
             .await
     }
 
@@ -142,7 +142,7 @@ impl Agents {
         let id = chat.to_owned();
         let _ownership = self.place_ownership.lock().await;
         (self.store)
-            .run(move |db| record_chat_place(db, &id, &place))
+            .write(move |db| record_chat_place(db, &id, &place))
             .await
     }
 
@@ -151,7 +151,7 @@ impl Agents {
     pub async fn place_runs_elsewhere(&self, place: &Origin, space: &SpaceId) -> Result<bool> {
         let (place, space) = (place.clone(), space.clone());
         self.store
-            .run(move |db| runs_elsewhere(db, &place, &space))
+            .read(move |db| runs_elsewhere(db, &place, &space))
             .await
     }
 
@@ -187,7 +187,7 @@ impl Agents {
     /// The places Shoal created for `space`, or for every space, with the
     /// space each belongs to.
     pub async fn owned_places(&self, space: Option<SpaceId>) -> Result<Vec<(SpaceId, Origin)>> {
-        self.store.run(move |db| owned(db, space.as_ref())).await
+        self.store.read(move |db| owned(db, space.as_ref())).await
     }
 
     /// Whose `place` is for the space `selector` names: the record's owner
@@ -221,7 +221,7 @@ impl Agents {
     pub async fn place_owner(&self, place: &Origin) -> Result<Option<(SpaceId, Origin)>> {
         let (host, server, place) = (place.host, place.server(), place.id().to_owned());
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         &format!(
@@ -238,7 +238,7 @@ impl Agents {
 
     /// Forget `place` once it is closed.
     pub async fn forget_owned_place(&self, place: Origin) -> Result<()> {
-        self.store.run(move |db| forget_owned(db, &place)).await
+        self.store.write(move |db| forget_owned(db, &place)).await
     }
 }
 

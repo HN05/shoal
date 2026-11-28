@@ -667,7 +667,7 @@ async fn a_restore_whose_agent_never_starts_expires_and_says_so() {
     fixture
         .agents
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE agent_queue SET seen_at=?1", [past])?;
             Ok(())
         })

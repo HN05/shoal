@@ -546,7 +546,7 @@ impl Agents {
     pub async fn queue_requested_restores(&self) -> Result<()> {
         let (spaces, recorded) = self
             .store
-            .run(move |db| Ok((open_spaces(db)?, recorded_executions(db)?)))
+            .read(move |db| Ok((open_spaces(db)?, recorded_executions(db)?)))
             .await?;
         for space in spaces {
             for (execution, env) in recovery::restore_requests(&self.paths, &space.id)? {
@@ -587,14 +587,14 @@ impl Agents {
     /// its execution has ended. A restore whose record is gone is forgotten,
     /// and one whose record cannot be read waits.
     pub async fn adopt_orphaned_restores(&self) -> Result<()> {
-        let orphaned = self.store.run(|db| orphaned_restores(db)).await?;
+        let orphaned = self.store.read(|db| orphaned_restores(db)).await?;
         for (space, execution) in orphaned {
             let path = recovery::record_path(&self.paths, &space, &execution);
             let Ok(record) = recovery::Record::load(&path) else {
                 continue;
             };
             (self.store)
-                .run(move |db| take_over(db, &execution, record.as_ref()))
+                .write(move |db| take_over(db, &execution, record.as_ref()))
                 .await?;
         }
         Ok(())
@@ -613,7 +613,7 @@ impl Agents {
             return Ok(());
         }
         let ids: Vec<_> = left.iter().map(|restore| restore.id.clone()).collect();
-        self.store.run(move |db| delete_waiting(db, &ids)).await?;
+        self.store.write(move |db| delete_waiting(db, &ids)).await?;
         for restore in left {
             self.tell_restore_left(daemon, &restore).await;
         }
@@ -628,7 +628,7 @@ impl Agents {
     pub async fn return_recovery_starts(&self) -> Result<()> {
         let starts = self
             .store
-            .run(move |db| automatic_restores(db, QueueState::Starting))
+            .read(move |db| automatic_restores(db, QueueState::Starting))
             .await?;
         let mut ids = Vec::new();
         for restore in starts {
@@ -639,7 +639,7 @@ impl Agents {
                 ids.push(restore.id);
             }
         }
-        self.store.run(move |db| requeue_starts(db, &ids)).await
+        self.store.write(move |db| requeue_starts(db, &ids)).await
     }
 
     /// The restores in `state` the daemon starts of agents load or disk
@@ -647,7 +647,7 @@ impl Agents {
     async fn load_restores(&self, state: QueueState) -> Result<Vec<AutomaticRestore>> {
         let restores = self
             .store
-            .run(move |db| automatic_restores(db, state))
+            .read(move |db| automatic_restores(db, state))
             .await?;
         Ok((restores.into_iter())
             .filter(|restore| {
@@ -670,13 +670,13 @@ impl Agents {
     /// Forget the waiting restores whose stopped agent's record is gone, as
     /// after `shoal restore --now` or `--discard-agent`.
     pub async fn forget_resolved_restores(&self) -> Result<()> {
-        let waiting = self.store.run(|db| waiting_restores(db)).await?;
+        let waiting = self.store.read(|db| waiting_restores(db)).await?;
         let resolved = resolved_restores(&self.paths, waiting);
         if resolved.is_empty() {
             return Ok(());
         }
         self.store
-            .run(move |db| delete_waiting(db, &resolved))
+            .write(move |db| delete_waiting(db, &resolved))
             .await
     }
 
@@ -696,7 +696,7 @@ impl Agents {
         self.clear_restore_requests(workspace_id)?;
         let id = workspace_id.to_owned();
         (self.store)
-            .run(move |db| delete_stopped_restores(db, &id))
+            .write(move |db| delete_stopped_restores(db, &id))
             .await?;
         // An agent no longer asleep no longer works its issues.
         daemon.settle_agent(workspace_id);
@@ -718,7 +718,7 @@ impl Agents {
     pub async fn pending_restore_workspaces(&self) -> Result<HashSet<SpaceId>> {
         let (spaces, queued) = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 let spaces = shoal_store::spaces::all_facts(db)?
                     .into_iter()
                     .map(|space| space.id);
@@ -738,7 +738,7 @@ impl Agents {
     /// The executions of stopped agents whose restore the daemon starts from
     /// the queue, unlike one a waiting wrapper restores.
     pub async fn queued_stopped_restores(&self) -> Result<HashSet<ExecutionId>> {
-        self.store.run(|db| stopped_restores(db)).await
+        self.store.read(|db| stopped_restores(db)).await
     }
 
     /// Whether a restore in the queue is about to run the agent of the space
@@ -768,7 +768,7 @@ impl Agents {
     pub async fn restores_stopped_agent(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 shoal_store::exists(
                     db,
                     "SELECT 1 FROM agent_queue WHERE id=?1 AND kind=?2 AND env IS NOT NULL",

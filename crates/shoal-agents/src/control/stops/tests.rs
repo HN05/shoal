@@ -56,7 +56,7 @@ async fn recorded(fixture: &Arc<Fixture>, id: &ExecutionId) -> Option<Protection
     fixture
         .agents
         .store
-        .run(move |db| get(db, &id))
+        .read(move |db| get(db, &id))
         .await
         .unwrap()
 }
@@ -187,7 +187,7 @@ async fn a_load_stop_the_store_cannot_record_still_stops_the_agent() {
     fixture
         .agents
         .store
-        .run(|db| {
+        .write(|db| {
             db.execute_batch("DROP TABLE agent_stops")?;
             Ok(())
         })

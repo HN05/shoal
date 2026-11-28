@@ -81,7 +81,7 @@ impl Agents {
         let _ownership = self.place_ownership.lock().await;
         let lookup = place.clone();
         if (self.store)
-            .run(move |db| places::occupied(db, &lookup))
+            .read(move |db| places::occupied(db, &lookup))
             .await?
         {
             return Ok(());

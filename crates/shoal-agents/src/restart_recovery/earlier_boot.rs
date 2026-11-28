@@ -23,7 +23,7 @@ impl Agents {
     pub async fn forget_earlier_boot(&self, daemon: &dyn Daemon) -> Result<()> {
         let ended = self
             .store
-            .run(|db| {
+            .read(|db| {
                 let mut executions = shoal_store::all_executions(db)?;
                 executions.retain(|execution| {
                     execution.state == ExecutionState::Unknown && ran_in_earlier_boot(execution)
@@ -115,7 +115,7 @@ impl Agents {
         let id = execution.id.clone();
         let agent = self
             .store
-            .run(move |db| crate::executions::execution_agent(db, &id))
+            .read(move |db| crate::executions::execution_agent(db, &id))
             .await?;
         let Some(name) = agent else {
             return Ok(None);

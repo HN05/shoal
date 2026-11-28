@@ -44,7 +44,7 @@ fn everything() -> QueuedStart {
 async fn stored(fixture: &Fixture, entry: &QueueEntry) -> (serde_json::Value, QueuedStart) {
     let id = entry.id.clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             let read = "SELECT * FROM agent_queue WHERE id=?1";
             Ok(db.query_row(read, [id], |row| {
                 let plan: String = row.get("plan")?;

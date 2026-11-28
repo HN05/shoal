@@ -30,7 +30,7 @@ async fn failed_start(fixture: &Fixture) -> (Workspace, QueueEntry) {
 async fn plan(fixture: &Fixture, entry: &QueueEntry) -> QueuedStart {
     let id = entry.id.clone();
     (fixture.agents.store)
-        .run(move |db| {
+        .write(move |db| {
             let row = "SELECT * FROM agent_queue WHERE id=?1";
             Ok(db.query_row(row, [id], crate::queue::store::planned_start)?)
         })

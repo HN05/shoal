@@ -294,7 +294,7 @@ impl Agents {
     /// keeps them waiting until it is released.
     pub async fn waiting_launch_workspaces(&self) -> Result<HashSet<SpaceId>> {
         self.store
-            .run(|db| {
+            .read(|db| {
                 Ok(db
                     .prepare(
                         "SELECT DISTINCT opens_workspace_id FROM agent_queue
