@@ -1,9 +1,10 @@
 //! The memory agents' work takes.
+use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Memory;
 
 use crate::daemon::manager::Manager;
-use crate::process::load::WorkLimit;
+use crate::process::load::{self, MemoryLevels, MemoryReading, WorkLimit};
 use crate::protocol::ScopeMemory;
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -18,5 +19,15 @@ impl Memory for Manager {
 
     fn work_limit(&self) -> Option<WorkLimit> {
         self.work_limit()
+    }
+
+    fn read_memory(&self, levels: &MemoryLevels) -> Result<MemoryReading> {
+        // A test daemon's tests decide what it admits, whatever the memory
+        // of the machine running them.
+        #[cfg(any(test, feature = "test-support"))]
+        if self.operations.fakes() {
+            return Ok(shoal_agents::capacity::ample_memory());
+        }
+        load::memory(levels, self.work_limit())
     }
 }

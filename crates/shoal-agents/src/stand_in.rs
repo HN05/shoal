@@ -14,7 +14,7 @@ use futures_util::future::BoxFuture;
 use shoal_core::{
     config::{Effective, repo::ConfigLayers},
     hooks::HookKind,
-    process::load::WorkLimit,
+    process::load::{MemoryLevels, MemoryReading, WorkLimit},
 };
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
@@ -858,6 +858,10 @@ impl Memory for StandIn {
 
     fn work_limit(&self) -> Option<WorkLimit> {
         Default::default()
+    }
+
+    fn read_memory(&self, _: &MemoryLevels) -> Result<MemoryReading> {
+        Ok(crate::capacity::ample_memory())
     }
 }
 

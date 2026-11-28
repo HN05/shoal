@@ -22,7 +22,7 @@ use crate::daemon::{
 impl Host for Manager {
     fn clear_of_overload(&self, paths: &[&Path]) -> bool {
         let overload = &self.config().machine.overload;
-        let sample = capacity::sample(paths, overload, self.work_limit());
+        let sample = capacity::sample(paths, overload, self);
         let disk_floor = if overload.warning.enabled {
             overload.warning.disk_free_bytes()
         } else {

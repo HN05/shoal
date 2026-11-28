@@ -598,7 +598,7 @@ impl Agents {
     ) -> Result<(capacity::HostSample, capacity::Room)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let sample = capacity::sample(&paths, overload, daemon.work_limit());
+        let sample = capacity::sample(&paths, overload, daemon);
         let agents = capacity::Agents::count(activities.iter().copied());
         Ok((sample, capacity::room(sample, agents, overload)))
     }

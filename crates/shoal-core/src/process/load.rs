@@ -4,7 +4,8 @@ mod cpu;
 mod memory;
 
 pub use cpu::{CpuTicks, cpu_ticks};
+pub(crate) use memory::MemoryLevel;
 pub use memory::{
-    Memory, MemoryPressure, MemoryReading, SampledWork, Stall, WorkLimit, WorkMemory, memory, ram,
+    Memory, MemoryLevels, MemoryPressure, MemoryReading, SampledWork, Stall, WorkLimit, WorkMemory,
+    memory, ram,
 };
-pub(crate) use memory::{MemoryLevel, MemoryLevels};

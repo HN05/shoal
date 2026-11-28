@@ -35,9 +35,8 @@ pub fn bounded<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
 }
 
 /// Replace the fixture's global config with `text`, keeping admission off
-/// the host's readings: under the default measured limit, critical memory
-/// or disk on the machine running the tests holds a restore back for as
-/// long as it lasts, and under a fixed one, disk does.
+/// the host's disk: low disk on the machine running the tests holds a
+/// restore back for as long as it lasts, under any limit.
 pub async fn configure_fixture(manager: &Manager, text: &str) {
     configure_limits(manager, text, "enabled = false\n").await;
 }

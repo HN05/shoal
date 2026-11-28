@@ -10,7 +10,7 @@ use rusqlite::{Connection, Transaction};
 use shoal_core::{
     config::{Effective, repo::ConfigLayers},
     hooks::HookKind,
-    process::load::WorkLimit,
+    process::load::{MemoryLevels, MemoryReading, WorkLimit},
 };
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
@@ -610,6 +610,10 @@ pub trait Memory: Send + Sync {
 
     /// The limit of the agents' work slice, where one applies.
     fn work_limit(&self) -> Option<WorkLimit>;
+
+    /// The memory admission reads against `levels`: the machine's, with
+    /// that of Shoal's work against its limit.
+    fn read_memory(&self, levels: &MemoryLevels) -> Result<MemoryReading>;
 }
 
 /// The hub, through which a machine hands its spaces over as it shuts down, or

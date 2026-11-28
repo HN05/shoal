@@ -3,6 +3,7 @@
 use std::{path::Path, time::Duration};
 
 use crate::config::overload::Overload;
+use crate::daemon::Memory;
 use crate::fsutil;
 use crate::model::HeldBy;
 use crate::process::load;
@@ -273,12 +274,12 @@ impl Agents {
     }
 }
 
-/// Probe the same memory and disk sources used by overload protection, with
-/// Shoal's work against its `work` limit. The first path is daemon state;
-/// later paths are workspaces awaiting cleanup. A failed probe never
-/// authorizes more work; deleted workspaces are skipped.
-pub fn sample(paths: &[&Path], settings: &Overload, work: Option<load::WorkLimit>) -> HostSample {
-    let (memory, memory_room) = sample_memory(settings, work);
+/// Probe the memory `memory` reads and the disk sources overload
+/// protection reads. The first path is daemon state; later paths are
+/// workspaces awaiting cleanup. A failed probe never authorizes more work;
+/// deleted workspaces are skipped.
+pub fn sample(paths: &[&Path], settings: &Overload, memory: &(impl Memory + ?Sized)) -> HostSample {
+    let (memory, memory_room) = sample_memory(settings, memory);
     HostSample {
         memory,
         memory_room,
@@ -286,19 +287,37 @@ pub fn sample(paths: &[&Path], settings: &Overload, work: Option<load::WorkLimit
     }
 }
 
-/// Whether admission reads no memory of the machine it runs on, as in the
-/// daemon's unit tests, which admit agents whatever the memory of the
-/// machine running them; those of memory admission test its readings
-/// through the functions that turn them into room.
-const READS_NO_HOST_MEMORY: bool = cfg!(test);
-
 /// The memory state and room of one reading: healthy and unlimited with
 /// memory protection off.
-fn sample_memory(settings: &Overload, work: Option<load::WorkLimit>) -> (MemoryState, Option<u64>) {
-    if !settings.memory.enabled || READS_NO_HOST_MEMORY {
+fn sample_memory(
+    settings: &Overload,
+    memory: &(impl Memory + ?Sized),
+) -> (MemoryState, Option<u64>) {
+    if !settings.memory.enabled {
         return (MemoryState::Healthy, Some(u64::MAX));
     }
-    reading_memory(load::memory(&settings.memory_levels(), work), settings)
+    reading_memory(memory.read_memory(&settings.memory_levels()), settings)
+}
+
+/// A reading of a machine with all its memory free, which a test daemon's
+/// admission reads in place of the memory of the machine running it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn ample_memory() -> load::MemoryReading {
+    let memory = load::Memory {
+        total: 1 << 50,
+        available: 1 << 50,
+    };
+    load::MemoryReading {
+        memory,
+        stall: None,
+        work: None,
+        pressure: load::MemoryPressure {
+            critical: false,
+            stalled: false,
+            warning: false,
+            safe: true,
+        },
+    }
 }
 
 /// The memory state and room of `reading`: unavailable without room after
