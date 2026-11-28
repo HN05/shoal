@@ -1,84 +1,17 @@
 //! Shoal's log: every space's events, removed spaces' included until they
 //! expire, with Shoal's own.
 use anyhow::Result;
-use rusqlite::{Transaction, params};
 
-use super::{EventCursor, EventKind, STORED, Stored, log_entry};
+use super::log_reader::{Journal, newest_shown};
 use crate::store::Store;
 use shoal_protocol::log::{LogEntry, LogFilter};
-
-/// How many journal rows a read of Shoal's log takes at a time.
-const BATCH: u32 = 500;
 
 /// The newest `limit` events of Shoal's log that `filter` shows, oldest
 /// first.
 pub async fn read(store: &Store, filter: LogFilter, limit: u32) -> Result<Vec<LogEntry>> {
-    store.read(move |tx| newest_shown(tx, filter, limit)).await
-}
-
-/// The newest `limit` events that `filter` shows, oldest first, read back
-/// from the newest a batch at a time.
-fn newest_shown(tx: &Transaction<'_>, filter: LogFilter, limit: u32) -> Result<Vec<LogEntry>> {
-    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-    let mut shown = Vec::new();
-    let mut before = EventCursor::new(i64::MAX);
-    while shown.len() < limit {
-        let batch = batch_before(tx, before, filter)?;
-        let Some(oldest) = batch.last() else {
-            break;
-        };
-        before = oldest.id();
-        for entry in batch {
-            if shown.len() < limit && shows(tx, &entry, filter)? {
-                shown.push(entry);
-            }
-        }
-    }
-    shown.reverse();
-    Ok(shown)
-}
-
-/// Up to [`BATCH`] events before `before`, newest first, leaving out for
-/// [`LogFilter::Entries`] the frequent events it never shows.
-fn batch_before(
-    tx: &Transaction<'_>,
-    before: EventCursor,
-    filter: LogFilter,
-) -> Result<Vec<LogEntry>> {
-    let mut statement = tx.prepare(&format!(
-        "SELECT {STORED} FROM space_events
-         WHERE id<?1 AND (?2 OR NOT bulk) ORDER BY id DESC LIMIT ?3"
-    ))?;
-    let rows = statement.query_map(
-        params![before, filter == LogFilter::All, BATCH],
-        Stored::read,
-    )?;
-    let mut entries = Vec::new();
-    for row in rows {
-        entries.extend(log_entry(row?.decode()?));
-    }
-    Ok(entries)
-}
-
-/// Whether `filter` shows `entry`. A workspace's creation after its removal
-/// is the reopening its restore records, so only every event shows it.
-fn shows(tx: &Transaction<'_>, entry: &LogEntry, filter: LogFilter) -> Result<bool> {
-    if filter == LogFilter::All {
-        return Ok(true);
-    }
-    let LogEntry::Event(event) = entry else {
-        return Ok(entry.is_entry());
-    };
-    if event.details.kind() != EventKind::Created {
-        return Ok(entry.is_entry());
-    }
-    let reopened: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM space_events
-             WHERE space_id=?1 AND id<?2 AND kind=?3)",
-        params![event.details.space_id, event.id, EventKind::Removed],
-        |row| row.get(0),
-    )?;
-    Ok(!reopened)
+    store
+        .read(move |tx| newest_shown(tx, Journal::Shoal, filter, limit))
+        .await
 }
 
 #[cfg(test)]

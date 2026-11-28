@@ -1,8 +1,9 @@
 //! A space's log, read from the journal.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 
-use super::{EventKind, STORED, Stored, log_entry};
+use super::EventKind;
+use super::log_reader::{Journal, newest_shown};
 use crate::store::Store;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::log::{LogEntry, LogFilter};
@@ -15,8 +16,9 @@ pub async fn read(
     filter: LogFilter,
     limit: u32,
 ) -> Result<Vec<LogEntry>> {
-    let events = store.run(move |db| events_of(db, &id)).await?;
-    Ok(shown(events, filter, limit))
+    store
+        .read(move |tx| newest_shown(tx, Journal::Space(&id), filter, limit))
+        .await
 }
 
 /// The removed space `id`, while the journal keeps its removal.
@@ -42,41 +44,6 @@ pub async fn parent_at_removal(store: &Store, id: SpaceId) -> Result<Option<Spac
                 .optional()?)
         })
         .await
-}
-
-/// Every event of the space `id`, oldest first.
-fn events_of(db: &Connection, id: &SpaceId) -> Result<Vec<LogEntry>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {STORED} FROM space_events WHERE space_id=?1 ORDER BY id"
-    ))?;
-    let rows = statement.query_map([id], Stored::read)?;
-    let mut entries = Vec::new();
-    for row in rows {
-        entries.extend(log_entry(row?.decode()?));
-    }
-    Ok(entries)
-}
-
-/// The newest `limit` of `events` that `filter` shows. A workspace's
-/// creation after its removal is the reopening its restore records, so
-/// only every event shows it.
-fn shown(events: Vec<LogEntry>, filter: LogFilter, limit: u32) -> Vec<LogEntry> {
-    let mut removed = false;
-    let mut shown: Vec<_> = events
-        .into_iter()
-        .filter(|entry| {
-            let kind = match entry {
-                LogEntry::Event(event) => Some(event.details.kind()),
-                _ => None,
-            };
-            let reopened = removed && kind == Some(EventKind::Created);
-            removed |= kind == Some(EventKind::Removed);
-            filter == LogFilter::All || (entry.is_entry() && !reopened)
-        })
-        .collect();
-    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-    shown.drain(..shown.len().saturating_sub(limit));
-    shown
 }
 
 #[cfg(test)]

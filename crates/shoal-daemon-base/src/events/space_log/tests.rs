@@ -1,4 +1,44 @@
+use std::path::Path;
+
 use super::*;
+use shoal_protocol::events::{AgentStateEvent, EventCursor, SpaceEvent};
+use shoal_protocol::state::AgentState;
+use shoal_protocol::test_support;
+use shoal_store::test_support::seeds;
+
+/// A store in a temporary state directory.
+async fn store() -> (tempfile::TempDir, Store) {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("state.db");
+    (
+        temp,
+        shoal_store::test_support::unsynced_store(path)
+            .await
+            .unwrap(),
+    )
+}
+
+/// Journal `event` for the workspace `id` and return its journal ID.
+fn record(db: &rusqlite::Connection, id: &str, event: SpaceEvent) -> anyhow::Result<EventCursor> {
+    let details = test_support::workspace_event(id, id, Path::new("/fix"), event);
+    Ok(EventCursor::new(seeds::space_event(db, &details)?))
+}
+
+fn created() -> SpaceEvent {
+    SpaceEvent::Created {
+        base_ref: None,
+        base_workspace: None,
+        parent: None,
+    }
+}
+
+fn working() -> SpaceEvent {
+    SpaceEvent::AgentState {
+        agent_state: AgentStateEvent {
+            state: Some(AgentState::Working),
+        },
+    }
+}
 
 fn kinds(entries: &[LogEntry]) -> Vec<EventKind> {
     entries
@@ -10,27 +50,88 @@ fn kinds(entries: &[LogEntry]) -> Vec<EventKind> {
         .collect()
 }
 
-#[test]
-fn a_restore_shows_as_restored_rather_than_created_again() {
-    let event = |id, kind: &str| {
-        serde_json::from_value::<LogEntry>(serde_json::json!({
-            "type": "event", "id": id, "created_at": 1, "kind": kind, "space_id": "w",
-            "space_kind": "workspace",
-            "repository_id": "r", "name": "fix", "path": "/fix", "branch": "fix",
-            "cause": null, "error": null,
-        }))
-        .unwrap()
-    };
-    let events = vec![
-        event(1, "created"),
-        event(2, "removed"),
-        event(3, "created"),
-        event(4, "ready"),
-        event(5, "restored"),
-    ];
+fn ids(entries: &[LogEntry]) -> Vec<EventCursor> {
+    entries.iter().map(LogEntry::id).collect()
+}
+
+#[tokio::test]
+async fn a_restore_shows_as_restored_rather_than_created_again() {
+    let (_temp, store) = store().await;
+    store
+        .run(|db| {
+            for event in [
+                created(),
+                SpaceEvent::Removed,
+                created(),
+                SpaceEvent::Ready,
+                SpaceEvent::Restored,
+            ] {
+                record(db, "fix", event)?;
+            }
+            anyhow::Ok(())
+        })
+        .await
+        .unwrap();
+    let entries = read(&store, "fix".into(), LogFilter::Entries, 50)
+        .await
+        .unwrap();
     assert_eq!(
-        kinds(&shown(events.clone(), LogFilter::Entries, 50)),
+        kinds(&entries),
         [EventKind::Created, EventKind::Removed, EventKind::Restored]
     );
-    assert_eq!(shown(events, LogFilter::All, 50).len(), 5);
+    let all = read(&store, "fix".into(), LogFilter::All, 50)
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 5);
+}
+
+/// The journal IDs of the entries and of every event that `fix` records,
+/// between another space's events, in a history longer than a batch.
+async fn long_history(store: &Store) -> (Vec<EventCursor>, Vec<EventCursor>) {
+    store
+        .run(|db| {
+            let (mut entries, mut every) = (Vec::new(), Vec::new());
+            let created = record(db, "fix", created())?;
+            entries.push(created);
+            every.push(created);
+            for turn in 0..1200 {
+                record(db, "other", SpaceEvent::Restored)?;
+                // Ready is no entry, so a batch holds rows that do not show.
+                every.push(record(db, "fix", SpaceEvent::Ready)?);
+                let entry = record(db, "fix", SpaceEvent::Restored)?;
+                entries.push(entry);
+                every.push(entry);
+                if turn % 3 == 0 {
+                    every.push(record(db, "fix", working())?);
+                }
+            }
+            anyhow::Ok((entries, every))
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_space_s_log_reads_its_newest_entries_across_batches() {
+    let (_temp, store) = store().await;
+    let (entries, _) = long_history(&store).await;
+    let newest = read(&store, "fix".into(), LogFilter::Entries, 1000)
+        .await
+        .unwrap();
+    assert_eq!(ids(&newest), entries[entries.len() - 1000..]);
+    let whole = read(&store, "fix".into(), LogFilter::Entries, 5000)
+        .await
+        .unwrap();
+    assert_eq!(ids(&whole), entries);
+}
+
+#[tokio::test]
+async fn every_event_of_a_space_s_log_includes_its_agent_states_in_order() {
+    let (_temp, store) = store().await;
+    let (_, every) = long_history(&store).await;
+    let newest = read(&store, "fix".into(), LogFilter::All, 600)
+        .await
+        .unwrap();
+    assert_eq!(ids(&newest), every[every.len() - 600..]);
+    assert!(kinds(&newest).contains(&EventKind::AgentState));
 }
