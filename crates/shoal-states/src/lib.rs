@@ -168,7 +168,8 @@ macro_rules! open_enum {
             }
         }
 
-        /// A known name, or any other text kept as it is.
+        /// A known name, or any other text kept as it is: the second branch
+        /// leaves out the known names, so only an `Unknown` value takes it.
         impl $crate::__private::schemars::JsonSchema for $name {
             fn schema_name() -> std::borrow::Cow<'static, str> {
                 stringify!($name).into()
@@ -180,7 +181,7 @@ macro_rules! open_enum {
                 $crate::__private::schemars::json_schema!({
                     "anyOf": [
                         { "type": "string", "enum": [$($wire),+] },
-                        { "type": "string" },
+                        { "type": "string", "not": { "enum": [$($wire),+] } },
                     ],
                 })
             }

@@ -205,6 +205,26 @@ fn an_optional_field_every_sample_gives_fails_as_never_absent() -> Result<()> {
     Ok(())
 }
 
+shoal_states::open_enum! {
+    /// Known names, and any other kept as it is.
+    Outcome {
+        Deleted => "deleted",
+        Kept => "kept",
+    }
+}
+
+#[test]
+fn an_open_enum_needs_a_sample_of_another_name() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let error = failure(dir.path(), &[Outcome::Deleted, Outcome::Kept]);
+    assert!(
+        error.contains("#/anyOf/1: the branch of type \"string\""),
+        "{error}"
+    );
+    let unknown = Outcome::Unknown("archived".into());
+    pins(dir.path(), true).check("outcome", &[Outcome::Deleted, Outcome::Kept, unknown])
+}
+
 /// A field that writes but never reads, so its value does not survive.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Lossy {
