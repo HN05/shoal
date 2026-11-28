@@ -10,6 +10,11 @@ command against a foreground daemon in a temporary home and lists where the
 time went. `--help` shows its options. It builds the `profiling` Cargo
 profile: release code with symbols, for samplers such as samply.
 
+`--across-machines` times a command on a machine joined to a dev hub, for a
+space that another joined machine owns. The hub and both machines run in homes
+and state directories of their own. The report lists each machine's timing
+lines apart.
+
 `SHOAL_PROFILE=1` makes a Shoal process print a `profile` line to stderr for
 each daemon call, daemon request, daemon startup step and subprocess run. A
 daemon also prints one for each call it makes on its hub link (`link`) and
