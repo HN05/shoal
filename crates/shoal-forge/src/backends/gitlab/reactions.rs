@@ -7,7 +7,7 @@ use super::{GitLab, username};
 use crate::{
     items::{
         item::{ItemSteps, text},
-        reaction::{Listed, Reactions, Subject},
+        reaction::{Listed, ReactionShapes, Reactions, Subject},
     },
     transport::{
         account::Account,
@@ -21,6 +21,25 @@ use shoal_forge_types::{
 };
 
 impl Reactions for GitLab {
+    fn reaction_content(&self, name: &str) -> String {
+        github_name(name)
+    }
+
+    fn remove_reaction(&self, endpoint: String, own: &Listed) -> Result<Request> {
+        remove(endpoint, own)
+    }
+
+    /// Any emoji GitLab knows, so GitHub's reactions are suggestions.
+    async fn allowed_reactions(
+        &self,
+        _repo: &ForgeRepo,
+        _account: &Account,
+    ) -> Result<AllowedReactions> {
+        Ok(AllowedReactions::github(true))
+    }
+}
+
+impl ReactionShapes for GitLab {
     fn reactions_endpoint(
         &self,
         repo: &ForgeRepo,
@@ -35,25 +54,8 @@ impl Reactions for GitLab {
         listed(reaction)
     }
 
-    fn reaction_content(&self, name: &str) -> String {
-        github_name(name)
-    }
-
     fn add_reaction(&self, endpoint: String, content: &str) -> Result<Request> {
         Ok(add(endpoint, content))
-    }
-
-    fn remove_reaction(&self, endpoint: String, own: &Listed) -> Result<Request> {
-        remove(endpoint, own)
-    }
-
-    /// Any emoji GitLab knows, so GitHub's reactions are suggestions.
-    async fn allowed_reactions(
-        &self,
-        _repo: &ForgeRepo,
-        _account: &Account,
-    ) -> Result<AllowedReactions> {
-        Ok(AllowedReactions::github(true))
     }
 }
 

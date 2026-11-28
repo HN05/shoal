@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::Bitbucket;
 use crate::{
     capability,
-    items::reaction::{Listed, Reactions, Subject},
+    items::reaction::{Listed, ReactionShapes, Reactions, Subject},
     transport::{account::Account, api::Request},
 };
 use shoal_forge_types::{
@@ -14,6 +14,20 @@ use shoal_forge_types::{
 };
 
 impl Reactions for Bitbucket {
+    fn remove_reaction(&self, _endpoint: String, _own: &Listed) -> Result<Request> {
+        Err(capability::unsupported(self, Capability::Reactions))
+    }
+
+    async fn allowed_reactions(
+        &self,
+        _repo: &ForgeRepo,
+        _account: &Account,
+    ) -> Result<AllowedReactions> {
+        Err(capability::unsupported(self, Capability::Reactions))
+    }
+}
+
+impl ReactionShapes for Bitbucket {
     fn reactions_endpoint(
         &self,
         _repo: &ForgeRepo,
@@ -29,18 +43,6 @@ impl Reactions for Bitbucket {
     }
 
     fn add_reaction(&self, _endpoint: String, _content: &str) -> Result<Request> {
-        Err(capability::unsupported(self, Capability::Reactions))
-    }
-
-    fn remove_reaction(&self, _endpoint: String, _own: &Listed) -> Result<Request> {
-        Err(capability::unsupported(self, Capability::Reactions))
-    }
-
-    async fn allowed_reactions(
-        &self,
-        _repo: &ForgeRepo,
-        _account: &Account,
-    ) -> Result<AllowedReactions> {
         Err(capability::unsupported(self, Capability::Reactions))
     }
 }

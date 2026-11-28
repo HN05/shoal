@@ -29,9 +29,10 @@ use shoal_forge_types::{
     numbers::CommentId,
 };
 
-/// How the forge lists, adds and removes reactions.
+/// How the forge's API shapes reactions: where it keeps them, how it lists
+/// one, and the request that adds one.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
-pub(crate) trait Reactions {
+pub(crate) trait ReactionShapes {
     /// The endpoint that lists the reactions on `subject` of item `number`.
     fn reactions_endpoint(
         &self,
@@ -41,24 +42,28 @@ pub(crate) trait Reactions {
         subject: Subject,
     ) -> Result<String>;
 
+    /// A reaction as the forge lists it, with GitHub's name for its content.
+    fn listed_reaction(&self, reaction: &Value) -> Result<Listed>;
+
+    /// The request that adds a reaction of `content` to the reactions at
+    /// `endpoint`.
+    fn add_reaction(&self, endpoint: String, content: &str) -> Result<Request>;
+}
+
+/// How the forge lists, adds and removes reactions.
+#[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
+pub(crate) trait Reactions: ReactionShapes {
     /// Whether the forge lists the reactions on `subject` in pages; by
     /// default it does.
     fn pages_reactions(&self, _subject: Subject) -> bool {
         true
     }
 
-    /// A reaction as the forge lists it, with GitHub's name for its content.
-    fn listed_reaction(&self, reaction: &Value) -> Result<Listed>;
-
-    /// The content [`Self::listed_reaction`] reports for a reaction the
+    /// The content [`ReactionShapes::listed_reaction`] reports for a reaction the
     /// forge names `name`; by default the name itself.
     fn reaction_content(&self, name: &str) -> String {
         name.to_owned()
     }
-
-    /// The request that adds a reaction of `content` to the reactions at
-    /// `endpoint`.
-    fn add_reaction(&self, endpoint: String, content: &str) -> Result<Request>;
 
     /// The request that removes `own`, the account's reaction, from the
     /// reactions at `endpoint`.

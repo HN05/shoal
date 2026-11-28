@@ -13,7 +13,7 @@ use crate::{
         create::Head,
         discussion::{labels, login, required, text_field},
         item::{ItemRequests, ItemSteps, text, user_names},
-        reaction::{Listed, Subject},
+        reaction::{Listed, ReactionShapes, Subject},
         review::reviewers::team_name,
     },
     transport::{
@@ -205,6 +205,38 @@ impl<T: GitHubShapes> ItemShapes for T {
             HttpMethod::Patch,
             repo.repo_endpoint(&comment),
             Some(json!({ "body": body })),
+        ))
+    }
+}
+
+impl<T: GitHubShapes> ReactionShapes for T {
+    fn reactions_endpoint(
+        &self,
+        repo: &ForgeRepo,
+        _kind: ItemKind,
+        number: u64,
+        subject: Subject,
+    ) -> Result<String> {
+        let endpoint = match comment_path(subject, self) {
+            Some(comment) => format!("{comment}/reactions"),
+            None => format!("issues/{number}/reactions"),
+        };
+        Ok(repo.repo_endpoint(&endpoint))
+    }
+
+    fn listed_reaction(&self, reaction: &Value) -> Result<Listed> {
+        Ok(Listed {
+            id: reaction["id"].clone(),
+            content: text(&reaction["content"]).context("a reaction has no content")?,
+            login: login(&reaction["user"]),
+        })
+    }
+
+    fn add_reaction(&self, endpoint: String, content: &str) -> Result<Request> {
+        Ok(Request::new(
+            HttpMethod::Post,
+            endpoint,
+            Some(json!({ "content": content })),
         ))
     }
 }
@@ -614,20 +646,6 @@ pub(crate) fn commit_statuses(combined: &Value, forge: &impl GitHubShapes) -> Re
 #[cfg(test)]
 mod tests;
 
-/// The endpoint of the reactions on `subject` of item `number`.
-pub(crate) fn reactions_endpoint(
-    repo: &ForgeRepo,
-    number: u64,
-    subject: Subject,
-    forge: &impl GitHubShapes,
-) -> String {
-    let endpoint = match comment_path(subject, forge) {
-        Some(comment) => format!("{comment}/reactions"),
-        None => format!("issues/{number}/reactions"),
-    };
-    repo.repo_endpoint(&endpoint)
-}
-
 /// The path of the comment `subject` in the repository; none for the item
 /// itself.
 fn comment_path(subject: Subject, forge: &impl GitHubShapes) -> Option<String> {
@@ -638,23 +656,7 @@ fn comment_path(subject: Subject, forge: &impl GitHubShapes) -> Option<String> {
     }
 }
 
-pub(crate) fn listed_reaction(reaction: &Value) -> Result<Listed> {
-    Ok(Listed {
-        id: reaction["id"].clone(),
-        content: text(&reaction["content"]).context("a reaction has no content")?,
-        login: login(&reaction["user"]),
-    })
-}
-
 pub(crate) async fn own_login(repo: &ForgeRepo, account: &Account) -> Result<String> {
     let user = repo.send(account, &Request::get("user".into())).await?;
     text(&user["login"]).context("the forge did not report your login")
-}
-
-pub(crate) fn add_reaction(endpoint: String, content: &str) -> Request {
-    Request::new(
-        HttpMethod::Post,
-        endpoint,
-        Some(json!({ "content": content })),
-    )
 }

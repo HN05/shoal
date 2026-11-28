@@ -44,7 +44,11 @@ fn blockers_keep_open_issues() {
 #[test]
 fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
     let github = ForgeRepo::parse("https://github.com/team/repo").unwrap();
-    let endpoint = |repo, subject, forge| reactions_endpoint(repo, 4, subject, forge);
+    let endpoint = |repo, subject, forge: &GitHub| {
+        forge
+            .reactions_endpoint(repo, ItemKind::Pr, 4, subject)
+            .unwrap()
+    };
     assert_eq!(
         endpoint(&github, Subject::Item, &GitHub),
         "repos/team/repo/issues/4/reactions"
@@ -59,13 +63,15 @@ fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
     );
     let forgejo = ForgeRepo::parse("https://forge.example/team/repo").unwrap();
     assert!(
-        reactions_endpoint(
-            &forgejo,
-            4,
-            Subject::ReviewComment(CommentId::new(9)),
-            &Forgejo
-        )
-        .ends_with("issues/comments/9/reactions")
+        Forgejo
+            .reactions_endpoint(
+                &forgejo,
+                ItemKind::Pr,
+                4,
+                Subject::ReviewComment(CommentId::new(9))
+            )
+            .unwrap()
+            .ends_with("issues/comments/9/reactions")
     );
     // Comment edits go to the same comments.
     let review_comment = Subject::ReviewComment(CommentId::new(9));
@@ -87,10 +93,10 @@ fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
     );
     assert!(edit(Subject::Item).is_err());
     let reaction = json!({"id": 2, "content": "eyes", "user": {"login": "ann"}});
-    let listed = listed_reaction(&reaction).unwrap();
+    let listed = GitHub.listed_reaction(&reaction).unwrap();
     assert_eq!(
         (listed.content.as_str(), listed.login.as_str()),
         ("eyes", "ann")
     );
-    assert!(listed_reaction(&json!({"user": null})).is_err());
+    assert!(GitHub.listed_reaction(&json!({"user": null})).is_err());
 }
