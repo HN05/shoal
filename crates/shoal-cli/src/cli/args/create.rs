@@ -292,8 +292,8 @@ pub struct StartArgs {
     /// space this runs in, else none.
     #[arg(long, value_name = "SPACE")]
     pub parent: Option<SpaceSelector>,
-    /// The joined machine the new space starts on, by its name or the ID
-    /// shoal hub ls shows, where that machine's queue starts its agent in
+    /// The joined machine the new space starts on, by the number, name or
+    /// ID shoal hub ls shows, where that machine's queue starts its agent in
     /// the background, or at once for --here and --focus, which attach this
     /// terminal to it there; defaults to this machine.
     #[arg(long, value_name = "MACHINE", conflicts_with = "in_workspace")]

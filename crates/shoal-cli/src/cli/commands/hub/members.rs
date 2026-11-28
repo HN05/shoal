@@ -1,6 +1,6 @@
 //! `shoal hub ls` and `shoal hub revoke`.
 use anyhow::Result;
-use shoal_protocol::hub::{HubRole, Listener, Member, Overview, Revoked};
+use shoal_protocol::hub::{HubRole, Listener, Member, Overview, Revoked, RevokedMember};
 
 use crate::{
     cli::{
@@ -36,12 +36,16 @@ fn listener_line(listener: &Listener) -> String {
     }
 }
 
+/// A row for each member, then for each revoked one whose number the hub
+/// still holds back.
 fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
     let now = UnixTime::now();
+    let revoked = (overview.revoked.iter()).map(|revoked| revoked_row(revoked, now));
     let rows = (overview.members.iter())
         .map(|member| {
             let (state, style) = state(member, now);
             [
+                (member.number.to_string(), Some(Style::Muted)),
                 (member.name.clone(), Some(Style::Heading)),
                 (member.kind.to_string(), None),
                 (
@@ -59,8 +63,24 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
                 (member.id.to_string(), Some(Style::Muted)),
             ]
         })
+        .chain(revoked)
         .collect();
     ui::aligned(rows, palette)
+}
+
+fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
+    let member = &revoked.member;
+    let state = format!("revoked {}", revoked.revoked_at.local_ago(now));
+    [
+        (member.number.to_string(), Some(Style::Muted)),
+        (member.name.clone(), Some(Style::Muted)),
+        (member.kind.to_string(), None),
+        (String::new(), None),
+        (state, Some(Style::Muted)),
+        (String::new(), None),
+        (String::new(), None),
+        (member.id.to_string(), Some(Style::Muted)),
+    ]
 }
 
 fn state(member: &Member, now: UnixTime) -> (String, Style) {
@@ -92,7 +112,9 @@ fn revoked_message(revoked: &Revoked, now: UnixTime) -> String {
     let member = &revoked.member;
     let mut message = format!(
         "Revoked the credential of {} {} ({})",
-        member.kind, member.name, member.id
+        member.kind,
+        member.label(),
+        member.id
     );
     if !revoked.fetched.is_empty() {
         message.push_str(&format!(
@@ -132,8 +154,12 @@ pub(in crate::cli::commands) fn role_line(role: &HubRole) -> String {
             let availability = (availability.as_ref())
                 .map(|availability| format!("; availability {availability}"))
                 .unwrap_or_default();
+            let number = match membership.number.get() {
+                0 => String::new(),
+                number => format!("{number} "),
+            };
             format!(
-                "Member of the hub as {} ({}) through {route}, {state}{availability}",
+                "Member of the hub as {number}{} ({}) through {route}, {state}{availability}",
                 membership.name, membership.member
             )
         }

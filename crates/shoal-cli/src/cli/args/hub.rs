@@ -26,7 +26,7 @@ pub enum HubCommand {
     /// install it too. A hub that Homebrew installed is refused: run brew upgrade hn05/tap/shoal
     /// there.
     Update,
-    /// Revoke the credential of a machine or device, named by its ID or name.
+    /// Revoke the credential of a machine or device, named by its number, ID or name.
     Revoke { member: String },
 }
 
@@ -38,7 +38,8 @@ pub struct JoinArgs {
     /// A command whose standard input and output reach the hub's daemon.
     #[arg(long, value_name = "COMMAND")]
     pub connect: Option<String>,
-    /// The name this machine takes on the hub; its host name by default.
+    /// The name this machine takes on the hub, not made only of digits; its host name by
+    /// default.
     #[arg(long)]
     pub name: Option<String>,
 }

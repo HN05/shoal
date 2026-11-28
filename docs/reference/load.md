@@ -614,7 +614,7 @@ updated agent binary runs.
 
 - A named space is restarted on whichever [joined machine](hub.md) runs it.
 - `--all` selects every workspace and chat of this machine.
-- `--machine <name or ID>`, repeatable, selects every space of that machine
+- `--machine <number, name or ID>`, repeatable, selects every space of that machine
   instead. It skips an offline machine and names it.
 - `--agent <name>` selects only the agents of that name, on any machine.
 

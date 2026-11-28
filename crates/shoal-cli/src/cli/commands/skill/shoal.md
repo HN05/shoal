@@ -105,7 +105,7 @@ prepared, until the agent exits.
 its task after `--`. With the same model, the child reads your prompt cache
 instead of writing the conversation again.
 
-`--machine <name or ID>` starts the space on another machine of the hub,
+`--machine <number, name or ID>` starts the space on another machine of the hub,
 below the caller there too. Shoal carries over what the start needs, such as
 a forked session and copied files.
 
@@ -238,7 +238,7 @@ These commands act on the agent of a workspace or a chat alike:
   stopped commands and failed launch. The files stay.
 
 `--all` acts on every space below yours on this machine, and `--machine
-<name>` on those of another joined machine. `stop --yes` confirms that an
+<number>` on those of another joined machine. `stop --yes` confirms that an
 execution Shoal cannot prove ended did end. A space outside your scope is
 refused.
 

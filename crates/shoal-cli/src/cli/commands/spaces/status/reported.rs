@@ -22,7 +22,7 @@ fn render(reported: &ReportedStatus, palette: Palette) {
         palette.paint(Style::Heading, &space.name),
         palette.paint(space.status.style(), space.status.label())
     );
-    outln!("Machine:       {}", reported.machine.name);
+    outln!("Machine:       {}", reported.machine.label());
     outln!("Number:        {}", space.number);
     outln!("Kind:          {}", space.kind);
     if let Some(repository) = &space.repository {

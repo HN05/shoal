@@ -236,7 +236,7 @@ fn another_machines_thread_names_its_machine() {
     let rows = inbox.rows(&[], Palette::stdout(true), None);
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(
-        rows[0].starts_with("thread 4.1") && rows[0].contains(" port  laptop"),
+        rows[0].starts_with("thread 4.1") && rows[0].contains(" port  2 laptop"),
         "{rows:?}"
     );
     assert!(rows[0].contains("Which database?"), "{rows:?}");

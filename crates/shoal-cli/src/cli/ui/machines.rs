@@ -6,8 +6,8 @@ use shoal_protocol::hub::{Member, MemberKind, directory::HubView};
 use super::{Entries, pick_with_header};
 use crate::{cli::context::Context, time::UnixTime};
 
-/// The other machine of `view` the user picks, by the name `--machine`
-/// takes for it: its name, or its ID where another machine has that name.
+/// The other machine of `view` the user picks, by its ID, which a number
+/// a later member may take never stands for.
 pub fn pick_machine(ctx: &Context, prompt: &str, view: &HubView) -> Result<String> {
     let (online, offline) = other_machines(view);
     let header = offline_header(&offline, UnixTime::now());
@@ -18,11 +18,15 @@ pub fn pick_machine(ctx: &Context, prompt: &str, view: &HubView) -> Result<Strin
             .map(|offline| format!("; {offline}"))
             .unwrap_or_default()
     );
-    let entries: Entries = (online.iter())
-        .map(|machine| (machine.id.to_string(), machine.name.clone()))
-        .collect();
-    let id = pick_with_header(ctx, prompt, entries, header.as_deref())?;
-    Ok(named(view, &id))
+    pick_with_header(ctx, prompt, entries(&online), header.as_deref())
+}
+
+/// An entry for each of `machines`, shown by its number and name, which
+/// picks it by its ID.
+fn entries(machines: &[&Member]) -> Entries {
+    (machines.iter())
+        .map(|machine| (machine.id.to_string(), machine.label()))
+        .collect()
 }
 
 pub fn can_pick_machine(view: &HubView) -> bool {
@@ -45,27 +49,11 @@ fn offline_header(offline: &[&Member], now: UnixTime) -> Option<String> {
     }
     let listed: Vec<String> = (offline.iter())
         .map(|machine| match machine.last_seen {
-            Some(seen) => format!("{} (seen {})", machine.name, seen.local_ago(now)),
-            None => format!("{} (never seen)", machine.name),
+            Some(seen) => format!("{} (seen {})", machine.label(), seen.local_ago(now)),
+            None => format!("{} (never seen)", machine.label()),
         })
         .collect();
     Some(format!("Offline: {}", listed.join(", ")))
-}
-
-/// How `--machine` names the machine `id` of `view`: by its name where
-/// that names it back, else by its ID.
-fn named(view: &HubView, id: &str) -> String {
-    let directory = &view.directory;
-    let machine = (directory.machines.iter()).find(|machine| machine.id.as_str() == id);
-    match machine {
-        Some(machine)
-            if (directory.named_machine(&machine.name))
-                .is_ok_and(|named| named.id == machine.id) =>
-        {
-            machine.name.clone()
-        }
-        _ => id.to_owned(),
-    }
 }
 
 #[cfg(test)]

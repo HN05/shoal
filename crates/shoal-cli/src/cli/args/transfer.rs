@@ -20,8 +20,8 @@ pub struct MoveArgs {
     /// Move to another machine's Shoal over SSH: a host, user@host or a ~/.ssh/config alias.
     #[arg(long, value_name = "HOST", conflicts_with_all = ["output", "machine"])]
     pub ssh: Option<String>,
-    /// Move to another machine joined to the same hub, by its name or the ID shoal hub ls
-    /// shows; both machines must be online.
+    /// Move to another machine joined to the same hub, by the number, name or ID shoal hub
+    /// ls shows; both machines must be online.
     #[arg(long, value_name = "MACHINE", conflicts_with = "output")]
     pub machine: Option<String>,
     /// Write to this file for shoal restore --from, to a directory, which several spaces and

@@ -24,13 +24,13 @@ impl<'a> Machines<'a> {
         self.cell(&self.view.machine)
     }
 
-    /// The cell of the machine `id`: its name, with when the hub last saw
-    /// it while it is not connected.
+    /// The cell of the machine `id`: its number and name, with when the
+    /// hub last saw it while it is not connected.
     pub fn cell(&self, id: &MemberId) -> Cell {
         let Some(machine) = self.view.directory.machine(id) else {
             return (id.to_string(), Some(Style::Muted));
         };
-        let name = &machine.name;
+        let name = &machine.label();
         match (machine.connected, machine.last_seen) {
             (true, _) => (name.clone(), None),
             (false, Some(seen)) => {

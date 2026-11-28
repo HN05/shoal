@@ -90,7 +90,7 @@ again. It retires its copies of the spaces that went, as after any takeover.
 ```sh
 shoal pause                    # Stop all work here, send it elsewhere, admit nothing new
 shoal unpause                  # Admit work again and restore what stayed
-shoal pause --machine desktop  # Another machine of the hub, by name or ID
+shoal pause --machine desktop  # Another machine of the hub, by number, name or ID
 ```
 
 `shoal pause` frees a machine, such as a gaming PC, for its user at once. The

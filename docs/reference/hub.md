@@ -8,7 +8,7 @@ shoal hub pair                     # On the hub or a joined machine: a code to j
 shoal hub join <code> [--name N]   # Join this machine with that code
 shoal hub join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
 shoal hub ls                       # The listener, and every machine and device
-shoal hub revoke <machine or device>
+shoal hub revoke <machine or device>   # By the number, name or ID hub ls shows
 shoal hub update                   # The latest release on the hub, from any machine
 shoal hub leave
 ```
@@ -60,7 +60,8 @@ The secret admits one join within ten minutes. `hub pair` warns when the URL
 is `http://` to another machine.
 
 `shoal hub join <code>` joins this machine under its host's name, or the name
-`--name` gives. An app joins as a device with the same code.
+`--name` gives. A name made only of digits is refused, since digits select a
+member by its number. An app joins as a device with the same code.
 
 Each join gives the machine a key pair of its own. A machine that left or was
 revoked joins again as a new member.
@@ -109,16 +110,26 @@ overrides the route a machine joined by.
 
 ## List, revoke and leave
 
-The hub gives each machine and device an ID at pairing. `shoal hub ls` lists
-them with their kind, name, Shoal version and when each was last seen. For
+The hub gives each machine and device an ID and a number at pairing. The
+number is the smallest one free, as a space's is. `shoal hub ls` lists them
+with their number, name, kind, Shoal version and when each was last seen. For
 each machine, it shows its [availability](#availability). For a connected
 machine, it also shows what it last reported for [placement](#placement),
 with the agents it can launch, `capacity` in `--json`, and its speed at each
 repository, `speeds` in `--json`. Anyone lists the members.
 
-`shoal hub revoke` revokes a member by the ID or name `hub ls` shows.
+`shoal hub revoke` revokes a member by the number, ID or name `hub ls` shows.
 `shoal hub leave` revokes this machine's own credential. When it cannot reach
 the hub, it names what to revoke on the hub instead.
+
+A revoked or departed member keeps its number for seven days, and `hub ls`
+lists it as revoked until then. The hub gives the number to a new member only
+after that, so a number you saw lately never names another machine.
+
+Every option that names a machine or device takes its number, as well as its
+name or ID, such as `--machine 2`. A selector made only of digits is always a
+number. Lists name each machine by its number and name. `shoal status` on a
+joined machine shows its own.
 
 ## Refused links
 
@@ -395,7 +406,8 @@ attach files, which the other machine cannot read, or run an agent's hooks.
 ## Select another machine's spaces
 
 `shoal stop`, `shoal resume`, `shoal restart` and
-`shoal restore --discard-agent` take `--machine <name or ID>`, which repeats.
+`shoal restore --discard-agent` take `--machine <number, name or ID>`, which
+repeats.
 It selects the spaces of that machine that `--all` would select there, by what
 the machine last reported:
 
@@ -449,7 +461,7 @@ that machine. It also names `shoal move <id> -o FILE` with
 
 ## Start on another machine
 
-`shoal start --machine <name or ID>` starts a workspace or a chat on another
+`shoal start --machine <number, name or ID>` starts a workspace or a chat on another
 joined machine. The space goes below the space `--parent` names, else below
 the caller's own, else at the top level.
 
