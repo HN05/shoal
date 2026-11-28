@@ -62,10 +62,14 @@ interrupt or the end of the terminal's session ends a command that waits.
 A configured command's runs share one estimate under its name, whatever
 arguments follow it, so `shoal run test -- -p foo` counts at what
 `shoal run test` used. Define a second entry to keep them apart. The estimate of
-`shoal run -- <command>` goes by its exact arguments. A command that has never
-run starts as soon as anything fits, and that run gives it an estimate. Each run
-adds a `Command ran` entry to the space's [log](log.md) with its peak memory and
-how long it ran.
+`shoal run -- <command>` goes by its exact arguments. Arguments that have never
+run take the median of their family's runs, the runs of the same program and
+words before the first option, such as every `cargo nextest run -E …`. A
+command without such runs takes the median of the repository's command
+estimates, and the repository's first command starts as soon as anything fits.
+The [design](../design/queue.md#expected-memory-of-a-command) says why. Each
+run adds a `Command ran` entry to the space's [log](log.md) with its peak
+memory and how long it ran.
 
 Under memory pressure, [protection](load.md) stops the newest commands holding
 memory before it stops any agent. A stopped command prints

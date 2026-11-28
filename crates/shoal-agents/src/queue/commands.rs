@@ -8,13 +8,13 @@ use std::{sync::Arc, time::Duration};
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::{
     events::record_command_ran,
-    run_usage::{RunKey, RunUsage, expected_memory, record_run},
+    run_usage::{RunKey, RunUsage, expected_command_memory, record_run},
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     events::CommandRanEvent,
     model::HeldBy,
-    runs::{AdmissionFrame, AdmitAs, CommandKey, RunReport},
+    runs::{AdmissionFrame, AdmitAs, CommandEstimate, CommandKey, RunReport},
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -48,11 +48,12 @@ pub struct CommandRequest {
 }
 
 /// What a command's admission is for: the space it runs in, the repository
-/// whose runs estimate it, and what they estimate.
+/// whose runs estimate it, and what they estimate, none before the
+/// repository has run a command.
 struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
-    expected: u64,
+    estimate: Option<CommandEstimate>,
 }
 
 /// Admit the command `request` names, then serve its admission on `stream`
@@ -190,9 +191,9 @@ fn reports(reader: OwnedReadHalf) -> mpsc::Receiver<Result<RunReport>> {
 
 impl Agents {
     /// What admitting the command `request` names is for: its space, that
-    /// space's repository, and the memory its earlier runs there estimate,
-    /// none before it has run. A run admitted as running must come from its
-    /// execution's wrapper, the `peer` process.
+    /// space's repository, and the memory the runs there estimate. A run
+    /// admitted as running must come from its execution's wrapper, the
+    /// `peer` process.
     async fn admitting(
         &self,
         daemon: &dyn Daemon,
@@ -206,15 +207,14 @@ impl Agents {
         }
         let repository = (space.repository_id)
             .with_context(|| format!("{} belongs to no repository", space.name))?;
-        let key = RunKey::Command(request.command.clone());
-        let estimated = repository.clone();
-        let expected = (self.store)
-            .read(move |tx| expected_memory(tx, &estimated, &key))
+        let (estimated, command) = (repository.clone(), request.command.clone());
+        let estimate = (self.store)
+            .read(move |tx| expected_command_memory(tx, &estimated, &command))
             .await?;
         Ok(Admitting {
             space: space.id,
             repository,
-            expected: expected.unwrap_or(0),
+            estimate,
         })
     }
 
@@ -258,7 +258,7 @@ impl Agents {
         };
         let measured = Measured {
             kind: MeasuredKind::Command(request.command.to_string()),
-            expected: admitting.expected,
+            expected: admitting.estimate.map_or(0, |estimate| estimate.memory),
         };
         let after_stop = request.admit_as == AdmitAs::AfterStop;
         let admission = self.agent_queue.request_measured(

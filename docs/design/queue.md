@@ -230,8 +230,21 @@ command in: a light command, such as `edit`, measures small and fits at once.
 A command is expected to use what its earlier runs estimate, as a job is. Its
 key is a configured command's name, so an entry run with narrower arguments
 errs high, or the exact arguments of `shoal run -- …`. A seed build's key is
-its repository. One that has not run counts at nothing, starts as soon as
-anything fits, and its first run gives it an estimate.
+its repository. A seed build that has not run counts at nothing, starts as
+soon as anything fits, and its first run gives it an estimate.
+
+Arguments of `shoal run -- …` with no runs of their own take their family's
+estimate: the median peak of the latest whole runs of the same program and
+words before the first option, such as `cargo nextest run`. Agents change a
+test filter on almost every run, and a narrow filter uses about what the whole
+package does, since the filter applies after the build. A median rather than a
+high percentile lets the narrow runs that agents mostly make set the price, so
+one run of the whole workspace does not hold back every new filter. Protection
+stops a run that turns out bigger, which runs again.
+
+A configured command without runs, and arguments whose family has no whole
+runs, take the median of the estimates of the repository's commands instead.
+Only a repository's first command counts at nothing.
 
 ### Reservation of a command
 

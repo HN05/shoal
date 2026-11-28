@@ -12,6 +12,9 @@ use shoal_schedule::placement::snapshot::DEMAND_WINDOW;
 
 use crate::time::UnixTime;
 
+mod commands;
+pub use commands::expected_command_memory;
+
 /// How many of a key's latest whole runs its estimate reads, whatever
 /// their age.
 const WHOLE_RUNS: i64 = 30;
@@ -148,7 +151,7 @@ pub fn expected_memory(
     if peaks.is_empty() {
         return highest_peak(db, repository, key);
     }
-    Ok(Some(percentile(peaks) as u64))
+    Ok(Some(percentile(peaks, PERCENTILE) as u64))
 }
 
 /// The median duration of a key's runs, which the hub compares machines'
@@ -236,12 +239,15 @@ fn whole_peaks(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Resu
     ))?;
     let rows = statement.query_map(
         params![repository, key.kind(), key.text(), WHOLE_RUNS],
-        |row| {
-            let (peak, oom_killed): (i64, bool) = (row.get(0)?, row.get(1)?);
-            Ok(peak as f64 * if oom_killed { OOM_KILLED_FACTOR } else { 1.0 })
-        },
+        |row| Ok(counted_peak(row.get(0)?, row.get(1)?)),
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The peak an estimate counts of a whole run that reached `peak`, raised
+/// by [`OOM_KILLED_FACTOR`] when the OOM killer hit it.
+fn counted_peak(peak: i64, oom_killed: bool) -> f64 {
+    peak as f64 * if oom_killed { OOM_KILLED_FACTOR } else { 1.0 }
 }
 
 /// The highest peak among the runs of `key`.
@@ -254,11 +260,11 @@ fn highest_peak(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Res
     Ok(peak.and_then(|peak| u64::try_from(peak).ok()))
 }
 
-/// The [`PERCENTILE`] of `peaks`, at least one, interpolated between the
-/// two nearest.
-fn percentile(mut peaks: Vec<f64>) -> f64 {
+/// The peak that the `share` of `peaks`, at least one, reach no higher
+/// than, interpolated between the two nearest.
+fn percentile(mut peaks: Vec<f64>, share: f64) -> f64 {
     peaks.sort_by(f64::total_cmp);
-    let rank = PERCENTILE * (peaks.len() - 1) as f64;
+    let rank = share * (peaks.len() - 1) as f64;
     let below = rank.floor() as usize;
     let above = (below + 1).min(peaks.len() - 1);
     peaks[below] + (peaks[above] - peaks[below]) * (rank - below as f64)

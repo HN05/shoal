@@ -41,6 +41,27 @@ impl CommandKey {
     }
 }
 
+/// What a run of a `shoal run` command is expected to use, and whose runs
+/// say so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CommandEstimate {
+    /// In bytes.
+    pub memory: u64,
+    pub source: EstimateSource,
+}
+
+/// Whose runs a command's estimate reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EstimateSource {
+    /// Its own key's.
+    Own,
+    /// Its family's, while its arguments have no runs of their own.
+    Family,
+    /// The repository's commands', while its family has no whole runs.
+    Repository,
+}
+
 /// How a command asks for admission.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
