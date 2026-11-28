@@ -56,7 +56,7 @@ use shoal_refs::CommitId;
 
 use crate::{
     hosts::{HostType, HostTypes},
-    items::{Items, merging::Merging},
+    items::{ItemShapes, Items, merging::Merging},
     transport::account::Account,
 };
 

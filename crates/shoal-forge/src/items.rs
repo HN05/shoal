@@ -40,9 +40,11 @@ use shoal_forge_types::{
     numbers::{IssueNumber, PullNumber},
 };
 
-/// What each forge does its own way with issues and PRs.
+/// How the forge's API shapes issues and PRs: where it keeps them, the
+/// fields that name them, and the requests that comment on them and change
+/// their state.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
-pub(crate) trait Items: Backend {
+pub(crate) trait ItemShapes {
     /// The REST collection PRs are under.
     fn pull_resource(&self) -> &'static str;
 
@@ -65,6 +67,32 @@ pub(crate) trait Items: Backend {
     /// Whether issues and PRs share one sequence, so a number names one item.
     fn numbers_items_together(&self) -> bool;
 
+    /// The ref a remote of the repository keeps PR `number`'s head
+    /// commit under, where the forge keeps one after its branch goes.
+    fn pull_head_ref(&self, number: PullNumber) -> Option<String>;
+
+    fn comment(&self, repo: &ForgeRepo, item: &Item, body: &str) -> Request;
+
+    fn set_state(&self, repo: &ForgeRepo, item: &Item, state: ItemState) -> Result<Request>;
+
+    /// Whether a listed PR's head is `head`.
+    fn has_head(&self, repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool;
+
+    /// The request that replaces the body of the comment `subject` of item
+    /// `number`.
+    fn edit_comment(
+        &self,
+        repo: &ForgeRepo,
+        kind: ItemKind,
+        number: u64,
+        subject: Subject,
+        body: &str,
+    ) -> Result<Request>;
+}
+
+/// What each forge does its own way with issues and PRs.
+#[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
+pub(crate) trait Items: ItemShapes + Backend {
     /// Issues or PRs that `search` matches, newest first, through the
     /// forge's search where it has one: the first `search.limit` matches at
     /// least. The caller drops items beyond the limit and those in a state
@@ -122,10 +150,6 @@ pub(crate) trait Items: Backend {
             .hint_login(self)
     }
 
-    /// The ref a remote of the repository keeps PR `number`'s head
-    /// commit under, where the forge keeps one after its branch goes.
-    fn pull_head_ref(&self, number: PullNumber) -> Option<String>;
-
     /// Read what `edit` needs beyond `current` before it is planned.
     async fn prepare_edit(
         &self,
@@ -140,10 +164,6 @@ pub(crate) trait Items: Backend {
     /// The requests that change `current` as `edit` says, in order.
     fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>>;
 
-    fn comment(&self, repo: &ForgeRepo, item: &Item, body: &str) -> Request;
-
-    fn set_state(&self, repo: &ForgeRepo, item: &Item, state: ItemState) -> Result<Request>;
-
     /// Where activity records a reply in a review thread.
     fn reply_key(&self) -> (&'static str, &'static str);
 
@@ -155,9 +175,6 @@ pub(crate) trait Items: Backend {
         account: &Account,
         head: &Head<'_>,
     ) -> Result<Vec<Value>>;
-
-    /// Whether a listed PR's head is `head`.
-    fn has_head(&self, repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool;
 
     /// The request that reads `branch`, and the JSON pointer to its commit
     /// in the response.
@@ -190,15 +207,4 @@ pub(crate) trait Items: Backend {
             .context("editing a comment needs a login on the forge")?;
         Ok(comment.author.eq_ignore_ascii_case(&login))
     }
-
-    /// The request that replaces the body of the comment `subject` of item
-    /// `number`.
-    fn edit_comment(
-        &self,
-        repo: &ForgeRepo,
-        kind: ItemKind,
-        number: u64,
-        subject: Subject,
-        body: &str,
-    ) -> Result<Request>;
 }

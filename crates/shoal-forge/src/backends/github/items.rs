@@ -8,7 +8,7 @@ use crate::{
         rest,
     },
     conventions::draft::DraftMarker,
-    items::{Items, create::Head, item::ItemSteps, reaction::Subject},
+    items::{Items, create::Head, item::ItemSteps},
     transport::{
         account::Account,
         api::{Request, TransportRequests, encode},
@@ -20,41 +20,15 @@ use shoal_forge_types::{
     items::{
         action::Edit,
         create::{NewIssue, NewPull},
-        item::{Current, Item, ItemState},
+        item::{Current, Item},
         link::ItemKind,
         list::{Matching, Search, StateFilter},
     },
-    numbers::{CommentId, IssueNumber, PullNumber},
+    numbers::{CommentId, IssueNumber},
     raw::HttpMethod,
 };
 
 impl Items for GitHub {
-    fn pull_resource(&self) -> &'static str {
-        "pulls"
-    }
-
-    fn number_field(&self) -> &'static str {
-        "number"
-    }
-
-    fn commit_field(&self) -> &'static str {
-        "sha"
-    }
-
-    fn current(
-        &self,
-        repo: &ForgeRepo,
-        kind: ItemKind,
-        number: u64,
-        value: &Value,
-    ) -> Result<Current> {
-        github_rest::current(repo, kind, number, value, self)
-    }
-
-    fn numbers_items_together(&self) -> bool {
-        true
-    }
-
     /// GitHub filters by text only through its search, which leaves out
     /// a PR's branches, so each listed PR is read in full.
     async fn list_items(
@@ -89,24 +63,12 @@ impl Items for GitHub {
         github_rest::open_blockers(repo, account, &endpoint).await
     }
 
-    fn pull_head_ref(&self, number: PullNumber) -> Option<String> {
-        Some(format!("refs/pull/{number}/head"))
-    }
-
     fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {
         let mut requests = github_rest::edit(repo, current, edit, self)?;
         if let Some(draft) = github_rest::draft_change(current, edit) {
             requests.push(draft_request(current, draft)?);
         }
         Ok(requests)
-    }
-
-    fn comment(&self, repo: &ForgeRepo, item: &Item, body: &str) -> Request {
-        github_rest::comment(repo, item, body)
-    }
-
-    fn set_state(&self, repo: &ForgeRepo, item: &Item, state: ItemState) -> Result<Request> {
-        Ok(github_rest::set_state(repo, item, state))
     }
 
     fn reply_key(&self) -> (&'static str, &'static str) {
@@ -128,10 +90,6 @@ impl Items for GitHub {
             .context("the PR list is not a list")
     }
 
-    fn has_head(&self, _repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool {
-        github_rest::has_head(pull, head)
-    }
-
     fn branch_read(&self, repo: &ForgeRepo, branch: &str) -> (Request, &'static str) {
         let endpoint = repo.repo_endpoint(&format!("branches/{}", encode(branch, true)));
         (Request::get(endpoint), "/commit/sha")
@@ -151,17 +109,6 @@ impl Items for GitHub {
 
     fn labels_issue_after_opening(&self) -> bool {
         false
-    }
-
-    fn edit_comment(
-        &self,
-        repo: &ForgeRepo,
-        _kind: ItemKind,
-        _number: u64,
-        subject: Subject,
-        body: &str,
-    ) -> Result<Request> {
-        github_rest::edit_comment(repo, subject, body, self)
     }
 }
 

@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     capability::CapabilityRequests,
-    items::Items,
+    items::{ItemShapes, Items},
     test_support::{Server, agent_on, repo_on},
     transport::memory::Memory,
 };

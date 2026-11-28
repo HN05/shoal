@@ -6,7 +6,7 @@ use shoal_refs::{BranchName, CommitId};
 use crate::{
     capability::CapabilityRequests,
     items::{
-        Items,
+        ItemShapes, Items,
         action::ActionSteps,
         attach::{AttachRequests, AttachSteps, Pending},
         item::ItemRequests,

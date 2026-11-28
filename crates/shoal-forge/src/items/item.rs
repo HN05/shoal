@@ -4,7 +4,7 @@ use anyhow::{Result, ensure};
 use serde_json::Value;
 
 use crate::{
-    items::Items,
+    items::ItemShapes,
     transport::{
         account::Account,
         api::{Request, TransportRequests},

@@ -68,9 +68,10 @@ fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
         .ends_with("issues/comments/9/reactions")
     );
     // Comment edits go to the same comments.
-    let edit = |subject, forge| edit_comment(&github, subject, "Why?", forge).unwrap();
+    let review_comment = Subject::ReviewComment(CommentId::new(9));
+    let edit = |subject| GitHub.edit_comment(&github, ItemKind::Pr, 4, subject, "Why?");
     assert_eq!(
-        edit(Subject::ReviewComment(CommentId::new(9)), &GitHub),
+        edit(review_comment).unwrap(),
         Request::new(
             HttpMethod::Patch,
             "repos/team/repo/pulls/comments/9".into(),
@@ -78,17 +79,13 @@ fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
         )
     );
     assert_eq!(
-        edit_comment(
-            &github,
-            Subject::ReviewComment(CommentId::new(9)),
-            "Why?",
-            &Forgejo
-        )
-        .unwrap()
-        .endpoint,
+        Forgejo
+            .edit_comment(&github, ItemKind::Pr, 4, review_comment, "Why?")
+            .unwrap()
+            .endpoint,
         "repos/team/repo/issues/comments/9"
     );
-    assert!(edit_comment(&github, Subject::Item, "Why?", &GitHub).is_err());
+    assert!(edit(Subject::Item).is_err());
     let reaction = json!({"id": 2, "content": "eyes", "user": {"login": "ann"}});
     let listed = listed_reaction(&reaction).unwrap();
     assert_eq!(

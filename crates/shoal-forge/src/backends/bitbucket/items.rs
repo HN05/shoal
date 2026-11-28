@@ -7,7 +7,7 @@ use crate::{
     backends::rest,
     capability,
     items::{
-        Items,
+        ItemShapes, Items,
         comment::Found,
         create::Head,
         item::{ItemSteps, text},
@@ -34,6 +34,142 @@ use shoal_forge_types::{
 };
 
 impl Items for Bitbucket {
+    async fn list_items(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        kind: ItemKind,
+        search: &Search,
+    ) -> Result<Vec<Item>> {
+        let endpoint = search_endpoint(kind, search);
+        rest::list_items(repo, account, kind, &endpoint, search).await
+    }
+
+    /// One update of the changed fields. Bitbucket has no labels, keeps
+    /// draft state as a flag, replaces reviewers by Atlassian account ID,
+    /// gives an issue at most one assignee, by account ID, and takes its
+    /// milestone by name.
+    fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {
+        if !edit.add_labels.is_empty() || !edit.remove_labels.is_empty() {
+            return Err(capability::unsupported(self, Capability::Labels));
+        }
+        let item = &current.item;
+        // A pull request update needs its title even when it keeps it.
+        let mut fields = json!({ "title": edit.title.as_deref().unwrap_or(&item.title) });
+        if let Some(body) = &edit.body {
+            match item.kind {
+                ItemKind::Issue => fields["content"] = json!({ "raw": body }),
+                ItemKind::Pr => fields["description"] = body.clone().into(),
+            }
+        }
+        if let Some(base) = &edit.base {
+            fields["destination"] = json!({ "branch": { "name": base } });
+        }
+        if let Some(draft) = edit.draft {
+            fields["draft"] = draft.into();
+        }
+        if !edit.add_reviewers.is_empty() || !edit.remove_reviewers.is_empty() {
+            let reviewers = changed_set(
+                &current.reviewers,
+                &edit.add_reviewers,
+                &edit.remove_reviewers,
+            );
+            fields["reviewers"] = reviewers
+                .into_iter()
+                .map(|id| json!({ "account_id": id }))
+                .collect();
+        }
+        if edit.assigns() {
+            fields["assignee"] = match edit.assignees_after(&item.assignees).as_slice() {
+                [] => Value::Null,
+                [id] => json!({ "account_id": id }),
+                _ => bail!("a Bitbucket issue has at most one assignee"),
+            };
+        }
+        if let Some(change) = &edit.milestone {
+            fields["milestone"] = match change {
+                MilestoneChange::Set(name) => json!({ "name": name }),
+                MilestoneChange::Clear => Value::Null,
+            };
+        }
+        Ok(vec![Request::new(
+            HttpMethod::Put,
+            repo.item_endpoint(item.kind, item.number),
+            Some(fields),
+        )])
+    }
+
+    fn reply_key(&self) -> (&'static str, &'static str) {
+        (DISCUSSION, "id")
+    }
+
+    async fn open_pulls_from(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        head: &Head<'_>,
+    ) -> Result<Vec<Value>> {
+        let query = encode(
+            &format!("source.branch.name={}", literal(head.branch.as_str())),
+            false,
+        );
+        let endpoint = format!("pullrequests?state=OPEN&q={query}");
+        repo.pages(account, &repo.repo_endpoint(&endpoint)).await
+    }
+
+    fn branch_read(&self, repo: &ForgeRepo, branch: &str) -> (Request, &'static str) {
+        let endpoint = repo.repo_endpoint(&format!("refs/branches/{}", encode(branch, false)));
+        (Request::get(endpoint), "/target/hash")
+    }
+
+    fn new_pull(&self, repo: &ForgeRepo, pull: &NewPull) -> Request {
+        let mut source = json!({"branch": {"name": pull.head}});
+        if let Some(repository) = &pull.head_repository {
+            source["repository"] = json!({"full_name": repository});
+        }
+        let body = json!({"title": pull.title, "description": pull.body, "draft": pull.draft,
+            "source": source, "destination": {"branch": {"name": pull.base}}});
+        Request::new(
+            HttpMethod::Post,
+            repo.repo_endpoint("pullrequests"),
+            Some(body),
+        )
+    }
+
+    fn new_issue(&self, repo: &ForgeRepo, issue: &NewIssue) -> Request {
+        let body = json!({ "title": issue.title, "content": { "raw": issue.body } });
+        Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
+    }
+
+    fn labels_issue_after_opening(&self) -> bool {
+        false
+    }
+
+    /// Nicknames are not unique, so the comment's account is compared with
+    /// the login's by UUID.
+    async fn wrote(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        kind: ItemKind,
+        number: u64,
+        comment: &Found,
+    ) -> Result<bool> {
+        let endpoint = comment_endpoint(repo, kind, number, comment.subject)?;
+        let comment = repo.send(account, &Request::get(endpoint)).await?;
+        let user = repo.send(account, &Request::get("user".into())).await?;
+        same_account(&user, &comment["user"])
+    }
+
+    /// Bitbucket names an issue's assignee by account ID.
+    async fn own_assignee(&self, repo: &ForgeRepo, account: &Account) -> Result<Option<String>> {
+        let user = repo.send(account, &Request::get("user".into())).await?;
+        let id = text(&user["account_id"]).context("Bitbucket did not report your account ID")?;
+        Ok(Some(id))
+    }
+}
+
+impl ItemShapes for Bitbucket {
     fn pull_resource(&self) -> &'static str {
         "pullrequests"
     }
@@ -121,74 +257,9 @@ impl Items for Bitbucket {
         false
     }
 
-    async fn list_items(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        kind: ItemKind,
-        search: &Search,
-    ) -> Result<Vec<Item>> {
-        let endpoint = search_endpoint(kind, search);
-        rest::list_items(repo, account, kind, &endpoint, search).await
-    }
-
     // Bitbucket keeps no ref for a pull request's head.
     fn pull_head_ref(&self, _number: PullNumber) -> Option<String> {
         None
-    }
-
-    /// One update of the changed fields. Bitbucket has no labels, keeps
-    /// draft state as a flag, replaces reviewers by Atlassian account ID,
-    /// gives an issue at most one assignee, by account ID, and takes its
-    /// milestone by name.
-    fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {
-        if !edit.add_labels.is_empty() || !edit.remove_labels.is_empty() {
-            return Err(capability::unsupported(self, Capability::Labels));
-        }
-        let item = &current.item;
-        // A pull request update needs its title even when it keeps it.
-        let mut fields = json!({ "title": edit.title.as_deref().unwrap_or(&item.title) });
-        if let Some(body) = &edit.body {
-            match item.kind {
-                ItemKind::Issue => fields["content"] = json!({ "raw": body }),
-                ItemKind::Pr => fields["description"] = body.clone().into(),
-            }
-        }
-        if let Some(base) = &edit.base {
-            fields["destination"] = json!({ "branch": { "name": base } });
-        }
-        if let Some(draft) = edit.draft {
-            fields["draft"] = draft.into();
-        }
-        if !edit.add_reviewers.is_empty() || !edit.remove_reviewers.is_empty() {
-            let reviewers = changed_set(
-                &current.reviewers,
-                &edit.add_reviewers,
-                &edit.remove_reviewers,
-            );
-            fields["reviewers"] = reviewers
-                .into_iter()
-                .map(|id| json!({ "account_id": id }))
-                .collect();
-        }
-        if edit.assigns() {
-            fields["assignee"] = match edit.assignees_after(&item.assignees).as_slice() {
-                [] => Value::Null,
-                [id] => json!({ "account_id": id }),
-                _ => bail!("a Bitbucket issue has at most one assignee"),
-            };
-        }
-        if let Some(change) = &edit.milestone {
-            fields["milestone"] = match change {
-                MilestoneChange::Set(name) => json!({ "name": name }),
-                MilestoneChange::Clear => Value::Null,
-            };
-        }
-        Ok(vec![Request::new(
-            HttpMethod::Put,
-            repo.item_endpoint(item.kind, item.number),
-            Some(fields),
-        )])
     }
 
     fn comment(&self, repo: &ForgeRepo, item: &Item, body: &str) -> Request {
@@ -222,80 +293,11 @@ impl Items for Bitbucket {
         })
     }
 
-    fn reply_key(&self) -> (&'static str, &'static str) {
-        (DISCUSSION, "id")
-    }
-
-    async fn open_pulls_from(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        head: &Head<'_>,
-    ) -> Result<Vec<Value>> {
-        let query = encode(
-            &format!("source.branch.name={}", literal(head.branch.as_str())),
-            false,
-        );
-        let endpoint = format!("pullrequests?state=OPEN&q={query}");
-        repo.pages(account, &repo.repo_endpoint(&endpoint)).await
-    }
-
     fn has_head(&self, _repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool {
         pull["source"]["branch"]["name"] == head.branch.as_str()
             && pull["source"]["repository"]["full_name"]
                 .as_str()
                 .is_some_and(|name| name.eq_ignore_ascii_case(head.repository))
-    }
-
-    fn branch_read(&self, repo: &ForgeRepo, branch: &str) -> (Request, &'static str) {
-        let endpoint = repo.repo_endpoint(&format!("refs/branches/{}", encode(branch, false)));
-        (Request::get(endpoint), "/target/hash")
-    }
-
-    fn new_pull(&self, repo: &ForgeRepo, pull: &NewPull) -> Request {
-        let mut source = json!({"branch": {"name": pull.head}});
-        if let Some(repository) = &pull.head_repository {
-            source["repository"] = json!({"full_name": repository});
-        }
-        let body = json!({"title": pull.title, "description": pull.body, "draft": pull.draft,
-            "source": source, "destination": {"branch": {"name": pull.base}}});
-        Request::new(
-            HttpMethod::Post,
-            repo.repo_endpoint("pullrequests"),
-            Some(body),
-        )
-    }
-
-    fn new_issue(&self, repo: &ForgeRepo, issue: &NewIssue) -> Request {
-        let body = json!({ "title": issue.title, "content": { "raw": issue.body } });
-        Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
-    }
-
-    fn labels_issue_after_opening(&self) -> bool {
-        false
-    }
-
-    /// Nicknames are not unique, so the comment's account is compared with
-    /// the login's by UUID.
-    async fn wrote(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        kind: ItemKind,
-        number: u64,
-        comment: &Found,
-    ) -> Result<bool> {
-        let endpoint = comment_endpoint(repo, kind, number, comment.subject)?;
-        let comment = repo.send(account, &Request::get(endpoint)).await?;
-        let user = repo.send(account, &Request::get("user".into())).await?;
-        same_account(&user, &comment["user"])
-    }
-
-    /// Bitbucket names an issue's assignee by account ID.
-    async fn own_assignee(&self, repo: &ForgeRepo, account: &Account) -> Result<Option<String>> {
-        let user = repo.send(account, &Request::get("user".into())).await?;
-        let id = text(&user["account_id"]).context("Bitbucket did not report your account ID")?;
-        Ok(Some(id))
     }
 
     /// Inline comments are among a pull request's comments.

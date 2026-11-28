@@ -7,7 +7,7 @@ use crate::{
     backends::rest,
     conventions::draft::DraftMarker,
     items::{
-        Items,
+        ItemShapes, Items,
         create::Head,
         item::{ItemSteps, text},
         reaction::Subject,
@@ -33,6 +33,177 @@ use shoal_forge_types::{
 };
 
 impl Items for GitLab {
+    async fn list_items(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        kind: ItemKind,
+        search: &Search,
+    ) -> Result<Vec<Item>> {
+        let endpoint = search_endpoint(kind, search);
+        rest::list_items(repo, account, kind, &endpoint, search).await
+    }
+
+    /// GitLab lists blocking issues among an issue's links.
+    async fn open_issue_blockers(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Vec<String>> {
+        let links = repo
+            .pages(
+                account,
+                &repo.repo_endpoint(&format!("issues/{number}/links")),
+            )
+            .await
+            .hint_login(self)?;
+        open_blocking(&links)
+    }
+
+    /// Look up the IDs of the users the edit adds that `current` has none for.
+    async fn prepare_edit(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        edit: &Edit,
+        current: &mut Current,
+    ) -> Result<()> {
+        for name in edit.add_reviewers.iter().chain(&edit.add_assignees) {
+            if current.user_ids.contains_key(name) {
+                continue;
+            }
+            let request = Request::get(format!("users?username={}", encode(name, false)));
+            let users = repo.send(account, &request).await?;
+            let id = users
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|user| {
+                    user["username"]
+                        .as_str()
+                        .is_some_and(|username| username.eq_ignore_ascii_case(name))
+                })
+                .and_then(|user| user["id"].as_u64())
+                .with_context(|| format!("GitLab has no user {name}"))?;
+            current.user_ids.insert(name.clone(), id);
+        }
+        Ok(())
+    }
+
+    /// One update with every changed field; GitLab adds and removes labels by
+    /// name, keeps draft state in the title, replaces reviewers and assignees
+    /// by user ID and clears a milestone with ID 0.
+    fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {
+        let item = &current.item;
+        let mut fields = serde_json::Map::new();
+        let mut title = edit.title.clone();
+        if let Some(pr) = &item.pr {
+            let draft = edit.draft.unwrap_or(pr.draft);
+            if title.is_some() || draft != pr.draft {
+                let current = title.as_deref().unwrap_or(&item.title);
+                title = Some(DRAFT.draft_title(current, draft));
+            }
+        }
+        if let Some(title) = title {
+            fields.insert("title".into(), title.into());
+        }
+        if let Some(body) = &edit.body {
+            fields.insert("description".into(), body.clone().into());
+        }
+        if let Some(base) = &edit.base {
+            fields.insert("target_branch".into(), base.as_str().into());
+        }
+        for (field, labels) in [
+            ("add_labels", &edit.add_labels),
+            ("remove_labels", &edit.remove_labels),
+        ] {
+            if !labels.is_empty() {
+                fields.insert(field.into(), labels.join(",").into());
+            }
+        }
+        if !edit.add_reviewers.is_empty() || !edit.remove_reviewers.is_empty() {
+            let reviewers = changed_set(
+                &current.reviewers,
+                &edit.add_reviewers,
+                &edit.remove_reviewers,
+            );
+            fields.insert("reviewer_ids".into(), user_ids(current, &reviewers)?.into());
+        }
+        if edit.assigns() {
+            let assignees = edit.assignees_after(&current.item.assignees);
+            fields.insert("assignee_ids".into(), user_ids(current, &assignees)?.into());
+        }
+        match &edit.milestone {
+            Some(MilestoneChange::Set(title)) => {
+                let id = current
+                    .milestone_id
+                    .with_context(|| format!("milestone {title} was not looked up"))?;
+                fields.insert("milestone_id".into(), id.into());
+            }
+            Some(MilestoneChange::Clear) => {
+                fields.insert("milestone_id".into(), 0.into());
+            }
+            None => {}
+        }
+        if fields.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(vec![Request::new(
+            HttpMethod::Put,
+            repo.item_endpoint(item.kind, item.number),
+            Some(fields.into()),
+        )])
+    }
+
+    fn reply_key(&self) -> (&'static str, &'static str) {
+        (DISCUSSION, "id")
+    }
+
+    async fn open_pulls_from(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        head: &Head<'_>,
+    ) -> Result<Vec<Value>> {
+        let branch = encode(head.branch.as_str(), false);
+        let endpoint = format!("merge_requests?state=opened&source_branch={branch}");
+        repo.pages(account, &repo.repo_endpoint(&endpoint)).await
+    }
+
+    fn branch_read(&self, repo: &ForgeRepo, branch: &str) -> (Request, &'static str) {
+        let endpoint =
+            repo.repo_endpoint(&format!("repository/branches/{}", encode(branch, false)));
+        (Request::get(endpoint), "/commit/id")
+    }
+
+    fn new_pull(&self, repo: &ForgeRepo, pull: &NewPull) -> Request {
+        let title = if pull.draft {
+            DRAFT.draft_title(&pull.title, true)
+        } else {
+            pull.title.clone()
+        };
+        let body = json!({"title": title, "description": pull.body,
+            "source_branch": pull.head, "target_branch": pull.base});
+        Request::new(
+            HttpMethod::Post,
+            repo.repo_endpoint("merge_requests"),
+            Some(body),
+        )
+    }
+
+    fn new_issue(&self, repo: &ForgeRepo, issue: &NewIssue) -> Request {
+        let body = json!({ "title": issue.title, "description": issue.body,
+            "labels": issue.labels.join(",") });
+        Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
+    }
+
+    fn labels_issue_after_opening(&self) -> bool {
+        false
+    }
+}
+
+impl ItemShapes for GitLab {
     fn pull_resource(&self) -> &'static str {
         "merge_requests"
     }
@@ -134,131 +305,8 @@ impl Items for GitLab {
         false
     }
 
-    async fn list_items(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        kind: ItemKind,
-        search: &Search,
-    ) -> Result<Vec<Item>> {
-        let endpoint = search_endpoint(kind, search);
-        rest::list_items(repo, account, kind, &endpoint, search).await
-    }
-
-    /// GitLab lists blocking issues among an issue's links.
-    async fn open_issue_blockers(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: IssueNumber,
-    ) -> Result<Vec<String>> {
-        let links = repo
-            .pages(
-                account,
-                &repo.repo_endpoint(&format!("issues/{number}/links")),
-            )
-            .await
-            .hint_login(self)?;
-        open_blocking(&links)
-    }
-
     fn pull_head_ref(&self, number: PullNumber) -> Option<String> {
         Some(format!("refs/merge-requests/{number}/head"))
-    }
-
-    /// Look up the IDs of the users the edit adds that `current` has none for.
-    async fn prepare_edit(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        edit: &Edit,
-        current: &mut Current,
-    ) -> Result<()> {
-        for name in edit.add_reviewers.iter().chain(&edit.add_assignees) {
-            if current.user_ids.contains_key(name) {
-                continue;
-            }
-            let request = Request::get(format!("users?username={}", encode(name, false)));
-            let users = repo.send(account, &request).await?;
-            let id = users
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|user| {
-                    user["username"]
-                        .as_str()
-                        .is_some_and(|username| username.eq_ignore_ascii_case(name))
-                })
-                .and_then(|user| user["id"].as_u64())
-                .with_context(|| format!("GitLab has no user {name}"))?;
-            current.user_ids.insert(name.clone(), id);
-        }
-        Ok(())
-    }
-
-    /// One update with every changed field; GitLab adds and removes labels by
-    /// name, keeps draft state in the title, replaces reviewers and assignees
-    /// by user ID and clears a milestone with ID 0.
-    fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {
-        let item = &current.item;
-        let mut fields = serde_json::Map::new();
-        let mut title = edit.title.clone();
-        if let Some(pr) = &item.pr {
-            let draft = edit.draft.unwrap_or(pr.draft);
-            if title.is_some() || draft != pr.draft {
-                let current = title.as_deref().unwrap_or(&item.title);
-                title = Some(DRAFT.draft_title(current, draft));
-            }
-        }
-        if let Some(title) = title {
-            fields.insert("title".into(), title.into());
-        }
-        if let Some(body) = &edit.body {
-            fields.insert("description".into(), body.clone().into());
-        }
-        if let Some(base) = &edit.base {
-            fields.insert("target_branch".into(), base.as_str().into());
-        }
-        for (field, labels) in [
-            ("add_labels", &edit.add_labels),
-            ("remove_labels", &edit.remove_labels),
-        ] {
-            if !labels.is_empty() {
-                fields.insert(field.into(), labels.join(",").into());
-            }
-        }
-        if !edit.add_reviewers.is_empty() || !edit.remove_reviewers.is_empty() {
-            let reviewers = changed_set(
-                &current.reviewers,
-                &edit.add_reviewers,
-                &edit.remove_reviewers,
-            );
-            fields.insert("reviewer_ids".into(), user_ids(current, &reviewers)?.into());
-        }
-        if edit.assigns() {
-            let assignees = edit.assignees_after(&current.item.assignees);
-            fields.insert("assignee_ids".into(), user_ids(current, &assignees)?.into());
-        }
-        match &edit.milestone {
-            Some(MilestoneChange::Set(title)) => {
-                let id = current
-                    .milestone_id
-                    .with_context(|| format!("milestone {title} was not looked up"))?;
-                fields.insert("milestone_id".into(), id.into());
-            }
-            Some(MilestoneChange::Clear) => {
-                fields.insert("milestone_id".into(), 0.into());
-            }
-            None => {}
-        }
-        if fields.is_empty() {
-            return Ok(Vec::new());
-        }
-        Ok(vec![Request::new(
-            HttpMethod::Put,
-            repo.item_endpoint(item.kind, item.number),
-            Some(fields.into()),
-        )])
     }
 
     fn comment(&self, repo: &ForgeRepo, item: &Item, body: &str) -> Request {
@@ -279,57 +327,11 @@ impl Items for GitLab {
         ))
     }
 
-    fn reply_key(&self) -> (&'static str, &'static str) {
-        (DISCUSSION, "id")
-    }
-
-    async fn open_pulls_from(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        head: &Head<'_>,
-    ) -> Result<Vec<Value>> {
-        let branch = encode(head.branch.as_str(), false);
-        let endpoint = format!("merge_requests?state=opened&source_branch={branch}");
-        repo.pages(account, &repo.repo_endpoint(&endpoint)).await
-    }
-
     /// Only merge requests within the project: a fork is another project.
     fn has_head(&self, repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool {
         head.repository.eq_ignore_ascii_case(&repo.path)
             && pull["source_branch"] == head.branch.as_str()
             && pull["source_project_id"] == pull["target_project_id"]
-    }
-
-    fn branch_read(&self, repo: &ForgeRepo, branch: &str) -> (Request, &'static str) {
-        let endpoint =
-            repo.repo_endpoint(&format!("repository/branches/{}", encode(branch, false)));
-        (Request::get(endpoint), "/commit/id")
-    }
-
-    fn new_pull(&self, repo: &ForgeRepo, pull: &NewPull) -> Request {
-        let title = if pull.draft {
-            DRAFT.draft_title(&pull.title, true)
-        } else {
-            pull.title.clone()
-        };
-        let body = json!({"title": title, "description": pull.body,
-            "source_branch": pull.head, "target_branch": pull.base});
-        Request::new(
-            HttpMethod::Post,
-            repo.repo_endpoint("merge_requests"),
-            Some(body),
-        )
-    }
-
-    fn new_issue(&self, repo: &ForgeRepo, issue: &NewIssue) -> Request {
-        let body = json!({ "title": issue.title, "description": issue.body,
-            "labels": issue.labels.join(",") });
-        Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
-    }
-
-    fn labels_issue_after_opening(&self) -> bool {
-        false
     }
 
     /// Discussion and inline comments are both an item's notes.

@@ -9,7 +9,7 @@ use crate::{
         rest,
     },
     conventions::{draft::DraftMarker, labels::LabelRequests},
-    items::{Items, create::Head, item::text, reaction::Subject},
+    items::{Items, create::Head, item::text},
     transport::{
         account::Account,
         api::{Request, TransportRequests, encode},
@@ -21,7 +21,7 @@ use shoal_forge_types::{
     items::{
         action::Edit,
         create::{NewIssue, NewPull},
-        item::{Current, Item, ItemState},
+        item::{Current, Item},
         link::ItemKind,
         list::Search,
     },
@@ -30,32 +30,6 @@ use shoal_forge_types::{
 };
 
 impl Items for Forgejo {
-    fn pull_resource(&self) -> &'static str {
-        "pulls"
-    }
-
-    fn number_field(&self) -> &'static str {
-        "number"
-    }
-
-    fn commit_field(&self) -> &'static str {
-        "sha"
-    }
-
-    fn current(
-        &self,
-        repo: &ForgeRepo,
-        kind: ItemKind,
-        number: u64,
-        value: &Value,
-    ) -> Result<Current> {
-        github_rest::current(repo, kind, number, value, self)
-    }
-
-    fn numbers_items_together(&self) -> bool {
-        true
-    }
-
     /// Forgejo searches PRs only through its issue list, which leaves out
     /// their branches, so each listed PR is read in full.
     async fn list_items(
@@ -82,10 +56,6 @@ impl Items for Forgejo {
         number: IssueNumber,
     ) -> Result<Vec<String>> {
         github_rest::open_blockers(repo, account, &format!("issues/{number}/dependencies")).await
-    }
-
-    fn pull_head_ref(&self, number: PullNumber) -> Option<String> {
-        Some(format!("refs/pull/{number}/head"))
     }
 
     /// Forgejo keeps one exclusive label of a scope from the set it is
@@ -119,14 +89,6 @@ impl Items for Forgejo {
         github_rest::edit(repo, current, edit, self)
     }
 
-    fn comment(&self, repo: &ForgeRepo, item: &Item, body: &str) -> Request {
-        github_rest::comment(repo, item, body)
-    }
-
-    fn set_state(&self, repo: &ForgeRepo, item: &Item, state: ItemState) -> Result<Request> {
-        Ok(github_rest::set_state(repo, item, state))
-    }
-
     /// Forgejo counts a reply in its review.
     fn reply_key(&self) -> (&'static str, &'static str) {
         ("reviews", "pull_request_review_id")
@@ -141,10 +103,6 @@ impl Items for Forgejo {
     ) -> Result<Vec<Value>> {
         repo.pages(account, &repo.repo_endpoint("pulls?state=open"))
             .await
-    }
-
-    fn has_head(&self, _repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool {
-        github_rest::has_head(pull, head)
     }
 
     fn branch_read(&self, repo: &ForgeRepo, branch: &str) -> (Request, &'static str) {
@@ -173,17 +131,6 @@ impl Items for Forgejo {
     /// takes names.
     fn labels_issue_after_opening(&self) -> bool {
         true
-    }
-
-    fn edit_comment(
-        &self,
-        repo: &ForgeRepo,
-        _kind: ItemKind,
-        _number: u64,
-        subject: Subject,
-        body: &str,
-    ) -> Result<Request> {
-        github_rest::edit_comment(repo, subject, body, self)
     }
 }
 

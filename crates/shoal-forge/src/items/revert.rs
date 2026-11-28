@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     capability::CapabilityRequests,
     items::{
-        Items,
+        ItemShapes,
         attach::{AttachRequests, AttachSteps},
         create::{CreateSteps, Created, pending_edit},
         item::{ItemRequests, ItemSteps},

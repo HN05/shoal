@@ -9,7 +9,7 @@ use crate::{
     capability::CapabilityRequests,
     conventions::{Conventions, labels::LabelRequests},
     items::{
-        Items,
+        ItemShapes, Items,
         attach::{AttachRequests, AttachSteps, Holder, Pending},
         comment::CommentRequests,
         item::ItemRequests,

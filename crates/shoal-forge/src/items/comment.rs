@@ -4,7 +4,7 @@ use anyhow::{Result, bail, ensure};
 
 use crate::{
     items::{
-        Items,
+        ItemShapes, Items,
         action::Acted,
         attach::{AttachSteps, Holder},
         discussion::Views,

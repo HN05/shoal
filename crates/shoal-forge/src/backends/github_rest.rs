@@ -1,5 +1,6 @@
-//! GitHub's REST shapes, which Forgejo and Gitea serve too. Each forge
-//! implements [`GitHubShapes`] for what it serves its own way.
+//! The family of forges that serve GitHub's REST shapes: GitHub, and
+//! Forgejo and Gitea. Each member implements [`GitHubShapes`] for what it
+//! serves its own way and gets from it what the family serves alike.
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use shoal_refs::BranchName;
@@ -8,6 +9,7 @@ use crate::{
     ci::{CiCheck, check},
     conventions::draft::DraftMarker,
     items::{
+        ItemShapes,
         create::Head,
         discussion::{labels, login, required, text_field},
         item::{ItemRequests, ItemSteps, text, user_names},
@@ -66,6 +68,145 @@ pub(crate) trait GitHubShapes {
 
     /// The path of the PR's inline comment `id` in the repository.
     fn review_comment_path(&self, id: CommentId) -> String;
+}
+
+impl<T: GitHubShapes> ItemShapes for T {
+    fn pull_resource(&self) -> &'static str {
+        "pulls"
+    }
+
+    fn number_field(&self) -> &'static str {
+        "number"
+    }
+
+    fn commit_field(&self) -> &'static str {
+        "sha"
+    }
+
+    fn current(
+        &self,
+        repo: &ForgeRepo,
+        kind: ItemKind,
+        number: u64,
+        value: &Value,
+    ) -> Result<Current> {
+        if kind == ItemKind::Issue {
+            ensure!(
+                value["pull_request"].is_null(),
+                "#{number} is a PR; use shoal pr"
+            );
+        }
+        let url = repo.item_url(kind, number)?;
+        let title = text(&value["title"]).context("item has no title")?;
+        let state = item_state(value)?;
+        let labels = value["labels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|label| text(&label["name"]))
+            .collect();
+        let pr = match kind {
+            ItemKind::Issue => None,
+            ItemKind::Pr => Some(PrSummary {
+                head: self.head_branch(PullNumber::new(number), value)?,
+                base: text(&value["base"]["ref"])
+                    .map(BranchName::from)
+                    .context("PR has no base branch")?,
+                draft: match self.draft_marker() {
+                    Some(marker) => marker.prefix_len(&title).is_some(),
+                    None => value["draft"].as_bool().unwrap_or_default(),
+                },
+            }),
+        };
+        let conflict = pr
+            .as_ref()
+            .zip(value["mergeable"].as_bool())
+            .map(|(pr, mergeable)| self.conflict(mergeable, pr.draft));
+        Ok(Current {
+            item: Item {
+                kind,
+                number,
+                url,
+                title,
+                state,
+                labels,
+                assignees: user_names(&value["assignees"], "login"),
+                milestone: text(&value["milestone"]["title"]),
+                pr,
+            },
+            node_id: text(&value["node_id"]),
+            head_repository: text(&value["head"]["repo"]["full_name"]),
+            body: text(&value["body"]).unwrap_or_default(),
+            comments: value["comments"].as_u64(),
+            author: text(&value["user"]["login"]),
+            head_sha: text(&value["head"]["sha"]).map(Into::into),
+            base_sha: text(&value["base"]["sha"]).map(Into::into),
+            // GitHub also reports the test merge of an open PR here.
+            merge_commit: (state == ItemState::Merged)
+                .then(|| text(&value["merge_commit_sha"]))
+                .flatten()
+                .map(Into::into),
+            conflict,
+            merges_now: matches!(
+                value["mergeable_state"].as_str(),
+                Some("clean" | "has_hooks" | "unstable")
+            ),
+            reviewers: Vec::new(),
+            user_ids: Default::default(),
+            milestone_id: None,
+            merge_style: None,
+            replaced_labels: Vec::new(),
+        })
+    }
+
+    fn numbers_items_together(&self) -> bool {
+        true
+    }
+
+    fn pull_head_ref(&self, number: PullNumber) -> Option<String> {
+        Some(format!("refs/pull/{number}/head"))
+    }
+
+    fn comment(&self, repo: &ForgeRepo, item: &Item, body: &str) -> Request {
+        let endpoint = repo.repo_endpoint(&format!("issues/{}/comments", item.number));
+        Request::new(HttpMethod::Post, endpoint, Some(json!({ "body": body })))
+    }
+
+    fn set_state(&self, repo: &ForgeRepo, item: &Item, state: ItemState) -> Result<Request> {
+        let state = if state == ItemState::Open {
+            "open"
+        } else {
+            "closed"
+        };
+        Ok(Request::new(
+            HttpMethod::Patch,
+            repo.item_endpoint(item.kind, item.number),
+            Some(json!({ "state": state })),
+        ))
+    }
+
+    fn has_head(&self, _repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool {
+        pull["head"]["ref"] == head.branch.as_str()
+            && pull["head"]["repo"]["full_name"]
+                .as_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(head.repository))
+    }
+
+    fn edit_comment(
+        &self,
+        repo: &ForgeRepo,
+        _kind: ItemKind,
+        _number: u64,
+        subject: Subject,
+        body: &str,
+    ) -> Result<Request> {
+        let comment = comment_path(subject, self).context("only a comment can be edited")?;
+        Ok(Request::new(
+            HttpMethod::Patch,
+            repo.repo_endpoint(&comment),
+            Some(json!({ "body": body })),
+        ))
+    }
 }
 
 /// An issue or PR as its REST item reports it, for item views; its
@@ -137,83 +278,6 @@ pub(crate) fn comments(comments: &[Value]) -> Vec<Comment> {
             reactions: Vec::new(),
         })
         .collect()
-}
-
-/// An item in GitHub's REST shape, read as `forge` serves it.
-pub(crate) fn current(
-    repo: &ForgeRepo,
-    kind: ItemKind,
-    number: u64,
-    value: &Value,
-    forge: &impl GitHubShapes,
-) -> Result<Current> {
-    if kind == ItemKind::Issue {
-        ensure!(
-            value["pull_request"].is_null(),
-            "#{number} is a PR; use shoal pr"
-        );
-    }
-    let url = repo.item_url(kind, number)?;
-    let title = text(&value["title"]).context("item has no title")?;
-    let state = item_state(value)?;
-    let labels = value["labels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|label| text(&label["name"]))
-        .collect();
-    let pr = match kind {
-        ItemKind::Issue => None,
-        ItemKind::Pr => Some(PrSummary {
-            head: forge.head_branch(PullNumber::new(number), value)?,
-            base: text(&value["base"]["ref"])
-                .map(BranchName::from)
-                .context("PR has no base branch")?,
-            draft: match forge.draft_marker() {
-                Some(marker) => marker.prefix_len(&title).is_some(),
-                None => value["draft"].as_bool().unwrap_or_default(),
-            },
-        }),
-    };
-    let conflict = pr
-        .as_ref()
-        .zip(value["mergeable"].as_bool())
-        .map(|(pr, mergeable)| forge.conflict(mergeable, pr.draft));
-    Ok(Current {
-        item: Item {
-            kind,
-            number,
-            url,
-            title,
-            state,
-            labels,
-            assignees: user_names(&value["assignees"], "login"),
-            milestone: text(&value["milestone"]["title"]),
-            pr,
-        },
-        node_id: text(&value["node_id"]),
-        head_repository: text(&value["head"]["repo"]["full_name"]),
-        body: text(&value["body"]).unwrap_or_default(),
-        comments: value["comments"].as_u64(),
-        author: text(&value["user"]["login"]),
-        head_sha: text(&value["head"]["sha"]).map(Into::into),
-        base_sha: text(&value["base"]["sha"]).map(Into::into),
-        // GitHub also reports the test merge of an open PR here.
-        merge_commit: (state == ItemState::Merged)
-            .then(|| text(&value["merge_commit_sha"]))
-            .flatten()
-            .map(Into::into),
-        conflict,
-        merges_now: matches!(
-            value["mergeable_state"].as_str(),
-            Some("clean" | "has_hooks" | "unstable")
-        ),
-        reviewers: Vec::new(),
-        user_ids: Default::default(),
-        milestone_id: None,
-        merge_style: None,
-        replaced_labels: Vec::new(),
-    })
 }
 
 /// The state of the REST item `value`; a merged PR still reports `closed`.
@@ -408,34 +472,6 @@ pub(crate) fn draft_change(current: &Current, edit: &Edit) -> Option<bool> {
     })
 }
 
-/// Post `body` as a comment on the item.
-pub(crate) fn comment(repo: &ForgeRepo, item: &Item, body: &str) -> Request {
-    let endpoint = repo.repo_endpoint(&format!("issues/{}/comments", item.number));
-    Request::new(HttpMethod::Post, endpoint, Some(json!({ "body": body })))
-}
-
-/// Close or reopen the item.
-pub(crate) fn set_state(repo: &ForgeRepo, item: &Item, state: ItemState) -> Request {
-    let state = if state == ItemState::Open {
-        "open"
-    } else {
-        "closed"
-    };
-    Request::new(
-        HttpMethod::Patch,
-        repo.item_endpoint(item.kind, item.number),
-        Some(json!({ "state": state })),
-    )
-}
-
-/// Whether a listed PR's head is `head`.
-pub(crate) fn has_head(pull: &Value, head: &Head<'_>) -> bool {
-    pull["head"]["ref"] == head.branch.as_str()
-        && pull["head"]["repo"]["full_name"]
-            .as_str()
-            .is_some_and(|name| name.eq_ignore_ascii_case(head.repository))
-}
-
 /// The open PR of `repo` a listing of them returned as `pull`. A deleted
 /// fork leaves its head without a repository.
 pub(crate) fn open_pull(repo: &ForgeRepo, pull: &Value) -> Result<OpenPull> {
@@ -590,21 +626,6 @@ pub(crate) fn reactions_endpoint(
         None => format!("issues/{number}/reactions"),
     };
     repo.repo_endpoint(&endpoint)
-}
-
-/// The request that replaces the body of the comment `subject`.
-pub(crate) fn edit_comment(
-    repo: &ForgeRepo,
-    subject: Subject,
-    body: &str,
-    forge: &impl GitHubShapes,
-) -> Result<Request> {
-    let comment = comment_path(subject, forge).context("only a comment can be edited")?;
-    Ok(Request::new(
-        HttpMethod::Patch,
-        repo.repo_endpoint(&comment),
-        Some(json!({ "body": body })),
-    ))
 }
 
 /// The path of the comment `subject` in the repository; none for the item

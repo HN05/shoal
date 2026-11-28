@@ -7,7 +7,7 @@ use crate::{
     MERGED_HINT,
     capability::{self, Supports},
     items::{
-        Items,
+        ItemShapes,
         item::{ItemRequests, ItemSteps},
         revert::NewRevert,
     },
