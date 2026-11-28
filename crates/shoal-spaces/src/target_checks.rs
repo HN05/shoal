@@ -1,17 +1,13 @@
 //! What each request requires of the space it acts on. The daemon runs the
 //! check before the request's handler, and a handler that reads the space
 //! again under a lock judges it by the same check, so both refuse alike.
-use crate::Spaces;
-use crate::daemon::Daemon;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 
-use super::scope::Caller;
 use crate::{
     model::{Space, SpaceKind, SpacePart, Worktree},
-    protocol::Target,
     refusal::{Reason, Refusal},
     state::WorkspaceState,
 };
@@ -56,7 +52,7 @@ pub enum TargetCheck {
     DirectorySpace,
 }
 
-/// What a check reads besides the space. [`Spaces::facts`] loads only what
+/// What a check reads besides the space. [`crate::Spaces::facts`] loads only what
 /// the check reads.
 #[derive(Debug, Default)]
 pub struct Facts {
@@ -93,7 +89,7 @@ impl TargetCheck {
     /// recorded space passes `Space`. A workspace check refuses only a chat,
     /// which `Spaces::workspace` refuses alike. A check of what a space has
     /// only leaves out one without it, which its handler answers.
-    fn refuses_before_handler(self) -> bool {
+    pub(crate) fn refuses_before_handler(self) -> bool {
         match self {
             Self::Space
             | Self::Workspace
@@ -140,7 +136,7 @@ impl TargetCheck {
     }
 }
 
-/// A chat lacks the worktree and is refused as [`Spaces::workspace`]
+/// A chat lacks the worktree and is refused as [`crate::Spaces::workspace`]
 /// refuses it.
 fn workspace(space: &Space, judged: impl FnOnce(&Worktree) -> Verdict) -> Verdict {
     match &space.part {
@@ -266,74 +262,6 @@ pub fn other_kind(space: &Space, needed: SpaceKind) -> anyhow::Error {
         needed.as_str()
     );
     Refusal::new(Reason::NotFound, message).into()
-}
-
-impl Spaces {
-    /// A space this machine has no record of is left to the handler, which
-    /// refuses or forwards it.
-    pub async fn check_target(
-        &self,
-        daemon: &dyn Daemon,
-        check: Option<TargetCheck>,
-        target: Option<Target<'_>>,
-        caller: Option<&Caller>,
-    ) -> Result<()> {
-        let Some(check) = check else {
-            return Ok(());
-        };
-        if !check.refuses_before_handler() {
-            return Ok(());
-        }
-        // A space's process acts in its own space whatever an acting
-        // target names.
-        let selector = match target {
-            Some(
-                Target::Space(selector) | Target::Files(selector) | Target::Removable(selector),
-            ) => selector,
-            Some(Target::Item(_) | Target::Acting(_)) | None => return Ok(()),
-        };
-        let Ok(space) = self.space(selector).await else {
-            return Ok(());
-        };
-        let facts = self
-            .facts(daemon, caller, check, std::slice::from_ref(&space))
-            .await;
-        check.judge(&space, &facts).require()
-    }
-
-    pub async fn facts(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-        check: TargetCheck,
-        spaces: &[Space],
-    ) -> Facts {
-        let own = caller.and_then(Caller::execution_id);
-        Facts {
-            busy: match check {
-                TargetCheck::SetupWorkspace => self.busy_spaces(own).await,
-                _ => HashSet::new(),
-            },
-            sessions: match check {
-                TargetCheck::SessionSpace => self.session_spaces(daemon, spaces).await,
-                _ => HashSet::new(),
-            },
-            directories: match check {
-                TargetCheck::DirectorySpace => self.directory_spaces(spaces).await,
-                _ => HashSet::new(),
-            },
-        }
-    }
-
-    /// Empty where the store cannot say, which leaves setup to refuse.
-    async fn busy_spaces(&self, own: Option<&ExecutionId>) -> HashSet<SpaceId> {
-        let (own, records) = (own.cloned(), self.records.clone());
-        let busy = self
-            .store
-            .read(move |db| records.other_executions(db, None, own.as_ref()));
-        let busy = busy.await.unwrap_or_default().into_iter();
-        busy.map(|(space, _)| space).collect()
-    }
 }
 
 #[cfg(test)]
