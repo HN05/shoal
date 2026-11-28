@@ -2,7 +2,7 @@
 use std::sync::Arc;
 
 use anyhow::{Result, anyhow, bail};
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     Member, MemberKind,
     link::{Call, Reply},
@@ -18,6 +18,10 @@ use crate::{
     refusal::{Reason, Refusal},
     time::UnixTime,
 };
+
+mod spaces;
+
+pub(crate) use spaces::{Routed, frames, kept_elsewhere, listed_elsewhere, refusal};
 
 impl Hub {
     /// The answer to `request`, which the member `from` forwards to the
@@ -38,18 +42,8 @@ impl Hub {
             }
             MemberKind::Machine => machine.clone(),
         };
-        let sender_space = match &request.caller {
-            Vouched::Space(space) => Some(space.space.clone()),
-            Vouched::User => None,
-        };
-        let held = Held {
-            sender: from.id.clone(),
-            sender_space,
-            summary: request.summary.clone(),
-            call: Call::Serve { request },
-        };
         let machine = self.hub_machine(daemon, &machine).await?;
-        self.send_or_hold(daemon, &machine, held, delivery == Delivery::Queued)
+        self.pass_on(daemon, from, &machine, request, delivery)
             .await
     }
 
@@ -89,12 +83,43 @@ impl Hub {
             request.caller = Vouched::User;
         }
         let machine = self.hub_machine(&**daemon, machine).await?;
+        self.stream_to(daemon, &machine, request, (streams, stream))
+            .await
+    }
+
+    /// Send `request` from the member `from` to `machine` with `delivery`.
+    async fn pass_on(
+        &self,
+        daemon: &dyn Daemon,
+        from: &Member,
+        machine: &Member,
+        request: Forwarded,
+        delivery: Delivery,
+    ) -> Result<Reply> {
+        let held = Held {
+            sender: from.id.clone(),
+            sender_space: sender_space(&request.caller),
+            summary: request.summary.clone(),
+            call: Call::Serve { request },
+        };
+        self.send_or_hold(daemon, machine, held, delivery == Delivery::Queued)
+            .await
+    }
+
+    /// Have `machine` answer `request` on the stream `stream` of `streams`.
+    async fn stream_to(
+        self: &Arc<Self>,
+        daemon: &Arc<dyn Daemon>,
+        machine: &Member,
+        request: Forwarded,
+        (streams, stream): (&Streams, u64),
+    ) -> Result<Reply> {
         if machine.hub {
             self.serve_streamed(daemon, request, (streams, stream))?;
             return Ok(Reply::Streaming);
         }
         let Some(calls) = self.links.calls(&machine.id) else {
-            return Err(offline(&machine).into());
+            return Err(offline(machine).into());
         };
         relay_stream(&calls, request, (streams, stream)).await?;
         Ok(Reply::Streaming)
@@ -251,6 +276,15 @@ impl Hub {
             call => self.answer_hub_call(&*daemon, call).await,
         };
         (super::session::reply(answered), Some(operation))
+    }
+}
+
+/// The space whose process `caller` is, which hears of a held request that
+/// expires; none for the user's.
+fn sender_space(caller: &Vouched) -> Option<SpaceId> {
+    match caller {
+        Vouched::Space(space) => Some(space.space.clone()),
+        Vouched::User => None,
     }
 }
 

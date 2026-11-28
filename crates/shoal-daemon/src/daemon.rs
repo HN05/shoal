@@ -88,7 +88,6 @@ mod walked_away;
 mod work_memory;
 mod workspace_usage;
 
-use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
     panic::AssertUnwindSafe,
     sync::Arc,
@@ -111,11 +110,10 @@ use events::{ShoalEventDetails, ShoalEventKind};
 use manager::Manager;
 use notifications::AlertKind;
 use ownership::Ownership;
-use scope::Caller;
 
 use crate::{
     paths::Paths,
-    protocol::{self, Body, ErrorCode, Method, Operation, Reattachment, Request, Response, timing},
+    protocol::{self, Body, ErrorCode, Method, Reattachment, Request, Response, timing},
 };
 use shoal_protocol::hub::link::Opening;
 
@@ -631,45 +629,40 @@ async fn serve_request(
         Method::Operation(operation) => operation,
     };
     let scope = request.scope.as_ref();
+    if !speaks_protocol(&mut stream, request.id, request.protocol).await? {
+        return Ok(());
+    }
     let routing = elsewhere::Routing::of(&server, &operation, scope)?;
-    let accepted = accept(
-        &mut stream,
-        &server,
-        request.id,
-        request.protocol,
-        scope,
-        routing.as_ref(),
-        &mut operation,
-    );
-    let caller = match accepted.await? {
-        Accepted::Caller(caller) => caller,
-        Accepted::Refused(error) => {
+    // A request the hub found no other machine for is handled here without
+    // asking it again.
+    let routing = match elsewhere::route(&server.manager, routing.as_ref(), &operation).await {
+        elsewhere::Routed::Here => routing,
+        elsewhere::Routed::NoMachine => None,
+        elsewhere::Routed::Elsewhere(answered) => {
+            let request = (request.id, scope);
+            return elsewhere::write(stream, &server, request, answered, operation_guard).await;
+        }
+    };
+    let routes = routing.is_some();
+    let caller = match scope::authorize(&server.manager, scope, &mut operation).await {
+        Ok(caller) => caller,
+        Err(error) => {
             let failed = elsewhere::Failed {
                 error: &error,
                 refused: answer::refusal(&error),
                 routing,
                 caller: None,
-                owner: None,
                 operation: operation_guard,
             };
             return elsewhere::answer(stream, &server, request.id, failed).await;
         }
-        Accepted::Elsewhere(targeted) => {
-            let failed = elsewhere::Failed {
-                error: &targeted.refusal,
-                refused: answer::refusal(&targeted.refusal),
-                routing,
-                caller: Some(targeted.caller),
-                owner: Some(targeted.owner),
-                operation: operation_guard,
-            };
-            return elsewhere::answer(stream, &server, request.id, failed).await;
-        }
-        Accepted::Answered => return Ok(()),
     };
     let reads_only = operation.reads_only();
     // Its scope narrowed what it names to IDs, which every machine reads.
-    let routing = elsewhere::Routing::of(&server, &operation, scope)?;
+    let routing = match routes {
+        true => elsewhere::Routing::of(&server, &operation, scope)?,
+        false => None,
+    };
     let answer = requests::operation(&server, operation, caller.as_ref(), scope);
     let answer = log::when_slow(&name, answer);
     let Some(answer) = unless_abandoned(&mut stream, &name, reads_only, answer).await else {
@@ -682,7 +675,6 @@ async fn serve_request(
                 refused: answer::failure(&error),
                 routing,
                 caller: Some(caller),
-                owner: None,
                 operation: operation_guard,
             };
             elsewhere::answer(stream, &server, request.id, failed).await
@@ -752,52 +744,21 @@ async fn admit(
     }
 }
 
-/// Whether a request's scope accepted it.
-enum Accepted {
-    /// Its caller, the user's none, to whose scope it is narrowed.
-    Caller(Option<Caller>),
-    /// Its scope refused it.
-    Refused(anyhow::Error),
-    /// Another joined machine runs the space it targets, which this one
-    /// refuses as absent.
-    Elsewhere(Box<elsewhere::Targeted>),
-    /// It was answered already, as in another protocol.
-    Answered,
-}
-
-/// The caller of a request this daemon's protocol reads and its scope
-/// allows, narrowing the request to that scope, or why the scope refused
-/// it; unless another machine forwarded it here, which leaves `routing`
-/// none, first whether another machine runs the space it targets.
-async fn accept(
-    stream: &mut UnixStream,
-    server: &Server,
-    request_id: u64,
-    protocol: u32,
-    scope: Option<&ScopeToken>,
-    routing: Option<&elsewhere::Routing<'_>>,
-    operation: &mut Operation,
-) -> Result<Accepted> {
-    if protocol != protocol::VERSION {
-        let body = Body::error(
-            ErrorCode::ProtocolMismatch,
-            format!(
-                "the daemon speaks protocol {}, the request {protocol}; restart the daemon with the installed version",
-                protocol::VERSION
-            ),
-        );
-        protocol::write(stream, &Response::new(request_id, body)).await?;
-        return Ok(Accepted::Answered);
+/// Whether this daemon speaks the request's `protocol`; when not, it
+/// refused the request `request_id` on `stream`.
+async fn speaks_protocol(stream: &mut UnixStream, request_id: u64, protocol: u32) -> Result<bool> {
+    if protocol == protocol::VERSION {
+        return Ok(true);
     }
-    if let Some(targeted) = elsewhere::targeted(&server.manager, routing, operation).await {
-        return Ok(Accepted::Elsewhere(Box::new(targeted)));
-    }
-    Ok(
-        match scope::authorize(&server.manager, scope, operation).await {
-            Ok(caller) => Accepted::Caller(caller),
-            Err(error) => Accepted::Refused(error),
-        },
-    )
+    let body = Body::error(
+        ErrorCode::ProtocolMismatch,
+        format!(
+            "the daemon speaks protocol {}, the request {protocol}; restart the daemon with the installed version",
+            protocol::VERSION
+        ),
+    );
+    protocol::write(stream, &Response::new(request_id, body)).await?;
+    Ok(false)
 }
 
 #[cfg(test)]

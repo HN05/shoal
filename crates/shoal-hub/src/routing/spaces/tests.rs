@@ -1,0 +1,160 @@
+use serde_json::json;
+use shoal_ids::member_ids::MemberId;
+
+use super::*;
+
+#[test]
+fn a_forwarded_request_names_its_space_by_id() {
+    let selector = SpaceSelector::Number(7.into());
+    let id = SpaceId::from("space-seven".to_owned());
+    let named = serde_json::to_value(&selector).unwrap();
+    let mut method = json!({"send_alert": {"to": {"space": {"space": named}}, "message": "7"}});
+    bind_space(&mut method, &selector, &id).unwrap();
+    let bound = serde_json::to_value(SpaceSelector::id(&id)).unwrap();
+    assert_eq!(method["send_alert"]["to"]["space"]["space"], bound);
+    // Only what selects a space changes.
+    assert_eq!(method["send_alert"]["message"], "7");
+}
+
+#[test]
+fn binding_a_space_leaves_what_a_request_carries_alone() {
+    use shoal_protocol::protocol::{CiMethod, ItemContext, Operation, RepoTarget};
+    let selector = SpaceSelector::Number(7.into());
+    let id = SpaceId::from("space-seven".to_owned());
+    let context = ItemContext::Space {
+        space: selector.clone(),
+        repository: None,
+    };
+    let inputs = [("space".to_owned(), "7".to_owned())].into();
+    let run = Operation::Ci(CiMethod::StartCiRun {
+        target: RepoTarget::from(context),
+        workflow: Some("ci.yml".into()),
+        branch: None,
+        inputs,
+    });
+    let mut method = serde_json::to_value(run).unwrap();
+    bind_space(&mut method, &selector, &id).unwrap();
+    let Operation::Ci(CiMethod::StartCiRun { target, inputs, .. }) =
+        serde_json::from_value(method).unwrap()
+    else {
+        panic!("a CI run stays one");
+    };
+    let Some(ItemContext::Space { space, .. }) = target.context else {
+        panic!("its target stays the space");
+    };
+    assert_eq!(space, SpaceSelector::id(&id));
+    assert_eq!(inputs["space"], "7");
+}
+
+#[test]
+fn an_offline_refusal_names_the_takeover_and_keeps_its_reason() {
+    let id = SpaceId::from("space-seven".to_owned());
+    let refused: anyhow::Error = Refusal::new(Reason::NotReady, "machine laptop is offline").into();
+    assert!(!in_transit(&refused));
+    let named = naming_restore(refused, &id);
+    assert_eq!(Reason::of(&named), Some(Reason::NotReady));
+    assert!(
+        named.to_string().ends_with("shoal restore space-seven"),
+        "{named}"
+    );
+}
+
+#[test]
+fn a_call_unanswered_on_its_way_keeps_its_type_without_a_takeover() {
+    let unanswered = anyhow::Error::new(session::Unanswered("the link closed".into()));
+    assert!(in_transit(&unanswered.context("forwarding")));
+}
+
+/// A directory of the machines `desk` and `laptop`, which lists the space
+/// `coordinator` on `laptop`, `child` below it on `desk`, `stranger` on
+/// `desk`, and number 9 on both.
+fn directory() -> Directory {
+    let machine = |id: &str| {
+        json!({
+            "id": id, "kind": "machine", "name": id, "version": null,
+            "joined_at": 1, "last_seen": null, "connected": false, "hub": false,
+        })
+    };
+    let space = |machine: &str, id: &str, number: u64, parent: Option<&str>| {
+        json!({
+            "machine": machine, "id": id, "number": number, "name": id,
+            "kind": "chat", "status": "working", "parent": parent, "reported_at": 0,
+        })
+    };
+    serde_json::from_value(json!({
+        "machines": [machine("desk"), machine("laptop")],
+        "spaces": [
+            space("laptop", "coordinator", 1, None),
+            space("desk", "child", 2, Some("coordinator")),
+            space("desk", "stranger", 3, None),
+            space("desk", "nine-here", 9, None),
+            space("laptop", "nine-there", 9, None),
+        ],
+    }))
+    .unwrap()
+}
+
+/// The process of the space `space`, whose scope reaches every space when
+/// `everywhere`.
+fn vouched(space: &str, everywhere: bool) -> Vouched {
+    Vouched::Space(shoal_protocol::hub::routing::VouchedSpace {
+        space: SpaceId::from(space.to_owned()),
+        everywhere,
+        permissions: shoal_protocol::config::permissions::Permissions::of_mode(
+            shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS,
+        ),
+        granted: None,
+        read_only: false,
+        priority: shoal_schedule::priority::Priority::NORMAL,
+        chat_modes: Vec::new(),
+    })
+}
+
+/// The status the offline machine of the space numbered `number` reported,
+/// as `caller` reads it from the hub.
+fn reported_to(caller: &Vouched, number: u32) -> Result<Box<ReportedStatus>> {
+    let directory = directory();
+    let space = SpaceSelector::Number(number.into());
+    let laptop = MemberId::from("laptop".to_owned());
+    let (machine, listed) = listed_elsewhere(&directory, &laptop, &space)?.unwrap();
+    reported(&directory, &listed, &machine, &space, caller)
+}
+
+#[test]
+fn an_offline_machine_s_report_reaches_a_caller_whose_scope_reaches_the_space() {
+    let reported = reported_to(&vouched("coordinator", false), 2).unwrap();
+    assert_eq!(reported.space.space.id, SpaceId::from("child".to_owned()));
+    assert!(reported_to(&Vouched::User, 3).is_ok());
+    assert!(reported_to(&vouched("coordinator", true), 3).is_ok());
+}
+
+#[test]
+fn an_offline_machine_s_report_is_refused_outside_the_caller_s_scope() {
+    let refused = reported_to(&vouched("coordinator", false), 3).unwrap_err();
+    assert_eq!(Reason::of(&refused), Some(Reason::NotFound));
+}
+
+#[test]
+fn a_space_is_found_on_other_machines_than_the_asker_s_only() {
+    let directory = directory();
+    let nine = SpaceSelector::Number(9.into());
+    let desk = MemberId::from("desk".to_owned());
+    let (machine, listed) = listed_elsewhere(&directory, &desk, &nine).unwrap().unwrap();
+    assert_eq!(machine.name, "laptop");
+    assert_eq!(listed.space.id, SpaceId::from("nine-there".to_owned()));
+    let child = SpaceSelector::Number(2.into());
+    assert!(
+        listed_elsewhere(&directory, &desk, &child)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_space_several_other_machines_list_is_refused() {
+    let directory = directory();
+    let nine = SpaceSelector::Number(9.into());
+    let hub = MemberId::from("hub".to_owned());
+    let refused = listed_elsewhere(&directory, &hub, &nine).unwrap_err();
+    assert_eq!(Reason::of(&refused), Some(Reason::NotFound));
+}

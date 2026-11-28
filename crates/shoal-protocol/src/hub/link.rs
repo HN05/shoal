@@ -30,7 +30,7 @@ use shoal_ids::{
 };
 use shoal_states::states;
 
-use crate::time::UnixTime;
+use crate::{space_names::SpaceSelector, time::UnixTime};
 
 use super::{
     ExchangeKey, Mac, MemberKind, Nonce, Overview, PublicKey, Signature,
@@ -504,6 +504,17 @@ pub enum Call {
         request: Forwarded,
         delivery: Delivery,
     },
+    /// A request for the space `space` names, as its caller named it, which
+    /// the hub passes to the other machine its directory lists the space
+    /// on, or for a removed space's record or files to the machine that
+    /// keeps them. Answered with [`Reply::Answered`], which carries the
+    /// hub's own answer for an offline machine's reported status or a
+    /// refusal; with [`Reply::Queued`] for a request that waits for an
+    /// offline machine; or with [`Reply::NoSpace`].
+    Route {
+        space: SpaceSelector,
+        request: Forwarded,
+    },
     /// The hub's call to the machine that owns a forwarded request's space.
     /// Answered with [`Reply::Answered`].
     Serve { request: Forwarded },
@@ -515,6 +526,16 @@ pub enum Call {
     /// Answered with [`Reply::Streaming`].
     Stream {
         machine: MemberId,
+        request: Forwarded,
+        stream: u64,
+    },
+    /// A request whose answer goes on, for the space `space` names, as its
+    /// caller named it, which the hub passes to the machine it resolves as
+    /// [`Call::Route`] does, answered on the stream `stream` the caller
+    /// opened. Answered with [`Reply::Streaming`], with [`Reply::Answered`]
+    /// for a refusal the hub writes itself, or with [`Reply::NoSpace`].
+    RouteStream {
+        space: SpaceSelector,
         request: Forwarded,
         stream: u64,
     },
@@ -575,6 +596,8 @@ impl Call {
         let name = crate::protocol::name_of(serde_json::to_value(self));
         match self {
             Self::Forward { request, .. }
+            | Self::Route { request, .. }
+            | Self::RouteStream { request, .. }
             | Self::Serve { request }
             | Self::Stream { request, .. }
             | Self::ServeStream { request, .. } => {
@@ -611,6 +634,9 @@ pub enum Reply {
     /// The answer goes on the stream the call named.
     Streaming,
     Queued(Queued),
+    /// No machine but the caller's has the space a routed request names,
+    /// so the caller answers it itself.
+    NoSpace,
     Delivered,
     CutOffRerun(super::reruns::CutOffRerun),
     Shared(Copies),

@@ -1,10 +1,10 @@
 //! Answering a request for a space this machine does not have, through the
-//! machine the hub lists it on, as `docs/design/hub.md` describes. A request
-//! another machine forwarded here is never forwarded again.
+//! hub, which routes it to the machine that has the space, as
+//! `docs/design/hub.md` describes. A request another machine forwarded here
+//! is never forwarded again.
 
 use anyhow::Result;
 use shoal_protocol::{
-    hub::directory::Keeps,
     protocol::{self, Body, Forwarding, Operation, Response, Target},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
@@ -14,49 +14,55 @@ use tokio::net::UnixStream;
 use super::{
     Server,
     answer::{self, OperationGuard},
-    hub_service::{Elsewhere, Owner, Unanswered},
+    hub_service::{Elsewhere, Unanswered},
     manager::Manager,
     relayed::Relayed,
     scope::Caller,
 };
 use crate::refusal::Refusal;
 
-/// What another machine answers `operation` from: the request's caller,
-/// its refusal here for the space it targets and that space's owner, when
-/// this machine has none of that space and the hub lists it on another;
-/// none for a request this machine answers, or whose scope token it does
-/// not know, which its scope check refuses.
-pub(super) async fn targeted(
+/// Where a request goes before this machine handles it.
+pub(super) enum Routed {
+    /// This machine handles it: it has the space the request targets, or
+    /// the request targets none another machine could have.
+    Here,
+    /// The hub has no other machine with the space it targets, so this
+    /// machine handles it without asking the hub again.
+    NoMachine,
+    /// Another machine's answer, through the hub, or why it has none.
+    Elsewhere(Result<Elsewhere>),
+}
+
+/// Where `operation` goes: through the hub, which finds the machine that
+/// has the space it targets, when this machine has none of that space. A
+/// request whose scope token this machine does not know stays, for its
+/// scope check to refuse.
+pub(super) async fn route(
     manager: &Manager,
     routing: Option<&Routing<'_>>,
     operation: &Operation,
-) -> Option<Targeted> {
-    let routing = routing?;
-    let space = target_space(operation.target()?, routing.scope)?;
+) -> Routed {
+    let Some(routing) = routing else {
+        return Routed::Here;
+    };
+    let Some(space) = (operation.target()).and_then(|target| target_space(target, routing.scope))
+    else {
+        return Routed::Here;
+    };
     if !manager.hub.reaches_other_machines(manager) {
-        return None;
+        return Routed::Here;
     }
     // One this machine cannot read is left to its handler's refusal.
     if manager.spaces.holds_space(&space).await.unwrap_or(true) {
-        return None;
+        return Routed::Here;
     }
-    let Ok(Some(owner)) = manager.hub.owner_of(manager, &space).await else {
-        return None;
+    let Ok(Some(caller)) = scoped_caller(manager, routing.scope).await else {
+        return Routed::Here;
     };
-    let caller = scoped_caller(manager, routing.scope).await.ok()??;
-    let refusal = Refusal::absent(&space, format!("no space {space}")).into();
-    Some(Targeted {
-        caller,
-        refusal,
-        owner,
-    })
-}
-
-/// A request another machine answers, as [`targeted`] finds it.
-pub(super) struct Targeted {
-    pub caller: Option<Caller>,
-    pub refusal: anyhow::Error,
-    pub owner: Owner,
+    match ask_elsewhere(manager, routing, &space, caller.as_ref()).await {
+        Some(answered) => Routed::Elsewhere(answered),
+        None => Routed::NoMachine,
+    }
 }
 
 /// The space `target` is in, for a request from `scope`; none where a
@@ -72,14 +78,30 @@ fn target_space(target: Target<'_>, scope: Option<&ScopeToken>) -> Option<SpaceS
     }
 }
 
+/// The answer the machine the hub routes `routing`'s request for `space` to
+/// gives `caller`; none when no other machine has the space.
+async fn ask_elsewhere(
+    manager: &Manager,
+    routing: &Routing<'_>,
+    space: &SpaceSelector,
+    caller: Option<&Caller>,
+) -> Option<Result<Elsewhere>> {
+    let unanswered = Unanswered {
+        method: routing.method.clone(),
+        forwarding: routing.forwarding,
+        caller,
+    };
+    (manager.hub)
+        .answer_elsewhere(manager, space, unanswered)
+        .await
+}
+
 /// What a request for a space elsewhere goes on with: its method as its
-/// caller sent it, before its scope narrowed it, its scope token, and what
-/// of a removed space it acts on.
+/// caller sent it, before its scope narrowed it, and its scope token.
 pub(super) struct Routing<'a> {
-    method: Option<serde_json::Value>,
+    method: serde_json::Value,
     forwarding: Forwarding,
     scope: Option<&'a ScopeToken>,
-    kept: Option<Keeps>,
 }
 
 impl<'a> Routing<'a> {
@@ -93,16 +115,10 @@ impl<'a> Routing<'a> {
         if scope.is_some_and(|token| server.manager.hub.vouched_caller(token).is_some()) {
             return Ok(None);
         }
-        let forwarding = operation.forwarding();
-        let method = match forwarding {
-            Forwarding::Never => None,
-            _ => Some(serde_json::to_value(operation)?),
-        };
         Ok(Some(Self {
-            method,
-            forwarding,
+            method: serde_json::to_value(operation)?,
+            forwarding: operation.forwarding(),
             scope,
-            kept: operation.kept(),
         }))
     }
 }
@@ -112,12 +128,10 @@ pub(super) struct Failed<'a> {
     pub error: &'a anyhow::Error,
     /// The answer it got here.
     pub refused: Body,
-    /// How it goes to another machine.
+    /// How it goes to another machine; none once the hub was asked.
     pub routing: Option<Routing<'a>>,
     /// Its caller, when its scope accepted it.
     pub caller: Option<Option<Caller>>,
-    /// The machine that runs the space it targets, when it was found already.
-    pub owner: Option<Owner>,
     /// The daemon operation it holds while it is answered.
     pub operation: OperationGuard,
 }
@@ -136,7 +150,6 @@ pub(super) async fn answer(
         refused,
         routing,
         caller,
-        owner,
         operation,
     } = failed;
     let (Some(routing), Some(space)) = (routing, Refusal::absent_space(error)) else {
@@ -150,29 +163,30 @@ pub(super) async fn answer(
             None => return reply(&mut stream, request_id, refused).await,
         },
     };
-    let scope = routing.scope;
-    let unanswered = Unanswered {
-        method: routing.method,
-        forwarding: routing.forwarding,
-        caller: caller.as_ref(),
-        kept: routing.kept,
-    };
-    match server
-        .manager
-        .hub
-        .answer_elsewhere(&*server.manager, space, owner, unanswered)
-        .await
-    {
+    match ask_elsewhere(&server.manager, &routing, space, caller.as_ref()).await {
         None => reply(&mut stream, request_id, refused).await,
-        Some(Err(error)) => reply(&mut stream, request_id, answer::failure(&error)).await,
-        Some(Ok(Elsewhere::Queued(queued))) => {
-            reply(&mut stream, request_id, Body::Queued(queued)).await
+        Some(answered) => {
+            let request = (request_id, routing.scope);
+            write(stream, server, request, answered, operation).await
         }
-        Some(Ok(Elsewhere::Reported(reported))) => {
-            reply(&mut stream, request_id, Body::ReportedStatus(reported)).await
-        }
-        Some(Ok(Elsewhere::Answered(frames))) => relay(&mut stream, request_id, frames).await,
-        Some(Ok(Elsewhere::Streamed(incoming))) => {
+    }
+}
+
+/// Write `answered`, another machine's answer to the request `request_id`
+/// sent under `scope`, or why it has none. The request holds `operation`
+/// while its answer is written.
+pub(super) async fn write(
+    mut stream: UnixStream,
+    server: &Server,
+    (request_id, scope): (u64, Option<&ScopeToken>),
+    answered: Result<Elsewhere>,
+    operation: OperationGuard,
+) -> Result<()> {
+    match answered {
+        Err(error) => reply(&mut stream, request_id, answer::failure(&error)).await,
+        Ok(Elsewhere::Queued(queued)) => reply(&mut stream, request_id, Body::Queued(queued)).await,
+        Ok(Elsewhere::Answered(frames)) => relay(&mut stream, request_id, frames).await,
+        Ok(Elsewhere::Streamed(incoming)) => {
             // It goes on, so it holds no operation, which would hold off a
             // restart meanwhile, but while it writes.
             drop(operation);
@@ -185,7 +199,7 @@ pub(super) async fn answer(
             let (mut reader, mut writer) = stream.into_split();
             relayed.relay(&mut reader, &mut writer, incoming).await
         }
-        Some(Ok(Elsewhere::Duplex(incoming, outgoing))) => {
+        Ok(Elsewhere::Duplex(incoming, outgoing)) => {
             drop(operation);
             let relayed = Relayed {
                 manager: &server.manager,

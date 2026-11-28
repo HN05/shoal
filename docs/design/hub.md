@@ -167,17 +167,28 @@ stays: its execution, terminal or files, its agent's hook and wrapper reports,
 a lease taken for it, or a space created there.
 
 A request names the space it acts on, or a thread or approval request of a
-space. The caller's daemon finds that space here, or else in the hub's
-directory, before it handles the request. It asks the hub for the directory
-once per request, and forwards the request to the machine it found there. A
-thread a space's process opens is numbered in its own space, so only the
-user's thread requests go to the space they name.
+space. A thread a space's process opens is numbered in its own space, so only
+the user's thread requests go to the space they name.
 
-A request for another machine's space goes through the hub to that machine.
-That machine decides it as it decides its own callers' requests, and names
-itself in the answer for the caller to show. While that machine is offline, a
-space's status is what the machine last reported. No command is special on
-the hub.
+The hub holds the routing state: the directory, the space numbers and the
+claims. Each machine holds its spaces' state and decides their requests. So
+the hub resolves where a request goes, at the moment it goes. A copy of the
+directory on the caller's machine could be stale, and turn a number the hub
+reassigned into another space's ID, which that space's machine would accept.
+
+The caller's daemon looks for the space among its own before it handles the
+request. When it has none of that space, it sends the request to the hub,
+naming the space as its caller named it, by number or ID. The hub finds the
+other machine that has the space, names the space there by its ID, and passes
+the request on. A request for a removed space's record or files goes to the
+machine that keeps them. When no other machine has the space, the caller's
+daemon handles the request itself.
+
+The machine that has the space decides the request as it decides its own
+callers' requests, and names itself in the answer for the caller to show.
+While that machine is offline, the hub answers a request for the space's
+status with what the machine last reported, once the caller's scope reaches
+the space. No command is special on the hub.
 
 A request that needs the caller's machine is refused for another machine's
 space, naming that machine.
@@ -187,8 +198,9 @@ space, naming that machine.
 Each machine vouches for its own callers. Its unscoped callers' and devices'
 requests go as the user's. A space's process's requests go with that space's
 ID, the reach of its scope and its effective permissions. The owning machine
-checks them through the operation every scope check takes. That is
-single-user trust, as [scope](permissions.md) is cooperative.
+checks them through the operation every scope check takes. The hub checks
+the reach of the scope too, before it answers with an offline machine's last
+report. That is single-user trust, as [scope](permissions.md) is cooperative.
 
 The owning machine answers on its own socket, under a token that stands for
 that caller. The token's vouch decides that one request, never another of the

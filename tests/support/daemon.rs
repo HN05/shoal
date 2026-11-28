@@ -79,7 +79,7 @@ impl DaemonGuard {
     }
 
     /// What the daemon wrote to stderr so far.
-    fn output(&mut self) -> String {
+    pub fn output(&mut self) -> String {
         let mut output = String::new();
         if let Some(stderr) = &mut self.stderr {
             let _ = stderr.rewind();
