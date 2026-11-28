@@ -3,63 +3,25 @@ use serde_json::Value;
 
 use super::{Forgejo, actions};
 use crate::{
-    activity::{
-        Activity,
-        status::{Statuses, Verdict, forgejo_reviews},
-    },
-    backends::rest::{self, RestReads, fingerprints},
+    activity::status::{Verdict, forgejo_reviews},
+    backends::rest::{RestReads, fingerprints},
     items::discussion::{Views, login},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
         backend::LoginHint,
     },
-    updates::{Entry, HeadCheck, Snapshot},
+    updates::{Entry, HeadCheck},
 };
 use shoal_forge_types::{
     ForgeRepo,
-    activity::{
-        status::PrStatus,
-        view::{Details, Review},
-    },
+    activity::view::{Details, Review},
     ci::check_state::CheckState,
     items::{item::Current, link::ItemKind},
-    numbers::{IssueNumber, PullNumber},
+    numbers::PullNumber,
 };
 
 mod view;
-
-impl Activity for Forgejo {
-    async fn issue_activity(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: IssueNumber,
-    ) -> Result<Snapshot> {
-        rest::issue_activity(self, repo, account, number).await
-    }
-
-    async fn pr_activity(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: PullNumber,
-    ) -> Result<Snapshot> {
-        rest::pr_activity(self, repo, account, number).await
-    }
-}
-
-impl Statuses for Forgejo {
-    async fn pr_status(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: PullNumber,
-        pull: &shoal_forge_types::items::reference::ItemRef,
-    ) -> Result<PrStatus> {
-        rest::pr_status(self, repo, account, number, pull).await
-    }
-}
 
 impl Views for Forgejo {
     async fn view_details(

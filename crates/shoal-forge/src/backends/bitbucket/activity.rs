@@ -3,60 +3,22 @@ use serde_json::Value;
 
 use super::{Bitbucket, listed, roots};
 use crate::{
-    activity::{
-        Activity,
-        status::{Statuses, Verdict},
-    },
+    activity::status::Verdict,
     backends::rest::{self, RestReads, fingerprints},
     items::{
         discussion::Views,
         item::{ItemSteps, text},
     },
     transport::{account::Account, api::TransportRequests, backend::LoginHint},
-    updates::{Entry, HeadCheck, Snapshot},
+    updates::{Entry, HeadCheck},
 };
 use shoal_forge_types::{
     ForgeRepo,
-    activity::{
-        status::PrStatus,
-        view::{Comment, Details, PrDetails, Review, ReviewComment},
-    },
+    activity::view::{Comment, Details, PrDetails, Review, ReviewComment},
     ci::check_state::CheckState,
     items::{item::Current, link::ItemKind},
-    numbers::{CommentId, IssueNumber, PullNumber},
+    numbers::{CommentId, PullNumber},
 };
-
-impl Activity for Bitbucket {
-    async fn issue_activity(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: IssueNumber,
-    ) -> Result<Snapshot> {
-        rest::issue_activity(self, repo, account, number).await
-    }
-
-    async fn pr_activity(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: PullNumber,
-    ) -> Result<Snapshot> {
-        rest::pr_activity(self, repo, account, number).await
-    }
-}
-
-impl Statuses for Bitbucket {
-    async fn pr_status(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: PullNumber,
-        pull: &shoal_forge_types::items::reference::ItemRef,
-    ) -> Result<PrStatus> {
-        rest::pr_status(self, repo, account, number, pull).await
-    }
-}
 
 impl Views for Bitbucket {
     async fn view_details(

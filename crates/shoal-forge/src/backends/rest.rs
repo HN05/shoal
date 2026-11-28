@@ -1,5 +1,7 @@
-//! Reads that every forge but GitHub makes the same way through its REST
-//! API.
+//! The family of every forge but GitHub, which read activity and status the
+//! same way through their REST APIs. Each member implements [`RestReads`]
+//! for what it reads its own way and gets [`Activity`] and [`Statuses`]
+//! from it.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
@@ -7,7 +9,10 @@ use futures_util::{StreamExt, TryStreamExt};
 use serde_json::Value;
 
 use crate::{
-    activity::status::{StatusRecords, Verdict},
+    activity::{
+        Activity,
+        status::{StatusRecords, Statuses, Verdict},
+    },
     items::{
         Items,
         item::{ItemRequests, ItemSteps},
@@ -26,6 +31,7 @@ use shoal_forge_types::{
         item::{Current, Item, ItemState},
         link::ItemKind,
         list::Search,
+        reference::ItemRef,
     },
     numbers::{IssueNumber, PullNumber},
 };
@@ -77,74 +83,75 @@ pub(crate) trait RestReads: Backend {
     ) -> Result<Vec<(String, Verdict)>>;
 }
 
-/// An issue's state and discussion.
-pub(crate) async fn issue_activity(
-    reads: &impl RestReads,
-    repo: &ForgeRepo,
-    account: &Account,
-    number: IssueNumber,
-) -> Result<Snapshot> {
-    async {
-        let (issue, discussion) = tokio::join!(
-            repo.read(account, ItemKind::Issue, number.get()),
-            reads.discussion(repo, account, ItemKind::Issue, number.get()),
-        );
-        let mut snapshot = Snapshot::item(&issue?);
-        snapshot.record_comments(DISCUSSION, discussion);
-        Ok::<_, anyhow::Error>(snapshot)
-    }
-    .await
-    .hint_login(reads)
-}
-
-/// A PR's state, discussion, reviews and, while it is open, mergeability
-/// and checks.
-pub(crate) async fn pr_activity(
-    reads: &impl RestReads,
-    repo: &ForgeRepo,
-    account: &Account,
-    number: PullNumber,
-) -> Result<Snapshot> {
-    let pull = read_pull(repo, account, number).await?;
-    let (discussion, reviews, checks) = tokio::join!(
-        reads.discussion(repo, account, ItemKind::Pr, number.get()),
-        reads.review_activity(repo, account, number),
-        open_checks(reads, repo, account, &pull),
-    );
-    let mut snapshot = Snapshot::item(&pull);
-    snapshot.record_comments(DISCUSSION, discussion);
-    snapshot.record_comments("reviews", reviews);
-    if let Some(checks) = checks {
-        snapshot.record_checks(&pull, checks);
-    }
-    Ok(snapshot)
-}
-
-/// A PR's state, mergeability, checks and review state.
-pub(crate) async fn pr_status(
-    reads: &impl RestReads,
-    repo: &ForgeRepo,
-    account: &Account,
-    number: PullNumber,
-    pull_ref: &shoal_forge_types::items::reference::ItemRef,
-) -> Result<PrStatus> {
-    async {
-        let pull = repo.read(account, ItemKind::Pr, number.get()).await?;
-        let (checks, verdicts) = tokio::join!(
-            open_checks(reads, repo, account, &pull),
-            reads.verdicts(repo, account, number),
-        );
-        let mut status = PrStatus::new(pull_ref.clone(), Some(pull.item.state));
-        if let Some(checks) = checks {
-            let mut snapshot = Snapshot::default();
-            snapshot.record_checks(&pull, checks);
-            status.record_snapshot(snapshot);
+impl<T: RestReads> Activity for T {
+    async fn issue_activity(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: IssueNumber,
+    ) -> Result<Snapshot> {
+        async {
+            let (issue, discussion) = tokio::join!(
+                repo.read(account, ItemKind::Issue, number.get()),
+                self.discussion(repo, account, ItemKind::Issue, number.get()),
+            );
+            let mut snapshot = Snapshot::item(&issue?);
+            snapshot.record_comments(DISCUSSION, discussion);
+            Ok::<_, anyhow::Error>(snapshot)
         }
-        status.record_reviews(verdicts);
-        Ok::<_, anyhow::Error>(status)
+        .await
+        .hint_login(self)
     }
-    .await
-    .hint_login(reads)
+
+    /// Mergeability and checks are read only while the PR is open.
+    async fn pr_activity(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+    ) -> Result<Snapshot> {
+        let pull = read_pull(repo, account, number).await?;
+        let (discussion, reviews, checks) = tokio::join!(
+            self.discussion(repo, account, ItemKind::Pr, number.get()),
+            self.review_activity(repo, account, number),
+            open_checks(self, repo, account, &pull),
+        );
+        let mut snapshot = Snapshot::item(&pull);
+        snapshot.record_comments(DISCUSSION, discussion);
+        snapshot.record_comments("reviews", reviews);
+        if let Some(checks) = checks {
+            snapshot.record_checks(&pull, checks);
+        }
+        Ok(snapshot)
+    }
+}
+
+impl<T: RestReads> Statuses for T {
+    async fn pr_status(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+        pull_ref: &ItemRef,
+    ) -> Result<PrStatus> {
+        async {
+            let pull = repo.read(account, ItemKind::Pr, number.get()).await?;
+            let (checks, verdicts) = tokio::join!(
+                open_checks(self, repo, account, &pull),
+                self.verdicts(repo, account, number),
+            );
+            let mut status = PrStatus::new(pull_ref.clone(), Some(pull.item.state));
+            if let Some(checks) = checks {
+                let mut snapshot = Snapshot::default();
+                snapshot.record_checks(&pull, checks);
+                status.record_snapshot(snapshot);
+            }
+            status.record_reviews(verdicts);
+            Ok::<_, anyhow::Error>(status)
+        }
+        .await
+        .hint_login(self)
+    }
 }
 
 /// The item of each key with the greatest order, in key order; of those
