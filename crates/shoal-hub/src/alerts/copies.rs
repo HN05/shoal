@@ -8,10 +8,10 @@ use std::collections::HashSet;
 use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
-    alerts::Alert,
+    alerts::{Alert, MarkedAlert},
     hub::{
         Machine,
-        alerts::{AlertCopies, AlertMarks, MarkedAlert, UsersAlerts},
+        alerts::{AlertCopies, AlertMarks, UsersAlerts},
     },
 };
 use tokio::sync::broadcast;

@@ -1,6 +1,6 @@
 //! Requests about alerts, the one-way notices to the user or a space's
 //! agent.
-use shoal_protocol::alerts::{Alert, AlertCursor, Cleared, Sent};
+use shoal_protocol::alerts::{Alert, AlertCursor, Cleared, MarkedAlert, Sent};
 
 use std::collections::BTreeMap;
 
@@ -35,27 +35,47 @@ pub async fn list(
     pages(daemon, method).await
 }
 
-/// Mark this machine's alerts `ids` read, so they do not come back as new.
-pub async fn mark_read(daemon: &impl Daemon, ids: Vec<i64>) -> Result<()> {
-    let elsewhere = Default::default();
-    request(daemon, AlertMethod::MarkAlertsRead { ids, elsewhere }).await
+/// Mark `alerts` read on the machine of the space `space`, which keeps
+/// them, so they do not come back as new.
+pub async fn mark_read(
+    daemon: &impl Daemon,
+    alerts: Vec<MarkedAlert>,
+    space: SpaceSelector,
+) -> Result<()> {
+    let method = AlertMethod::MarkAlertsRead {
+        alerts,
+        elsewhere: Default::default(),
+        space: Some(space),
+    };
+    request(daemon, method).await
 }
 
 /// Mark `shown` read where each is kept, this machine's or another's, so
-/// they do not come back as new.
-pub async fn mark_shown_read(daemon: &impl Daemon, shown: &[Alert]) -> Result<()> {
-    let mut ids = Vec::new();
-    let mut elsewhere: BTreeMap<MemberId, Vec<i64>> = BTreeMap::new();
+/// they do not come back as new; on the machine of `space` when a listing
+/// of its alerts showed them.
+pub async fn mark_shown_read(
+    daemon: &impl Daemon,
+    shown: &[Alert],
+    space: Option<SpaceSelector>,
+) -> Result<()> {
+    let mut alerts = Vec::new();
+    let mut elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>> = BTreeMap::new();
     for alert in shown {
+        let marked = MarkedAlert::of(alert);
         match &alert.machine {
-            None => ids.push(alert.id),
+            None => alerts.push(marked),
             Some(machine) => elsewhere
                 .entry(machine.id.clone())
                 .or_default()
-                .push(alert.id),
+                .push(marked),
         }
     }
-    request(daemon, AlertMethod::MarkAlertsRead { ids, elsewhere }).await
+    let method = AlertMethod::MarkAlertsRead {
+        alerts,
+        elsewhere,
+        space,
+    };
+    request(daemon, method).await
 }
 
 /// Delete every alert to the user.

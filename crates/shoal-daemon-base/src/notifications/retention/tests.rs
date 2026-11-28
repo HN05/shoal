@@ -1,5 +1,6 @@
 use super::*;
 use futures_util::future::BoxFuture;
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_store::test_support::seeds;
 use std::time::Duration;
 
@@ -75,7 +76,8 @@ async fn notifications_about_a_space_stay_for_its_repository_s_retention() {
     record(&notifications, Some("removed-short"), "expired removed", 3).await;
     record(&notifications, Some("in-long"), "kept by its repository", 3).await;
     record(&notifications, Some("in-short"), "recent", 1).await;
-    notifications.mark_read(vec![2]).await.unwrap();
+    let read = MarkedAlert { id: 2, seq: 2 };
+    notifications.mark_read(vec![read]).await.unwrap();
     notifications.expire(&Fixed).await.unwrap();
     assert_eq!(
         left(&notifications).await,

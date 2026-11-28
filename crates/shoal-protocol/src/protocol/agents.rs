@@ -204,7 +204,7 @@ pub enum AgentMethod {
         deliveries: Vec<String>,
         /// Alerts the watch printed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        messages: Vec<i64>,
+        messages: Vec<crate::alerts::MarkedAlert>,
         /// The PIDs of the leftovers the hook printed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         leftovers: Vec<u32>,

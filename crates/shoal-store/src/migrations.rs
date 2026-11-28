@@ -24,6 +24,7 @@ mod known_machines;
 mod move_destination_kind;
 mod pending_plan_columns;
 mod place_origins;
+mod post_alerts;
 mod post_files;
 mod post_surfaces;
 mod queued_plans;
@@ -35,7 +36,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 349;
+pub const SCHEMA_VERSION: i64 = 350;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -315,6 +316,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         349,
         include_str!("migrations/0349_known_machine_numbers.sql"),
         Some(Step::Before(known_machines::number_machines)),
+    ),
+    (
+        350,
+        include_str!("migrations/0350_post_alert_places.sql"),
+        Some(Step::Before(post_alerts::place_summary_posts)),
     ),
 ];
 

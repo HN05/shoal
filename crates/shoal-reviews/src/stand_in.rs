@@ -548,7 +548,7 @@ impl StandInRecords {
             changes: Vec::new(),
             in_chat: false,
             forwarded_to: None,
-            alert_id: None,
+            alert: None,
         }
     }
 }

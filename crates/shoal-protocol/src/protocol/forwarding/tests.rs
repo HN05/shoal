@@ -18,6 +18,22 @@ fn a_withdrawal_targets_a_space_only_when_it_names_the_recipient() {
 }
 
 #[test]
+fn a_read_mark_goes_to_the_machine_of_the_space_whose_listing_showed_it() {
+    let mark = |space: Option<SpaceSelector>| {
+        Operation::Alert(AlertMethod::MarkAlertsRead {
+            alerts: Vec::new(),
+            elsewhere: Default::default(),
+            space,
+        })
+    };
+    assert_eq!(mark(None).target(), None);
+    let space = SpaceSelector::Number(3.into());
+    let listed = mark(Some(space.clone()));
+    assert_eq!(listed.target(), Some(Target::Space(&space)));
+    assert_eq!(listed.forwarding(), Forwarding::Online);
+}
+
+#[test]
 fn a_thread_opened_as_a_space_targets_none_and_one_opened_with_a_space_acts_there() {
     let open = |from: Option<SpaceSelector>, to: Option<SpaceSelector>| {
         Operation::Thread(ThreadMethod::OpenThread {

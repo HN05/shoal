@@ -8,8 +8,8 @@ use anyhow::{Result, ensure};
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    alerts::Cleared,
-    hub::alerts::{AlertMarks, MarkedAlert},
+    alerts::{Cleared, MarkedAlert},
+    hub::alerts::AlertMarks,
     protocol::AlertsFor,
     space_names::SpaceSelector,
 };
@@ -73,25 +73,31 @@ impl Coordination {
         Ok(chosen(merged(here, elsewhere), unread_only, limit))
     }
 
-    /// Mark exactly the alerts read that `ids` number of this machine's:
+    /// Mark exactly the alerts read that `alerts` name of this machine's:
     /// the user's, as `caller` may read them, and those for the agents of
     /// the spaces its scope reaches, whose agents then do not receive them
     /// again; and those to the user that `elsewhere` numbers for each other
-    /// machine that keeps them, which the hub passes on to it.
+    /// machine that keeps them, which the hub passes on to it. A request
+    /// routed by the space `on`, whose machine keeps `alerts`, marks none
+    /// once that space is not here.
     pub async fn mark_alerts_read(
         &self,
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
-        ids: Vec<i64>,
-        elsewhere: BTreeMap<MemberId, Vec<i64>>,
+        alerts: Vec<MarkedAlert>,
+        elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>>,
+        on: Option<&SpaceSelector>,
     ) -> Result<()> {
-        let recipients = (self.store).read(move |db| recipients(db, &ids)).await?;
+        if let Some(on) = on {
+            daemon.spaces().space(on).await?;
+        }
+        let recipients = (self.store).read(move |db| recipients(db, &alerts)).await?;
         let mut users = Vec::new();
-        let mut spaces: BTreeMap<SpaceId, Vec<i64>> = BTreeMap::new();
-        for (id, recipient) in recipients {
+        let mut spaces: BTreeMap<SpaceId, Vec<MarkedAlert>> = BTreeMap::new();
+        for (marked, recipient) in recipients {
             match recipient {
-                None => users.push(id),
-                Some(space) => spaces.entry(space).or_default().push(id),
+                None => users.push(marked),
+                Some(space) => spaces.entry(space).or_default().push(marked),
             }
         }
         if let Some(caller) = caller {
@@ -109,9 +115,9 @@ impl Coordination {
         if !users.is_empty() {
             self.notifications.mark_read(users).await?;
         }
-        for (machine, ids) in elsewhere {
+        for (machine, read) in elsewhere {
             let marks = AlertMarks {
-                read: self.notifications.marked(&machine, &ids),
+                read,
                 ..AlertMarks::default()
             };
             self.mark_elsewhere(daemon, &machine, marks).await?;
@@ -201,15 +207,18 @@ fn listed(db: &Connection, recipient: Option<&SpaceId>, unread_only: bool) -> Re
     }
 }
 
-/// The space each of the alerts `ids` is for, none for the user; an alert
-/// that is gone is left out.
-fn recipients(db: &Connection, ids: &[i64]) -> Result<Vec<(i64, Option<SpaceId>)>> {
-    let mut statement = db.prepare("SELECT recipient_id FROM alerts WHERE id=?1")?;
+/// The space each of `alerts` is for, none for the user; an alert that is
+/// gone, or whose number a newer alert took since, is left out.
+fn recipients(
+    db: &Connection,
+    alerts: &[MarkedAlert],
+) -> Result<Vec<(MarkedAlert, Option<SpaceId>)>> {
+    let mut statement = db.prepare("SELECT recipient_id FROM alerts WHERE id=?1 AND seq=?2")?;
     let mut found = Vec::new();
-    for &id in ids {
-        let mut rows = statement.query([id])?;
+    for marked in alerts {
+        let mut rows = statement.query(rusqlite::params![marked.id, marked.seq])?;
         if let Some(row) = rows.next()? {
-            found.push((id, row.get(0)?));
+            found.push((*marked, row.get(0)?));
         }
     }
     Ok(found)

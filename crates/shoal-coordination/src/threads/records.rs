@@ -18,6 +18,7 @@ use super::post_files;
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
 use crate::time::UnixTime;
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::files::SentFile;
 
 /// The filter on a `threads` row aliased `t` that keeps open threads.
@@ -97,7 +98,7 @@ const POSTS: &str = "SELECT p.id,p.thread_id,p.created_at,p.side,p.sender,p.send
         COALESCE(s.number,p.sender_number) AS sender_number,p.text,
         p.ui,p.answer,p.in_chat,p.forwards,p.forwarded_to,
         COALESCE(f.name,p.forwarded_name) AS forwarded_name,
-        COALESCE(f.number,p.forwarded_number) AS forwarded_number,p.alert_id
+        COALESCE(f.number,p.forwarded_number) AS forwarded_number,p.alert_id,p.alert_seq
     FROM thread_posts p LEFT JOIN spaces s ON s.id=p.sender_id
         LEFT JOIN spaces f ON f.id=p.forwarded_to";
 
@@ -135,7 +136,10 @@ fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
         changes: Vec::new(),
         in_chat: row.get("in_chat")?,
         forwarded_to,
-        alert_id: row.get("alert_id")?,
+        alert: match (row.get("alert_id")?, row.get("alert_seq")?) {
+            (Some(id), Some(seq)) => Some(MarkedAlert { id, seq }),
+            _ => None,
+        },
     };
     Ok((row.get("thread_id")?, post))
 }
@@ -527,10 +531,10 @@ pub(super) fn drop_shoal_posts_since(
 }
 
 /// Record that the alert `alert` carried the post `post`.
-pub(super) fn set_alert(tx: &Write<'_>, post: i64, alert: i64) -> Result<()> {
+pub(super) fn set_alert(tx: &Write<'_>, post: i64, alert: MarkedAlert) -> Result<()> {
     tx.execute(
-        "UPDATE thread_posts SET alert_id=?2 WHERE id=?1",
-        params![post, alert],
+        "UPDATE thread_posts SET alert_id=?2, alert_seq=?3 WHERE id=?1",
+        params![post, alert.id, alert.seq],
     )?;
     Ok(())
 }
@@ -675,7 +679,10 @@ fn at_longest(thread: &Thread) -> Thread {
         if let Some(Holder::Space(to)) = &mut post.forwarded_to {
             longest(to);
         }
-        post.alert_id = Some(i64::MAX);
+        post.alert = Some(MarkedAlert {
+            id: i64::MAX,
+            seq: i64::MAX,
+        });
     }
     thread
 }

@@ -26,8 +26,8 @@ impl Messages for Recorded {
     fn mark_messages_delivered<'a>(
         &'a self,
         selector: &'a SpaceSelector,
-        ids: Vec<i64>,
+        alerts: Vec<shoal_protocol::alerts::MarkedAlert>,
     ) -> BoxFuture<'a, Result<()>> {
-        Absent.mark_messages_delivered(selector, ids)
+        Absent.mark_messages_delivered(selector, alerts)
     }
 }

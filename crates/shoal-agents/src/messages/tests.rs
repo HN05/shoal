@@ -118,13 +118,43 @@ async fn a_backlog_beyond_the_limit_reaches_its_agent_over_several_deliveries() 
         }
         let bytes = serde_json::to_vec(&unread).unwrap().len();
         assert!(bytes <= MAX_UNREAD_BYTES, "{bytes} bytes");
-        let ids: Vec<i64> = unread.iter().map(|alert| alert.id).collect();
+        let read: Vec<_> = unread
+            .iter()
+            .map(shoal_protocol::alerts::MarkedAlert::of)
+            .collect();
         (fixture
             .agents
-            .mark_agent_messages_delivered(&*fixture.daemon, &to, ids.clone()))
+            .mark_agent_messages_delivered(&*fixture.daemon, &to, read.clone()))
         .await
         .unwrap();
-        delivered.extend(ids);
+        delivered.extend(read);
     }
     assert_eq!(delivered.len(), 50);
+}
+
+#[tokio::test]
+async fn a_delivery_of_an_alert_whose_number_another_took_since_reads_neither() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("worker").await;
+    let id = workspace.id.clone();
+    let number = (fixture.agents.store)
+        .write(move |tx| {
+            let alert = NewAlert::shoal(AlertKind::Message, Default::default(), "newer".into());
+            alerts::insert(tx, Some(&id), &alert, true, false)
+        })
+        .await
+        .unwrap();
+    let to = SpaceSelector::id(&workspace.id);
+    // The agent received an earlier alert by this number, at another place.
+    let stale = shoal_protocol::alerts::MarkedAlert {
+        id: number,
+        seq: -1,
+    };
+    (fixture
+        .agents
+        .mark_agent_messages_delivered(&*fixture.daemon, &to, vec![stale]))
+    .await
+    .unwrap();
+    let unread = fixture.agents.unread_messages(&workspace.id).await.unwrap();
+    assert_eq!(unread.alerts.len(), 1);
 }

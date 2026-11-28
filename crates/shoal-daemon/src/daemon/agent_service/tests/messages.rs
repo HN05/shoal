@@ -108,7 +108,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .mark_agent_messages_delivered(
             &*manager,
             &SpaceSelector::id(&workspace.id),
-            vec![messages[0].id],
+            vec![shoal_protocol::alerts::MarkedAlert::of(&messages[0])],
         )
         .await
         .unwrap();
@@ -651,7 +651,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
         .mark_agent_messages_delivered(
             &*manager,
             &SpaceSelector::id(&workspace.id),
-            vec![attached.id],
+            vec![shoal_protocol::alerts::MarkedAlert::of(attached)],
         )
         .await
         .unwrap();

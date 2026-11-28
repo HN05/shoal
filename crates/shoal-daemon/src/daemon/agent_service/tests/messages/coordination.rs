@@ -237,7 +237,11 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
         format!("{} worker: done with the tests", worker.number)
     );
 
-    let ids = woken.alerts.iter().map(|m| m.id).collect();
+    let ids = woken
+        .alerts
+        .iter()
+        .map(shoal_protocol::alerts::MarkedAlert::of)
+        .collect();
     manager
         .agents
         .mark_agent_messages_delivered(&**manager, &SpaceSelector::id(&chat.id), ids)

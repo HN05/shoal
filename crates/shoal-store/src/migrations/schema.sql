@@ -1137,7 +1137,7 @@ CREATE TABLE "thread_posts" (
     forwards INTEGER NOT NULL DEFAULT 0 CHECK(forwards IN (0,1)),
     forwarded_to TEXT,
     alert_id INTEGER
-, sender_number INTEGER, forwarded_name TEXT, forwarded_number INTEGER, ui TEXT CHECK (json_valid(ui)), answer TEXT CHECK (json_valid(answer)));
+, sender_number INTEGER, forwarded_name TEXT, forwarded_number INTEGER, ui TEXT CHECK (json_valid(ui)), answer TEXT CHECK (json_valid(answer)), alert_seq INTEGER);
 
 CREATE TABLE "threads" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

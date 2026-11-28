@@ -630,3 +630,11 @@ pub async fn move_to_file(
     let removal = manager.spaces.end_moved_space(manager, selector).await?;
     Ok((exported, removal))
 }
+
+/// The alert numbered `id` that `manager` keeps, as a request names it.
+pub async fn marked(manager: &Manager, id: i64) -> shoal_protocol::alerts::MarkedAlert {
+    (manager.store)
+        .read(move |db| shoal_daemon_base::alerts::marked(db, id))
+        .await
+        .unwrap()
+}

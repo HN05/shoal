@@ -15,7 +15,7 @@ use super::super::{
 use super::acting::acting;
 use crate::protocol::{self, AlertMethod, AlertTarget, AlertsFor, Body, Response};
 use shoal_protocol::alerts::AlertCursor;
-use shoal_protocol::hub::alerts::MarkedAlert;
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn handle(
@@ -91,10 +91,14 @@ pub(super) async fn handle(
             );
             Body::Alert(withdrawn.await?)
         }
-        AlertMethod::MarkAlertsRead { ids, elsewhere } => {
+        AlertMethod::MarkAlertsRead {
+            alerts,
+            elsewhere,
+            space,
+        } => {
             manager
                 .coordination
-                .mark_alerts_read(&**manager, caller, ids, elsewhere)
+                .mark_alerts_read(&**manager, caller, alerts, elsewhere, space.as_ref())
                 .await?;
             Body::Ok
         }
@@ -187,7 +191,7 @@ async fn watch_alerts(
         let batch = manager.notifications.after(&after, 100).await?;
         for alert in batch {
             after.deliver(&alert);
-            let (id, seq, machine) = (alert.id, alert.seq, alert.machine.clone());
+            let (marked, machine) = (MarkedAlert::of(&alert), alert.machine.clone());
             let response = Response::new(request_id, Body::Alert(alert));
             protocol::write(&mut writer, &response).await?;
             if keep_unread {
@@ -196,12 +200,11 @@ async fn watch_alerts(
             // Marked where it is kept, since two machines' alerts may share
             // a number until the hub renumbers one.
             match machine {
-                None => manager.notifications.mark_read(vec![id]).await?,
+                None => manager.notifications.mark_read(vec![marked]).await?,
                 Some(machine) => {
                     let coordination = &manager.coordination;
-                    let read = vec![MarkedAlert { id, seq }];
-                    let marked = coordination.mark_copies_read(&*manager, &machine.id, read);
-                    marked.await?
+                    let read = coordination.mark_copies_read(&*manager, &machine.id, vec![marked]);
+                    read.await?
                 }
             }
         }

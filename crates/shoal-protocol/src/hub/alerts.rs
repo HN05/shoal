@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 
-use crate::alerts::Alert;
+use crate::alerts::{Alert, MarkedAlert};
 
 /// What a machine reports of the alerts it keeps, which the hub answers
 /// with an [`AlertNumbering`].
@@ -94,29 +94,6 @@ pub struct AlertMarks {
     pub read: Vec<MarkedAlert>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deleted: Vec<MarkedAlert>,
-}
-
-/// The alert a mark acts on: its number, and its place in its machine's
-/// order, which a mark sent before the hub gave the number again does not
-/// match.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct MarkedAlert {
-    pub id: i64,
-    pub seq: i64,
-}
-
-impl MarkedAlert {
-    pub fn of(alert: &Alert) -> Self {
-        Self {
-            id: alert.id,
-            seq: alert.seq,
-        }
-    }
-
-    /// Whether it is `alert`.
-    pub fn is(&self, alert: &Alert) -> bool {
-        self.id == alert.id && self.seq == alert.seq
-    }
 }
 
 impl AlertMarks {

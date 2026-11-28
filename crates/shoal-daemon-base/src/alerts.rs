@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use rusqlite::{Connection, Params, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::alerts::MarkedAlert;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Recipient, Sender, Sent};
 use shoal_protocol::files::{KeptCopy, SentFile};
 
@@ -286,6 +287,12 @@ fn attach(tx: &Write<'_>, id: i64, paths: &[PathBuf]) -> Result<()> {
 /// Whether this machine keeps the alert `id`.
 pub fn exists(db: &Connection, id: i64) -> Result<bool> {
     shoal_store::exists(db, "SELECT 1 FROM alerts WHERE id=?1", [id])
+}
+
+/// The alert `id` this machine keeps, as a request names it.
+pub fn marked(db: &Connection, id: i64) -> Result<MarkedAlert> {
+    let seq = db.query_row("SELECT seq FROM alerts WHERE id=?1", [id], |row| row.get(0))?;
+    Ok(MarkedAlert { id, seq })
 }
 
 /// Whether this machine keeps the alert `id` unread, as the one alert that

@@ -204,7 +204,7 @@ const REQUESTS: &[&str] = &[
     r#"{"set_pr":{"space":"fix","url":"https://forge.example/team/app/pulls/7","clear":false}}"#,
     r#"{"pr_wait":{"workspace":"fix","timeout_secs":60}}"#,
     r#"{"watch_items":{"space":"fix","selection":{"kind":null,"input":"7"},"timeout_secs":null}}"#,
-    r#"{"acknowledge_pr_updates":{"space":"fix","deliveries":["d1"],"messages":[3]}}"#,
+    r#"{"acknowledge_pr_updates":{"space":"fix","deliveries":["d1"],"messages":[{"id":3,"seq":8}]}}"#,
     r#"{"open_pull":{"workspace":"fix","options":{"title":null,"body":null,"base":null,"draft":true,"labels":[],"reviewers":[],"assignees":[],"milestone":null,"attachments":[]}}}"#,
     r#"{"revert_pull":{"space":"fix","item":"42","options":{"title":null,"body":null,"base":null,"draft":null,"labels":[],"reviewers":[],"assignees":[],"milestone":null,"attachments":[]}}}"#,
     r#"{"merged_pull":{"space":"fix","item":null}}"#,
@@ -243,7 +243,7 @@ const REQUESTS: &[&str] = &[
     r#"{"reconcile":{"workspace":null,"options":{"repair":true,"stop":false,"acknowledge_stopped":false,"reclaim":false}}}"#,
     // Alerts.
     r#"{"list_alerts":{"to":{"space":{"space":"fix"}},"unread_only":false,"limit":50}}"#,
-    r#"{"mark_alerts_read":{"ids":[1,2]}}"#,
+    r#"{"mark_alerts_read":{"alerts":[{"id":1,"seq":5},{"id":2,"seq":6}],"elsewhere":{"desk":[{"id":3,"seq":9}]}}}"#,
     r#""clear_alerts""#,
     r#"{"watch_alerts":{"keep_unread":false,"after":{"here":3,"elsewhere":{"desk":7}}}}"#,
     r#"{"send_alert":{"to":{"space":{"space":"part"}},"message":"rebase","attachments":[{"path":"/work/log.txt","title":"Crash log"},{"path":"/work/shot.png"}]}}"#,

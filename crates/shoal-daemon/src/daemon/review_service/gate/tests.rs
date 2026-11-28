@@ -162,7 +162,7 @@ impl Fixture {
                 (self.manager.agents.mark_agent_messages_delivered(
                     &*self.manager,
                     &selector,
-                    vec![next.id],
+                    vec![shoal_protocol::alerts::MarkedAlert::of(&next)],
                 ))
                 .await
                 .unwrap();

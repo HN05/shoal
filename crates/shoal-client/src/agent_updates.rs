@@ -4,6 +4,7 @@ use anyhow::Result;
 use crate::connection::{Daemon, await_reply, request};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
+    alerts::MarkedAlert,
     links::Updates,
     protocol::{AgentMethod, WaitingUpdates},
 };
@@ -41,7 +42,7 @@ pub async fn acknowledge(
     daemon: &impl Daemon,
     space: SpaceSelector,
     deliveries: Vec<String>,
-    messages: Vec<i64>,
+    messages: Vec<MarkedAlert>,
     leftovers: Vec<u32>,
 ) -> Result<()> {
     let method = AgentMethod::AcknowledgePrUpdates {

@@ -98,9 +98,10 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
     .await
     .unwrap();
     // Once read, it stays.
+    let read = crate::daemon::test_support::marked(&manager, from_parent).await;
     (manager
         .coordination
-        .mark_alerts_read(&*manager, None, vec![from_parent], Default::default()))
+        .mark_alerts_read(&*manager, None, vec![read], Default::default(), None))
     .await
     .unwrap();
     assert!(
@@ -159,21 +160,40 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
         .await
         .unwrap();
     assert_eq!(user.len(), 3);
+    let beside = crate::daemon::test_support::marked(&manager, beside).await;
+    let below = crate::daemon::test_support::marked(&manager, below).await;
     assert!(
         (manager.coordination.mark_alerts_read(
             &*manager,
             Some(&as_parent),
             vec![beside],
-            Default::default()
+            Default::default(),
+            None
         ))
         .await
         .is_err()
+    );
+    // A listing of a space no longer here showed it: nothing here is read.
+    let gone = SpaceSelector::id(&"gone".to_owned().into());
+    let listed_elsewhere = manager.coordination.mark_alerts_read(
+        &*manager,
+        Some(&as_parent),
+        vec![below],
+        Default::default(),
+        Some(&gone),
+    );
+    assert!(listed_elsewhere.await.is_err());
+    assert!(
+        !(manager.agents.unread_messages(&child.id).await.unwrap())
+            .alerts
+            .is_empty()
     );
     (manager.coordination.mark_alerts_read(
         &*manager,
         Some(&as_parent),
         vec![below],
         Default::default(),
+        None,
     ))
     .await
     .unwrap();

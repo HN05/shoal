@@ -195,7 +195,8 @@ async fn senders_withdraw_their_own_messages_until_shown() {
     assert_eq!(unread[0].id, busy);
 
     let shown = send("PR #13 is ready to merge").await;
-    manager.notifications.mark_read(vec![shown]).await.unwrap();
+    let read = crate::daemon::test_support::marked(&manager, shown).await;
+    manager.notifications.mark_read(vec![read]).await.unwrap();
     assert!(
         manager
             .coordination

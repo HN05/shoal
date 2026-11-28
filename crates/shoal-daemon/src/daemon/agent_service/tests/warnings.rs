@@ -85,7 +85,7 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
         .mark_agent_messages_delivered(
             &*manager,
             &manager.named("first").await,
-            vec![delivered[0].id],
+            vec![shoal_protocol::alerts::MarkedAlert::of(&delivered[0])],
         )
         .await
         .unwrap();

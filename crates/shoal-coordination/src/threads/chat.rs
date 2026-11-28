@@ -132,8 +132,8 @@ pub fn record_replies(
         let Some(party) = Party::of(&thread, side) else {
             continue;
         };
-        let retracted = match post.alert_id {
-            Some(alert) => delivery::retract_alert(tx, &thread, alert)?,
+        let retracted = match post.alert {
+            Some(alert) => delivery::retract_alert(tx, alert)?,
             None => false,
         };
         if !retracted && party != Party::User {

@@ -62,11 +62,6 @@ impl Elsewhere {
         }
     }
 
-    /// `machine`'s alert numbered `id`.
-    pub(super) fn alert(&self, machine: &MemberId, id: i64) -> Option<&Alert> {
-        self.0.get(machine)?.get(&id)
-    }
-
     pub(super) fn clear(&mut self) {
         self.0.clear();
     }

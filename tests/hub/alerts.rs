@@ -155,10 +155,10 @@ fn reading_another_machine_s_alert_reads_it_where_it_is_kept() {
     let laptop = machine(false, "app");
     let laptop_id = join(&laptop, &hub, "laptop");
     let on_laptop = workspace(&laptop, "on-laptop");
-    let id = send_up(&laptop, &on_laptop, "from the laptop");
-    shown(&hub, "from the laptop");
-    let elsewhere = json!({ laptop_id: [id] });
-    let marked = hub.request(json!({"mark_alerts_read": {"ids": [], "elsewhere": elsewhere}}));
+    send_up(&laptop, &on_laptop, "from the laptop");
+    let copy = shown(&hub, "from the laptop");
+    let elsewhere = json!({ laptop_id: [{"id": copy["id"], "seq": copy["seq"]}] });
+    let marked = hub.request(json!({"mark_alerts_read": {"alerts": [], "elsewhere": elsewhere}}));
     assert_ne!(marked["type"], "error", "{marked}");
     own_once(&laptop, "from the laptop", |own| {
         own.is_some_and(|alert| alert["read"] == true)

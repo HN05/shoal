@@ -339,7 +339,11 @@ async fn removal_causes_and_retained_errors_survive_ownership_and_notification_r
     let notifications = manager.notifications.list(true, 100).await.unwrap();
     manager
         .notifications
-        .mark_read(notifications.iter().map(|n| n.id).collect())
+        .mark_read(
+            (notifications.iter())
+                .map(shoal_protocol::alerts::MarkedAlert::of)
+                .collect(),
+        )
         .await
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();

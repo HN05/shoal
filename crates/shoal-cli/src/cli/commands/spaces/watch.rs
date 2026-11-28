@@ -50,7 +50,9 @@ pub(in crate::cli::commands) async fn watch_items(
     let deliveries = (updates.updates.iter())
         .map(|update| update.delivery.clone())
         .collect();
-    let messages = updates.alerts.iter().map(|message| message.id).collect();
+    let messages = (updates.alerts.iter())
+        .map(shoal_protocol::alerts::MarkedAlert::of)
+        .collect();
     crate::client::agent_updates::acknowledge(
         &ctx.paths,
         workspace.clone(),

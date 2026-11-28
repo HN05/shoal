@@ -17,8 +17,8 @@ use crate::store::Store;
 use shoal_ids::member_ids::MemberId;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Cleared, Sent};
 use shoal_protocol::{
-    alerts::AlertCursor,
-    hub::alerts::{AlertCopies, AlertMarks, MarkedAlert},
+    alerts::{AlertCursor, MarkedAlert},
+    hub::alerts::{AlertCopies, AlertMarks},
 };
 
 /// Operations on the client type [`AlertKind`] that only the `shoal` command uses.
@@ -238,15 +238,6 @@ impl Notifications {
         self.recorded();
     }
 
-    /// The alerts numbered `ids` among this machine's copies of `machine`'s,
-    /// as marks name them.
-    pub fn marked(&self, machine: &MemberId, ids: &[i64]) -> Vec<MarkedAlert> {
-        let elsewhere = self.elsewhere.lock().unwrap();
-        (ids.iter())
-            .filter_map(|id| elsewhere.alert(machine, *id).map(MarkedAlert::of))
-            .collect()
-    }
-
     /// This machine's copy of another machine's alert `id`: the unread one,
     /// which alone holds the number, else a read one.
     pub fn copy(&self, id: i64) -> Option<Alert> {
@@ -390,13 +381,13 @@ impl Notifications {
     }
 
     /// Mark exactly these notifications as shown.
-    pub async fn mark_read(&self, ids: Vec<i64>) -> Result<()> {
+    pub async fn mark_read(&self, alerts: Vec<MarkedAlert>) -> Result<()> {
         self.store
             .write(move |tx| {
-                for id in ids {
+                for marked in alerts {
                     tx.execute(
-                        "UPDATE alerts SET read=1 WHERE id=?1 AND recipient_id IS NULL",
-                        [id],
+                        "UPDATE alerts SET read=1 WHERE id=?1 AND seq=?2 AND recipient_id IS NULL",
+                        params![marked.id, marked.seq],
                     )?;
                 }
                 Ok(())

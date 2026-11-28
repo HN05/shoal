@@ -43,12 +43,24 @@ pub(super) async fn list(ctx: &Context, args: AlertListArgs) -> Result<i32> {
     // Shown once: exactly what this listing showed does not come back as
     // new.
     if listing.marks_read && !args.keep_unread && !shown.is_empty() {
-        alerts::mark_shown_read(&ctx.paths, &shown).await?;
+        let space = shown_on(&listing.to, &shown);
+        alerts::mark_shown_read(&ctx.paths, &shown, space).await?;
     }
     if !picked && args.unread && matches!(listing.to, AlertsFor::User) {
         remaining(ctx, &shown, args.keep_unread).await?;
     }
     Ok(code)
+}
+
+/// The space whose machine keeps the alerts a listing for `to` `shown`, by
+/// the ID they name, which a later space never takes, as its number may.
+fn shown_on(to: &AlertsFor, shown: &[Alert]) -> Option<SpaceSelector> {
+    match to {
+        AlertsFor::Space { .. } => (shown.iter())
+            .find_map(|alert| alert.recipient.as_ref())
+            .map(|recipient| SpaceSelector::id(&recipient.id)),
+        AlertsFor::User | AlertsFor::Every => None,
+    }
 }
 
 async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {

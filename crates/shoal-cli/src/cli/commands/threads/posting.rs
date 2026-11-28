@@ -2,6 +2,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::{
     space_names::SpaceSelector,
     surfaces::Surface,
@@ -174,9 +175,11 @@ async fn print_reply(ctx: &Context, thread: &Thread, after: i64) -> Result<i32> 
     };
     ctx.emit(&text, thread)?;
     crate::stdout::flush()?;
-    let read: Vec<i64> = replies.iter().filter_map(|post| post.alert_id).collect();
+    let read: Vec<MarkedAlert> = replies.iter().filter_map(|post| post.alert).collect();
     if !read.is_empty() {
-        crate::client::alerts::mark_read(&ctx.paths, read).await?;
+        // A post names an alert of its thread's machine.
+        let space = SpaceSelector::id(&thread.space_id);
+        crate::client::alerts::mark_read(&ctx.paths, read, space).await?;
     }
     Ok(0)
 }

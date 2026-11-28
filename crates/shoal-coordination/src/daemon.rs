@@ -15,8 +15,8 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_interface_derive::interface;
-use shoal_protocol::alerts::Alert;
 use shoal_protocol::alerts::AlertKind;
+use shoal_protocol::alerts::{Alert, MarkedAlert};
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::approvals::ProposalDecision;
 use shoal_protocol::config::permissions::Permissions;
@@ -185,12 +185,11 @@ pub trait Messages: Send + Sync {
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>>;
 
-    /// Mark the alerts `ids` of the space `selector` names delivered to its
-    /// agents.
+    /// Mark `alerts` of the space `selector` names delivered to its agents.
     fn mark_messages_delivered<'a>(
         &'a self,
         selector: &'a SpaceSelector,
-        ids: Vec<i64>,
+        alerts: Vec<MarkedAlert>,
     ) -> BoxFuture<'a, Result<()>>;
 }
 

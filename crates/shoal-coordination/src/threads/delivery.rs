@@ -8,6 +8,7 @@ use shoal_store::Write;
 use anyhow::Result;
 use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::{
     changes::ChangeSize,
     space_names::SpaceName,
@@ -177,13 +178,11 @@ pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<
     Ok(deleted > 0)
 }
 
-/// Take back the alert `id` about `thread` while it is unread; whether it
-/// was. The subject keeps a number a hub gave another alert since from
-/// taking that one back.
-pub(super) fn retract_alert(tx: &Write<'_>, thread: &Thread, id: i64) -> Result<bool> {
+/// Take back `alert` while it is unread; whether it was.
+pub(super) fn retract_alert(tx: &Write<'_>, alert: MarkedAlert) -> Result<bool> {
     let deleted = tx.execute(
-        "DELETE FROM alerts WHERE id=?1 AND read=0 AND subject=?2",
-        params![id, subject(thread)],
+        "DELETE FROM alerts WHERE id=?1 AND seq=?2 AND read=0",
+        params![alert.id, alert.seq],
     )?;
     Ok(deleted > 0)
 }
@@ -481,6 +480,7 @@ pub(super) fn deliver_post(
         if let Some(alert) = alert
             && post.side.map(Side::other) == Some(side)
         {
+            let alert = shoal_daemon_base::alerts::marked(tx, alert)?;
             super::records::set_alert(tx, post.id, alert)?;
         }
         reached.push(party);

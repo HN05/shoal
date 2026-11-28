@@ -1,7 +1,7 @@
 //! What agent hooks deliver: `shoal internal deliver` and `shoal internal
 //! wake`.
 use anyhow::{Context as _, Result, bail};
-use shoal_protocol::{links::Updates, space_names::SpaceSelector};
+use shoal_protocol::{alerts::MarkedAlert, links::Updates, space_names::SpaceSelector};
 
 use crate::client::{
     agent_updates,
@@ -182,7 +182,7 @@ impl Inbox {
     /// Shown once: the alerts, updates and leftovers a hook printed do not
     /// come back.
     async fn acknowledge(&self, paths: &CommandPaths, updates: &Updates) -> Result<()> {
-        let messages = updates.alerts.iter().map(|alert| alert.id).collect();
+        let messages = updates.alerts.iter().map(MarkedAlert::of).collect();
         let (deliveries, leftovers) = (deliveries(updates), leftover_pids(updates));
         agent_updates::acknowledge(paths, self.space.clone(), deliveries, messages, leftovers).await
     }

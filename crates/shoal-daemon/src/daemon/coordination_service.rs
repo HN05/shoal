@@ -17,7 +17,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::alerts::{Alert, AlertKind};
+use shoal_protocol::alerts::{Alert, AlertKind, MarkedAlert};
 use shoal_protocol::approvals::{ApprovalRequest, ProposalDecision};
 use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
@@ -269,11 +269,11 @@ impl Messages for Manager {
     fn mark_messages_delivered<'a>(
         &'a self,
         selector: &'a SpaceSelector,
-        ids: Vec<i64>,
+        alerts: Vec<MarkedAlert>,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(
             self.agents
-                .mark_agent_messages_delivered(self, selector, ids),
+                .mark_agent_messages_delivered(self, selector, alerts),
         )
     }
 }

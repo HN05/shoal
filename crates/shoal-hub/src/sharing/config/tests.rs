@@ -1,7 +1,7 @@
 use shoal_core::{config::Config, test_support::write_beside_global_config};
 use shoal_ids::member_ids::MemberId;
 
-use shoal_protocol::hub::sharing;
+use shoal_protocol::{alerts::MarkedAlert, hub::sharing};
 
 use super::*;
 use crate::{
@@ -203,7 +203,7 @@ async fn an_invalid_edit_made_again_after_a_revert_alerts_again() {
     round(invalid).await.unwrap();
     let alerts = hub.notifications.list(false, 100).await.unwrap();
     hub.notifications
-        .mark_read(alerts.iter().map(|alert| alert.id).collect())
+        .mark_read(alerts.iter().map(MarkedAlert::of).collect())
         .await
         .unwrap();
     round(invalid).await.unwrap();

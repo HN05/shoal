@@ -178,7 +178,10 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
         .agent_messages(&*manager, &SpaceSelector::id(&chat.id))
         .await
         .unwrap();
-    let delivered = messages.iter().map(|message| message.id).collect();
+    let delivered = messages
+        .iter()
+        .map(shoal_protocol::alerts::MarkedAlert::of)
+        .collect();
     (manager.agents.mark_agent_messages_delivered(
         &*manager,
         &SpaceSelector::id(&chat.id),

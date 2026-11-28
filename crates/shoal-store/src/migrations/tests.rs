@@ -262,6 +262,8 @@ mod known_machines;
 mod move_destination_kind;
 mod pending_plan_columns;
 mod place_origins;
+mod post_alert_places;
+mod post_alerts;
 mod post_files;
 mod queued_plans;
 mod records;

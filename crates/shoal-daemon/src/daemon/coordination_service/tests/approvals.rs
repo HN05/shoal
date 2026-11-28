@@ -122,7 +122,9 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
             .agents
             .agent_messages(&*manager, &manager.named("worker").await)
             .await?;
-        let ids: Vec<_> = messages.iter().map(|m| m.id).collect();
+        let ids: Vec<_> = (messages.iter())
+            .map(shoal_protocol::alerts::MarkedAlert::of)
+            .collect();
         assert_eq!(
             messages.into_iter().map(|m| m.message).collect::<Vec<_>>(),
             [decision.decision_message()]
@@ -320,7 +322,11 @@ async fn withdrawn_requests_keep_their_numbers_and_take_back_their_notifications
     let notifications = manager.notifications.list(true, 50).await.unwrap();
     manager
         .notifications
-        .mark_read(notifications.iter().map(|n| n.id).collect())
+        .mark_read(
+            (notifications.iter())
+                .map(shoal_protocol::alerts::MarkedAlert::of)
+                .collect(),
+        )
         .await
         .unwrap();
     manager

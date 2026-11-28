@@ -117,10 +117,10 @@ async fn ignored_configs(fixture: &Fixture) -> Vec<String> {
 async fn mark_all_read(fixture: &Fixture) {
     let notifications = &fixture.repositories.notifications;
     let unread = notifications.list(true, 50).await.unwrap();
-    let ids = (unread.into_iter())
-        .map(|notification| notification.id)
+    let read = (unread.iter())
+        .map(shoal_protocol::alerts::MarkedAlert::of)
         .collect();
-    notifications.mark_read(ids).await.unwrap();
+    notifications.mark_read(read).await.unwrap();
 }
 
 #[tokio::test]

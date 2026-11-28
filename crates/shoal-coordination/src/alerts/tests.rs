@@ -1,5 +1,5 @@
 use super::*;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
 use crate::{scope::Caller, stand_in::Fixture};
 
@@ -80,7 +80,7 @@ async fn repeated_conflicts_collapse_until_read_and_completed_events_never_do() 
     let last = unread.last().unwrap().id;
     fixture
         .notifications
-        .mark_read(unread.iter().map(|n| n.id).collect())
+        .mark_read(unread.iter().map(MarkedAlert::of).collect())
         .await
         .unwrap();
     assert!(

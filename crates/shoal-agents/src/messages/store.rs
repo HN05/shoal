@@ -12,6 +12,7 @@ use shoal_daemon_base::{
     notifications,
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::alerts::MarkedAlert;
 
 /// Queue `alert` for the agent of the space `space_id` in the caller's
 /// transaction, with the records of the files it `copied`, `for_user` when
@@ -200,12 +201,11 @@ pub fn every_unread(db: &Connection) -> Result<Vec<Alert>> {
     )
 }
 
-/// Mark the alert `id` of the space `space_id` read, which its agent
-/// received.
-pub(crate) fn mark_delivered(tx: &Write<'_>, space_id: &SpaceId, id: i64) -> Result<()> {
+/// Mark `alert` of the space `space_id` read, which its agent received.
+pub(crate) fn mark_delivered(tx: &Write<'_>, space_id: &SpaceId, alert: MarkedAlert) -> Result<()> {
     tx.execute(
-        "UPDATE alerts SET read=1 WHERE id=?1 AND recipient_id=?2",
-        params![id, space_id],
+        "UPDATE alerts SET read=1 WHERE id=?1 AND seq=?2 AND recipient_id=?3",
+        params![alert.id, alert.seq, space_id],
     )?;
     Ok(())
 }

@@ -491,7 +491,10 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
     );
     // Its waiting restore keeps the workspace from cleanup, unlike an idle
     // agent's, even with no update left waiting for it.
-    let ids = waiting.iter().map(|message| message.id).collect();
+    let ids = waiting
+        .iter()
+        .map(shoal_protocol::alerts::MarkedAlert::of)
+        .collect();
     manager
         .agents
         .mark_agent_messages_delivered(&*manager, &selector, ids)

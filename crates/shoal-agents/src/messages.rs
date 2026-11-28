@@ -10,7 +10,7 @@ use crate::{
     daemon::{Daemon, Records},
 };
 use shoal_daemon_base::alerts::{About, AlertKind, NewAlert, Unread};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
 mod settle;
 mod store;
@@ -170,7 +170,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         deliveries: Vec<String>,
-        messages: Vec<i64>,
+        messages: Vec<MarkedAlert>,
         leftovers: &[u32],
     ) -> Result<()> {
         daemon
@@ -186,13 +186,13 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        ids: Vec<i64>,
+        alerts: Vec<MarkedAlert>,
     ) -> Result<()> {
         let space = daemon.space(selector).await?.id.clone();
         self.store
             .write(move |tx| {
-                for id in ids {
-                    store::mark_delivered(tx, &space, id)?;
+                for alert in alerts {
+                    store::mark_delivered(tx, &space, alert)?;
                 }
                 Ok(())
             })

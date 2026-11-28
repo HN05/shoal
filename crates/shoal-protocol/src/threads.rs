@@ -364,7 +364,7 @@ pub struct Post {
     pub forwarded_to: Option<Holder>,
     /// The alert that carried it to whom it was for, until delivered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alert_id: Option<i64>,
+    pub alert: Option<crate::alerts::MarkedAlert>,
 }
 
 impl Post {

@@ -1,4 +1,5 @@
 use crate::time::UnixTime;
+use shoal_protocol::{protocol::AlertsFor, space_names::SpaceSelector};
 #[test]
 fn terminal_notification_is_one_osc_9_sequence_without_control_characters() {
     let notification = shoal_protocol::alerts::Alert {
@@ -77,4 +78,22 @@ fn another_machine_s_alert_names_that_machine() {
         super::terminal_notification(&notification),
         "\x1b]9;Shoal fix-login on desk: claude exited\x07"
     );
+}
+
+#[test]
+fn a_space_listing_marks_its_alerts_on_the_space_they_name_by_id() {
+    let shown: shoal_protocol::alerts::Alert = serde_json::from_value(serde_json::json!({
+        "id": 1, "seq": 1, "created_at": 0, "kind": "message", "sender": "user",
+        "recipient": {"number": 3, "id": "w-shown", "name": "worker"},
+        "message": "hi", "read": false,
+    }))
+    .unwrap();
+    let to = AlertsFor::Space {
+        space: SpaceSelector::Number(3.into()),
+    };
+    assert_eq!(
+        super::shown_on(&to, std::slice::from_ref(&shown)),
+        Some(SpaceSelector::id(&"w-shown".to_owned().into()))
+    );
+    assert_eq!(super::shown_on(&AlertsFor::User, &[shown]), None);
 }

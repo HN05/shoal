@@ -274,6 +274,29 @@ impl Alert {
     }
 }
 
+/// An alert as a request that acts on one it was shown names it: by its
+/// number, and its place in its machine's order, which a request sent
+/// before a hub gave the number again does not match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MarkedAlert {
+    pub id: i64,
+    pub seq: i64,
+}
+
+impl MarkedAlert {
+    pub fn of(alert: &Alert) -> Self {
+        Self {
+            id: alert.id,
+            seq: alert.seq,
+        }
+    }
+
+    /// Whether it is `alert`.
+    pub fn is(&self, alert: &Alert) -> bool {
+        self.id == alert.id && self.seq == alert.seq
+    }
+}
+
 /// Where a follow of the user's alerts stands: the furthest place it
 /// delivered in each machine's order of its alerts, since each machine's
 /// come in their own order. Written as this machine's place, then

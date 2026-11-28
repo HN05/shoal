@@ -2259,7 +2259,7 @@ impl shoal_coordination::daemon::Messages for StandIn {
     fn mark_messages_delivered<'a>(
         &'a self,
         _: &'a SpaceSelector,
-        _: Vec<i64>,
+        _: Vec<shoal_protocol::alerts::MarkedAlert>,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }

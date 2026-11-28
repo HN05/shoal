@@ -161,7 +161,7 @@ async fn agent_messages_end_a_watch_before_item_activity() {
         .mark_agent_messages_delivered(
             &*manager,
             &SpaceSelector::id(&workspace.id),
-            vec![updates.alerts[0].id],
+            vec![shoal_protocol::alerts::MarkedAlert::of(&updates.alerts[0])],
         )
         .await
         .unwrap();
@@ -405,7 +405,9 @@ async fn background_activity_queues_for_the_agents_hooks() {
         .mark_agent_messages_delivered(
             &*manager,
             &SpaceSelector::id(&workspace.id),
-            vec![delivered.alerts[0].id],
+            vec![shoal_protocol::alerts::MarkedAlert::of(
+                &delivered.alerts[0],
+            )],
         )
         .await
         .unwrap();
@@ -1553,7 +1555,7 @@ async fn agent_wakes_are_due_while_an_idle_agent_has_updates() {
         .mark_agent_messages_delivered(
             &**manager,
             &SpaceSelector::id(&workspace.id),
-            vec![messages[0].id],
+            vec![shoal_protocol::alerts::MarkedAlert::of(&messages[0])],
         )
         .await
         .unwrap();

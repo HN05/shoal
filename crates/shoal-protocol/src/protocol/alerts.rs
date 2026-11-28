@@ -16,13 +16,20 @@ pub enum AlertMethod {
         unread_only: bool,
         limit: u32,
     },
-    /// Mark exactly these alerts read: `ids` of this machine's, and
+    /// Mark exactly these alerts read: `alerts` of this machine's, and
     /// `elsewhere` the user's that each other machine keeps, by its ID.
     /// Two machines' alerts may share a number until the hub renumbers one.
     MarkAlertsRead {
-        ids: Vec<i64>,
+        alerts: Vec<crate::alerts::MarkedAlert>,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-        elsewhere: std::collections::BTreeMap<shoal_ids::member_ids::MemberId, Vec<i64>>,
+        elsewhere: std::collections::BTreeMap<
+            shoal_ids::member_ids::MemberId,
+            Vec<crate::alerts::MarkedAlert>,
+        >,
+        /// A space on the machine that keeps `alerts`, by its ID, which
+        /// finds that machine.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<SpaceSelector>,
     },
     /// Deletes every alert to the user this machine knows of, read or not,
     /// including the other machines'.
@@ -133,11 +140,12 @@ impl AlertMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::SendAlert { .. } => Forwarding::Queued,
-            Self::ListAlerts { .. } | Self::WithdrawAlert { .. } => Forwarding::Online,
-            Self::AlertInChat { .. }
-            | Self::MarkAlertsRead { .. }
-            | Self::ClearAlerts
-            | Self::WatchAlerts { .. } => Forwarding::Never,
+            Self::ListAlerts { .. } | Self::WithdrawAlert { .. } | Self::MarkAlertsRead { .. } => {
+                Forwarding::Online
+            }
+            Self::AlertInChat { .. } | Self::ClearAlerts | Self::WatchAlerts { .. } => {
+                Forwarding::Never
+            }
         }
     }
 
@@ -153,6 +161,9 @@ impl AlertMethod {
             }
             | Self::WithdrawAlert {
                 space: Some(space), ..
+            }
+            | Self::MarkAlertsRead {
+                space: Some(space), ..
             } => Some(Target::Space(space)),
             // It marks the caller's own agent's turn, whose alert goes out
             // once the turn ends.
@@ -160,7 +171,7 @@ impl AlertMethod {
             Self::ListAlerts { .. }
             | Self::SendAlert { .. }
             | Self::WithdrawAlert { space: None, .. }
-            | Self::MarkAlertsRead { .. }
+            | Self::MarkAlertsRead { space: None, .. }
             | Self::ClearAlerts
             | Self::WatchAlerts { .. } => None,
         }
