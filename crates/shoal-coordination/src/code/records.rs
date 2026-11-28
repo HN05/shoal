@@ -51,10 +51,7 @@ fn code(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, CodeRef)> {
 }
 
 /// The references of the posts `posts`, by post, each post's in order.
-pub(in crate::threads) fn of_posts(
-    db: &Connection,
-    posts: &[i64],
-) -> Result<HashMap<i64, Vec<CodeRef>>> {
+pub(crate) fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<CodeRef>>> {
     let found = db
         .prepare(&format!(
             "{CODE} WHERE c.post_id IN (SELECT value FROM json_each(?1)) ORDER BY c.id"
@@ -70,7 +67,7 @@ pub(in crate::threads) fn of_posts(
 
 /// Record `new` as a reference of the post `post`, followed to where it was
 /// made.
-pub(in crate::threads) fn insert(tx: &Write<'_>, post: i64, new: &NewCode) -> Result<()> {
+pub(crate) fn insert(tx: &Write<'_>, post: i64, new: &NewCode) -> Result<()> {
     let (start, end) = new.at.lines.map(|lines| (lines.start, lines.end)).unzip();
     tx.execute(
         "INSERT INTO thread_code(post_id,space_id,space_name,repository_id,commit_id,path,start,
@@ -146,4 +143,34 @@ pub(super) fn spaces_in(db: &Connection, repository: &RepositoryId) -> Result<Ve
         )?
         .query_map([repository], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Move the lines of the change `number` of the space `space` to `latest`
+/// in `state`, unless they were followed from `from` meanwhile; whether
+/// they moved.
+pub(super) fn follow_change(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    number: u32,
+    from: &CodeAt,
+    latest: &CodeAt,
+    state: CodeState,
+) -> Result<bool> {
+    let (start, end) = latest.lines.map(|lines| (lines.start, lines.end)).unzip();
+    Ok(tx.execute(
+        "UPDATE space_changes SET latest_path=?5,latest_start=?6,latest_end=?7,latest_blob=?8,
+                state=?9
+            WHERE space_id=?1 AND number=?2 AND latest_path=?3 AND latest_blob IS ?4",
+        params![
+            space,
+            number,
+            from.path,
+            from.blob,
+            latest.path,
+            start,
+            end,
+            latest.blob,
+            state
+        ],
+    )? > 0)
 }

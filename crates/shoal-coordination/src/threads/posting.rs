@@ -16,12 +16,17 @@ use shoal_protocol::{
 };
 
 use super::{
-    code::{self, NewCode},
     delivery::{self, Delivered},
     ensure_open,
     records::{self, Author, NewRecord},
 };
-use crate::{alerts::send_with_files, daemon::Records, model::Space, scope::Caller};
+use crate::{
+    alerts::send_with_files,
+    code::{self, NewCode},
+    daemon::Records,
+    model::Space,
+    scope::Caller,
+};
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 
 /// Refuse a post's text that is empty or too long.

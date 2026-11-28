@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
+use shoal_daemon_base::alerts::NewAlert;
+use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::notifications::{Coordinators, Recorded};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::member_ids::MemberId;
@@ -30,10 +32,8 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::threads::{Outcome, Thread};
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 
-use crate::alerts::NewAlert;
 use crate::config::{Config, Effective};
 use crate::repository::Selector;
-use crate::scope::Caller;
 
 /// The spaces and workspaces coordination routes between.
 pub trait Spaces: Send + Sync {

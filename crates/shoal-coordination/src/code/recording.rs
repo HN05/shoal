@@ -16,13 +16,13 @@ use crate::{git, model::Workspace, scope::Caller};
 /// A reference to record: the space whose worktree it is in, with its name
 /// and repository, HEAD then, where it points and the snippet of its lines.
 #[derive(Debug, Clone)]
-pub(in crate::threads) struct NewCode {
-    pub(in crate::threads) space_id: SpaceId,
-    pub(in crate::threads) space_name: SpaceName,
-    pub(in crate::threads) repository_id: RepositoryId,
-    pub(in crate::threads) commit: Option<CommitId>,
-    pub(in crate::threads) at: CodeAt,
-    pub(in crate::threads) snippet: Option<String>,
+pub(crate) struct NewCode {
+    pub(crate) space_id: SpaceId,
+    pub(crate) space_name: SpaceName,
+    pub(crate) repository_id: RepositoryId,
+    pub(crate) commit: Option<CommitId>,
+    pub(crate) at: CodeAt,
+    pub(crate) snippet: Option<String>,
 }
 
 /// The version of a file a reference keeps, and the snippet of its lines.
@@ -35,7 +35,7 @@ impl Coordination {
     /// The references `code` names for `caller`, or the user without one,
     /// each in the worktree of a space its scope reaches, with the version
     /// of its file written into the repository.
-    pub(in crate::threads) async fn new_code(
+    pub(crate) async fn new_code(
         &self,
         daemon: &dyn Daemon,
         caller: Option<&Caller>,

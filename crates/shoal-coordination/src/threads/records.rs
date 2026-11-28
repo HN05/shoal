@@ -14,8 +14,8 @@ use shoal_protocol::{
     },
 };
 
-use super::code::NewCode;
 use super::post_files;
+use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
 use crate::time::UnixTime;
 use shoal_protocol::files::SentFile;
@@ -188,7 +188,7 @@ fn posts_of(db: &Connection, threads: &[i64]) -> Result<HashMap<i64, Vec<Post>>>
     let found = post_rows(db, threads)?;
     let post_ids: Vec<i64> = found.iter().map(|(_, post)| post.id).collect();
     let mut files = post_files::of_posts(db, &post_ids)?;
-    let mut code = super::code::records::of_posts(db, &post_ids)?;
+    let mut code = crate::code::records::of_posts(db, &post_ids)?;
     let mut changes = crate::changes::records::of_posts(db, &post_ids)?;
     let mut posts: HashMap<i64, Vec<Post>> = HashMap::new();
     for (thread, mut post) in found {
@@ -464,7 +464,7 @@ pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
     let files: Vec<i64> = new.files.iter().map(|file| file.id).collect();
     post_files::set(tx, post, &files)?;
     for code in new.code {
-        super::code::records::insert(tx, post, code)?;
+        crate::code::records::insert(tx, post, code)?;
     }
     Ok(post)
 }

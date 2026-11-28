@@ -459,36 +459,6 @@ pub fn expire(db: &Write<'_>, repository: &RepositoryId, before: UnixTime) -> Re
     Ok(())
 }
 
-/// Move the lines of the change `number` of the space `space` to `latest`
-/// in `state`, unless they were followed from `from` meanwhile; whether
-/// they moved.
-pub fn follow(
-    tx: &Write<'_>,
-    space: &SpaceId,
-    number: u32,
-    from: &CodeAt,
-    latest: &CodeAt,
-    state: CodeState,
-) -> Result<bool> {
-    let (start, end) = latest.lines.map(|lines| (lines.start, lines.end)).unzip();
-    Ok(tx.execute(
-        "UPDATE space_changes SET latest_path=?5,latest_start=?6,latest_end=?7,latest_blob=?8,
-                state=?9
-            WHERE space_id=?1 AND number=?2 AND latest_path=?3 AND latest_blob IS ?4",
-        params![
-            space,
-            number,
-            from.path,
-            from.blob,
-            latest.path,
-            start,
-            end,
-            latest.blob,
-            state
-        ],
-    )? > 0)
-}
-
 /// Record that an editor reported the user edited the file `path` of the
 /// space `space`'s worktree at `at`.
 pub(super) fn report_edit(tx: &Write<'_>, space: &SpaceId, path: &str, at: UnixTime) -> Result<()> {

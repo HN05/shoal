@@ -13,7 +13,7 @@ use shoal_protocol::{
 };
 
 use super::records::{self, NewChange};
-use crate::{git, model::Workspace, threads};
+use crate::{code, git, model::Workspace};
 
 /// The version of a file an edit tool wrote, as it is on disk now.
 struct Version {
@@ -110,8 +110,8 @@ impl Version {
     /// outside the worktree, for a file Git ignores, as snapshots do, or
     /// once it is gone.
     async fn on_disk(workspace: &Workspace, path: &Path) -> Result<Option<Self>> {
-        let root = threads::canonical(&workspace.path);
-        let Ok(relative) = threads::relative(&root, &threads::canonical(path)) else {
+        let root = code::canonical(&workspace.path);
+        let Ok(relative) = code::relative(&root, &code::canonical(path)) else {
             return Ok(None);
         };
         if git::changes::ignored(&root, &relative).await? {

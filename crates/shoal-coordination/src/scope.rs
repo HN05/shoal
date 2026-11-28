@@ -22,7 +22,7 @@ impl ScopeRefusal {
     /// target that does not exist, which answer as they do anyway.
     pub fn of<T>(result: Result<T>) -> Result<T> {
         result.map_err(|error| {
-            let undecided = error.downcast_ref::<crate::approvals::Undecided>();
+            let undecided = error.downcast_ref::<shoal_protocol::approvals::Undecided>();
             match undecided.is_some() || crate::refusal::Reason::of(&error).is_some() {
                 true => error,
                 false => Self(error).into(),

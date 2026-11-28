@@ -16,10 +16,8 @@ use shoal_protocol::{
 use shoal_refs::CommitId;
 use shoal_store::Write;
 
-use super::{
-    code::NewCode,
-    records::{self, Author, NewRecord, NewThread, Opener},
-};
+use super::records::{self, Author, NewRecord, NewThread, Opener};
+use crate::code::NewCode;
 
 /// A finding of a local review, whose thread Shoal opens in the reviewed
 /// workspace, `workspace`.

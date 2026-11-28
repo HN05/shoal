@@ -22,7 +22,6 @@ use records::{NewThread, Opener};
 
 mod chat;
 mod closing;
-mod code;
 mod delivery;
 pub mod findings;
 mod forwarding;
@@ -37,7 +36,6 @@ mod resolving;
 
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
-pub use code::{Followed, canonical, relative};
 pub use delivery::Delivered as ThreadsDelivered;
 pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces};
 pub use records::{renumber_alert, thread_space};
@@ -138,7 +136,7 @@ impl Coordination {
         let opening = self.opening_post(daemon, caller, opening).await?;
         let versioned = opening
             .as_ref()
-            .map(|opening| code::versioned(&opening.code));
+            .map(|opening| crate::code::versioned(&opening.code));
         let recorded = self
             .store
             .write(move |tx| {
@@ -354,4 +352,4 @@ fn ensure_open(thread: &Thread) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

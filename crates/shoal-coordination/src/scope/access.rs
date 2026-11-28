@@ -9,14 +9,15 @@ use std::collections::HashMap;
 
 use super::Caller;
 use crate::{
-    approvals::ApprovalRequest,
     config::permissions::PermissionKey,
     item_numbers::ItemNumber,
     model::{QueueEntry, Repository, RunningAgent, Space, SpaceTarget},
     protocol::operations::WorkspaceStart,
     repository::Selector,
 };
-use shoal_protocol::{hub::directory::HubView, space_names::SpaceSelector};
+use shoal_protocol::{
+    approvals::ApprovalRequest, hub::directory::HubView, space_names::SpaceSelector,
+};
 
 /// Why a scoped caller cannot start the worker of a workspace outside its
 /// tree.

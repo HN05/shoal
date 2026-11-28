@@ -7,7 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::changes::{Change, ChangeDiff};
 
 use super::records;
-use crate::{protocol::ChangeFilter, scope::Caller, threads::Followed, time::UnixTime};
+use crate::{code::Followed, protocol::ChangeFilter, scope::Caller, time::UnixTime};
 
 /// Whose changes a reading returns.
 enum Source {

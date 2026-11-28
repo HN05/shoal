@@ -106,11 +106,7 @@ impl Followed for Change {
 impl Coordination {
     /// `threads` with the references and changes their posts point at in
     /// each ready worktree followed to their code now.
-    pub(in crate::threads) async fn follow_code(
-        &self,
-        daemon: &dyn Daemon,
-        threads: &mut [Thread],
-    ) {
+    pub(crate) async fn follow_code(&self, daemon: &dyn Daemon, threads: &mut [Thread]) {
         let posts = threads
             .iter_mut()
             .flat_map(|thread| thread.posts.iter_mut());
@@ -191,8 +187,7 @@ impl Coordination {
             .write(move |tx| match &row {
                 Row::Reference(id) => records::follow(tx, *id, &from, &latest, state),
                 Row::Change { space, number } => {
-                    let follow = crate::changes::records::follow;
-                    follow(tx, space, *number, &from, &latest, state)
+                    records::follow_change(tx, space, *number, &from, &latest, state)
                 }
             })
             .await?;

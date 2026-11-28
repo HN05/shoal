@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use anyhow::{Result, ensure};
 
 use super::records;
-use crate::{model::Workspace, scope::Caller, threads, time::UnixTime};
+use crate::{code, model::Workspace, scope::Caller, time::UnixTime};
 
 impl Coordination {
     /// The user edited or saved the files `paths`, by absolute path, each
@@ -22,7 +22,7 @@ impl Coordination {
         let workspaces = daemon.list_workspaces().await?;
         let mut edited = Vec::new();
         for path in paths {
-            let path = threads::canonical(&path);
+            let path = code::canonical(&path);
             let Some(workspace) = Workspace::innermost(&workspaces, &path) else {
                 continue;
             };
@@ -34,7 +34,7 @@ impl Coordination {
                     workspace.name
                 );
             }
-            let relative = threads::relative(&threads::canonical(&workspace.path), &path)?;
+            let relative = code::relative(&code::canonical(&workspace.path), &path)?;
             edited.push((workspace.id.clone(), relative));
         }
         let at = UnixTime::now();
