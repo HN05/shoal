@@ -1,18 +1,10 @@
 use serde_json::Value;
 
 use super::Bitbucket;
-use crate::{
-    conventions::{Conventions, Lookup},
-    items::item::text,
-    transport::api::TransportRequests,
-};
-use shoal_forge_types::{ForgeRepo, items::link::ItemKind};
+use crate::{conventions::Conventions, items::item::text, transport::api::TransportRequests};
+use shoal_forge_types::ForgeRepo;
 
 impl Conventions for Bitbucket {
-    fn template_lookups(&self, _kind: ItemKind) -> Vec<(&'static str, Lookup)> {
-        Vec::new()
-    }
-
     fn milestones_endpoint(&self, repo: &ForgeRepo) -> String {
         repo.repo_endpoint("milestones")
     }

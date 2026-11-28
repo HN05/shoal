@@ -9,7 +9,7 @@ use crate::{
     branches::OpenPulls,
     capability::Supports,
     ci::{CiCheck, check, runs::JobShapes},
-    conventions::draft::DraftMarker,
+    conventions::{Lookup, draft::DraftMarker},
     items::{
         ItemShapes,
         create::Head,
@@ -210,7 +210,28 @@ impl<T: GitHubShapes> ItemShapes for T {
             Some(json!({ "body": body })),
         ))
     }
+
+    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)> {
+        match kind {
+            ItemKind::Pr => TEMPLATE_DIRS
+                .iter()
+                .map(|dir| (*dir, Lookup::File("pull_request_template.md")))
+                .collect(),
+            ItemKind::Issue => TEMPLATE_DIRS
+                .iter()
+                .flat_map(|dir| {
+                    [
+                        (*dir, Lookup::Directory("issue_template")),
+                        (*dir, Lookup::File("issue_template.md")),
+                    ]
+                })
+                .collect(),
+        }
+    }
 }
+
+/// Where the family looks for templates, Forgejo's own first.
+const TEMPLATE_DIRS: [&str; 5] = [".forgejo", ".gitea", ".github", "", "docs"];
 
 impl<T: GitHubShapes> ReactionShapes for T {
     fn reactions_endpoint(

@@ -8,7 +8,10 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use serde_json::Value;
 
-use crate::transport::{account::Account, api::TransportRequests};
+use crate::{
+    items::ItemShapes,
+    transport::{account::Account, api::TransportRequests},
+};
 use labels::LabelRequests;
 use shoal_forge_types::{
     ForgeRepo,
@@ -18,13 +21,9 @@ use shoal_forge_types::{
     numbers::IssueNumber,
 };
 
-/// The forge's description templates, labels and milestones.
+/// The forge's labels and milestones.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait Conventions {
-    /// Where the forge looks for the description templates of a new item
-    /// of `kind`, in its lookup order.
-    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)>;
-
     /// Every label the repository's items can take, as the forge lists them.
     async fn labels(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Value>> {
         repo.pages(account, &repo.repo_endpoint("labels")).await
@@ -263,29 +262,6 @@ fn templates(forge: ForgeKind, kind: ItemKind, worktree: &Path) -> Vec<Template>
         .map(|(dir, lookup)| lookup.find(worktree, dir))
         .find(|found| !found.is_empty())
         .unwrap_or_default()
-}
-
-/// Where GitHub, Forgejo and Gitea look for templates, Forgejo's own first.
-const TEMPLATE_DIRS: [&str; 5] = [".forgejo", ".gitea", ".github", "", "docs"];
-
-/// The template lookups GitHub, Forgejo and Gitea share, in each of their
-/// directories.
-pub(crate) fn shared_lookups(kind: ItemKind) -> Vec<(&'static str, Lookup)> {
-    match kind {
-        ItemKind::Pr => TEMPLATE_DIRS
-            .iter()
-            .map(|dir| (*dir, Lookup::File("pull_request_template.md")))
-            .collect(),
-        ItemKind::Issue => TEMPLATE_DIRS
-            .iter()
-            .flat_map(|dir| {
-                [
-                    (*dir, Lookup::Directory("issue_template")),
-                    (*dir, Lookup::File("issue_template.md")),
-                ]
-            })
-            .collect(),
-    }
 }
 
 /// A template file, or a directory of templates, named case-insensitively

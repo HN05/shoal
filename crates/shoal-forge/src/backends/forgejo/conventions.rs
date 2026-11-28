@@ -3,16 +3,12 @@ use serde_json::Value;
 
 use super::{Forgejo, organization};
 use crate::{
-    conventions::{Conventions, Lookup, shared_lookups},
+    conventions::Conventions,
     transport::{account::Account, api::TransportRequests},
 };
-use shoal_forge_types::{ForgeRepo, items::link::ItemKind};
+use shoal_forge_types::ForgeRepo;
 
 impl Conventions for Forgejo {
-    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)> {
-        shared_lookups(kind)
-    }
-
     /// Forgejo lists an organization's labels, which its repositories'
     /// items take too, apart from the repository's own.
     async fn labels(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<Value>> {

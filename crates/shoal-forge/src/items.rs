@@ -20,6 +20,7 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 
 use crate::{
+    conventions::Lookup,
     items::{comment::Found, create::Head, item::ItemRequests, reaction::Subject},
     transport::{
         account::Account,
@@ -40,9 +41,9 @@ use shoal_forge_types::{
     numbers::{IssueNumber, PullNumber},
 };
 
-/// How the forge's API shapes issues and PRs: where it keeps them, the
-/// fields that name them, and the requests that comment on them and change
-/// their state.
+/// How the forge shapes issues and PRs: where its API keeps them, the
+/// fields that name them, the requests that comment on them and change their
+/// state, and where it looks for a new one's description templates.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait ItemShapes {
     /// The REST collection PRs are under.
@@ -88,6 +89,10 @@ pub(crate) trait ItemShapes {
         subject: Subject,
         body: &str,
     ) -> Result<Request>;
+
+    /// Where the forge looks for the description templates of a new item
+    /// of `kind`, in its lookup order.
+    fn template_lookups(&self, kind: ItemKind) -> Vec<(&'static str, Lookup)>;
 }
 
 /// What each forge does its own way with issues and PRs.
