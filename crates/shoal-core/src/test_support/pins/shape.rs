@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 const BASE: &str = "https://pins.shoal.invalid/schema.json";
 
 pub(super) struct Shape {
+    schema: Value,
     registry: Registry<'static>,
     validators: RefCell<HashMap<String, Validator>>,
 }
@@ -25,9 +26,20 @@ impl Shape {
             .and_then(|registry| registry.prepare())
             .context("register the schema")?;
         Ok(Self {
+            schema: schema.clone(),
             registry,
             validators: RefCell::default(),
         })
+    }
+
+    pub(super) fn root(&self) -> &Value {
+        &self.schema
+    }
+
+    /// The subschema a `$ref` of the schema names, with where it lies.
+    pub(super) fn resolve<'a>(&'a self, reference: &'a str) -> Option<(&'a str, &'a Value)> {
+        let pointer = reference.strip_prefix('#')?;
+        Some((reference, self.schema.pointer(pointer)?))
     }
 
     /// Check that every sample matches the whole schema.
@@ -43,6 +55,12 @@ impl Shape {
             }
             Ok(())
         })?
+    }
+
+    /// Whether `value` matches the subschema at `at`, a pointer such as
+    /// `#/$defs/State/oneOf/1`.
+    pub(super) fn matches(&self, at: &str, value: &Value) -> Result<bool> {
+        self.with_validator(at, |validator| validator.is_valid(value))
     }
 
     fn with_validator<R>(&self, at: &str, use_it: impl FnOnce(&Validator) -> R) -> Result<R> {

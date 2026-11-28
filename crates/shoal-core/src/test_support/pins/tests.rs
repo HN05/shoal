@@ -162,6 +162,49 @@ fn a_renamed_variant_fails_at_its_schema() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn a_variant_no_sample_takes_fails_by_its_value() -> Result<()> {
+    let dir = pinned()?;
+    let error = failure(
+        dir.path(),
+        &[item(Kind::Issue, Some("seen")), item(Kind::Issue, None)],
+    );
+    assert!(error.contains("#/$defs/Kind: the value \"pr\""), "{error}");
+    Ok(())
+}
+
+/// Variants that carry data, which the schema tells apart by branch.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Target {
+    Space(String),
+    Pr(u64),
+}
+
+#[test]
+fn a_variant_with_data_no_sample_takes_fails_by_its_branch() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let error = failure(dir.path(), &[Target::Space("api".into())]);
+    assert!(error.contains("#/oneOf/1: the branch with `pr`"), "{error}");
+    assert!(!error.contains("`space`"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn an_optional_field_every_sample_gives_fails_as_never_absent() -> Result<()> {
+    let dir = pinned()?;
+    let error = failure(
+        dir.path(),
+        &[
+            item(Kind::Issue, Some("seen")),
+            item(Kind::Pr, Some("seen")),
+        ],
+    );
+    assert!(error.contains("#: `note` absent"), "{error}");
+    assert!(!error.contains("`note` present"), "{error}");
+    Ok(())
+}
+
 /// A field that writes but never reads, so its value does not survive.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Lossy {

@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use self::shape::Shape;
 
+mod coverage;
 mod shape;
 #[cfg(test)]
 mod tests;
@@ -25,8 +26,9 @@ pub const WRITE_PINS: &str = "SHOAL_WRITE_PINS";
 
 /// Pin `T`'s JSON shape as `name`, which may hold `/`: its schema in
 /// `<name>.schema.json` and `samples` in `<name>.samples.json`. Each sample
-/// must read back as `T` and match the schema. With [`WRITE_PINS`] set, it
-/// writes both files instead of comparing them.
+/// must read back as `T` and match the schema, and the samples together must
+/// take every variant and every optional field both present and absent. With
+/// [`WRITE_PINS`] set, it writes both files instead of comparing them.
 pub fn pin<T: JsonSchema + Serialize + DeserializeOwned>(name: &str, samples: &[T]) -> Result<()> {
     Pins::of_package()?.check(name, samples)
 }
@@ -59,6 +61,7 @@ impl Pins {
         read_back::<T>(&samples)?;
         let shape = Shape::new(&schema)?;
         shape.matched_by(&samples)?;
+        coverage::check(&shape, &samples)?;
         self.golden(&format!("{name}.schema.json"), &schema)?;
         self.golden(&format!("{name}.samples.json"), &Value::Array(samples))
     }
