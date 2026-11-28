@@ -259,9 +259,10 @@ pickers list the session as stopped. Attaching to it starts the agent's restore
 there, as `shoal queue start --attach` does.
 
 Without a session that shows an agent, attaching starts the restore an asleep
-agent waits for. Without any session left, it waits for the agent a launch is
-starting there. Otherwise it resumes the agent as `shoal resume --now` does,
-and refuses a space with only stopped commands. Neither starts a second agent
+agent waits for. Otherwise it waits for the agent a launch is starting there,
+even when the place opened for that agent already has a session. Without any
+session left, it resumes the agent as `shoal resume --now` does, and refuses a
+space with only stopped commands. Neither starts a second agent
 beside one whose wrapper waits.
 
 A session whose agent stopped without a restore in the queue says why the agent

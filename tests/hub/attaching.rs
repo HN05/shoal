@@ -2,9 +2,10 @@
 //! Shoal's attach on a terminal of its own and carries it to the viewer.
 use std::{fs, io::Read as _, os::fd::AsRawFd as _, process::Stdio};
 
-use shoal_client::attaching::attach;
+use shoal_client::{attaching::attach, places::record_owned_place};
 use shoal_protocol::{
     attaching::{FromSession, Terminal, TerminalSize, Viewer},
+    sessions::{HostName, Origin},
     space_names::SpaceSelector,
 };
 
@@ -252,6 +253,98 @@ fn a_signal_ends_an_attach_to_another_machine_leaving_the_terminal_as_it_was() {
     );
     agent.kill().unwrap();
     agent.wait().unwrap();
+}
+
+/// An attach that arrives while a launch starts the agent, once the place
+/// opened for it is recorded but before the agent's own session is, as a
+/// chat's agent nests its session in that place, shows the agent's session.
+#[test]
+fn an_attach_during_a_launch_shows_the_agent_s_session_not_the_place_opened_for_it() {
+    let hub = machine(true, "app");
+    let laptop = machine(false, "app");
+    let laptop_id = join(&laptop, &hub, "laptop");
+    let root = laptop.root.path();
+    let bin = root.join("bin");
+    install_test_script(bin.join("zmx-passthrough"), PASSTHROUGH_ZMX);
+    // The agent's wrapper finds its place, and so registers, once the hold
+    // is gone.
+    install_test_script(
+        bin.join("zmx"),
+        "#!/bin/sh\nif [ \"$1\" = list ] && [ \"$ZMX_SESSION\" = persist ]; then\n\
+         while [ -e \"${ZMX_TEST_ROOT:-$HOME}/zmx-hold\" ]; do sleep 0.1; done\nfi\n\
+         exec \"$(dirname \"$0\")/zmx-passthrough\" \"$@\"\n",
+    );
+    install_test_script(
+        bin.join("claude"),
+        "#!/bin/sh\ntrap 'exit 0' TERM\nwhile kill -0 \"$PPID\" 2>/dev/null; do sleep 1; done\n",
+    );
+    // Debug builds only open an existing ownership lock of the host.
+    fs::write(root.join("zmx.shoal-ownership.lock"), "").unwrap();
+    let space = workspace(&laptop, "attached");
+    listed(&hub, &space, &laptop_id);
+    fs::write(
+        root.join("zmx-sessions"),
+        "  name=opened\tpid=1\tclients=0\n  name=persist\tpid=2\tclients=0\n",
+    )
+    .unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let opened = Origin::created(HostName::Zmx, "opened".into());
+    runtime
+        .block_on(record_owned_place(
+            &app(&laptop),
+            &space.as_str().into(),
+            opened,
+        ))
+        .unwrap();
+    let hold = root.join("zmx-hold");
+    fs::write(&hold, "").unwrap();
+    let mut agent = laptop
+        .command()
+        .env("ZMX_SESSION", "persist")
+        .args([
+            "start", "--in", &space, "--here", "--now", "--agent", "claude",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_for("the launch starting", || {
+        let queue = laptop.ok(&["queue"]);
+        (queue.as_array().unwrap().iter())
+            .any(|entry| entry["space_id"] == space.as_str() && entry["state"] == "starting")
+            .then_some(())
+    });
+    let chosen = runtime.block_on(async {
+        let (mut frames, _keys) = attach(
+            &app(&hub),
+            SpaceSelector::id(&space.as_str().into()),
+            viewer(),
+        )
+        .await
+        .unwrap();
+        let mut screen = Vec::new();
+        loop {
+            match frames.next().await.unwrap() {
+                Some(FromSession::Session(chosen)) => return (chosen.name, screen),
+                Some(FromSession::Screen(bytes)) => {
+                    screen.extend(bytes);
+                    // The attach waits for the launch, which the hold keeps
+                    // from registering its agent.
+                    if String::from_utf8_lossy(&screen).contains("Starting") {
+                        let _ = fs::remove_file(&hold);
+                    }
+                }
+                Some(other) => panic!("{other:?} before a session was chosen"),
+                None => panic!("the attach ended before choosing a session"),
+            }
+        }
+    });
+    let _ = fs::remove_file(&hold);
+    agent.kill().unwrap();
+    agent.wait().unwrap();
+    let (session, screen) = chosen;
+    assert_eq!(session, "persist", "{}", String::from_utf8_lossy(&screen));
 }
 
 #[test]

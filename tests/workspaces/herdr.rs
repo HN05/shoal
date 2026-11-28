@@ -1427,8 +1427,17 @@ fn attach_previous_returns_to_a_herdr_tab_an_agent_launch_left_open() {
         "{}\n{transcript}",
         printed(&output)
     );
-    // The fake Herdr runs no worker to record the tab it opened.
+    // The fake Herdr runs no worker to record the tab it opened, or to end
+    // the launch, which an attach would otherwise wait for.
     record("shown", "w1:p9");
+    let queue = fixture.request(serde_json::json!("list_queue"));
+    let launch = (queue["data"].as_array().unwrap().iter())
+        .find(|entry| entry["space_id"] == fixture.id("shown").as_str())
+        .unwrap_or_else(|| panic!("no launch in {queue}"));
+    let failed = fixture.request(serde_json::json!({"queue_fail": {
+        "entry": launch["id"], "error": "the fake Herdr runs no worker",
+    }}));
+    assert!(failed.get("error").is_none(), "{failed}");
     assert_eq!(previous(), "w1:t9");
 }
 

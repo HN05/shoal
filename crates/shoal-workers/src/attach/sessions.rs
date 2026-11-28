@@ -71,18 +71,20 @@ impl<A: Attaching> Steps<'_, A> {
 
     /// Wake `target`'s agent at once, whatever the agent limits and the queue's
     /// rank. Starts the restore that waits for it, as for an agent that sleeps.
-    /// When it has no session, which `stopped` says, waits for the agent a
-    /// launch is starting there, or else resumes its stopped agent now. Returns
+    /// Waits for the agent a launch is starting there, even where a place
+    /// opened for it has a session already: the place a chat's agent nests
+    /// its session in is recorded before that session. When it has no
+    /// session, which `stopped` says, resumes its stopped agent now. Returns
     /// whether it woke one.
     async fn wake(&self, target: &Target, stopped: bool) -> Result<bool> {
         if self.resume_space(target.id()).await? {
             return Ok(true);
         }
-        if !stopped {
-            return Ok(false);
-        }
         if self.await_starting_launch(target.id()).await? {
             return Ok(true);
+        }
+        if !stopped {
+            return Ok(false);
         }
         self.resume_now(target).await
     }
