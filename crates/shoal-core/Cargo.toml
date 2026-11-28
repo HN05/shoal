@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 # Fixtures for the tests of crates that use this one.
-test-support = ["dep:gix-index"]
+test-support = ["dep:gix-index", "dep:jsonschema", "dep:schemars"]
 
 [dependencies]
 aes-gcm = "0.11"
@@ -29,8 +29,12 @@ gix-index = { version = "0.58", optional = true }
 hmac = "0.13"
 ignore = "0.4"
 jiff = "1"
+# The pins read a type's schema and check samples against it.
+jsonschema = { workspace = true, optional = true }
 libc.workspace = true
 plist = "1"
+# The pins read a type's schema and check samples against it.
+schemars = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
@@ -51,6 +55,8 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
 gix-index = "0.58"
+jsonschema.workspace = true
+schemars.workspace = true
 shoal-forge = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }

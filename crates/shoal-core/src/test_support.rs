@@ -14,6 +14,7 @@ use crate::{
     process::identity::{self, Identity},
 };
 
+pub mod pins;
 mod repositories;
 pub mod subvolumes;
 #[cfg(test)]
