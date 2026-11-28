@@ -225,6 +225,23 @@ fn a_stream_s_frames_and_call_keep_their_json() {
 }
 
 #[test]
+fn a_call_s_timing_name_follows_it_with_the_request_it_forwards() {
+    use super::{
+        link::Call,
+        routing::{Forwarded, Vouched},
+    };
+    let request = Forwarded {
+        caller: Vouched::User,
+        method: serde_json::json!({"space_log": {"space": "s"}}),
+        summary: "space_log for space s".into(),
+        space: None,
+        unheard: false,
+    };
+    assert_eq!(Call::Serve { request }.name(), "serve space_log");
+    assert_eq!(Call::Directory.name(), "directory");
+}
+
+#[test]
 fn a_forwarded_path_prefix_starts_and_ends_with_a_slash() {
     use super::app_servers::PathPrefix;
     let quay: PathPrefix = "/quay/".parse().unwrap();

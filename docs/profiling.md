@@ -11,7 +11,11 @@ time went. `--help` shows its options. It builds the `profiling` Cargo
 profile: release code with symbols, for samplers such as samply.
 
 `SHOAL_PROFILE=1` makes a Shoal process print a `profile` line to stderr for
-each daemon call, daemon request, daemon startup step and subprocess run.
+each daemon call, daemon request, daemon startup step and subprocess run. A
+daemon also prints one for each call it makes on its hub link (`link`) and
+each it answers there (`answer`), so the caller, the hub and the owning
+machine each time their part of a forwarded request. A call that forwards a
+request names the call, then the request, such as `serve space_log`.
 
 ## Tests
 

@@ -52,6 +52,7 @@ impl Calls {
     /// The other side's reply to `call` within `limit`, failing as
     /// [`Reply::Failed`] does.
     pub async fn call_within(&self, call: Call, limit: Duration) -> Result<Reply> {
+        let _span = shoal_protocol::profile::span("link", || call.name());
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (replied, reply) = oneshot::channel();
         match self.pending.lock().unwrap().as_mut() {
@@ -266,6 +267,7 @@ where
                     Frame::Pong => {}
                     Frame::Reply { id, reply } => calls.replied(id, reply),
                     Frame::Call { id, call } => {
+                        let span = shoal_protocol::profile::span("answer", || call.name());
                         let (answer, sender) = (answer(call), sender.clone());
                         // Detached: an answer that changes something finishes,
                         // and drops what it holds, even once the link ends.
@@ -273,7 +275,7 @@ where
                             let (reply, held) = answer.await;
                             let reply = Frame::Reply { id, reply };
                             let _ = crate::pieces::send(&sender, &reply, true).await;
-                            drop(held);
+                            drop((held, span));
                         });
                     }
                     frame => {

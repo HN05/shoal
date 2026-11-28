@@ -148,6 +148,8 @@ impl Hub {
         method: Method,
         (mut out, up): (Outgoing, Option<Incoming>),
     ) {
+        // The link call that asked for it ends once the answer starts.
+        let _span = shoal_protocol::profile::span("stream", || method.name());
         let held = self.vouches.hold(caller);
         let request = Request {
             scope: Some(held.token.clone()),

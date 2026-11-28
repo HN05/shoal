@@ -568,6 +568,24 @@ pub enum Call {
     },
 }
 
+impl Call {
+    /// The call's protocol name, for timing lines, followed by that of the
+    /// request it forwards.
+    pub fn name(&self) -> String {
+        let name = crate::protocol::name_of(serde_json::to_value(self));
+        match self {
+            Self::Forward { request, .. }
+            | Self::Serve { request }
+            | Self::Stream { request, .. }
+            | Self::ServeStream { request, .. } => {
+                let forwarded = crate::protocol::name_of(Ok(request.method.clone()));
+                format!("{name} {forwarded}")
+            }
+            _ => name,
+        }
+    }
+}
+
 /// The answer to a [`Call`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
