@@ -27,7 +27,7 @@ pub(super) fn status_flags(pid: libc::pid_t) -> Option<u32> {
 /// Whether a certificate signs this process's binary. The kernel's status
 /// flags cannot tell: they mark neither linker-signed nor `codesign -s -`
 /// binaries as ad hoc.
-pub(super) fn own_signature_has_certificate() -> bool {
+pub(crate) fn own_signature_has_certificate() -> bool {
     own_signature().is_some_and(|signature| carries_certificate(&signature))
 }
 
