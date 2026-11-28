@@ -18,6 +18,8 @@ fn optional_default_and_clap_values_share_wire_spellings() {
         &[Example::First, Example::Second]
     );
     let db = rusqlite::Connection::open_in_memory().unwrap();
+    let schema = schemars::schema_for!(Example).to_value();
+    assert_eq!(schema["enum"].as_array().unwrap().len(), Example::ALL.len());
     for (value, wire) in [(Example::First, "first_value"), (Example::Second, "other")] {
         assert_eq!(value.to_string(), wire);
         assert_eq!(serde_json::to_value(value).unwrap(), wire);
@@ -26,6 +28,7 @@ fn optional_default_and_clap_values_share_wire_spellings() {
             value
         );
         assert_eq!(value.to_possible_value().unwrap().get_name(), wire);
+        assert!(schema["enum"].as_array().unwrap().contains(&wire.into()));
         assert_eq!(Example::from_str(wire, false).unwrap(), value);
         assert_eq!(
             db.query_row("SELECT ?1", [value], |row| row.get::<_, String>(0))

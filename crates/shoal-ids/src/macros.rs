@@ -14,6 +14,7 @@ macro_rules! text_id {
             Ord,
             serde::Serialize,
             serde::Deserialize,
+            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name(String);
@@ -168,6 +169,7 @@ macro_rules! number {
             Ord,
             serde::Serialize,
             serde::Deserialize,
+            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name($inner);

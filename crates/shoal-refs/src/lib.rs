@@ -15,6 +15,7 @@ macro_rules! text_ref {
             Ord,
             serde::Serialize,
             serde::Deserialize,
+            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name(String);

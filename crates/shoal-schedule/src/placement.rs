@@ -1,5 +1,6 @@
 //! The machine a hub places a new space on. `docs/design/hub.md` says what
 //! placement decides and what it leaves to each machine's queue.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_states::states;
@@ -29,7 +30,7 @@ pub trait Placer {
 
 /// Where a start goes: the machines in order of preference, the first
 /// first, and the connected machines it cannot go to.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Placement {
     pub ranked: Vec<Placed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -51,7 +52,7 @@ impl Placement {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Placed {
     pub machine: MemberId,
     #[serde(flatten)]
@@ -60,7 +61,7 @@ pub struct Placed {
 
 /// Why a machine comes where it does in a placement: under `balanced`, the
 /// first of its stages that prefers it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum Reason {
     /// The policy keeps every start on the caller's machine.
@@ -100,7 +101,7 @@ pub enum Reason {
 }
 
 /// A connected machine a start cannot go to, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Skipped {
     pub machine: MemberId,
     pub why: SkippedBy,

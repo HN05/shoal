@@ -19,6 +19,7 @@ clap = ["dep:clap"]
 [dependencies]
 clap = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
+schemars.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

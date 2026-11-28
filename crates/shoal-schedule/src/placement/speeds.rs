@@ -2,6 +2,7 @@
 //! runs, against the machines that ran the same work.
 use std::collections::{BTreeMap, HashMap};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 
@@ -11,7 +12,7 @@ const SHORTEST: u64 = 10;
 
 /// What a machine reports of its runs: by repository origin, the median
 /// duration in seconds of each run key's whole runs.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Medians(pub BTreeMap<String, Runs>);
 

@@ -1,6 +1,7 @@
 //! What a placement policy reads, as the hub builds it.
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_states::states;
@@ -10,14 +11,14 @@ use super::{SkippedBy, speeds::Speed};
 
 /// The start to place and the machines connected to the hub, the caller's
 /// among them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
     pub request: Request,
     pub machines: Vec<Machine>,
 }
 
 /// A start that names no machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Request {
     /// The origin of the repository it starts in, by the key machines
     /// match repositories by, which the caller's machine has registered;
@@ -43,7 +44,7 @@ pub struct Request {
 }
 
 /// The agent a start starts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentStart {
     /// Its tool.
     pub agent: String,
@@ -64,7 +65,7 @@ states! {
 }
 
 /// A connected machine as the hub last heard of it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Machine {
     pub id: MemberId,
     pub name: String,
@@ -85,7 +86,7 @@ pub struct Machine {
 
 /// What a machine reports of its repositories, the agents it can launch
 /// and its queue's room.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Capacity {
     /// Its registered repositories, each with the agents it can launch
     /// there.
@@ -124,7 +125,7 @@ pub struct Capacity {
 }
 
 /// A repository a machine registered.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Registered {
     /// Its origin, by the key machines match repositories by.
     pub origin: String,
@@ -140,7 +141,7 @@ pub struct Registered {
 pub const DEMAND_WINDOW: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// What a repository asks of a machine.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Demand {
     /// How long it kept the machine busy over the last [`DEMAND_WINDOW`]:
     /// its heavy agents' running time and its CI jobs' and commands'
@@ -166,7 +167,7 @@ impl std::ops::AddAssign for Demand {
 
 /// The repositories a machine alone serves: those no other connected
 /// `always_on` machine has registered, with their summed demand.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Exclusive {
     /// Their origins.
     pub repositories: Vec<String>,

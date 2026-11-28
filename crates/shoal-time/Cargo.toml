@@ -17,6 +17,7 @@ rusqlite = ["dep:rusqlite"]
 [dependencies]
 libc.workspace = true
 rusqlite = { workspace = true, optional = true }
+schemars.workspace = true
 serde.workspace = true
 
 [dev-dependencies]

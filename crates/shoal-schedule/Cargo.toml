@@ -17,6 +17,7 @@ rusqlite = ["dep:rusqlite"]
 [dependencies]
 anyhow.workspace = true
 rusqlite = { workspace = true, optional = true }
+schemars.workspace = true
 serde.workspace = true
 shoal-ids.workspace = true
 shoal-states.workspace = true

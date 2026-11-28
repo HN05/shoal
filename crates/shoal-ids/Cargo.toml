@@ -18,5 +18,6 @@ test-support = []
 
 [dependencies]
 rusqlite = { workspace = true, optional = true }
+schemars.workspace = true
 serde.workspace = true
 uuid = { workspace = true, features = ["v4"] }

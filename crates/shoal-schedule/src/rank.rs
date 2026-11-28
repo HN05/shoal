@@ -1,10 +1,11 @@
 //! A waiting entry's rank, with the work it took each part from, which
 //! `shoal queue` shows.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::priority::Priority;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueRank {
     pub priority: Priority,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20,7 +21,7 @@ pub struct QueueRank {
 
 /// An area a launch shares. Each of `spaces` is a space's number, or its
 /// name when it has none.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SharedArea {
     pub area: String,
     pub spaces: Vec<String>,
@@ -28,7 +29,9 @@ pub struct SharedArea {
 
 /// How close an entry's work is to finished. `docs/reference/queue.md` defines
 /// each tier. The variants keep their order: a later tier starts first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
     New,
@@ -38,14 +41,14 @@ pub enum Tier {
 
 /// The work an entry took part of its rank from. `from` is its space's
 /// number, or a queued launch's name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct InheritedRank {
     pub from: String,
     pub dependency: Dependency,
 }
 
 /// Why work waits on an entry's, so that the entry takes its rank.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Dependency {
     /// A blocker of any kind: one the launch names, one its issue's forge
