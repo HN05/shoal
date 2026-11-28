@@ -265,11 +265,6 @@ impl Spaces for StandIn {
         Box::pin(async { workspace })
     }
 
-    fn find_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Workspace>>> {
-        let workspace = self.find(id).cloned();
-        Box::pin(async { Ok(workspace) })
-    }
-
     fn verify_worktree<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }

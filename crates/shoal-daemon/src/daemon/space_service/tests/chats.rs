@@ -852,7 +852,8 @@ async fn a_chat_in_a_workspace_names_it_and_runs_only_while_its_worktree_is_ther
     assert!(restore().await.is_err());
     std::fs::rename(&moved, &workspace.path).unwrap();
     restore().await.unwrap();
-    let restored = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
+    let restored = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
+    assert!(restored.worktree().is_none());
     assert_eq!(
         (restored.running, restored.workdir.workspace().cloned()),
         (true, named)

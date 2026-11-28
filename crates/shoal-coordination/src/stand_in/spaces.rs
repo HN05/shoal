@@ -83,11 +83,6 @@ impl Spaces for Recorded {
         Box::pin(async { workspace })
     }
 
-    fn find_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Workspace>>> {
-        let workspace = self.find(id).and_then(|space| space.into_workspace().ok());
-        Box::pin(async { Ok(workspace) })
-    }
-
     fn list_workspaces(&self) -> BoxFuture<'_, Result<Vec<Workspace>>> {
         let spaces = self.0.spaces.lock().unwrap().clone();
         let workspaces = spaces

@@ -124,8 +124,6 @@ pub trait Spaces: Send + Sync {
     /// The workspace `id`, as it is now.
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>>;
 
-    fn find_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Workspace>>>;
-
     /// Prove that the worktree of `workspace` is still its own, before a
     /// request relies on it.
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>>;

@@ -146,7 +146,14 @@ async fn a_chats_failed_launch_keeps_the_chat() {
     .await
     .unwrap();
 
-    assert!(manager.spaces.chat_by_id(&chat.id).await.unwrap().is_some());
+    assert!(
+        manager
+            .spaces
+            .find_space(&chat.id)
+            .await
+            .unwrap()
+            .is_some_and(|space| space.worktree().is_none())
+    );
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
     let [failed] = entries.as_slice() else {
         panic!("{entries:?}");

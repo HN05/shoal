@@ -279,9 +279,9 @@ impl Spaces for StandIn {
         Box::pin(async { Err(anyhow::anyhow!("{NOT_HERE}: chat_workspace")) })
     }
 
-    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
-        let chat = self.find(id).and_then(|space| space.into_workspace().err());
-        Box::pin(async { Ok(chat) })
+    fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
+        let space = self.find(id);
+        Box::pin(async { Ok(space) })
     }
 
     fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>> {

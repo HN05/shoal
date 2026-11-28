@@ -188,8 +188,9 @@ async fn removal_takes_the_worktree_a_cut_short_creation_left() -> Result<()> {
     assert!(
         manager
             .spaces
-            .find_workspace(&workspace.id)
+            .find_space(&workspace.id)
             .await?
+            .and_then(|space| space.into_workspace().ok())
             .is_none()
     );
     Ok(())

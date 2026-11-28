@@ -327,8 +327,9 @@ impl Links {
     ) -> Result<ApprovalRequest> {
         request.operation = None;
         let workspace = daemon
-            .find_workspace(&request.space_id)
+            .find_space(&request.space_id)
             .await?
+            .and_then(|space| space.into_workspace().ok())
             .context("the workspace that asked for the push is gone")?;
         if let Some(push) = request.pending_push() {
             track_pushed_branch(&workspace, push).await;

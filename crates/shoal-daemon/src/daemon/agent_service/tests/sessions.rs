@@ -259,8 +259,9 @@ async fn failed_session_close_does_not_block_removal_or_other_sessions_and_is_re
     assert!(
         manager
             .spaces
-            .find_workspace(&workspace.id)
+            .find_space(&workspace.id)
             .await?
+            .and_then(|space| space.into_workspace().ok())
             .is_none()
     );
     assert!(
@@ -358,8 +359,9 @@ async fn demos_close_their_session_after_completion_or_verified_forgetting() -> 
         assert!(
             manager
                 .spaces
-                .find_workspace(&workspace.id)
+                .find_space(&workspace.id)
                 .await?
+                .and_then(|space| space.into_workspace().ok())
                 .is_some()
         );
     }
@@ -547,8 +549,9 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         assert!(
             reopened
                 .spaces
-                .find_workspace(&workspace.id)
+                .find_space(&workspace.id)
                 .await?
+                .and_then(|space| space.into_workspace().ok())
                 .is_some()
         );
         reopened.store.shutdown().await;

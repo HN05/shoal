@@ -251,9 +251,9 @@ async fn removing_a_workspace_removes_a_chat_below_it_and_what_is_below_that() {
         .await
         .unwrap();
     assert_eq!(removed.children, ["worker", "planning"]);
-    assert!(manager.spaces.chat_by_id(&chat.id).await.unwrap().is_none());
+    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
     for workspace in [&root, &worker] {
-        let found = manager.spaces.find_workspace(&workspace.id).await.unwrap();
+        let found = manager.spaces.find_space(&workspace.id).await.unwrap().and_then(|space| space.into_workspace().ok());
         assert!(found.is_none(), "{}", workspace.name);
     }
 }
@@ -435,7 +435,7 @@ async fn removing_a_workspace_removes_the_chats_in_it_first() {
     assert!(manager.spaces.chats().await.unwrap().is_empty());
     assert!(!process.wait().unwrap().success(), "its agent stopped");
     for workspace in [&host, &opened] {
-        let found = manager.spaces.find_workspace(&workspace.id).await.unwrap();
+        let found = manager.spaces.find_space(&workspace.id).await.unwrap().and_then(|space| space.into_workspace().ok());
         assert!(found.is_none(), "{}", workspace.name);
     }
 }

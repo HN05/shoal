@@ -111,7 +111,7 @@ impl Manager {
             }
         });
         self.spaces
-            .chat_by_id(&chat.id)
+            .find_space(&chat.id)
             .await?
             .context("the chat was removed")
     }

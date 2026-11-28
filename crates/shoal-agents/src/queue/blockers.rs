@@ -348,7 +348,7 @@ impl Agents {
     /// A chat is done once it records completion; one removed leaves
     /// nothing to wait for.
     async fn chat_progress(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Progress> {
-        Ok(match daemon.chat_by_id(id).await? {
+        Ok(match daemon.find_space(id).await? {
             Some(chat) if chat.completion.is_some() => Progress::Complete,
             Some(chat) => Progress::Waiting(chat.name.into()),
             None => Progress::Complete,

@@ -76,5 +76,12 @@ async fn a_mode_no_config_defines_is_refused_before_anything_changes() {
         format!("{refused:#}").contains("no mode missing"),
         "{refused:#}"
     );
-    assert!(manager.spaces.chat_by_id(&talk.id).await.unwrap().is_some());
+    assert!(
+        manager
+            .spaces
+            .find_space(&talk.id)
+            .await
+            .unwrap()
+            .is_some_and(|space| space.worktree().is_none())
+    );
 }

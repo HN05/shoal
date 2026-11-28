@@ -533,7 +533,7 @@ impl Spaces {
                 workspace.state != WorkspaceState::Removing,
                 "the workspace is being removed"
             ),
-            Err(error) if self.chat_by_id(space_id).await?.is_none() => return Err(error),
+            Err(error) if self.find_space(space_id).await?.is_none() => return Err(error),
             Err(_) => {}
         }
         Ok(())

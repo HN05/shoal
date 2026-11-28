@@ -70,7 +70,8 @@ async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
     assert_eq!(workspace.parent.map(|parent| parent.id), Some(lead.id));
     let progress = workspace.progress.and_then(|progress| progress.status);
     assert_eq!(progress.as_deref(), Some("Reproduced"));
-    assert!(manager.spaces.chat_by_id(&talk.id).await.unwrap().is_none());
+    let converted = manager.spaces.find_space(&talk.id).await.unwrap().unwrap();
+    assert!(converted.worktree().is_some());
     let id = talk.id.clone();
     let pending = (manager.store)
         .read(move |db| crate::conversions::pending(db, &id))
@@ -131,7 +132,14 @@ async fn a_branch_another_workspace_holds_is_refused_before_anything_changes() {
         format!("{error:#}").contains(holder.name.as_str()),
         "{error:#}"
     );
-    assert!(manager.spaces.chat_by_id(&talk.id).await.unwrap().is_some());
+    assert!(
+        manager
+            .spaces
+            .find_space(&talk.id)
+            .await
+            .unwrap()
+            .is_some_and(|space| space.worktree().is_none())
+    );
 }
 
 #[tokio::test]
@@ -279,7 +287,14 @@ async fn a_mode_the_branch_does_not_define_gives_the_chat_back() {
         format!("{refused:#}").contains("no mode extra"),
         "{refused:#}"
     );
-    assert!(manager.spaces.chat_by_id(&talk.id).await.unwrap().is_some());
+    assert!(
+        manager
+            .spaces
+            .find_space(&talk.id)
+            .await
+            .unwrap()
+            .is_some_and(|space| space.worktree().is_none())
+    );
     // It was never ready for commands or leases to use.
     let kinds = kinds(&manager, &talk.id).await;
     assert!(!kinds.contains(&EventKind::Ready.to_string()), "{kinds:?}");

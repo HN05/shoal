@@ -374,7 +374,14 @@ async fn an_import_under_the_id_of_a_space_here_is_refused_before_recording_it()
         Some(crate::refusal::Reason::NotImported)
     );
     assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
-    assert!(manager.spaces.chat_by_id(&chat.id).await.unwrap().is_some());
+    assert!(
+        manager
+            .spaces
+            .find_space(&chat.id)
+            .await
+            .unwrap()
+            .is_some_and(|space| space.worktree().is_none())
+    );
 }
 
 #[tokio::test]
@@ -455,10 +462,11 @@ async fn a_copied_subtree_opens_as_copies_below_the_copies() {
     let [worker_copy, child_copy, notes_copy, reading_copy] = opened.try_into().unwrap();
     let reading_copy = manager
         .spaces
-        .chat_by_id(&reading_copy)
+        .find_space(&reading_copy)
         .await
         .unwrap()
         .unwrap();
+    assert!(reading_copy.worktree().is_none());
     assert_ne!(reading_copy.id, reading.id);
     let ran_in = reading_copy
         .workdir
@@ -486,10 +494,11 @@ async fn a_copied_subtree_opens_as_copies_below_the_copies() {
     );
     let chat = manager
         .spaces
-        .chat_by_id(&notes_copy)
+        .find_space(&notes_copy)
         .await
         .unwrap()
         .unwrap();
+    assert!(chat.worktree().is_none());
     assert_eq!(chat.parent.map(|parent| parent.id), Some(child_copy));
 }
 
@@ -529,10 +538,10 @@ async fn a_carried_space_that_cannot_go_refuses_before_anything_ends() {
         assert!(
             manager
                 .spaces
-                .find_workspace(&kept.id)
+                .find_space(&kept.id)
                 .await
                 .unwrap()
-                .is_some()
+                .is_some_and(|space| space.worktree().is_some())
         );
     }
 }

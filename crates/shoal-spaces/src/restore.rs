@@ -164,7 +164,7 @@ impl Spaces {
                 warnings,
             })),
             Place::Workdir => {
-                let chat = (self.chat_by_id(&removed.space_id).await?)
+                let chat = (self.find_space(&removed.space_id).await?)
                     .context("the chat was removed meanwhile")?;
                 RestoredSpace::Chat(Box::new(RestoredChat {
                     chat,

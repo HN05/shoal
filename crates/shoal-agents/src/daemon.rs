@@ -134,7 +134,7 @@ pub trait Spaces: Send + Sync {
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, Result<Workspace>>;
 
-    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
+    fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
 
     fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>>;
 

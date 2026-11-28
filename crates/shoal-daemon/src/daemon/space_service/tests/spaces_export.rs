@@ -284,7 +284,7 @@ async fn a_chat_in_a_workspace_moves_naming_the_workspace() {
         .expect("a chat's record");
     let ran_in = kept.workspace.as_ref().map(|workspace| &workspace.id);
     assert_eq!(ran_in, Some(&workspace.id));
-    assert!(manager.spaces.chat_by_id(&chat.id).await.unwrap().is_none());
+    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
     assert!(workspace.path.exists());
 }
 
@@ -341,7 +341,8 @@ async fn a_workspace_moves_with_the_chats_in_it_and_below_it() {
     // Each opens again under its ID, stopped, where it ran.
     let importing = &importing;
     let place = |id| async move {
-        let chat = importing.spaces.chat_by_id(id).await.unwrap().unwrap();
+        let chat = importing.spaces.find_space(id).await.unwrap().unwrap();
+        assert!(chat.worktree().is_none());
         assert!(!chat.running);
         let parent = chat.parent.map(|parent| parent.id);
         (
@@ -404,15 +405,22 @@ async fn a_chat_that_starts_after_the_export_checked_keeps_everything() {
         )
         .await;
     assert!(removed.is_err());
-    assert!(manager.spaces.chat_by_id(&chat.id).await.unwrap().is_some());
+    assert!(
+        manager
+            .spaces
+            .find_space(&chat.id)
+            .await
+            .unwrap()
+            .is_some_and(|space| space.worktree().is_none())
+    );
     for kept in [&workspace, &split] {
         assert!(
             manager
                 .spaces
-                .find_workspace(&kept.id)
+                .find_space(&kept.id)
                 .await
                 .unwrap()
-                .is_some()
+                .is_some_and(|space| space.worktree().is_some())
         );
         assert!(kept.path.exists());
     }
@@ -570,10 +578,11 @@ async fn a_chat_without_a_repository_below_one_moves_with_it_into_root_dir() {
 
     let restored = importing
         .spaces
-        .chat_by_id(&helper.id)
+        .find_space(&helper.id)
         .await
         .unwrap()
         .unwrap();
+    assert!(restored.worktree().is_none());
     let root_dir = importing.config().root_dir(&importing.paths).unwrap();
     assert_eq!(
         (
@@ -710,17 +719,19 @@ async fn a_moved_chat_keeps_its_id_with_the_chats_it_carried_below_it() {
 
     let imported = importing
         .spaces
-        .chat_by_id(&lead.id)
+        .find_space(&lead.id)
         .await
         .unwrap()
         .unwrap();
+    assert!(imported.worktree().is_none());
     assert!(!imported.running);
     let below = importing
         .spaces
-        .chat_by_id(&helper.id)
+        .find_space(&helper.id)
         .await
         .unwrap()
         .unwrap();
+    assert!(below.worktree().is_none());
     assert_eq!(below.parent.map(|parent| parent.id), Some(lead.id));
 }
 

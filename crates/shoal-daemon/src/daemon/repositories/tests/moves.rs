@@ -927,7 +927,7 @@ async fn a_root_move_stops_the_chats_without_a_repository_and_takes_their_files(
     assert_eq!(fs::read_link(&root)?, Path::new(".shoal.noindex"));
     let moved = manager
         .spaces
-        .chat_by_id(&chat.id)
+        .find_space(&chat.id)
         .await?
         .context("no chat")?;
     // The chat still runs in the configured root, now a link.

@@ -24,8 +24,7 @@ impl Spaces {
         let found = self.store.read(move |db| selected(db, &owned)).await?;
         let space = match found {
             // A removal may delete it once it is selected.
-            Some((SpaceKind::Workspace, id)) => self.find_workspace(&id).await?.map(Space::from),
-            Some((SpaceKind::Chat, id)) => self.chat_by_id(&id).await?,
+            Some((_, id)) => self.find_space(&id).await?,
             None => None,
         };
         match space {
@@ -56,18 +55,14 @@ impl Spaces {
         Refusal::absent(selector, message).into()
     }
 
-    /// Running or stopped. None once it is gone.
+    /// Running or stopped, read in one transaction. None once it is gone.
     pub async fn find_space(&self, id: &SpaceId) -> Result<Option<Space>> {
-        let owned = id.to_owned();
-        let kind = self
+        let (id, owner, records) = (id.to_owned(), self.root_dir_owner(), self.records.clone());
+        let recorded = self
             .store
-            .read(move |db| super::space_kind(db, &owned))
+            .read(move |tx| recorded_space(tx, &*records, &owner, &id))
             .await?;
-        Ok(match kind {
-            Some(SpaceKind::Workspace) => self.find_workspace(id).await?.map(Space::from),
-            Some(SpaceKind::Chat) => self.chat_by_id(id).await?,
-            None => None,
-        })
+        Ok(recorded.map(|(space, stored)| self.with_agent(space, stored)))
     }
 
     pub async fn space_id(&self, selector: Option<&SpaceSelector>) -> Result<Option<SpaceId>> {
@@ -118,9 +113,6 @@ impl Spaces {
     /// Never reads `id` as a name. Refuses a chat as [`Self::workspace`]
     /// does, and a removed workspace as [`Self::space`] does.
     pub async fn workspace_by_id(&self, id: &SpaceId) -> Result<Workspace> {
-        if let Some(workspace) = self.find_workspace(id).await? {
-            return Ok(workspace);
-        }
         (self.space_by_id(id).await?.into_workspace())
             .map_err(|chat| other_kind(&chat, SpaceKind::Workspace))
     }
@@ -137,6 +129,26 @@ impl Spaces {
         (self.space(selector).await?.into_workspace())
             .map_err(|chat| other_kind(&chat, SpaceKind::Workspace))
     }
+}
+
+/// The space `id` with the agents its records name, its worktree's details
+/// read where it has one. `owner` owns the `root_dir` of a space without a
+/// repository.
+fn recorded_space(
+    db: &Connection,
+    records: &dyn crate::daemon::Records,
+    owner: &std::path::Path,
+    id: &SpaceId,
+) -> Result<Option<(Space, super::sessions::StoredAgents)>> {
+    let space = match crate::workspace::recorded_workspace(db, records, id)? {
+        Some(workspace) => Some(Space::from(workspace)),
+        None => crate::chats::recorded_chat(db, records, owner, id)?,
+    };
+    let Some(space) = space else {
+        return Ok(None);
+    };
+    let stored = super::sessions::stored_agents(db, records, &space.id)?;
+    Ok(Some((space, stored)))
 }
 
 fn removed(removal: &EventDetails) -> String {

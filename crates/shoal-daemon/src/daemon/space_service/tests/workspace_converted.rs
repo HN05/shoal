@@ -64,7 +64,8 @@ async fn a_worktree_that_cannot_be_made_gives_the_chat_back() {
         .await;
 
     assert!(created.is_err());
-    let restored = manager.spaces.chat_by_id(&talk.id).await.unwrap().unwrap();
+    let restored = manager.spaces.find_space(&talk.id).await.unwrap().unwrap();
+    assert!(restored.worktree().is_none());
     assert_eq!(
         (restored.number, restored.running, &restored.name),
         (talk.number, true, &talk.name)
@@ -157,8 +158,8 @@ async fn a_chat_stopped_before_its_conversion_records_stays_a_chat() {
         format!("{refused:#}").contains("stopped meanwhile"),
         "{refused:#}"
     );
-    let chat = manager.spaces.chat_by_id(&talk.id).await.unwrap().unwrap();
-    assert!(!chat.running);
+    let chat = manager.spaces.find_space(&talk.id).await.unwrap().unwrap();
+    assert!(chat.worktree().is_none() && !chat.running);
 }
 
 #[tokio::test]

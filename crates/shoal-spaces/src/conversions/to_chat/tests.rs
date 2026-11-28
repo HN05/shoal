@@ -167,10 +167,11 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
     assert!(manager.spaces.workspace_by_id(&workspace.id).await.is_err());
     let converted = manager
         .spaces
-        .chat_by_id(&workspace.id)
+        .find_space(&workspace.id)
         .await
         .unwrap()
         .unwrap();
+    assert!(converted.worktree().is_none());
     assert_eq!(
         (converted.number, &converted.name),
         (workspace.number, &workspace.name)
@@ -289,10 +290,10 @@ async fn a_converted_workspace_restores_beside_the_chat_it_became() {
     assert!(
         manager
             .spaces
-            .chat_by_id(&workspace.id)
+            .find_space(&workspace.id)
             .await
             .unwrap()
-            .is_some()
+            .is_some_and(|space| space.worktree().is_none())
     );
 }
 
@@ -367,7 +368,8 @@ async fn a_workspace_built_on_after_the_command_keeps_its_worktree() {
         "{refused:#}"
     );
     assert!(base.path.exists());
-    assert!(manager.spaces.chat_by_id(&base.id).await.unwrap().is_none());
+    let kept = manager.spaces.find_space(&base.id).await.unwrap().unwrap();
+    assert!(kept.worktree().is_some());
 }
 
 #[tokio::test]

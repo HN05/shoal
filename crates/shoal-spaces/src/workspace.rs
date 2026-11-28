@@ -84,15 +84,6 @@ impl Spaces {
             .await
     }
 
-    /// Reads in one store operation, so a removal meanwhile reads as none.
-    pub async fn find_workspace(&self, id: &SpaceId) -> Result<Option<Workspace>> {
-        let id = id.to_owned();
-        let records = self.records.clone();
-        self.store
-            .read(move |db| recorded_workspace(db, &*records, &id))
-            .await
-    }
-
     pub async fn inspect_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -197,13 +188,14 @@ pub fn workspaces_within(
         .prepare_cached(&super::tree::subtree_query(store::WORKSPACE_COLUMNS))?
         .query_map([root], store::workspace)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let repositories = records.repositories().all(db)?;
     for workspace in &mut workspaces {
-        load_details(db, records, workspace)?;
+        load_details(db, records, &repositories, workspace)?;
     }
     Ok(workspaces)
 }
 
-fn recorded_workspace(
+pub(crate) fn recorded_workspace(
     db: &rusqlite::Connection,
     records: &dyn Records,
     id: &SpaceId,
@@ -219,16 +211,24 @@ fn recorded_workspace(
     let Some(mut workspace) = workspace else {
         return Ok(None);
     };
-    load_details(db, records, &mut workspace)?;
+    load_details(
+        db,
+        records,
+        &records.repositories().all(db)?,
+        &mut workspace,
+    )?;
     Ok(Some(workspace))
 }
 
+/// `repositories` holds the workspace's own.
 fn load_details(
     db: &rusqlite::Connection,
     records: &dyn Records,
+    repositories: &[crate::model::Repository],
     workspace: &mut Workspace,
 ) -> Result<()> {
     super::spaces::load_shared(db, workspace)?;
+    workspace.tmp_dir = tmp_dir(repositories, workspace);
     stack::load(db, workspace)?;
     copies::load(db, workspace)?;
     let running = Some(crate::state::ExecutionState::Running);
@@ -253,6 +253,17 @@ pub fn preparation_waits(
     Ok(waits
         .map(|waits| serde_json::from_str(&waits))
         .transpose()?)
+}
+
+/// The temporary directory of `workspace`, in the directory of its
+/// repository among `repositories`.
+fn tmp_dir(
+    repositories: &[crate::model::Repository],
+    workspace: &Workspace,
+) -> Option<std::path::PathBuf> {
+    (repositories.iter())
+        .find(|repository| Some(&repository.id) == workspace.repository_id.as_ref())
+        .map(|repository| shoal_core::tmp_dirs::locate(repository, &workspace.id))
 }
 
 #[cfg(test)]

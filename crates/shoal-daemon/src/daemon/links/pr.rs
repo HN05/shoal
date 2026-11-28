@@ -59,7 +59,12 @@ impl Manager {
             return Ok(true);
         }
         for stacked in &listed.stacked_workspaces {
-            let Some(stacked) = self.spaces.find_workspace(&stacked.id).await? else {
+            let Some(stacked) = self
+                .spaces
+                .find_space(&stacked.id)
+                .await?
+                .and_then(|space| space.into_workspace().ok())
+            else {
                 continue;
             };
             if self
@@ -80,7 +85,12 @@ impl Manager {
         let locked = |id: &SpaceId| listed.stacked_workspaces.iter().any(|held| held.id == *id);
         let stacked = listed.stacked_workspaces.iter().map(|stacked| &stacked.id);
         let guard = self.gates.lock_prs(stacked.chain([&listed.id])).await;
-        let Some(workspace) = self.spaces.find_workspace(&listed.id).await? else {
+        let Some(workspace) = self
+            .spaces
+            .find_space(&listed.id)
+            .await?
+            .and_then(|space| space.into_workspace().ok())
+        else {
             return Ok(None);
         };
         let unchanged = workspace

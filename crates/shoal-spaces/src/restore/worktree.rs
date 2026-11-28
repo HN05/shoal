@@ -56,7 +56,11 @@ impl Spaces {
         error: anyhow::Error,
         warnings: &mut Vec<String>,
     ) -> Result<OpenedWorkspace> {
-        let Some(workspace) = self.find_workspace(&removed.space_id).await? else {
+        let Some(workspace) = self
+            .find_space(&removed.space_id)
+            .await?
+            .and_then(|space| space.into_workspace().ok())
+        else {
             return Err(error);
         };
         if !workspace.checkout.is_pending() {

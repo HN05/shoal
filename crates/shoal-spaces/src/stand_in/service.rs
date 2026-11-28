@@ -54,10 +54,6 @@ impl shoal_coordination::daemon::Spaces for StandIn {
         Box::pin(self.spaces.workspace(selector))
     }
 
-    fn find_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Workspace>>> {
-        Box::pin(self.spaces.find_workspace(id))
-    }
-
     fn list_workspaces(&self) -> BoxFuture<'_, Result<Vec<Workspace>>> {
         Box::pin(self.spaces.list_workspaces())
     }

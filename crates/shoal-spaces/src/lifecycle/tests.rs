@@ -319,7 +319,7 @@ async fn retains_unproven(manager: &Fixture, workspace: &Workspace) {
     assert!(
         manager
             .spaces
-            .find_workspace(&workspace.id)
+            .find_space(&workspace.id)
             .await
             .unwrap()
             .is_some()
@@ -1611,7 +1611,7 @@ async fn removal_forgets_a_deleted_disposable_worktree_git_still_lists() {
     assert!(
         manager
             .spaces
-            .find_workspace(&workspace.id)
+            .find_space(&workspace.id)
             .await
             .unwrap()
             .is_none()
@@ -1635,7 +1635,7 @@ async fn removal_deletes_a_disposable_worktree_git_disowned() {
     assert!(
         manager
             .spaces
-            .find_workspace(&workspace.id)
+            .find_space(&workspace.id)
             .await
             .unwrap()
             .is_none()
@@ -1804,7 +1804,7 @@ async fn removal_deletes_what_a_failed_checkout_left() {
     assert!(
         manager
             .spaces
-            .find_workspace(&workspace.id)
+            .find_space(&workspace.id)
             .await
             .unwrap()
             .is_none()

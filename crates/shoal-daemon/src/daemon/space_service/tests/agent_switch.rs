@@ -293,8 +293,11 @@ async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over(
         .await
         .unwrap();
 
-    let chat = manager.spaces.chat_by_id(&workspace.id).await.unwrap();
-    assert!(chat.is_some(), "the workspace became a chat");
+    let chat = manager.spaces.find_space(&workspace.id).await.unwrap();
+    assert!(
+        chat.is_some_and(|chat| chat.worktree().is_none()),
+        "the workspace became a chat"
+    );
     let last = only_last_session(&manager, &workspace.id);
     assert_eq!((last.agent.name(), last.mode), ("codex", chat_mode));
     assert!(last.handoff.is_some() && !last.converted);
@@ -339,8 +342,11 @@ async fn a_scoped_conversion_gives_only_permissions_its_caller_holds() {
     let refused = format!("{:#}", converting.await.unwrap_err());
     assert!(refused.contains("merge"), "{refused}");
 
-    let chat = manager.spaces.chat_by_id(&talk.id).await.unwrap();
-    assert!(chat.is_some(), "it stays a chat");
+    let chat = manager.spaces.find_space(&talk.id).await.unwrap();
+    assert!(
+        chat.is_some_and(|chat| chat.worktree().is_none()),
+        "it stays a chat"
+    );
     assert!(!manager.spaces.converting(&talk.id).await.unwrap());
 }
 
@@ -420,6 +426,11 @@ async fn a_conversion_to_another_tool_waits_for_no_queued_agent() {
 
     assert!(refused.contains("agent queue"), "{refused}");
     assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
-    let chat = manager.spaces.chat_by_id(&workspace.id).await.unwrap();
-    assert!(chat.is_none(), "it stays a workspace");
+    let kept = manager
+        .spaces
+        .find_space(&workspace.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(kept.worktree().is_some(), "it stays a workspace");
 }

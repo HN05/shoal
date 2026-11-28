@@ -558,11 +558,14 @@ impl Spaces {
             Ok(space) => (space.name.clone(), space.number),
             Err(_) => return,
         };
+        let found = self.find_space(id).await;
+        let became_chat =
+            found.is_ok_and(|space| space.is_some_and(|space| space.worktree().is_none()));
         let message = match pending {
             Pending::Workspace(_) => format!(
                 "The agent of {name} did not restart in its new worktree: {error:#}; continue it with shoal resume {number}"
             ),
-            Pending::Chat(_) if self.chat_by_id(id).await.is_ok_and(|chat| chat.is_some()) => {
+            Pending::Chat(_) if became_chat => {
                 format!(
                     "{name} became a chat, whose agent did not restart: {error:#}; continue it with shoal resume {number}"
                 )

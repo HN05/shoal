@@ -14,6 +14,17 @@ A chat gets nothing that runs code on this machine, such as leases,
 `shoal run` and demos. It gets nothing that needs a worktree or a branch of its
 own, such as PRs.
 
+## One record
+
+A chat is a space whose record has no worktree. Every space has one record,
+`Space`, which holds what any space can have, such as its agent, its start
+time, its temporary directory, its completion and its coordinator's turn
+state. Only a workspace's record holds a worktree, with its head, checkout,
+state, base and setup. Code finds a space by its ID in one lookup and asks the
+record for its worktree where it needs one. `Workspace` names a record that
+has one, for code that needs a worktree. The `kind` a space's JSON and lists
+show, `workspace` or `chat`, says whether it has a worktree.
+
 ## A conversation, not an assignment
 
 A chat is a conversation with an agent about a repository. It is not an

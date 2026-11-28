@@ -124,7 +124,7 @@ async fn splitting_records_the_parent_and_removal_takes_the_subtree_first() {
         assert!(
             manager
                 .spaces
-                .find_workspace(&workspace.id)
+                .find_space(&workspace.id)
                 .await
                 .unwrap()
                 .is_none()
@@ -333,7 +333,7 @@ async fn children_never_keep_their_parent_and_go_with_it() {
         assert!(
             manager
                 .spaces
-                .find_workspace(&workspace.id)
+                .find_space(&workspace.id)
                 .await
                 .unwrap()
                 .is_none()
@@ -534,7 +534,7 @@ async fn a_removal_takes_only_the_children_it_was_confirmed_with() {
         assert!(
             manager
                 .spaces
-                .find_workspace(&workspace.id)
+                .find_space(&workspace.id)
                 .await
                 .unwrap()
                 .is_some()
@@ -649,10 +649,11 @@ async fn a_chat_without_a_repository_keeps_its_temporary_directory_in_root_dir()
     assert_eq!(tmp_dir, root_dir.join(".tmp").join(&master.id));
     let listed = manager
         .spaces
-        .chat_by_id(&master.id)
+        .find_space(&master.id)
         .await
         .unwrap()
         .unwrap();
+    assert!(listed.worktree().is_none());
     assert_eq!(listed.tmp_dir, Some(tmp_dir.clone()));
     // A daemon with another state directory sharing root_dir neither lists
     // nor takes it.
@@ -668,10 +669,11 @@ async fn a_chat_without_a_repository_keeps_its_temporary_directory_in_root_dir()
     crate::stand_in::configure(&manager, &format!("[machine]\nroot_dir = {moved:?}\n")).await;
     let listed = manager
         .spaces
-        .chat_by_id(&master.id)
+        .find_space(&master.id)
         .await
         .unwrap()
         .unwrap();
+    assert!(listed.worktree().is_none());
     assert_eq!(listed.tmp_dir, Some(tmp_dir.clone()));
     assert_eq!(listed.workdir.root_dir(), Some(root_dir.as_path()));
     let directory = manager
@@ -782,13 +784,18 @@ async fn removing_a_chat_without_a_repository_removes_its_children_in_every_repo
     assert!(
         manager
             .spaces
-            .chat_by_id(&master.id)
+            .find_space(&master.id)
             .await
             .unwrap()
             .is_none()
     );
     for workspace in [&first, &second] {
-        let found = manager.spaces.find_workspace(&workspace.id).await.unwrap();
+        let found = manager
+            .spaces
+            .find_space(&workspace.id)
+            .await
+            .unwrap()
+            .and_then(|space| space.into_workspace().ok());
         assert!(found.is_none(), "{}", workspace.name);
     }
 }

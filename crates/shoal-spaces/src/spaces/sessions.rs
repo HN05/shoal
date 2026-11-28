@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     agent::Agent,
     execution::recovery::{self, LastSession},
+    model::Space,
     paths::Paths,
     sessions::Origin,
     state::ExecutionState,
@@ -74,6 +75,24 @@ impl Spaces {
             .read(move |tx| stored_agents(tx, &*records, &space))
             .await?;
         self.agent_from(id, stored)
+    }
+
+    /// A space whose saved agent cannot be read is listed without it, so the
+    /// failure costs only that space.
+    pub fn with_agents(&self, recorded: Vec<(Space, StoredAgents)>) -> Vec<Space> {
+        (recorded.into_iter())
+            .map(|(space, stored)| self.with_agent(space, stored))
+            .collect()
+    }
+
+    /// With the agent its records name, or without one whose saved agent
+    /// cannot be read.
+    pub(crate) fn with_agent(&self, mut space: Space, stored: StoredAgents) -> Space {
+        space.agent = self.agent_from(&space.id, stored).unwrap_or_else(|error| {
+            crate::log!("saved agent of space {} unreadable: {error:#}", space.id);
+            None
+        });
+        space
     }
 
     /// [`Self::agent_of`] from what the store records. Only a space whose

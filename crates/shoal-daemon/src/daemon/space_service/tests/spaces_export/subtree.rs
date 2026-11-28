@@ -121,7 +121,8 @@ async fn a_workspace_moves_with_its_subtree_which_opens_below_it_again() {
         fs::read_to_string(below.path.join("scratch")).unwrap(),
         "notes\n"
     );
-    let chat = importing.spaces.chat_by_id(&notes).await.unwrap().unwrap();
+    let chat = importing.spaces.find_space(&notes).await.unwrap().unwrap();
+    assert!(chat.worktree().is_none());
     assert_eq!(chat.parent.map(|parent| parent.id), Some(child));
 }
 

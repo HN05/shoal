@@ -75,7 +75,8 @@ async fn a_chats_lost_report_counts_only_from_the_agent_it_runs() {
         .failed("refused".into());
     // A restore runs another agent.
     manager.agents.end_executions(&*manager, &chat.id).await;
-    let chat = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
+    let chat = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
+    assert!(chat.worktree().is_none());
     let mut restored = chat.clone();
     restored.agent = Some("claude".into());
     manager.run_chat_agent(restored, None).await.unwrap();

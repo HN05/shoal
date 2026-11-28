@@ -44,7 +44,8 @@ async fn converted(
     .await
     .unwrap();
     crate::daemon::test_support::report_session(manager, &talk.id, "s1").await;
-    let talk = manager.spaces.chat_by_id(&talk.id).await.unwrap().unwrap();
+    let talk = manager.spaces.find_space(&talk.id).await.unwrap().unwrap();
+    assert!(talk.worktree().is_none());
     let token = manager.spaces.chat_scope(&talk.id).await.unwrap();
     let issued = manager.spaces.issue_scope(&selector).await.unwrap();
     let converting = Converting {
@@ -356,10 +357,11 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
 
     let chat = manager
         .spaces
-        .chat_by_id(&workspace.id)
+        .find_space(&workspace.id)
         .await
         .unwrap()
         .unwrap();
+    assert!(chat.worktree().is_none());
     let last = LastSession::all(&manager.paths, &chat.id).unwrap();
     assert!(last.iter().all(|last| last.converted), "{last:?}");
     let sessions = manager.spaces.reported_sessions(&chat.id).await.unwrap();
@@ -434,11 +436,11 @@ async fn a_stop_keeps_the_chat_a_workspace_becomes_down() {
 
     let chat = manager
         .spaces
-        .chat_by_id(&workspace.id)
+        .find_space(&workspace.id)
         .await
         .unwrap()
         .unwrap();
-    assert!(!chat.running);
+    assert!(chat.worktree().is_none() && !chat.running);
     assert!(!restore_queued(&manager, &workspace.id).await);
     let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
     assert_eq!(sessions.len(), 1, "{sessions:?}");
@@ -498,11 +500,11 @@ async fn a_stop_while_the_relocation_waits_keeps_the_chat_down() {
 
     let chat = manager
         .spaces
-        .chat_by_id(&workspace.id)
+        .find_space(&workspace.id)
         .await
         .unwrap()
         .unwrap();
-    assert!(!chat.running);
+    assert!(chat.worktree().is_none() && !chat.running);
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
@@ -714,10 +716,10 @@ async fn a_relocation_hands_over_the_converting_agents_its_removal_reaches() {
     assert!(
         manager
             .spaces
-            .chat_by_id(&workspace.id)
+            .find_space(&workspace.id)
             .await
             .unwrap()
-            .is_some()
+            .is_some_and(|space| space.worktree().is_none())
     );
     assert!(manager.spaces.workspace_by_id(&converted.id).await.is_err());
 }

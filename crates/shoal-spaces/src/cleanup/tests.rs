@@ -348,7 +348,8 @@ async fn a_stalled_directory_below_a_done_chat_starts_no_grace_period() {
         )
         .await
         .unwrap();
-    let chat = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
+    let chat = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
+    assert!(chat.worktree().is_none());
     manager.spaces.file_access.stall_rechecking(&opened.path);
     let removed = manager
         .spaces
@@ -390,7 +391,14 @@ async fn a_done_chat_something_keeps_still_takes_the_workspaces_below_it() {
     manager.ask(&chat.id, "Which database?").await;
 
     manager.spaces.sweep_completed(&*manager).await.unwrap();
-    assert!(manager.spaces.chat_by_id(&chat.id).await.unwrap().is_some());
+    assert!(
+        manager
+            .spaces
+            .find_space(&chat.id)
+            .await
+            .unwrap()
+            .is_some_and(|space| space.worktree().is_none())
+    );
     assert!(manager.spaces.workspace_by_id(&opened.id).await.is_err());
     assert!(!opened.path.exists());
 }

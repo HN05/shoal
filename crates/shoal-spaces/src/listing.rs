@@ -37,18 +37,27 @@ impl Spaces {
     async fn local_spaces_within(&self, root: Option<&SpaceId>) -> Result<Vec<Space>> {
         let (root, owner) = (root.cloned(), self.root_dir_owner());
         let records = self.records.clone();
-        let (workspaces, chats) = self
+        let recorded = self
             .store
             .read(move |tx| {
                 let workspaces = workspace::workspaces_within(tx, &*records, root.as_ref())?;
-                let chats = chats::recorded_within(tx, &*records, &owner, root.as_ref())?;
-                Ok((workspaces, chats))
+                let mut recorded = (workspaces.into_iter())
+                    .map(|workspace| {
+                        let stored =
+                            crate::spaces::sessions::stored_agents(tx, &*records, &workspace.id)?;
+                        Ok((Space::from(workspace), stored))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                recorded.extend(chats::recorded_within(
+                    tx,
+                    &*records,
+                    &owner,
+                    root.as_ref(),
+                )?);
+                Ok(recorded)
             })
             .await?;
-        let chats = self.with_agents(chats);
-        Ok((workspaces.into_iter().map(Space::from))
-            .chain(chats)
-            .collect())
+        Ok(self.with_agents(recorded))
     }
 
     /// With what each workspace's processes use, the turn state of the

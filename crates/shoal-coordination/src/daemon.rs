@@ -90,9 +90,6 @@ pub trait Spaces: Send + Sync {
     /// The workspace `selector` names, refusing a chat.
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>>;
 
-    /// The workspace `id`, while it exists.
-    fn find_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Workspace>>>;
-
     /// Every workspace.
     fn list_workspaces(&self) -> BoxFuture<'_, Result<Vec<Workspace>>>;
 

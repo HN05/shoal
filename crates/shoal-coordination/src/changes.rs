@@ -53,7 +53,11 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
-        let workspace = daemon.spaces().find_workspace(&caller.space_id).await?;
+        let workspace = daemon
+            .spaces()
+            .find_space(&caller.space_id)
+            .await?
+            .and_then(|space| space.into_workspace().ok());
         Ok(workspace.filter(|workspace| {
             workspace.state == WorkspaceState::Ready && workspace.repository_id.is_some()
         }))

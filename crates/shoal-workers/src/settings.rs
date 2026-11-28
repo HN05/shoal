@@ -1,5 +1,5 @@
 //! A space's settings as its launches resolve them.
-use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
+use std::{collections::BTreeMap, ffi::OsString};
 
 use anyhow::{Context as _, Result};
 
@@ -45,7 +45,7 @@ pub async fn configured_environment(
         repo.as_ref().map(Repository::display_name),
         &ports(paths, space).await?,
         &caches,
-        tmp_dir(space, repo.as_ref()).as_deref(),
+        space.tmp_dir.as_deref(),
     ))
 }
 
@@ -69,15 +69,5 @@ async fn ports(paths: &CommandPaths, space: &Space) -> Result<Vec<PortReservatio
                 .ports,
         ),
         None => Ok(Vec::new()),
-    }
-}
-
-/// The temporary directory of `space`: a workspace's in its repository's
-/// directory, or the one a chat's record names.
-fn tmp_dir(space: &Space, repo: Option<&Repository>) -> Option<PathBuf> {
-    match (space.worktree(), repo) {
-        (None, _) => space.tmp_dir.clone(),
-        (Some(_), Some(repo)) => Some(crate::tmp_dirs::locate(repo, &space.id)),
-        (Some(_), None) => None,
     }
 }

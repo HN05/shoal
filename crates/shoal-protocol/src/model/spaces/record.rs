@@ -60,7 +60,7 @@ pub struct Space<W = Option<Worktree>> {
     pub coordinator_state: Option<AgentState>,
     /// Its agent: the one its execution runs, else the one it saved last,
     /// else the one its queued launch starts; none once its saved sessions
-    /// were discarded, and none read for a space with a worktree.
+    /// were discarded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Agent>,
     /// Where its agent is in its work, as it last reported.

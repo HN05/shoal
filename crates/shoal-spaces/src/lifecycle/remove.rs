@@ -190,7 +190,10 @@ impl Spaces {
     async fn disposable_among(&self, spaces: &[SpaceRef]) -> Result<Vec<SpaceId>> {
         let mut disposable = Vec::new();
         for space in spaces {
-            if let Some(workspace) = self.find_workspace(&space.id).await?
+            if let Some(workspace) = self
+                .find_space(&space.id)
+                .await?
+                .and_then(|space| space.into_workspace().ok())
                 && workspace.disposable
             {
                 disposable.push(space.id.clone());

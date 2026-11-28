@@ -556,14 +556,7 @@ async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     for gone in [&dirty, &nested, &leaf] {
-        assert!(
-            manager
-                .spaces
-                .find_workspace(&gone.id)
-                .await
-                .unwrap()
-                .is_none()
-        );
+        assert!(manager.spaces.find_space(&gone.id).await.unwrap().is_none());
         assert!(!gone.path.exists(), "{}", gone.name);
     }
     // Its commit stays on the kept branch, its unsaved file in a checkpoint.
@@ -777,7 +770,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
     assert!(
         manager
             .spaces
-            .chat_by_id(&chats[1].id)
+            .find_space(&chats[1].id)
             .await
             .unwrap()
             .is_none()
@@ -785,16 +778,16 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
     assert!(
         manager
             .spaces
-            .chat_by_id(&chats[0].id)
+            .find_space(&chats[0].id)
             .await
             .unwrap()
-            .is_some()
+            .is_some_and(|space| space.worktree().is_none())
     );
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(
         manager
             .spaces
-            .chat_by_id(&chats[0].id)
+            .find_space(&chats[0].id)
             .await
             .unwrap()
             .is_none()
@@ -802,7 +795,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
     assert!(
         manager
             .spaces
-            .find_workspace(&parent.id)
+            .find_space(&parent.id)
             .await
             .unwrap()
             .is_some()

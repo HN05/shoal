@@ -378,7 +378,8 @@ async fn a_chats_summary_ends_its_notice_and_each_done_replaces_it() {
     .unwrap();
     assert_eq!(completion.summary.as_deref(), Some("No leak"));
     assert!(manager.done_notices().await[0].ends_with("; summary: No leak"));
-    let recorded = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
+    let recorded = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
+    assert!(recorded.worktree().is_none());
     assert_eq!(recorded.completion, Some(completion));
 
     (manager.spaces.mark_space_done(
@@ -409,7 +410,8 @@ async fn a_chats_summary_ends_its_notice_and_each_done_replaces_it() {
     ))
     .await
     .unwrap();
-    let recorded = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
+    let recorded = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
+    assert!(recorded.worktree().is_none());
     assert_eq!(recorded.completion.unwrap().summary, None);
 
     (manager.spaces.mark_space_done(
@@ -426,7 +428,8 @@ async fn a_chats_summary_ends_its_notice_and_each_done_replaces_it() {
         .await
         .unwrap();
     assert_eq!(withdrawn.summary.as_deref(), Some("Fixed"));
-    let recorded = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
+    let recorded = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
+    assert!(recorded.worktree().is_none());
     assert_eq!(recorded.completion, None);
 }
 
@@ -454,7 +457,8 @@ async fn an_invalid_chat_summary_is_refused_before_anything_is_recorded() {
         .await
         .unwrap_err();
     }
-    let recorded = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
+    let recorded = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
+    assert!(recorded.worktree().is_none());
     assert_eq!(recorded.completion, None);
     assert!(manager.done_notices().await.is_empty());
     let files = manager

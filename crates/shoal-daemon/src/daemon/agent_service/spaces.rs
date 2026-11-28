@@ -139,8 +139,8 @@ impl Spaces for Manager {
         Box::pin(self.spaces.chat_workspace(self, selector))
     }
 
-    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
-        Box::pin(self.spaces.chat_by_id(id))
+    fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
+        Box::pin(self.spaces.find_space(id))
     }
 
     fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>> {

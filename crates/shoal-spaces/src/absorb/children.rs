@@ -182,7 +182,11 @@ impl Spaces {
             .to_workspace()
             .and_then(|workspace| workspace.base_workspace.clone());
         while let Some(base) = next.filter(|base| !bases.contains(&base.id)) {
-            next = match self.find_workspace(&base.id).await? {
+            next = match self
+                .find_space(&base.id)
+                .await?
+                .and_then(|space| space.into_workspace().ok())
+            {
                 Some(workspace) => workspace.worktree.base_workspace,
                 None => None,
             };

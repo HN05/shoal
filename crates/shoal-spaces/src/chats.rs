@@ -267,56 +267,15 @@ impl Spaces {
         }
     }
 
-    /// In start order.
-    pub async fn chats(&self) -> Result<Vec<Space>> {
-        let recorded = self.recorded_chats(None).await?;
-        Ok(self.with_agents(recorded))
-    }
-
-    pub async fn chat_by_id(&self, id: &SpaceId) -> Result<Option<Space>> {
-        let recorded = self.recorded_chats(Some(id)).await?;
-        (recorded.into_iter())
-            .find(|(chat, _)| chat.id == *id)
-            .map(|(chat, stored)| self.with_agent(chat, stored))
-            .transpose()
-    }
-
-    /// In start order, all of them or those at or below `root`, read in one
+    /// The spaces without a worktree, in start order, read in one
     /// transaction.
-    async fn recorded_chats(
-        &self,
-        root: Option<&SpaceId>,
-    ) -> Result<Vec<(Space, spaces::sessions::StoredAgents)>> {
-        let (root, owner) = (root.cloned(), self.root_dir_owner());
-        let records = self.records.clone();
-        self.store
-            .read(move |tx| recorded_within(tx, &*records, &owner, root.as_ref()))
-            .await
-    }
-
-    /// A chat whose saved agent cannot be read is listed without it, so the
-    /// failure costs only that chat.
-    pub fn with_agents(
-        &self,
-        recorded: Vec<(Space, spaces::sessions::StoredAgents)>,
-    ) -> Vec<Space> {
-        (recorded.into_iter())
-            .map(|(chat, stored)| self.listed_with_agent(chat, stored))
-            .collect()
-    }
-
-    fn listed_with_agent(&self, mut chat: Space, stored: spaces::sessions::StoredAgents) -> Space {
-        chat.agent = self.agent_from(&chat.id, stored).unwrap_or_else(|error| {
-            crate::log!("saved agent of chat {} unreadable: {error:#}", chat.id);
-            None
-        });
-        chat
-    }
-
-    fn with_agent(&self, chat: Space, stored: spaces::sessions::StoredAgents) -> Result<Space> {
-        let mut chat = chat;
-        chat.agent = self.agent_from(&chat.id, stored)?;
-        Ok(chat)
+    pub async fn chats(&self) -> Result<Vec<Space>> {
+        let (owner, records) = (self.root_dir_owner(), self.records.clone());
+        let recorded = self
+            .store
+            .read(move |tx| recorded_within(tx, &*records, &owner, None))
+            .await?;
+        Ok(self.with_agents(recorded))
     }
 
     pub async fn chats_in(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
@@ -552,6 +511,17 @@ fn ensure_place_free(
         }
         None => bail!("the chat's workspace was removed"),
     }
+}
+
+/// The space `id` when it has no worktree, without its agent.
+pub(crate) fn recorded_chat(
+    db: &Connection,
+    records: &dyn Records,
+    owner: &Path,
+    id: &SpaceId,
+) -> Result<Option<Space>> {
+    let recorded = recorded(db, records, owner, Some(id))?;
+    Ok(recorded.into_iter().find(|chat| chat.id == *id))
 }
 
 /// `owner` owns the `root_dir` of a chat without a repository.

@@ -134,10 +134,6 @@ impl Spaces for Manager {
         Box::pin(self.spaces.workspace_by_id(id))
     }
 
-    fn find_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Workspace>>> {
-        Box::pin(self.spaces.find_workspace(id))
-    }
-
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.verify_worktree(self, workspace))
     }
