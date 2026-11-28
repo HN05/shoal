@@ -18,6 +18,7 @@ pub use shoal_daemon_base::containers::ContainerUsage;
 
 use crate::{
     Leases,
+    acquired_leases::{Acquired, Held},
     allocation::Allocation,
     callers::Caller,
     daemon::Daemon,
@@ -72,6 +73,19 @@ struct Starter {
 }
 
 impl Leases {
+    /// The leases of the container projects that may hold running containers.
+    pub(crate) async fn container_leases(&self) -> Result<Vec<Acquired>> {
+        let recorded = self.store.read(|db| records::list(db, None)).await?;
+        Ok((recorded.into_iter())
+            .filter(|recorded| recorded.project.state.active())
+            .map(|recorded| Acquired {
+                workspace: recorded.project.workspace_id,
+                acquirer: recorded.project.acquirer,
+                held: Held::Containers,
+            })
+            .collect())
+    }
+
     /// The configuration of the containers of `selector`'s workspace, and
     /// whether a runtime can run them.
     pub async fn container_catalog(

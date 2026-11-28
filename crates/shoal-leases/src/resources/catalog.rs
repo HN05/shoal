@@ -55,6 +55,11 @@ impl Leases {
         self.store.read(move |db| leases(db, owner.as_ref())).await
     }
 
+    /// Every resource and repository permit of every workspace.
+    pub(crate) async fn permit_leases(&self) -> Result<Vec<ResourceLease>> {
+        self.store.read(|db| leases(db, None)).await
+    }
+
     pub async fn resource_catalog(
         &self,
         daemon: &dyn Daemon,

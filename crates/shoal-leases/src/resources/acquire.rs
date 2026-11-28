@@ -18,16 +18,14 @@ use super::{
 };
 use crate::{
     Leases,
-    acquired_leases::Acquired,
+    acquired_leases::{Acquired, Device},
     allocation::Allocation,
     callers::Caller,
     daemon::{Daemon, Records},
     gates::{GuardMode, ResourceGuard},
     hooks::{Hook, HookKind},
     model::Workspace,
-    queue,
-    sim::Device,
-    store, validate,
+    queue, store, validate,
 };
 use shoal_daemon_base::approval_requests::ApprovalRequestExt;
 use shoal_protocol::acquirers::Acquirer;

@@ -21,8 +21,16 @@ pub use shoal_protocol::sim::{
 use simctl::Inventory;
 
 use crate::{
-    Leases, acquired_leases::Acquired, allocation::Allocation, callers::Caller, daemon::Daemon,
-    model::Workspace, queue, state::WorkspaceState, time::UnixTime, validate,
+    Leases,
+    acquired_leases::{Acquired, Device},
+    allocation::Allocation,
+    callers::Caller,
+    daemon::Daemon,
+    model::Workspace,
+    queue,
+    state::WorkspaceState,
+    time::UnixTime,
+    validate,
 };
 use shoal_daemon_base::approval_requests::ApprovalRequestExt;
 use shoal_protocol::approvals;
@@ -856,18 +864,6 @@ pub(crate) enum SimRelease {
     /// It released the lease, with the device it left idle; none when the
     /// lease had no device yet, which it deleted.
     Released(Option<Box<Simulator>>),
-}
-
-/// What a release does with the device it leaves idle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Device {
-    /// Keep it as it is, booted for the next lease.
-    Keep,
-    /// Shut it down, keeping its apps and data, to free what it runs.
-    ShutDown,
-    /// Keep it for the request that holds the simulators' lock and
-    /// allocates next, which may take this device.
-    ForRequest,
 }
 
 /// The simctl device name Shoal gives its own devices.

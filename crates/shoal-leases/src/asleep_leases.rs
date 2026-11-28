@@ -4,11 +4,9 @@ use std::collections::HashMap;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
-use crate::acquired_leases::{Acquired, Held};
+use crate::acquired_leases::{Acquired, Device, Held};
 use crate::daemon::{Daemon, Sleeper};
-use crate::{
-    Leases, callers::Caller, model::Workspace, sim::Device, state::WorkspaceState, time::UnixTime,
-};
+use crate::{Leases, callers::Caller, model::Workspace, state::WorkspaceState, time::UnixTime};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::model::{KeptKind, KeptLease};
 

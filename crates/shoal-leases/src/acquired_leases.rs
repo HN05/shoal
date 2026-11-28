@@ -7,10 +7,12 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    Leases, callers::Caller, containers, daemon::Daemon, gates::ResourcesBusy, log,
-    model::Workspace, resources, sim::Device, state::WorkspaceState,
+    Leases, callers::Caller, daemon::Daemon, gates::ResourcesBusy, log, model::Workspace,
+    state::WorkspaceState,
 };
 use shoal_core::refusal::Reason;
+use shoal_protocol::resources::ResourceLease;
+use shoal_protocol::sim::Simulator;
 use shoal_protocol::{
     acquirers::Acquirer, alerts::AlertKind, demos::Launch, space_names::SpaceSelector,
 };
@@ -24,7 +26,7 @@ pub(crate) struct Acquired {
 
 impl Acquired {
     /// The simulator lease `sim` holds, none for an idle device.
-    pub(crate) fn simulator(sim: crate::sim::Simulator) -> Option<Self> {
+    pub(crate) fn simulator(sim: Simulator) -> Option<Self> {
         Some(Self {
             workspace: sim.workspace_id?,
             acquirer: sim.acquirer,
@@ -35,7 +37,7 @@ impl Acquired {
     }
 
     /// The resource or repository permit `lease`.
-    pub(crate) fn permit(lease: resources::ResourceLease) -> Self {
+    pub(crate) fn permit(lease: ResourceLease) -> Self {
         Self {
             workspace: lease.workspace_id,
             acquirer: lease.acquirer,
@@ -45,6 +47,18 @@ impl Acquired {
             },
         }
     }
+}
+
+/// What a release does with the device it leaves idle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Device {
+    /// Keep it as it is, booted for the next lease.
+    Keep,
+    /// Shut it down, keeping its apps and data, to free what it runs.
+    ShutDown,
+    /// Keep it for the request that holds the simulators' lock and
+    /// allocates next, which may take this device.
+    ForRequest,
 }
 
 /// What a lease holds, as its kind's release names it.
@@ -205,19 +219,12 @@ impl Leases {
     /// Every simulator lease, running project and resource permit an agent
     /// or demo acquired.
     pub(crate) async fn acquired_leases(&self) -> Result<Vec<Acquired>> {
-        let permits = self.store.read(|db| resources::leases(db, None)).await?;
-        let permits = permits.into_iter().map(Acquired::permit);
+        let permits = self.permit_leases().await?.into_iter();
         let simulators = self.list_simulators(None).await?.into_iter();
         let simulators = simulators.filter_map(Acquired::simulator);
-        let projects = self.store.read(|db| containers::records::list(db, None));
-        let projects = (projects.await?.into_iter())
-            .filter(|recorded| recorded.project.state.active())
-            .map(|recorded| Acquired {
-                workspace: recorded.project.workspace_id,
-                acquirer: recorded.project.acquirer,
-                held: Held::Containers,
-            });
+        let projects = self.container_leases().await?.into_iter();
         Ok(permits
+            .map(Acquired::permit)
             .chain(simulators)
             .chain(projects)
             .filter(|lease| lease.acquirer != Acquirer::User)
