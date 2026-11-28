@@ -1,6 +1,5 @@
 //! The worker the daemon starts for an operation. It reads its order on
 //! standard input and does the work with the caller's scope.
-mod failures;
 mod merge;
 mod open_pull;
 mod prepare;
@@ -19,7 +18,6 @@ use crate::{
     client::connection::CommandPaths,
     protocol::operations::{Ended, OperationSpec, Order, Outcome, Report, Step},
 };
-pub use failures::{Failed, error};
 pub use merge::merge_worker;
 pub use unmerge::unmerge_worker;
 
@@ -72,7 +70,7 @@ pub async fn run(paths: &CommandPaths) -> Result<i32> {
     };
     let ended = match work(paths, order.spec, &reporter).await {
         Ok(outcome) => Ended::Succeeded(Box::new(outcome)),
-        Err(error) => Ended::Failed(failures::failure(error)),
+        Err(error) => Ended::Failed(crate::following::failure(error)),
     };
     reporter.report(Report::Ended(ended)).await?;
     Ok(0)

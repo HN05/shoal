@@ -75,7 +75,7 @@ async fn follow(ctx: &Context, order: MoveOrder) -> Result<Moved> {
     match ended {
         Ended::Succeeded(outcome) => Ok(Moved::Done(MoveReport::try_from(*outcome)?)),
         Ended::Failed(Failure::Unconfirmed { question }) => Ok(Moved::Asks(question)),
-        Ended::Failed(failure) => Err(crate::operations::error(failure)),
+        Ended::Failed(failure) => Err(crate::following::error(failure)),
     }
 }
 

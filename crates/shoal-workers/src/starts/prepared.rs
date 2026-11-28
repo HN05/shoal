@@ -7,9 +7,9 @@ use crate::{
     agent::Agent,
     client::connection::CommandPaths,
     client::preparation::{self, Preparing, Unprepared},
+    following::error,
     hosting,
     model::Workspace,
-    operations::error,
     preparation::{SetUp, follow, settle_setup},
     protocol::{
         ConfigTarget,

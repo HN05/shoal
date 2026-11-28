@@ -3,7 +3,7 @@
 use anyhow::Result;
 
 use super::{Relay, Relays};
-use crate::{client::connection::CommandPaths, operations::Failed, protocol::operations::Failure};
+use crate::{client::connection::CommandPaths, following::Failed, protocol::operations::Failure};
 use shoal_core::transfer::{Consent, MoveDestination, MoveOrder};
 
 /// Ask what the move `order` ends: `here`, the spaces this machine runs as

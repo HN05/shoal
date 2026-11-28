@@ -1,9 +1,10 @@
 //! The push the user approved, in the operation approving it started.
 use anyhow::Result;
 
-use super::{Failed, Reporter};
+use super::Reporter;
 use crate::{
     client::connection::CommandPaths,
+    following::Failed,
     git,
     protocol::operations::{Failure, Step},
 };

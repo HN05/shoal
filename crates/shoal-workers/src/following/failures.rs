@@ -38,7 +38,7 @@ pub fn error(failure: Failure) -> anyhow::Error {
 }
 
 /// `error` as the failure an operation reports.
-pub(super) fn failure(error: anyhow::Error) -> Failure {
+pub(crate) fn failure(error: anyhow::Error) -> Failure {
     let error = match error.downcast::<Failed>() {
         Ok(Failed(failure)) => return failure,
         Err(error) => error,

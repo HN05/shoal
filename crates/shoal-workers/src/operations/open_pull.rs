@@ -1,9 +1,10 @@
 //! `shoal pr open`'s operation.
 use anyhow::Result;
 
-use super::{Failed, Reporter};
+use super::Reporter;
 use crate::{
     client::connection::CommandPaths,
+    following::Failed,
     forge::items::create::PullOptions,
     git,
     model::Workspace,

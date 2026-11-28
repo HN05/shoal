@@ -254,7 +254,7 @@ fn sum_up(order: &MoveOrder, report: &MoveReport, several: bool) {
 fn ensure_consent(order: &MoveOrder, planned: &[Planned]) -> Result<()> {
     match confirmation::question(order, planned) {
         Some(question) if !order.consents_to(&question) => {
-            Err(crate::operations::Failed(Failure::Unconfirmed { question }).into())
+            Err(crate::following::Failed(Failure::Unconfirmed { question }).into())
         }
         _ => Ok(()),
     }

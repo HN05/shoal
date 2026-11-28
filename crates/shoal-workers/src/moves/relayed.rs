@@ -264,7 +264,7 @@ async fn pack_there(paths: &CommandPaths, held: MoveOrder) -> Result<MoveReport>
             Followed::Event(_) => {}
             Followed::Ended(Ended::Succeeded(outcome)) => return MoveReport::try_from(*outcome),
             Followed::Ended(Ended::Failed(failure)) => {
-                return Err(crate::operations::error(failure));
+                return Err(crate::following::error(failure));
             }
         }
     }

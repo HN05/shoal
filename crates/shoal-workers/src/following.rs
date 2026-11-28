@@ -1,5 +1,7 @@
 //! Following an operation the daemon runs for this process to its end. An
 //! interrupt or termination cancels it.
+mod failures;
+
 use std::future::Future;
 
 use anyhow::Result;
@@ -12,6 +14,8 @@ use crate::{
     },
     protocol::operations::{Ended, OperationRef, OperationSpec, Outcome, Progress, Step, Stream},
 };
+pub(crate) use failures::failure;
+pub use failures::{Failed, error};
 
 /// What shows an operation's steps while it is followed, such as a
 /// spinner on a terminal.
@@ -97,7 +101,7 @@ where
     };
     match show(paths, shown, display, async || following.next().await).await? {
         Ended::Succeeded(outcome) => T::try_from(*outcome),
-        Ended::Failed(failure) => Err(crate::operations::error(failure)),
+        Ended::Failed(failure) => Err(error(failure)),
     }
 }
 

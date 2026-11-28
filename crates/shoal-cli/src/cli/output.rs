@@ -8,8 +8,8 @@ use std::{
 
 use crate::client::output::error::{CommandError, ErrorDetail};
 use crate::{
+    following::Failed,
     forge::{activity::status::ReviewState, ci::check_state::CheckState},
-    operations::Failed,
     protocol::{ErrorCode, RemoteError},
     refusal::Reason,
     state::{ExecutionState, WorkspaceState},

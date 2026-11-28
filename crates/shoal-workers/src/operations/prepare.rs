@@ -1,10 +1,11 @@
 //! Preparing a workspace.
 use anyhow::{Result, ensure};
 
-use super::{Failed, Reporter};
+use super::Reporter;
 use crate::{
     client::connection::CommandPaths,
     execution,
+    following::Failed,
     forge::items::reference::ItemInput,
     hooks::{self, Hook, HookKind},
     model::{QueueEntry, Workspace},

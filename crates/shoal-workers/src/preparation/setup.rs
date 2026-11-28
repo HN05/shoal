@@ -8,9 +8,8 @@ use crate::{
         connection::CommandPaths,
         preparation::{self, Preparing, Unprepared},
     },
-    following,
+    following::{self, error},
     model::{QueueEntry, Workspace},
-    operations::error,
     protocol::operations::{Failure, OperationSpec, Preparation, Prepared, QueuedLaunch},
     state::WorkspaceState,
 };

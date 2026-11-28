@@ -14,9 +14,8 @@ use crate::{
         connection::CommandPaths,
         preparation::{Preparing, Unprepared},
     },
-    following::{self, Display, Lines, Quiet, Shown},
+    following::{self, Display, Lines, Quiet, Shown, error},
     model::Workspace,
-    operations::error,
     protocol::operations::{Failure, Prepared},
 };
 
