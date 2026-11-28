@@ -23,7 +23,7 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
             [&owner],
         )?;
         db.execute(
-            "INSERT INTO spaces(id,kind,repository_id,name) VALUES (?1,'workspace',?1,?1)",
+            "INSERT INTO spaces(id,repository_id,name) VALUES (?1,?1,?1)",
             [&owner],
         )?;
         db.execute(

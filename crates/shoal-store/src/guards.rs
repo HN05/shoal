@@ -50,7 +50,7 @@ pub fn ensure_no_pending_move(db: &Connection, workspace_id: &SpaceId) -> Result
         !exists(
             db,
             "SELECT 1 FROM repository_moves JOIN spaces USING (repository_id)
-                WHERE spaces.id=?1 AND spaces.kind='workspace'",
+                JOIN workspaces ON workspaces.id=spaces.id WHERE spaces.id=?1",
             [workspace_id]
         )?,
         "repository move is incomplete; run shoal repo move again"

@@ -1,24 +1,24 @@
-//! The row each space has in `spaces`, which its kind's row extends. A
-//! space's kind row goes in first, in the same transaction, so that what
-//! journals the space's creation reads both.
-use anyhow::Result;
-use shoal_store::Write;
+//! The row each space has in `spaces`, which a `workspaces` row extends for
+//! a space with a worktree. That row goes in first, in the same
+//! transaction, so that what journals the space's creation reads both.
+use std::path::Path;
+
+use anyhow::{Result, ensure};
 
 use crate::daemon::Records;
 use rusqlite::params;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceName;
+use shoal_store::Write;
 
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
-    model::SpaceKind,
     store,
 };
 
 pub struct NewSpace<'a> {
     pub id: &'a SpaceId,
-    pub kind: SpaceKind,
     pub repository_id: Option<&'a RepositoryId>,
     pub name: &'a SpaceName,
     /// The number it keeps, as a restored space does. 0 takes the next one
@@ -29,10 +29,17 @@ pub struct NewSpace<'a> {
     pub narrowing: &'a PermissionsConfig,
     /// A conversion keeps it.
     pub created_at: crate::time::UnixTime,
+    /// Where a space without a worktree runs: the workspace whose worktree
+    /// it runs in, or the `root_dir` a space without a repository started
+    /// in.
+    pub within: Option<&'a SpaceId>,
+    pub root_dir: Option<&'a Path>,
 }
 
-/// Its kind's row is already recorded. Returns its number.
+/// The `workspaces` row of a space with a worktree is already recorded.
+/// Returns its number.
 pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
+    ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
     // The trigger that numbers a recorded space gives one recorded with 0
     // the smallest number free.
     let number = match space.number.get() {
@@ -43,17 +50,21 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
         _ => space.number,
     };
     tx.execute(
-        "INSERT INTO spaces(id,kind,repository_id,name,number,mode,narrowing,created_at)
-         VALUES (?1,?2,?3,?4,NULLIF(?5,0),?6,?7,?8)",
+        "INSERT INTO spaces(id,repository_id,name,number,mode,narrowing,created_at,within_id,
+            root_dir)
+         VALUES (?1,?2,?3,NULLIF(?4,0),?5,?6,?7,?8,?9)",
         params![
             space.id,
-            space.kind,
             space.repository_id,
             space.name,
             number,
             space.mode,
             store::narrowing_column(space.narrowing)?,
             space.created_at,
+            space.within,
+            space
+                .root_dir
+                .map(|root| root.to_string_lossy().into_owned()),
         ],
     )?;
     Ok(
@@ -63,19 +74,50 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
     )
 }
 
-/// Runs once its row of that kind is recorded and before its other kind's
-/// row goes.
+/// The space takes or loses its worktree, starting in `mode` there. Runs
+/// once its `workspaces` row is recorded or gone, which the journal reads.
 pub fn convert(
     tx: &Write<'_>,
     id: &SpaceId,
-    kind: SpaceKind,
+    (within, root_dir): (Option<&SpaceId>, Option<&Path>),
     mode: &ModeName,
     narrowing: &PermissionsConfig,
 ) -> Result<()> {
-    tx.execute(
-        "UPDATE spaces SET kind=?2,mode=?3,narrowing=?4 WHERE id=?1",
-        params![id, kind, mode, store::narrowing_column(narrowing)?],
+    let repository: Option<RepositoryId> = tx.query_row(
+        "SELECT repository_id FROM spaces WHERE id=?1",
+        [id],
+        |row| row.get(0),
     )?;
+    ensure_worktree_has_repository(tx, id, repository.as_ref())?;
+    tx.execute(
+        "UPDATE spaces SET mode=?2,narrowing=?3,within_id=?4,root_dir=?5 WHERE id=?1",
+        params![
+            id,
+            mode,
+            store::narrowing_column(narrowing)?,
+            within,
+            root_dir.map(|root| root.to_string_lossy().into_owned()),
+        ],
+    )?;
+    tx.query_row(
+        "SELECT journal_append('converted', ?1, json_object())",
+        [id],
+        |_| Ok(()),
+    )?;
+    Ok(())
+}
+
+/// Refuses a worktree for a space without a repository, which has none to
+/// check out.
+fn ensure_worktree_has_repository(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    repository: Option<&RepositoryId>,
+) -> Result<()> {
+    ensure!(
+        repository.is_some() || !store::spaces::is_workspace(tx, id)?,
+        "space {id} has no repository, so it has no worktree"
+    );
     Ok(())
 }
 

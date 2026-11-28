@@ -89,11 +89,14 @@ impl Records for StandInRecords {
             return Ok(None);
         };
         Ok(db
-            .query_row("SELECT kind FROM spaces WHERE id=?1", [id], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT workspaces.id IS NOT NULL FROM spaces LEFT JOIN workspaces USING(id)
+                    WHERE spaces.id=?1",
+                [id],
+                |row| row.get(0),
+            )
             .optional()?
-            .map(|kind| (kind, id.to_owned())))
+            .map(|worktree| (shoal_store::spaces::kind(worktree), id.to_owned())))
     }
 
     fn parent_ids(&self, db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {

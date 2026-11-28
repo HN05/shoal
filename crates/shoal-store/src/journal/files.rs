@@ -69,7 +69,7 @@ impl FileRow {
 /// The kind of the space `id`, or of the removed space whose files stay.
 fn space_kind(db: &Connection, id: &SpaceId) -> Result<SpaceKind> {
     let chat: bool = db.query_row(
-        "SELECT ?1 IN (SELECT id FROM spaces WHERE kind='chat')
+        "SELECT ?1 IN (SELECT id FROM spaces WHERE id NOT IN (SELECT id FROM workspaces))
             OR ?1 IN (SELECT space_id FROM removed_space_files WHERE chat)",
         [id],
         |row| row.get(0),

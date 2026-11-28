@@ -93,9 +93,10 @@ fn recorded(event: SpaceEvent) -> Result<Option<Triggered>> {
 fn space_ref(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(db
         .query_row(
-            "SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM spaces
-                LEFT JOIN workspaces ON workspaces.id=spaces.id AND spaces.kind='workspace'
-                WHERE spaces.id=?1",
+            &format!(
+                "SELECT {} FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1",
+                crate::tree::SPACE_REF_COLUMNS
+            ),
             [id],
             crate::tree::space_ref,
         )

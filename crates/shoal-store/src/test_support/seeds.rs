@@ -14,10 +14,7 @@ use shoal_ids::{
 use shoal_protocol::{
     events::EventDetails,
     item_numbers::ItemNumber,
-    model::{
-        Chat, Checkout, Completion, Execution, Head, QueuedJob, Repository, Space, SpaceKind,
-        Workspace,
-    },
+    model::{Chat, Checkout, Completion, Execution, Head, QueuedJob, Repository, Space, Workspace},
     scope_tokens::ScopeToken,
     state::{ExecutionState, QueueKind, QueueState},
     test_support,
@@ -82,7 +79,7 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
                 workspace.disposable,
             ],
         )?;
-        space(db, workspace, SpaceKind::Workspace)
+        space(db, workspace, (None, None))
     })
 }
 
@@ -107,8 +104,9 @@ pub fn ready_workspace(
 /// record's.
 pub fn chat(db: &Connection, chat: &Chat) -> Result<SpaceNumber> {
     in_savepoint(db, || {
-        db.execute("INSERT INTO chats(id) VALUES (?1)", [&chat.id])?;
-        space(db, chat, SpaceKind::Chat)
+        let root_dir = chat.workdir.root_dir().and_then(Path::to_str);
+        let within = chat.workdir.workspace().map(|workspace| &workspace.id);
+        space(db, chat, (within, root_dir))
     })
 }
 
@@ -125,17 +123,24 @@ fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Resul
     recorded
 }
 
-/// The row in `spaces` that the row of its kind extends.
-fn space<P>(db: &Connection, space: &Space<P>, kind: SpaceKind) -> Result<SpaceNumber> {
+/// The row in `spaces`, with the workspace whose worktree a space without
+/// one runs in, or its `root_dir`.
+fn space<P>(
+    db: &Connection,
+    space: &Space<P>,
+    (within, root_dir): (Option<&SpaceId>, Option<&str>),
+) -> Result<SpaceNumber> {
     db.execute(
-        "INSERT INTO spaces(id,kind,repository_id,name,mode,narrowing) VALUES (?1,?2,?3,?4,?5,?6)",
+        "INSERT INTO spaces(id,repository_id,name,mode,narrowing,within_id,root_dir)
+            VALUES (?1,?2,?3,?4,?5,?6,?7)",
         params![
             space.id,
-            kind,
             space.repository_id,
             space.name,
             space.mode,
             narrowing_column(&space.narrowing)?,
+            within,
+            root_dir,
         ],
     )?;
     Ok(db.query_row(

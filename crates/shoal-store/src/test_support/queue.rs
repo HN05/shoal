@@ -12,7 +12,7 @@ pub fn chat_launches<T>(
     Ok(db
         .prepare(
             "SELECT q.* FROM agent_queue q JOIN spaces s ON s.id=q.space_id
-             WHERE q.kind='launch' AND s.kind='chat' ORDER BY q.seq",
+             WHERE q.kind='launch' AND s.id NOT IN (SELECT id FROM workspaces) ORDER BY q.seq",
         )?
         .query_map([], read)?
         .collect::<rusqlite::Result<_>>()?)

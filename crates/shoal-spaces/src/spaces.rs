@@ -11,10 +11,14 @@ use crate::model::{Space, SpaceKind};
 
 pub fn space_kind(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceKind>> {
     Ok(db
-        .query_row("SELECT kind FROM spaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+        .query_row(
+            "SELECT workspaces.id IS NOT NULL FROM spaces LEFT JOIN workspaces USING(id)
+                WHERE spaces.id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .map(shoal_store::spaces::kind))
 }
 
 pub fn space_name(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
@@ -68,7 +72,8 @@ pub fn workspace_ids(
 ) -> Result<Vec<SpaceId>> {
     Ok(db
         .prepare(
-            "SELECT id FROM spaces WHERE kind='workspace' AND (?1 IS NULL OR repository_id=?1)",
+            "SELECT id FROM spaces JOIN workspaces USING(id)
+                WHERE ?1 IS NULL OR repository_id=?1",
         )?
         .query_map([repository], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)

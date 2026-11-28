@@ -16,7 +16,7 @@ use shoal_protocol::{files::SentFile, model::SpaceKind};
 
 const COLUMNS: &str = "id,space,source,name,title,path,bytes,created_at,attached_by,
     (SELECT expires_at FROM removed_space_files r WHERE r.space_id=space_files.space_id),
-    space_id IN (SELECT id FROM spaces WHERE kind='chat')
+    space_id IN (SELECT id FROM spaces WHERE id NOT IN (SELECT id FROM workspaces))
         OR space_id IN (SELECT space_id FROM removed_space_files WHERE chat),
     space_id,session";
 
@@ -97,8 +97,8 @@ pub fn record(
                     created_at,attached_by,session)
                 SELECT spaces.id,spaces.name,
                     (SELECT parent_id FROM space_parents WHERE space_id=?1),
-                    spaces.repository_id,chats.root_dir,?2,?3,?4,?5,?6,unixepoch(),?7,?8
-                FROM spaces LEFT JOIN chats USING(id) WHERE spaces.id=?1
+                    spaces.repository_id,spaces.root_dir,?2,?3,?4,?5,?6,unixepoch(),?7,?8
+                FROM spaces WHERE spaces.id=?1
                 ON CONFLICT(path) DO UPDATE SET title=COALESCE(excluded.title,title)",
             params![
                 space_id,
@@ -189,7 +189,7 @@ pub(super) fn idle(db: &Connection, home: &HomeKey) -> Result<Vec<AttachedFile>>
     let files: Vec<AttachedFile> = db
         .prepare(&format!(
             "SELECT {COLUMNS} FROM space_files WHERE {IN_HOME}
-                AND space_id NOT IN (SELECT id FROM spaces WHERE kind='chat')
+                AND space_id NOT IN (SELECT id FROM spaces WHERE id NOT IN (SELECT id FROM workspaces))
                 ORDER BY id"
         ))?
         .query_map(params![home.repository_id(), home.root_dir()], row)?
@@ -310,7 +310,7 @@ pub fn keep_removed(
     reparent(tx, space_id)?;
     tx.execute(
         "INSERT OR REPLACE INTO removed_space_files(space_id,chat,expires_at)
-            SELECT id,kind='chat',?2 FROM spaces WHERE id=?1
+            SELECT id,id NOT IN (SELECT id FROM workspaces),?2 FROM spaces WHERE id=?1
                 AND EXISTS(SELECT 1 FROM space_files WHERE space_id=?1)",
         params![space_id, expires_at],
     )?;

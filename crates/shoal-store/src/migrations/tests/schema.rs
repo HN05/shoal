@@ -13,8 +13,8 @@ fn seeded() -> Result<Connection> {
         BEGIN;
         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
             VALUES ('workspace','/work','worker','ready','abc','/admin');
-        INSERT INTO spaces(id,kind,repository_id,name)
-            VALUES ('workspace','workspace','repo','worker');
+        INSERT INTO spaces(id,repository_id,name)
+            VALUES ('workspace','repo','worker');
         COMMIT;
         INSERT INTO executions(id,space_id,state) VALUES ('execution','workspace','running');",
     )?;
@@ -25,16 +25,14 @@ fn seeded() -> Result<Connection> {
 fn new_spaces_take_the_smallest_number_no_space_holds() -> Result<()> {
     let db = seeded()?;
     db.execute_batch(
-        "INSERT INTO spaces(id,kind,repository_id,name)
-             VALUES ('second','workspace','repo','second');
+        "INSERT INTO spaces(id,repository_id,name)
+             VALUES ('second','repo','second');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES ('second','/second','second','ready','abc','/admin');
-         INSERT INTO spaces(id,kind,repository_id,name,mode)
-             VALUES ('chat','chat','repo','chat','chat');
-         INSERT INTO chats(id) VALUES ('chat');
+         INSERT INTO spaces(id,repository_id,name,mode)
+             VALUES ('chat','repo','chat','chat');
          DELETE FROM spaces WHERE id='second';
-         INSERT INTO spaces(id,kind,repository_id,name,mode)
-             VALUES ('reused','chat','repo','reused','chat'),('next','chat','repo','next','chat');
-         INSERT INTO chats(id) VALUES ('reused'),('next');
+         INSERT INTO spaces(id,repository_id,name,mode)
+             VALUES ('reused','repo','reused','chat'),('next','repo','next','chat');
          UPDATE spaces SET name='renamed' WHERE id='workspace';",
     )?;
     assert_eq!(
@@ -94,7 +92,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     tx.execute_batch(
         "INSERT INTO workspaces(id,path,branch,state,observed_branch,base_commit,git_dir)
             VALUES ('w','/work','worker','preparing','worker','abc','/admin');
-         INSERT INTO spaces(id,kind,repository_id,name) VALUES ('w','workspace','repo','worker');",
+         INSERT INTO spaces(id,repository_id,name) VALUES ('w','repo','worker');",
     )?;
     tx.execute("UPDATE workspaces SET state='ready' WHERE id='w'", [])?;
     tx.rollback()?;
@@ -108,7 +106,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
         "BEGIN;
          INSERT INTO workspaces(id,path,branch,state,observed_branch,base_commit,git_dir)
             VALUES ('w','/work','worker','preparing','worker','abc','/admin');
-         INSERT INTO spaces(id,kind,repository_id,name) VALUES ('w','workspace','repo','worker');
+         INSERT INTO spaces(id,repository_id,name) VALUES ('w','repo','worker');
          COMMIT;",
     )?;
     db.execute(
@@ -226,17 +224,16 @@ fn renames_threads_and_children_reach_their_spaces_logs() -> Result<()> {
          INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('parent','/plan','plan','ready','abc','/admin');
-         INSERT INTO spaces(id,kind,repository_id,name)
-             VALUES ('parent','workspace','repo','plan');
+         INSERT INTO spaces(id,repository_id,name)
+             VALUES ('parent','repo','plan');
          INSERT INTO space_parents(space_id,parent_id) VALUES ('child','parent');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('child','/fix','fix','ready','abc','/admin');
-         INSERT INTO spaces(id,kind,repository_id,name)
-             VALUES ('child','workspace','repo','fix');
+         INSERT INTO spaces(id,repository_id,name)
+             VALUES ('child','repo','fix');
          INSERT INTO space_parents(space_id,parent_id) VALUES ('chat','parent');
-         INSERT INTO chats(id) VALUES ('chat');
-         INSERT INTO spaces(id,kind,repository_id,name,mode)
-             VALUES ('chat','chat','repo','helper','chat');
+         INSERT INTO spaces(id,repository_id,name,mode)
+             VALUES ('chat','repo','helper','chat');
          UPDATE spaces SET name='Fix login' WHERE id='child';
          UPDATE workspaces SET branch='fix/login' WHERE id='child';
          INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener)
@@ -330,8 +327,8 @@ fn a_workspace_s_creation_takes_the_base_recorded_after_it() -> Result<()> {
          INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
          INSERT INTO workspaces(id,path,branch,state,pending_plan)
              VALUES ('w','/fix','fix','preparing','{}');
-         INSERT INTO spaces(id,kind,repository_id,name)
-             VALUES ('w','workspace','repo','fix');
+         INSERT INTO spaces(id,repository_id,name)
+             VALUES ('w','repo','fix');
          UPDATE workspaces SET base_commit='abc',base_ref='refs/heads/main' WHERE id='w';
          UPDATE workspaces SET base_ref='refs/heads/other' WHERE id='w';
          COMMIT;",

@@ -16,7 +16,7 @@ use crate::model::SpaceRef;
 /// the spaces below it, and the chats in a workspace's worktree, which are
 /// not below it but cannot outlive it.
 pub const TAKEN_FIRST: &str = "(SELECT space_id,parent_id FROM space_parents
-    UNION ALL SELECT id,workspace_id FROM chats WHERE workspace_id IS NOT NULL)";
+    UNION ALL SELECT id,within_id FROM spaces WHERE within_id IS NOT NULL)";
 
 /// The recursive query `taken(id, depth)` of the space `?1` and each space
 /// its removal takes before it. The parents a space may take keep it free
@@ -99,7 +99,8 @@ pub fn delegated_elsewhere(
 fn space_ref_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(db
         .query_row(
-            "SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM spaces
+            "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+                FROM spaces
                 LEFT JOIN workspaces ON workspaces.id=spaces.id WHERE spaces.id=?1",
             [id],
             space_ref,
@@ -135,7 +136,8 @@ pub fn subtree_query(columns: &str) -> String {
 pub fn children(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
     Ok(db
         .prepare_cached(
-            "SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM space_parents
+            "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+                FROM space_parents
                 JOIN spaces ON spaces.id=space_parents.space_id
                 LEFT JOIN workspaces ON workspaces.id=spaces.id
                 WHERE space_parents.parent_id=?1 ORDER BY spaces.name",
@@ -147,7 +149,8 @@ pub fn children(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
 pub fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(db
         .prepare_cached(
-            "SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM space_parents
+            "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+                FROM space_parents
                 JOIN spaces ON spaces.id=space_parents.parent_id
                 LEFT JOIN workspaces ON workspaces.id=spaces.id
                 WHERE space_parents.space_id=?1",
@@ -159,7 +162,8 @@ pub fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
 pub fn delegated(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
     Ok(db
         .prepare(&format!(
-            "{} SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM down
+            "{} SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+                FROM down
                 JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
                 WHERE depth > 0 ORDER BY depth, name",
             down(&format!("NOT {}", has_own_agent("space_parents.space_id")))

@@ -42,7 +42,7 @@ pub(super) fn labels(db: &Connection) -> Result<Labels> {
 fn workspaces(db: &Connection) -> Result<Vec<Labelled<SpaceId>>> {
     let rows = db
         .prepare(
-            "SELECT id,repository_id FROM spaces WHERE kind='workspace'
+            "SELECT id,repository_id FROM spaces JOIN workspaces USING(id)
              ORDER BY number IS NULL,number,id",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?

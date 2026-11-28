@@ -20,15 +20,14 @@ fn fixture() -> Result<Connection> {
     db.execute_batch(
         "BEGIN;
          INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
-         INSERT INTO chats(id) VALUES ('chat');
-         INSERT INTO spaces(id,kind,repository_id,name) VALUES ('chat','chat',NULL,'planner');
+         INSERT INTO spaces(id,repository_id,name) VALUES ('chat',NULL,'planner');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');
-         INSERT INTO spaces(id,kind,repository_id,name) VALUES ('base','workspace','repo','api');
+         INSERT INTO spaces(id,repository_id,name) VALUES ('base','repo','api');
          INSERT INTO space_parents(space_id,parent_id) VALUES ('work','chat');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id)
              VALUES ('work','/work','fix','ready','abc','/admin','base');
-         INSERT INTO spaces(id,kind,repository_id,name) VALUES ('work','workspace','repo','fix');
+         INSERT INTO spaces(id,repository_id,name) VALUES ('work','repo','fix');
          COMMIT;",
     )?;
     Ok(db)
@@ -89,15 +88,6 @@ fn cases() -> Vec<Case> {
             "",
             "UPDATE spaces SET name='retry' WHERE id='work'",
             vec![json!({"space_id": "work", "kind": "renamed", "name": "retry"})],
-        ),
-        case(
-            "space_converted",
-            "",
-            "UPDATE spaces SET kind='chat' WHERE id='work'",
-            vec![
-                json!({"space_id": "work", "kind": "converted", "space_kind": "chat",
-                "handoff": null}),
-            ],
         ),
         case(
             "space_leaving",
@@ -231,8 +221,8 @@ fn cases() -> Vec<Case> {
              INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id,
                  base_ref)
                  VALUES ('next','/next','next','ready','abc','/admin','work','refs/heads/fix');
-             INSERT INTO spaces(id,kind,repository_id,name)
-                 VALUES ('next','workspace','repo','next');
+             INSERT INTO spaces(id,repository_id,name)
+                 VALUES ('next','repo','next');
              COMMIT;",
             vec![
                 json!({"space_id": "next", "kind": "created", "base_ref": "refs/heads/fix",

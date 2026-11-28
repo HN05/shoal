@@ -1,7 +1,7 @@
 //! The reads of a space's own row, its workspace's and its completion that
 //! the subsystems share.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     model::{SpaceKind, Workspace},
@@ -32,7 +32,7 @@ impl SpaceFacts {
 }
 
 /// What [`space_facts`] reads of a space, before its condition.
-const SPACE_FACTS: &str = "SELECT s.id,s.kind,s.repository_id,s.name,w.state,
+const SPACE_FACTS: &str = "SELECT s.id,w.id IS NOT NULL,s.repository_id,s.name,w.state,
     COALESCE(w.setup_finished,0),
     EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)
     FROM spaces s LEFT JOIN workspaces w USING(id)";
@@ -40,7 +40,7 @@ const SPACE_FACTS: &str = "SELECT s.id,s.kind,s.repository_id,s.name,w.state,
 fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
     Ok(SpaceFacts {
         id: row.get(0)?,
-        kind: row.get(1)?,
+        kind: kind(row.get(1)?),
         repository: row.get(2)?,
         name: row.get(3)?,
         state: row.get(4)?,
@@ -77,19 +77,23 @@ pub fn find_workspace(db: &Connection, id: &SpaceId) -> Result<Option<Workspace>
         .optional()?)
 }
 
+/// The kind of a space that has a worktree, as its `workspaces` row says.
+pub fn kind(worktree: bool) -> SpaceKind {
+    match worktree {
+        true => SpaceKind::Workspace,
+        false => SpaceKind::Chat,
+    }
+}
+
 pub fn is_workspace(db: &Connection, id: &SpaceId) -> Result<bool> {
-    is_kind(db, id, SpaceKind::Workspace)
+    exists(db, "SELECT 1 FROM workspaces WHERE id=?1", [id])
 }
 
 pub fn is_chat(db: &Connection, id: &SpaceId) -> Result<bool> {
-    is_kind(db, id, SpaceKind::Chat)
-}
-
-fn is_kind(db: &Connection, id: &SpaceId, kind: SpaceKind) -> Result<bool> {
     exists(
         db,
-        "SELECT 1 FROM spaces WHERE id=?1 AND kind=?2",
-        params![id, kind],
+        "SELECT 1 FROM spaces WHERE id=?1 AND id NOT IN (SELECT id FROM workspaces)",
+        [id],
     )
 }
 

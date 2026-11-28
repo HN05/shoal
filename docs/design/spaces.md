@@ -50,9 +50,10 @@ ready workspace or a chat of the space's own repository, or a chat without a
 repository. Shoal refuses a child in another repository, so spaces of several
 repositories share a parent only in a chat without one.
 
-Every space has one row in `spaces`, with its kind and what every space has.
-Its workspace or chat row extends it with what only its kind has. A conversion
-keeps the `spaces` row. Deleting it removes the space with what each table of
+Every space has one row in `spaces`, with what every space has. A
+`workspaces` row extends it with its worktree, as
+[Spaces](daemon.md#spaces) in the daemon's design says. A conversion keeps
+the `spaces` row. Deleting it removes the space with what each table of
 spaces holds for it.
 
 ### Walks
@@ -670,8 +671,8 @@ keep a meaningless directory name.
 
 ### The same space
 
-One transaction changes the kind that the space's `spaces` row records, with
-its ID, number and name, and swaps the row of its kind's table. What belongs to
+One transaction adds or deletes the space's `workspaces` row and keeps its
+`spaces` row, with its ID, number and name. What belongs to
 the space by ID thus stays: its links, tree, threads, files, progress and the
 places Shoal opened for it. The agent carries on in the place it ran in, where
 the user may be watching it.

@@ -222,8 +222,7 @@ struct Space {
 
 impl Space {
     /// The space `id` as it is now, as `event` records it: a branch change
-    /// names the branch the workspace observed. None once it is gone, and
-    /// for a workspace whose record went first, as a cascade deletes it.
+    /// names the branch the workspace observed. None once it is gone.
     fn read(db: &Connection, id: &SpaceId, event: &SpaceEvent) -> Result<Option<Self>> {
         let branch = match event {
             SpaceEvent::BranchChanged => "workspaces.observed_branch",
@@ -232,33 +231,29 @@ impl Space {
         let row = db
             .query_row(
                 &format!(
-                    "SELECT spaces.kind,spaces.repository_id,spaces.name,workspaces.path,{branch}
-                    FROM spaces LEFT JOIN workspaces
-                        ON workspaces.id=spaces.id AND spaces.kind='workspace'
-                    WHERE spaces.id=?1"
+                    "SELECT spaces.repository_id,spaces.name,workspaces.path,{branch}
+                    FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1"
                 ),
                 [id],
                 |row| {
                     Ok((
-                        row.get::<_, SpaceKind>(0)?,
+                        row.get(0)?,
                         row.get(1)?,
-                        row.get(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                        row.get(4)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get(3)?,
                     ))
                 },
             )
             .optional()?;
-        let Some((kind, repository_id, name, path, branch)) = row else {
+        let Some((repository_id, name, path, branch)) = row else {
             return Ok(None);
         };
-        let space = match (kind, path) {
-            (SpaceKind::Chat, _) => EventSpace::Chat,
-            (SpaceKind::Workspace, Some(path)) => EventSpace::Workspace {
+        let space = match path {
+            None => EventSpace::Chat,
+            Some(path) => EventSpace::Workspace {
                 path: path.into(),
                 branch,
             },
-            (SpaceKind::Workspace, None) => return Ok(None),
         };
         Ok(Some(Self {
             space,

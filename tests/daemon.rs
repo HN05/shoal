@@ -363,8 +363,8 @@ fn failed_startup_recovery_never_serves() {
             .execute_batch(&format!(
                 "INSERT INTO repositories(id,path,source,last_used,workspaces_dir)
                     VALUES ('repo','/repo','/repo',1,'/shoal/repo');
-                INSERT INTO spaces(id,kind,repository_id,name)
-                    VALUES ('workspace','workspace','repo','worker');
+                INSERT INTO spaces(id,repository_id,name)
+                    VALUES ('workspace','repo','worker');
                 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
                     VALUES ('workspace','/missing/worker','worker','{state}','abc','/admin');
                 CREATE TRIGGER block_recovery BEFORE UPDATE OF state ON workspaces

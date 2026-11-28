@@ -13,7 +13,7 @@ use crate::{
     config::{Config, modes::ModeName},
     fsutil::off_runtime,
     git::{self, default_branch::DefaultBranchLookup},
-    model::{Head, Repository, SpaceKind, Workspace},
+    model::{Head, Repository, Workspace},
     protocol::CreationOptions,
     state::WorkspaceState,
     {spaces, store},
@@ -457,13 +457,14 @@ impl Spaces {
                     }
                     Placement::Below(_) => spaces::records::record(tx, &*records, &spaces::records::NewSpace {
                         id: &record.id,
-                        kind: SpaceKind::Workspace,
                         repository_id: record.repository_id.as_ref(),
                         name: &record.name,
                         number: record.number,
                         mode: record.mode.as_ref(),
                         narrowing: &record.narrowing,
                         created_at: crate::time::UnixTime::now(),
+                        within: None,
+                        root_dir: None,
                     })?,
                 };
                 if let Some(repository) = &record.repository_id {

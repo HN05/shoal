@@ -55,7 +55,7 @@ impl Spaces {
                 crate::store::exists(
                     db,
                     "SELECT 1 FROM spaces LEFT JOIN workspaces USING (id)
-                     WHERE spaces.id=?1 AND (spaces.kind='chat' OR workspaces.state=?2)",
+                     WHERE spaces.id=?1 AND (workspaces.id IS NULL OR workspaces.state=?2)",
                     rusqlite::params![id, WorkspaceState::Ready],
                 )
             })

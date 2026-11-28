@@ -102,7 +102,8 @@ impl SpaceRecords for RepositoryRecords {
     }
 
     fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
-        let chats = "SELECT 1 FROM spaces WHERE repository_id=?1 AND kind='chat'";
+        let chats =
+            "SELECT 1 FROM spaces WHERE repository_id=?1 AND id NOT IN (SELECT id FROM workspaces)";
         store::exists(db, chats, [id])
     }
 

@@ -44,8 +44,8 @@ impl Spaces {
             .read(move |db| {
                 Ok(db
                     .prepare(&format!(
-                        "{} SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM taken
-                            JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
+                        "{} SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+                            FROM taken JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
                             WHERE depth > 0 ORDER BY depth, spaces.id",
                         taken()
                     ))?
@@ -63,11 +63,11 @@ impl Spaces {
             .read(move |db| {
                 Ok(db
                     .prepare(&format!(
-                        "SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch
+                        "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
                             FROM {TAKEN_FIRST} AS first
                             JOIN spaces ON spaces.id=first.space_id
                             LEFT JOIN workspaces ON workspaces.id=spaces.id
-                            WHERE first.parent_id=?1 ORDER BY spaces.kind, spaces.name"
+                            WHERE first.parent_id=?1 ORDER BY workspaces.id IS NOT NULL, spaces.name"
                     ))?
                     .query_map([id], space_ref)?
                     .collect::<rusqlite::Result<_>>()?)

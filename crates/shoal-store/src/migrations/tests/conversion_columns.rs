@@ -46,6 +46,16 @@ fn chat_row() -> Value {
         "narrowing": null})
 }
 
+/// The chat's row as migration 352 leaves it, which names the workspace the
+/// chat ran in as `within_id`.
+fn migrated_chat_row() -> Value {
+    let mut row = chat_row();
+    let row_columns = row.as_object_mut().unwrap();
+    let within = row_columns.remove("workspace_id").unwrap();
+    row_columns.insert("within_id".to_owned(), within);
+    row
+}
+
 #[test]
 fn each_conversion_s_target_and_preparation_move_into_columns() -> Result<()> {
     let prepared = json!({"to": "workspace", "mode": "worker", "chat": chat_row(),
@@ -78,14 +88,14 @@ fn each_conversion_s_target_and_preparation_move_into_columns() -> Result<()> {
                 "a",
                 "workspace",
                 Some("op1"),
-                json!({"mode": "worker", "chat": chat_row(), "execution": "e1",
+                json!({"mode": "worker", "chat": migrated_chat_row(), "execution": "e1",
                     "prepared": true, "hook_failure": null})
             ),
             row(
                 "b",
                 "workspace",
                 None,
-                json!({"mode": "worker", "chat": chat_row(), "execution": "e2"})
+                json!({"mode": "worker", "chat": migrated_chat_row(), "execution": "e2"})
             ),
             row(
                 "c",

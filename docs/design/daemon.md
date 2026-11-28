@@ -120,9 +120,9 @@ the base's types as fields.
 
 `shoal-store` holds the store: its schema, its migrations and the row mappers,
 reads and guards that every subsystem shares, such as what a space records of
-its kind, its workspace's state and its completion. It also walks the tree of spaces up and
-down and tells whether a space on the way has an agent. Every subsystem that
-follows the tree takes these walks in its own transactions.
+its worktree, that worktree's state and its completion. It also walks the tree
+of spaces up and down and tells whether a space on the way has an agent. Every
+subsystem that follows the tree takes these walks in its own transactions.
 
 ## Interfaces
 
@@ -158,6 +158,15 @@ queue before it releases daemon ownership.
 
 The connection keeps foreign keys on and a five-second busy timeout. A panic or
 an unfinished transaction discards the connection before the next operation.
+
+### Spaces
+
+Every space has one row in `spaces`. A space has a worktree exactly when it
+also has a `workspaces` row, so the store keeps no kind beside it, and a
+query that needs workspaces joins on that table. A space without a worktree
+records where it runs in its `spaces` row: the workspace whose worktree it
+runs in, or the `root_dir` it started in. The writer of `spaces` refuses a
+worktree for a space without a repository.
 
 ### Transactions
 

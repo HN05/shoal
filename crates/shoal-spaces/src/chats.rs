@@ -14,13 +14,12 @@ use std::path::{Path, PathBuf};
 #[cfg(any(test, feature = "test-support"))]
 use anyhow::Context as _;
 use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     fsutil::off_runtime,
     model::{
-        Chat, ChatPart, RefPart, Repository, SpaceKind, SpaceLinks, SpaceRef, Workdir, Workspace,
-        WorkspaceRef,
+        Chat, ChatPart, RefPart, Repository, SpaceLinks, SpaceRef, Workdir, Workspace, WorkspaceRef,
     },
     {events, spaces, store},
 };
@@ -320,10 +319,7 @@ impl Spaces {
         self.store
             .read(move |db| {
                 Ok(db
-                    .prepare(
-                        "SELECT id,name FROM spaces JOIN chats USING(id)
-                         WHERE workspace_id=?1 ORDER BY name",
-                    )?
+                    .prepare("SELECT id,name FROM spaces WHERE within_id=?1 ORDER BY name")?
                     .query_map([id], |row| {
                         Ok(SpaceRef {
                             id: row.get(0)?,
@@ -343,7 +339,7 @@ impl Spaces {
         self.store
             .read(move |db| {
                 Ok(
-                    (db.query_row("SELECT workspace_id FROM chats WHERE id=?1", [id], |row| {
+                    (db.query_row("SELECT within_id FROM spaces WHERE id=?1", [id], |row| {
                         row.get(0)
                     }))
                     .optional()?
@@ -358,7 +354,7 @@ impl Spaces {
         self.store
             .read(move |db| {
                 let chats: Vec<SpaceId> = db
-                    .prepare("SELECT id FROM chats WHERE workspace_id=?1")?
+                    .prepare("SELECT id FROM spaces WHERE within_id=?1")?
                     .query_map([id], |row| row.get(0))?
                     .collect::<rusqlite::Result<_>>()?;
                 for chat in chats {
@@ -497,26 +493,19 @@ fn insert(
         ensure!(!removing.reserved(parent), "{parent} is being removed");
         super::tree::place_below(tx, chat.repository_id.as_ref(), &chat.id, parent)?;
     }
-    tx.execute(
-        "INSERT INTO chats(id,workspace_id,root_dir) VALUES (?1,?2,?3)",
-        params![
-            chat.id,
-            workspace,
-            (chat.workdir.root_dir()).map(|root| root.to_string_lossy().into_owned()),
-        ],
-    )?;
     chat.number = spaces::records::record(
         tx,
         records,
         &spaces::records::NewSpace {
             id: &chat.id,
-            kind: SpaceKind::Chat,
             repository_id: chat.repository_id.as_ref(),
             name: &chat.name,
             number: SpaceNumber::default(),
             mode: chat.mode.as_ref(),
             narrowing: &chat.narrowing,
             created_at: chat.started_at,
+            within: workspace,
+            root_dir: chat.workdir.root_dir(),
         },
     )?;
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
@@ -592,17 +581,18 @@ fn recorded(
         .map(|repository| (repository.id.clone(), repository))
         .collect();
     db.prepare(
-        "SELECT chats.id,space.repository_id,space.name,
+        "SELECT space.id,space.repository_id,space.name,
                     space.created_at AS started_at,
                     space_completion.record,space_completion.error,
                     workspaces.id AS workspace_id,home.name AS workspace_name,
                     workspaces.branch,workspaces.path AS worktree,
-                    space.number,space.mode,chats.root_dir,space.narrowing
-             FROM chats JOIN spaces space ON space.id=chats.id
-                LEFT JOIN workspaces ON workspaces.id=chats.workspace_id
+                    space.number,space.mode,space.root_dir,space.narrowing
+             FROM spaces space
+                LEFT JOIN workspaces ON workspaces.id=space.within_id
                 LEFT JOIN spaces home ON home.id=workspaces.id
-                LEFT JOIN space_completion ON space_completion.space_id=chats.id
-             ORDER BY space.created_at, chats.rowid",
+                LEFT JOIN space_completion ON space_completion.space_id=space.id
+             WHERE space.id NOT IN (SELECT id FROM workspaces)
+             ORDER BY space.created_at, space.rowid",
     )?
     .query_map([], |row| {
         let id: SpaceId = row.get("id")?;

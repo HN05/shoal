@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{RefPart, SpaceKind, SpaceRef};
+use shoal_protocol::model::{RefPart, SpaceRef};
 use shoal_protocol::state::ConversionTarget;
 
 /// The workspaces whose agent the daemon tracks. An agent counts whether it
@@ -193,16 +193,21 @@ pub fn coordinator_of(
     Ok(spaces_above(db, id, agents)?.into_iter().next())
 }
 
-/// A space's ID, name, kind and branch, as the first four columns hold them.
+/// What [`space_ref`] reads, from `spaces` with `workspaces` left joined.
+pub const SPACE_REF_COLUMNS: &str =
+    "spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch";
+
+/// A space's ID, name, whether it has a worktree and its branch, as the
+/// first four columns hold them.
 pub fn space_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceRef> {
     Ok(SpaceRef {
         id: row.get(0)?,
         name: row.get(1)?,
         part: match row.get(2)? {
-            SpaceKind::Workspace => RefPart::Workspace {
+            true => RefPart::Workspace {
                 branch: row.get(3)?,
             },
-            SpaceKind::Chat => RefPart::Chat,
+            false => RefPart::Chat,
         },
     })
 }
@@ -211,7 +216,7 @@ pub fn space_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceRef> {
 pub fn ancestors(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
     Ok(db
         .prepare(&format!(
-            "{} SELECT spaces.id,spaces.name,spaces.kind,workspaces.branch FROM up
+            "{} SELECT {SPACE_REF_COLUMNS} FROM up
                 JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
                 WHERE depth > 0 ORDER BY depth",
             up("true")

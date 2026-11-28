@@ -248,7 +248,7 @@ fn outside_file_homes(
 /// attached files, which named the root it ran in before.
 fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
     tx.execute(
-        "UPDATE chats SET root_dir=?2 WHERE id=?1",
+        "UPDATE spaces SET root_dir=?2 WHERE id=?1",
         params![id, root_dir.to_string_lossy()],
     )?;
     crate::restore::rehome_removed_chat(tx, id, root_dir)?;

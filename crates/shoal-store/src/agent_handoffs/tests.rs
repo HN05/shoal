@@ -26,8 +26,7 @@ pub(super) fn samples() -> Vec<Sides> {
 fn chat() -> Result<Connection> {
     let db = crate::test_support::migrated()?;
     db.execute_batch(
-        "INSERT INTO spaces(id,kind,name,mode) VALUES ('chat','chat','chat','chat');
-         INSERT INTO chats(id) VALUES ('chat');
+        "INSERT INTO spaces(id,name,mode) VALUES ('chat','chat','chat');
          INSERT INTO executions(id,space_id,state,agent) VALUES ('codex-run','chat','running','codex');",
     )?;
     Ok(db)

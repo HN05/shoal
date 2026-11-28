@@ -13,7 +13,6 @@ use shoal_store::test_support::seeds;
 use crate::{
     config::permissions::PermissionsConfig,
     daemon::{item_numbers::ItemNumber, spaces, test_support},
-    model::SpaceKind,
 };
 
 /// Record a chat `id` as a new space is, and its number.
@@ -25,13 +24,14 @@ fn record(
     let (id, name) = (SpaceId::from(id), SpaceName::from(id));
     let new = spaces::records::NewSpace {
         id: &id,
-        kind: SpaceKind::Chat,
         repository_id: None,
         name: &name,
         number: SpaceNumber::default(),
         mode: None,
         narrowing: &PermissionsConfig::default(),
         created_at: crate::time::UnixTime::now(),
+        within: None,
+        root_dir: Some(std::path::Path::new("/root")),
     };
     spaces::records::record(tx, records, &new)
 }

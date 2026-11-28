@@ -61,26 +61,26 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
 }
 
 #[tokio::test]
-async fn a_chat_s_row_kept_by_a_conversion_inserts_it_again_as_it_was() {
+async fn a_chat_s_row_kept_by_a_conversion_gives_back_where_it_ran() {
     let manager = Fixture::new().await;
     let (kept, before, after) = (manager.store)
         .write(|tx| {
-            let chat =
-                shoal_protocol::test_support::chat("c", None, "chat", std::path::Path::new("/"));
+            let root = std::path::Path::new("/root");
+            let chat = shoal_protocol::test_support::chat("c", None, "chat", root);
             seeds::chat(tx, &chat)?;
             let id = "c".into();
             type Columns = (String, Option<String>, Option<String>);
             let read = |tx: &rusqlite::Connection| -> rusqlite::Result<Columns> {
                 tx.query_row(
-                    "SELECT id,workspace_id,root_dir FROM chats WHERE id='c'",
+                    "SELECT id,within_id,root_dir FROM spaces WHERE id='c'",
                     [],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
             };
             let before = read(tx)?;
             let kept = super::chat_row(tx, &id)?;
-            tx.execute("DELETE FROM chats WHERE id='c'", [])?;
-            super::insert_chat(tx, &kept)?;
+            tx.execute("UPDATE spaces SET root_dir=NULL WHERE id='c'", [])?;
+            super::give_back_chat_row(tx, &id, &kept)?;
             Ok((serde_json::to_value(&kept)?, before, read(tx)?))
         })
         .await
@@ -90,5 +90,5 @@ async fn a_chat_s_row_kept_by_a_conversion_inserts_it_again_as_it_was() {
     assert_eq!(kept["name"], "c");
     assert_eq!(kept["number"], 1);
     assert_eq!(kept["mode"], "chat");
-    assert_eq!(kept["root_dir"], serde_json::Value::Null);
+    assert_eq!(kept["root_dir"], "/root");
 }

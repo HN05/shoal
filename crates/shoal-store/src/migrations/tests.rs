@@ -260,6 +260,7 @@ mod journal_shapes;
 mod json_columns;
 mod known_machines;
 mod move_destination_kind;
+mod one_space_record;
 mod pending_plan_columns;
 mod place_origins;
 mod post_alert_places;

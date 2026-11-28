@@ -204,12 +204,6 @@ CREATE TABLE gate_verdicts (
     created_at INTEGER NOT NULL
 );
 
-CREATE TABLE "chats" (
-    id TEXT PRIMARY KEY
-        REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
-    workspace_id TEXT REFERENCES workspaces(id),
-    root_dir TEXT);
-
 CREATE TABLE space_holds (
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
@@ -538,13 +532,6 @@ CREATE TABLE hub_alert_numbers (
 CREATE TABLE machine_pause (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     paused_at INTEGER NOT NULL
-);
-
-CREATE TABLE machine_caffeine (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    since INTEGER NOT NULL,
-    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
-    until INTEGER
 );
 
 CREATE TABLE applied_reports (
@@ -1120,17 +1107,6 @@ CREATE TABLE "space_progress" (
     published_at INTEGER
 );
 
-CREATE TABLE "spaces" (
-    id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK(kind IN ('workspace','chat')),
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    number INTEGER UNIQUE,
-    mode TEXT,
-    narrowing TEXT CHECK (json_valid(narrowing)), created_at INTEGER NOT NULL DEFAULT 0,
-    CHECK(repository_id IS NOT NULL OR kind='chat')
-);
-
 CREATE TABLE "thread_posts" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
@@ -1223,6 +1199,26 @@ CREATE TABLE hub_freed_alert_numbers (
     freed_at INTEGER NOT NULL
 );
 
+CREATE TABLE machine_caffeine (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    since INTEGER NOT NULL,
+    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
+    until INTEGER
+);
+
+CREATE TABLE "spaces" (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    number INTEGER UNIQUE,
+    mode TEXT,
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    created_at INTEGER NOT NULL DEFAULT 0,
+    within_id TEXT REFERENCES workspaces(id),
+    root_dir TEXT,
+    CHECK(within_id IS NULL OR root_dir IS NULL)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1238,8 +1234,6 @@ CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
-
-CREATE INDEX chats_workspace ON chats(workspace_id);
 
 CREATE INDEX space_scopes_space ON space_scopes(space_id);
 
@@ -1338,8 +1332,6 @@ CREATE INDEX space_events_agents ON space_events(created_at)
 
 CREATE INDEX space_files_space ON space_files(space_id, id);
 
-CREATE INDEX spaces_repository ON spaces(repository_id);
-
 CREATE INDEX thread_posts_thread ON thread_posts(thread_id, id);
 
 CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
@@ -1359,6 +1351,10 @@ CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
 CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
 
 CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
+
+CREATE INDEX spaces_repository ON spaces(repository_id);
+
+CREATE INDEX spaces_within ON spaces(within_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -1400,11 +1396,6 @@ CREATE TRIGGER repository_triggers_removed AFTER DELETE ON repositories BEGIN
     DELETE FROM trigger_states WHERE scope=OLD.id;
     DELETE FROM trigger_runs WHERE scope=OLD.id;
     DELETE FROM trigger_keys WHERE scope=OLD.id;
-END;
-
-CREATE TRIGGER chat_restart_removed AFTER DELETE ON chats
-WHEN OLD.id NOT IN (SELECT id FROM workspaces) BEGIN
-    DELETE FROM agent_restarts WHERE space_id=OLD.id;
 END;
 
 CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents BEGIN
@@ -1569,6 +1560,105 @@ CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
             'session', json(OLD.session)));
 END;
 
+CREATE TRIGGER thread_posted AFTER INSERT ON thread_posts WHEN NOT NEW.forwards BEGIN
+    SELECT journal_append('thread_posted', space_id,
+        json_object('thread_id', NEW.thread_id, 'text', NEW.text, 'sender', NEW.sender,
+            'sender_name', NEW.sender_name, 'forwarded_to', NEW.forwarded_to,
+            'forwarded_name', NEW.forwarded_name))
+        FROM threads WHERE id=NEW.thread_id AND NOT held;
+END;
+
+CREATE TRIGGER thread_forwarded AFTER INSERT ON thread_posts WHEN NEW.forwards BEGIN
+    SELECT journal_append('thread_forwarded', space_id,
+        json_object('thread_id', NEW.thread_id, 'text', NEW.text, 'sender', NEW.sender,
+            'sender_name', NEW.sender_name, 'forwarded_to', NEW.forwarded_to,
+            'forwarded_name', NEW.forwarded_name))
+        FROM threads WHERE id=NEW.thread_id AND NOT held;
+END;
+
+CREATE TRIGGER space_changes_resolved AFTER UPDATE OF outcome ON threads
+WHEN NEW.outcome IS NOT NULL BEGIN
+    DELETE FROM space_current_thread WHERE thread_id=NEW.id;
+END;
+
+CREATE TRIGGER space_changes_parties_changed AFTER UPDATE OF holder_id,space_id ON threads
+BEGIN
+    DELETE FROM space_current_thread WHERE thread_id=NEW.id
+        AND space_id IS NOT NEW.holder_id AND space_id IS NOT NEW.space_id;
+END;
+
+CREATE TRIGGER thread_opened AFTER INSERT ON threads WHEN NOT NEW.held BEGIN
+    SELECT journal_append('thread_opened', NEW.space_id,
+        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
+END;
+
+CREATE TRIGGER thread_released AFTER UPDATE OF held ON threads
+WHEN OLD.held AND NOT NEW.held BEGIN
+    SELECT journal_append('thread_opened', NEW.space_id,
+        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
+    SELECT journal_append('thread_posted', NEW.space_id,
+        json_object('thread_id', thread_id, 'text', text, 'sender', sender,
+            'sender_name', sender_name, 'forwarded_to', forwarded_to,
+            'forwarded_name', forwarded_name))
+        FROM thread_posts WHERE thread_id=NEW.id AND NOT forwards ORDER BY id;
+END;
+
+CREATE TRIGGER thread_resolved AFTER UPDATE OF outcome,cause,outcome_details ON threads
+WHEN (OLD.outcome IS NOT NEW.outcome OR OLD.cause IS NOT NEW.cause
+        OR OLD.outcome_details IS NOT NEW.outcome_details)
+    AND NOT NEW.held BEGIN
+    SELECT journal_append('thread_resolved', NEW.space_id,
+        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name,
+            'outcome', NEW.outcome));
+END;
+
+CREATE TRIGGER workspace_lifecycle_changed AFTER UPDATE OF state ON workspaces
+WHEN NEW.state IS NOT OLD.state BEGIN
+    UPDATE workspaces SET lifecycle_generation=lifecycle_generation+1 WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER workspace_base_recorded AFTER UPDATE OF base_ref ON workspaces
+WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN
+    SELECT journal_amend_created_base(NEW.id, NEW.base_ref);
+END;
+
+CREATE TRIGGER workspace_base_removed BEFORE DELETE ON workspaces BEGIN
+    SELECT journal_append('base_changed', id,
+        json_object('base_workspace_id', OLD.base_workspace_id))
+        FROM workspaces WHERE base_workspace_id=OLD.id;
+    UPDATE workspaces SET base_workspace_id=OLD.base_workspace_id WHERE base_workspace_id=OLD.id;
+END;
+
+CREATE TRIGGER workspace_branch_changed AFTER UPDATE OF observed_branch ON workspaces
+WHEN NEW.observed_branch IS NOT OLD.observed_branch BEGIN
+    SELECT journal_append('branch_changed', NEW.id, json_object());
+END;
+
+CREATE TRIGGER workspace_branch_renamed AFTER UPDATE OF branch ON workspaces
+WHEN NEW.branch IS NOT OLD.branch BEGIN
+    SELECT journal_append('renamed', NEW.id, json_object());
+END;
+
+CREATE TRIGGER workspace_ready AFTER UPDATE OF state ON workspaces
+WHEN NEW.state='ready' AND OLD.state IN ('preparing','failed','reconciling')
+    AND NEW.error IS NULL BEGIN
+    SELECT journal_append('ready', NEW.id, json_object());
+END;
+
+CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
+WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
+    SELECT journal_append('setup_failed', NEW.id, json_object('error', NEW.error));
+END;
+
+CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
+    UPDATE alert_sequence SET last=last+1;
+    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER space_restart_removed AFTER DELETE ON spaces BEGIN
+    DELETE FROM agent_restarts WHERE space_id=OLD.id;
+END;
+
 CREATE TRIGGER space_wake_timer_removed AFTER DELETE ON spaces BEGIN
     DELETE FROM space_wake_timers WHERE space_id=OLD.id;
 END;
@@ -1643,11 +1733,6 @@ WHEN NEW.name IS NOT OLD.name BEGIN
     SELECT journal_append('renamed', NEW.id, json_object());
 END;
 
-CREATE TRIGGER space_converted AFTER UPDATE OF kind ON spaces
-WHEN NEW.kind IS NOT OLD.kind BEGIN
-    SELECT journal_append('converted', NEW.id, json_object());
-END;
-
 CREATE TRIGGER space_leaving BEFORE DELETE ON spaces BEGIN
     SELECT journal_append('child_removed', parent_id, json_object('id', OLD.id))
         FROM space_parents WHERE space_id=OLD.id;
@@ -1665,104 +1750,4 @@ END;
 
 CREATE TRIGGER space_oom_kills_removed AFTER DELETE ON spaces BEGIN
     DELETE FROM agent_oom_kills WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER thread_posted AFTER INSERT ON thread_posts WHEN NOT NEW.forwards BEGIN
-    SELECT journal_append('thread_posted', space_id,
-        json_object('thread_id', NEW.thread_id, 'text', NEW.text, 'sender', NEW.sender,
-            'sender_name', NEW.sender_name, 'forwarded_to', NEW.forwarded_to,
-            'forwarded_name', NEW.forwarded_name))
-        FROM threads WHERE id=NEW.thread_id AND NOT held;
-END;
-
-CREATE TRIGGER thread_forwarded AFTER INSERT ON thread_posts WHEN NEW.forwards BEGIN
-    SELECT journal_append('thread_forwarded', space_id,
-        json_object('thread_id', NEW.thread_id, 'text', NEW.text, 'sender', NEW.sender,
-            'sender_name', NEW.sender_name, 'forwarded_to', NEW.forwarded_to,
-            'forwarded_name', NEW.forwarded_name))
-        FROM threads WHERE id=NEW.thread_id AND NOT held;
-END;
-
-CREATE TRIGGER space_changes_resolved AFTER UPDATE OF outcome ON threads
-WHEN NEW.outcome IS NOT NULL BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id;
-END;
-
-CREATE TRIGGER space_changes_parties_changed AFTER UPDATE OF holder_id,space_id ON threads
-BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id
-        AND space_id IS NOT NEW.holder_id AND space_id IS NOT NEW.space_id;
-END;
-
-CREATE TRIGGER thread_opened AFTER INSERT ON threads WHEN NOT NEW.held BEGIN
-    SELECT journal_append('thread_opened', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
-END;
-
-CREATE TRIGGER thread_released AFTER UPDATE OF held ON threads
-WHEN OLD.held AND NOT NEW.held BEGIN
-    SELECT journal_append('thread_opened', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
-    SELECT journal_append('thread_posted', NEW.space_id,
-        json_object('thread_id', thread_id, 'text', text, 'sender', sender,
-            'sender_name', sender_name, 'forwarded_to', forwarded_to,
-            'forwarded_name', forwarded_name))
-        FROM thread_posts WHERE thread_id=NEW.id AND NOT forwards ORDER BY id;
-END;
-
-CREATE TRIGGER thread_resolved AFTER UPDATE OF outcome,cause,outcome_details ON threads
-WHEN (OLD.outcome IS NOT NEW.outcome OR OLD.cause IS NOT NEW.cause
-        OR OLD.outcome_details IS NOT NEW.outcome_details)
-    AND NOT NEW.held BEGIN
-    SELECT journal_append('thread_resolved', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name,
-            'outcome', NEW.outcome));
-END;
-
-CREATE TRIGGER workspace_restart_removed AFTER DELETE ON workspaces
-WHEN OLD.id NOT IN (SELECT id FROM chats) BEGIN
-    DELETE FROM agent_restarts WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER workspace_lifecycle_changed AFTER UPDATE OF state ON workspaces
-WHEN NEW.state IS NOT OLD.state BEGIN
-    UPDATE workspaces SET lifecycle_generation=lifecycle_generation+1 WHERE id=NEW.id;
-END;
-
-CREATE TRIGGER workspace_base_recorded AFTER UPDATE OF base_ref ON workspaces
-WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN
-    SELECT journal_amend_created_base(NEW.id, NEW.base_ref);
-END;
-
-CREATE TRIGGER workspace_base_removed BEFORE DELETE ON workspaces BEGIN
-    SELECT journal_append('base_changed', id,
-        json_object('base_workspace_id', OLD.base_workspace_id))
-        FROM workspaces WHERE base_workspace_id=OLD.id;
-    UPDATE workspaces SET base_workspace_id=OLD.base_workspace_id WHERE base_workspace_id=OLD.id;
-END;
-
-CREATE TRIGGER workspace_branch_changed AFTER UPDATE OF observed_branch ON workspaces
-WHEN NEW.observed_branch IS NOT OLD.observed_branch BEGIN
-    SELECT journal_append('branch_changed', NEW.id, json_object());
-END;
-
-CREATE TRIGGER workspace_branch_renamed AFTER UPDATE OF branch ON workspaces
-WHEN NEW.branch IS NOT OLD.branch BEGIN
-    SELECT journal_append('renamed', NEW.id, json_object());
-END;
-
-CREATE TRIGGER workspace_ready AFTER UPDATE OF state ON workspaces
-WHEN NEW.state='ready' AND OLD.state IN ('preparing','failed','reconciling')
-    AND NEW.error IS NULL BEGIN
-    SELECT journal_append('ready', NEW.id, json_object());
-END;
-
-CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
-WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
-    SELECT journal_append('setup_failed', NEW.id, json_object('error', NEW.error));
-END;
-
-CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
-    UPDATE alert_sequence SET last=last+1;
-    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
 END;

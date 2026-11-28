@@ -123,7 +123,7 @@ fn fixture(path: &std::path::Path, rows: usize) -> Result<()> {
             [&id],
         )?;
         tx.execute(
-            "INSERT INTO spaces(id,kind,repository_id,name) VALUES (?1,'workspace','repo',?1)",
+            "INSERT INTO spaces(id,repository_id,name) VALUES (?1,'repo',?1)",
             [&id],
         )?;
         tx.execute(

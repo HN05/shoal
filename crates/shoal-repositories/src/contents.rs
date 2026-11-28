@@ -26,7 +26,7 @@ pub fn repository_has_executions(db: &Connection, repository_id: &RepositoryId) 
     store::exists(
         db,
         "SELECT 1 FROM executions e JOIN spaces s ON s.id=e.space_id
-            WHERE s.repository_id=?1 AND s.kind='workspace'",
+            JOIN workspaces w ON w.id=s.id WHERE s.repository_id=?1",
         [repository_id],
     )
 }
@@ -39,8 +39,8 @@ pub fn repository_executions(
     Ok(db
         .prepare(&format!(
             "SELECT {} FROM executions
-                WHERE space_id IN (SELECT id FROM spaces
-                    WHERE repository_id=?1 AND kind='workspace')",
+                WHERE space_id IN (SELECT id FROM spaces JOIN workspaces USING(id)
+                    WHERE repository_id=?1)",
             store::EXECUTION_COLUMNS
         ))?
         .query_map([repository_id], store::execution)?

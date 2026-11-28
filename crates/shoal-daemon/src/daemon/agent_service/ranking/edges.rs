@@ -167,8 +167,9 @@ fn progress_blockers(db: &Connection, blocking: &Blocking) -> Result<Vec<Edge>> 
 fn children(db: &Connection) -> Result<Vec<Edge>> {
     Ok(db
         .prepare(
-            "SELECT p.parent_id,p.space_id,s.kind='chat'
-             FROM space_parents p JOIN spaces s ON s.id=p.parent_id",
+            "SELECT p.parent_id,p.space_id,w.id IS NULL
+             FROM space_parents p JOIN spaces s ON s.id=p.parent_id
+                LEFT JOIN workspaces w ON w.id=p.parent_id",
         )?
         .query_map([], |row| {
             Ok(Edge {

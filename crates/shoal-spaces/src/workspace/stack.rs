@@ -178,7 +178,7 @@ fn ensure_base(
 ) -> Result<()> {
     let repository = db
         .query_row(
-            "SELECT repository_id FROM spaces WHERE id=?1 AND kind='workspace'",
+            "SELECT repository_id FROM spaces JOIN workspaces USING(id) WHERE id=?1",
             [id],
             |row| row.get::<_, RepositoryId>(0),
         )

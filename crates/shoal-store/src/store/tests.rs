@@ -12,7 +12,7 @@ async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
             db.execute_batch("INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
                 BEGIN;
                 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES ('workspace','/work','worker','ready','abc','/admin');
-                INSERT INTO spaces(id,kind,repository_id,name) VALUES ('workspace','workspace','repo','worker');
+                INSERT INTO spaces(id,repository_id,name) VALUES ('workspace','repo','worker');
                 COMMIT;")?;
             Ok(())
         }).await.unwrap();
@@ -52,7 +52,7 @@ fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
     )?;
     for state in WorkspaceState::ALL {
         db.execute(
-            "INSERT INTO spaces(id,kind,repository_id,name) VALUES (?1,'workspace','repo',?1)",
+            "INSERT INTO spaces(id,repository_id,name) VALUES (?1,'repo',?1)",
             [state],
         )?;
         db.execute(
