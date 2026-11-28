@@ -10,7 +10,10 @@ use crate::{
     },
     client::output::alerts::shown,
 };
-use shoal_protocol::{alerts::Alert, space_names::SpaceSelector};
+use shoal_protocol::{
+    alerts::{Alert, ShownAlert},
+    space_names::SpaceSelector,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum AlertAction {
@@ -39,7 +42,11 @@ pub(super) async fn choose(ctx: &Context, alerts: &[Alert]) -> Result<i32> {
         }
         AlertAction::Withdraw => {
             let recipient = (alert.recipient.as_ref()).map(|to| SpaceSelector::id(&to.id));
-            withdraw(ctx, alert.id, recipient).await
+            let shown = ShownAlert {
+                seq: alert.seq,
+                machine: (alert.machine.as_ref()).map(|machine| machine.id.clone()),
+            };
+            withdraw(ctx, alert.id, Some(shown), recipient).await
         }
     }
 }

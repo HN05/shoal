@@ -636,7 +636,8 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
                     &successor.id
                 ))),
                 None,
-                id
+                id,
+                None
             )
             .await
             .is_err()
@@ -650,6 +651,7 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
             ))),
             None,
             id,
+            None,
         )
         .await
         .unwrap();

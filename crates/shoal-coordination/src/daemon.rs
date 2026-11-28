@@ -310,11 +310,13 @@ pub trait Relay: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 
     /// Withdraw the alert `id` to the user that the machine `machine`
-    /// keeps, as `caller`, on that machine.
+    /// keeps, the one at `seq` when it names one, as `caller`, on that
+    /// machine.
     fn withdraw_elsewhere<'a>(
         &'a self,
         machine: &'a MemberId,
         id: i64,
+        seq: Option<i64>,
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Alert>>;
 }

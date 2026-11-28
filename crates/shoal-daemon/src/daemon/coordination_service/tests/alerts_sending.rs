@@ -79,7 +79,7 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
         assert!(
             manager
                 .coordination
-                .withdraw_alert(&*manager, caller, None, id)
+                .withdraw_alert(&*manager, caller, None, id, None)
                 .await
                 .is_err()
         );
@@ -89,12 +89,12 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
     let withdrawn =
         manager
             .coordination
-            .withdraw_alert(&*manager, None, Some(&to_sibling), from_user);
+            .withdraw_alert(&*manager, None, Some(&to_sibling), from_user, None);
     assert!(withdrawn.await.is_err());
     let as_parent = caller_in(&SpaceSelector::id(&parent.id));
     (manager
         .coordination
-        .withdraw_alert(&*manager, None, Some(&to_child), from_user))
+        .withdraw_alert(&*manager, None, Some(&to_child), from_user, None))
     .await
     .unwrap();
     // Once read, it stays.
@@ -107,7 +107,7 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
     assert!(
         manager
             .coordination
-            .withdraw_alert(&*manager, Some(&as_parent), None, from_parent)
+            .withdraw_alert(&*manager, Some(&as_parent), None, from_parent, None)
             .await
             .is_err()
     );

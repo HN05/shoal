@@ -15,7 +15,7 @@ use crate::{
     installed::{Executable, arguments::arguments_with},
 };
 use shoal_protocol::{
-    alerts::{Alert, AlertCursor, Sender},
+    alerts::{Alert, AlertCursor, Sender, ShownAlert},
     protocol::AlertsFor,
     space_names::SpaceSelector,
 };
@@ -168,9 +168,16 @@ pub(super) fn refuse_workspace_processes(ctx: &Context) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn withdraw(ctx: &Context, id: i64, space: Option<SpaceSelector>) -> Result<i32> {
+/// Withdraw the alert `id`, or the one a list `shown` it as, which a hub may
+/// since have given a newer alert's number.
+pub(super) async fn withdraw(
+    ctx: &Context,
+    id: i64,
+    shown: Option<ShownAlert>,
+    space: Option<SpaceSelector>,
+) -> Result<i32> {
     let from = sending_space(ctx).await?;
-    let withdrawn = alerts::withdraw(&ctx.paths, id, space, from).await?;
+    let withdrawn = alerts::withdraw(&ctx.paths, id, shown, space, from).await?;
     ctx.emit(
         &format!("Withdrew alert {id}: {}", withdrawn.message),
         &withdrawn,

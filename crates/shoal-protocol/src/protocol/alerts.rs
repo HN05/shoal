@@ -66,6 +66,10 @@ pub enum AlertMethod {
     /// when it names one, which finds the alert on that space's machine.
     WithdrawAlert {
         id: i64,
+        /// Where a list showed the alert, which the withdrawal then takes
+        /// alone: a hub may since have given its number to another.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shown: Option<crate::alerts::ShownAlert>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
         /// The space the user acts as, as a session in it that Shoal did not

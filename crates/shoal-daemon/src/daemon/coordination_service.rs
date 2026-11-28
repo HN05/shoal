@@ -410,9 +410,10 @@ impl Relay for Manager {
         &'a self,
         machine: &'a MemberId,
         id: i64,
+        seq: Option<i64>,
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Alert>> {
-        Box::pin(self.hub.withdraw_elsewhere(self, machine, id, caller))
+        Box::pin(self.hub.withdraw_elsewhere(self, machine, id, seq, caller))
     }
 }
 

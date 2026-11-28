@@ -81,7 +81,7 @@ pub(in crate::cli::commands) async fn run(
         } => alerts::list(&ctx, args).await,
         CoordinationCommand::Alert {
             command: AlertCommand::Withdraw { id, space },
-        } => alerts::withdraw(&ctx, id, space).await,
+        } => alerts::withdraw(&ctx, id, None, space).await,
         CoordinationCommand::Alert {
             command: AlertCommand::Clear,
         } => alerts::clear(&ctx).await,

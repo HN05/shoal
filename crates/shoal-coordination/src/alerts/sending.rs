@@ -13,7 +13,7 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::{
-    alerts::{AlertKind, Reached, ReachedSpaces, Recipient, Refused, RefusedSpace},
+    alerts::{AlertKind, Reached, ReachedSpaces, Recipient, Refused, RefusedSpace, ShownAlert},
     hub::Member,
     model::Located,
     protocol::{AlertMethod, AlertTarget, Operation},
@@ -301,21 +301,37 @@ impl Coordination {
 
     /// Delete the unread alert `id` that `caller`, or the user without one,
     /// sent, to the space `recipient` names when it names one, which its
-    /// recipient need not read after all. A read alert stays; a correction
-    /// follows it. A recipient another machine has refuses it here, which
-    /// sends the request on to that machine, where the alert is.
+    /// recipient need not read after all; the one a list `shown` it as when
+    /// it names one, on the machine that keeps it. A read alert stays; a
+    /// correction follows it. A recipient another machine has refuses it
+    /// here, which sends the request on to that machine, where the alert is.
     pub async fn withdraw_alert(
         &self,
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
         recipient: Option<&SpaceSelector>,
         id: i64,
+        shown: Option<ShownAlert>,
     ) -> Result<Alert> {
         let recipient = match recipient {
             Some(recipient) => Some(daemon.spaces().space(recipient).await?.id),
             None => None,
         };
-        if recipient.is_none()
+        let seq = match shown {
+            Some(ShownAlert {
+                seq,
+                machine: Some(machine),
+            }) => {
+                let relay = daemon.relay();
+                return relay
+                    .withdraw_elsewhere(&machine, id, Some(seq), caller)
+                    .await;
+            }
+            Some(ShownAlert { seq, machine: None }) => Some(seq),
+            None => None,
+        };
+        if seq.is_none()
+            && recipient.is_none()
             && let Some(withdrawn) = self.withdraw_kept_elsewhere(daemon, caller, id).await?
         {
             return Ok(withdrawn);
@@ -323,6 +339,7 @@ impl Coordination {
         let sender = caller.map(|caller| caller.space_id.clone());
         let withdrawn = Withdrawn {
             id,
+            seq,
             sender,
             recipient,
         };
@@ -376,16 +393,18 @@ impl Coordination {
         );
         daemon
             .relay()
-            .withdraw_elsewhere(&machine.id, id, caller)
+            .withdraw_elsewhere(&machine.id, id, None, caller)
             .await
             .map(Some)
     }
 }
 
 /// The alert `id` that the space `sender` sent, or the user without one,
-/// to the space `recipient` when there is one.
+/// to the space `recipient` when there is one; the one at the place `seq`
+/// when it names one.
 struct Withdrawn {
     id: i64,
+    seq: Option<i64>,
     sender: Option<SpaceId>,
     recipient: Option<SpaceId>,
 }
@@ -395,6 +414,7 @@ impl Withdrawn {
     fn delete(self, tx: &Write<'_>) -> Result<Alert> {
         let Self {
             id,
+            seq,
             sender: space,
             recipient,
         } = self;
@@ -405,8 +425,8 @@ impl Withdrawn {
         let alert = super::select(
             tx,
             "WHERE a.id=?1 AND a.sender=?2 AND a.space_id IS ?3 \
-                AND (?4 IS NULL OR a.recipient_id=?4)",
-            params![id, sender, space, recipient],
+                AND (?4 IS NULL OR a.recipient_id=?4) AND (?5 IS NULL OR a.seq=?5)",
+            params![id, sender, space, recipient, seq],
         )?
         .pop()
         .with_context(|| format!("you sent no alert {id}"))?;

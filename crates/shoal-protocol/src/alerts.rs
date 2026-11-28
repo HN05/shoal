@@ -274,6 +274,16 @@ impl Alert {
     }
 }
 
+/// Where a list showed an alert that a request acts on: its place in the
+/// order of the machine that keeps it, and that machine, none for the one
+/// the request goes to. A place alone repeats across machines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ShownAlert {
+    pub seq: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<shoal_ids::member_ids::MemberId>,
+}
+
 /// An alert as a request that acts on one it was shown names it: by its
 /// number, and its place in its machine's order, which a request sent
 /// before a hub gave the number again does not match.

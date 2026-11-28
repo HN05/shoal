@@ -7,6 +7,7 @@ fn a_withdrawal_targets_a_space_only_when_it_names_the_recipient() {
     let withdraw = |space: Option<SpaceSelector>| {
         Operation::Alert(AlertMethod::WithdrawAlert {
             id: 7,
+            shown: None,
             space,
             from: None,
         })

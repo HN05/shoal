@@ -4,7 +4,7 @@ use anyhow::{Result, anyhow};
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
-    alerts::Alert,
+    alerts::{Alert, ShownAlert},
     hub::{
         alerts::AlertMarks,
         link::{Call, Reply},
@@ -64,22 +64,26 @@ impl Hub {
     }
 
     /// Withdraw the alert `id` to the user that the machine `machine`
-    /// keeps, as `caller`, which that machine checks sent it: there at
-    /// once, and failing at once, naming that machine, while it is
-    /// offline.
+    /// keeps, the one at `seq` when it names one, as `caller`, which that
+    /// machine checks sent it: there at once, and failing at once, naming
+    /// that machine, while it is offline.
     pub async fn withdraw_elsewhere(
         &self,
         daemon: &dyn Daemon,
         machine: &MemberId,
         id: i64,
+        seq: Option<i64>,
         caller: Option<&Caller>,
     ) -> Result<Alert> {
         let view = self.hub_view(daemon, None).await?;
         let member = (view.as_ref())
             .and_then(|view| view.directory.machine(machine).cloned())
             .ok_or_else(|| anyhow!("the hub lists no machine {machine}, which kept alert {id}"))?;
+        // The alert is that machine's own there.
+        let shown = seq.map(|seq| ShownAlert { seq, machine: None });
         let withdraw = AlertMethod::WithdrawAlert {
             id,
+            shown,
             space: None,
             from: None,
         };

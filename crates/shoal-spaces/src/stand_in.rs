@@ -2378,6 +2378,7 @@ impl shoal_coordination::daemon::Relay for StandIn {
         &'a self,
         _: &'a shoal_ids::member_ids::MemberId,
         _: i64,
+        _: Option<i64>,
         _: Option<&'a shoal_coordination::scope::Caller>,
     ) -> BoxFuture<'a, Result<shoal_protocol::alerts::Alert>> {
         Box::pin(async { anyhow::bail!("no other machine") })

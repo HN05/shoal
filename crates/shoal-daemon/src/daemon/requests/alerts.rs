@@ -81,13 +81,19 @@ pub(super) async fn handle(
                 .mark_chat_alert(&**manager, caller, to, attachments)
                 .await?,
         ),
-        AlertMethod::WithdrawAlert { id, space, from } => {
+        AlertMethod::WithdrawAlert {
+            id,
+            shown,
+            space,
+            from,
+        } => {
             let acting = acting(manager, caller, from).await?;
             let withdrawn = manager.coordination.withdraw_alert(
                 &**manager,
                 acting.as_ref(),
                 space.as_ref(),
                 id,
+                shown,
             );
             Body::Alert(withdrawn.await?)
         }

@@ -2,7 +2,7 @@ use crate::daemon::scope::Access;
 use crate::daemon::test_support::{away_on_offline_machine, held_calls, manager};
 use crate::daemon::workspace_files::{FileSource, NewFile};
 use shoal_coordination::alerts::*;
-use shoal_protocol::{hub::routing::Queued, space_names::SpaceSelector};
+use shoal_protocol::{alerts::ShownAlert, hub::routing::Queued, space_names::SpaceSelector};
 
 #[tokio::test]
 async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace() {
@@ -87,6 +87,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
         },
         AlertMethod::WithdrawAlert {
             id: 1,
+            shown: None,
             space: None,
             from: None,
         },
@@ -170,22 +171,40 @@ async fn senders_withdraw_their_own_messages_until_shown() {
                         workspace
                     ))),
                     None,
-                    id
+                    id,
+                    None
                 )
                 .await
                 .is_err()
         );
     }
 
+    // A list that showed another alert by this number, as one a hub gave
+    // it before, withdraws nothing: here at another place, nor at the same
+    // place on another machine, which numbers its own places.
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&sender.id));
+    let place = crate::daemon::test_support::marked(&manager, sent)
+        .await
+        .seq;
+    let shown_as = |seq, machine: Option<&str>| ShownAlert {
+        seq,
+        machine: machine.map(|machine| machine.to_owned().into()),
+    };
+    for stale in [shown_as(place + 1, None), shown_as(place, Some("desk"))] {
+        let withdrawn = manager
+            .coordination
+            .withdraw_alert(&*manager, Some(&caller), None, sent, Some(stale))
+            .await;
+        assert!(withdrawn.is_err());
+    }
     let withdrawn = manager
         .coordination
         .withdraw_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &sender.id,
-            ))),
+            Some(&caller),
             None,
             sent,
+            Some(shown_as(place, None)),
         )
         .await
         .unwrap();
@@ -206,7 +225,8 @@ async fn senders_withdraw_their_own_messages_until_shown() {
                     &sender.id
                 ))),
                 None,
-                shown
+                shown,
+                None
             )
             .await
             .is_err()
@@ -251,7 +271,8 @@ async fn senders_withdraw_their_own_messages_until_shown() {
                     &successor.id
                 ))),
                 None,
-                unread
+                unread,
+                None
             )
             .await
             .is_err()
@@ -265,6 +286,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             ))),
             None,
             unread,
+            None,
         )
         .await
         .unwrap();
@@ -315,7 +337,8 @@ async fn a_message_stays_its_sender_s_through_a_rename_while_it_is_recorded() {
                     &successor.id
                 ))),
                 None,
-                id
+                id,
+                None
             )
             .await
             .is_err()
@@ -329,6 +352,7 @@ async fn a_message_stays_its_sender_s_through_a_rename_while_it_is_recorded() {
             ))),
             None,
             id,
+            None,
         )
         .await
         .unwrap();

@@ -1,6 +1,6 @@
 //! Requests about alerts, the one-way notices to the user or a space's
 //! agent.
-use shoal_protocol::alerts::{Alert, AlertCursor, Cleared, MarkedAlert, Sent};
+use shoal_protocol::alerts::{Alert, AlertCursor, Cleared, MarkedAlert, Sent, ShownAlert};
 
 use std::collections::BTreeMap;
 
@@ -110,10 +110,17 @@ pub fn send_in_chat(to: AlertTarget, attachments: Vec<NewFile>) -> Prepared<Chat
 pub async fn withdraw(
     daemon: &impl Daemon,
     id: i64,
+    shown: Option<ShownAlert>,
     space: Option<SpaceSelector>,
     from: Option<SpaceSelector>,
 ) -> Result<Alert> {
-    request(daemon, AlertMethod::WithdrawAlert { id, space, from }).await
+    let method = AlertMethod::WithdrawAlert {
+        id,
+        shown,
+        space,
+        from,
+    };
+    request(daemon, method).await
 }
 
 /// The user's alerts, this machine's and the other joined machines', as
