@@ -187,11 +187,11 @@ so the agent stacks on its branch before it merges. Work that needs the other
 merged starts only once the other sub-issue closes.
 
 It starts the sub-issues whose plan is settled first. A sub-issue that needs a
-plan waits until the sub-issues it builds on close. A plan chat checks the
-issue against the default branch, which then holds that work. A chat takes no
-blockers, so the agent waits for them before it starts the plan chat. The chat opens in the background, so the agent
-alerts the user once it starts. Once the plan is settled, the agent starts the
-implementation.
+plan gets its plan chat at once, held by the sub-issues it builds on as
+blockers, as an implementing agent is. Shoal then starts the chat's agent once
+their work is done, so the coordinator waits for nothing itself. The chat opens
+in the background, so the agent alerts the user once it starts. Once the plan
+is settled, the agent starts the implementation.
 
 It does none of the code work. It answers or passes on its children's threads
 and approvals and follows their reviews, CI and merges. Once every sub-issue
