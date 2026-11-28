@@ -178,8 +178,10 @@ names its responsibility.
   never in a match on the forge kind: `Routes` in `shoal-forge-types` where
   reading a URL needs it, or else the trait of the `shoal-forge` module that
   covers it, such as `transport`'s `Backend`. Each forge implements those in
-  its module under `backends`, which no other module names. Reading an issue,
-  PR or run by its kind goes through `ForgeRepo`'s one operation for it.
+  its module under `backends`, which no other module names. What a family of
+  forges does alike belongs in blanket impls over the family's trait, never in
+  each member's impl. Reading an issue, PR or run by its kind goes through
+  `ForgeRepo`'s one operation for it.
 
 ### Command line
 

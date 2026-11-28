@@ -112,6 +112,23 @@ their branches, so each listed PR is read in full. GitLab keeps merged merge
 requests apart from closed ones, so listing closed ones reads all and drops the
 open ones.
 
+### Families of forges
+
+Forges that serve the same API form a family, such as those that serve GitHub's
+REST shapes. Each member implements the family's trait for what it serves its
+own way, and blanket impls over that trait give it what the family serves
+alike. A new member thus writes out only its differences, and a fix to what the
+family shares reaches every member. Where a family shares part of a trait, that
+part is a supertrait that forges outside the family implement directly.
+
+A trait default holds what most forges do, such as refusing to fork, and a forge
+that differs overrides it. A default never stands for one family's shapes, so a
+new forge inherits none it does not serve.
+
+Two unrelated APIs that happen to match, such as GitLab's and Bitbucket's paths
+to a pipeline, stay in each forge's own implementation. A change to one forge
+then never changes the other.
+
 ### Capabilities
 
 Each backend declares the capabilities it has. Shoal refuses a request that
