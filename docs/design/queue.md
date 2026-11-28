@@ -171,6 +171,13 @@ autoscaler uses.
 A peak counts what the job swapped out at full size. Without the pressure that
 swapped it out, it would have stayed in memory.
 
+A peak counts the job's active page cache and leaves out its inactive cache,
+as the slice's memory does under
+[Protection under a limit](protection.md#protection-under-a-limit). The kernel
+throttles a job without room for the files it keeps re-reading, so an estimate
+without them admits more than the slice holds. Inactive cache frees cheaply,
+and counting it would size a job by every file it read once.
+
 A runner that ended without taking its job keeps no run, since it measured
 nothing of the job.
 

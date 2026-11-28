@@ -228,8 +228,15 @@ Protection and admission count the limit as the machine's memory, and read the
 slice's own stall. Shoal thus warns and stops work before the kernel throttles
 it.
 
-The slice's memory leaves out its page cache. Throttling reclaims that cache
-first, and counting it would make the slice read as full.
+The slice's memory is its working set: what its processes hold, what they
+swapped out and their active page cache. The kernel's `MemoryHigh` counts all
+page cache, so leaving all of it out would let work fill the slice far past
+the limit before Shoal read it as full.
+
+Active cache counts because the work keeps re-reading it, such as the rlibs a
+build links. Reclaiming it stalls the work, and the kernel reclaims it only
+under throttling. Inactive cache frees cheaply, so it stays out, or a slice
+would read as full of files nobody reads again.
 
 macOS has no such control. There the limit holds only through protection and
 admission, on the usage Shoal samples.
@@ -262,9 +269,10 @@ The wrapper polls the scope rather than watching it. A scope the kernel kills
 whole is gone in moments, however it is watched. A SIGKILL that comes with a
 kill the slice counted since the last read therefore names the kill.
 
-A scope's peak is what it holds beside its page cache. `memory.peak` counts the
-cache a build reads, and would make every job look as large as the files it
-touched.
+A scope's peak is its highest working set, as the slice's memory counts it.
+`memory.peak` counts the inactive cache a build reads too, and would make every
+job look as large as the files it touched. A peak read from a process tree,
+without a scope, counts no page cache, since cache belongs to no process.
 
 ## Warnings
 

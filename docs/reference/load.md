@@ -257,10 +257,10 @@ fits only where both the machine and the work leave room.
 
 The work's memory is:
 
-- on Linux, what the slice holds that reclaim cannot free, its page cache
-  aside, with what it swapped out and the memory the latest usage sample counts
-  for work running outside the slice, such as a command whose scope could not
-  start;
+- on Linux, the slice's working set: what it holds and swapped out, with its
+  active page cache and without its inactive page cache, and the memory the
+  latest usage sample counts for work running outside the slice, such as a
+  command whose scope could not start;
 - before the slice exists, and on macOS, the memory the latest usage sample
   counts for every space's processes and containers and the one-shot agents'
   processes.

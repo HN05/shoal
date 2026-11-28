@@ -5,9 +5,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-/// The bytes the control group `group` holds that reclaim cannot free,
-/// with what it swapped out.
-pub fn held(group: &Path) -> Result<Option<u64>> {
+/// The working set of the control group `group`: what it holds and swapped
+/// out, with the page cache it keeps using, as `working_set_from` counts.
+pub fn working_set(group: &Path) -> Result<Option<u64>> {
     let Some(current) = read(group, "memory.current")? else {
         return Ok(None);
     };
@@ -16,7 +16,7 @@ pub fn held(group: &Path) -> Result<Option<u64>> {
     };
     // Without swap accounting the file is missing.
     let swap = read(group, "memory.swap.current")?;
-    held_from(&current, &stat, swap.as_deref()).map(Some)
+    working_set_from(&current, &stat, swap.as_deref()).map(Some)
 }
 
 /// How many processes of the control group `group`, and of the groups
@@ -38,15 +38,16 @@ fn read(group: &Path, name: &str) -> Result<Option<String>> {
     }
 }
 
-/// The bytes a control group holds that reclaim cannot free, with what it
-/// swapped out: its `memory.current`, `current`, less the page cache of
-/// files `memory.stat`'s `stat` reports, but for shared memory, which only
-/// swaps, and with its `memory.swap.current`, `swap`.
-fn held_from(current: &str, stat: &str, swap: Option<&str>) -> Result<u64> {
-    let cache = field(stat, "file")?.saturating_sub(field(stat, "shmem")?);
+/// A control group's working set: its `memory.current`, `current`, less
+/// the inactive page cache `memory.stat`'s `stat` reports, with its
+/// `memory.swap.current`, `swap`. Active cache stays in, since reclaiming
+/// what the work keeps re-reading stalls it. Shared memory sits on the
+/// anonymous lists, so it is never inactive file cache.
+fn working_set_from(current: &str, stat: &str, swap: Option<&str>) -> Result<u64> {
+    let inactive = field(stat, "inactive_file")?;
     let swapped = swap.map_or(Ok(0), number)?;
     Ok(number(current)?
-        .saturating_sub(cache)
+        .saturating_sub(inactive)
         .saturating_add(swapped))
 }
 

@@ -1,7 +1,7 @@
 use super::*;
 
-/// Write a scope's memory files: `events` kills and `held` bytes beside a
-/// page cache of a gibibyte.
+/// Write a scope's memory files: `events` kills and a working set of `held`
+/// bytes beside an inactive page cache of a gibibyte.
 fn write_scope(scope: &std::path::Path, kills: u64, held: u64) {
     let cache = 1 << 30;
     let files = [
@@ -9,7 +9,7 @@ fn write_scope(scope: &std::path::Path, kills: u64, held: u64) {
         ("memory.current", format!("{}\n", held + cache)),
         (
             "memory.stat",
-            format!("anon {held}\nfile {cache}\nshmem 0\n"),
+            format!("anon {held}\nfile {cache}\ninactive_file {cache}\n"),
         ),
     ];
     for (name, text) in files {

@@ -55,7 +55,7 @@ struct Read {
     /// The scope, once the command has moved into it.
     scope: Option<PathBuf>,
     memory: ScopeMemory,
-    /// What the scope held at the latest read.
+    /// The scope's working set at the latest read.
     held: u64,
     /// The slice's count of kills at the latest read.
     slice_kills: Option<u64>,
@@ -137,9 +137,10 @@ impl Read {
         let Some(scope) = &self.scope else {
             return false;
         };
-        let (Ok(Some(kills)), Ok(held)) =
-            (control_group::oom_kills(scope), control_group::held(scope))
-        else {
+        let (Ok(Some(kills)), Ok(held)) = (
+            control_group::oom_kills(scope),
+            control_group::working_set(scope),
+        ) else {
             return false;
         };
         self.memory.oom_kills = kills;

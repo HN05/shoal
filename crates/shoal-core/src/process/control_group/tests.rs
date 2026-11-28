@@ -1,12 +1,29 @@
 use super::*;
 
+/// The head of a scope's `memory.stat`, as the kernel wrote it.
+const STAT: &str = "\
+anon 133021696
+file 15990784
+kernel 8159232
+shmem 0
+file_mapped 6762496
+inactive_anon 5943296
+active_anon 126992384
+inactive_file 7585792
+active_file 8404992
+unevictable 0
+";
+
 #[test]
-fn a_group_holds_what_reclaim_cannot_free_with_what_it_swapped() {
-    let stat = "anon 6000\nfile 5000\nkernel 300\nshmem 1000\nfile_mapped 200\n";
-    // 10000 in memory, of which 4000 is file cache reclaim may drop.
-    assert_eq!(held_from("10000\n", stat, Some("2500\n")).unwrap(), 8500);
-    assert_eq!(held_from("10000\n", stat, None).unwrap(), 6000);
-    assert!(held_from("10000\n", "anon 6000\n", None).is_err());
+fn a_group_counts_its_active_cache_and_leaves_out_its_inactive_cache() {
+    let current = "158588928\n";
+    let swapped = 95350784;
+    let working_set = working_set_from(current, STAT, Some("95350784\n")).unwrap();
+    // Of the 15990784 bytes of file cache, the 8404992 active ones count.
+    assert_eq!(working_set, 158588928 - 7585792 + swapped);
+    let in_memory = working_set_from(current, STAT, None).unwrap();
+    assert_eq!(in_memory, working_set - swapped);
+    assert!(working_set_from(current, "anon 133021696\nfile 15990784\n", None).is_err());
 }
 
 #[test]
@@ -17,5 +34,5 @@ fn a_group_reads_its_kills_until_it_is_gone() {
     assert_eq!(oom_kills(group.path()).unwrap(), Some(2));
     let gone = group.path().join("gone.scope");
     assert_eq!(oom_kills(&gone).unwrap(), None);
-    assert_eq!(held(&gone).unwrap(), None);
+    assert_eq!(working_set(&gone).unwrap(), None);
 }

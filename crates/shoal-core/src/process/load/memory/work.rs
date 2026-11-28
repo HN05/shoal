@@ -1,8 +1,8 @@
 //! Shoal's work against the user's memory limit. On Linux, once the work
-//! slice exists, what its control group holds that reclaim cannot free,
-//! with what it swapped out, and how long its tasks stall, together with
-//! what the daemon's usage samples count of work outside it; elsewhere, and
-//! before the slice exists, what those samples count for every space.
+//! slice exists, its control group's working set and how long its tasks
+//! stall, together with what the daemon's usage samples count of work
+//! outside it; elsewhere, and before the slice exists, what those samples
+//! count for every space.
 use anyhow::{Context, Result};
 
 use super::{Memory, Stall};
@@ -72,7 +72,8 @@ fn slice() -> Result<Option<Slice>> {
     let Some(group) = crate::process::work_slice::control_group() else {
         return Ok(None);
     };
-    let used = crate::process::control_group::held(&group).context("the work slice's memory")?;
+    let used =
+        crate::process::control_group::working_set(&group).context("the work slice's memory")?;
     let Some(used) = used else {
         return Ok(None);
     };
