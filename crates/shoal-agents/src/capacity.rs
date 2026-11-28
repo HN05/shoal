@@ -30,7 +30,8 @@ pub use shoal_daemon_base::jobs::JobCost;
 /// Memory against the overload levels, as admission reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemoryState {
-    /// Below every recovery level: heavy work starts as room allows.
+    /// Past no warning level and below every recovery level: heavy work
+    /// starts as room allows.
     Healthy,
     /// Past a warning level, or not yet back below every recovery level:
     /// heavy work waits, light agents start.
@@ -347,11 +348,13 @@ fn reading_memory(
 
 /// Stall that has yet to hold counts as critical here: it starts nothing,
 /// though it stops nothing yet. Memory is healthy only once it is safe, the
-/// rule restores wait for, so a quiet sample amid stall reopens nothing.
+/// rule restores wait for, so a quiet sample amid stall reopens nothing. A
+/// warning counts too: the ten-second stall it reads can pass its level
+/// before the one-minute average that safety reads rises.
 fn memory_state(pressure: load::MemoryPressure) -> MemoryState {
     if pressure.critical || pressure.stalled {
         MemoryState::Critical
-    } else if pressure.safe {
+    } else if pressure.safe && !pressure.warning {
         MemoryState::Healthy
     } else {
         MemoryState::Unhealthy

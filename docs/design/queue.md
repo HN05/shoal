@@ -90,7 +90,8 @@ mechanism. Memory protection stays the safety net when settled agents grow
 later.
 
 Admission opens only while memory reads healthy: below every recovery level,
-the rule restores wait for. Past a warning, heavy work waits until then. Stall
+the rule restores wait for, and past no warning, whose ten-second stall can
+rise before the one-minute average does. Past a warning, heavy work waits until then. Stall
 can hover at its warning level, and a single quiet sample would otherwise
 reopen admission and let memory in use, far from its own levels, admit a burst
 of starts onto a thrashing machine. The one-minute average that recovery reads

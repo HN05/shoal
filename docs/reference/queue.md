@@ -65,9 +65,9 @@ start needs memory to read healthy, and room below the memory and disk
 thresholds of [`[machine.overload.warning]`](load.md#warnings), which
 [`load`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine) sets.
 
-Memory reads healthy below both memory levels of
+Memory reads healthy past no memory warning and below both memory levels of
 `[machine.overload.recovery]`: memory in use, and on Linux the stall of some
-task over the last minute. It is the rule
+task over the last minute. Its recovery part is the rule
 [restores](#restores-that-wait-for-healthy-readings) wait for. Past a memory
 warning, no heavy agent, CI job, command or seed build starts until memory
 reads healthy again, so one quiet sample amid stall starts nothing.

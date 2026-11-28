@@ -111,8 +111,8 @@ moves existing ones.
 `max_heavy_agents` limits how many agents of
 [`heavy` modes](#modes-and-rules) run at once on the machine. `max_jobs`
 limits the [CI jobs](../../../../../../docs/reference/ci.md#runner). For both,
-`dynamic` starts one at a time while memory is healthy, below its
-[recovery thresholds](#overload), and disk stays above its warning. A number is a fixed limit, and 0 starts none.
+`dynamic` starts one at a time while memory is healthy, past no warning and
+below its [recovery thresholds](#overload), and disk stays above its warning. A number is a fixed limit, and 0 starts none.
 See the [agent queue](../../../../../../docs/reference/queue.md).
 
 `schedule` picks what the queue starts first within a priority:
@@ -220,7 +220,7 @@ work, so `full` stops admitting where throughput starts to fall; what it gives
 Shoal is more memory and CPU.
 
 Dynamic admission starts heavy agents, CI jobs and commands only while memory
-reads healthy: below both memory recovery levels. Past a memory warning, it
+reads healthy: past no memory warning, and below both memory recovery levels. Past a memory warning, it
 starts none until then.
 
 Memory percentages apply on Linux; macOS uses its native pressure levels.

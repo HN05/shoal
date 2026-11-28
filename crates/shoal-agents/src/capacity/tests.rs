@@ -369,6 +369,12 @@ fn admission_stays_held_after_a_warning_until_memory_is_safe() {
         ..calm
     };
     assert!(!admits(quiet));
+    // A burst that warns before the one-minute average has risen.
+    let burst = load::MemoryPressure {
+        warning: true,
+        ..calm
+    };
+    assert!(!admits(burst));
     assert!(admits(calm));
 }
 
