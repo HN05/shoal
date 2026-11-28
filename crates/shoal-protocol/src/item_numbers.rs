@@ -106,6 +106,10 @@ impl JsonSchema for ItemNumber {
         "ItemNumber".into()
     }
 
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::ItemNumber").into()
+    }
+
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
         json_schema!({
             "type": "object",

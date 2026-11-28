@@ -128,6 +128,10 @@ impl JsonSchema for StartTarget {
         "StartTarget".into()
     }
 
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::StartTarget").into()
+    }
+
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({ "type": "string" })
     }

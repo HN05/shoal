@@ -286,6 +286,10 @@ impl JsonSchema for RemovalResult {
         RemovalResponse::schema_name()
     }
 
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        RemovalResponse::schema_id()
+    }
+
     fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
         RemovalResponse::json_schema(generator)
     }

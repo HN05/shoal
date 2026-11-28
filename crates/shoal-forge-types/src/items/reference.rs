@@ -245,6 +245,10 @@ impl JsonSchema for ItemRef {
         "ItemRef".into()
     }
 
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::ItemRef").into()
+    }
+
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({ "type": "string" })
     }
@@ -340,6 +344,10 @@ impl<'de> Deserialize<'de> for ItemInput {
 impl JsonSchema for ItemInput {
     fn schema_name() -> Cow<'static, str> {
         "ItemInput".into()
+    }
+
+    fn schema_id() -> Cow<'static, str> {
+        concat!(module_path!(), "::ItemInput").into()
     }
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {

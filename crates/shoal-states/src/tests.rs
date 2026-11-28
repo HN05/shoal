@@ -99,3 +99,34 @@ fn text_keys_store_and_parse_their_spelling() {
     );
     assert!(serde_json::from_value::<Pair>("repo".into()).is_err());
 }
+
+/// Two closed sets that share a name in different modules.
+mod local {
+    states!(Verdict {
+        Done => "done",
+        Failed => "failed",
+    });
+}
+
+mod forge {
+    states!(Verdict {
+        Approved => "approved",
+        Rejected => "rejected",
+    });
+}
+
+#[derive(schemars::JsonSchema)]
+struct Verdicts {
+    _local: local::Verdict,
+    _forge: forge::Verdict,
+}
+
+#[test]
+fn same_named_states_keep_their_own_schemas() {
+    let schema = schemars::schema_for!(Verdicts).to_value();
+    let values: Vec<_> = (schema["$defs"].as_object().unwrap().values())
+        .flat_map(|definition| definition["enum"].as_array().unwrap().clone())
+        .collect();
+    assert!(values.contains(&"done".into()), "{schema}");
+    assert!(values.contains(&"approved".into()), "{schema}");
+}
