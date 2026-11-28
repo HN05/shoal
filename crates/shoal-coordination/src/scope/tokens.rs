@@ -40,7 +40,7 @@ impl Coordination {
             return Ok(Some(caller));
         }
         let token = token.to_owned();
-        let space = self.store.run(move |db| space(db, &token)).await?;
+        let space = self.store.read(move |db| space(db, &token)).await?;
         Ok(space.map(Caller::of_space))
     }
 }

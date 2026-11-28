@@ -67,7 +67,7 @@ impl Coordination {
         };
         let threads = self
             .store
-            .run(move |db| records::of_space(db, space.as_ref(), kept))
+            .read(move |db| records::of_space(db, space.as_ref(), kept))
             .await?;
         let mut listed = Vec::new();
         for thread in threads {
@@ -112,13 +112,13 @@ impl Coordination {
     /// on their own, a snapshot after each store change, where following
     /// would make a background pass over the worktrees.
     pub async fn open_threads(&self) -> Result<Vec<Thread>> {
-        self.store.run(records::open_with_posts).await
+        self.store.read(|tx| records::open_with_posts(tx)).await
     }
 
     /// How many threads the space `id` opened here wait for their holder.
     pub async fn waiting_here(&self, id: &SpaceId) -> Result<usize> {
         let id = id.clone();
-        self.store.run(move |db| waiting_count(db, &id)).await
+        self.store.read(move |db| waiting_count(db, &id)).await
     }
 
     /// Deliver the new posts of the thread `number` to the space
@@ -167,7 +167,7 @@ impl Coordination {
             let id = space.id.clone();
             let thread = self
                 .store
-                .run(move |db| records::by_item(db, &id, item))
+                .read(move |db| records::by_item(db, &id, item))
                 .await?
                 .with_context(|| format!("{} has no thread {}.{item}", space.name, space.number))?;
             if !checked {

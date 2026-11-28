@@ -40,7 +40,7 @@ async fn a_request_comes_back_from_its_columns_and_record_as_it_went_in() -> Res
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             seeds::ready_workspace(db, "repo", "owner", "worker")?;
             let mut request = hold(&SpaceId::from("owner"));
             insert(db, &request)?;
@@ -68,7 +68,7 @@ async fn a_request_its_repository_owns_names_its_space_as_the_proposer() -> Resu
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             seeds::ready_workspace(db, "repo", "owner", "worker")?;
             let mut request = hold(&SpaceId::from("owner"));
             request.repository_id = Some("repo".into());
@@ -93,7 +93,7 @@ async fn details_the_gate_s_state_does_not_take_are_refused() -> Result<()> {
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             seeds::ready_workspace(db, "repo", "owner", "worker")?;
             let mut request = hold(&SpaceId::from("owner"));
             request.gate = Some(GateStep::Unjudged {

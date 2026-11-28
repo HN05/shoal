@@ -38,7 +38,10 @@ impl Coordination {
         number: ThreadNumber,
     ) -> Result<Thread> {
         let number = self.thread_number(daemon, caller, number).await?;
-        let thread = self.store.run(move |db| records::known(db, number)).await?;
+        let thread = self
+            .store
+            .read(move |db| records::known(db, number))
+            .await?;
         ensure!(
             self.reads(daemon, caller, &thread).await?,
             "thread {number} is not yours to read: a space reads the threads it or a space below it took part in"

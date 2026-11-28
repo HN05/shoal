@@ -287,7 +287,7 @@ pub(super) fn of_space(
 }
 
 /// Every open thread with a post, oldest first.
-pub(super) fn open_with_posts(db: &mut Connection) -> Result<Vec<Thread>> {
+pub(super) fn open_with_posts(db: &Connection) -> Result<Vec<Thread>> {
     query(
         db,
         &format!(

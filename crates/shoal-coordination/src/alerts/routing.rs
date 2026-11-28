@@ -160,7 +160,7 @@ impl Coordination {
     ) -> Result<Recipients> {
         let (id, agents) = (from.clone(), daemon.tracked_agents().await);
         let receiver = (self.store)
-            .run(move |db| coordinator(db, &id, source, &agents))
+            .read(move |db| coordinator(db, &id, source, &agents))
             .await?;
         Ok(match receiver {
             Some(Receiver::Here(coordinator)) => Recipients::Coordinator(coordinator),

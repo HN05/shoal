@@ -91,7 +91,7 @@ async fn only_a_request_nothing_else_carries_out_waits_for_the_user() -> Result<
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             owners(db)?;
             let owner = SpaceId::from("owner");
             let held = [
@@ -129,7 +129,7 @@ async fn only_a_request_nothing_else_carries_out_waits_for_the_user() -> Result<
 #[tokio::test]
 async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result<()> {
     let fixture = &Fixture::new().await;
-    fixture.store().run(|db| {
+    fixture.store().write(|db| {
             owners(db)?;
             let target = Target::Resource { scope: Scope::Global, pool: "lock".into() };
             for (id, owner, target) in [
@@ -147,17 +147,16 @@ async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result
             assert!(list(db, Some(&SpaceId::from("owner"))).is_err());
             assert_eq!(current(db, &SpaceId::from("owner"), &target, "default")?.unwrap().key, "wanted");
             assert!(current(db, &SpaceId::from("owner"), &target, "absent")?.is_none());
-            let tx = db.transaction()?;
             let request = sample(&SpaceId::from("owner"), target.clone());
-            assert_eq!(check(&tx, request.clone())?.unwrap().key, "wanted");
+            assert_eq!(check(db, request.clone())?.unwrap().key, "wanted");
             let mut changed = request.clone();
             changed.lifetime = Lifetime::Lease;
-            assert!(check(&tx, changed).is_err());
+            assert!(check(db, changed).is_err());
             let mut changed = request;
             changed.reason = "different reason".into();
-            assert!(check(&tx, changed).is_err());
-            tx.execute("UPDATE access_requests SET record='invalid' WHERE id='wanted'", [])?;
-            assert!(current(&tx, &SpaceId::from("owner"), &target, "default").is_err());
+            assert!(check(db, changed).is_err());
+            db.execute("UPDATE access_requests SET record='invalid' WHERE id='wanted'", [])?;
+            assert!(current(db, &SpaceId::from("owner"), &target, "default").is_err());
             Ok(())
         }).await
 }
@@ -167,9 +166,8 @@ async fn replaced_merge_requests_keep_their_numbers_and_refuse_decisions() -> Re
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             owners(db)?;
-            let tx = db.transaction()?;
             let mut requests = Vec::new();
             for head in ["first", "second", "third"] {
                 let request = ApprovalRequest::new(
@@ -188,17 +186,17 @@ async fn replaced_merge_requests_keep_their_numbers_and_refuse_decisions() -> Re
                     Lifetime::Lease,
                     Some("merge it"),
                 );
-                requests.push(request_merge(&tx, request)?.unwrap());
+                requests.push(request_merge(db, request)?.unwrap());
             }
             let numbers: Vec<_> = requests.iter().map(|request| request.number).collect();
             assert_eq!(numbers, [item(1, 1), item(1, 2), item(1, 3)]);
             for outdated in &requests[..2] {
-                assert!(decide(&tx, &outdated.key, true).is_err());
-                let stored = by_key(&tx, &outdated.key)?.unwrap();
+                assert!(decide(db, &outdated.key, true).is_err());
+                let stored = by_key(db, &outdated.key)?.unwrap();
                 assert_eq!(stored.status, DecisionStatus::Outdated);
                 assert!(!stored.active);
             }
-            assert!(decide(&tx, &requests[2].key, true)?.new);
+            assert!(decide(db, &requests[2].key, true)?.new);
             Ok(())
         })
         .await
@@ -209,9 +207,8 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             owners(db)?;
-            let tx = db.transaction()?;
             let request = |reason: &str| {
                 ApprovalRequest::new(
                     &SpaceId::from("owner"),
@@ -231,14 +228,14 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
                 )
             };
             // As a request stored before the reason named the commit count.
-            let pending = request_merge(&tx, request("merge feature into main"))?.unwrap();
-            let retried = request_merge(&tx, request("Merge feature (1 commit) into main."))?;
+            let pending = request_merge(db, request("merge feature into main"))?.unwrap();
+            let retried = request_merge(db, request("Merge feature (1 commit) into main."))?;
             assert_eq!(retried.unwrap().key, pending.key);
-            assert!(decide(&tx, &pending.key, true)?.new);
-            let approved = request_merge(&tx, request("Merge feature (2 commits) into main."))?;
+            assert!(decide(db, &pending.key, true)?.new);
+            let approved = request_merge(db, request("Merge feature (2 commits) into main."))?;
             assert!(approved.is_none());
             assert_eq!(
-                by_key(&tx, &pending.key)?.unwrap().reason,
+                by_key(db, &pending.key)?.unwrap().reason,
                 "merge feature into main"
             );
             Ok(())
@@ -251,29 +248,28 @@ async fn withdrawal_never_reaches_a_request_that_took_the_number_meanwhile() -> 
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             owners(db)?;
-            let tx = db.transaction()?;
             let selected = check(
-                &tx,
+                db,
                 sample(&SpaceId::from("owner"), Target::Port("web".into())),
             )?
             .unwrap();
             // Decided and gone while the withdrawal waited for its gate.
             release(
-                &tx,
+                db,
                 &SpaceId::from("owner"),
                 &Target::Port("web".into()),
                 "default",
             )?;
             let later = check(
-                &tx,
+                db,
                 sample(&SpaceId::from("owner"), Target::Port("api".into())),
             )?
             .unwrap();
             assert_eq!(later.number, selected.number);
-            assert!(withdraw(&tx, &selected).is_err());
-            let stored = by_key(&tx, &later.key)?.unwrap();
+            assert!(withdraw(db, &selected).is_err());
+            let stored = by_key(db, &later.key)?.unwrap();
             assert_eq!(stored.status, DecisionStatus::Pending);
             Ok(())
         })
@@ -301,26 +297,25 @@ async fn reuse_validates_all_candidates_but_not_unrelated_history() -> Result<()
     let fixture = &Fixture::new().await;
     fixture
         .store()
-        .run(|db| {
+        .write(|db| {
             owners(db)?;
             unrelated_history(db, 10_000)?;
-            let tx = db.transaction()?;
             let target = Target::Resource {
                 scope: Scope::Global,
                 pool: "lock".into(),
             };
             let request = sample(&SpaceId::from("owner"), target.clone());
-            let mut grant = check(&tx, request.clone())?.unwrap();
+            let mut grant = check(db, request.clone())?.unwrap();
             grant.status = DecisionStatus::Approved;
-            save(&tx, &grant)?;
-            assert!(release(&tx, &SpaceId::from("owner"), &target, "default")?);
-            assert!(!by_key(&tx, &grant.key)?.unwrap().active);
-            assert!(check(&tx, request.clone())?.is_none());
+            save(db, &grant)?;
+            assert!(release(db, &SpaceId::from("owner"), &target, "default")?);
+            assert!(!by_key(db, &grant.key)?.unwrap().active);
+            assert!(check(db, request.clone())?.is_none());
             let mut another = request.clone();
             another.name = "another".into();
-            assert!(check(&tx, another.clone())?.is_none());
+            assert!(check(db, another.clone())?.is_none());
             another.specification = resource(LockMode::Write);
-            assert!(check(&tx, another)?.is_some());
+            assert!(check(db, another)?.is_some());
 
             // Neither a different workspace nor target can authorize this request.
             for (owner, target) in [
@@ -331,35 +326,35 @@ async fn reuse_validates_all_candidates_but_not_unrelated_history() -> Result<()
                 unrelated.key = format!("unrelated-{owner}");
                 unrelated.space_id = owner.into();
                 unrelated.target = target;
-                save(&tx, &unrelated)?;
+                save(db, &unrelated)?;
             }
             grant.status = DecisionStatus::Denied;
             grant.active = false;
-            save(&tx, &grant)?;
-            assert!(check(&tx, request.clone())?.is_some());
-            assert!(release(&tx, &SpaceId::from("owner"), &target, "default")?);
+            save(db, &grant)?;
+            assert!(check(db, request.clone())?.is_some());
+            assert!(release(db, &SpaceId::from("owner"), &target, "default")?);
             grant.status = DecisionStatus::Approved;
-            save(&tx, &grant)?;
+            save(db, &grant)?;
 
             let mut broken = grant.clone();
             broken.key = "broken".into();
             // Put corruption after a reusable grant: a match must not short-circuit decoding.
             let corrupt_record = |field: &str, value: serde_json::Value| -> Result<()> {
-                let text: String = tx.query_row(
+                let text: String = db.query_row(
                     "SELECT record FROM access_requests WHERE id='broken'",
                     [],
                     |row| row.get(0),
                 )?;
                 let mut record: serde_json::Value = serde_json::from_str(&text)?;
                 record[field] = value;
-                tx.execute(
+                db.execute(
                     "UPDATE access_requests SET record=?1 WHERE id='broken'",
                     [record.to_string()],
                 )?;
                 Ok(())
             };
             let corrupt_status = || -> Result<()> {
-                tx.execute(
+                db.execute(
                     "UPDATE access_requests SET status='unknown' WHERE id='broken'",
                     [],
                 )?;
@@ -371,14 +366,14 @@ async fn reuse_validates_all_candidates_but_not_unrelated_history() -> Result<()
                 &|| corrupt_record("specification", serde_json::json!({"member": "lock"})),
             ];
             for corrupt in corruptions {
-                save(&tx, &broken)?;
+                save(db, &broken)?;
                 corrupt()?;
-                assert!(check(&tx, request.clone()).is_err());
-                assert!(by_key(&tx, "broken").is_err());
+                assert!(check(db, request.clone()).is_err());
+                assert!(by_key(db, "broken").is_err());
             }
-            assert!(list(&tx, None).is_err());
-            assert!(list(&tx, Some(&SpaceId::from("owner"))).is_err());
-            assert!(list(&tx, Some(&SpaceId::from("missing")))?.is_empty());
+            assert!(list(db, None).is_err());
+            assert!(list(db, Some(&SpaceId::from("owner"))).is_err());
+            assert!(list(db, Some(&SpaceId::from("missing")))?.is_empty());
             Ok(())
         })
         .await
@@ -411,7 +406,7 @@ fn query_work(db: &Connection, sql: &str, params: impl Params) -> Result<(usize,
 #[tokio::test]
 async fn bundled_planner_bounds_lookups_and_limits_candidate_decoding() -> Result<()> {
     let fixture = &Fixture::new().await;
-    fixture.store().run(|db| {
+    fixture.store().write(|db| {
             owners(db)?;
             let target = Target::Resource { scope: Scope::Global, pool: "lock".into() };
             let mut request = sample(&SpaceId::from("owner"), target.clone());
@@ -556,10 +551,12 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
         .await
         .unwrap();
     store
-        .run(|db| {
-            seeds::ready_workspace(db, "repo", "owner", "worker")?;
-            for lifetime in [Lifetime::Lease, Lifetime::Workspace] {
-                let tx = db.transaction()?;
+        .write(|db| seeds::ready_workspace(db, "repo", "owner", "worker").map(drop))
+        .await
+        .unwrap();
+    for lifetime in [Lifetime::Lease, Lifetime::Workspace] {
+        store
+            .write_committing(move |tx| {
                 let target = Target::Resource {
                     scope: Scope::Global,
                     pool: "lock".into(),
@@ -604,13 +601,13 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
                     assert!(check(&tx, another)?.is_some());
                 }
                 tx.rollback()?;
-            }
-            assert!(serde_json::from_str::<DecisionStatus>("\"unknown\"").is_err());
-            assert!(serde_json::from_str::<Lifetime>("\"forever\"").is_err());
-            Ok(())
-        })
-        .await
-        .unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+    assert!(serde_json::from_str::<DecisionStatus>("\"unknown\"").is_err());
+    assert!(serde_json::from_str::<Lifetime>("\"forever\"").is_err());
 }
 
 fn unrelated_history(db: &Connection, count: i64) -> Result<()> {

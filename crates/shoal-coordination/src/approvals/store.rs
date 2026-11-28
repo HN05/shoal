@@ -359,7 +359,7 @@ impl Coordination {
     pub async fn has_pending_pull_proposal(&self, workspace_id: &SpaceId) -> Result<bool> {
         let id = workspace_id.to_owned();
         self.store
-            .run(move |db| proposals::pull_pending(db, &id))
+            .read(move |db| proposals::pull_pending(db, &id))
             .await
     }
 
@@ -367,7 +367,7 @@ impl Coordination {
     pub async fn has_pending_push(&self, workspace_id: &SpaceId) -> Result<bool> {
         let id = workspace_id.to_owned();
         self.store
-            .run(move |db| proposals::push_pending(db, &id))
+            .read(move |db| proposals::push_pending(db, &id))
             .await
     }
 
@@ -384,7 +384,7 @@ impl Coordination {
         let space_id = space.id.to_owned();
         let selected = self
             .store
-            .run(move |db| own_request(db, &space, number))
+            .read(move |db| own_request(db, &space, number))
             .await?;
         // Deciding a proposal opens its item under the space's gate before
         // forgetting the request, which withdrawal must not split.
@@ -438,21 +438,21 @@ impl Coordination {
             None => None,
         };
         self.store
-            .run(move |db| list_of_space(db, space.as_ref()))
+            .read(move |db| list_of_space(db, space.as_ref()))
             .await
     }
 
     /// The request stored under `key`, whatever number it has.
     pub async fn approval_by_key(&self, key: &str) -> Result<Option<ApprovalRequest>> {
         let key = key.to_owned();
-        self.store.run(move |db| by_key(db, &key)).await
+        self.store.read(move |db| by_key(db, &key)).await
     }
 
     /// The request `number`, refusing a number that names none, or that
     /// names a question.
     pub async fn show_approval(&self, number: ItemNumber) -> Result<ApprovalRequest> {
         self.store
-            .run(move |db| match by_number(db, number)? {
+            .read(move |db| match by_number(db, number)? {
                 Some(request) => Ok(request),
                 None => Err(item_numbers::unknown(db, ItemKind::Approval, number)?),
             })

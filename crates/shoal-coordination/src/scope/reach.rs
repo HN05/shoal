@@ -20,7 +20,7 @@ impl Coordination {
         }
         let id = caller.space_id.clone();
         let everywhere = (self.store)
-            .run(move |db| {
+            .read(move |db| {
                 store::exists(
                     db,
                     "SELECT 1 FROM spaces WHERE id=?1 AND repository_id IS NULL",
