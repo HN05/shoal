@@ -205,7 +205,7 @@ impl Reviews {
             return None;
         }
         let id = review.id;
-        match self.store.run(move |db| store::session(db, id)).await {
+        match self.store.read(move |db| store::session(db, id)).await {
             Ok(saved) => saved.and_then(|(saved, session)| (saved == *agent).then_some(session)),
             Err(error) => {
                 log!("review {id}: its reviewer's session: {error:#}");
@@ -279,7 +279,7 @@ impl Reviews {
     /// submits it does.
     async fn record_attempt(&self, id: ReviewId, agent: &Agent) {
         let agent = agent.clone();
-        let recorded = (self.store).run(move |db| store::attempt(db, id, &agent));
+        let recorded = (self.store).write(move |db| store::attempt(db, id, &agent));
         if let Err(error) = recorded.await {
             log!("review {id}: {error:#}");
         }
@@ -303,7 +303,7 @@ impl Reviews {
 
     /// Whether review `id` finished, as a run that submitted it leaves it.
     async fn finished(&self, id: ReviewId) -> bool {
-        let state = self.store.run(move |db| store::state(db, id)).await;
+        let state = self.store.read(move |db| store::state(db, id)).await;
         matches!(state, Ok(Some(ReviewState::Finished)))
     }
 

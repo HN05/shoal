@@ -72,7 +72,7 @@ impl Reviews {
         let now = UnixTime::now();
         let failed = self
             .store
-            .run(move |db| store::fail(db, id, None, reason, now))
+            .write(move |db| store::fail(db, id, None, reason, now))
             .await;
         match failed {
             Ok(true) => self.deliver(daemon, id).await,
@@ -147,7 +147,7 @@ impl Reviews {
         cancelled: &mut watch::Receiver<bool>,
     ) -> Result<Option<Box<dyn Admission + 'a>>> {
         let after_stop = (self.store)
-            .run(move |db| store::waits_for_recovery(db, id))
+            .read(move |db| store::waits_for_recovery(db, id))
             .await?;
         let stop = cancel.clone();
         let stop = Box::new(move || {
@@ -166,7 +166,7 @@ impl Reviews {
     async fn start_review(&self, id: ReviewId, commits: &Commits) -> Result<bool> {
         let (head, base, now) = (commits.head.clone(), commits.base.clone(), UnixTime::now());
         self.store
-            .run(move |db| store::start(db, id, &head, &base, now))
+            .write(move |db| store::start(db, id, &head, &base, now))
             .await
     }
 
@@ -191,7 +191,7 @@ impl Reviews {
             Ended::Returned { session, .. } => {
                 if let Some(session) = session {
                     (self.store)
-                        .run(move |db| store::continue_session(db, id, &session))
+                        .write(move |db| store::continue_session(db, id, &session))
                         .await?;
                 }
                 return Ok(Pass::Ended);
@@ -202,7 +202,7 @@ impl Reviews {
         let (reviewer, now) = (reviewer.to_owned(), UnixTime::now());
         let failed = self
             .store
-            .run(move |db| store::fail(db, id, Some(&reviewer), reason, now))
+            .write(move |db| store::fail(db, id, Some(&reviewer), reason, now))
             .await?;
         if failed {
             self.deliver(daemon, id).await;
@@ -215,7 +215,7 @@ impl Reviews {
     async fn requeue_stopped(&self, id: ReviewId) -> Result<Pass> {
         let slept = self.slept.lock().unwrap().remove(&id);
         let requeued = (self.store)
-            .run(move |db| store::requeue(db, id, !slept))
+            .write(move |db| store::requeue(db, id, !slept))
             .await?;
         Ok(match (requeued, slept) {
             (false, _) => Pass::Ended,

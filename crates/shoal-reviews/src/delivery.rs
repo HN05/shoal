@@ -21,7 +21,7 @@ impl Reviews {
     pub(crate) async fn deliver(&self, daemon: &dyn Daemon, id: ReviewId) {
         let records = self.records.clone();
         let loaded = (self.store)
-            .run(move |db| {
+            .read(move |db| {
                 Ok((
                     store::load(db, &*records, id)?,
                     store::cancelled_by(db, id)?,

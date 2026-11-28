@@ -202,7 +202,7 @@ impl Reviews {
         let id = review.id;
         match self
             .store
-            .run(move |db| store::latest_session(db, id))
+            .read(move |db| store::latest_session(db, id))
             .await
         {
             Ok(saved) => saved.filter(|(_, agent, _)| run::resumes(settings, agent)),
@@ -215,7 +215,7 @@ impl Reviews {
 
     /// Record that the session review `id` holds went on as `session`.
     async fn continue_session(&self, id: ReviewId, session: AgentSessionId) {
-        let continued = (self.store).run(move |db| store::continue_session(db, id, &session));
+        let continued = (self.store).write(move |db| store::continue_session(db, id, &session));
         if let Err(error) = continued.await {
             log!("review {id}: its reviewer's session: {error:#}");
         }
@@ -225,7 +225,7 @@ impl Reviews {
     /// reviewer's answer is.
     pub(crate) async fn posted_answer(&self, awaited: AwaitedPost) -> bool {
         let records = self.records.clone();
-        let threads = (self.store).run(move |db| records.threads(db, &[awaited.thread]));
+        let threads = (self.store).read(move |db| records.threads(db, &[awaited.thread]));
         match threads.await {
             Ok(threads) => (threads.iter().flat_map(|thread| &thread.posts))
                 .any(|post| post.id > awaited.post && post.sender == Sender::Shoal),
@@ -253,7 +253,7 @@ impl Reviews {
     async fn awaiting(&self, awaited: AwaitedPost) -> Result<Option<Thread>> {
         let records = self.records.clone();
         let threads = (self.store)
-            .run(move |db| {
+            .read(move |db| {
                 if !records.awaiting_answers(db)?.contains(&awaited) {
                     return Ok(Vec::new());
                 }

@@ -115,7 +115,10 @@ impl Fixture {
     /// tell the reviewer it may exit.
     pub(crate) async fn write_running(&self) {
         let (reviews, daemon) = (&self.reviews, &*self.daemon);
-        let running = (reviews.store).run(|db| store::running(db)).await.unwrap();
+        let running = (reviews.store)
+            .write(|db| store::running(db))
+            .await
+            .unwrap();
         let id = running[0];
         let checkout = reviews.run_checkout(id).unwrap();
         let opening = ThreadOpening {
@@ -189,7 +192,7 @@ impl Fixture {
         let id = self.workspace.id.clone();
         self.reviews
             .store
-            .run(move |db| {
+            .write(move |db| {
                 let review = queue_absent(db, &id)?;
                 store::start(
                     db,
@@ -363,7 +366,7 @@ async fn a_review_whose_admission_is_taken_back_is_queued_again() {
     assert_eq!((review.head, review.started_at), (None, None));
     // A restarted daemon keeps it waiting for healthy readings too.
     let id = queued.id;
-    let waits = (fixture.reviews.store).run(move |db| store::waits_for_recovery(db, id));
+    let waits = (fixture.reviews.store).write(move |db| store::waits_for_recovery(db, id));
     assert!(waits.await.unwrap());
     // Once load recovers, it runs again.
     fixture.daemon.recovered.send_replace(true);
@@ -491,7 +494,7 @@ async fn a_review_checkout_holds_its_repository_until_it_is_removed() {
     let repository = fixture.workspace.repository().clone();
     let id = fixture.workspace.id.clone();
     let queued = (reviews.store)
-        .run(move |db| queue_absent(db, &id))
+        .write(move |db| queue_absent(db, &id))
         .await
         .unwrap();
     assert!(reviews.ensure_none_in(daemon, &repository).await.is_err());
@@ -500,7 +503,7 @@ async fn a_review_checkout_holds_its_repository_until_it_is_removed() {
     let run = fixture.run();
     let checkout = reviews.hold_checkout(queued, &repository, &run);
     (reviews.store)
-        .run(move |db| Ok(db.execute("DELETE FROM reviews WHERE id=?1", [queued])?))
+        .write(move |db| Ok(db.execute("DELETE FROM reviews WHERE id=?1", [queued])?))
         .await
         .unwrap();
     assert!(reviews.ensure_none_in(daemon, &repository).await.is_err());
@@ -658,7 +661,7 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again() {
     );
     // The post still waits, but the reviewer ran for it.
     let awaited = (fixture.reviews.store)
-        .run({
+        .write({
             let records = fixture.records.clone();
             move |db| crate::daemon::Records::awaiting_answers(&*records, db)
         })
@@ -670,7 +673,7 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again() {
     fixture.records.post_as_holder(thread.number, "Still?");
     let records = fixture.records.clone();
     let awaited = (fixture.reviews.store)
-        .run(move |db| crate::daemon::Records::awaiting_answers(&*records, db))
+        .write(move |db| crate::daemon::Records::awaiting_answers(&*records, db))
         .await
         .unwrap();
     assert_eq!(fixture.reviews.unanswered(&awaited), awaited);

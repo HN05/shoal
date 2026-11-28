@@ -134,13 +134,13 @@ impl Reviews {
         let workspace = daemon.workspace(selector).await?;
         let writer = writer.clone();
         (self.store)
-            .run(move |db| store::pending_of(db, &workspace.id, &writer))
+            .read(move |db| store::pending_of(db, &workspace.id, &writer))
             .await
     }
 
     /// Who writes review `id`, unless Shoal's reviewer does.
     pub(crate) async fn writer_of(&self, id: ReviewId) -> Result<Option<Writer>> {
-        self.store.run(move |db| store::writer(db, id)).await
+        self.store.read(move |db| store::writer(db, id)).await
     }
 
     /// Cancel the pending review `id` that `writer` wrote, or any for the

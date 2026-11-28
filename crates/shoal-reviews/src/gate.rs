@@ -292,7 +292,7 @@ impl Reviews {
     /// nor withdrawn while its session's earlier requests ran.
     async fn gate_still_decides(&self, request: &ApprovalRequest) -> bool {
         let (key, requests) = (request.key.clone(), self.requests.clone());
-        match self.store.run(move |db| requests.request(db, &key)).await {
+        match self.store.read(move |db| requests.request(db, &key)).await {
             Ok(Some(current)) => {
                 current.status == DecisionStatus::Pending
                     && current.gate == Some(GateStep::Deciding)

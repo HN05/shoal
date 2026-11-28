@@ -50,7 +50,7 @@ impl Reviews {
         let id = review.id;
         if let Err(error) = self
             .store
-            .run(move |db| store::set_posted(db, id, &posted))
+            .write(move |db| store::set_posted(db, id, &posted))
             .await
         {
             log!("posting review {id}: {error:#}");

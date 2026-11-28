@@ -111,7 +111,7 @@ async fn one_review_is_queued_or_running_per_workspace() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory).await;
     store
-        .run(|db| {
+        .write(|db| {
             let model = crate::agent::ModelChoice {
                 model: Some("opus".into()),
                 effort: None,
@@ -237,7 +237,7 @@ async fn failures_are_typed_and_interrupted_runs_start_over() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory).await;
     store
-        .run(|db| {
+        .write(|db| {
             let id = queue(
                 db,
                 &SpaceId::from("work"),

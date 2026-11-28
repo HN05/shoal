@@ -44,7 +44,7 @@ impl Reviews {
         let records = self.records.clone();
         let earlier = self
             .store
-            .run(move |db| store::earlier(db, &*records, &workspace_id, id))
+            .read(move |db| store::earlier(db, &*records, &workspace_id, id))
             .await?;
         let pull = match &review.target {
             ReviewTarget::Pr { url, .. } => pull_discussion(daemon, workspace, url).await,

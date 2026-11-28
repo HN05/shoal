@@ -26,7 +26,7 @@ impl Reviews {
         let workspace = daemon.workspace(selector).await?;
         let (id, records) = (workspace.id.clone(), self.records.clone());
         let latest = (self.store)
-            .run(move |db| store::latest(db, &*records, &id))
+            .read(move |db| store::latest(db, &*records, &id))
             .await?;
         let mut review = latest.with_context(|| {
             format!(
@@ -55,7 +55,7 @@ impl Reviews {
         };
         let records = self.records.clone();
         self.store
-            .run(move |db| records.workspaces(db, repository.as_ref()))
+            .read(move |db| records.workspaces(db, repository.as_ref()))
             .await
     }
 
@@ -63,7 +63,7 @@ impl Reviews {
     pub async fn list(&self, daemon: &dyn Daemon, ids: Vec<SpaceId>) -> Result<Vec<Review>> {
         let records = self.records.clone();
         let mut reviews = (self.store)
-            .run(move |db| store::list(db, &*records, &ids))
+            .read(move |db| store::list(db, &*records, &ids))
             .await?;
         annotate(daemon, &mut reviews).await;
         Ok(reviews)
@@ -100,7 +100,7 @@ impl Reviews {
     pub(crate) async fn load(&self, id: ReviewId) -> Result<Option<Review>> {
         let records = self.records.clone();
         (self.store)
-            .run(move |db| store::load(db, &*records, id))
+            .read(move |db| store::load(db, &*records, id))
             .await
     }
 }

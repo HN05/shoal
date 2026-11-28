@@ -74,7 +74,7 @@ impl Reviews {
             .with_context(|| format!("thread {} names no review", thread.number))?;
         let records = self.records.clone();
         let threads = (self.store)
-            .run(move |db| records.review_threads(db, review))
+            .read(move |db| records.review_threads(db, review))
             .await?;
         let place = (threads.iter().position(|found| found.id == thread.id))
             .with_context(|| format!("review {review} did not open thread {}", thread.number))?;

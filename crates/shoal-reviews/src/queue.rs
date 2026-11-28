@@ -37,7 +37,7 @@ impl Reviews {
         let _registry = self.gates.lock_registry().await;
         let queued = self
             .store
-            .run(move |db| store::queue(db, &id, &target, &agent, &model, now))
+            .write(move |db| store::queue(db, &id, &target, &agent, &model, now))
             .await?;
         self.queued.notify_one();
         self.review(daemon, queued.id()).await
@@ -106,7 +106,7 @@ impl Reviews {
         let now = UnixTime::now();
         let cancelled = self
             .store
-            .run(move |db| store::cancel(db, id, by.as_ref(), now))
+            .write(move |db| store::cancel(db, id, by.as_ref(), now))
             .await?;
         ensure!(cancelled, "review {id} has already ended");
         if let Some(cancel) = self.cancels.lock().unwrap().get(&id) {
@@ -119,7 +119,7 @@ impl Reviews {
     /// The ID of the workspace `id`'s queued or running review.
     async fn active(&self, id: &SpaceId) -> Result<Option<ReviewId>> {
         let id = id.clone();
-        let active = self.store.run(move |db| store::active(db, &id)).await?;
+        let active = self.store.read(move |db| store::active(db, &id)).await?;
         Ok(active.map(|(id, _)| id))
     }
 
@@ -132,7 +132,7 @@ impl Reviews {
     ) -> Result<()> {
         let (id, records) = (repository_id.to_owned(), self.records.clone());
         let active = (self.store)
-            .run(move |db| store::active_in(db, &*records, &id))
+            .read(move |db| store::active_in(db, &*records, &id))
             .await?;
         ensure!(
             active.is_empty() && !self.holds_checkout_of(repository_id, false),
@@ -165,7 +165,7 @@ impl Reviews {
     /// otherwise refuse.
     pub async fn stop_in_repository(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) {
         let (id, records) = (repository_id.to_owned(), self.records.clone());
-        let active = (self.store).run(move |db| store::active_in(db, &*records, &id));
+        let active = (self.store).read(move |db| store::active_in(db, &*records, &id));
         let active = match active.await {
             Ok(active) => active,
             Err(error) => {
@@ -213,7 +213,7 @@ impl Reviews {
     pub async fn stop_in_workspace(&self, daemon: &dyn Daemon, workspace_id: &SpaceId) {
         self.stop_answers(|run| run.workspace == *workspace_id);
         let id = workspace_id.to_owned();
-        let active = self.store.run(move |db| store::active(db, &id)).await;
+        let active = self.store.read(move |db| store::active(db, &id)).await;
         match active {
             Ok(Some((id, _))) => {
                 if let Err(error) = self.cancel(daemon, None, Some(id), None).await {
