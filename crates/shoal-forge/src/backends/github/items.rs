@@ -106,10 +106,6 @@ impl Items for GitHub {
         let body = json!({ "title": issue.title, "body": issue.body, "labels": issue.labels });
         Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
     }
-
-    fn labels_issue_after_opening(&self) -> bool {
-        false
-    }
 }
 
 impl GitHubShapes for GitHub {

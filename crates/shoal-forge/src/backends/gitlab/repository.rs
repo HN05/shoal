@@ -1,8 +1,7 @@
-//! GitLab's repository endpoints, push access and forks.
+//! GitLab's repository endpoints and push access.
 use anyhow::Result;
 
 use crate::{
-    capability,
     repo::{Repositories, RepositoryShapes},
     transport::{
         account::Account,
@@ -10,13 +9,7 @@ use crate::{
         backend::LoginHint,
     },
 };
-use shoal_forge_types::{ForgeRepo, backends::gitlab::GitLab, capability::Capability};
-
-impl Repositories for GitLab {
-    async fn fork(&self, _repo: &ForgeRepo, _account: &Account) -> Result<String> {
-        Err(capability::unsupported(self, Capability::Forks))
-    }
-}
+use shoal_forge_types::{ForgeRepo, backends::gitlab::GitLab};
 
 impl RepositoryShapes for GitLab {
     fn repo_endpoint(&self, repo: &ForgeRepo, path: &str) -> String {
@@ -39,3 +32,5 @@ impl RepositoryShapes for GitLab {
         Ok(access.is_some_and(|level| level >= 30))
     }
 }
+
+impl Repositories for GitLab {}

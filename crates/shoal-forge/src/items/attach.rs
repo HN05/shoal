@@ -6,10 +6,11 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use crate::{
-    capability::{self, CapabilityRequests, Supports},
+    capability::{CapabilityRequests, Supports},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
+        download,
         response::Fetched,
     },
 };
@@ -34,15 +35,21 @@ pub(crate) trait Attachments: Supports {
     /// item or comment that shows them rather than with the repository.
     async fn check_uploads(
         &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        attachments: &[Attachment],
-    ) -> Result<bool>;
+        _repo: &ForgeRepo,
+        _account: &Account,
+        _attachments: &[Attachment],
+    ) -> Result<bool> {
+        Ok(false)
+    }
 
     /// The response to a GET of `url`, a file on the forge's web host,
-    /// sent as `account`.
-    async fn download(&self, _repo: &ForgeRepo, _account: &Account, _url: &str) -> Result<Fetched> {
-        Err(capability::unsupported(self, Capability::Downloads))
+    /// sent as `account`. By default it carries the host's token, which
+    /// curl sends only to the host a URL names, so storage the file
+    /// redirects to gets none; an anonymous request reaches only what
+    /// anyone may see.
+    async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {
+        let authorization = account.authorization(repo).await?;
+        download::with_curl(url, authorization).await
     }
 
     /// The request that uploads `attachment` to `holder`.

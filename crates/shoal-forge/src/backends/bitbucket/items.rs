@@ -142,10 +142,6 @@ impl Items for Bitbucket {
         Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
     }
 
-    fn labels_issue_after_opening(&self) -> bool {
-        false
-    }
-
     /// Nicknames are not unique, so the comment's account is compared with
     /// the login's by UUID.
     async fn wrote(

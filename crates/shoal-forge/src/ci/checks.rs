@@ -78,9 +78,10 @@ pub(crate) trait Checks: Supports {
         repo.failed_job_log(account, pull, name).await
     }
 
-    /// `log`, a job log as the forge serves it, as plain text.
+    /// `log`, a job log as the forge serves it, as plain text. By default
+    /// each line starts with its time.
     fn plain_log(&self, log: &str) -> String {
-        plain::readable(log)
+        plain::readable(&plain::without_timestamps(log))
     }
 
     /// The step the plain job log `log` names as failed, where the forge's

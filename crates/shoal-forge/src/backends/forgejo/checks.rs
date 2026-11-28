@@ -3,10 +3,7 @@ use anyhow::Result;
 use super::{Forgejo, actions};
 use crate::{
     backends::github_rest,
-    ci::{
-        CiCheck, Job, Location, Operation,
-        checks::{Checks, plain},
-    },
+    ci::{CiCheck, Job, Location, Operation, checks::Checks},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -90,11 +87,6 @@ impl Checks for Forgejo {
         name: &str,
     ) -> Result<CheckLog> {
         actions::failed_check_log(repo, account, pull, name).await
-    }
-
-    /// Each log line starts with its time.
-    fn plain_log(&self, log: &str) -> String {
-        plain::readable(&plain::without_timestamps(log))
     }
 
     fn failed_step(&self, log: &str) -> Option<String> {

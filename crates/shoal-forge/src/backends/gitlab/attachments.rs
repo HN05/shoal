@@ -16,15 +16,6 @@ use crate::{
 use shoal_forge_types::{ForgeRepo, items::attach::Attachment};
 
 impl Attachments for GitLab {
-    async fn check_uploads(
-        &self,
-        _repo: &ForgeRepo,
-        _account: &Account,
-        _attachments: &[Attachment],
-    ) -> Result<bool> {
-        Ok(false)
-    }
-
     /// GitLab's web routes for uploads take no access token, so the file
     /// is read from the API route that serves the same upload.
     async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {

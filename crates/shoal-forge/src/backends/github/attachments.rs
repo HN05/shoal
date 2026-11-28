@@ -6,8 +6,6 @@ use crate::{
     transport::{
         account::Account,
         api::{Request, TransportRequests, Upload, encode},
-        download,
-        response::Fetched,
     },
 };
 use shoal_forge_types::{
@@ -25,22 +23,6 @@ impl Attachments for GitHub {
             .as_u64()
             .context("GitHub did not report the repository's ID")
             .map(Some)
-    }
-
-    async fn check_uploads(
-        &self,
-        _repo: &ForgeRepo,
-        _account: &Account,
-        _attachments: &[Attachment],
-    ) -> Result<bool> {
-        Ok(false)
-    }
-
-    /// curl sends the token only to the host a URL names, so the storage
-    /// an attachment redirects to gets none.
-    async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {
-        let authorization = account.authorization(repo).await?;
-        download::with_curl(url, authorization).await
     }
 
     /// GitHub's REST API has no upload endpoint, so this uses the one gh

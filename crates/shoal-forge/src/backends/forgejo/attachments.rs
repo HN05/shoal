@@ -13,8 +13,6 @@ use crate::{
     transport::{
         account::Account,
         api::{Request, TransportRequests, Upload, encode},
-        download,
-        response::Fetched,
     },
 };
 use shoal_forge_types::{
@@ -38,13 +36,6 @@ impl Attachments for Forgejo {
             settings.check(attachment)?;
         }
         Ok(true)
-    }
-
-    /// Forgejo takes the host's token for attachments and raw files on its
-    /// web host; an anonymous request reaches only what anyone may see.
-    async fn download(&self, repo: &ForgeRepo, account: &Account, url: &str) -> Result<Fetched> {
-        let authorization = account.authorization(repo).await?;
-        download::with_curl(url, authorization).await
     }
 
     fn upload(

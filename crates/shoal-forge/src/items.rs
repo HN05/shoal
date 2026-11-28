@@ -191,7 +191,9 @@ pub(crate) trait Items: ItemShapes + Backend {
 
     /// Whether a new issue's labels are added after opening it, because
     /// opening it cannot set them by name.
-    fn labels_issue_after_opening(&self) -> bool;
+    fn labels_issue_after_opening(&self) -> bool {
+        false
+    }
 
     /// How `account` is named among an item's assignees, as edits name it:
     /// its login; none when it reads anonymously.

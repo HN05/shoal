@@ -197,10 +197,6 @@ impl Items for GitLab {
             "labels": issue.labels.join(",") });
         Request::new(HttpMethod::Post, repo.repo_endpoint("issues"), Some(body))
     }
-
-    fn labels_issue_after_opening(&self) -> bool {
-        false
-    }
 }
 
 impl ItemShapes for GitLab {

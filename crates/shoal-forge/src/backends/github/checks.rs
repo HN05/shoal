@@ -3,10 +3,7 @@ use anyhow::Result;
 use super::{GitHub, actions, activity};
 use crate::{
     backends::github_rest,
-    ci::{
-        CiCheck, Job, Location, Operation,
-        checks::{Checks, plain},
-    },
+    ci::{CiCheck, Job, Location, Operation, checks::Checks},
     transport::account::Account,
 };
 use shoal_forge_types::{ForgeRepo, ci::CiAction};
@@ -38,11 +35,6 @@ impl Checks for GitHub {
         action: CiAction,
     ) -> Result<(Operation, Vec<String>)> {
         actions::operation(jobs, selected, job, action)
-    }
-
-    /// Each log line starts with its time.
-    fn plain_log(&self, log: &str) -> String {
-        plain::readable(&plain::without_timestamps(log))
     }
 
     fn job_log_endpoint(&self, location: Location) -> Result<String> {
