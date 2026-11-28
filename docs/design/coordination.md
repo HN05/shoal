@@ -95,7 +95,7 @@ authority, also for collapsing, retention and withdrawal.
 
 Every machine shows every machine's alerts. Each names the machine that keeps
 it. Lists order alerts by when they were recorded rather than by number, and a
-followed stream keeps its place in each machine's numbers.
+followed stream keeps its place in each machine's order of recording.
 
 Reading or clearing another machine's alert goes to the hub, or waits for the
 link while it is down. The hub's copy takes the change at once. The hub passes
@@ -106,7 +106,8 @@ report sent meanwhile undoes it.
 A clear covers exactly the alerts the clearing machine knew of. Alerts an
 offline machine records after it stay.
 
-Withdrawing an alert goes to its machine, found by its number among the copies.
+Withdrawing an alert goes to its machine, found by its number among the
+unread copies.
 A sender that moved since thus still finds it. While that machine is offline,
 the withdrawal fails at once and names it: a withdrawal that waited could remove
 an alert after the user read it.

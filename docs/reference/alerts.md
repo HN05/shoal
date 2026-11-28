@@ -106,10 +106,11 @@ The sender withdraws an alert by its number until it is read:
 which finds it on the joined machine that has that space. On a terminal,
 Ctrl-W in the `alert list` picker withdraws an alert you sent.
 
-On machines joined to a [hub](hub.md), alert numbers come from one sequence,
-and the hub never gives a number twice. An alert numbered while its machine
-could not reach the hub may take a new number once it can. The sending space's
-agent hears of the new number while the alert is unread.
+On machines joined to a [hub](hub.md), alert numbers come from one sequence.
+Once an alert is read or withdrawn, its number is given again seven days
+later, the smallest free number first. An alert numbered while its
+machine could not reach the hub may take a new number once it can. The sending
+space's agent hears of the new number while the alert is unread.
 
 ## Send the final message
 

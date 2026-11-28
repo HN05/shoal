@@ -343,7 +343,8 @@ pub fn sent_alert(about: About, message: String, files: &[SentFile]) -> NewAlert
 impl Coordination {
     /// Withdraw the alert `id` to the user, which `caller` sent, on the
     /// other machine that keeps it, as a sender that moved here since
-    /// does; none when this machine keeps it or knows no other that does.
+    /// does; none when this machine keeps it unread or knows no other that
+    /// keeps it.
     async fn withdraw_kept_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -352,7 +353,7 @@ impl Coordination {
     ) -> Result<Option<Alert>> {
         if self
             .store
-            .read(move |db| shoal_daemon_base::alerts::exists(db, id))
+            .read(move |db| shoal_daemon_base::alerts::unread(db, id))
             .await?
         {
             return Ok(None);
@@ -360,6 +361,12 @@ impl Coordination {
         let Some(alert) = self.notifications.copy(id) else {
             return Ok(None);
         };
+        let here = (self.store)
+            .read(move |db| shoal_daemon_base::alerts::exists(db, id))
+            .await?;
+        if here && alert.read {
+            return Ok(None);
+        }
         let Some(machine) = &alert.machine else {
             return Ok(None);
         };

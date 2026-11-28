@@ -241,6 +241,7 @@ fn ci_job_runs_move_to_the_runs_as_whole_runs_of_their_job() -> Result<()> {
 
 mod agent_modes;
 mod alert_attachments;
+mod alert_number_reuse;
 mod alert_places;
 mod approval_columns;
 mod approval_record_fields;

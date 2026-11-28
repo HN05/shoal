@@ -19,6 +19,10 @@ pub struct AlertsReport {
     /// numbered its alerts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unconfirmed: Vec<i64>,
+    /// The other numbers its alerts hold: those of the unread ones, which
+    /// their senders may still withdraw.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<i64>,
     /// The user's alerts it keeps, as they changed since its last report;
     /// none when they did not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,8 +75,8 @@ pub struct AlertNumbering {
     /// The reported numbers no other machine took, which stay.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub confirmed: Vec<i64>,
-    /// The reported numbers another machine took first, each with the
-    /// number its alert takes instead.
+    /// The reported numbers another machine took first, or that a quiet
+    /// period holds back, each with the number its alert takes instead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renumbered: Vec<AlertRenumbering>,
     /// What other machines did to its alerts to the user that it has not

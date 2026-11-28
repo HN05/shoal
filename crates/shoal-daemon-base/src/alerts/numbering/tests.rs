@@ -88,3 +88,38 @@ async fn renumbering_gives_way_to_an_alert_that_holds_the_number() {
         .unwrap();
     assert_eq!(renumbered, [false, true]);
 }
+
+#[tokio::test]
+async fn a_spare_below_the_numbers_taken_is_taken_in_turn() {
+    let (_temp, store) = store().await;
+    let numbers = store
+        .write(|tx| {
+            numbered(tx, &[3, 2], 50, 0)?;
+            Ok([record(tx)?, record(tx)?])
+        })
+        .await
+        .unwrap();
+    assert_eq!(numbers, [2, 3]);
+}
+
+#[tokio::test]
+async fn only_a_read_alert_recorded_before_gives_its_number_up() {
+    let (_temp, store) = store().await;
+    let left = store
+        .write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO alerts(id,created_at,kind,sender,message,read) VALUES
+                    (1,10,'message','user','old',1), (2,10,'message','user','unread',0),
+                    (3,30,'message','user','new',1);",
+            )?;
+            for number in [1, 2, 3] {
+                displace(tx, number, UnixTime::from_seconds(20))?;
+            }
+            let mut statement = tx.prepare("SELECT id FROM alerts ORDER BY id")?;
+            let left = statement.query_map([], |row| row.get(0))?;
+            Ok(left.collect::<rusqlite::Result<Vec<i64>>>()?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(left, [2, 3]);
+}

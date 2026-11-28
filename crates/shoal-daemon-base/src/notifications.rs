@@ -238,10 +238,13 @@ impl Notifications {
         self.recorded();
     }
 
-    /// This machine's copy of another machine's alert `id`.
+    /// This machine's copy of another machine's alert `id`: the unread one,
+    /// which alone holds the number, else a read one.
     pub fn copy(&self, id: i64) -> Option<Alert> {
         let elsewhere = self.elsewhere.lock().unwrap();
-        elsewhere.alerts().find(|alert| alert.id == id).cloned()
+        let numbered = || elsewhere.alerts().filter(|alert| alert.id == id);
+        let mut unread = numbered().filter(|alert| !alert.read);
+        unread.next().or_else(|| numbered().next()).cloned()
     }
 
     /// Forget the other machines' alerts, as once this machine leaves its

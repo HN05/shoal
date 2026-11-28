@@ -529,11 +529,6 @@ CREATE TABLE hub_alert_numbering (
 
 CREATE TABLE hub_unconfirmed_alerts (number INTEGER PRIMARY KEY);
 
-CREATE TABLE hub_alert_sequence (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    next INTEGER NOT NULL
-);
-
 CREATE TABLE hub_alert_numbers (
     number INTEGER PRIMARY KEY,
     member_id TEXT NOT NULL,
@@ -1214,6 +1209,11 @@ CREATE TABLE "workspaces" (
 CREATE TABLE alert_sequence (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     last INTEGER NOT NULL
+);
+
+CREATE TABLE hub_freed_alert_numbers (
+    number INTEGER PRIMARY KEY,
+    freed_at INTEGER NOT NULL
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;

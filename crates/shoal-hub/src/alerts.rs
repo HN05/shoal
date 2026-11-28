@@ -7,7 +7,7 @@ use shoal_protocol::{
 };
 use shoal_store::Write;
 
-use crate::{Hub, daemon::Daemon, log};
+use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 pub(crate) mod copies;
 mod following;
@@ -17,10 +17,10 @@ mod reporting;
 pub(crate) mod sequence;
 
 /// As the hub: drop the alerts of `member`, which it revoked, in the
-/// transaction that revokes it, and the numbers it kept for them.
+/// transaction that revokes it, and free the numbers it kept for them.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     copies::forget(tx, member)?;
-    sequence::forget(tx, member)
+    sequence::forget(tx, member, UnixTime::now())
 }
 
 impl Hub {
@@ -39,7 +39,7 @@ impl Hub {
                     Some(users) => copies::record(tx, &member, users)?,
                     None => None,
                 };
-                let mut numbering = sequence::number(tx, &member, &report)?;
+                let mut numbering = sequence::number(tx, &member, &report, UnixTime::now())?;
                 numbering.marked = copies::pending(tx, &member)?;
                 Ok((numbering, changed))
             })
@@ -71,7 +71,7 @@ impl Hub {
         self.notifications.take_marks(marked).await?;
         let records = self.records.clone();
         let renumbered = (self.store)
-            .write(move |tx| numbering::take(tx, &*records, &reported, &numbering))
+            .write(move |tx| numbering::take(tx, &*records, &reported, &numbering, UnixTime::now()))
             .await?;
         for alert in renumbered {
             self.announce_alert_renumbering(daemon, alert).await;

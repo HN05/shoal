@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::alerts::{AlertNumbering, AlertRenumbering, AlertsReport};
 
-use crate::daemon::Records;
+use crate::{daemon::Records, held_back, time::UnixTime};
 
 /// An unread alert a space sent that took a new number.
 pub(crate) struct Renumbered {
@@ -18,47 +18,59 @@ pub(crate) struct Renumbered {
 }
 
 /// What this machine reports of its alerts' numbers: the spares it has
-/// not used, and the numbers the hub has not confirmed, which are every
-/// alert's until the hub first numbers this machine's alerts.
+/// not used, the numbers the hub has not confirmed, which are every
+/// alert's until the hub first numbers this machine's alerts, and the
+/// numbers its other unread alerts hold.
 pub(crate) fn reported(db: &Connection) -> Result<AlertsReport> {
     if !numbered_by_hub(db)? {
         return Ok(AlertsReport {
-            spares: Vec::new(),
             unconfirmed: numbers(db, "SELECT id FROM alerts ORDER BY id")?,
-            users: None,
+            ..AlertsReport::default()
         });
     }
     let spares = numbers(
         db,
-        "SELECT spare.number FROM hub_alert_numbering, hub_alert_numbering_spares AS spare
-            WHERE spare.number > hub_alert_numbering.taken
-                AND spare.number NOT IN (SELECT id FROM alerts)
-            ORDER BY spare.number",
+        "SELECT number FROM hub_alert_numbering_spares
+            WHERE number NOT IN (SELECT id FROM alerts) ORDER BY number",
     )?;
     let unconfirmed = numbers(
         db,
         "SELECT number FROM hub_unconfirmed_alerts ORDER BY number",
     )?;
+    let held = numbers(
+        db,
+        "SELECT id FROM alerts WHERE read=0
+            AND id NOT IN (SELECT number FROM hub_unconfirmed_alerts) ORDER BY id",
+    )?;
     Ok(AlertsReport {
         spares,
         unconfirmed,
+        held,
         users: None,
     })
 }
 
-/// Take `numbering`, the hub's answer to `reported`: keep its spares,
-/// drop the numbers it confirmed from those waiting, and give each alert
-/// it renumbers its new number, through `records`, which renumbers what
-/// names it. An alert recorded since a first report, which the hub did not
-/// number yet, waits for the next. Returns the unread alerts spaces sent
+/// Take `numbering`, the hub's answer to `reported`, as of `now`: keep its
+/// spares, drop the numbers it confirmed from those waiting, and give each
+/// alert it renumbers its new number, through `records`, which renumbers
+/// what names it. An alert recorded since a first report, which the hub did
+/// not number yet, waits for the next. Returns the unread alerts spaces sent
 /// that took a new number.
 pub(crate) fn take(
     tx: &Write<'_>,
     records: &dyn Records,
     reported: &AlertsReport,
     numbering: &AlertNumbering,
+    now: UnixTime,
 ) -> Result<Vec<Renumbered>> {
     let first = !numbered_by_hub(tx)?;
+    let given = (numbering.spares.iter().copied()).chain(
+        numbering
+            .renumbered
+            .iter()
+            .map(|renumbering| renumbering.to),
+    );
+    displace_given(tx, given, now)?;
     keep_spares(tx, &numbering.spares)?;
     if first {
         wait_unreported(tx, reported)?;
@@ -89,6 +101,18 @@ fn numbered_by_hub(db: &Connection) -> Result<bool> {
         [],
         |row| row.get(0),
     )?)
+}
+
+/// Delete each read alert here that holds one of the numbers the hub
+/// `given` this machine again as of `now`. The hub gives a number only
+/// once its quiet period ends, so an alert recorded since then has a
+/// number given before and stays.
+fn displace_given(tx: &Write<'_>, given: impl Iterator<Item = i64>, now: UnixTime) -> Result<()> {
+    let before = held_back::quiet_since(now);
+    for number in given {
+        shoal_daemon_base::alerts::numbering::displace(tx, number, before)?;
+    }
+    Ok(())
 }
 
 /// Keep `spares` as the numbers new alerts take, each above every number
@@ -153,12 +177,6 @@ fn renumber(
     if !renumbered {
         return Ok(None);
     }
-    // A machine's numbers only grow, as a follow's place in them assumes,
-    // so a new alert never takes a spare below the new number.
-    tx.execute(
-        "UPDATE hub_alert_numbering SET taken=?1 WHERE taken<?1",
-        [to],
-    )?;
     Ok(unread_sent.map(|(sender, message)| Renumbered {
         from,
         to,

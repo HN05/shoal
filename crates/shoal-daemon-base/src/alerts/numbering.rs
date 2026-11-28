@@ -6,6 +6,8 @@ use rusqlite::Connection;
 use rusqlite::{OptionalExtension as _, params};
 use shoal_store::Write;
 
+use crate::time::UnixTime;
+
 /// The number a new alert takes from the hub's sequence; none while this
 /// machine takes no part in one, where the store numbers it.
 pub fn next(tx: &Write<'_>) -> Result<Option<i64>> {
@@ -13,7 +15,7 @@ pub fn next(tx: &Write<'_>) -> Result<Option<i64>> {
         return Ok(None);
     };
     let number = match free_spare(tx, &numbering)? {
-        Some(spare) => spare,
+        Some(spare) => used_spare(tx, spare)?,
         None => {
             let above = above_known(tx, &numbering)?;
             tx.execute(
@@ -33,6 +35,17 @@ pub fn saw(tx: &Write<'_>, number: i64) -> Result<()> {
     tx.execute(
         "UPDATE hub_alert_numbering SET seen=?1 WHERE seen<?1",
         [number],
+    )?;
+    Ok(())
+}
+
+/// Delete the read alert numbered `number` that was recorded before
+/// `before`, as once the hub gives that number again. An alert recorded
+/// since took the number after the hub gave it, so it stays.
+pub fn displace(tx: &Write<'_>, number: i64, before: UnixTime) -> Result<()> {
+    tx.execute(
+        "DELETE FROM alerts WHERE id=?1 AND read=1 AND created_at<?2",
+        params![number, before],
     )?;
     Ok(())
 }
@@ -73,12 +86,22 @@ fn load(tx: &Connection) -> Result<Option<Numbering>> {
     }))
 }
 
-/// The smallest spare above the highest number taken that no alert here
-/// holds, as one recorded before the hub numbered this machine's alerts.
-fn free_spare(tx: &Connection, numbering: &Numbering) -> Result<Option<i64>> {
+/// Take `spare` out of the spares, so a withdrawal before the next report
+/// leaves it to no other alert soon after. Returns it.
+fn used_spare(tx: &Write<'_>, spare: i64) -> Result<i64> {
+    tx.execute(
+        "DELETE FROM hub_alert_numbering_spares WHERE number=?1",
+        [spare],
+    )?;
+    Ok(spare)
+}
+
+/// The smallest spare that no alert here holds, as one recorded before the
+/// hub numbered this machine's alerts.
+fn free_spare(tx: &Write<'_>, numbering: &Numbering) -> Result<Option<i64>> {
     let mut spares = numbering.spares.clone();
     spares.sort_unstable();
-    for spare in spares.into_iter().filter(|spare| *spare > numbering.taken) {
+    for spare in spares {
         if !super::exists(tx, spare)? {
             return Ok(Some(spare));
         }

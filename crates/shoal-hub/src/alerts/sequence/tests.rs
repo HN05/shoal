@@ -1,15 +1,28 @@
+use std::time::Duration;
+
 use super::*;
 
-/// `member`'s report of the spares it has `left` and the numbers its
-/// alerts took `unconfirmed`, and the numbering the hub answers it with.
-fn report(db: &mut Connection, member: &str, left: &[i64], unconfirmed: &[i64]) -> AlertNumbering {
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// What a machine reports of its alert numbers.
+#[derive(Default)]
+struct Report<'a> {
+    left: &'a [i64],
+    unconfirmed: &'a [i64],
+    held: &'a [i64],
+}
+
+/// `member`'s `report` as of `now`, and the numbering the hub answers it
+/// with.
+fn report(db: &mut Connection, member: &str, report: Report<'_>, now: UnixTime) -> AlertNumbering {
     let tx = shoal_store::test_support::write(db).unwrap();
     let report = AlertsReport {
-        spares: left.to_vec(),
-        unconfirmed: unconfirmed.to_vec(),
+        spares: report.left.to_vec(),
+        unconfirmed: report.unconfirmed.to_vec(),
+        held: report.held.to_vec(),
         users: None,
     };
-    let numbering = number(&tx, &MemberId::from(member.to_owned()), &report).unwrap();
+    let numbering = number(&tx, &MemberId::from(member.to_owned()), &report, now).unwrap();
     tx.commit().unwrap();
     numbering
 }
@@ -18,57 +31,157 @@ fn renumbering(from: i64, to: i64) -> AlertRenumbering {
     AlertRenumbering { from, to }
 }
 
+fn numbers(range: impl IntoIterator<Item = i64>) -> Vec<i64> {
+    range.into_iter().collect()
+}
+
 #[test]
-fn the_first_machine_keeps_its_numbers_and_the_next_takes_new_ones() {
+fn the_first_machine_keeps_its_numbers_and_the_next_takes_the_smallest_free() {
     let mut db = shoal_store::test_support::migrated().unwrap();
-    let desk = report(&mut db, "desk", &[], &[1, 2, 5]);
+    let now = UnixTime::now();
+    let unconfirmed = &[1, 2, 5];
+    let desk = report(
+        &mut db,
+        "desk",
+        Report {
+            unconfirmed,
+            ..Report::default()
+        },
+        now,
+    );
     assert_eq!(desk.confirmed, [1, 2, 5]);
-    assert_eq!(desk.spares, (6..26).collect::<Vec<_>>());
-    // A machine joining with alerts of its own renumbers every one below
-    // the sequence, which may have named another machine's alert.
-    let laptop = report(&mut db, "laptop", &[], &[3, 40]);
-    assert_eq!(laptop.renumbered, [renumbering(3, 41)]);
+    assert_eq!(desk.spares, [numbers([3, 4]), numbers(6..24)].concat());
+    // A machine joining with alerts of its own renumbers each that
+    // another machine holds.
+    let unconfirmed = &[3, 40];
+    let laptop = report(
+        &mut db,
+        "laptop",
+        Report {
+            unconfirmed,
+            ..Report::default()
+        },
+        now,
+    );
+    assert_eq!(laptop.renumbered, [renumbering(3, 24)]);
     assert_eq!(laptop.confirmed, [40]);
-    assert_eq!(laptop.spares, (42..62).collect::<Vec<_>>());
+    assert_eq!(laptop.spares, [numbers(25..40), numbers(41..46)].concat());
 }
 
 #[test]
-fn a_number_taken_while_the_hub_was_out_of_reach_is_renumbered_once_another_machine_had_it() {
+fn a_read_alert_s_number_is_given_again_only_after_its_quiet_period() {
     let mut db = shoal_store::test_support::migrated().unwrap();
-    let desk = report(&mut db, "desk", &[], &[]);
-    let laptop = report(&mut db, "laptop", &[], &[]);
-    assert_eq!((desk.spares[0], laptop.spares[0]), (1, 21));
-    // The desk spends its spares and numbers above the highest it knows,
-    // 20, which the laptop's spares hold.
-    let desk = report(&mut db, "desk", &[], &[21, 22]);
-    assert_eq!(desk.renumbered, [renumbering(21, 41), renumbering(22, 42)]);
-    // Its answer lost, the desk reports them again, and they take numbers
-    // never given before; once it heard, the hub keeps none for them.
-    let again = report(&mut db, "desk", &desk.spares, &[21, 22]);
-    assert_eq!(again.renumbered, [renumbering(21, 63), renumbering(22, 64)]);
-    let heard = report(&mut db, "desk", &again.spares, &[]);
-    assert_eq!((heard.confirmed.len(), heard.spares), (0, again.spares));
+    let now = UnixTime::now();
+    let desk = report(&mut db, "desk", Report::default(), now);
+    assert_eq!(desk.spares, numbers(1..21));
+    // An unread alert holds the spare it took, and a read one frees it.
+    let left = &desk.spares[1..];
+    let held = report(
+        &mut db,
+        "desk",
+        Report {
+            left,
+            held: &[1],
+            ..Report::default()
+        },
+        now,
+    );
+    assert_eq!(held.spares, [numbers(2..21), numbers([21])].concat());
+    let left = &held.spares;
+    report(
+        &mut db,
+        "desk",
+        Report {
+            left,
+            ..Report::default()
+        },
+        now,
+    );
+    let laptop = report(&mut db, "laptop", Report::default(), now + DAY * 6);
+    assert_eq!(laptop.spares, numbers(22..42));
+    let phone = report(&mut db, "phone", Report::default(), now + DAY * 8);
+    assert_eq!(phone.spares[0], 1);
 }
 
 #[test]
-fn spares_a_machine_used_or_never_heard_of_are_never_given_again() {
+fn a_number_a_machine_took_on_its_own_takes_another_while_held_back() {
     let mut db = shoal_store::test_support::migrated().unwrap();
-    let first = report(&mut db, "desk", &[], &[]);
+    let now = UnixTime::now();
+    db.execute(
+        "INSERT INTO hub_freed_alert_numbers(number, freed_at) VALUES (7, ?1)",
+        [now],
+    )
+    .unwrap();
+    let unconfirmed = &[7];
+    let desk = report(
+        &mut db,
+        "desk",
+        Report {
+            unconfirmed,
+            ..Report::default()
+        },
+        now,
+    );
+    assert_eq!(desk.renumbered, [renumbering(7, 1)]);
+}
+
+#[test]
+fn an_unread_alert_keeps_its_number_unless_another_machine_holds_it() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let now = UnixTime::now();
+    let desk = report(&mut db, "desk", Report::default(), now);
+    // The laptop's alert holds 3, a number the hub lost track of and
+    // holds back, and 5, a spare of the desk's.
+    db.execute(
+        "INSERT INTO hub_freed_alert_numbers(number, freed_at) VALUES (30, ?1)",
+        [now],
+    )
+    .unwrap();
+    let held = &[30, desk.spares[4]];
+    let laptop = report(
+        &mut db,
+        "laptop",
+        Report {
+            held,
+            ..Report::default()
+        },
+        now,
+    );
+    assert_eq!(laptop.renumbered, [renumbering(5, 21)]);
+    let phone = report(&mut db, "phone", Report::default(), now);
+    assert!(!phone.spares.contains(&30), "{:?}", phone.spares);
+}
+
+#[test]
+fn spares_a_machine_used_or_never_heard_of_wait_out_their_quiet_period() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let now = UnixTime::now();
+    let first = report(&mut db, "desk", Report::default(), now);
     let used = &first.spares[..5];
     let left = &first.spares[5..];
-    let second = report(&mut db, "desk", left, &[]);
+    let second = report(
+        &mut db,
+        "desk",
+        Report {
+            left,
+            ..Report::default()
+        },
+        now,
+    );
     assert!(second.spares.iter().all(|spare| !used.contains(spare)));
     assert_eq!(second.spares.len(), SPARES);
-    let laptop = report(&mut db, "laptop", &[], &[]);
+    let laptop = report(&mut db, "laptop", Report::default(), now);
     assert!(laptop.spares.iter().all(|spare| *spare > 25));
 }
 
 #[test]
-fn a_renumbered_alert_goes_above_every_number_the_same_report_keeps() {
+fn a_revoked_machine_s_numbers_wait_out_their_quiet_period() {
     let mut db = shoal_store::test_support::migrated().unwrap();
-    let desk = report(&mut db, "desk", &[], &[]);
-    let next = desk.spares.last().unwrap() + 1;
-    let laptop = report(&mut db, "laptop", &[], &[3, next]);
-    assert_eq!(laptop.confirmed, [next]);
-    assert_eq!(laptop.renumbered, [renumbering(3, next + 1)]);
+    let now = UnixTime::now();
+    report(&mut db, "desk", Report::default(), now);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    forget(&tx, &MemberId::from("desk".to_owned()), now).unwrap();
+    tx.commit().unwrap();
+    let laptop = report(&mut db, "laptop", Report::default(), now + DAY);
+    assert_eq!(laptop.spares, numbers(21..41));
 }

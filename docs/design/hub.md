@@ -149,15 +149,26 @@ the number. A package imported after its source is gone takes a new one.
 ### Alert numbers
 
 Alert numbers, to the user and to spaces alike, form another sequence the hub
-holds. It never gives a number twice, so a stale number never names another
-alert.
+holds. An unread alert holds its number, since its sender may still withdraw
+it by that number. Once the alert is read or withdrawn, its number is free.
+The hub holds a free number back for the same quiet period as a member's, and
+then gives the smallest number neither held nor held back. So numbers stay
+short, and a number someone saw lately does not soon name another alert.
 
-Each machine reports the spares it has left, and the numbers its alerts took
-on their own. Those are numbers above the highest it knew, taken once its
-spares ran out or before it joined. The hub's answer tops up the spares. It
-confirms each such number no machine was given. It gives a new number to one
-that another machine was given, and the sending space's agent hears of it
-while the alert is unread.
+Each machine reports the spares it has left, the numbers its unread alerts
+hold, and the numbers its alerts took on their own. Those are numbers above
+the highest it knew, taken once its spares ran out or before it joined. The
+hub's answer tops up the spares. It confirms each number a machine took on
+its own that is free. It gives a new number to one that another machine holds
+or a quiet period holds back, and the sending space's agent hears of it while
+the alert is unread. A machine takes a spare once, so a withdrawal before its
+next report frees nothing early.
+
+A machine keeps read alerts after their numbers are free. When the hub gives
+such a number again, the machine deletes the read alert that held it, which
+is at least a quiet period old. Lists and follows go by the order each
+machine recorded its alerts in, never by number, since a number can be
+smaller than the one before it.
 
 ### The user's alerts
 

@@ -177,9 +177,15 @@ pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<
     Ok(deleted > 0)
 }
 
-/// Take back the alert `id` while it is unread; whether it was.
-pub(super) fn retract_alert(tx: &Write<'_>, id: i64) -> Result<bool> {
-    Ok(tx.execute("DELETE FROM alerts WHERE id=?1 AND read=0", [id])? > 0)
+/// Take back the alert `id` about `thread` while it is unread; whether it
+/// was. The subject keeps a number a hub gave another alert since from
+/// taking that one back.
+pub(super) fn retract_alert(tx: &Write<'_>, thread: &Thread, id: i64) -> Result<bool> {
+    let deleted = tx.execute(
+        "DELETE FROM alerts WHERE id=?1 AND read=0 AND subject=?2",
+        params![id, subject(thread)],
+    )?;
+    Ok(deleted > 0)
 }
 
 /// What an alert of `kind` says to an agent and, in one line, to the user.

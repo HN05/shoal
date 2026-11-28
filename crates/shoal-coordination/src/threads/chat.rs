@@ -133,7 +133,7 @@ pub fn record_replies(
             continue;
         };
         let retracted = match post.alert_id {
-            Some(alert) => delivery::retract_alert(tx, alert)?,
+            Some(alert) => delivery::retract_alert(tx, &thread, alert)?,
             None => false,
         };
         if !retracted && party != Party::User {

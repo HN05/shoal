@@ -288,6 +288,12 @@ pub fn exists(db: &Connection, id: i64) -> Result<bool> {
     shoal_store::exists(db, "SELECT 1 FROM alerts WHERE id=?1", [id])
 }
 
+/// Whether this machine keeps the alert `id` unread, as the one alert that
+/// holds the number.
+pub fn unread(db: &Connection, id: i64) -> Result<bool> {
+    shoal_store::exists(db, "SELECT 1 FROM alerts WHERE id=?1 AND read=0", [id])
+}
+
 /// Point the attached paths of every alert from `source` to
 /// `destination`, in the transaction that moves a repository's directory
 /// there. Any alert may hold the files a space of that repository sent,
