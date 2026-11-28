@@ -106,7 +106,7 @@ impl AgentExecution {
 }
 
 /// The agent execution saying most about each space's agent, by space ID.
-pub fn agent_executions(db: &mut Connection) -> Result<HashMap<SpaceId, AgentExecution>> {
+pub fn agent_executions(db: &Connection) -> Result<HashMap<SpaceId, AgentExecution>> {
     let mut agents: HashMap<SpaceId, AgentExecution> = HashMap::new();
     let mut statement = db.prepare(
         "SELECT space_id,agent,state,child IS NOT NULL FROM executions WHERE agent IS NOT NULL",

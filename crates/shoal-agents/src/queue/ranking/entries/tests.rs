@@ -62,7 +62,7 @@ async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
     let workspace = fixture.workspace("stopped").await;
     let id = workspace.id.clone();
     let entries = (fixture.agents.store)
-        .read(move |tx| {
+        .write(move |tx| {
             let mut agent = test_support::execution("agent", id.as_str());
             agent.state = ExecutionState::Unknown;
             agent.agent = Some("claude".into());

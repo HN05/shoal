@@ -95,7 +95,7 @@ fn turn(state: AgentState) -> ActivityState {
 /// The running, queued and stopped agents of `spaces`.
 pub(super) async fn load(manager: &Manager, spaces: &[Space]) -> Result<Agents> {
     Ok(Agents {
-        executions: manager.store.run(store::agent_executions).await?,
+        executions: manager.store.run(|db| store::agent_executions(db)).await?,
         queued: queued(manager).await?,
         stopped: stopped(manager, spaces)?,
     })

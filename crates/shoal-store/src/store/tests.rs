@@ -92,3 +92,57 @@ async fn current_schema_reopen_preserves_active_operations() {
         assert_eq!(reopened.run(operation_snapshot).await.unwrap(), before);
     }
 }
+
+fn repositories(db: &Connection) -> Result<Vec<String>> {
+    Ok(db
+        .prepare("SELECT id FROM repositories ORDER BY id")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+fn insert_repository(db: &Connection, id: &str) -> rusqlite::Result<usize> {
+    db.execute(
+        "INSERT INTO repositories(id,path,source,last_used) VALUES (?1,?1,?1,1)",
+        [id],
+    )
+}
+
+#[tokio::test]
+async fn a_read_refuses_writes_and_leaves_the_connection_writable() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db")).await.unwrap();
+    let refused = store
+        .read(|db| Ok(insert_repository(db, "read")?))
+        .await
+        .unwrap_err();
+    assert!(format!("{refused:#}").contains("readonly"), "{refused:#}");
+    store
+        .write(|db| Ok(insert_repository(db, "written")?))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.read(|db| repositories(db)).await.unwrap(),
+        ["written"]
+    );
+}
+
+#[tokio::test]
+async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db")).await.unwrap();
+    store
+        .write_committing(|tx| {
+            insert_repository(&tx, "committed")?;
+            Ok(tx.commit()?)
+        })
+        .await
+        .unwrap();
+    store
+        .write_committing(|tx| Ok(insert_repository(&tx, "dropped")?))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.read(|db| repositories(db)).await.unwrap(),
+        ["committed"]
+    );
+}

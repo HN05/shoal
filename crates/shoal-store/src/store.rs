@@ -64,16 +64,29 @@ impl Store {
         self.run(|db| write_transaction(db, operation)).await
     }
 
+    /// Run once in an immediate transaction that the operation owns, for one
+    /// that decides its own outcome: `commit()` keeps its changes, and
+    /// dropping the transaction rolls them back, even when it succeeds.
+    pub async fn write_committing<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(Transaction<'_>) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        self.run(|db| operation(db.transaction_with_behavior(TransactionBehavior::Immediate)?))
+            .await
+    }
+
     /// Run once in a deferred transaction, so every query reads one snapshot.
+    /// The connection is query-only meanwhile, so a write fails instead of
+    /// turning the read into a write.
     pub async fn read<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&Transaction<'_>) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         self.run(|db| {
-            let tx = db.transaction()?;
-            let value = operation(&tx)?;
-            tx.commit()?;
-            Ok(value)
+            db.pragma_update(None, "query_only", true)?;
+            let value = read_transaction(db, operation);
+            db.pragma_update(None, "query_only", false)?;
+            value
         })
         .await
     }
@@ -101,6 +114,16 @@ pub fn write_transaction<T>(
     operation: impl FnOnce(&Transaction<'_>) -> Result<T>,
 ) -> Result<T> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let value = operation(&tx)?;
+    tx.commit()?;
+    Ok(value)
+}
+
+fn read_transaction<T>(
+    db: &mut Connection,
+    operation: impl FnOnce(&Transaction<'_>) -> Result<T>,
+) -> Result<T> {
+    let tx = db.transaction()?;
     let value = operation(&tx)?;
     tx.commit()?;
     Ok(value)

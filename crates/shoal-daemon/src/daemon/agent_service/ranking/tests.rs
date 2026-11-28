@@ -208,7 +208,7 @@ async fn a_space_with_a_pr_it_opened_finishes_until_the_pr_merges() {
     let pr = "https://forge.example/team/repo/pulls/3";
     let tier = |state: Option<SnapshotState>| {
         let id = workspace.id.clone();
-        manager.store.read(move |tx| {
+        manager.store.write(move |tx| {
             tx.execute(
                 "INSERT OR IGNORE INTO space_items(space_id,relation,kind,url) VALUES (?1,'opened','pr',?2)",
                 params![id, pr],
@@ -229,7 +229,7 @@ async fn a_space_with_a_pr_it_opened_finishes_until_the_pr_merges() {
     assert_eq!(tier(Some(SnapshotState::Merged)).await.unwrap(), Tier::New);
     // The poll saw it merge while the watch's cursor still says open.
     let id = workspace.id.clone();
-    let tier = manager.store.read(move |tx| {
+    let tier = manager.store.write(move |tx| {
         let merged = watched(Some(SnapshotState::Merged)).snapshot;
         save_observation(tx, &id, pr, &merged)?;
         save_cursor_record(tx, &id, pr, &watched(Some(SnapshotState::Open)))?;
