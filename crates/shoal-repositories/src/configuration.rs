@@ -336,7 +336,7 @@ impl Repositories {
             return Ok(Some(local));
         }
         self.store
-            .run(move |db| crate::contents::checkout_within(db, &local))
+            .read(move |db| crate::contents::checkout_within(db, &local))
             .await
     }
 

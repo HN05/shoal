@@ -82,7 +82,7 @@ impl Repositories {
         }
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
-            .run(move |db| records.repository_in_use(db, &id))
+            .read(move |db| records.repository_in_use(db, &id))
             .await
     }
 
@@ -117,7 +117,7 @@ impl Repositories {
         let id = id.to_owned();
         let cleanup_at = UnixTime::now() + grace;
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 Ok(db.query_row(
                     "INSERT INTO contribution_grace(repository_id, cleanup_at, claimed) VALUES (?1, ?2, 1)
                      ON CONFLICT(repository_id) DO UPDATE SET claimed=1
@@ -133,7 +133,7 @@ impl Repositories {
     /// again.
     async fn begin_grace_pass(&self) -> Result<()> {
         self.store
-            .run(|db| {
+            .write(|db| {
                 db.execute("UPDATE contribution_grace SET claimed=0", [])?;
                 Ok(())
             })
@@ -144,7 +144,7 @@ impl Repositories {
     /// stopped qualifying, so a later pass starts a new one.
     async fn end_unclaimed_grace(&self) -> Result<()> {
         self.store
-            .run(|db| {
+            .write(|db| {
                 db.execute("DELETE FROM contribution_grace WHERE claimed=0", [])?;
                 Ok(())
             })

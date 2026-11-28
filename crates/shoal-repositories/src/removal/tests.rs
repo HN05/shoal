@@ -70,7 +70,7 @@ async fn removal_refuses_a_checkout_holding_another_repositorys_directory() {
     let (id, directory) = (other.id.clone(), reserved.clone());
     repositories
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "UPDATE repositories SET workspaces_dir=?2 WHERE id=?1",
                 rusqlite::params![id, directory.to_str()],
@@ -106,7 +106,7 @@ async fn removal_refuses_a_repository_inside_its_local_config_directory() {
     let nested = directory.join("nested");
     fs::rename(&registered.path, &nested).unwrap();
     let (id, path) = (registered.id, nested.to_str().unwrap().to_owned());
-    let moved = repositories.store.run(move |db| {
+    let moved = repositories.store.write(move |db| {
         db.execute(
             "UPDATE repositories SET path=?2 WHERE id=?1",
             rusqlite::params![id, path],

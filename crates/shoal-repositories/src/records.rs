@@ -15,7 +15,7 @@ use crate::Repositories;
 impl Repositories {
     /// Every registered repository, the most recently used first.
     pub async fn list(&self) -> Result<Vec<Repository>> {
-        self.store.run(|db| all(db)).await
+        self.store.read(|db| all(db)).await
     }
 
     /// Resolve an ID, path, source URL, explicit name, derived name, or
@@ -31,7 +31,7 @@ impl Repositories {
         validate::name("repository", &name)?;
         let repo = self.repository(selector).await?;
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 ensure!(
                     !store::exists(
                         db,
@@ -84,7 +84,7 @@ impl Repositories {
     pub async fn share_as(&self, id: &RepositoryId, url: Option<String>) -> Result<Repository> {
         let id = id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE repositories SET shared_url=?2,
                         contribution=contribution AND ?2 IS NULL WHERE id=?1",
@@ -107,7 +107,7 @@ impl Repositories {
     pub async fn ensure_available(&self, id: &RepositoryId) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 ensure!(
                     !store::repository_removing(db, &id)?,
                     "repository {id} is being removed, or its removal is incomplete; retry shoal repo rm {id} --yes"
@@ -135,7 +135,7 @@ impl Repositories {
     /// Every workspace, as their records stand.
     pub(crate) async fn workspaces(&self) -> Result<Vec<Workspace>> {
         let records = self.records.clone();
-        self.store.run(move |db| records.workspaces(db)).await
+        self.store.read(move |db| records.workspaces(db)).await
     }
 
     /// The workspaces of the repository `id`.

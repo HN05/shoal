@@ -22,7 +22,7 @@ async fn contribution(fixture: &Fixture) -> Repository {
         .register(std::fs::canonicalize(clone).unwrap().display())
         .await;
     let id = repo.id.clone();
-    let marked = fixture.repositories.store.run(move |db| {
+    let marked = fixture.repositories.store.write(move |db| {
         db.execute("UPDATE repositories SET contribution=1 WHERE id=?1", [id])?;
         Ok(())
     });
@@ -52,7 +52,7 @@ async fn a_contribution_waits_out_the_grace_period() {
     sweep(&fixture).await;
     assert!(registered(&fixture, &repo).await);
     let id = repo.id.clone();
-    let over = fixture.repositories.store.run(move |db| {
+    let over = fixture.repositories.store.write(move |db| {
         db.execute(
             "UPDATE contribution_grace SET cleanup_at=0 WHERE repository_id=?1",
             [id],

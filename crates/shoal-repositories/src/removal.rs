@@ -183,7 +183,7 @@ impl Repositories {
     async fn ensure_no_move_or_borrower(&self, id: &RepositoryId) -> Result<()> {
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 store::ensure_repository_not_moving(db, &id)?;
                 records.ensure_no_external_leases(db, &id)
             })
@@ -196,7 +196,7 @@ impl Repositories {
         let id = repo.id.clone();
         let recorded = self
             .store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT directory_id,deleting_files,workspace_paths FROM repository_removals WHERE repository_id=?1",
@@ -401,7 +401,7 @@ impl Repositories {
     async fn record_files_deleting(&self, id: &RepositoryId) -> Result<()> {
         let id = id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE repository_removals SET deleting_files=1 WHERE repository_id=?1",
                     [id],

@@ -47,7 +47,7 @@ impl Repositories {
     /// The repositories whose moves were recorded and have yet to finish.
     pub(super) async fn pending_moves(&self) -> Result<Vec<RepositoryId>> {
         self.store
-            .run(|db| {
+            .read(|db| {
                 Ok(db
                     .prepare("SELECT repository_id FROM repository_moves")?
                     .query_map([], |row| row.get(0))?
@@ -61,7 +61,7 @@ impl Repositories {
     pub(super) async fn movable_states(&self, id: &RepositoryId, running: Running) -> Result<()> {
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
-            .run(move |db| movable_records(db, &*records, &id, running).map(drop))
+            .read(move |db| movable_records(db, &*records, &id, running).map(drop))
             .await
     }
 
@@ -227,7 +227,7 @@ impl Repositories {
     async fn move_intent(&self, id: &RepositoryId) -> Result<Option<Intent>> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 let row = db
                     .query_row(
                         "SELECT source,destination,source_id,destination_id,states,switched

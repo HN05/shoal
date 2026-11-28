@@ -312,7 +312,7 @@ impl Repositories {
     async fn repository_executions(&self, repository_id: &RepositoryId) -> Result<Vec<Execution>> {
         let id = repository_id.to_owned();
         self.store
-            .run(move |db| crate::contents::repository_executions(db, &id))
+            .read(move |db| crate::contents::repository_executions(db, &id))
             .await
     }
 }

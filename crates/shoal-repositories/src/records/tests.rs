@@ -33,7 +33,7 @@ async fn a_contribution_that_becomes_shared_is_no_longer_removed_on_its_own() {
         .unwrap();
     let id = registered.id.clone();
     (repositories.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE repositories SET contribution=1 WHERE id=?1", [id])?;
             Ok(())
         })

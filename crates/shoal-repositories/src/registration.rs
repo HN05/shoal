@@ -176,7 +176,7 @@ impl Repositories {
             .to_owned();
         let id = Uuid::new_v4().to_string();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO repositories (id,path,source,last_used,workspaces_dir,contribution) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(last_used), 0)+1 FROM repositories), ?4, ?5) ON CONFLICT(path) DO NOTHING",
                     params![id, path, source, workspaces_dir, contribution],
