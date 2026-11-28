@@ -47,7 +47,7 @@ impl Spaces {
             repository: true,
         };
         let placement = match self
-            .workspace_placement(&**daemon, &launch, (&shape, true), caller)
+            .workspace_placement(&**daemon, &launch, &shape, caller)
             .await?
         {
             Placed::New(placement) => placement,
@@ -61,6 +61,7 @@ impl Spaces {
         }
         let follows = Follows {
             agent: None,
+            blockers: Vec::new(),
             unfollowed: false,
         };
         let started = self.start_placed(daemon, launch, placement, follows, caller);
@@ -104,7 +105,6 @@ impl Spaces {
         Ok(Placement {
             home: PlacedHome::Workspace(workspace.repository().clone(), opening),
             issue: None,
-            blockers: Vec::new(),
         })
     }
 }

@@ -1,48 +1,110 @@
 //! What holds a launch's agent: the spaces, queued agents and issues the
 //! launch names, and the issues its forge records as blocking the issue the
-//! agent works on.
+//! agent works on. Every launch's agent, in a chat or a workspace, new or
+//! existing, is held the same way.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::launches::Launch;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     forge::items::{
         link::{LinkKind, Selection},
-        reference::ItemInput,
+        reference::{ItemInput, ItemRef},
     },
+    model::Workspace,
     protocol::ItemContext,
     scope::Caller,
+    starts::StartIssue,
 };
 
+/// What a launch's agent starts on: the repository of its space, if any,
+/// and the issue it works on.
+#[derive(Clone, Copy)]
+pub(super) struct AgentWork<'a> {
+    pub repository: Option<&'a RepositoryId>,
+    pub issue: Option<&'a ItemRef>,
+}
+
+impl<'a> AgentWork<'a> {
+    /// On the `issue` a new space of `repository` starts on, read.
+    pub fn on(repository: Option<&'a RepositoryId>, issue: Option<&'a StartIssue>) -> Self {
+        Self {
+            repository,
+            issue: issue.map(|issue| &issue.url),
+        }
+    }
+
+    /// Of the existing `workspace`'s worker, on its assigned issue.
+    pub fn of(workspace: &'a Workspace) -> Self {
+        Self {
+            repository: Some(workspace.repository()),
+            issue: (workspace.links.issue()).map(|issue| &issue.url),
+        }
+    }
+}
+
 impl Spaces {
-    /// An issue is named by its URL. Refused when the repository has no such
-    /// workspace, queued agent or issue.
-    pub(super) async fn named_blockers(
+    /// Nothing for an agent the launch starts now. Otherwise what it names,
+    /// and, unless it brings a task of its own and so does not work on its
+    /// issue, the open issues the forge records as blocking that issue.
+    pub(super) async fn launch_blockers(
         &self,
         daemon: &dyn Daemon,
-        repository: &RepositoryId,
+        launch: &Launch,
+        work: AgentWork<'_>,
+        caller: Option<&Caller>,
+    ) -> Result<Vec<Blocker>> {
+        // What it names must exist even where it starts now.
+        let named = self.named_blockers(daemon, work.repository, &launch.blockers, caller);
+        let named = named.await?;
+        if launch.now {
+            return Ok(Vec::new());
+        }
+        let on_issue = launch.task.is_empty() && launch.prompt.is_none();
+        let forge = match (work.repository, work.issue) {
+            (Some(repository), Some(issue)) if on_issue => {
+                let issue = ItemInput::Url(issue.clone());
+                (self.forge_blockers(daemon, repository, &issue, caller)).await?
+            }
+            _ => Vec::new(),
+        };
+        Ok([named, forge].concat())
+    }
+
+    /// An issue is named by its URL, which a space without a `repository`
+    /// takes as given. Refused when no space, queued agent or issue it can
+    /// wait for has the name.
+    async fn named_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        repository: Option<&RepositoryId>,
         named: &[String],
         caller: Option<&Caller>,
     ) -> Result<Vec<Blocker>> {
         if named.is_empty() {
             return Ok(Vec::new());
         }
-        let context = self.launch_read_context(repository, caller).await?;
+        let context = match repository {
+            Some(repository) => Some(self.launch_read_context(repository, caller).await?),
+            None => None,
+        };
         let mut blockers = Vec::new();
         for input in named {
-            blockers.push(match input.parse()? {
-                Blocker::Issue(issue) => {
-                    Blocker::Issue(self.selected_issue(daemon, &context, issue, caller).await?)
+            blockers.push(match (input.parse()?, &context) {
+                (Blocker::Issue(issue), Some(context)) => {
+                    Blocker::Issue(self.selected_issue(daemon, context, issue, caller).await?)
                 }
-                blocker => blocker,
+                (Blocker::Issue(ItemInput::Number(number)), None) => bail!(
+                    "a space without a repository reads no issue #{number}; pass --add-blocker <issue URL>"
+                ),
+                (blocker, _) => blocker,
             });
         }
-        daemon
-            .check_blockers(Some(repository), blockers.clone())
-            .await?;
+        daemon.check_blockers(repository, blockers.clone()).await?;
         Ok(blockers)
     }
 
@@ -69,7 +131,7 @@ impl Spaces {
 
     /// Open ones only. A forge that cannot list them, such as a repository
     /// with blocking issues turned off, leaves them out.
-    pub(super) async fn forge_blockers(
+    async fn forge_blockers(
         &self,
         daemon: &dyn Daemon,
         repository: &RepositoryId,

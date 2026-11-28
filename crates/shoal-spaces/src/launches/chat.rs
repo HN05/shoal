@@ -33,7 +33,6 @@ impl Spaces {
         Ok(Placement {
             home: PlacedHome::Chat(home),
             issue,
-            blockers: Vec::new(),
         })
     }
 

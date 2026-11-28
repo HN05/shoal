@@ -4,13 +4,11 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
 use shoal_protocol::launches::{Launch, LaunchSource, SpaceChoice};
-use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::{Launched, Started};
 use shoal_protocol::space_names::SpaceSelector;
 
-use super::shape::Shape;
+use super::{blockers::AgentWork, shape::Shape, space::agent_request};
 use crate::{
-    forge::items::reference::ItemInput,
     model::Workspace,
     protocol::operations::LaunchRequest,
     scope::{Caller, ScopeRefusal},
@@ -34,18 +32,17 @@ impl Spaces {
             .cloned()
             .context("the launch names no workspace")?;
         let workspace = self.workspace(&selector).await?;
-        let request = worker_request(launch, shape, source);
+        let request = agent_request(&launch, &shape.mode, source);
         if let Some(caller) = caller {
             let allowed = self
                 .ensure_worker_allowed(daemon, caller, &mut selector, &request)
                 .await;
             ScopeRefusal::of(allowed)?;
         }
-        let blockers = self
-            .worker_blockers(daemon, &workspace, &request, caller)
-            .await?;
+        let work = AgentWork::of(&workspace);
+        let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
         let entry = daemon
-            .queue_agent(&selector, request.launch, blockers, None)
+            .queue_agent(&selector, request, blockers, None)
             .await?;
         Ok(queued(workspace, entry))
     }
@@ -75,8 +72,8 @@ impl Spaces {
                 .await?;
         }
         let workspace = self.workspace(&selector).await?;
-        let repository = workspace.repository();
-        (self.named_blockers(daemon, repository, &launch.blockers, caller)).await?;
+        let work = AgentWork::of(&workspace);
+        self.launch_blockers(daemon, launch, work, caller).await?;
         self.check_takes_worker(daemon, launch, &workspace).await?;
         Ok(workspace)
     }
@@ -103,9 +100,8 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: &Caller,
         selector: &mut SpaceSelector,
-        request: &WorkerRequest,
+        launch: &LaunchRequest,
     ) -> Result<()> {
-        let launch = &request.launch;
         let (mode, given) = (launch.mode.as_ref(), &launch.narrowing);
         (daemon.ensure_may_replace(caller, selector, launch.replace)).await?;
         let target = daemon
@@ -120,32 +116,6 @@ impl Spaces {
         }
         Ok(())
     }
-
-    /// What it names, and, unless it starts now or on a task of its own, the
-    /// issues the forge records as blocking the workspace's issue.
-    async fn worker_blockers(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        request: &WorkerRequest,
-        caller: Option<&Caller>,
-    ) -> Result<Vec<Blocker>> {
-        let repository = workspace.repository();
-        let mut blockers =
-            (self.named_blockers(daemon, repository, &request.blockers, caller)).await?;
-        let on_issue = request.launch.args.is_empty() && request.launch.prompt.is_none();
-        if request.launch.now {
-            return Ok(Vec::new());
-        }
-        if let Some(issue) = workspace.links.issue().filter(|_| on_issue) {
-            let issue = ItemInput::Url(issue.url.clone());
-            blockers.extend(
-                self.forge_blockers(daemon, repository, &issue, caller)
-                    .await?,
-            );
-        }
-        Ok(blockers)
-    }
 }
 
 fn queued(workspace: Workspace, entry: crate::model::QueueEntry) -> Launched {
@@ -156,17 +126,5 @@ fn queued(workspace: Workspace, entry: crate::model::QueueEntry) -> Launched {
         start: Started::Worker,
         machine: None,
         placement: None,
-    }
-}
-
-struct WorkerRequest {
-    launch: LaunchRequest,
-    blockers: Vec<String>,
-}
-
-fn worker_request(launch: Launch, shape: Shape, source: LaunchSource) -> WorkerRequest {
-    WorkerRequest {
-        launch: super::space::agent_request(&launch, &shape.mode, source),
-        blockers: launch.blockers,
     }
 }

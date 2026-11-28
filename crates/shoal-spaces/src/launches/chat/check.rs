@@ -5,15 +5,15 @@ use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_protocol::launches::Launch;
 
-use super::super::shape::Shape;
+use super::super::{blockers::AgentWork, shape::Shape};
 use crate::{
     model::Workspace,
     {scope::Caller, starts::Home},
 };
 
 impl Spaces {
-    /// Settles as [`Self::chat_placement`] does. Returns the workspace whose
-    /// worktree the chat runs in, if any.
+    /// Settles as [`Self::chat_placement`] does, and what holds its agent.
+    /// Returns the workspace whose worktree the chat runs in, if any.
     pub(in crate::launches) async fn check_chat_placement(
         &self,
         daemon: &dyn Daemon,
@@ -21,7 +21,7 @@ impl Spaces {
         shape: &Shape,
         caller: Option<&Caller>,
     ) -> Result<Option<Workspace>> {
-        let (home, _) = self
+        let (home, issue) = self
             .settle_chat(daemon, launch, shape, true, caller)
             .await?;
         let host = match &home {
@@ -30,6 +30,8 @@ impl Spaces {
         };
         let repository = self.home_repository(daemon, &home).await?;
         (self.check_launch_parent(daemon, launch, repository.as_ref(), caller)).await?;
+        let work = AgentWork::on(repository.as_ref(), issue.as_ref());
+        self.launch_blockers(daemon, launch, work, caller).await?;
         Ok(host)
     }
 }

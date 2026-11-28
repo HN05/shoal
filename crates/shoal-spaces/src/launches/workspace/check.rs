@@ -14,18 +14,21 @@ use crate::{
 
 impl Spaces {
     /// Settles as [`Self::workspace_placement`] does, short of fetching a
-    /// PR's branches, with what a picker has yet to choose left open.
-    /// Returns the existing workspace the start goes into instead, the one
-    /// with the branch it names or that its issue reopens, and refuses one
-    /// with an agent of its own the launch does not replace.
+    /// PR's branches, with what a picker has yet to choose left open, and
+    /// what holds its agent. Returns the existing workspace the start goes
+    /// into instead, the one with the branch it names or that its issue
+    /// reopens, and refuses one with an agent of its own the launch does not
+    /// replace.
     pub(in crate::launches) async fn check_workspace_placement(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: Option<&Caller>,
     ) -> Result<Option<Workspace>> {
+        let settling = self.settle_workspace(daemon, launch, false, caller).await?;
+        (self.launch_blockers(daemon, launch, settling.agent_work(), caller)).await?;
         let workspace = self
-            .check_workspace_creation(daemon, launch, caller)
+            .check_settling(daemon, launch, settling, caller)
             .await?;
         if let Some(workspace) = &workspace {
             self.check_takes_worker(daemon, launch, workspace).await?;
@@ -41,7 +44,19 @@ impl Spaces {
         launch: &Launch,
         caller: Option<&Caller>,
     ) -> Result<Option<Workspace>> {
-        match self.settle_workspace(daemon, launch, false, caller).await? {
+        let settling = self.settle_workspace(daemon, launch, false, caller).await?;
+        self.check_settling(daemon, launch, settling, caller).await
+    }
+
+    /// Returns the existing workspace `settling` opens.
+    async fn check_settling(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        settling: Settling,
+        caller: Option<&Caller>,
+    ) -> Result<Option<Workspace>> {
+        match settling {
             Settling::New(settled) => {
                 let reopened = self.reopened_workspace(daemon, &settled).await?;
                 (self.check_settled(daemon, launch, *settled, caller).await)?;

@@ -8,10 +8,11 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 
-use super::shape::Shape;
+use super::{blockers::AgentWork, shape::Shape};
 use crate::{
     model::{SpaceKind, Workspace},
     scope::Caller,
+    starts::StartIssue,
 };
 use shoal_core::launches;
 
@@ -112,8 +113,8 @@ impl Spaces {
         }
     }
 
-    /// The parent it goes below, the blockers it names and the issue it
-    /// starts on, which every kind reads. Returns the workspace it names
+    /// The parent it goes below, the issue it starts on and what holds its
+    /// agent, which every kind reads. Returns the workspace it names
     /// with `--in`.
     async fn check_shared(
         &self,
@@ -123,11 +124,14 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<Option<Workspace>> {
         (self.check_launch_parent(daemon, launch, repository, caller)).await?;
-        if let Some(repository) = repository {
-            (self.named_blockers(daemon, repository, &launch.blockers, caller)).await?;
-            self.check_launch_issue(daemon, launch, repository, caller)
-                .await?;
-        }
+        let issue = match repository {
+            Some(repository) => {
+                (self.check_launch_issue(daemon, launch, repository, caller)).await?
+            }
+            None => None,
+        };
+        let work = AgentWork::on(repository, issue.as_ref());
+        self.launch_blockers(daemon, launch, work, caller).await?;
         match named_workspace(launch) {
             Some(workspace) => self.workspace(workspace).await.map(Some),
             None => Ok(None),
@@ -142,15 +146,13 @@ impl Spaces {
         launch: &Launch,
         repository: &RepositoryId,
         caller: Option<&Caller>,
-    ) -> Result<()> {
+    ) -> Result<Option<StartIssue>> {
         let Some(issue) = launches::named_issue(launch)? else {
-            return Ok(());
+            return Ok(None);
         };
         let by_url = launch.name.is_some();
-        (self
-            .launch_issue(daemon, &issue, (repository, by_url), caller)
-            .await)
-            .map(drop)
+        let read = self.launch_issue(daemon, &issue, (repository, by_url), caller);
+        read.await.map(Some)
     }
 
     /// Refuses the workspace whose worktree the space runs in, one outside a

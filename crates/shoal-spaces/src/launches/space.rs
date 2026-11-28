@@ -13,7 +13,7 @@ use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-use super::shape::Shape;
+use super::{blockers::AgentWork, shape::Shape};
 use crate::{
     config::modes::ModeName,
     forge::items::reference::ItemInput,
@@ -27,11 +27,10 @@ use crate::{
 };
 use shoal_core::launches;
 
-/// The issue it starts on, read, and what holds its agent.
+/// Where the space lives, and the issue it starts on, read.
 pub(super) struct Placement {
     pub home: PlacedHome,
     pub issue: Option<StartIssue>,
-    pub blockers: Vec<Blocker>,
 }
 
 pub(super) enum PlacedHome {
@@ -39,10 +38,11 @@ pub(super) enum PlacedHome {
     Workspace(RepositoryId, crate::start_plan::Opening),
 }
 
-/// The agent it queues, if any, and whether nothing follows its
-/// preparation, which may then wait for disk space.
+/// The agent it queues, if any, with what holds it, and whether nothing
+/// follows its preparation, which may then wait for disk space.
 pub(super) struct Follows {
     pub agent: Option<LaunchRequest>,
+    pub blockers: Vec<Blocker>,
     pub unfollowed: bool,
 }
 
@@ -70,7 +70,7 @@ impl Spaces {
                     .await?,
             ),
             SpaceKind::Workspace => {
-                self.workspace_placement(&**daemon, &launch, (&shape, false), caller)
+                self.workspace_placement(&**daemon, &launch, &shape, caller)
                     .await?
             }
         };
@@ -85,13 +85,32 @@ impl Spaces {
                 return Box::pin(self.launch_space(daemon, chat, shape, source, caller)).await;
             }
         };
-        let agent = Some(agent_request(&launch, &shape.mode, source));
-        let follows = Follows {
-            agent,
-            unfollowed: true,
-        };
+        let follows = self.agent_follows(&**daemon, &launch, (&shape, source), &placement, caller);
+        let follows = follows.await?;
         let started = self.start_placed(daemon, launch, placement, follows, caller);
         Ok(started.await?.launched())
+    }
+
+    /// Its agent, held by what blocks the work it starts on in its
+    /// `placement`.
+    async fn agent_follows(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        (shape, source): (&Shape, LaunchSource),
+        placement: &Placement,
+        caller: Option<&Caller>,
+    ) -> Result<Follows> {
+        let repository = match &placement.home {
+            PlacedHome::Chat(home) => self.home_repository(daemon, home).await?,
+            PlacedHome::Workspace(repository, _) => Some(repository.clone()),
+        };
+        let work = AgentWork::on(repository.as_ref(), placement.issue.as_ref());
+        Ok(Follows {
+            agent: Some(agent_request(launch, &shape.mode, source)),
+            blockers: (self.launch_blockers(daemon, launch, work, caller)).await?,
+            unfollowed: true,
+        })
     }
 
     pub(super) async fn start_placed(
@@ -117,21 +136,15 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: Launch,
-        Placement {
-            home,
-            issue,
-            mut blockers,
-            ..
-        }: Placement,
-        Follows { agent, unfollowed }: Follows,
+        Placement { home, issue }: Placement,
+        Follows {
+            agent,
+            blockers,
+            unfollowed,
+        }: Follows,
         profile: &'a mut Option<String>,
     ) -> Result<SpaceStart<'a>> {
         let (home, pr, name) = placed_home(home, launch.name.clone(), profile);
-        // A launch that starts now waits for nothing, what it names
-        // included.
-        if launch.now {
-            blockers.clear();
-        }
         let new = NewSpace {
             name,
             parent: self.parent_space_id(daemon, launch.parent.as_ref()).await?,

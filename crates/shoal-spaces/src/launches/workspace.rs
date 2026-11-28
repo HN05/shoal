@@ -1,20 +1,19 @@
-//! Where a launch's new workspace goes, what it starts on, and what holds
-//! its agent. A branch an existing workspace has starts that workspace's
-//! own agent, and a launch without a branch or issue begins as a chat.
+//! Where a launch's new workspace goes and what it starts on. A branch an
+//! existing workspace has starts that workspace's own agent, and a launch
+//! without a branch or issue begins as a chat.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_protocol::launches::{Launch, SpaceChoice};
-use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
 use anyhow::Result;
 
 use super::{
+    blockers::AgentWork,
     shape::Shape,
     space::{Placed, PlacedHome, Placement},
 };
 use crate::{
-    forge::items::reference::ItemInput,
     model::{Repository, SpaceKind, Workspace},
     start_plan::Creation,
     {scope::Caller, starts::StartIssue},
@@ -26,13 +25,18 @@ pub mod check;
 mod copy;
 mod target;
 
-/// Its repository, what it creates, the issue it starts on, read, and the
-/// blockers it names.
+/// Its repository, what it creates, and the issue it starts on, read.
 pub(super) struct Settled {
     pub repo: Repository,
     pub creation: Creation,
     pub issue: Option<StartIssue>,
-    pub blockers: Vec<Blocker>,
+}
+
+impl Settled {
+    /// What its agent starts on.
+    pub fn agent_work(&self) -> AgentWork<'_> {
+        AgentWork::on(Some(&self.repo.id), self.issue.as_ref())
+    }
 }
 
 /// A new workspace, or the existing one that has the branch the launch
@@ -42,14 +46,22 @@ pub(super) enum Settling {
     Existing(Box<Workspace>),
 }
 
+impl Settling {
+    /// What the agent of the workspace it settles starts on.
+    pub fn agent_work(&self) -> AgentWork<'_> {
+        match self {
+            Self::New(settled) => settled.agent_work(),
+            Self::Existing(workspace) => AgentWork::of(workspace),
+        }
+    }
+}
+
 impl Spaces {
-    /// The agent is held by what blocks its issue unless the launch
-    /// `creates` the workspace alone.
     pub(super) async fn workspace_placement(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        (shape, creates): (&Shape, bool),
+        shape: &Shape,
         caller: Option<&Caller>,
     ) -> Result<Placed> {
         let settled = match self.settle_workspace(daemon, launch, true, caller).await? {
@@ -62,27 +74,13 @@ impl Spaces {
             repo,
             creation,
             issue,
-            mut blockers,
         } = settled;
         if issue.is_none() && creation.unsettled() {
             return as_chat(launch, shape, &repo);
         }
-        let opening = creation.opening()?;
-        // An agent that starts now waits for nothing, and a creation starts
-        // none.
-        if !creates
-            && !launch.now
-            && let Some(issue) = &issue
-        {
-            blockers.extend(
-                self.issue_forge_blockers(daemon, &repo, issue, caller)
-                    .await?,
-            );
-        }
         Ok(Placed::New(Placement {
-            home: PlacedHome::Workspace(repo.id, opening),
+            home: PlacedHome::Workspace(repo.id, creation.opening()?),
             issue,
-            blockers,
         }))
     }
 
@@ -101,10 +99,6 @@ impl Spaces {
         let reading = (&state, fetches, caller);
         let target = self.workspace_target(daemon, launch, &mut creation, copied.as_ref(), reading);
         let target = target.await?;
-        // What it names to wait for holds a new workspace's agent and an
-        // existing one's alike.
-        let blockers =
-            (self.named_blockers(daemon, &target.repo.id, &launch.blockers, caller)).await?;
         let selector = (&target.repo.id).into();
         let settled = self.settle_branch(
             daemon,
@@ -134,7 +128,6 @@ impl Spaces {
             creation: creation.await?,
             repo: target.repo,
             issue,
-            blockers,
         })))
     }
 
@@ -148,17 +141,6 @@ impl Spaces {
     ) -> Result<Creation> {
         let titled = issue.and_then(|issue| Some((&issue.url, issue.title.as_deref()?)));
         branch::issue_settled(workspaces, repo, creation, titled).await
-    }
-
-    async fn issue_forge_blockers(
-        &self,
-        daemon: &dyn Daemon,
-        repo: &Repository,
-        issue: &StartIssue,
-        caller: Option<&Caller>,
-    ) -> Result<Vec<Blocker>> {
-        let input = ItemInput::Url(issue.url.clone());
-        self.forge_blockers(daemon, &repo.id, &input, caller).await
     }
 
     /// A copy's repository comes with it.
