@@ -39,6 +39,23 @@ pub fn saves_agent(paths: &Paths, space_id: &SpaceId) -> Result<bool> {
     Ok(false)
 }
 
+/// The spaces with a [`StateFiles::space_state`] directory, which
+/// [`saves_agent`] reads.
+pub fn spaces_with_state(paths: &Paths) -> Result<Vec<SpaceId>> {
+    let entries = match std::fs::read_dir(paths.spaces_state()) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut spaces = Vec::new();
+    for entry in entries {
+        if let Ok(id) = entry?.file_name().into_string() {
+            spaces.push(SpaceId::from(id));
+        }
+    }
+    Ok(spaces)
+}
+
 /// A command `shoal stop` interrupted, reported by `shoal resume` instead of
 /// being rerun: replaying an arbitrary command is not known to be safe.
 #[derive(Debug, Serialize, Deserialize)]
@@ -156,7 +173,7 @@ pub(super) fn waits(record: &Record) -> bool {
 /// Whether any workspace has stopped work that waits for `shoal resume`;
 /// readable while the daemon is down.
 pub fn any_pending(paths: &Paths) -> bool {
-    let Ok(entries) = std::fs::read_dir(paths.state.join("workspaces")) else {
+    let Ok(entries) = std::fs::read_dir(paths.spaces_state()) else {
         return false;
     };
     entries.flatten().any(|entry| {

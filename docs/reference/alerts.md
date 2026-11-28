@@ -61,17 +61,16 @@ every agent of the repository it names. Without a value, `--repo` takes the
 current checkout's or workspace's repository, or else one you pick.
 
 `--all` and `--repo` reach every space but the sender's own and those being
-removed:
+removed, a workspace or a chat, whose agent:
 
-- a chat, running or stopped;
-- a workspace whose agent runs, working or idle;
-- a workspace whose agent is stopped, waits for its restore, is queued to
-  start or restore, or has a wrapper waiting to reattach, as after a daemon
-  restart.
+- runs, working or idle;
+- is stopped, waits for its restore, is queued to start or restore, or has a
+  wrapper waiting to reattach, as after a daemon restart.
 
-A workspace without any agent gets nothing. An agent that runs connected
-receives the alert now, and any other once it next runs. The alert starts none
-of them. The exception is an idle agent Shoal stopped whose restore waits for
+A space without an agent, such as one whose stopped agent
+`shoal restore --discard-agent` discarded, gets nothing. An agent that runs
+connected receives the alert now, and any other once it next runs. The alert
+starts none of them. The exception is an idle agent Shoal stopped whose restore waits for
 an update: an alert to its space alone starts it.
 
 A space may refuse the alert, such as one whose unread alerts are full or that

@@ -48,12 +48,17 @@ pub trait StateFiles {
         self.state().join("releases")
     }
 
+    /// The directory of each space's [`Self::space_state`], named by its ID.
+    /// It keeps the name it had when only workspaces had one.
+    fn spaces_state(&self) -> PathBuf {
+        self.state().join("workspaces")
+    }
+
     /// Run data Shoal keeps for one space, a workspace or a chat, such as
     /// its agents' recovery records and detached session logs; deleted with
-    /// the space's record. The directory keeps the name it had when only
-    /// workspaces had one.
+    /// the space's record.
     fn space_state(&self, space_id: &SpaceId) -> PathBuf {
-        self.state().join("workspaces").join(space_id)
+        self.spaces_state().join(space_id)
     }
 
     /// What the viewer of the space's demo `demo` writes to its standard

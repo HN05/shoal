@@ -1,6 +1,6 @@
 //! What `shoal-coordination` needs of the rest of the daemon, which the
 //! daemon implements here.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -29,7 +29,7 @@ use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Outcome, Thread};
-use shoal_store::tree::TrackedAgents;
+use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use crate::{
     config::{Config, Effective},
@@ -198,16 +198,8 @@ impl Agents for Manager {
         Box::pin(self.agents.running_agent_workspaces())
     }
 
-    fn recorded_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(self.agents.recorded_agent_spaces())
-    }
-
-    fn queued_agent_workspaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(self.agents.queued_agent_workspaces())
-    }
-
-    fn has_saved_agent(&self, id: &SpaceId) -> bool {
-        self.agents.has_saved_agent(id)
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
+        Box::pin(self.agents.own_agents())
     }
 
     fn queue_alert<'a>(

@@ -1,5 +1,5 @@
 //! What coordination needs of the rest of the daemon.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -27,7 +27,7 @@ use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::threads::{Outcome, Thread};
-use shoal_store::tree::TrackedAgents;
+use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use crate::alerts::NewAlert;
 use crate::config::{Config, Effective};
@@ -152,14 +152,8 @@ pub trait Agents: Send + Sync {
     /// The workspaces whose agent the daemon tracks now.
     fn running_agent_workspaces(&self) -> BoxFuture<'_, Vec<SpaceId>>;
 
-    /// The spaces with a recorded agent, running or not.
-    fn recorded_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
-
-    /// The workspaces with an agent queued to start.
-    fn queued_agent_workspaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
-
-    /// Whether a stopped agent of the space `id` saved its work.
-    fn has_saved_agent(&self, id: &SpaceId) -> bool;
+    /// The spaces with an agent of their own.
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
 
     /// Queue `alert` for the agents of the space `id`; its ID.
     fn queue_alert<'a>(

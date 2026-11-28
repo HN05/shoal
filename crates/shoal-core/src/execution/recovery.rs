@@ -34,6 +34,7 @@ pub use record::{
 pub use restore_requests::{forget_restore_request, request_restore, restore_requests};
 pub use saved::{
     SavedExt, agent_records, any_pending, pending, pending_except, save_command, saves_agent,
+    spaces_with_state,
 };
 use sessions::reported_session;
 pub use sessions::{forget_session, held_sessions, save_session, valid_session};

@@ -35,7 +35,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Outcome, Thread};
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
-use shoal_store::tree::TrackedAgents;
+use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use crate::{
     Coordination,
@@ -481,17 +481,9 @@ impl Agents for StandIn {
         Box::pin(async { agents })
     }
 
-    fn recorded_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         let agents = self.agents.lock().unwrap().clone();
-        Box::pin(async { Ok(agents) })
-    }
-
-    fn queued_agent_workspaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(async { Ok(HashSet::new()) })
-    }
-
-    fn has_saved_agent(&self, _: &SpaceId) -> bool {
-        false
+        Box::pin(async { Ok(OwnAgents::new(agents, [])) })
     }
 
     fn queue_alert<'a>(

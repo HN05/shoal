@@ -74,7 +74,7 @@ use shoal_protocol::threads::{Outcome, Thread};
 use shoal_refs::CommitId;
 use shoal_schedule::placement::snapshot::Request;
 use shoal_store::test_support::seeds;
-use shoal_store::tree::TrackedAgents;
+use shoal_store::tree::{OwnAgents, TrackedAgents};
 use tokio::sync::{MutexGuard, OwnedMutexGuard};
 
 use crate::Spaces;
@@ -2090,17 +2090,14 @@ impl shoal_coordination::daemon::Agents for StandIn {
         Box::pin(async { executions.into_iter().map(|(space, _)| space).collect() })
     }
 
-    fn recorded_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         let executions = self.agents.executions(None);
-        Box::pin(async { Ok(executions.into_iter().map(|(space, _)| space).collect()) })
-    }
-
-    fn queued_agent_workspaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn has_saved_agent(&self, _: &SpaceId) -> bool {
-        Default::default()
+        Box::pin(async {
+            Ok(OwnAgents::new(
+                executions.into_iter().map(|(space, _)| space),
+                [],
+            ))
+        })
     }
 
     fn queue_alert<'a>(

@@ -61,9 +61,15 @@ Every reader of the tree takes one walk up or one walk down the parent link,
 with no branch on kind. The store offers both walks, as
 [Composition](daemon.md#composition) says.
 
-A walk asks each space one question: whether it has an agent. A space has one
-when its workspace's agent runs, its chat's agent runs, or a restore of either
-waits in the queue.
+A walk up for a coordinator asks each space whether it has an agent that acts
+now: one that runs, or one whose restore waits in the queue.
+
+### An agent of its own
+
+A space has an agent of its own while one runs, is recorded, waits in the agent
+queue or is saved for `shoal resume`. One rule decides this for every space,
+whatever its kind. A stopped space thus keeps an agent of its own. A space whose
+agent was discarded has none, until another starts there.
 
 ### Scope through the tree
 

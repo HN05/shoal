@@ -1,17 +1,15 @@
 //! Whom an alert reaches. Every alert takes this decision.
 use crate::{Coordination, daemon::Daemon};
-use std::collections::HashSet;
-
 use anyhow::Result;
 
 use anyhow::bail;
 use rusqlite::Connection;
-use shoal_store::tree::{self, Receiver};
+use shoal_store::tree::{self, OwnAgents, Receiver};
 
 use crate::{
     alerts::{NewAlert, Sent},
     daemon::PassedUp,
-    model::{Space, SpaceKind},
+    model::Space,
     notifications::Source,
     repository::Selector,
     scope::Caller,
@@ -135,7 +133,7 @@ impl Coordination {
         match route {
             Route::Space(selector) => {
                 let space = daemon.space(selector).await?;
-                let reader = self.reader(daemon, &self.agents(daemon).await?, &space);
+                let reader = Self::reader(&daemon.own_agents().await?, &space.id);
                 Ok(Recipients::Spaces(vec![(space, reader)]))
             }
             Route::All { caller, repository } => {
@@ -188,10 +186,10 @@ impl Coordination {
         let mut spaces = daemon.spaces_within(below).await?;
         spaces.retain(|space| self.addressed(daemon, space, repository.as_ref(), sender));
         spaces.sort_by(|a, b| a.name.cmp(&b.name));
-        let agents = self.agents(daemon).await?;
+        let agents = daemon.own_agents().await?;
         Ok((spaces.into_iter())
             .map(|space| {
-                let reader = self.reader(daemon, &agents, &space);
+                let reader = Self::reader(&agents, &space.id);
                 (space, reader)
             })
             .filter(|(_, reader)| *reader != Reader::Nobody)
@@ -213,45 +211,18 @@ impl Coordination {
             && !daemon.being_removed(space)
     }
 
-    /// The workspaces whose agents run, and those with an agent's execution
-    /// recorded or queued.
-    async fn agents(&self, daemon: &dyn Daemon) -> Result<WorkspaceAgents> {
-        Ok(WorkspaceAgents {
-            running: daemon.running_agent_workspaces().await,
-            recorded: daemon.recorded_agent_spaces().await?,
-            queued: daemon.queued_agent_workspaces().await?,
-        })
-    }
-
-    /// Who reads an alert queued for `space`, given the workspaces'
-    /// `agents`: a chat always has an agent, which runs until it stops; a
-    /// workspace's agent runs connected, or is reattaching, stopped, queued
-    /// or waiting for its restore, or the workspace has none.
-    fn reader(&self, daemon: &dyn Daemon, agents: &WorkspaceAgents, space: &Space) -> Reader {
-        let id = &space.id;
-        match space.kind() {
-            SpaceKind::Workspace if agents.running.contains(id) => Reader::Now,
-            SpaceKind::Workspace
-                if agents.recorded.contains(id)
-                    || agents.queued.contains(id)
-                    || daemon.has_saved_agent(id) =>
-            {
-                Reader::OnStart
-            }
-            SpaceKind::Workspace => Reader::Nobody,
-            SpaceKind::Chat if space.running => Reader::Now,
-            SpaceKind::Chat => Reader::OnStart,
+    /// Who reads an alert queued for the space `id`, given the spaces with
+    /// `agents` of their own: its agent runs connected, or is reattaching,
+    /// stopped, queued or waiting for its restore, or the space has none.
+    fn reader(agents: &OwnAgents, id: &SpaceId) -> Reader {
+        if agents.runs(id) {
+            Reader::Now
+        } else if agents.has(id) {
+            Reader::OnStart
+        } else {
+            Reader::Nobody
         }
     }
-}
-
-/// The workspaces whose agents run, and those with an agent's execution
-/// recorded, such as one whose wrapper waits to reattach, or queued to start
-/// or restore.
-struct WorkspaceAgents {
-    running: Vec<SpaceId>,
-    recorded: HashSet<SpaceId>,
-    queued: HashSet<SpaceId>,
 }
 
 /// The coordinator of the space `id` for an event from `source`: the

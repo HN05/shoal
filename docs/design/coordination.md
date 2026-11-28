@@ -25,6 +25,11 @@ operation.
 Scoped processes read their own space's alerts. They send alerts down only to
 the agents of the spaces below their own, which they coordinate.
 
+An alert sent down waits for the space's [agent of its
+own](spaces.md#an-agent-of-its-own), now when it runs and else once it next
+runs. A space without one receives the alert only when an agent next starts
+there.
+
 An alert sent up is one line, since it may reach the user's terminal
 notification. An alert sent down may span lines, because instructions to an
 agent often need several.

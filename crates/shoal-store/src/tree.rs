@@ -1,6 +1,8 @@
 //! The walks of the tree of spaces in `space_parents`, and the reads of it
 //! that more than one subsystem shares. Every subsystem that follows the
 //! tree builds its queries on these walks.
+use std::collections::HashSet;
+
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
@@ -20,6 +22,39 @@ impl TrackedAgents {
     /// The JSON array of IDs that [`runs_agent`] reads as `?2`.
     pub fn parameter(&self) -> String {
         serde_json::Value::from(self.0.iter().map(SpaceId::as_str).collect::<Vec<_>>()).to_string()
+    }
+}
+
+/// The spaces with an agent of their own: one that runs, is recorded, is
+/// queued to start or restore, or is saved for `shoal resume`. A space whose
+/// agent was discarded has none. See `docs/design/spaces.md`.
+#[derive(Debug, Clone, Default)]
+pub struct OwnAgents {
+    running: HashSet<SpaceId>,
+    waiting: HashSet<SpaceId>,
+}
+
+impl OwnAgents {
+    /// The spaces whose agents run, and those whose agent waits to run
+    /// again.
+    pub fn new(
+        running: impl IntoIterator<Item = SpaceId>,
+        waiting: impl IntoIterator<Item = SpaceId>,
+    ) -> Self {
+        Self {
+            running: running.into_iter().collect(),
+            waiting: waiting.into_iter().collect(),
+        }
+    }
+
+    /// Whether the agent of the space `id` runs.
+    pub fn runs(&self, id: &SpaceId) -> bool {
+        self.running.contains(id)
+    }
+
+    /// Whether the space `id` has an agent of its own.
+    pub fn has(&self, id: &SpaceId) -> bool {
+        self.runs(id) || self.waiting.contains(id)
     }
 }
 

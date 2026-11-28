@@ -38,6 +38,7 @@ pub mod oom_kills;
 pub mod oom_scores;
 pub mod overload;
 pub mod overload_recovery;
+pub mod own_agents;
 pub mod pause;
 pub mod places;
 pub mod program_status;
