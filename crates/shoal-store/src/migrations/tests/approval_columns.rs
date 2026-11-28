@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 /// A database at the floor with a repository and its workspace, and the
 /// requests `records`, each stored under its key with the owner it names.
-fn at_floor_with(records: &[Value]) -> Result<Connection> {
+pub(super) fn at_floor_with(records: &[Value]) -> Result<Connection> {
     let db = at_floor()?;
     db.execute_batch(
         "INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
@@ -37,7 +37,7 @@ fn at_floor_with(records: &[Value]) -> Result<Connection> {
 }
 
 /// A request's record as Shoal before migration 320 stored it.
-fn stored(key: &str, item: i64, extra: Value) -> Value {
+pub(super) fn stored(key: &str, item: i64, extra: Value) -> Value {
     let mut record = json!({
         "space_number": 3, "item": item, "number": format!("3.{item}"), "key": key,
         "space_id": "work", "space": "worker", "target": "push", "name": "refs/heads/worker",

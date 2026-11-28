@@ -7,6 +7,7 @@ use rusqlite::Connection;
 mod agent_modes;
 mod alert_attachments;
 mod approval_columns;
+mod approval_record_fields;
 mod checkpoint_columns;
 mod clean_request_columns;
 mod completion_error;
@@ -30,7 +31,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 341;
+pub const SCHEMA_VERSION: i64 = 342;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -274,6 +275,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         341,
         include_str!("migrations/0341_job_handles.sql"),
         Some(Step::Before(job_handles::move_into_columns)),
+    ),
+    (
+        342,
+        include_str!("migrations/0342_approval_record_fields.sql"),
+        Some(Step::Before(approval_record_fields::drop_unwritten_fields)),
     ),
 ];
 

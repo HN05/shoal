@@ -1,0 +1,2 @@
+-- An approval request's record holds only the fields Shoal writes there,
+-- which the migration's preparation kept.
