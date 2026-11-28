@@ -3,8 +3,6 @@
 
 use shoal_states::states;
 
-use crate::ci::CiAction;
-
 states!(
     /// A change Shoal made to an item: an [`Action`](crate::items::action::Action),
     /// a CI action, opening the item or approving its waiting runs.
@@ -37,15 +35,6 @@ impl ItemChange {
     /// The change as an error names it, such as "request changes".
     pub fn verb(self) -> String {
         self.as_str().replace('_', " ")
-    }
-}
-
-impl From<CiAction> for ItemChange {
-    fn from(action: CiAction) -> Self {
-        match action {
-            CiAction::Rerun => Self::Rerun,
-            CiAction::Cancel => Self::Cancel,
-        }
     }
 }
 

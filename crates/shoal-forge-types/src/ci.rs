@@ -13,6 +13,7 @@ use shoal_states::states;
 
 use crate::capability::Capability;
 use crate::ci::check_state::CheckState;
+use crate::items::change::ItemChange;
 
 states!(CiAction: ValueEnum {
     Rerun => "rerun",
@@ -79,6 +80,15 @@ impl CiAction {
         match self {
             Self::Rerun => Capability::RerunJobs,
             Self::Cancel => Capability::CancelJobs,
+        }
+    }
+}
+
+impl From<CiAction> for ItemChange {
+    fn from(action: CiAction) -> Self {
+        match action {
+            CiAction::Rerun => Self::Rerun,
+            CiAction::Cancel => Self::Cancel,
         }
     }
 }
