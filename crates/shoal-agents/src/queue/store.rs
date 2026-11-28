@@ -327,9 +327,8 @@ pub fn insert_launch(
             launch.chat,
         ],
     )?;
-    if let Some(repository) = &launch.repository {
-        blockers::record(tx, records, &launch.id, repository, &request.blockers)?;
-    }
+    let repository = launch.repository.as_ref();
+    blockers::record(tx, records, &launch.id, repository, &request.blockers)?;
     if let Some(workspace) = &launch.opens
         && waits_for_setup
     {

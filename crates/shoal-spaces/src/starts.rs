@@ -147,12 +147,12 @@ impl Spaces {
             "--add-blocker queues an agent; name one with --agent"
         );
         (self.authorize_start_agent(daemon, caller, preparing, (kind, repository))).await?;
-        match repository {
-            Some(repository) if !preparing.blockers.is_empty() => {
+        match preparing.blockers.is_empty() {
+            true => Ok(()),
+            false => {
                 let blockers = preparing.blockers.clone();
-                daemon.check_blockers(&repository.into(), blockers).await
+                daemon.check_blockers(repository, blockers).await
             }
-            _ => Ok(()),
         }
     }
 

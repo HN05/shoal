@@ -388,11 +388,11 @@ pub trait Agents: Send + Sync {
         chat: Chat,
     ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>>;
 
-    /// Refuses blockers that name work of `repository` a queued launch could
-    /// not wait for.
+    /// Refuses blockers that name work a queued launch in `repository`, or
+    /// in none, could not wait for.
     fn check_blockers<'a>(
         &'a self,
-        repository: &'a Selector,
+        repository: Option<&'a RepositoryId>,
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<()>>;
 

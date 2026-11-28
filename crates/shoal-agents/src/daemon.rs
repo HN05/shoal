@@ -38,7 +38,6 @@ use shoal_protocol::{
     },
     progress::Progress,
     protocol::ScopeMemory,
-    repository::Selector,
     space_names::{SpaceName, SpaceSelector},
     state::WorkspaceState,
 };
@@ -292,11 +291,6 @@ pub trait Operations: Send + Sync {
 /// The registered repositories, whose paths agents trust.
 pub trait Repositories: Send + Sync {
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>>;
-
-    fn selected_repository<'a>(
-        &'a self,
-        selector: &'a Selector,
-    ) -> BoxFuture<'a, Result<Repository>>;
 
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>>;
 

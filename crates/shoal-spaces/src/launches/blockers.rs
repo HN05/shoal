@@ -40,8 +40,9 @@ impl Spaces {
                 blocker => blocker,
             });
         }
-        let selector = repository.into();
-        daemon.check_blockers(&selector, blockers.clone()).await?;
+        daemon
+            .check_blockers(Some(repository), blockers.clone())
+            .await?;
         Ok(blockers)
     }
 

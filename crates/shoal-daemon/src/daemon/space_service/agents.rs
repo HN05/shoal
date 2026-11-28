@@ -25,7 +25,6 @@ use shoal_spaces::daemon::CallerAgent;
 use tokio::sync::MutexGuard;
 
 use crate::daemon::{alerts::AlertKind, manager::Manager, scope::Caller};
-use crate::repository::Selector;
 use shoal_agents::messages::Delivery;
 use shoal_daemon_base::blockers::Readiness;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};
@@ -141,10 +140,10 @@ impl shoal_spaces::daemon::Agents for Manager {
 
     fn check_blockers<'a>(
         &'a self,
-        repository: &'a Selector,
+        repository: Option<&'a RepositoryId>,
         blockers: Vec<Blocker>,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.check_blockers(self, repository, blockers))
+        Box::pin(self.agents.check_blockers(repository, blockers))
     }
 
     fn cleared_locally<'a>(

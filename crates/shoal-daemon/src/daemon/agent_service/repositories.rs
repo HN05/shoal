@@ -8,19 +8,11 @@ use crate::config::Effective;
 use crate::config::repo::ConfigLayers;
 use crate::daemon::manager::Manager;
 use crate::model::Repository;
-use crate::repository::Selector;
 use shoal_ids::repository_ids::RepositoryId;
 
 impl Repositories for Manager {
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>> {
         Box::pin(self.repositories.repository(id))
-    }
-
-    fn selected_repository<'a>(
-        &'a self,
-        selector: &'a Selector,
-    ) -> BoxFuture<'a, Result<Repository>> {
-        Box::pin(self.repositories.repository(selector.clone()))
     }
 
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>> {

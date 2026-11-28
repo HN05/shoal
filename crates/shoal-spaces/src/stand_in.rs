@@ -1161,7 +1161,11 @@ impl Agents for StandIn {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn check_blockers<'a>(&'a self, _: &'a Selector, _: Vec<Blocker>) -> BoxFuture<'a, Result<()>> {
+    fn check_blockers<'a>(
+        &'a self,
+        _: Option<&'a RepositoryId>,
+        _: Vec<Blocker>,
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
 

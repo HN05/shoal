@@ -9,7 +9,7 @@ use shoal_ids::execution_ids::ExecutionId;
 
 use shoal_core::{
     agents, ai, caches, config, env, execution, fsutil, git, hooks, installed, paths, process,
-    refusal, repository, shoal_dirs, start_plan, terminal, tmp_dirs, workers,
+    refusal, shoal_dirs, start_plan, terminal, tmp_dirs, workers,
 };
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, gates::Gates, log,

@@ -40,7 +40,6 @@ use shoal_protocol::{
     },
     progress::Progress,
     protocol::ScopeMemory,
-    repository::Selector,
     space_names::{SpaceName, SpaceSelector},
     state::WorkspaceState,
 };
@@ -404,17 +403,6 @@ impl Repositories for StandIn {
         let found = repositories.iter().find(|repository| repository.id == *id);
         let found = found.cloned().context(NOT_HERE);
         Box::pin(async { found })
-    }
-
-    /// The registered repository a selector names by its ID.
-    fn selected_repository<'a>(
-        &'a self,
-        selector: &'a Selector,
-    ) -> BoxFuture<'a, Result<Repository>> {
-        let Selector::Id(id) = selector else {
-            return Box::pin(async move { Err(anyhow::anyhow!("{NOT_HERE}: {selector:?}")) });
-        };
-        self.repository(id)
     }
 
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>> {

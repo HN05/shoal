@@ -80,13 +80,10 @@ async fn blockers_name_existing_work_other_than_the_launch() {
     }
     assert!(live(&fixture).await.is_empty());
     // The CLI checks them before any prompt.
-    let selector = crate::repository::Selector::Id(own.repository().clone());
+    let repository = Some(own.repository());
     let check = async |name| {
         let blockers = vec![space(&fixture, name).await];
-        fixture
-            .agents
-            .check_blockers(daemon, &selector, blockers)
-            .await
+        fixture.agents.check_blockers(repository, blockers).await
     };
     check("missing").await.unwrap_err();
     workspace("present").await;
@@ -127,4 +124,35 @@ async fn the_blockers_of_waiting_launches_are_read_with_the_workspace_each_opens
         .collect();
     assert_eq!(waiting, [(&second.id, second.space())]);
     assert!(second.space().is_some());
+}
+
+#[tokio::test]
+async fn a_chat_without_a_repository_waits_for_a_space_of_any_repository() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1000);
+    let repo = fixture.repository().await;
+    let id = SpaceId::generate();
+    let blocking = (fixture.workspace_with_id(&repo, id.as_str(), "blocking")).await;
+    let chat = fixture.stopped_chat("master", "chat", None).await;
+    let request = QueueRequest {
+        name: "master".into(),
+        start: QueuedStart {
+            launch: claude(),
+            pr: None,
+        },
+        env: BTreeMap::from([("HERDR_ENV".into(), "1".into())]),
+        space: SpaceSelector::id(&chat),
+        blockers: vec![Blocker::Space(blocking.id.to_string())],
+    };
+    let admission = fixture.agents.queue_add(&*fixture.daemon, request).await;
+    let waiting = admission.unwrap().entry.unwrap();
+    assert_eq!(waiting.blockers, ["blocking"]);
+    let missing = vec![space(&fixture, "missing").await];
+    (fixture.agents.check_blockers(None, missing))
+        .await
+        .unwrap_err();
+
+    fixture.remove(&blocking.id).await;
+    dispatch(&fixture).await;
+    assert!(started(&waiting.id));
 }

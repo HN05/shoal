@@ -51,12 +51,13 @@ struct Recorded {
     target: String,
 }
 
-/// Record `blockers` as what blocks `entry`, a launch in `repository`.
+/// Record `blockers` as what blocks `entry`, a launch in `repository`, or
+/// in none.
 pub fn record(
     db: &Connection,
     records: &dyn Records,
     entry: &QueueEntryId,
-    repository: &RepositoryId,
+    repository: Option<&RepositoryId>,
     blockers: &[Blocker],
 ) -> Result<()> {
     for blocker in blockers {
@@ -75,11 +76,11 @@ pub fn record(
 }
 
 /// Refuse the workspaces and queued launches of `blockers` that `repository`
-/// lacks.
+/// lacks, or that do not exist for a launch in none.
 fn ensure_spaces_exist(
     db: &Connection,
     records: &dyn Records,
-    repository: &RepositoryId,
+    repository: Option<&RepositoryId>,
     blockers: &[Blocker],
 ) -> Result<()> {
     for blocker in blockers {
@@ -91,13 +92,14 @@ fn ensure_spaces_exist(
 }
 
 /// The space or queued launch of `repository`, other than `entry`, that
-/// `selector` names. A launch that already opened its workspace stands for
+/// `selector` names, of any repository for a launch in none, as a space's
+/// own blockers are. A launch that already opened its workspace stands for
 /// that workspace.
 fn space(
     db: &Connection,
     records: &dyn Records,
     entry: Option<&QueueEntryId>,
-    repository: &RepositoryId,
+    repository: Option<&RepositoryId>,
     selector: &str,
 ) -> Result<(BlockerKind, String)> {
     let selected = match SpaceSelector::parse(selector) {
@@ -112,7 +114,7 @@ fn space(
     let launch: Option<(String, Option<String>)> = db
         .query_row(
             "SELECT id,COALESCE(space_id,opens_workspace_id) FROM agent_queue
-             WHERE repository_id=?1 AND kind=?3 AND id=?2 AND id IS NOT ?4",
+             WHERE (?1 IS NULL OR repository_id=?1) AND kind=?3 AND id=?2 AND id IS NOT ?4",
             params![repository, selector, QueueKind::Launch, entry],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -120,19 +122,24 @@ fn space(
     match launch {
         Some((_, Some(workspace))) => Ok((BlockerKind::Space, workspace)),
         Some((id, None)) => Ok((BlockerKind::Launch, id)),
-        None => bail!("{selector} is neither a space nor a queued agent of this repository"),
+        None if repository.is_some() => {
+            bail!("{selector} is neither a space nor a queued agent of this repository")
+        }
+        None => bail!("{selector} is neither a space nor a queued agent"),
     }
 }
 
-/// Whether the `kind` space `id` belongs to `repository`.
+/// Whether the `kind` space `id` belongs to `repository`, or exists for
+/// none.
 fn space_of(
     db: &Connection,
     kind: SpaceKind,
     id: &SpaceId,
-    repository: &RepositoryId,
+    repository: Option<&RepositoryId>,
 ) -> Result<bool> {
-    Ok(shoal_store::spaces::facts(db, id)?
-        .is_some_and(|space| space.kind == kind && space.repository.as_ref() == Some(repository)))
+    Ok(shoal_store::spaces::facts(db, id)?.is_some_and(|space| {
+        space.kind == kind && repository.is_none_or(|own| space.repository.as_ref() == Some(own))
+    }))
 }
 
 /// Hold back `entry` until a preparation of `workspace`, the one it opens,
@@ -159,18 +166,16 @@ pub fn replace_launch(db: &Connection, entry: &QueueEntryId, workspace: &SpaceId
 }
 
 impl Agents {
-    /// Refuse `blockers` when they name work of `repository` that a queued
-    /// launch could not wait for.
+    /// Refuse `blockers` when they name work that a queued launch in
+    /// `repository`, or in none, could not wait for.
     pub async fn check_blockers(
         &self,
-        daemon: &dyn Daemon,
-        repository: &crate::repository::Selector,
+        repository: Option<&RepositoryId>,
         blockers: Vec<Blocker>,
     ) -> Result<()> {
-        let repository = daemon.selected_repository(repository).await?.id;
-        let records = self.records.clone();
+        let (repository, records) = (repository.cloned(), self.records.clone());
         self.store
-            .run(move |db| ensure_spaces_exist(db, &*records, &repository, &blockers))
+            .run(move |db| ensure_spaces_exist(db, &*records, repository.as_ref(), &blockers))
             .await
     }
 
@@ -417,7 +422,7 @@ fn waiting_blockers(db: &mut Connection) -> Result<Vec<(QueueEntryId, Recorded)>
             Ok((
                 row.get::<_, QueueEntryId>(0)?,
                 Recorded {
-                    repository: Some(row.get(1)?),
+                    repository: row.get(1)?,
                     kind: row.get(2)?,
                     target: row.get(3)?,
                 },
