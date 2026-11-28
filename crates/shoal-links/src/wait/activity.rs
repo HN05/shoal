@@ -95,10 +95,9 @@ impl Links {
         let (waits, records) = (self.waits().clone(), self.records.clone());
         let agents = daemon.own_agents().await?;
         self.store
-            // Not `write`: the commit happens inside `with_unwatched`, so no
-            // wait starts before the acknowledgement lands.
-            .run(move |db| {
-                let tx = db.transaction()?;
+            // The commit happens inside `with_unwatched`, so no wait starts
+            // before the acknowledgement lands.
+            .write_committing(move |tx| {
                 records.require_ready_space(&tx, &id)?;
                 // The agent also received the updates of the spaces below it
                 // that it works on.

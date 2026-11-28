@@ -132,7 +132,7 @@ impl Served {
     /// Link the issue as assigned in the store, as an earlier link did.
     async fn link_in_store(&self) {
         let (id, url) = (self.workspace.clone(), self.issue.to_string());
-        let linked = self.store.run(move |db| {
+        let linked = self.store.write(move |db| {
             let sql = "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)";
             db.execute(sql, params![id, url])?;
             Ok(())
@@ -143,7 +143,7 @@ impl Served {
     /// Put the workspace in `state`, in the store and as the daemon sees it.
     async fn set_state(&mut self, state: WorkspaceState) {
         let id = self.workspace.clone();
-        let set = self.store.run(move |db| {
+        let set = self.store.write(move |db| {
             db.execute(
                 "UPDATE workspaces SET state=?1 WHERE id=?2",
                 params![state, id],

@@ -125,7 +125,7 @@ impl Following {
             },
             error: None,
         };
-        let watched = self.store.run(move |db| {
+        let watched = self.store.write(move |db| {
             db.execute(
                 "INSERT OR REPLACE INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 params![id, serde_json::to_string(&registration)?],
@@ -202,7 +202,7 @@ impl Following {
     async fn end_window(&self) {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
-        let moved = self.store.run(move |db| {
+        let moved = self.store.write(move |db| {
             db.execute(
                 "UPDATE merge_runs SET merged_at=?2 WHERE space_id=?1",
                 params![id, started],
@@ -215,7 +215,7 @@ impl Following {
     /// How many events of `kind` the workspace's log holds.
     async fn events(&self, kind: EventKind) -> usize {
         let id = self.workspace.id.clone();
-        let counted = self.store.run(move |db| {
+        let counted = self.store.read(move |db| {
             let count: i64 = db.query_row(
                 "SELECT count(*) FROM space_events
                  WHERE space_id=?1 AND kind=?2",
@@ -263,7 +263,7 @@ impl Following {
         let id = self.workspace.id.clone();
         let links = self
             .store
-            .run(move |db| Ok(crate::linked::space_links(db, &id)?));
+            .write(move |db| Ok(crate::linked::space_links(db, &id)?));
         let links = links.await.unwrap();
         (links.related.iter())
             .map(|item| item.url.to_string())
@@ -445,7 +445,7 @@ async fn opening(watch: bool, runs: Value) -> Following {
     let following = following(watch, runs).await;
     let (id, pr) = (following.workspace.id.clone(), following.pr.clone());
     let links = following.links.clone();
-    let opened = following.store.run(move |db| {
+    let opened = following.store.write(move |db| {
         db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [&id])?;
         links.record(db, &id, Relation::Opened, LinkKind::Pr, &pr, Some("Fix"))
     });

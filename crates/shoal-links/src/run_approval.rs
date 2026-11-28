@@ -115,7 +115,7 @@ impl Links {
         };
         let (id, url) = (workspace.id.clone(), url.to_owned());
         self.store
-            .run(move |db| events::record_item(db, &id, kind, &url, ItemChange::Approve))
+            .write(move |db| events::record_item(db, &id, kind, &url, ItemChange::Approve))
             .await
     }
 }
