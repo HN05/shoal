@@ -536,7 +536,9 @@ acknowledgement without a PR URL leaves `links.prs` empty.
 
 Their `running` says whether an agent or command that Shoal started runs in the
 space. A workspace's execution that the daemon has not verified since it
-restarted does not count. Their `done` says whether a completion is recorded.
+restarted does not count. Their `completion` holds what `shoal done` recorded,
+until `shoal done --undo` withdraws it. Their `started_at` says when the space
+was recorded, which a conversion keeps.
 
 ### Find the spaces of an item
 

@@ -110,7 +110,7 @@ fn chat_import(repository: Option<&crate::model::Repository>, chat: RemovedSpace
 }
 
 /// Stop the agent of `chat`, as `shoal stop` does.
-async fn stop(manager: &Manager, chat: &crate::model::Chat) {
+async fn stop(manager: &Manager, chat: &crate::model::Space) {
     let request = crate::daemon::executions::StopRequest::manual();
     manager
         .agents
@@ -493,7 +493,7 @@ async fn removed_chat(
     name: &str,
     mode: &str,
     session: Option<&str>,
-) -> (tempfile::TempDir, Arc<Manager>, crate::model::Chat) {
+) -> (tempfile::TempDir, Arc<Manager>, crate::model::Space) {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
     let repo = manager

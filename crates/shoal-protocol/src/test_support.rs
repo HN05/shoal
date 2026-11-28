@@ -1,7 +1,7 @@
 //! Values other crates' tests build their spaces from.
 use std::path::Path;
 
-use crate::model::{Space, Workspace};
+use crate::model::{Completion, Space, Workspace};
 
 /// A ready workspace `id` of the repository `repository` on the branch
 /// `branch`, with its worktree at `path`.
@@ -17,6 +17,7 @@ pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Works
             "path": path,
         },
         "kind": "workspace",
+        "started_at": 0,
         "path": path,
         "branch": branch,
         "state": "ready",
@@ -29,6 +30,18 @@ pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Works
     .unwrap()
 }
 
+/// What `shoal done` records at the commit `abc`, which asks for cleanup.
+pub fn completion() -> Completion {
+    Completion {
+        head: "abc".into(),
+        cleanup: true,
+        integrated: false,
+        results: Vec::new(),
+        summary: None,
+        error: None,
+    }
+}
+
 /// The space `workspace` is.
 pub fn space(workspace: &Workspace) -> Space {
     Space::from(workspace.clone())
@@ -36,7 +49,7 @@ pub fn space(workspace: &Workspace) -> Space {
 
 /// The chat `id` in `mode` at `path`, the checkout of the repository
 /// `repository` or else the `root_dir` of a chat without one.
-pub fn chat(id: &str, repository: Option<&str>, mode: &str, path: &Path) -> crate::model::Chat {
+pub fn chat(id: &str, repository: Option<&str>, mode: &str, path: &Path) -> crate::model::Space {
     let workdir = match repository {
         Some(_) => "checkout",
         None => "root_dir",

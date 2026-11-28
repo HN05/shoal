@@ -12,7 +12,6 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::daemon::{notifications::AlertKind, workspace_files::Attacher};
-use crate::model::Space;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
@@ -71,7 +70,7 @@ async fn split_across_directories(
 async fn chat_with_workspace(
     temp: &tempfile::TempDir,
     manager: &std::sync::Arc<Manager>,
-) -> (crate::model::Chat, Workspace) {
+) -> (crate::model::Space, Workspace) {
     let checkout = crate::daemon::test_support::repository(temp.path(), "repo");
     let repo = manager
         .repositories
@@ -1216,7 +1215,7 @@ async fn automatic_cleanup_leaves_a_chat_restored_since_its_snapshot_running() {
         .begin_agent_execution(&*manager, chat.id.as_str())
         .await
         .unwrap();
-    let space = Space::from(manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap());
+    let space = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
     let removed = manager
         .spaces
         .remove_unused(&*manager, &space, snapshot, EventCause::Manual);
@@ -1402,7 +1401,6 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat_and_its_workspaces
     let gate = manager.gates.lock_prs([&chat.id]).await;
     let removal = tokio::spawn({
         let (manager, stopped) = (manager.clone(), stopped.clone());
-        let stopped = Space::from(stopped);
         async move {
             (manager
                 .spaces

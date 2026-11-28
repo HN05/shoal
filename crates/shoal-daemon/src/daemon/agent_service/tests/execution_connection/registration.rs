@@ -100,13 +100,13 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
         inspection.executions
     );
     assert_eq!(inspection.workspace.state, WorkspaceState::Failed);
-    let error = inspection.workspace.part.error.unwrap_or_default();
+    let error = inspection.workspace.worktree.error.unwrap_or_default();
     assert!(error.contains("did not start"), "{error}");
     assert!(!manager.agents.executions().has_connections().await);
 }
 
 /// A registered repository with a chat in its checkout.
-async fn chat_fixture() -> (tempfile::TempDir, Arc<Manager>, crate::model::Chat) {
+async fn chat_fixture() -> (tempfile::TempDir, Arc<Manager>, crate::model::Space) {
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");
     let repo = manager

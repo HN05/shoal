@@ -140,8 +140,8 @@ async fn describe(branch: ForgeBranch, context: &Context<'_>) -> Result<ListedBr
         .filter(|pull| !pull.fork && pull.head == branch.name)
         .map(|pull| pull.number)
         .collect();
-    let owner =
-        (context.workspaces.iter()).find(|workspace| workspace.part.branch() == Some(&branch.name));
+    let owner = (context.workspaces.iter())
+        .find(|workspace| workspace.worktree.branch() == Some(&branch.name));
     let space = match owner {
         Some(workspace) => Some(branch_space(workspace, &branch.name, context).await?),
         None => None,
@@ -177,7 +177,7 @@ async fn branch_space(
     branch: &BranchName,
     context: &Context<'_>,
 ) -> Result<BranchSpace> {
-    let state = if workspace.part.done {
+    let state = if workspace.done() {
         SpaceWork::Done
     } else if local_merged(branch, context).await? == Some(true) {
         SpaceWork::Merged

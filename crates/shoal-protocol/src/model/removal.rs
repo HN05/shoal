@@ -287,7 +287,7 @@ impl RestoredSpace {
 /// and restores its agent.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RestoredChat {
-    pub chat: super::Chat,
+    pub chat: super::Space,
     pub removed: RemovedSpace,
     /// The session files the daemon kept with the removal record, which
     /// the caller puts in place and then deletes.

@@ -10,7 +10,7 @@ use crate::cli::{
     ui,
 };
 use crate::client::output::spaces::ListedSpace;
-use crate::model::{Chat, SpaceKind, Workspace};
+use crate::model::{Space, SpaceKind, Workspace};
 
 pub(in crate::cli::commands) async fn list(
     ctx: &Context,
@@ -43,11 +43,7 @@ pub(in crate::cli::commands) async fn list(
     );
     let listed: Vec<ListedSpace> = (workspaces.into_iter())
         .map(|workspace| ListedSpace::Here(workspace.into()))
-        .chain(
-            kept_chats
-                .into_iter()
-                .map(|chat| ListedSpace::Here(chat.into())),
-        )
+        .chain(kept_chats.into_iter().map(ListedSpace::Here))
         .chain(elsewhere.into_iter().cloned().map(ListedSpace::Elsewhere))
         .collect();
     ctx.show(&listed, |_| {
@@ -58,7 +54,7 @@ pub(in crate::cli::commands) async fn list(
     Ok(0)
 }
 
-fn kept_chats(mut chats: Vec<Chat>, filter: &listing::ListFilter) -> Vec<Chat> {
+fn kept_chats(mut chats: Vec<Space>, filter: &listing::ListFilter) -> Vec<Space> {
     chats.retain(|chat| filter.keeps_chat(chat));
     chats
 }

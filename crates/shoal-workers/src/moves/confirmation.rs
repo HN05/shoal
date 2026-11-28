@@ -1,5 +1,4 @@
 //! What a move asks its caller before it ends more than it names.
-use shoal_protocol::model::ByKind;
 
 use super::{
     Planned,
@@ -97,9 +96,9 @@ fn ending_action(heading: String, checks: &[&Checked]) -> Option<String> {
 /// The kind of `space` with its agent, as the confirmation lists it: a
 /// chat's agent by name, a workspace's while it runs.
 fn described(space: &Space) -> String {
-    let agent = match space.clone().by_kind() {
-        ByKind::Chat(chat) => chat.agent.as_ref().map(ToString::to_string),
-        ByKind::Workspace(_) => space.running.then(|| "agent running".to_owned()),
+    let agent = match space.clone().into_workspace() {
+        Err(chat) => chat.agent.as_ref().map(ToString::to_string),
+        Ok(_) => space.running.then(|| "agent running".to_owned()),
     };
     match agent {
         Some(agent) => format!("{}, {agent}", space.kind()),

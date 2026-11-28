@@ -1,7 +1,7 @@
 use super::*;
 
 /// A chat in the checkout of a registered repository at `/repos/shoal`.
-fn chat_in_checkout() -> (crate::model::Chat, crate::model::Repository) {
+fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
     let repository = crate::model::Repository {
         id: "repo".into(),
         path: "/repos/shoal".into(),
@@ -12,7 +12,7 @@ fn chat_in_checkout() -> (crate::model::Chat, crate::model::Repository) {
         contribution: false,
         shared_url: None,
     };
-    let chat = crate::model::Chat {
+    let chat = crate::model::Space {
         narrowing: Default::default(),
         mode: Some(modes::ModeName::CHAT),
         number: 1.into(),
@@ -34,12 +34,12 @@ fn chat_in_checkout() -> (crate::model::Chat, crate::model::Repository) {
         workdir: crate::model::Workdir::Checkout {
             path: "/repos/shoal".into(),
         },
-        part: crate::model::ChatPart {
-            agent: Some("claude".into()),
-            started_at: crate::time::UnixTime::from_seconds(0),
-            tmp_dir: None,
-            completion: None,
-        },
+        agent: Some("claude".into()),
+        started_at: crate::time::UnixTime::from_seconds(0),
+        tmp_dir: None,
+        completion: None,
+        coordinator_state: None,
+        worktree: None,
     };
     (chat, repository)
 }

@@ -5,7 +5,6 @@ use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
 use crate::forge::items::reference::ItemInput;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::ByKind;
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -13,7 +12,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use super::{Carrying, Converting, to_agent::switching};
 use crate::{
     config::modes::ModeName,
-    model::{Chat, OpenedWorkspace, SpaceKind},
+    model::{OpenedWorkspace, Space, SpaceKind},
     protocol::{AgentChange, CreationOptions, operations::StartedWorkspace},
     {
         scope::Caller,
@@ -86,7 +85,7 @@ impl Spaces {
     async fn converting_chat(
         &self,
         daemon: &dyn Daemon,
-        chat: Chat,
+        chat: Space,
         settings: &crate::config::Effective,
         conversion: &WorkspaceConversion,
         caller: Option<&Caller>,
@@ -110,7 +109,7 @@ impl Spaces {
         }
         let narrowing = change.permissions.applied_to(chat.narrowing);
         Ok(Converting {
-            chat: Chat { narrowing, ..chat },
+            chat: Space { narrowing, ..chat },
             mode: mode.clone(),
             carrying: Carrying {
                 model: change.model.clone(),
@@ -165,10 +164,10 @@ impl Spaces {
 
     /// Refuses a workspace, and a chat that cannot become one wherever its
     /// agent stands.
-    async fn convertible_chat(&self, selector: &SpaceSelector) -> Result<Chat> {
-        let chat = match self.space(selector).await?.by_kind() {
-            ByKind::Chat(chat) => chat,
-            ByKind::Workspace(workspace) => {
+    async fn convertible_chat(&self, selector: &SpaceSelector) -> Result<Space> {
+        let chat = match self.space(selector).await?.into_workspace() {
+            Err(chat) => chat,
+            Ok(workspace) => {
                 bail!("{} is a workspace already", workspace.name)
             }
         };
@@ -199,7 +198,7 @@ impl Spaces {
     async fn link_converted_issue(
         &self,
         daemon: &dyn Daemon,
-        chat: &Chat,
+        chat: &Space,
         (input, claim): (&ItemInput, shoal_protocol::links::issue::Claim),
         caller: Option<&Caller>,
     ) -> Result<Vec<String>> {

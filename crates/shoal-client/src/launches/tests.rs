@@ -196,10 +196,8 @@ async fn an_app_starts_a_chat_whose_agent_the_daemon_resolves() {
         matches!(started.start, Started::Queued { .. }),
         "{started:?}"
     );
-    let chat = started
-        .space
-        .into_chat()
-        .expect("the launch started a chat");
+    let chat = started.space;
+    assert!(chat.worktree().is_none(), "the launch started a chat");
     assert_eq!(chat.repository_id.as_ref(), Some(&daemon.repository.id));
     assert_eq!(chat.parent, None);
     // Without a name of its own, a chat in the checkout takes its

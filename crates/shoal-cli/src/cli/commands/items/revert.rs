@@ -3,7 +3,6 @@ use crate::cli::ui::Acting;
 use anyhow::{Context as _, Result};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::ByKind;
 
 use super::{
     content::read_content,
@@ -26,7 +25,7 @@ use crate::{
         items::{create::PullOptions, revert::MergedPull},
     },
     git::revert::{self as git_revert, Merge, Merged, Reverted},
-    model::{Chat, Workspace},
+    model::{Space, Workspace},
     protocol::{ItemContext, operations::WorkspaceStart},
     removal::UnsavedWork,
     repository::Selector,
@@ -87,16 +86,16 @@ pub(super) async fn revert(ctx: &Context, selector: RevertedPr, args: RevertArgs
 )]
 enum Reverting {
     Workspace(Box<Workspace>),
-    Chat(Chat),
+    Chat(Space),
 }
 
 impl Reverting {
     async fn of(ctx: &Context, space: SpaceSelector) -> Result<Self> {
         match crate::client::spaces::present_space(&ctx.paths, &space)
             .await?
-            .map(crate::model::Space::by_kind)
+            .map(crate::model::Space::into_workspace)
         {
-            Some(ByKind::Chat(chat)) => Ok(Self::Chat(chat)),
+            Some(Err(chat)) => Ok(Self::Chat(chat)),
             _ => {
                 let workspace =
                     crate::client::workspaces::verify(&ctx.paths, space.clone(), false).await?;

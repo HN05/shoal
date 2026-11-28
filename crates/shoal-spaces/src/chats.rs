@@ -18,9 +18,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     fsutil::off_runtime,
-    model::{
-        Chat, ChatPart, RefPart, Repository, SpaceLinks, SpaceRef, Workdir, Workspace, WorkspaceRef,
-    },
+    model::{RefPart, Repository, Space, SpaceLinks, SpaceRef, Workdir, Workspace, WorkspaceRef},
     {events, spaces, store},
 };
 use shoal_core::tmp_dirs;
@@ -36,7 +34,7 @@ impl Spaces {
         repository: Option<crate::repository::Selector>,
         workspace: Option<&SpaceSelector>,
         mut new: NewChat,
-    ) -> Result<Chat> {
+    ) -> Result<Space> {
         new.name = new.name.checked()?;
         let workspace = match workspace {
             Some(selector) => Some(self.chat_workspace(daemon, selector).await?),
@@ -115,7 +113,7 @@ impl Spaces {
         repository: Option<RepositoryId>,
         workspace: Option<&Workspace>,
         new: NewChat,
-    ) -> Result<Chat> {
+    ) -> Result<Space> {
         let NewChat {
             name,
             agent,
@@ -127,7 +125,7 @@ impl Spaces {
         } = new;
         let home = self.reserve_chat_home(daemon, repository).await?;
         let started_at = crate::time::UnixTime::now();
-        let chat = Chat {
+        let chat = Space {
             id: SpaceId::generate(),
             number: SpaceNumber::default(),
             repository_id: (home.repository.as_ref()).map(|repository| repository.id.clone()),
@@ -147,12 +145,12 @@ impl Spaces {
             parent: None,
             children: Vec::new(),
             workdir: home.workdir(workspace)?,
-            part: ChatPart {
-                agent: Some(agent),
-                started_at,
-                tmp_dir: None,
-                completion: None,
-            },
+            agent: Some(agent),
+            started_at,
+            tmp_dir: None,
+            completion: None,
+            coordinator_state: None,
+            worktree: None,
         };
         self.record_chat(daemon, chat, home, parent, priority, origin)
             .await
@@ -162,9 +160,9 @@ impl Spaces {
     pub async fn record_restored_chat(
         &self,
         daemon: &dyn Daemon,
-        chat: Chat,
+        chat: Space,
         parent: Option<SpaceId>,
-    ) -> Result<Chat> {
+    ) -> Result<Space> {
         let home = match &chat.repository_id {
             Some(id) => ChatHome {
                 repository: Some(
@@ -189,12 +187,12 @@ impl Spaces {
     async fn record_chat(
         &self,
         daemon: &dyn Daemon,
-        chat: Chat,
+        chat: Space,
         home: ChatHome<'_>,
         parent: Option<SpaceId>,
         priority: Option<shoal_schedule::priority::Priority>,
         place: Option<crate::sessions::Origin>,
-    ) -> Result<Chat> {
+    ) -> Result<Space> {
         ensure!(
             !daemon.queue().agents_suspended(),
             "Shoal is stopping work for a shutdown or a daemon stop; start the chat once it is over"
@@ -248,7 +246,11 @@ impl Spaces {
     }
 
     /// Forgets a chat that cannot have a temporary directory: it never ran.
-    async fn give_tmp_dir(&self, mut chat: Chat, repository: Option<&Repository>) -> Result<Chat> {
+    async fn give_tmp_dir(
+        &self,
+        mut chat: Space,
+        repository: Option<&Repository>,
+    ) -> Result<Space> {
         match self.chat_tmp_dir(repository, &chat) {
             Ok(tmp_dir) => {
                 chat.tmp_dir = tmp_dir;
@@ -266,12 +268,12 @@ impl Spaces {
     }
 
     /// In start order.
-    pub async fn chats(&self) -> Result<Vec<Chat>> {
+    pub async fn chats(&self) -> Result<Vec<Space>> {
         let recorded = self.recorded_chats(None).await?;
         Ok(self.with_agents(recorded))
     }
 
-    pub async fn chat_by_id(&self, id: &SpaceId) -> Result<Option<Chat>> {
+    pub async fn chat_by_id(&self, id: &SpaceId) -> Result<Option<Space>> {
         let recorded = self.recorded_chats(Some(id)).await?;
         (recorded.into_iter())
             .find(|(chat, _)| chat.id == *id)
@@ -284,7 +286,7 @@ impl Spaces {
     async fn recorded_chats(
         &self,
         root: Option<&SpaceId>,
-    ) -> Result<Vec<(Chat, spaces::sessions::StoredAgents)>> {
+    ) -> Result<Vec<(Space, spaces::sessions::StoredAgents)>> {
         let (root, owner) = (root.cloned(), self.root_dir_owner());
         let records = self.records.clone();
         self.store
@@ -294,13 +296,16 @@ impl Spaces {
 
     /// A chat whose saved agent cannot be read is listed without it, so the
     /// failure costs only that chat.
-    pub fn with_agents(&self, recorded: Vec<(Chat, spaces::sessions::StoredAgents)>) -> Vec<Chat> {
+    pub fn with_agents(
+        &self,
+        recorded: Vec<(Space, spaces::sessions::StoredAgents)>,
+    ) -> Vec<Space> {
         (recorded.into_iter())
             .map(|(chat, stored)| self.listed_with_agent(chat, stored))
             .collect()
     }
 
-    fn listed_with_agent(&self, mut chat: Chat, stored: spaces::sessions::StoredAgents) -> Chat {
+    fn listed_with_agent(&self, mut chat: Space, stored: spaces::sessions::StoredAgents) -> Space {
         chat.agent = self.agent_from(&chat.id, stored).unwrap_or_else(|error| {
             crate::log!("saved agent of chat {} unreadable: {error:#}", chat.id);
             None
@@ -308,7 +313,7 @@ impl Spaces {
         chat
     }
 
-    fn with_agent(&self, chat: Chat, stored: spaces::sessions::StoredAgents) -> Result<Chat> {
+    fn with_agent(&self, chat: Space, stored: spaces::sessions::StoredAgents) -> Result<Space> {
         let mut chat = chat;
         chat.agent = self.agent_from(&chat.id, stored)?;
         Ok(chat)
@@ -370,7 +375,7 @@ impl Spaces {
     pub async fn chat_repository(
         &self,
         daemon: &dyn Daemon,
-        chat: &Chat,
+        chat: &Space,
     ) -> Result<Option<Repository>> {
         match &chat.repository_id {
             Some(id) => Ok(Some(
@@ -388,7 +393,7 @@ impl Spaces {
     pub async fn chat_checkout_path(
         &self,
         daemon: &dyn Daemon,
-        chat: &Chat,
+        chat: &Space,
     ) -> Result<std::path::PathBuf> {
         match (
             self.chat_repository(daemon, chat).await?,
@@ -420,7 +425,7 @@ impl Spaces {
     pub fn chat_tmp_dir(
         &self,
         repository: Option<&Repository>,
-        chat: &Chat,
+        chat: &Space,
     ) -> Result<Option<std::path::PathBuf>> {
         (self.tmp_layout(repository, chat.workdir.root_dir()))
             .map(|layout| layout.prepare(&chat.id))
@@ -481,9 +486,9 @@ impl ChatHome<'_> {
 fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
-    mut chat: Chat,
+    mut chat: Space,
     parent: Option<(SpaceId, super::removing::Removing)>,
-) -> Result<Chat> {
+) -> Result<Space> {
     let workspace = chat.workdir.workspace().map(|workspace| &workspace.id);
     ensure_place_free(tx, chat.repository_id.as_ref(), workspace)?;
     // Check the parent with the record, so a removal that began while the
@@ -555,7 +560,7 @@ pub fn recorded_within(
     records: &dyn Records,
     owner: &Path,
     root: Option<&SpaceId>,
-) -> Result<Vec<(Chat, spaces::sessions::StoredAgents)>> {
+) -> Result<Vec<(Space, spaces::sessions::StoredAgents)>> {
     (recorded(db, records, owner, root)?.into_iter())
         .map(|chat| {
             let stored = spaces::sessions::stored_agents(db, records, &chat.id)?;
@@ -572,7 +577,7 @@ fn recorded(
     records: &dyn Records,
     owner: &Path,
     root: Option<&SpaceId>,
-) -> Result<Vec<Chat>> {
+) -> Result<Vec<Space>> {
     let reached = root
         .map(|root| super::tree::subtree(db, root))
         .transpose()?;
@@ -606,7 +611,9 @@ fn recorded(
             None => (root_dir.as_deref())
                 .map(|root| tmp_dirs::Layout::outside_repositories(root, owner).locate(&id)),
         };
-        Ok(Chat {
+        let completion = crate::spaces::done::rows::completion(row).map_err(Into::into);
+        let completion = crate::spaces::done::rows::shown(&id, completion);
+        Ok(Space {
             id,
             number: row.get("number")?,
             repository_id,
@@ -626,15 +633,15 @@ fn recorded(
             parent: None,
             children: Vec::new(),
             workdir: workdir(row, repository, root_dir)?,
-            part: ChatPart {
-                agent: None,
-                started_at: row.get("started_at")?,
-                tmp_dir,
-                completion: crate::spaces::done::rows::completion(row)?,
-            },
+            agent: None,
+            started_at: row.get("started_at")?,
+            tmp_dir,
+            completion,
+            coordinator_state: None,
+            worktree: None,
         })
     })?
-    .collect::<rusqlite::Result<Vec<Chat>>>()?
+    .collect::<rusqlite::Result<Vec<Space>>>()?
     .into_iter()
     .filter(|chat| (reached.as_ref()).is_none_or(|reached| reached.contains(&chat.id)))
     .map(|mut chat| {

@@ -20,10 +20,10 @@ fn copies() -> MoveOrder {
 
 /// The copy of the chat `name`, which arrived there as `copy`.
 fn copied(name: &str, copy: &str) -> SpaceMoved {
-    let chat: crate::model::Chat = serde_json::from_value(serde_json::json!({
+    let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
         "id": "copy", "repository_id": "repo", "name": copy, "agent": "claude",
         "started_at": 0, "session": "session",
-        "workdir": {"kind": "checkout", "path": "/repo"},
+        "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
     }))
     .unwrap();
     let manifest = serde_json::from_value(serde_json::json!({
@@ -41,7 +41,7 @@ fn copied(name: &str, copy: &str) -> SpaceMoved {
         file: None,
         removal: None,
         arrived: Some(Arrived {
-            space: chat.into(),
+            space: chat,
             queued: Vec::new(),
         }),
         warnings: Vec::new(),

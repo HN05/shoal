@@ -14,7 +14,7 @@ use shoal_ids::{
 use shoal_protocol::{
     events::EventDetails,
     item_numbers::ItemNumber,
-    model::{Chat, Checkout, Completion, Execution, Head, QueuedJob, Repository, Space, Workspace},
+    model::{Checkout, Completion, Execution, Head, QueuedJob, Repository, Space, Workspace},
     scope_tokens::ScopeToken,
     state::{ExecutionState, QueueKind, QueueState},
     test_support,
@@ -102,7 +102,7 @@ pub fn ready_workspace(
 
 /// Record `chat` and return the number the store gives it in place of the
 /// record's.
-pub fn chat(db: &Connection, chat: &Chat) -> Result<SpaceNumber> {
+pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
     in_savepoint(db, || {
         let root_dir = chat.workdir.root_dir().and_then(Path::to_str);
         let within = chat.workdir.workspace().map(|workspace| &workspace.id);

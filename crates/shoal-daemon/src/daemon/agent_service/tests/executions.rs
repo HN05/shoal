@@ -453,7 +453,7 @@ async fn recorded_child_and_unverified_group_block_completion_without_markers() 
             .workspace_by_id(&workspace.id)
             .await
             .unwrap()
-            .part
+            .worktree
             .error
             .unwrap();
         assert!(error.contains(&format!("PID {}", identity.pid)), "{error}");
@@ -512,7 +512,7 @@ async fn setup_preserves_inventory_failure_in_its_retained_diagnostic() {
     assert_eq!(workspace.state, WorkspaceState::Failed);
     assert!(
         workspace
-            .part
+            .worktree
             .error
             .unwrap()
             .contains("inventory fixture refused")

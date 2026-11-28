@@ -38,7 +38,7 @@ async fn a_retained_chat_records_its_cleanup_as_the_cause() {
     let chat = manager.chat("notes", "chat", None, None).await;
 
     let removal: Result<bool> = Err(anyhow::anyhow!("agent running"));
-    let space: crate::model::Space = chat.into();
+    let space: crate::model::Space = chat;
     (manager
         .spaces
         .announce_removal(&*manager, &space, Cleanup::Idle, &removal))

@@ -34,9 +34,8 @@ use shoal_protocol::{
         permissions::{PermissionChange, PermissionsConfig},
     },
     model::{
-        ByKind, Chat, Completion, MergeOptions, MergePlan, OpenedWorkspace, PortReservation,
-        QueueEntry, QueueRequest, Relation, Repository, Space, UnmergePlan, Workspace,
-        WorkspaceUsage,
+        Completion, MergeOptions, MergePlan, OpenedWorkspace, PortReservation, QueueEntry,
+        QueueRequest, Relation, Repository, Space, UnmergePlan, Workspace, WorkspaceUsage,
     },
     progress::Progress,
     protocol::ScopeMemory,
@@ -217,7 +216,7 @@ impl Spaces for StandIn {
 
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>> {
         let workspace = self.selected(selector).and_then(|space| {
-            let ByKind::Workspace(workspace) = space.by_kind() else {
+            let Ok(workspace) = space.into_workspace() else {
                 anyhow::bail!("{selector} is a chat");
             };
             Ok(workspace)
@@ -280,15 +279,12 @@ impl Spaces for StandIn {
         Box::pin(async { Err(anyhow::anyhow!("{NOT_HERE}: chat_workspace")) })
     }
 
-    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Chat>>> {
-        let chat = self.find(id).and_then(|space| match space.by_kind() {
-            ByKind::Chat(chat) => Some(chat),
-            ByKind::Workspace(_) => None,
-        });
+    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
+        let chat = self.find(id).and_then(|space| space.into_workspace().err());
         Box::pin(async { Ok(chat) })
     }
 
-    fn chat_repository<'a>(&'a self, chat: &'a Chat) -> BoxFuture<'a, Result<Option<Repository>>> {
+    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>> {
         Box::pin(async move {
             match &chat.repository_id {
                 Some(id) => self.repository(id).await.map(Some),
@@ -298,12 +294,12 @@ impl Spaces for StandIn {
     }
 
     /// The directory the chat's record says it runs in.
-    fn chat_checkout_path<'a>(&'a self, chat: &'a Chat) -> BoxFuture<'a, Result<PathBuf>> {
+    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
         let path = chat.workdir.path().to_owned();
         Box::pin(async { Ok(path) })
     }
 
-    fn chat_tmp_dir(&self, _: Option<&Repository>, _: &Chat) -> Result<Option<PathBuf>> {
+    fn chat_tmp_dir(&self, _: Option<&Repository>, _: &Space) -> Result<Option<PathBuf>> {
         Ok(Default::default())
     }
 

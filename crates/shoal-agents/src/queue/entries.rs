@@ -1,7 +1,6 @@
 //! Operations on one queue entry, from its admission to the agent that takes
 //! its slot, or its failure.
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::ByKind;
 use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -410,9 +409,9 @@ impl Agents {
     ) -> Result<()> {
         let space = daemon.space(space).await?;
         let space_id = space.id.clone();
-        match space.by_kind() {
-            ByKind::Workspace(workspace) => self.attach_workspace(id, workspace).await,
-            ByKind::Chat(chat) => self.attach_chat(id, &chat.id).await,
+        match space.into_workspace() {
+            Ok(workspace) => self.attach_workspace(id, workspace).await,
+            Err(chat) => self.attach_chat(id, &chat.id).await,
         }?;
         // Its queued agent works its issues.
         daemon.settle_agent(&space_id);

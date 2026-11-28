@@ -250,7 +250,7 @@ impl Spaces {
         };
         let chat = (self.start_new_chat(daemon, repository, workspace, new)).await?;
         Ok(Recorded {
-            space: chat.into(),
+            space: chat,
             reused: false,
             awaits_preparation: false,
         })

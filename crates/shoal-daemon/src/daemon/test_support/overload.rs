@@ -164,7 +164,7 @@ pub fn serve_fixture(manager: Arc<Manager>) -> tokio::task::JoinHandle<()> {
 pub async fn chat_fixture(
     manager: &Manager,
     workspace: &crate::model::Workspace,
-) -> (crate::model::Chat, PathBuf) {
+) -> (crate::model::Space, PathBuf) {
     let repository = workspace.repository().clone();
     let checkout = (manager.repositories.repository(repository.clone()))
         .await

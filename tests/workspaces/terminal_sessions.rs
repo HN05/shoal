@@ -447,11 +447,7 @@ fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow:
         sent[2].contains(" --opened-in zmx --close-in zmx "),
         "{sent:?}"
     );
-    assert!(
-        fixture.ok(&["status", &fixture.id("resumed")])["workspace"]["done"]
-            .as_bool()
-            .unwrap_or_default()
-    );
+    assert!(fixture.ok(&["status", &fixture.id("resumed")])["workspace"]["completion"].is_object());
     Ok(())
 }
 

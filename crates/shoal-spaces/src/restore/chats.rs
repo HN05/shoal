@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, bail, ensure};
 
-use crate::model::{Chat, ChatPart, KeptChat, RemovedSpace, Workdir};
+use crate::model::{KeptChat, RemovedSpace, Space, Workdir};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -55,7 +55,7 @@ impl Spaces {
                 (self.chat_workspace(daemon, &SpaceSelector::id(&workspace.id))).await?;
             return Ok(Workdir::Worktree {
                 workspace: workspace.reference(),
-                path: workspace.part.path,
+                path: workspace.worktree.path,
             });
         }
         if let Some(repository) = &removed.repository_id {
@@ -79,8 +79,8 @@ impl Spaces {
 }
 
 /// Under its ID, stopped, with what it was given, working in `workdir`.
-fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) -> Chat {
-    Chat {
+fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) -> Space {
+    Space {
         id: removed.space_id.clone(),
         number: Default::default(),
         repository_id: removed.repository_id.clone(),
@@ -100,13 +100,13 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
         parent: None,
         children: Vec::new(),
         workdir,
-        part: ChatPart {
-            // Its agent is the one the saved agents its restore puts back
-            // name.
-            agent: None,
-            started_at: crate::time::UnixTime::now(),
-            tmp_dir: None,
-            completion: None,
-        },
+        // Its agent is the one the saved agents its restore puts back
+        // name.
+        agent: None,
+        started_at: crate::time::UnixTime::now(),
+        tmp_dir: None,
+        completion: None,
+        coordinator_state: None,
+        worktree: None,
     }
 }

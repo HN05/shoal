@@ -2,7 +2,7 @@ use shoal_protocol::integrations::IntegrationKind;
 
 use super::super::{Leaving, copies::Listed};
 use super::told;
-use crate::model::{ChatPart, LinkedItem, Space, SpacePart, Workdir, Workspace};
+use crate::model::{LinkedItem, Space, Workdir, Workspace};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/7";
 
@@ -28,12 +28,12 @@ fn chat() -> Space {
         workdir: Workdir::Checkout {
             path: "/repos/repo".into(),
         },
-        part: SpacePart::Chat(ChatPart {
-            agent: None,
-            started_at: crate::time::UnixTime::now(),
-            tmp_dir: None,
-            completion: None,
-        }),
+        agent: None,
+        started_at: crate::time::UnixTime::now(),
+        tmp_dir: None,
+        completion: None,
+        coordinator_state: None,
+        worktree: None,
         ..workspace()
     };
     chat.links = Default::default();

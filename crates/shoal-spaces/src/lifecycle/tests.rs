@@ -1704,7 +1704,7 @@ async fn a_failed_retry_keeps_the_stopped_removal_pending() {
     .unwrap_err();
     let retained = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(retained.state, WorkspaceState::Failed);
-    let error = retained.part.error.unwrap_or_default();
+    let error = retained.worktree.error.unwrap_or_default();
     assert!(error.starts_with(STOPPED_REMOVAL), "{error}");
     assert!(admin_dir.join("shoal-removal").exists());
 }

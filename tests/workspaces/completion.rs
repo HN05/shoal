@@ -606,9 +606,8 @@ fn scoped_undone_withdraws_completion_without_keeping_the_workspace() {
         "review",
     ]);
     scoped(&fixture, &["done"]);
-    assert_eq!(
-        fixture.ok(&["status", &fixture.id("issue-work")])["workspace"]["done"],
-        true
+    assert!(
+        fixture.ok(&["status", &fixture.id("issue-work")])["workspace"]["completion"].is_object()
     );
     let undone = scoped(&fixture, &["done", "--undo"]);
     assert_eq!(undone["withdrawn"]["cleanup"], true);
@@ -624,7 +623,7 @@ fn scoped_undone_withdraws_completion_without_keeping_the_workspace() {
     assert!(!refused.status.success());
     let inspection = fixture.ok(&["status", &fixture.id("issue-work")]);
     assert!(inspection["completion"].is_null());
-    assert_eq!(inspection["workspace"]["done"], false);
+    assert!(inspection["workspace"]["completion"].is_null());
     fixture.ok(&[
         "release",
         "hold",

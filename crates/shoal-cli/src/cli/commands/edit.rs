@@ -33,7 +33,7 @@ pub(in crate::cli::commands) async fn edit(
             .send(&ctx.paths)
             .await?
             .workspace
-            .part
+            .worktree
             .path
             .into(),
     );

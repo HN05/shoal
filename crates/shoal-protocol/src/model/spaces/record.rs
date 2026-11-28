@@ -1,31 +1,35 @@
-//! A space's record: what every space has, with its kind's own part.
+//! A space's record: what every space has, with the worktree a workspace
+//! owns.
 use super::super::{
-    AgentStatus, Asleep, Chat, ChatPart, ReviewMark, SpaceHold, SpaceLinks, Workspace,
-    WorkspaceRef, Worktree,
+    AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, WorkspaceRef,
+    Worktree,
 };
 use super::{RefPart, SpaceKind, SpaceMode, SpaceRef};
 use crate::config::modes::ModeName;
 use crate::config::permissions::PermissionsConfig;
 use crate::space_names::SpaceName;
+use crate::state::AgentState;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::path::{Path, PathBuf};
 
-/// A space, running or stopped: what every space has, and `part`, what only
-/// its kind has. Its JSON names the kind in `kind`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Space<P = SpacePart> {
+/// A space, running or stopped: what every space has, and `worktree`, the
+/// worktree a workspace owns. `Space` may have one, and [`Workspace`] has
+/// one. Its JSON names the kind in `kind`, beside the worktree's fields.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(bound(serialize = "W: WorktreePart", deserialize = "W: WorktreePart"))]
+#[schemars(bound = "W: WorktreePart")]
+pub struct Space<W = Option<Worktree>> {
     pub id: SpaceId,
-    /// Unique among the spaces that exist, workspaces and chats; freed when
-    /// it goes.
+    /// Unique among the spaces that exist; freed when it goes.
     #[serde(default)]
     pub number: SpaceNumber,
     /// The label people read, which other spaces may share.
     pub name: SpaceName,
-    /// The repository it belongs to; none for a chat that manages the
-    /// spaces of every repository.
+    /// The repository it belongs to; none for a space that manages the
+    /// spaces of every repository, which has no worktree.
     pub repository_id: Option<RepositoryId>,
     /// The mode its latest agent started in; none before it had one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,6 +54,15 @@ pub struct Space<P = SpacePart> {
     /// The turn state its running agent last reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_state: Option<AgentStatus>,
+    /// In a list, the turn state its coordinator's agent reports while no
+    /// agent of its own has started here, so that agent does its work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinator_state: Option<AgentState>,
+    /// Its agent: the one its execution runs, else the one it saved last,
+    /// else the one its queued launch starts; none once its saved sessions
+    /// were discarded, and none read for a space with a worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::agent::Agent>,
     /// Where its agent is in its work, as it last reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<crate::progress::Progress>,
@@ -68,6 +81,15 @@ pub struct Space<P = SpacePart> {
     /// recorded for later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart: Option<super::super::AgentRestart>,
+    /// What `shoal done` recorded, until `shoal done --undo`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion: Option<Completion>,
+    /// When it was recorded, which a conversion keeps.
+    pub started_at: crate::time::UnixTime,
+    /// Its own directory for temporary files, which goes with it; none in a
+    /// repository without a directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tmp_dir: Option<PathBuf>,
     /// The space above this one.
     #[serde(default)]
     pub parent: Option<SpaceRef>,
@@ -76,30 +98,9 @@ pub struct Space<P = SpacePart> {
     pub children: Vec<SpaceRef>,
     /// Where its agent works.
     pub workdir: Workdir,
-    #[serde(flatten)]
-    pub part: P,
-}
-
-/// What only a space of one kind has. Each part names its `kind` itself.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a space's record, of which a caller holds a few"
-)]
-pub enum SpacePart {
-    Workspace(Worktree),
-    Chat(ChatPart),
-}
-
-/// A space taken apart by its kind, which [`Space::by_kind`] gives.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a space's record, of which a caller holds a few"
-)]
-pub enum ByKind {
-    Workspace(Workspace),
-    Chat(Chat),
+    #[serde(flatten, with = "worktree_part")]
+    #[schemars(with = "W::Schema")]
+    pub worktree: W,
 }
 
 /// Where a space's agent works, which the daemon finds when it reads the
@@ -143,28 +144,33 @@ impl Workdir {
     }
 }
 
-impl<P> std::ops::Deref for Space<P> {
-    type Target = P;
+impl std::ops::Deref for Workspace {
+    type Target = Worktree;
 
-    fn deref(&self) -> &P {
-        &self.part
+    fn deref(&self) -> &Worktree {
+        &self.worktree
     }
 }
 
-impl<P> std::ops::DerefMut for Space<P> {
-    fn deref_mut(&mut self) -> &mut P {
-        &mut self.part
+impl std::ops::DerefMut for Workspace {
+    fn deref_mut(&mut self) -> &mut Worktree {
+        &mut self.worktree
     }
 }
 
-impl<P> Space<P> {
+impl<W> Space<W> {
     /// Its number with its name, as text that names it does.
     pub fn label(&self) -> String {
         crate::space_names::label(self.number, &self.name)
     }
 
-    /// The space with `part` in place of its own, and its own.
-    fn with_part<Q>(self, part: Q) -> (Space<Q>, P) {
+    /// Whether `shoal done` recorded that its work is finished.
+    pub fn done(&self) -> bool {
+        self.completion.is_some()
+    }
+
+    /// The space with `worktree` in place of its own, and its own.
+    fn with_worktree<V>(self, worktree: V) -> (Space<V>, W) {
         let Space {
             id,
             number,
@@ -177,15 +183,20 @@ impl<P> Space<P> {
             review,
             holds,
             agent_state,
+            coordinator_state,
+            agent,
             progress,
             sleep,
             wake_at,
             asleep,
             restart,
+            completion,
+            started_at,
+            tmp_dir,
             parent,
             children,
             workdir,
-            part: own,
+            worktree: own,
         } = self;
         let space = Space {
             id,
@@ -199,15 +210,20 @@ impl<P> Space<P> {
             review,
             holds,
             agent_state,
+            coordinator_state,
+            agent,
             progress,
             sleep,
             wake_at,
             asleep,
             restart,
+            completion,
+            started_at,
+            tmp_dir,
             parent,
             children,
             workdir,
-            part,
+            worktree,
         };
         (space, own)
     }
@@ -215,81 +231,107 @@ impl<P> Space<P> {
 
 /// How messages name a space: its number, then its name, as in
 /// `3 (fix-login)`.
-impl<P> std::fmt::Display for Space<P> {
+impl<W> std::fmt::Display for Space<W> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} ({})", self.number, self.name)
     }
 }
 
-/// What a space's part tells of its kind.
-pub trait Part {
+/// The worktree part of a space: a [`Workspace`]'s, or a [`Space`]'s that
+/// may have one.
+pub trait WorktreePart: Sized {
+    /// The schema of the part beside the space's other fields.
+    type Schema: JsonSchema;
+
     /// The worktree the space owns, which only a workspace has.
     fn worktree(&self) -> Option<&Worktree>;
 
-    fn kind(&self) -> SpaceKind;
+    /// The part a space with `worktree` takes, refusing a space without one
+    /// for a part that needs it.
+    fn from_worktree(worktree: Option<Worktree>) -> Result<Self, &'static str>;
 }
 
-impl Part for Worktree {
+impl WorktreePart for Worktree {
+    type Schema = worktree_part::Owned<Worktree>;
+
     fn worktree(&self) -> Option<&Worktree> {
         Some(self)
     }
 
-    fn kind(&self) -> SpaceKind {
-        SpaceKind::Workspace
+    fn from_worktree(worktree: Option<Worktree>) -> Result<Self, &'static str> {
+        worktree.ok_or("a workspace has a worktree")
     }
 }
 
-impl Part for ChatPart {
+impl WorktreePart for Option<Worktree> {
+    type Schema = worktree_part::Tagged<Worktree>;
+
     fn worktree(&self) -> Option<&Worktree> {
-        None
+        self.as_ref()
     }
 
-    fn kind(&self) -> SpaceKind {
-        SpaceKind::Chat
+    fn from_worktree(worktree: Option<Worktree>) -> Result<Self, &'static str> {
+        Ok(worktree)
     }
 }
 
-impl Part for SpacePart {
-    fn worktree(&self) -> Option<&Worktree> {
-        match self {
-            Self::Workspace(worktree) => Some(worktree),
-            Self::Chat(_) => None,
+/// A space's worktree in its JSON: `kind`, with the worktree's fields for a
+/// workspace.
+mod worktree_part {
+    use super::{Worktree, WorktreePart};
+    use schemars::JsonSchema;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    /// A space's worktree beside its other fields, which a chat lacks.
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    pub enum Tagged<T> {
+        Workspace(T),
+        Chat,
+    }
+
+    /// The schema of a workspace's worktree, which every workspace has.
+    #[derive(JsonSchema)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    pub enum Owned<T> {
+        Workspace(T),
+    }
+
+    pub fn serialize<W: WorktreePart, S: Serializer>(part: &W, s: S) -> Result<S::Ok, S::Error> {
+        match part.worktree() {
+            Some(worktree) => Tagged::Workspace(worktree).serialize(s),
+            None => Tagged::<&Worktree>::Chat.serialize(s),
         }
     }
 
-    fn kind(&self) -> SpaceKind {
-        match self {
-            Self::Workspace(_) => SpaceKind::Workspace,
-            Self::Chat(_) => SpaceKind::Chat,
-        }
+    pub fn deserialize<'de, W: WorktreePart, D: Deserializer<'de>>(d: D) -> Result<W, D::Error> {
+        let worktree = match Tagged::<Worktree>::deserialize(d)? {
+            Tagged::Workspace(worktree) => Some(worktree),
+            Tagged::Chat => None,
+        };
+        W::from_worktree(worktree).map_err(serde::de::Error::custom)
     }
 }
 
-impl<P: Part> Space<P> {
+impl<W: WorktreePart> Space<W> {
     /// The worktree it owns, which only a workspace has.
     pub fn worktree(&self) -> Option<&Worktree> {
-        self.part.worktree()
+        self.worktree.worktree()
     }
 
+    /// The kind people read: whether it has a worktree.
     pub fn kind(&self) -> SpaceKind {
-        self.part.kind()
+        match self.worktree() {
+            Some(_) => SpaceKind::Workspace,
+            None => SpaceKind::Chat,
+        }
     }
-}
 
-impl Space {
-    /// The workspace whose worktree a chat runs in, none for a workspace
-    /// and a chat that runs in none.
+    /// The workspace whose worktree a space without one runs in.
     pub fn within(&self) -> Option<&SpaceId> {
-        let chat = self.worktree().is_none();
         (self.workdir.workspace())
-            .filter(|_| chat)
+            .filter(|_| self.worktree().is_none())
             .map(|workspace| &workspace.id)
-    }
-
-    /// A copy of the workspace it is, for a caller that holds it only by
-    /// reference.
-    pub fn to_workspace(&self) -> Option<Workspace> {
-        self.clone().into_workspace().ok()
     }
 
     /// The reference other records give to it.
@@ -306,8 +348,8 @@ impl Space {
         }
     }
 
-    /// The mode its agent started in, with what its kind and repository
-    /// tell of it; none for a workspace that has had no agent.
+    /// The mode its agent started in, with what its worktree and
+    /// repository tell of it; none for a space that has had no agent.
     pub fn space_mode(&self) -> Option<SpaceMode<'_>> {
         (self.mode.as_ref()).map(|name| SpaceMode {
             name,
@@ -315,61 +357,32 @@ impl Space {
             repository: self.repository_id.is_some(),
         })
     }
+}
 
-    /// Whether `shoal done` recorded that its work is finished.
-    pub fn done(&self) -> bool {
-        match &self.part {
-            SpacePart::Workspace(worktree) => worktree.done,
-            SpacePart::Chat(chat) => chat.completion.is_some(),
-        }
+impl Space {
+    /// A copy of the workspace it is, for a caller that holds it only by
+    /// reference.
+    pub fn to_workspace(&self) -> Option<Workspace> {
+        self.clone().into_workspace().ok()
     }
 
-    /// The space as the workspace or the chat it is, for a caller that
-    /// handles each kind its own way.
-    pub fn by_kind(self) -> ByKind {
-        match self.with_part(()) {
-            (space, SpacePart::Workspace(worktree)) => {
-                ByKind::Workspace(space.with_part(worktree).0)
-            }
-            (space, SpacePart::Chat(chat)) => ByKind::Chat(space.with_part(chat).0),
-        }
-    }
-
-    /// The workspace it is, or else the space itself.
+    /// The workspace it is, or else the space itself, which has no
+    /// worktree.
     #[expect(
         clippy::result_large_err,
         reason = "the space comes back whole for its caller to read"
     )]
     pub fn into_workspace(self) -> Result<Workspace, Space> {
-        match self.with_part(()) {
-            (space, SpacePart::Workspace(worktree)) => Ok(space.with_part(worktree).0),
-            (space, part) => Err(space.with_part(part).0),
-        }
-    }
-
-    /// The chat it is, or else the space itself.
-    #[expect(
-        clippy::result_large_err,
-        reason = "the space comes back whole for its caller to read"
-    )]
-    pub fn into_chat(self) -> Result<Chat, Space> {
-        match self.with_part(()) {
-            (space, SpacePart::Chat(chat)) => Ok(space.with_part(chat).0),
-            (space, part) => Err(space.with_part(part).0),
+        match self.with_worktree(()) {
+            (space, Some(worktree)) => Ok(space.with_worktree(worktree).0),
+            (space, None) => Err(space.with_worktree(None).0),
         }
     }
 }
 
 impl From<Workspace> for Space {
     fn from(workspace: Workspace) -> Self {
-        let (space, worktree) = workspace.with_part(());
-        space.with_part(SpacePart::Workspace(worktree)).0
-    }
-}
-
-impl From<Chat> for Space {
-    fn from(chat: Chat) -> Self {
-        let (space, part) = chat.with_part(());
-        space.with_part(SpacePart::Chat(part)).0
+        let (space, worktree) = workspace.with_worktree(());
+        space.with_worktree(Some(worktree)).0
     }
 }

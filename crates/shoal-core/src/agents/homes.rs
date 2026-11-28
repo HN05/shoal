@@ -12,7 +12,7 @@ use super::{agent_integration, args, delivery};
 use crate::{
     agent::Agent,
     config::{Effective, templates},
-    model::{Chat, ChatHome, Repository, SpaceLinks, Workspace},
+    model::{ChatHome, Repository, Space, SpaceLinks, Workspace},
     named_commands,
     subject::IssueFields,
 };
@@ -26,7 +26,7 @@ pub enum AgentHome<'a> {
     /// A chat running in `home`, about the repository named `repo`, or
     /// without one.
     Chat {
-        chat: &'a Chat,
+        chat: &'a Space,
         home: ChatHome<'a>,
         repo: Option<&'a str>,
     },
@@ -148,7 +148,7 @@ impl<'a> AgentHome<'a> {
 pub enum HomeRecords {
     Workspace(Workspace),
     Chat {
-        chat: Chat,
+        chat: Space,
         repository: Option<Repository>,
         workspace: Option<Workspace>,
     },

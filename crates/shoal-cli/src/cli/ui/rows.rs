@@ -26,8 +26,8 @@ use crate::{
     },
     config::modes::ModeName,
     model::{
-        AgentRestart, Asleep, Chat, PreparationWait, QueueEntry, Repository, ReviewMark, SpaceKind,
-        Workspace, WorkspaceUsage,
+        AgentRestart, Asleep, PreparationWait, QueueEntry, Repository, ReviewMark, Space,
+        SpaceKind, Workspace, WorkspaceUsage,
     },
     state::{AgentState, QueueKind, QueueState},
 };
@@ -65,7 +65,7 @@ pub(super) fn status_cell(status: ListStatus) -> Cell {
 
 /// The chat's status, followed by when its agent restarts for the restart
 /// the daemon recorded.
-fn chat_status_cell(chat: &Chat, status: ListStatus) -> Cell {
+fn chat_status_cell(chat: &Space, status: ListStatus) -> Cell {
     let (label, style) = status_cell(status);
     match &chat.restart {
         Some(restart) => (format!("{label}, {}", restart_label(restart)), style),
@@ -203,7 +203,7 @@ fn workspace_subject(workspace: &Workspace) -> String {
     }
 }
 
-pub fn chat_entries(chats: &[Chat], palette: Palette, width: Option<usize>) -> Entries {
+pub fn chat_entries(chats: &[Space], palette: Palette, width: Option<usize>) -> Entries {
     let (markers, cells): (Vec<_>, Vec<_>) =
         chats.iter().map(|chat| chat_row(chat, 0, palette)).unzip();
     let labels = markers
@@ -220,7 +220,7 @@ pub fn chat_entries(chats: &[Chat], palette: Palette, width: Option<usize>) -> E
 /// A chat's row: its status marker, number and name, the workspace it
 /// runs in, its mode, its status, its progress, and its agent's status
 /// line, else its agent.
-fn chat_row(chat: &Chat, depth: usize, palette: Palette) -> (String, [Cell; 8]) {
+fn chat_row(chat: &Space, depth: usize, palette: Palette) -> (String, [Cell; 8]) {
     let status = ListStatus::of_chat(chat);
     let place = chat.workdir.workspace();
     (
@@ -315,7 +315,7 @@ pub fn space_mode_cell(kind: SpaceKind, mode: Option<&ModeName>) -> Cell {
 }
 
 /// A chat's mode, left out for `chat`.
-pub fn chat_mode_cell(chat: &Chat) -> Cell {
+pub fn chat_mode_cell(chat: &Space) -> Cell {
     mode_cell(chat.mode.as_ref(), &crate::model::chat_mode())
 }
 

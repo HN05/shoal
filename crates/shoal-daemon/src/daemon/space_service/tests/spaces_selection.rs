@@ -30,7 +30,7 @@ async fn a_number_selects_a_workspace_or_a_chat_and_a_command_takes_its_kind() {
         .unwrap();
     assert_eq!(selected.id, worker.id);
     assert_eq!(
-        manager.spaces.chat(&number(chat.number)).await.unwrap().id,
+        manager.spaces.space(&number(chat.number)).await.unwrap().id,
         chat.id
     );
     assert_eq!(
@@ -53,13 +53,6 @@ async fn a_number_selects_a_workspace_or_a_chat_and_a_command_takes_its_kind() {
         refused
             .to_string()
             .contains(&format!("{} (talk)", chat.number))
-    );
-    assert!(
-        manager
-            .spaces
-            .chat(&manager.named("worker").await)
-            .await
-            .is_err()
     );
     let missing = manager.spaces.space(&number(99.into())).await.unwrap_err();
     assert!(missing.to_string().contains("no space 99"), "{missing}");

@@ -6,7 +6,7 @@ use shoal_protocol::{model::Head, model::Workspace, state::WorkspaceState};
 /// A ready workspace record on `branch`, which needs no worktree.
 fn on_branch(workspace: &Workspace, branch: &str) -> Space {
     let mut workspace = workspace.clone();
-    workspace.part.head = Head::Branch(branch.into());
+    workspace.worktree.head = Head::Branch(branch.into());
     Space::from(workspace)
 }
 

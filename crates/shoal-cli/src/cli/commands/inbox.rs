@@ -16,7 +16,7 @@ use crate::{
         output::{self, Palette, Style},
         ui::{self, Cell, WidthLimit},
     },
-    model::{Chat, QueueEntry, ReviewMark, SpaceLinks, Workspace},
+    model::{QueueEntry, ReviewMark, Space, SpaceLinks, Workspace},
     state::{QueueState, WorkspaceState},
 };
 use shoal_protocol::{approvals::ApprovalRequest, hub::directory::HubView, threads::Thread};
@@ -26,7 +26,7 @@ mod elsewhere;
 pub(in crate::cli) struct Inbox {
     pub items: Vec<Item>,
     workspaces: Vec<Workspace>,
-    chats: Vec<Chat>,
+    chats: Vec<Space>,
     /// The hub's view of the other machines' spaces, which names the
     /// machines of their items.
     view: Option<HubView>,
@@ -191,7 +191,7 @@ fn machine_cell(machines: Option<&ui::Machines<'_>>, item: &Item) -> Cell {
 
 fn repository_of<'a>(
     workspaces: &'a [Workspace],
-    chats: &'a [Chat],
+    chats: &'a [Space],
     item: &'a Item,
 ) -> Option<&'a RepositoryId> {
     let space = item.space_id();
@@ -206,7 +206,7 @@ fn repository_of<'a>(
         .or_else(|| item.repository_id())
 }
 
-fn note(chats: &[Chat], item: &Item) -> String {
+fn note(chats: &[Space], item: &Item) -> String {
     let space = item.space_id();
     let place = (chats.iter().find(|chat| Some(&chat.id) == space))
         .and_then(|chat| chat.workdir.workspace())
@@ -219,7 +219,7 @@ fn decision_items(
     threads: impl IntoIterator<Item = Thread>,
     requests: Vec<ApprovalRequest>,
     workspaces: &[Workspace],
-    chats: &[Chat],
+    chats: &[Space],
     detached: impl Fn(&ApprovalRequest) -> bool,
 ) -> Vec<Item> {
     let kept = |id: &SpaceId| workspaces.iter().any(|w| w.id == *id);
@@ -238,7 +238,7 @@ fn decision_items(
     threads.chain(requests).collect()
 }
 
-fn failed_starts(entries: Vec<QueueEntry>, workspaces: &[Workspace], chats: &[Chat]) -> Vec<Item> {
+fn failed_starts(entries: Vec<QueueEntry>, workspaces: &[Workspace], chats: &[Space]) -> Vec<Item> {
     let number = |space: &SpaceId| {
         (workspaces.iter().find(|w| w.id == *space).map(|w| w.number)).or_else(|| {
             chats
@@ -300,7 +300,7 @@ fn workspace_items(workspaces: &[Workspace], stopped: &HashSet<SpaceId>) -> Vec<
         .collect()
 }
 
-fn chat_items(chats: &[Chat]) -> Vec<Item> {
+fn chat_items(chats: &[Space]) -> Vec<Item> {
     let running = || chats.iter().filter(|chat| chat.running);
     let waiting = running()
         .filter(|chat| ListStatus::of_chat(chat) == ListStatus::NeedsInput)

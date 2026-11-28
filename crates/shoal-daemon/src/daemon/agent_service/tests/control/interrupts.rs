@@ -8,7 +8,7 @@ use crate::{
         executions::ExecutionKind,
         test_support::{manager, repository},
     },
-    model::{Chat, Workspace},
+    model::{Space, Workspace},
     protocol::TurnEnd,
     state::AgentState,
 };
@@ -193,7 +193,7 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
 }
 
 /// A running chat with a Claude Code agent in a repository under `root`.
-async fn chat(manager: &std::sync::Arc<Manager>, root: &std::path::Path) -> Chat {
+async fn chat(manager: &std::sync::Arc<Manager>, root: &std::path::Path) -> Space {
     let checkout = repository(root, "chat-repo");
     let repo = manager
         .repositories

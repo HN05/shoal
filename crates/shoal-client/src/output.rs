@@ -155,7 +155,6 @@ outputs!(
     shoal_protocol::triggers::TriggerStatus,
     shoal_protocol::priority::Prioritized,
     shoal_protocol::model::AgentStatus,
-    shoal_protocol::model::Chat,
     shoal_protocol::model::Checkpoint,
     shoal_protocol::model::Completion,
     shoal_protocol::model::ConflictCheck,

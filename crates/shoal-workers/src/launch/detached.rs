@@ -168,7 +168,7 @@ fn report_session(
 ) -> Result<()> {
     let space: Space = match home {
         AgentHome::Workspace(workspace) => workspace.clone().into(),
-        AgentHome::Chat { chat, .. } => chat.clone().into(),
+        AgentHome::Chat { chat, .. } => chat.clone(),
     };
     let name = space.name.clone();
     let report = Launched {

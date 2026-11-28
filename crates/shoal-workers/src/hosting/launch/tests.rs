@@ -21,7 +21,7 @@ fn a_workspace_agent_runs_in_its_worktree_in_a_session_named_after_it() {
     let workspace = space(serde_json::json!({
         "kind": "workspace",
         "repository_id": "repo",
-        "workdir": {"kind": "worktree", "path": "/work/fix-login", "workspace": {"id": "w1", "name": "worker", "branch": "fix-login"}},
+        "started_at": 0, "workdir": {"kind": "worktree", "path": "/work/fix-login", "workspace": {"id": "w1", "name": "worker", "branch": "fix-login"}},
         "path": "/work/fix-login",
         "branch": "fix-login",
         "state": "ready",
@@ -39,7 +39,7 @@ fn a_workspace_agent_runs_in_its_worktree_in_a_session_named_after_it() {
 fn a_chat_agent_runs_in_its_workdir_in_a_session_named_after_its_id() {
     let chat = space(serde_json::json!({
         "repository_id": "repo",
-        "workdir": {"kind": "checkout", "path": "/repos/repo"},
+        "started_at": 0, "kind": "chat", "workdir": {"kind": "checkout", "path": "/repos/repo"},
     }));
     let placed = AgentSpace::of(&chat);
     assert!(matches!(placed.repo, groups::Repo::Id("repo")));
@@ -52,7 +52,7 @@ fn a_chat_agent_runs_in_its_workdir_in_a_session_named_after_its_id() {
 #[test]
 fn a_chat_without_a_repository_opens_beside_its_root_dir() {
     let chat = space(serde_json::json!({
-        "workdir": {"kind": "root_dir", "path": "/home/user/shoal"},
+        "started_at": 0, "kind": "chat", "workdir": {"kind": "root_dir", "path": "/home/user/shoal"},
     }));
     let placed = AgentSpace::of(&chat);
     assert!(

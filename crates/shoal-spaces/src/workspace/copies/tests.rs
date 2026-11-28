@@ -170,7 +170,7 @@ async fn a_copy_takes_the_files_and_diff_base_of_its_source() {
         "ignored\n"
     );
     assert_eq!(copy.checkout.base(), f.source.checkout.base());
-    let copied = copy.part.copied_from.unwrap();
+    let copied = copy.worktree.copied_from.unwrap();
     assert_eq!(copied.workspace.unwrap().id, f.source.id);
     assert_eq!(
         (copied.checkpoint, copied.starting_checkpoint),
@@ -209,7 +209,7 @@ async fn a_retried_copy_takes_its_sources_files_as_they_are_then() {
     assert_eq!(email.trim(), "work@example.invalid");
     assert!(!copy.path.join("mine").exists());
     assert_eq!(f.kept_before_retry(&copy).await, "mine\n");
-    assert_eq!(copy.part.copied_from.unwrap().head, head.trim());
+    assert_eq!(copy.worktree.copied_from.unwrap().head, head.trim());
 }
 
 #[tokio::test]
@@ -303,7 +303,7 @@ async fn a_retried_copy_of_a_checkpoint_writes_its_files_again() {
     let email = git(&copy.path, &["config", "user.email"]);
     assert_eq!(email.trim(), "work@example.invalid");
     assert_eq!(f.kept_before_retry(&copy).await, "mine\n");
-    let copied = copy.part.copied_from.unwrap();
+    let copied = copy.worktree.copied_from.unwrap();
     assert_eq!(copied.checkpoint, Some(checkpoint.number));
 }
 
@@ -467,7 +467,7 @@ async fn a_copy_starts_from_a_checkpoint_of_a_live_or_removed_workspace() {
         "untracked\n"
     );
     assert_eq!(
-        live.part.copied_from.unwrap().checkpoint,
+        live.worktree.copied_from.unwrap().checkpoint,
         Some(checkpoint.number)
     );
 

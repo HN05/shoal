@@ -1,5 +1,4 @@
 //! What an agent's command takes from its space as the daemon records it.
-use shoal_protocol::model::ByKind;
 use std::{
     ffi::{OsStr, OsString},
     path::PathBuf,
@@ -23,10 +22,10 @@ pub async fn records(paths: &CommandPaths, selector: &SpaceSelector) -> Result<H
     match spaces
         .find(selector)
         .with_context(|| format!("no space {selector}"))?
-        .by_kind()
+        .into_workspace()
     {
-        ByKind::Workspace(workspace) => Ok(HomeRecords::Workspace(workspace)),
-        ByKind::Chat(chat) => {
+        Ok(workspace) => Ok(HomeRecords::Workspace(workspace)),
+        Err(chat) => {
             let workspace = chat
                 .workdir
                 .workspace()

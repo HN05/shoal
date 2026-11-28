@@ -67,7 +67,7 @@ fn a_restored_agent_whose_mode_is_gone_gets_the_default_rules() {
 
 fn workspace() -> crate::model::Workspace {
     serde_json::from_value(serde_json::json!({
-        "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
+        "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
         "id": "id", "repository_id": "repo", "name": "topic", "branch": "topic",
         "path": "/work/topic", "state": "ready", "created_at": 0, "updated_at": 0,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},
@@ -79,8 +79,8 @@ fn chat(
     mode: impl Into<crate::config::modes::ModeName>,
     repository_id: Option<&str>,
     tmp_dir: Option<std::path::PathBuf>,
-) -> Chat {
-    Chat {
+) -> Space {
+    Space {
         narrowing: Default::default(),
         mode: Some(mode.into()),
         number: 1.into(),
@@ -102,12 +102,12 @@ fn chat(
         workdir: crate::model::Workdir::Checkout {
             path: "/repo".into(),
         },
-        part: crate::model::ChatPart {
-            agent: Some("codex".into()),
-            started_at: crate::time::UnixTime::from_seconds(0),
-            tmp_dir,
-            completion: None,
-        },
+        agent: Some("codex".into()),
+        started_at: crate::time::UnixTime::from_seconds(0),
+        tmp_dir,
+        completion: None,
+        coordinator_state: None,
+        worktree: None,
     }
 }
 

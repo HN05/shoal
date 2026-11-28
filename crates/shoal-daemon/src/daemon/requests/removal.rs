@@ -1,6 +1,5 @@
 //! The daemon's answers to [`RemovalMethod`] requests, who may send them, and
 //! what each requires of the space it acts on.
-use shoal_protocol::model::ByKind;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -116,7 +115,7 @@ pub(super) async fn handle(
         }
         RemovalMethod::CheckStop { space } => {
             // A chat has no lifecycle state that refuses a stop.
-            if let ByKind::Workspace(workspace) = manager.spaces.space(&space).await?.by_kind() {
+            if let Ok(workspace) = manager.spaces.space(&space).await?.into_workspace() {
                 manager.agents.check_stop(&**manager, &workspace).await?
             }
             Body::Ok

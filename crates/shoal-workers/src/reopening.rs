@@ -94,7 +94,7 @@ async fn reopened_chat(paths: &CommandPaths, restored: RestoredChat) -> Result<R
     }
     Ok(Reopened {
         agents_saved: !(removed.agents.is_empty() && removed.last_sessions.is_empty()),
-        space: Space::from(chat),
+        space: chat,
         removed,
         warnings,
         queued: None,

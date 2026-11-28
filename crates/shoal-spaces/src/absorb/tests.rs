@@ -71,7 +71,7 @@ fn head(path: &Path) -> String {
     git(path, &["rev-parse", "HEAD"]).trim().to_owned()
 }
 
-async fn chat_in(manager: &Fixture, workspace: &Workspace, name: &str) -> crate::model::Chat {
+async fn chat_in(manager: &Fixture, workspace: &Workspace, name: &str) -> crate::model::Space {
     let workspace = SpaceSelector::id(&workspace.id);
     manager.chat_in(&workspace, name).await.unwrap()
 }

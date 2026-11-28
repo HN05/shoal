@@ -1,7 +1,7 @@
 use crate::daemon::Manager;
 use crate::daemon::scope::Access;
-use crate::model::Chat;
 use crate::model::Repository;
+use crate::model::Space;
 use crate::model::Workspace;
 use crate::model::WorkspaceRef;
 
@@ -158,13 +158,10 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
             branch: workspace.branch().cloned(),
         },
     };
-    let stopped = Chat {
+    let stopped = Space {
         running: false,
         children: vec![worker],
-        part: crate::model::ChatPart {
-            agent: None,
-            ..ending.part.clone()
-        },
+        agent: None,
         ..ending.clone()
     };
     assert_eq!(
@@ -349,9 +346,8 @@ async fn a_renamed_chat_keeps_its_files() {
             .spaces
             .rename_space(&SpaceSelector::Id(chat.into()), &name.into()))
         .await?;
-        let Ok(chat) = renamed.space.into_chat() else {
-            panic!("renamed a workspace");
-        };
+        let chat = renamed.space;
+        assert!(chat.worktree().is_none(), "renamed a workspace");
         anyhow::Ok((chat, renamed.previous_name))
     };
     assert!(rename("gone", "topic").await.is_err());
@@ -364,7 +360,7 @@ async fn a_renamed_chat_keeps_its_files() {
     let (renamed, previous_name) = rename(talk.id.as_str(), "topic").await.unwrap();
     assert_eq!(
         renamed,
-        Chat {
+        Space {
             name: "topic".into(),
             ..talk.clone()
         }
@@ -590,7 +586,7 @@ async fn removing_a_chat_removes_the_workspaces_below_it_first_and_stops_its_age
     assert!(
         manager
             .spaces
-            .chat(&manager.named("talk").await)
+            .space(&manager.named("talk").await)
             .await
             .is_ok()
     );

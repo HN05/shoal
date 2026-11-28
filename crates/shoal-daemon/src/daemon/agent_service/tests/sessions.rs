@@ -643,7 +643,7 @@ async fn chat_in(
     workspace: &Workspace,
     name: &str,
     place: Origin,
-) -> Result<(crate::model::Chat, crate::test_support::ProcessGroup)> {
+) -> Result<(crate::model::Space, crate::test_support::ProcessGroup)> {
     let process =
         crate::test_support::ProcessGroup::spawn(std::process::Command::new("sleep").arg("600"));
     let chat = manager

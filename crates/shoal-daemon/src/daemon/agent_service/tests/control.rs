@@ -146,7 +146,7 @@ async fn a_chats_agent_exit_hook_runs_where_it_works_and_skips_a_removal() {
         .start_chat(repo.id.into(), "talk".into(), "claude".into(), None)
         .await
         .unwrap();
-    let space = Space::from(chat.clone());
+    let space = chat.clone();
     (manager
         .agents
         .post_agent_exit(&*manager, &space, &"claude".into(), Some(0), true))
@@ -180,7 +180,7 @@ async fn a_chat_without_a_repository_runs_its_hooks_with_the_global_env() {
     crate::daemon::test_support::configure(&manager, &config).await;
     let chat = crate::daemon::test_support::chat(&manager, "master", "chat", None, None).await;
 
-    let space = Space::from(chat.clone());
+    let space = chat.clone();
     (manager
         .agents
         .post_agent_exit(&*manager, &space, &"claude".into(), Some(0), true))

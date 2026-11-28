@@ -6,7 +6,7 @@ use shoal_protocol::{space_names::SpaceName, space_names::SpaceSelector, status:
 
 use crate::{
     client::connection::CommandPaths,
-    model::{Chat, Protection},
+    model::{Protection, Space},
     protocol::ConfigTarget,
     terminal::{self, Recorded, Session},
 };
@@ -16,7 +16,7 @@ pub enum Target {
     /// A workspace with the places its executions were recorded running in
     /// and those Shoal created for it.
     Workspace(Box<Inspection>),
-    Chat(Box<Chat>),
+    Chat(Box<Space>),
 }
 
 impl Target {
@@ -28,7 +28,7 @@ impl Target {
     }
 
     /// The one of `chats` with the ID `id`, else the workspace with it.
-    pub async fn among(paths: &CommandPaths, chats: Vec<Chat>, id: SpaceId) -> Result<Self> {
+    pub async fn among(paths: &CommandPaths, chats: Vec<Space>, id: SpaceId) -> Result<Self> {
         if let Some(chat) = chats.into_iter().find(|chat| chat.id == id) {
             return Ok(Self::Chat(Box::new(chat)));
         }

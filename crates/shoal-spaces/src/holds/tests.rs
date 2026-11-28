@@ -125,7 +125,7 @@ async fn release_remains_available_during_lifecycle_operations_and_hooks() {
     );
 }
 
-async fn chat(manager: &Fixture) -> crate::model::Chat {
+async fn chat(manager: &Fixture) -> crate::model::Space {
     let repo = manager.repository("repo").await;
     manager.chat("audit", "chat", Some(&repo), None).await
 }

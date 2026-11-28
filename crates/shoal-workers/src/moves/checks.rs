@@ -3,11 +3,10 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Result, bail, ensure};
-use shoal_protocol::model::ByKind;
 
 use crate::{
     client::connection::CommandPaths,
-    model::{Chat, Space, SpaceHold, SpaceKind, Spaces},
+    model::{Space, SpaceHold, SpaceKind, Spaces},
 };
 use shoal_core::transfer::{Carrying, Placed};
 use shoal_ids::space_ids::SpaceId;
@@ -29,7 +28,7 @@ pub struct Checked {
 )]
 pub enum Ending {
     Workspace(SpaceRemovalCheck),
-    Chat(Chat),
+    Chat(Space),
 }
 
 impl Checked {
@@ -105,11 +104,11 @@ pub async fn check_export(
 /// What ending `space` for a move would do, refusing a move that would lose
 /// its work or end the space `file` goes into.
 async fn check_ending(paths: &CommandPaths, space: Space, file: Option<&Path>) -> Result<Ending> {
-    Ok(match space.by_kind() {
-        ByKind::Workspace(workspace) => {
+    Ok(match space.into_workspace() {
+        Ok(workspace) => {
             Ending::Workspace(check_workspace_export(paths, &workspace.id, file).await?)
         }
-        ByKind::Chat(chat) => Ending::Chat(chat),
+        Err(chat) => Ending::Chat(chat),
     })
 }
 

@@ -155,10 +155,10 @@ fn configured_paths_preserve_non_utf8_bytes() {
 
 /// A chat of the repository `repository_id`, or of none, that works in
 /// `/repo`.
-fn chat(repository_id: Option<&str>) -> crate::model::Chat {
+fn chat(repository_id: Option<&str>) -> crate::model::Space {
     serde_json::from_value(serde_json::json!({
         "id": "chat", "number": 1, "repository_id": repository_id, "name": "talk",
-        "running": true, "workdir": {"kind": "checkout", "path": "/repo"},
+        "running": true, "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
         "started_at": 0,
     }))
     .unwrap()

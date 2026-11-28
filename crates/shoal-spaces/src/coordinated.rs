@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 
 use super::tree::{self, OwnAgents, TrackedAgents};
-use crate::{listing::worktrees_mut, model::Space, state::AgentState};
+use crate::{model::Space, state::AgentState};
 
 impl Spaces {
     pub async fn load_coordinator_states(
@@ -22,7 +22,8 @@ impl Spaces {
             self.tracked_agents(daemon).await,
             daemon.executions().own_agents().await?,
         );
-        let ids: Vec<SpaceId> = worktrees_mut(spaces).map(|(id, _)| id.clone()).collect();
+        let workspaces = || spaces.iter().filter(|space| space.worktree().is_some());
+        let ids: Vec<SpaceId> = workspaces().map(|space| space.id.clone()).collect();
         let records = self.records.clone();
         let states = self
             .store
@@ -32,8 +33,9 @@ impl Spaces {
                     .collect::<Result<Vec<_>>>()
             })
             .await?;
-        for ((_, worktree), state) in worktrees_mut(spaces).zip(states) {
-            worktree.coordinator_state = state;
+        let workspaces = spaces.iter_mut().filter(|space| space.worktree().is_some());
+        for (space, state) in workspaces.zip(states) {
+            space.coordinator_state = state;
         }
         Ok(())
     }

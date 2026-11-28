@@ -4,7 +4,6 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::ByKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
@@ -13,7 +12,7 @@ use shoal_coordination::daemon::{Attaching, Unsent};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::{
-    model::{Chat, HandedBack, Repository, Workspace},
+    model::{HandedBack, Repository},
     scope::Caller,
     state::WorkspaceState,
 };
@@ -95,35 +94,14 @@ impl FilesHome {
     }
 }
 
-impl From<Workspace> for Space {
-    fn from(workspace: Workspace) -> Self {
+impl<W> From<crate::model::Space<W>> for Space {
+    fn from(space: crate::model::Space<W>) -> Self {
         Self {
-            id: workspace.id,
-            name: workspace.name.into(),
-            repository_id: workspace.repository_id,
-            root_dir: None,
-            parent_id: workspace.parent.map(|parent| parent.id),
-        }
-    }
-}
-
-impl From<crate::model::Space> for Space {
-    fn from(space: crate::model::Space) -> Self {
-        match space.by_kind() {
-            ByKind::Workspace(workspace) => workspace.into(),
-            ByKind::Chat(chat) => chat.into(),
-        }
-    }
-}
-
-impl From<Chat> for Space {
-    fn from(chat: Chat) -> Self {
-        Self {
-            id: chat.id,
-            name: chat.name.into(),
-            repository_id: chat.repository_id,
-            root_dir: chat.workdir.root_dir().map(Into::into),
-            parent_id: chat.parent.map(|parent| parent.id),
+            id: space.id,
+            name: space.name.into(),
+            repository_id: space.repository_id,
+            root_dir: space.workdir.root_dir().map(Into::into),
+            parent_id: space.parent.map(|parent| parent.id),
         }
     }
 }

@@ -6,7 +6,7 @@ use shoal_protocol::hub::directory::Listed;
 
 use crate::{
     cli::{context::Context, list_status::ListStatus, ui},
-    model::{Chat, QueueEntry, Workspace},
+    model::{QueueEntry, Space, Workspace},
 };
 
 /// No statuses keeps every status.
@@ -78,7 +78,7 @@ impl ListFilter {
 
     /// A chat without a repository is in none, which a repository filter
     /// leaves out.
-    pub(super) fn keeps_chat(&self, chat: &Chat) -> bool {
+    pub(super) fn keeps_chat(&self, chat: &Space) -> bool {
         self.keeps_space_repository(chat.repository_id.as_ref())
             && self.keeps_status(ListStatus::of_chat(chat))
     }

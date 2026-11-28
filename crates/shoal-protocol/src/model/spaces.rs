@@ -1,9 +1,10 @@
-//! Spaces of either kind: the spaces a caller sees and references to them.
-use super::{Chat, Workspace};
+//! Spaces, with a worktree or without: the spaces a caller sees and
+//! references to them.
+use super::Workspace;
 
 mod record;
 use crate::space_names::{SpaceName, SpaceSelector};
-pub use record::{ByKind, Part, Space, SpacePart, Workdir};
+pub use record::{Space, Workdir, WorktreePart};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -230,10 +231,11 @@ impl Spaces {
             .collect()
     }
 
-    /// The chats among them.
-    pub fn chats(&self) -> Vec<Chat> {
-        (self.iter().cloned())
-            .filter_map(|space| space.into_chat().ok())
+    /// The spaces among them without a worktree.
+    pub fn chats(&self) -> Vec<Space> {
+        (self.iter())
+            .filter(|space| space.worktree().is_none())
+            .cloned()
             .collect()
     }
 
@@ -244,15 +246,16 @@ impl Spaces {
             .collect()
     }
 
-    /// The chats among them, running or stopped, given up.
-    pub fn into_chats(self) -> Vec<Chat> {
-        (self.0.into_iter())
-            .filter_map(|space| space.into_chat().ok())
-            .collect()
+    /// The spaces among them without a worktree, running or stopped, given
+    /// up.
+    pub fn into_chats(self) -> Vec<Space> {
+        let mut chats = self.0;
+        chats.retain(|space| space.worktree().is_none());
+        chats
     }
 
-    /// The chats among them whose agent runs, given up.
-    pub fn into_running_chats(self) -> Vec<Chat> {
+    /// The spaces among them without a worktree whose agent runs, given up.
+    pub fn into_running_chats(self) -> Vec<Space> {
         let mut chats = self.into_chats();
         chats.retain(|chat| chat.running);
         chats

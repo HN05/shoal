@@ -20,6 +20,17 @@ pub(crate) fn completion(row: &Row<'_>) -> rusqlite::Result<Option<Completion>> 
     split::decode_optional_row(row, "record", FIELDS)
 }
 
+/// The completion the record of the space `id` shows: none for one that
+/// cannot be read, which is logged, so the failure costs only that
+/// completion and not every read of the space. What acts on a completion
+/// reads it with [`read`].
+pub(crate) fn shown(id: &SpaceId, read: Result<Option<Completion>>) -> Option<Completion> {
+    read.unwrap_or_else(|error| {
+        crate::log!("completion of space {id} unreadable: {error:#}");
+        None
+    })
+}
+
 pub(crate) fn read(db: &Connection, id: &SpaceId) -> Result<Option<Completion>> {
     Ok(read_with_cause(db, id)?.map(|(completion, _)| completion))
 }

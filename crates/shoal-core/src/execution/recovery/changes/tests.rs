@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::{ChatPart, LinkedItem, SpacePart, Workdir, Workspace};
+use crate::model::{LinkedItem, Workdir, Workspace};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/7";
 
@@ -25,12 +25,12 @@ fn chat() -> Space {
         workdir: Workdir::Checkout {
             path: "/repos/repo".into(),
         },
-        part: SpacePart::Chat(ChatPart {
-            agent: None,
-            started_at: crate::time::UnixTime::now(),
-            tmp_dir: None,
-            completion: None,
-        }),
+        agent: None,
+        started_at: crate::time::UnixTime::now(),
+        tmp_dir: None,
+        completion: None,
+        coordinator_state: None,
+        worktree: None,
         ..workspace()
     }
 }

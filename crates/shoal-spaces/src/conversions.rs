@@ -23,7 +23,7 @@ pub use to_workspace::WorkspaceConversion;
 /// Also the mode the workspace's agent starts in and how it carries on.
 #[derive(Debug, Clone)]
 pub struct Converting {
-    pub chat: crate::model::Chat,
+    pub chat: crate::model::Space,
     pub mode: ModeName,
     pub carrying: Carrying,
 }

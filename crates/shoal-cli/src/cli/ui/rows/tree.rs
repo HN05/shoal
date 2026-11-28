@@ -11,7 +11,7 @@ use super::{
 use crate::cli::list_status::{ListStatus, ListStatusStyle};
 use crate::cli::output::{Palette, Style};
 use crate::config::modes::ModeName;
-use crate::model::{Chat, QueueEntry, Workspace};
+use crate::model::{QueueEntry, Space, Workspace};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::directory::Listed as Remote;
 
@@ -19,7 +19,7 @@ use shoal_protocol::hub::directory::Listed as Remote;
 /// other machines' spaces with the machines rows name, if any.
 pub struct Listing<'a> {
     pub workspaces: &'a [Workspace],
-    pub chats: &'a [Chat],
+    pub chats: &'a [Space],
     pub elsewhere: Option<Elsewhere<'a>>,
 }
 
@@ -61,7 +61,7 @@ pub fn space_tree_rows(
 #[derive(Clone, Copy)]
 enum Listed<'a> {
     Workspace(&'a Workspace),
-    Chat(&'a Chat),
+    Chat(&'a Space),
     Queued(&'a QueueEntry),
     Elsewhere(&'a Remote),
 }

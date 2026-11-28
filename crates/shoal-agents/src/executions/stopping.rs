@@ -20,7 +20,6 @@ use crate::state::WorkspaceState;
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::ByKind;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
@@ -325,12 +324,12 @@ impl Agents {
             policy,
             keep,
         };
-        match daemon.space(selector).await?.by_kind() {
-            ByKind::Workspace(workspace) => {
+        match daemon.space(selector).await?.into_workspace() {
+            Ok(workspace) => {
                 self.stop_workspace_executions(daemon, workspace, stopping)
                     .await
             }
-            ByKind::Chat(chat) => {
+            Err(chat) => {
                 // A stop that keeps the agent down until shoal resume keeps
                 // the agent tool taking its work over down too.
                 let holds = matches!(stopping.keep, Keep::LastSessions { .. });
@@ -387,7 +386,9 @@ impl Agents {
             .set_state(
                 &workspace.id,
                 reserved_state,
-                failure.map(|e| format!("{e:#}")).or(workspace.part.error),
+                failure
+                    .map(|e| format!("{e:#}"))
+                    .or(workspace.worktree.error),
             )
             .await?;
         // The stopped agents' leases waited for the stop to end.

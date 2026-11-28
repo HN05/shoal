@@ -2268,7 +2268,8 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
         .store
         .write(move |db| {
             db.execute(
-                "INSERT INTO space_completion(space_id,record) VALUES (?1,'{}')",
+                "INSERT INTO space_completion(space_id,record)
+                    VALUES (?1,'{\"head\":\"abc\",\"cleanup\":true}')",
                 [id],
             )?;
             Ok(())

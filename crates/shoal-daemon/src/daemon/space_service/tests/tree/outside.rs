@@ -9,7 +9,7 @@ use crate::{
         Manager,
         test_support::{ProcessGroup, agent_process, manager, repository},
     },
-    model::{Chat, Repository, Workspace},
+    model::{Space, Repository, Workspace},
     protocol::{AgentMethod, AlertMethod, AlertTarget, ItemContext, ItemMethod, SpaceMethod},
     state::AgentState,
 };
@@ -42,7 +42,7 @@ async fn outside(
     manager: &std::sync::Arc<Manager>,
     name: &str,
     parent: Option<&SpaceId>,
-) -> (Chat, ProcessGroup) {
+) -> (Space, ProcessGroup) {
     let new = NewChat {
         priority: None,
         narrowing: Default::default(),

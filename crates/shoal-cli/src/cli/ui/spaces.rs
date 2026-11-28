@@ -23,7 +23,7 @@ use crate::{
         recent,
     },
     client::connection::CommandPaths,
-    model::{Chat, Workspace},
+    model::{Space, Workspace},
     scoping::Scoping,
     workspace_context::{self, ScopeOrder, WorkspaceContext},
 };
@@ -120,7 +120,8 @@ pub async fn select_resumable(
     }
     let mut entries = resumable_workspace_entries(ctx, resumable);
     let chats: Vec<_> = (resumable.iter())
-        .filter_map(|space| space.space.clone().into_chat().ok())
+        .filter(|space| space.space.worktree().is_none())
+        .map(|space| space.space.clone())
         .collect();
     entries.extend(chat_entries(
         &chats,
@@ -350,7 +351,7 @@ pub async fn select_space_filter(
 async fn pick_space_or_all(
     ctx: &Context,
     workspaces: Vec<Workspace>,
-    chats: &[Chat],
+    chats: &[Space],
     acting: &Acting,
 ) -> Result<Option<SpaceId>> {
     let offered = Offered::RunningChats;
@@ -374,7 +375,7 @@ const NO_SPACE: &str = "no space this command takes";
 pub async fn pick_space(
     ctx: &Context,
     workspaces: Vec<Workspace>,
-    chats: &[Chat],
+    chats: &[Space],
     offered: Offered,
     argument: &str,
     acting: &Acting,
@@ -391,13 +392,13 @@ pub async fn pick_space(
 async fn space_entries(
     ctx: &Context,
     workspaces: Vec<Workspace>,
-    chats: &[Chat],
+    chats: &[Space],
     offered: Offered,
     acting: &Acting,
 ) -> Entries {
     let offers = Offers::of(ctx, acting).await;
     let mut entries = workspace_entries(ctx, workspaces, true, &offers).await;
-    let chats: Vec<Chat> = (chats.iter())
+    let chats: Vec<Space> = (chats.iter())
         .filter(|chat| offers.shown(&chat.id).is_some())
         .cloned()
         .collect();

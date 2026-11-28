@@ -2,7 +2,7 @@ use super::*;
 use crate::time::UnixTime;
 use crate::{
     config::repo::ConfigLayers,
-    model::Chat,
+    model::Space,
     protocol::{Operation, RemovalMethod},
 };
 
@@ -47,7 +47,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         target_of("space", "", "restore"),
         Some(Target::RemovedSpaces)
     );
-    let chat = |name: &str, running| Chat {
+    let chat = |name: &str, running| Space {
         narrowing: Default::default(),
         mode: Some("chat".into()),
         number: 1.into(),
@@ -69,12 +69,12 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         workdir: shoal_protocol::model::Workdir::Checkout {
             path: "/repo".into(),
         },
-        part: shoal_protocol::model::ChatPart {
-            agent: Some("claude".into()),
-            started_at: UnixTime::from_seconds(0),
-            tmp_dir: None,
-            completion: None,
-        },
+        agent: Some("claude".into()),
+        started_at: UnixTime::from_seconds(0),
+        tmp_dir: None,
+        completion: None,
+        coordinator_state: None,
+        worktree: None,
     };
     let candidates = stopped_chat_candidates(vec![chat("talk", false), chat("running", true)]);
     let offered: Vec<_> = candidates

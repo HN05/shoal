@@ -1,5 +1,4 @@
 use anyhow::{Context as _, Result, ensure};
-use shoal_protocol::model::ByKind;
 
 use crate::{
     cli::{
@@ -43,13 +42,13 @@ async fn linked_items(
     let unknown = || Refusal::new(Reason::NotFound, format!("no space {space}"));
     let (links, path, kind) = match (crate::client::spaces::present_space(&ctx.paths, space)
         .await?)
-        .map(crate::model::Space::by_kind)
+        .map(crate::model::Space::into_workspace)
     {
-        Some(ByKind::Workspace(workspace)) => (workspace.links, workspace.part.path, "workspace"),
-        Some(ByKind::Chat(chat)) if chat.repository_id.is_none() => {
+        Some(Ok(workspace)) => (workspace.links, workspace.worktree.path, "workspace"),
+        Some(Err(chat)) if chat.repository_id.is_none() => {
             return Ok((Vec::new(), "chat"));
         }
-        Some(ByKind::Chat(chat)) => {
+        Some(Err(chat)) => {
             let repos = crate::client::repositories::list(&ctx.paths).await?;
             let checkout = (repos.into_iter())
                 .find(|repo| Some(&repo.id) == chat.repository_id.as_ref())

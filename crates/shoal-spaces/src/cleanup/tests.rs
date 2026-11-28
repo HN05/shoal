@@ -258,7 +258,7 @@ async fn split_across_directories(manager: &Fixture) -> (Workspace, Workspace) {
 }
 
 /// A chat with a workspace below it, whose agent runs.
-async fn chat_with_workspace(manager: &Fixture) -> (crate::model::Chat, Workspace) {
+async fn chat_with_workspace(manager: &Fixture) -> (crate::model::Space, Workspace) {
     let repo = manager.repository("repo").await;
     let chat = manager.chat("talk", "chat", Some(&repo), None).await;
     manager.run_agent(&chat.id).await;

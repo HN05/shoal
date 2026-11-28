@@ -15,7 +15,7 @@ use crate::{
     agent::{Agent, ModelChoice},
     config::{Config, Effective, modes},
     fsutil,
-    model::{Chat, Workspace},
+    model::{Space, Workspace},
 };
 
 /// The arguments that run agent `name` with `model`, refusing an agent
@@ -164,13 +164,13 @@ pub(crate) fn chat_dir_args(
     settings: &Effective,
     name: &Agent,
     home: &Path,
-    chat: &Chat,
+    chat: &Space,
 ) -> Vec<OsString> {
     add_dir_args(settings, name, &chat_dirs(settings, name, home, chat))
 }
 
 /// The directories [`chat_dir_args`] gives agent `name` of `chat`.
-pub fn chat_dirs(settings: &Effective, name: &Agent, home: &Path, chat: &Chat) -> Vec<PathBuf> {
+pub fn chat_dirs(settings: &Effective, name: &Agent, home: &Path, chat: &Space) -> Vec<PathBuf> {
     let tmp_dir = chat
         .tmp_dir
         .as_ref()
@@ -184,7 +184,7 @@ pub fn chat_dirs(settings: &Effective, name: &Agent, home: &Path, chat: &Chat) -
 
 /// The directory of the global config beside `home` when `chat` sets it up,
 /// as a setup chat without a repository does.
-fn global_config_dir(chat: &Chat, home: &Path) -> Option<PathBuf> {
+fn global_config_dir(chat: &Space, home: &Path) -> Option<PathBuf> {
     let sets_up_global =
         chat.mode.as_ref() == Some(&modes::ModeName::SETUP) && chat.repository_id.is_none();
     sets_up_global

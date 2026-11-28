@@ -583,7 +583,7 @@ async fn idle_chat(
     root: &std::path::Path,
     mode: &str,
 ) -> (
-    crate::model::Chat,
+    crate::model::Space,
     crate::daemon::executions::StartedExecution,
 ) {
     let repo = repository(root, "repo");

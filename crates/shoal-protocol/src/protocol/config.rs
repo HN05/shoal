@@ -71,7 +71,7 @@ pub enum ConfigTarget {
 impl ConfigTarget {
     /// The config of `chat`: its repository's, or the global config alone
     /// for a chat without a repository.
-    pub fn chat(chat: &crate::model::Chat) -> Self {
+    pub fn chat(chat: &crate::model::Space) -> Self {
         match &chat.repository_id {
             Some(id) => Self::Repository(id.clone().into()),
             None => Self::Global,

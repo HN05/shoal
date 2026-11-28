@@ -14,7 +14,7 @@ use crate::{
     client::connection::CommandPaths,
     config::Effective,
     launch::environment,
-    model::{Chat, RemovedSpace, Space, Workspace},
+    model::{RemovedSpace, Space, Workspace},
     protocol::ConfigTarget,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -25,7 +25,7 @@ pub enum SessionHome<'a> {
     /// The workspace the import or restore opened.
     Workspace(&'a Workspace),
     /// The chat the import or restore opened.
-    Chat(&'a Chat),
+    Chat(&'a Space),
 }
 
 /// What an import does with a session file already where it goes.
@@ -65,7 +65,7 @@ pub async fn install_session_files(
     }
     let space = match home {
         SessionHome::Workspace(workspace) => Space::from(workspace.clone()),
-        SessionHome::Chat(chat) => Space::from(chat.clone()),
+        SessionHome::Chat(chat) => chat.clone(),
     };
     let space_environment = environment::agent_environment(paths, &space).await;
     let target = ConfigTarget::space(&space);
@@ -196,7 +196,7 @@ pub async fn find_forked_session(
             environment::agent_environment(paths, &Space::from(workspace.clone())).await
         }
         crate::agents::HomeRecords::Chat { chat, .. } => {
-            environment::agent_environment(paths, &Space::from(chat.clone())).await
+            environment::agent_environment(paths, &chat.clone()).await
         }
     };
     let home = &paths.home;

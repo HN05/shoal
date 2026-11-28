@@ -60,7 +60,7 @@ async fn exporter() -> (Fixture, Repository) {
 }
 
 /// The chat `name` of a new repository, whose agent runs.
-async fn running_chat(manager: &Fixture, name: &str) -> crate::model::Chat {
+async fn running_chat(manager: &Fixture, name: &str) -> crate::model::Space {
     let repo = manager.repository("repo").await;
     let chat = manager.chat(name, "chat", Some(&repo), None).await;
     manager.run_agent(&chat.id).await;
@@ -74,7 +74,7 @@ async fn removed_chat(
     name: &str,
     mode: &str,
     session: Option<&str>,
-) -> crate::model::Chat {
+) -> crate::model::Space {
     let repo = manager.repository("repo").await;
     let chat = manager.chat(name, mode, Some(&repo), None).await;
     manager.run_agent(&chat.id).await;

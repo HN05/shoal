@@ -39,7 +39,7 @@ use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{AgentRestart, AgentStatus, Asleep, KeptLease};
 use shoal_protocol::model::{
-    Chat, CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
+    CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
     QueueEntry, QueuedJob, Relation, Repository, ReviewMark, RunningAgent, Selected, Space,
     SpaceLinks, SpaceRef, StoppedSpace, SyncedRepository, Workspace, WorkspaceRef,
 };
@@ -359,7 +359,7 @@ pub trait Agents: Send + Sync {
 
     fn chat_environment<'a>(
         &'a self,
-        chat: Chat,
+        chat: Space,
     ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>>;
 
     /// Refuses the scoped `caller` unless it may discard the stopped agent.

@@ -8,7 +8,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::StopCause;
 use shoal_protocol::executions::TrackedAgent;
-use shoal_protocol::model::ByKind;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_schedule::stopping::{Stop, StopOrder};
 use std::{
@@ -897,8 +896,8 @@ impl Agents {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> anyhow::Result<()> {
-        match daemon.space(&SpaceSelector::id(id)).await?.by_kind() {
-            ByKind::Workspace(workspace) => {
+        match daemon.space(&SpaceSelector::id(id)).await?.into_workspace() {
+            Ok(workspace) => {
                 daemon.verify_worktree(&workspace).await?;
                 anyhow::ensure!(
                     workspace.state == crate::state::WorkspaceState::Ready,
@@ -906,7 +905,7 @@ impl Agents {
                 );
                 Ok(())
             }
-            ByKind::Chat(chat) => self.chat_path(daemon, &chat).await.map(drop),
+            Err(chat) => self.chat_path(daemon, &chat).await.map(drop),
         }
     }
 

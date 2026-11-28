@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{Asleep, ByKind};
+use shoal_protocol::model::Asleep;
 use shoal_protocol::status::{Attention, IssueStatus, SpaceDetail, SpaceStatus};
 use std::path::{Path, PathBuf};
 
@@ -87,8 +87,8 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: Space,
     ) -> Result<(SpaceDetail, PathBuf)> {
-        Ok(match space.by_kind() {
-            ByKind::Workspace(workspace) => {
+        Ok(match space.into_workspace() {
+            Ok(workspace) => {
                 let mut status =
                     (self.worktree_status(daemon, &SpaceSelector::id(&workspace.id))).await?;
                 let workspace = &mut status.workspace;
@@ -96,7 +96,7 @@ impl Spaces {
                 let path = workspace.path.clone();
                 (SpaceDetail::Workspace(Box::new(status)), path)
             }
-            ByKind::Chat(mut chat) => {
+            Err(mut chat) => {
                 add_asleep_details(daemon, &chat.id, chat.asleep.as_mut()).await;
                 let checkout = self.chat_checkout_path(daemon, &chat).await?;
                 let chat = Box::new(chat);

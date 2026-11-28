@@ -1,12 +1,12 @@
 use super::*;
-use crate::model::Chat;
+use crate::model::Space;
 use crate::model::Workspace;
 use crate::time::UnixTime;
 use shoal_protocol::space_names::SpaceSelector;
 
 fn spaces() -> Spaces {
     let workspace: Workspace = serde_json::from_value(serde_json::json!({
-        "workdir": {"kind": "worktree", "path": "/worker", "workspace": {"id": "w1", "name": "worker", "branch": "worker"}},
+        "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/worker", "workspace": {"id": "w1", "name": "worker", "branch": "worker"}},
         "id": "w1",
         "number": 3,
         "repository_id": "repo",
@@ -17,7 +17,7 @@ fn spaces() -> Spaces {
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},
     }))
     .unwrap();
-    let chat = |id: &str, number: u32, name: &str, running| Chat {
+    let chat = |id: &str, number: u32, name: &str, running| Space {
         narrowing: Default::default(),
         mode: Some("chat".into()),
         number: number.into(),
@@ -39,17 +39,17 @@ fn spaces() -> Spaces {
         workdir: shoal_protocol::model::Workdir::Checkout {
             path: "/repo".into(),
         },
-        part: shoal_protocol::model::ChatPart {
-            agent: Some("claude".into()),
-            started_at: UnixTime::from_seconds(0),
-            tmp_dir: None,
-            completion: None,
-        },
+        agent: Some("claude".into()),
+        started_at: UnixTime::from_seconds(0),
+        tmp_dir: None,
+        completion: None,
+        coordinator_state: None,
+        worktree: None,
     };
     Spaces(vec![
         workspace.into(),
-        chat("c1", 1, "running", true).into(),
-        chat("c2", 2, "talk", false).into(),
+        chat("c1", 1, "running", true),
+        chat("c2", 2, "talk", false),
     ])
 }
 

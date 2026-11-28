@@ -24,13 +24,13 @@ fn repository_and_workspace_mappers_use_named_columns() -> Result<()> {
         serde_json::json!({
             "id": "workspace", "kind": "workspace", "number": 1, "repository_id": "repo",
             "name": "worker", "path": "/work",
-            "workdir": {"kind": "worktree", "path": "/work",
+            "started_at": 0, "workdir": {"kind": "worktree", "path": "/work",
                         "workspace": {"id": "workspace", "name": "worker", "branch": "feature"}},
             "branch": "feature", "state": "failed", "error": "setup error",
             "checkout": {"state": "created",
                          "base": {"commit": "abc", "reference": "refs/heads/main"},
                          "git_dir": "/git/worktrees/worker"},
-            "base_workspace": null, "parent": null, "links": {"issues": [], "prs": [], "opened": [], "related": []}, "running": false, "done": false,
+            "base_workspace": null, "parent": null, "links": {"issues": [], "prs": [], "opened": [], "related": []}, "running": false,
             "setup_skipped": false, "disposable": false
         }),
     )

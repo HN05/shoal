@@ -23,7 +23,7 @@ use crate::{
         },
     },
     git,
-    model::{Chat, LinkedItem, Repository, Workspace},
+    model::{LinkedItem, Repository, Space, Workspace},
     protocol::{ConfigTarget, CreationOptions, ItemContext, operations::WorkspaceStart},
     reviews::ReviewTarget,
 };
@@ -122,14 +122,14 @@ pub(super) async fn start(
     match target {
         Target::Space { space, post } => match super::select(ctx, space).await? {
             // A chat has no changes of its own, so it reviews its linked PR.
-            super::Space::Chat(chat) => {
+            super::Reviewed::Chat(chat) => {
                 let (repo, url) = chat_pull(ctx, &chat).await?;
                 check_reviewer(ctx, &repo, &reviewer, post, &model).await?;
                 let pull =
                     read_pull(ctx, ItemContext::space(SpaceSelector::id(&chat.id)), url).await?;
                 pull_request(ctx, &repo, pull, reviewer, post, model, args).await
             }
-            super::Space::Workspace(workspace) => {
+            super::Reviewed::Workspace(workspace) => {
                 ensure!(
                     post.is_none(),
                     "--post and --no-post apply to PR reviews; workspace reviews stay local"
@@ -159,7 +159,7 @@ pub(super) async fn start(
     }
 }
 
-async fn chat_pull(ctx: &Context, chat: &Chat) -> Result<(Repository, ItemInput)> {
+async fn chat_pull(ctx: &Context, chat: &Space) -> Result<(Repository, ItemInput)> {
     let url = match chat.links.prs.as_slice() {
         [pr] => pr.url.clone(),
         [] => bail!("{} links no PR; pass --pr or a PR URL", chat.name),

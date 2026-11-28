@@ -19,7 +19,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
-use shoal_protocol::model::{Chat, Repository, Workspace};
+use shoal_protocol::model::{Repository, Space, Workspace};
 use shoal_protocol::paths::Paths;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
@@ -486,7 +486,7 @@ impl StandIn {
         mode: impl Into<crate::config::modes::ModeName>,
         repository: Option<&Repository>,
         parent: Option<&SpaceId>,
-    ) -> Chat {
+    ) -> Space {
         let new = crate::chats::NewChat {
             priority: None,
             name: name.into(),
@@ -601,7 +601,7 @@ impl StandIn {
 
     /// Records the chat as a start in the workspace does before its agent
     /// runs.
-    pub(crate) async fn chat_in(&self, workspace: &SpaceSelector, name: &str) -> Result<Chat> {
+    pub(crate) async fn chat_in(&self, workspace: &SpaceSelector, name: &str) -> Result<Space> {
         let new = crate::chats::NewChat {
             priority: None,
             name: name.into(),

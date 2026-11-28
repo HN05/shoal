@@ -9,7 +9,7 @@ use shoal_protocol::{
     demos::Running,
     hub::directory::Listed,
     list_status::ListStatus,
-    model::{Chat, CheckoutSync, QueueEntry, ReviewMark, UntrackedWorktree, Workspace},
+    model::{CheckoutSync, QueueEntry, ReviewMark, Space, UntrackedWorktree, Workspace},
     threads::Thread,
 };
 
@@ -51,24 +51,24 @@ pub enum Item {
     },
     /// A running chat whose agent needs input.
     ChatNeedsInput {
-        chat: Chat,
+        chat: Space,
     },
     /// A chat whose progress records what blocks it.
     ChatBlocked {
-        chat: Chat,
+        chat: Space,
     },
     /// A chat whose agent Shoal stopped and brings back on its own.
     ChatAsleep {
-        chat: Chat,
+        chat: Space,
     },
     /// A chat's mark on its linked work or on itself.
     ChatReady {
-        chat: Chat,
+        chat: Space,
         mark: ReviewMark,
     },
     /// A chat that recorded its work as finished.
     ChatDone {
-        chat: Chat,
+        chat: Space,
     },
     Demo {
         demo: Running,

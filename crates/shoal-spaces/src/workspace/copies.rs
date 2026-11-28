@@ -705,9 +705,12 @@ fn live_source(workspace: Workspace, head: CommitId, files: SourceFiles) -> Sour
         repository_id: workspace.repository().clone(),
         workspace_id: workspace.id,
         name: workspace.name.into(),
-        branch: workspace.part.branch().cloned(),
-        base: workspace.part.checkout.base().cloned(),
-        base_branch: (workspace.part.base_workspace.and_then(|base| base.branch)),
+        branch: workspace.worktree.branch().cloned(),
+        base: workspace.worktree.checkout.base().cloned(),
+        base_branch: (workspace
+            .worktree
+            .base_workspace
+            .and_then(|base| base.branch)),
         head,
         files,
     }

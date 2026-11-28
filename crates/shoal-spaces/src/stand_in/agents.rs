@@ -10,7 +10,7 @@ use shoal_daemon_base::stops::StopRequest;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{Chat, HeldBy, Space, StoppedSpace};
+use shoal_protocol::model::{HeldBy, Space, StoppedSpace};
 use shoal_protocol::protocol::QueuedLaunches;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -35,7 +35,7 @@ impl Agents for Unsaved {
 
     fn chat_environment<'a>(
         &'a self,
-        chat: Chat,
+        chat: Space,
     ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>> {
         Agents::chat_environment(&Absent, chat)
     }

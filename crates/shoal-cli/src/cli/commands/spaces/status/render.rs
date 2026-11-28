@@ -8,7 +8,7 @@ use crate::{
         ui,
     },
     forge::activity::status::PrStatus,
-    model::{AgentStatus, Chat, Completion, Head},
+    model::{AgentStatus, Completion, Head, Space},
 };
 use shoal_protocol::links::pr::RegistrationKind;
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, WorktreeStatus};
@@ -139,7 +139,7 @@ fn render_changed_on_both_sides(status: &WorktreeStatus, palette: Palette) {
     outln!("  {}", palette.paint(Style::Warning, &line));
 }
 
-fn render_chat(chat: &Chat, palette: Palette) {
+fn render_chat(chat: &Space, palette: Palette) {
     let status = ListStatus::of_chat(chat);
     outln!(
         "{}  {}",

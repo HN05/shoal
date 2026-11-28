@@ -94,7 +94,7 @@ fn workspace(name: &str, done: bool) -> Workspace {
         shoal_protocol::model::Head::Branch(name.into()),
         WorkspaceState::Ready,
     );
-    workspace.done = done;
+    workspace.completion = done.then(shoal_protocol::test_support::completion);
     workspace
 }
 

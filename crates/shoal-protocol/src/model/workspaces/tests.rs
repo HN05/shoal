@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::{Space, SpacePart};
+use crate::model::Space;
 
 /// A workspace's JSON holds its branch or its starting commit, never both
 /// nor a null branch, and reads back as it was.
@@ -17,7 +17,7 @@ fn a_workspace_serializes_its_head_as_one_of_branch_and_at() {
             head.clone(),
             WorkspaceState::Ready,
         );
-        let json = serde_json::to_value(Space::<SpacePart>::from(workspace)).unwrap();
+        let json = serde_json::to_value(Space::<Option<Worktree>>::from(workspace)).unwrap();
         let keys = ["branch", "at"].map(|key| json.get(key).is_some());
         assert_eq!(
             keys,
@@ -26,7 +26,7 @@ fn a_workspace_serializes_its_head_as_one_of_branch_and_at() {
         );
         let read: Space = serde_json::from_value(json).unwrap();
         assert_eq!(
-            read.into_workspace().ok().map(|read| read.part.head),
+            read.into_workspace().ok().map(|read| read.worktree.head),
             Some(head)
         );
     }

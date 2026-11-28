@@ -360,7 +360,12 @@ impl Leases {
             if recorded.project.state != ContainerState::Failed {
                 return Ok(());
             }
-            let worktree = daemon.spaces().workspace_by_id(workspace).await?.part.path;
+            let worktree = daemon
+                .spaces()
+                .workspace_by_id(workspace)
+                .await?
+                .worktree
+                .path;
             self.compose(&recorded.project, Some(&worktree))
                 .await?
                 .stop()

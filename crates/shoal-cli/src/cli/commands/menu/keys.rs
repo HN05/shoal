@@ -1,6 +1,5 @@
 //! What each key of the picker does.
 use anyhow::{Context as _, Result, ensure};
-use shoal_protocol::model::ByKind;
 
 use super::{Choice, View, execute::execute_command, linked::view_command, rows::Row};
 use crate::cli::commands::{approvals, service};
@@ -125,9 +124,9 @@ async fn chat_id(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<
     Ok(
         match crate::client::spaces::present_space(&ctx.paths, space)
             .await?
-            .map(crate::model::Space::by_kind)
+            .map(crate::model::Space::into_workspace)
         {
-            Some(ByKind::Chat(chat)) => Some(chat.id),
+            Some(Err(chat)) => Some(chat.id),
             _ => None,
         },
     )

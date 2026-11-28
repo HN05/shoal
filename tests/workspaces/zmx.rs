@@ -542,11 +542,7 @@ fn a_detached_session_ends_once_a_kept_completion_resolves_its_agent() {
             .then_some(())
     });
     assert!(ended.is_some(), "{}\n{transcript}", watched());
-    assert!(
-        fixture.ok(&["status", &fixture.id("kept")])["workspace"]["done"]
-            .as_bool()
-            .unwrap()
-    );
+    assert!(fixture.ok(&["status", &fixture.id("kept")])["workspace"]["completion"].is_object());
 }
 
 #[test]

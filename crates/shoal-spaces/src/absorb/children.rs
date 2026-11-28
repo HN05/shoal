@@ -85,7 +85,11 @@ impl Spaces {
                 .map(|child| child.id),
         );
         if parties.target.worktree().is_some() {
-            let stacked = self.workspace_by_id(target).await?.part.stacked_workspaces;
+            let stacked = self
+                .workspace_by_id(target)
+                .await?
+                .worktree
+                .stacked_workspaces;
             ids.extend(stacked.into_iter().map(|stacked| stacked.id));
         }
         Ok(ids)
@@ -179,7 +183,7 @@ impl Spaces {
             .and_then(|workspace| workspace.base_workspace.clone());
         while let Some(base) = next.filter(|base| !bases.contains(&base.id)) {
             next = match self.find_workspace(&base.id).await? {
-                Some(workspace) => workspace.part.base_workspace,
+                Some(workspace) => workspace.worktree.base_workspace,
                 None => None,
             };
             bases.push(base.id);

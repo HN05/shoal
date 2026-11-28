@@ -399,7 +399,7 @@ impl Agents {
             Ok(head) if head == completion.head => Ok(Progress::Done(Done {
                 name: workspace.name.into(),
                 branch,
-                path: workspace.part.path,
+                path: workspace.worktree.path,
                 head,
             })),
             _ => Ok(Progress::Waiting(workspace.name.into())),

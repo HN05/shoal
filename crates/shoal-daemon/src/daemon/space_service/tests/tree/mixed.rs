@@ -8,7 +8,7 @@ use crate::{
         Manager,
         test_support::{ProcessGroup, agent_process, manager, repository},
     },
-    model::{Chat, SpaceKind, Workspace},
+    model::{Space, SpaceKind, Workspace},
     removal::{InspectionPolicy, UnsavedWork},
     state::AgentState,
 };
@@ -22,7 +22,7 @@ use shoal_protocol::space_names::SpaceSelector;
 async fn mixed_tree(
     manager: &std::sync::Arc<Manager>,
     repository_id: &RepositoryId,
-) -> (Workspace, Chat, Workspace, ProcessGroup) {
+) -> (Workspace, Space, Workspace, ProcessGroup) {
     let root = manager
         .create_workspace(repository_id, "root".into(), None, None, None)
         .await
@@ -110,7 +110,7 @@ pub(super) async fn decider(
 }
 
 /// End `chat`'s agent, `process`, as a stop leaves it to resume.
-pub(super) async fn stop_chat(manager: &Manager, chat: &Chat, process: ProcessGroup) {
+pub(super) async fn stop_chat(manager: &Manager, chat: &Space, process: ProcessGroup) {
     process.kill();
     manager.agents.end_executions(manager, &chat.id).await;
 }
@@ -335,7 +335,7 @@ async fn chat_in(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
     name: &str,
-) -> (Chat, ProcessGroup) {
+) -> (Space, ProcessGroup) {
     let chat = manager
         .start_chat_in_workspace(
             &SpaceSelector::id(&workspace.id),

@@ -7,7 +7,7 @@ use crate::{
     agents::{AgentHome, HomeRecords, trust::TrustFile},
     client::connection::CommandPaths,
     launch::environment,
-    model::{Chat, ChatHome, Repository, Space, Workspace},
+    model::{ChatHome, Repository, Space, Workspace},
 };
 use shoal_protocol::transcripts::AgentEnvironment;
 
@@ -112,12 +112,12 @@ async fn keep_config_location(
 async fn chat(
     file: &TrustFile,
     paths: &CommandPaths,
-    (chat, repository): (&Chat, Option<&Repository>),
+    (chat, repository): (&Space, Option<&Repository>),
     home: ChatHome<'_>,
     profile: &crate::ai::Environment,
     added: &[PathBuf],
 ) {
-    let mut configured = environment::agent_environment(paths, &Space::from(chat.clone())).await;
+    let mut configured = environment::agent_environment(paths, &chat.clone()).await;
     profile.layer(&mut configured, &paths.home);
     let environment = AgentEnvironment::new(&paths.home, &configured);
     directory(file, paths, &environment, repository, (home.path(), added)).await;

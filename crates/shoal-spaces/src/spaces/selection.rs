@@ -25,7 +25,7 @@ impl Spaces {
         let space = match found {
             // A removal may delete it once it is selected.
             Some((SpaceKind::Workspace, id)) => self.find_workspace(&id).await?.map(Space::from),
-            Some((SpaceKind::Chat, id)) => self.chat_by_id(&id).await?.map(Space::from),
+            Some((SpaceKind::Chat, id)) => self.chat_by_id(&id).await?,
             None => None,
         };
         match space {
@@ -65,7 +65,7 @@ impl Spaces {
             .await?;
         Ok(match kind {
             Some(SpaceKind::Workspace) => self.find_workspace(id).await?.map(Space::from),
-            Some(SpaceKind::Chat) => self.chat_by_id(id).await?.map(Space::from),
+            Some(SpaceKind::Chat) => self.chat_by_id(id).await?,
             None => None,
         })
     }
@@ -136,13 +136,6 @@ impl Spaces {
     pub async fn workspace(&self, selector: &SpaceSelector) -> Result<Workspace> {
         (self.space(selector).await?.into_workspace())
             .map_err(|chat| other_kind(&chat, SpaceKind::Workspace))
-    }
-
-    /// Refuses a workspace.
-    #[cfg(any(test, feature = "test-support"))]
-    pub async fn chat(&self, selector: &SpaceSelector) -> Result<crate::model::Chat> {
-        (self.space(selector).await?.into_chat())
-            .map_err(|workspace| other_kind(&workspace, SpaceKind::Chat))
     }
 }
 

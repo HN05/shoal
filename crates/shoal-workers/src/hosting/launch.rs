@@ -14,7 +14,7 @@ use crate::places::{groups, naming::name_plan};
 use crate::{
     config::Effective,
     env,
-    model::{Part, Space},
+    model::{Space, WorktreePart},
     sessions::HostName,
     start_plan::{PlacePlan, open_place},
     terminal::{
@@ -128,7 +128,7 @@ pub struct AgentSpace<'a> {
 impl<'a> AgentSpace<'a> {
     /// What a host reads of `space`, a workspace or a chat. A workspace's
     /// session is named after its worktree directory.
-    pub fn of<P: Part>(space: &'a Space<P>) -> Self {
+    pub fn of<P: WorktreePart>(space: &'a Space<P>) -> Self {
         let directory = space.workdir.path();
         let repo = match &space.repository_id {
             Some(id) => groups::Repo::Id(id.as_str()),

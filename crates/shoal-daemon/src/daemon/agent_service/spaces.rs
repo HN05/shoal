@@ -9,7 +9,6 @@ use crate::config::modes::ModeName;
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::hooks::HookKind;
-use crate::model::Chat;
 use crate::model::Completion;
 use crate::model::QueueEntry;
 use crate::model::QueueRequest;
@@ -128,7 +127,7 @@ impl Spaces for Manager {
         Box::pin(async {
             let workspaces = self.spaces.list_workspaces().await?;
             Ok((workspaces.into_iter())
-                .map(|workspace| workspace.part.path)
+                .map(|workspace| workspace.worktree.path)
                 .collect())
         })
     }
@@ -140,22 +139,22 @@ impl Spaces for Manager {
         Box::pin(self.spaces.chat_workspace(self, selector))
     }
 
-    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Chat>>> {
+    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
         Box::pin(self.spaces.chat_by_id(id))
     }
 
-    fn chat_repository<'a>(&'a self, chat: &'a Chat) -> BoxFuture<'a, Result<Option<Repository>>> {
+    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>> {
         Box::pin(self.spaces.chat_repository(self, chat))
     }
 
-    fn chat_checkout_path<'a>(&'a self, chat: &'a Chat) -> BoxFuture<'a, Result<PathBuf>> {
+    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
         Box::pin(self.spaces.chat_checkout_path(self, chat))
     }
 
     fn chat_tmp_dir(
         &self,
         repository: Option<&Repository>,
-        chat: &Chat,
+        chat: &Space,
     ) -> Result<Option<PathBuf>> {
         self.spaces.chat_tmp_dir(repository, chat)
     }

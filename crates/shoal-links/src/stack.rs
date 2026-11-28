@@ -79,7 +79,7 @@ impl Links {
         let stacked = daemon
             .workspace_by_id(&base.id)
             .await?
-            .part
+            .worktree
             .stacked_workspaces;
         let held = |id: &SpaceId| base.stacked_workspaces.iter().any(|held| held.id == *id);
         if !stacked.iter().all(|stacked| held(&stacked.id)) {

@@ -156,7 +156,7 @@ impl Spaces {
             .await?
             .into_iter()
             .filter(|workspace| workspace.repository() == &repo.id)
-            .map(|workspace| workspace.part.path)
+            .map(|workspace| workspace.worktree.path)
             .collect())
     }
 
@@ -219,7 +219,7 @@ impl Spaces {
                     .await
                     .with_context(|| format!("inspect {}", workspace.path.display()))?
             {
-                worktrees.push(workspace.part.path);
+                worktrees.push(workspace.worktree.path);
             }
         }
         Ok(worktrees)

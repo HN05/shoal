@@ -10,16 +10,12 @@ impl JudgeAlone for TargetCheck {
         self.judge(space, &Facts::default())
     }
 }
-use crate::{
-    model::{Space, SpacePart},
-    refusal::Reason,
-    state::WorkspaceState,
-};
+use crate::{model::Space, refusal::Reason, state::WorkspaceState};
 
 fn workspace(state: WorkspaceState) -> Space {
     let path = std::path::Path::new("/work");
     let mut workspace = shoal_protocol::test_support::workspace("w1", "r1", "fix", path);
-    workspace.part.state = state;
+    workspace.worktree.state = state;
     Space::from(workspace)
 }
 
@@ -127,16 +123,10 @@ fn withdrawing_completion_takes_a_done_space_that_is_ready_or_a_chat() {
         Verdict::Lacking(None)
     ));
     let mut done = workspace(WorkspaceState::Failed);
-    if let SpacePart::Workspace(worktree) = &mut done.part {
-        worktree.done = true;
-    }
+    done.completion = Some(shoal_protocol::test_support::completion());
     assert_eq!(refused(check.judge_alone(&done)), Some(Reason::NotReady));
     let mut chat = chat();
-    if let SpacePart::Chat(part) = &mut chat.part {
-        part.completion = Some(
-            serde_json::from_value(serde_json::json!({"head": "abc", "cleanup": true})).unwrap(),
-        );
-    }
+    chat.completion = Some(shoal_protocol::test_support::completion());
     assert!(matches!(check.judge_alone(&chat), Verdict::Accepted));
 }
 

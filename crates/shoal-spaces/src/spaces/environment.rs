@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
     env,
-    model::{ByKind, Chat, Workspace},
+    model::{Space, Workspace},
     store,
 };
 use anyhow::{Context, Result};
@@ -21,9 +21,9 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<BTreeMap<String, String>> {
-        let values = match self.space(selector).await?.by_kind() {
-            ByKind::Workspace(workspace) => self.workspace_environment(daemon, workspace).await?,
-            ByKind::Chat(chat) => self.chat_environment(daemon, chat).await?,
+        let values = match self.space(selector).await?.into_workspace() {
+            Ok(workspace) => self.workspace_environment(daemon, workspace).await?,
+            Err(chat) => self.chat_environment(daemon, chat).await?,
         };
         exported(values)
     }
@@ -76,7 +76,7 @@ impl Spaces {
     async fn chat_environment(
         &self,
         daemon: &dyn Daemon,
-        chat: Chat,
+        chat: Space,
     ) -> Result<BTreeMap<String, OsString>> {
         let id = chat.id.clone();
         let mut values = daemon.agents().chat_environment(chat).await?;

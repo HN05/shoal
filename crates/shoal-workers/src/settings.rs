@@ -6,7 +6,7 @@ use anyhow::{Context as _, Result};
 use crate::{
     client::connection::{CommandPaths, Daemon},
     config::{Config, Effective, repo::ConfigLayers},
-    model::{PortReservation, Repository, Space, SpacePart},
+    model::{PortReservation, Repository, Space},
     protocol::ConfigTarget,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -75,9 +75,9 @@ async fn ports(paths: &CommandPaths, space: &Space) -> Result<Vec<PortReservatio
 /// The temporary directory of `space`: a workspace's in its repository's
 /// directory, or the one a chat's record names.
 fn tmp_dir(space: &Space, repo: Option<&Repository>) -> Option<PathBuf> {
-    match (&space.part, repo) {
-        (SpacePart::Chat(chat), _) => chat.tmp_dir.clone(),
-        (SpacePart::Workspace(_), Some(repo)) => Some(crate::tmp_dirs::locate(repo, &space.id)),
-        (SpacePart::Workspace(_), None) => None,
+    match (space.worktree(), repo) {
+        (None, _) => space.tmp_dir.clone(),
+        (Some(_), Some(repo)) => Some(crate::tmp_dirs::locate(repo, &space.id)),
+        (Some(_), None) => None,
     }
 }

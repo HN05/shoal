@@ -2,7 +2,7 @@
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    model::{QueueEntry, QueuedJob, Space, SpacePart, Workspace},
+    model::{QueueEntry, QueuedJob, Space, Workspace},
     state::{QueueKind, QueueState},
 };
 
@@ -14,7 +14,7 @@ impl Runner {
     pub async fn attach_jobs(&self, daemon: &dyn Daemon, spaces: &mut [Space]) -> Result<()> {
         let claimed = self.linked_claimed_jobs(daemon).await?;
         for space in spaces {
-            let SpacePart::Workspace(worktree) = &mut space.part else {
+            let Some(worktree) = &mut space.worktree else {
                 continue;
             };
             worktree.job = (claimed.iter())

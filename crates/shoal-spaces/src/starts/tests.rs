@@ -159,7 +159,7 @@ async fn a_copy_start_leaves_its_worktree_to_its_preparation() {
         .unwrap();
     assert!(created.path.join("untracked").exists());
     assert_eq!(
-        created.part.copied_from.unwrap().workspace.unwrap().id,
+        created.worktree.copied_from.unwrap().workspace.unwrap().id,
         source.id
     );
 }

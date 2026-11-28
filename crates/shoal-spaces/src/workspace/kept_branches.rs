@@ -326,7 +326,7 @@ impl Spaces {
             (workspaces.iter()).filter(|workspace| workspace.repository() == repository_id);
         let mut branches = WorkspaceBranches::default();
         for workspace in workspaces {
-            branches.own.extend(workspace.part.branch().cloned());
+            branches.own.extend(workspace.worktree.branch().cloned());
             let base = (workspace.checkout.base_ref()).and_then(git::strip_local);
             branches.bases.extend(base.map(BranchName::from));
         }

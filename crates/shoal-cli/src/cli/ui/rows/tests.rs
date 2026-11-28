@@ -7,7 +7,7 @@ use shoal_schedule::priority::Priority;
 /// The tree rows of this machine's `workspaces` and `chats` alone.
 pub(super) fn workspace_tree_rows(
     workspaces: &[Workspace],
-    chats: &[Chat],
+    chats: &[Space],
     statuses: &Statuses,
     repositories: &[(String, String)],
     palette: Palette,
@@ -143,12 +143,13 @@ fn queue_status_names_the_work_a_launch_waits_for() {
 fn a_waiting_preparation_shows_what_its_agent_does_not() {
     let mut waiting = workspace("repo", "ui", "ui", WorkspaceState::Preparing);
     let status = ListStatus::of_workspace(&waiting, false);
-    waiting.part.preparation_waits = Some(crate::model::PreparationWait::Disk);
+    waiting.worktree.preparation_waits = Some(crate::model::PreparationWait::Disk);
     let (label, _) = workspace_status_cell(&waiting, status, &[]);
     assert_eq!(label, "preparing, waiting for disk space");
     // The agent's entry names the blockers.
     let blocked_by = vec!["api".into()];
-    waiting.part.preparation_waits = Some(crate::model::PreparationWait::Blockers { blocked_by });
+    waiting.worktree.preparation_waits =
+        Some(crate::model::PreparationWait::Blockers { blocked_by });
     let (label, _) = workspace_status_cell(&waiting, status, &[]);
     assert_eq!(label, "preparing");
 }
@@ -373,10 +374,10 @@ fn workspace_rows_align_status_and_titles() {
     workspaces[7].agent_state = agent(AgentState::Working);
     workspaces[8].running = true;
     workspaces[8].agent_state = agent(AgentState::Idle);
-    workspaces[9].done = true;
+    workspaces[9].completion = Some(shoal_protocol::test_support::completion());
     workspaces[9].review = vec![mark()];
     workspaces[9].agent_state = agent(AgentState::Idle);
-    workspaces[10].done = true;
+    workspaces[10].completion = Some(shoal_protocol::test_support::completion());
     workspaces[10].agent_state = agent(AgentState::Waiting);
     for (number, workspace) in (1..).zip(&mut workspaces) {
         workspace.number = number.into();
@@ -521,10 +522,10 @@ async fn repository_choices_label_unreadable_origins_by_their_recorded_source() 
 
 #[test]
 fn a_chat_in_a_workspace_shows_the_workspace() {
-    let chat: Chat = serde_json::from_value(serde_json::json!({
+    let chat: Space = serde_json::from_value(serde_json::json!({
         "id": "c", "number": 4, "repository_id": "a", "name": "worker-chat", "agent": "claude",
         "running": true, "started_at": 0,
-        "workdir": {"kind": "worktree", "path": "/worker",
+        "kind": "chat", "workdir": {"kind": "worktree", "path": "/worker",
                     "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
     }))
     .unwrap();
@@ -538,9 +539,9 @@ fn a_chat_in_a_workspace_shows_the_workspace() {
 
 #[test]
 fn a_chat_shows_its_agents_turn_state_with_its_marker() {
-    let chat = |agent_state: serde_json::Value, running: bool| -> Chat {
+    let chat = |agent_state: serde_json::Value, running: bool| -> Space {
         serde_json::from_value(serde_json::json!({
-            "workdir": {"kind": "checkout", "path": "/repo"},
+            "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
             "id": "c", "number": 4, "repository_id": "a", "name": "talk", "agent": "claude",
             "running": running, "started_at": 0, "agent_state": agent_state,
         }))
@@ -548,7 +549,7 @@ fn a_chat_shows_its_agents_turn_state_with_its_marker() {
     };
     let plain = Palette::stdout(true);
     let row =
-        |chat: Chat| workspace_tree_rows(&[], &[chat], &Statuses::default(), &[], plain, None);
+        |chat: Space| workspace_tree_rows(&[], &[chat], &Statuses::default(), &[], plain, None);
     let state = |state: &str| serde_json::json!({"state": state, "since": 0});
     let running = true;
     assert_eq!(
@@ -571,10 +572,10 @@ fn a_chat_shows_its_agents_turn_state_with_its_marker() {
 
 #[test]
 fn spaces_show_a_mode_other_than_their_kinds_usual_one() {
-    let chat: Chat = serde_json::from_value(serde_json::json!({
+    let chat: Space = serde_json::from_value(serde_json::json!({
         "id": "c", "number": 4, "repository_id": "a", "name": "repo-plan-7", "agent": "claude",
         "mode": "plan", "running": true, "started_at": 0,
-        "workdir": {"kind": "worktree", "path": "/worker",
+        "kind": "chat", "workdir": {"kind": "worktree", "path": "/worker",
                     "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
     }))
     .unwrap();

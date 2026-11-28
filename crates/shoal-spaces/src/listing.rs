@@ -6,7 +6,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    model::{Space, SpacePart, Worktree},
+    model::{Space, Worktree},
     {chats, scope::Caller, workspace},
 };
 
@@ -47,7 +47,7 @@ impl Spaces {
             .await?;
         let chats = self.with_agents(chats);
         Ok((workspaces.into_iter().map(Space::from))
-            .chain(chats.into_iter().map(Space::from))
+            .chain(chats)
             .collect())
     }
 
@@ -79,8 +79,5 @@ impl Spaces {
 pub fn worktrees_mut(spaces: &mut [Space]) -> impl Iterator<Item = (&SpaceId, &mut Worktree)> {
     spaces
         .iter_mut()
-        .filter_map(|Space { id, part, .. }| match part {
-            SpacePart::Workspace(worktree) => Some((&*id, worktree)),
-            SpacePart::Chat(_) => None,
-        })
+        .filter_map(|Space { id, worktree, .. }| Some((&*id, worktree.as_mut()?)))
 }

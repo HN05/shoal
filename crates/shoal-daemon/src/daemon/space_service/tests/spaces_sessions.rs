@@ -195,7 +195,7 @@ async fn a_chat_lists_the_session_its_hooks_reported() -> Result<()> {
     );
 
     let selector = manager.named("planning").await;
-    let chat = manager.spaces.chat(&selector).await?;
+    let chat = manager.spaces.space(&selector).await?;
     let execution = manager.spaces.workspace_executions(&chat.id).await?[0]
         .id
         .clone();

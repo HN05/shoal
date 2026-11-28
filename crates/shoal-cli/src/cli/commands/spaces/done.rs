@@ -1,7 +1,7 @@
 //! `shoal done` and `shoal done --undo`.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{assignments::Done, model::ByKind};
+use shoal_protocol::assignments::Done;
 
 use crate::cli::{
     context::Context,
@@ -17,9 +17,9 @@ async fn selected(ctx: &Context, space: Option<SpaceSelector>) -> Result<Selecte
     Ok(
         match crate::client::spaces::present_space(&ctx.paths, &space)
             .await?
-            .map(crate::model::Space::by_kind)
+            .map(crate::model::Space::into_workspace)
         {
-            Some(ByKind::Chat(chat)) => Selected::Chat(chat.id),
+            Some(Err(chat)) => Selected::Chat(chat.id),
             _ => Selected::Workspace(space),
         },
     )

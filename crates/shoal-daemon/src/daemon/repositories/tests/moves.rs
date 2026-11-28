@@ -858,7 +858,12 @@ async fn disk_cleanup_behind_a_move_checks_where_results_went() -> Result<()> {
 
 /// A manager whose repository is in `root_dir`, with the running chat
 /// `master` without a repository, and that root.
-async fn with_master() -> Result<(tempfile::TempDir, Arc<Manager>, crate::model::Chat, PathBuf)> {
+async fn with_master() -> Result<(
+    tempfile::TempDir,
+    Arc<Manager>,
+    crate::model::Space,
+    PathBuf,
+)> {
     let (temp, manager) = test_support::indexed_manager().await;
     let origin = test_support::repository(temp.path(), "origin");
     let repo = manager

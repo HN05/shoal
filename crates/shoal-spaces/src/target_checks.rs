@@ -7,7 +7,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    model::{Space, SpaceKind, SpacePart, Worktree},
+    model::{Space, SpaceKind, Worktree},
     refusal::{Reason, Refusal},
     state::WorkspaceState,
 };
@@ -139,9 +139,9 @@ impl TargetCheck {
 /// A chat lacks the worktree and is refused as [`crate::Spaces::workspace`]
 /// refuses it.
 fn workspace(space: &Space, judged: impl FnOnce(&Worktree) -> Verdict) -> Verdict {
-    match &space.part {
-        SpacePart::Workspace(worktree) => judged(worktree),
-        SpacePart::Chat(_) => Verdict::Lacking(Some(other_kind(space, SpaceKind::Workspace))),
+    match &space.worktree {
+        Some(worktree) => judged(worktree),
+        None => Verdict::Lacking(Some(other_kind(space, SpaceKind::Workspace))),
     }
 }
 
@@ -168,25 +168,25 @@ fn not_ready<P>(workspace: &Space<P>, state: WorkspaceState) -> anyhow::Error {
 }
 
 fn settled_space(space: &Space) -> Verdict {
-    match &space.part {
-        SpacePart::Workspace(worktree) if worktree.preparation_waits.is_some() => Verdict::Accepted,
-        SpacePart::Workspace(worktree) => settled(space, worktree.state),
-        SpacePart::Chat(_) => Verdict::Accepted,
+    match &space.worktree {
+        Some(worktree) if worktree.preparation_waits.is_some() => Verdict::Accepted,
+        Some(worktree) => settled(space, worktree.state),
+        None => Verdict::Accepted,
     }
 }
 
 fn ready_space(space: &Space) -> Verdict {
-    match &space.part {
-        SpacePart::Workspace(worktree) => ready(space, worktree.state),
-        SpacePart::Chat(_) => Verdict::Accepted,
+    match &space.worktree {
+        Some(worktree) => ready(space, worktree.state),
+        None => Verdict::Accepted,
     }
 }
 
 fn awaited_ready(space: &Space) -> Verdict {
-    match &space.part {
-        SpacePart::Workspace(worktree) if worktree.state.passes() => Verdict::Accepted,
-        SpacePart::Workspace(worktree) => ready(space, worktree.state),
-        SpacePart::Chat(_) => Verdict::Accepted,
+    match &space.worktree {
+        Some(worktree) if worktree.state.passes() => Verdict::Accepted,
+        Some(worktree) => ready(space, worktree.state),
+        None => Verdict::Accepted,
     }
 }
 
@@ -206,9 +206,9 @@ fn setup(space: &Space, busy: bool) -> Verdict {
 }
 
 fn linking_space(space: &Space) -> Verdict {
-    match &space.part {
-        SpacePart::Workspace(worktree) => linking(worktree.state),
-        SpacePart::Chat(_) => Verdict::Accepted,
+    match &space.worktree {
+        Some(worktree) => linking(worktree.state),
+        None => Verdict::Accepted,
     }
 }
 
@@ -237,11 +237,7 @@ pub fn checkpointed(state: WorkspaceState) -> Verdict {
 
 /// Only a ready workspace or a chat withdraws its completion.
 fn done_space(space: &Space) -> Verdict {
-    let done = match &space.part {
-        SpacePart::Workspace(worktree) => worktree.done,
-        SpacePart::Chat(chat) => chat.completion.is_some(),
-    };
-    match done {
+    match space.done() {
         true => ready_space(space),
         false => Verdict::Lacking(None),
     }

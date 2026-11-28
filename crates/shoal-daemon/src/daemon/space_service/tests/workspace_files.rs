@@ -102,7 +102,7 @@ async fn chat(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
     name: &str,
-) -> crate::model::Chat {
+) -> crate::model::Space {
     manager
         .start_chat(
             workspace.repository().clone().into(),

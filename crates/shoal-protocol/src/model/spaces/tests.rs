@@ -10,7 +10,9 @@ fn workspace(id: &str) -> Workspace {
         "name": id,
         "path": format!("/{id}"),
         "branch": id,
+        "kind": "workspace",
         "state": "ready",
+        "started_at": 1,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": format!("/admin/{id}")},
         "workdir": {"kind": "worktree", "path": format!("/{id}"),
                     "workspace": {"id": id, "name": id, "branch": id}},
@@ -19,11 +21,11 @@ fn workspace(id: &str) -> Workspace {
 }
 
 /// A chat `id` in the repository's checkout.
-fn chat(id: &str) -> Chat {
+fn chat(id: &str) -> Space {
     serde_json::from_value(serde_json::json!({
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
         "mode": "chat", "started_at": 1,
-        "workdir": {"kind": "checkout", "path": "/repo"},
+        "workdir": {"kind": "checkout", "path": "/repo"}, "kind": "chat",
     }))
     .unwrap()
 }
@@ -50,9 +52,10 @@ fn a_workspace_and_a_chat_read_back_as_spaces_of_their_kind() {
     let workspace: Space = serde_json::from_str(&space).unwrap();
     let workspace = workspace.into_workspace().unwrap();
     assert_eq!(workspace.path, std::path::Path::new("/w1"));
+    assert!(serde_json::from_value::<Workspace>(chat.clone()).is_err());
     let chat: Space = serde_json::from_value(chat).unwrap();
     assert!(chat.worktree().is_none());
-    assert_eq!(chat.into_chat().unwrap().agent, Some("claude".into()));
+    assert_eq!(chat.agent, Some("claude".into()));
 }
 
 #[test]
@@ -60,7 +63,7 @@ fn spaces_find_a_workspace_or_a_running_or_stopped_chat_by_number_or_id() {
     let mut worker = workspace("w1");
     worker.name = "worker".into();
     worker.number = 3.into();
-    let chat = |id: &str, number: u32, name: &str, running| Chat {
+    let chat = |id: &str, number: u32, name: &str, running| Space {
         number: number.into(),
         name: name.into(),
         running,
@@ -68,8 +71,8 @@ fn spaces_find_a_workspace_or_a_running_or_stopped_chat_by_number_or_id() {
     };
     let spaces = Spaces(vec![
         worker.into(),
-        chat("c1", 1, "talk", true).into(),
-        chat("c2", 2, "saved", false).into(),
+        chat("c1", 1, "talk", true),
+        chat("c2", 2, "saved", false),
     ]);
     let found = |selector: &str| {
         let space = spaces.find(&SpaceSelector::from(selector));
@@ -102,8 +105,8 @@ fn the_spaces_below_a_space_include_those_below_them() {
             ..workspace(id)
         }
     };
-    let chat = |id: &str, children: Vec<SpaceRef>| -> Chat {
-        Chat {
+    let chat = |id: &str, children: Vec<SpaceRef>| -> Space {
+        Space {
             children,
             ..chat(id)
         }
@@ -112,8 +115,8 @@ fn the_spaces_below_a_space_include_those_below_them() {
         workspace("opened", vec![space("planning", SpaceKind::Chat)]).into(),
         workspace("grandchild", Vec::new()).into(),
         workspace("other", Vec::new()).into(),
-        chat("talk", vec![space("opened", SpaceKind::Workspace)]).into(),
-        chat("planning", vec![space("grandchild", SpaceKind::Workspace)]).into(),
+        chat("talk", vec![space("opened", SpaceKind::Workspace)]),
+        chat("planning", vec![space("grandchild", SpaceKind::Workspace)]),
     ]);
     let below: Vec<SpaceId> = (spaces.below(&SpaceId::from("talk")).into_iter())
         .map(|space| space.id)
@@ -156,4 +159,23 @@ fn a_listing_carries_each_spaces_offer_through_its_pages() {
         serde_json::from_value(serde_json::to_value(everywhere.into_parts()).unwrap()).unwrap();
     let read = Everywhere::from_parts(parts).unwrap();
     assert_eq!(read.offers, offers.into_iter().collect());
+}
+
+/// A workspace's schema takes only a space with a worktree, and a space's
+/// takes one with or without.
+#[test]
+fn a_workspace_s_schema_refuses_a_chat_and_a_space_s_takes_both() {
+    let valid = |schema: serde_json::Value, value: &serde_json::Value| {
+        jsonschema::validator_for(&schema).unwrap().is_valid(value)
+    };
+    let workspace_schema = serde_json::to_value(schemars::schema_for!(Workspace)).unwrap();
+    let space_schema = serde_json::to_value(schemars::schema_for!(Space)).unwrap();
+    let (workspace, chat) = (
+        serde_json::to_value(workspace("w1")).unwrap(),
+        serde_json::to_value(chat("c1")).unwrap(),
+    );
+    assert!(valid(workspace_schema.clone(), &workspace));
+    assert!(!valid(workspace_schema, &chat));
+    assert!(valid(space_schema.clone(), &workspace));
+    assert!(valid(space_schema, &chat));
 }

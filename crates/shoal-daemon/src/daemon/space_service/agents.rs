@@ -12,7 +12,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::ProxyRetry;
 use shoal_protocol::model::{
-    Chat, Execution, QueueAdmission, QueueEntry, RunningAgent, Space, StoppedSpace,
+    Execution, QueueAdmission, QueueEntry, RunningAgent, Space, StoppedSpace,
 };
 use shoal_protocol::processes::Identity;
 use shoal_protocol::progress::Blocker;
@@ -43,7 +43,7 @@ impl shoal_spaces::daemon::Agents for Manager {
 
     fn chat_environment<'a>(
         &'a self,
-        chat: Chat,
+        chat: Space,
     ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>> {
         Box::pin(async move {
             let home = self.agents.chat_execution_home(self, chat).await?;

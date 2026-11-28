@@ -86,8 +86,8 @@ impl ExecutionSpace {
     }
 }
 
-impl<P: super::Part> From<&super::Space<P>> for ExecutionSpace {
-    fn from(space: &super::Space<P>) -> Self {
+impl<W: super::WorktreePart> From<&super::Space<W>> for ExecutionSpace {
+    fn from(space: &super::Space<W>) -> Self {
         Self {
             id: space.id.clone(),
             number: space.number,

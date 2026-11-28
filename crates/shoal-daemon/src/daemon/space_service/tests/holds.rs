@@ -366,7 +366,7 @@ async fn an_agent_places_its_own_hold_only_while_approved() {
 }
 
 /// A chat in a fresh repository, with what keeps it: its holds alone.
-async fn chat(manager: &std::sync::Arc<Manager>, root: &std::path::Path) -> crate::model::Chat {
+async fn chat(manager: &std::sync::Arc<Manager>, root: &std::path::Path) -> crate::model::Space {
     let checkout = repository(root, "repo");
     let repo = manager
         .repositories

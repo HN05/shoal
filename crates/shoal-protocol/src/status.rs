@@ -1,7 +1,7 @@
 //! A space's status and the workspace inspection it builds on.
 use crate::model::{
-    ChangedOnBothSides, Chat, CheckoutSync, CleanupReason, Completion, Execution, PortReservation,
-    QueueEntry, ReviewMark, SpaceLinks, SpaceRef, Workspace,
+    ChangedOnBothSides, CheckoutSync, CleanupReason, Completion, Execution, PortReservation,
+    QueueEntry, ReviewMark, Space, SpaceLinks, SpaceRef, Workspace,
 };
 use crate::resources::ResourceLease;
 use crate::sim::Simulator;
@@ -137,7 +137,7 @@ pub struct Attention {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SpaceDetail {
     Workspace(Box<WorktreeStatus>),
-    Chat { chat: Box<Chat> },
+    Chat { chat: Box<Space> },
 }
 
 impl SpaceDetail {

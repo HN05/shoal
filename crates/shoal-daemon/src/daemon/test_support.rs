@@ -84,7 +84,7 @@ pub async fn chat(
     mode: impl Into<crate::config::modes::ModeName>,
     repository: Option<&crate::model::Repository>,
     parent: Option<&SpaceId>,
-) -> crate::model::Chat {
+) -> crate::model::Space {
     let new = crate::daemon::chats::NewChat {
         priority: None,
         name: name.into(),
@@ -531,7 +531,7 @@ pub fn names(spaces: &[shoal_protocol::alerts::Recipient]) -> Vec<&str> {
 /// directory, which ties it to the chat where a platform binary hides that
 /// identity. This test, which runs the daemon, did not start it, so it is
 /// not the daemon's own. Its ID, which [`ended`] waits on.
-pub async fn chat_process(manager: &Manager, chat: &crate::model::Chat) -> u32 {
+pub async fn chat_process(manager: &Manager, chat: &crate::model::Space) -> u32 {
     let repository = manager.spaces.chat_repository(manager, chat).await.unwrap();
     let directory = manager
         .spaces

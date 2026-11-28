@@ -233,7 +233,8 @@ fn load_details(
     copies::load(db, workspace)?;
     let running = Some(crate::state::ExecutionState::Running);
     workspace.running = crate::executions::execution_count(db, &workspace.id, running)? > 0;
-    workspace.done = store::spaces::done(db, &workspace.id)?;
+    let completion = crate::spaces::done::rows::read(db, &workspace.id);
+    workspace.completion = crate::spaces::done::rows::shown(&workspace.id, completion);
     workspace.preparation_waits = preparation_waits(db, &workspace.id)?;
     super::spaces::load_recorded(db, records, workspace)?;
     workspace.latest_review = records.reviews().latest_review(db, &workspace.id)?;

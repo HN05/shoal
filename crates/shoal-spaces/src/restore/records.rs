@@ -104,7 +104,7 @@ impl Spaces {
             session_files,
             cause,
             removed_at: UnixTime::now(),
-            kind: kept_workspace(&workspace.part, checkpoint),
+            kind: kept_workspace(&workspace.worktree, checkpoint),
         };
         let record = removed.clone();
         self.store

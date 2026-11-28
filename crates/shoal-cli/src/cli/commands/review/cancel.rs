@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result};
 use crate::client::reviews::{self, PreparedReview};
 use crate::{
     cli::{context::Context, ui},
-    model::Chat,
+    model::Space,
     reviews::{Review, ReviewId},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -45,16 +45,16 @@ async fn cancelled(
     here: bool,
 ) -> Result<PreparedReview<Review>> {
     Ok(match (super::select(ctx, space).await?, here) {
-        (super::Space::Chat(chat), here) => chat_cancelled(ctx, &chat, here).await?,
-        (super::Space::Workspace(workspace), true) => reviews::cancel_here(workspace),
-        (super::Space::Workspace(workspace), false) => reviews::cancel(Some(workspace), None),
+        (super::Reviewed::Chat(chat), here) => chat_cancelled(ctx, &chat, here).await?,
+        (super::Reviewed::Workspace(workspace), true) => reviews::cancel_here(workspace),
+        (super::Reviewed::Workspace(workspace), false) => reviews::cancel(Some(workspace), None),
     })
 }
 
 /// What a cancellation of `chat` sends: for the queued or running review
 /// of its linked PRs, else, `here` in the chat, for the caller's only
 /// pending review.
-async fn chat_cancelled(ctx: &Context, chat: &Chat, here: bool) -> Result<PreparedReview<Review>> {
+async fn chat_cancelled(ctx: &Context, chat: &Space, here: bool) -> Result<PreparedReview<Review>> {
     if let Some(id) = active_review(ctx, chat).await? {
         return Ok(reviews::cancel(None, Some(id)));
     }
@@ -67,7 +67,7 @@ async fn chat_cancelled(ctx: &Context, chat: &Chat, here: bool) -> Result<Prepar
     Ok(reviews::cancel(Some(workspace), None))
 }
 
-async fn active_review(ctx: &Context, chat: &Chat) -> Result<Option<ReviewId>> {
+async fn active_review(ctx: &Context, chat: &Space) -> Result<Option<ReviewId>> {
     let reviews = super::chat_reviews(ctx, chat).await?;
     let active = (reviews.into_iter()).find(|review| review.state.is_active());
     Ok(active.map(|review| review.id))

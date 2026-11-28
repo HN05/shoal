@@ -1,7 +1,6 @@
 //! `shoal files`.
 use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
-use shoal_protocol::model::ByKind;
 
 use crate::cli::{
     args::SpaceFilter,
@@ -155,11 +154,12 @@ async fn confirmation(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Op
 async fn running_space(ctx: &Context, selector: &SpaceSelector) -> Result<Option<String>> {
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
     Ok(
-        match spaces.find(selector).map(crate::model::Space::by_kind) {
-            Some(ByKind::Workspace(workspace)) => {
-                workspace.running.then(|| workspace.name.to_string())
-            }
-            Some(ByKind::Chat(chat)) => chat.running.then(|| chat.name.into()),
+        match spaces
+            .find(selector)
+            .map(crate::model::Space::into_workspace)
+        {
+            Some(Ok(workspace)) => workspace.running.then(|| workspace.name.to_string()),
+            Some(Err(chat)) => chat.running.then(|| chat.name.into()),
             None => None,
         },
     )

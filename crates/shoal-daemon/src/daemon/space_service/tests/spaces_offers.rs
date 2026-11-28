@@ -12,7 +12,7 @@ use shoal_protocol::{
 fn workspace(state: WorkspaceState) -> Space {
     let path = std::path::Path::new("/work");
     let mut workspace = shoal_protocol::test_support::workspace("w1", "r1", "fix", path);
-    workspace.part.state = state;
+    workspace.worktree.state = state;
     workspace.number = 4.into();
     Space::from(workspace)
 }

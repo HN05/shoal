@@ -1,6 +1,6 @@
 use super::super::checks::carried_spaces;
 use super::*;
-use crate::model::{Chat, RefPart, SpaceKind, SpaceRef, Spaces};
+use crate::model::{RefPart, Space, SpaceKind, SpaceRef, Spaces};
 use shoal_core::transfer::Carrying;
 use shoal_protocol::removal::SpaceRemovalCheck;
 
@@ -19,14 +19,14 @@ fn reference(id: &str, kind: SpaceKind) -> SpaceRef {
 /// The chat `id`, below the workspace `parent` when given, whose agent is
 /// Claude.
 fn chat(id: &str, parent: Option<&str>) -> Space {
-    let chat: Chat = serde_json::from_value(serde_json::json!({
+    let chat: Space = serde_json::from_value(serde_json::json!({
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
         "started_at": 0, "session": "session",
         "parent": parent.map(|parent| reference(parent, SpaceKind::Workspace)),
-        "workdir": {"kind": "checkout", "path": "/repo"},
+        "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
     }))
     .unwrap();
-    chat.into()
+    chat
 }
 
 /// The workspace `id`, below the workspace `parent` when given.

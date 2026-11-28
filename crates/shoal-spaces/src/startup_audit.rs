@@ -107,7 +107,7 @@ impl Spaces {
                 .await?;
             log!("ownership of {} verified again; ready", workspace.name);
         } else {
-            self.set_state(&workspace.id, previous, current.part.error)
+            self.set_state(&workspace.id, previous, current.worktree.error)
                 .await?;
         }
         Ok(())

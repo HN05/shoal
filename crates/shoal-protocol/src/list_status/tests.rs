@@ -50,7 +50,7 @@ fn a_done_workspace_with_stopped_work_is_finished() {
         ListStatus::of_workspace(&workspace, true),
         ListStatus::Stopped
     );
-    workspace.done = true;
+    workspace.completion = Some(crate::test_support::completion());
     assert_eq!(
         ListStatus::of_workspace(&workspace, true),
         ListStatus::Finished
@@ -59,11 +59,11 @@ fn a_done_workspace_with_stopped_work_is_finished() {
 
 #[test]
 fn a_done_chat_that_is_stopped_is_finished() {
-    let chat = |completion: serde_json::Value| -> Chat {
+    let chat = |completion: serde_json::Value| -> Space {
         serde_json::from_value(serde_json::json!({
             "id": "c", "name": "talk", "agent": "claude",
             "started_at": 0, "completion": completion,
-            "workdir": {"kind": "root_dir", "path": "/root"},
+            "workdir": {"kind": "root_dir", "path": "/root"}, "kind": "chat",
         }))
         .expect("a chat record")
     };
@@ -164,9 +164,9 @@ fn a_working_agent_outranks_its_ready_mark_in_every_space() {
     };
     let mut workspace = coordinated(AgentState::Idle);
     workspace.review = vec![mark()];
-    let mut chat: Chat = serde_json::from_value(serde_json::json!({
+    let mut chat: Space = serde_json::from_value(serde_json::json!({
         "id": "c", "name": "talk", "agent": "claude", "running": true, "started_at": 0,
-        "workdir": {"kind": "root_dir", "path": "/root"},
+        "workdir": {"kind": "root_dir", "path": "/root"}, "kind": "chat",
     }))
     .expect("a chat record");
     chat.review = vec![mark()];

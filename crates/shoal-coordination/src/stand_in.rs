@@ -16,7 +16,7 @@ use shoal_daemon_base::{
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{Chat, Space, Workspace};
+use shoal_protocol::model::{Space, Workspace};
 use shoal_protocol::paths::Paths;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
@@ -192,7 +192,7 @@ impl Fixture {
     ) -> Space {
         let path = self.root.path().join(name);
         std::fs::create_dir_all(&path).unwrap();
-        let mut chat: Chat = serde_json::from_value(serde_json::json!({
+        let mut chat: Space = serde_json::from_value(serde_json::json!({
             "id": name,
             "name": name,
             "repository_id": repository,
@@ -214,7 +214,6 @@ impl Fixture {
             })
             .await
             .unwrap();
-        let chat: Space = chat.into();
         self.recorded.0.spaces.lock().unwrap().push(chat.clone());
         chat
     }

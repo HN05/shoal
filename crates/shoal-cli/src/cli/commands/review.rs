@@ -8,7 +8,7 @@ use crate::{
         context::Context,
         ui::{self, Fallback},
     },
-    model::Chat,
+    model::Space,
     reviews::{Review, ReviewTarget},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -71,23 +71,25 @@ fn showing() -> Acting {
     Acting::request(|space| crate::client::reviews::show(Some(space), None))
 }
 
-enum Space {
-    Chat(Box<Chat>),
+/// The space a review command acts for: a chat, whose linked PRs it
+/// reviews, or a workspace.
+enum Reviewed {
+    Chat(Box<Space>),
     Workspace(SpaceSelector),
 }
 
-async fn select(ctx: &Context, space: Option<SpaceSelector>) -> Result<Space> {
+async fn select(ctx: &Context, space: Option<SpaceSelector>) -> Result<Reviewed> {
     let selected = ui::select_space(ctx, space, Fallback::CurrentDirectory(&showing())).await?;
     let found = crate::client::spaces::present_space(&ctx.paths, &selected).await?;
-    Ok(match found.map(crate::model::Space::into_chat) {
-        Some(Ok(chat)) => Space::Chat(Box::new(chat)),
-        _ => Space::Workspace(selected),
+    Ok(match found.filter(|space| space.worktree().is_none()) {
+        Some(chat) => Reviewed::Chat(Box::new(chat)),
+        None => Reviewed::Workspace(selected),
     })
 }
 
 /// The running chat `space` names, else the chat this runs in when `space`
 /// names nothing and the current directory is in no workspace below it.
-async fn chat(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<Chat>> {
+async fn chat(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<Space>> {
     let named = match space {
         Some(space) => space.clone(),
         None if ui::current_chat(&None).is_some() => {
@@ -96,12 +98,12 @@ async fn chat(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<Cha
         None => return Ok(None),
     };
     let found = crate::client::spaces::present_space(&ctx.paths, &named).await?;
-    Ok(found.and_then(|space| space.into_chat().ok()))
+    Ok(found.filter(|space| space.worktree().is_none()))
 }
 
 /// The reviews of a chat's linked PRs run in the workspaces that own their head
 /// branches.
-async fn chat_reviews(ctx: &Context, chat: &Chat) -> Result<Vec<Review>> {
+async fn chat_reviews(ctx: &Context, chat: &Space) -> Result<Vec<Review>> {
     let repository = chat.repository_id.clone().map(Into::into);
     let reviews = crate::client::reviews::list(None, repository)
         .send(&ctx.paths)

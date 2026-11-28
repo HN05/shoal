@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_spaces::chats::NewChat;
 
-use crate::{daemon::Manager, model::Chat};
+use crate::{daemon::Manager, model::Space};
 
 impl Manager {
     /// Record the chat `name` in the repository's checkout, at the top, with
@@ -15,7 +15,7 @@ impl Manager {
         name: SpaceName,
         agent: crate::agent::Agent,
         origin: Option<crate::sessions::Origin>,
-    ) -> Result<Chat> {
+    ) -> Result<Space> {
         let new = NewChat {
             priority: None,
             narrowing: Default::default(),
@@ -41,7 +41,7 @@ impl Manager {
         name: SpaceName,
         agent: crate::agent::Agent,
         origin: Option<crate::sessions::Origin>,
-    ) -> Result<Chat> {
+    ) -> Result<Space> {
         let workspace = self.spaces.chat_workspace(&**self, workspace).await?;
         let new = NewChat {
             priority: None,
@@ -66,9 +66,9 @@ impl Manager {
     /// it, first saving itself for `shoal resume` when the stop asks that.
     pub(crate) async fn run_chat_agent(
         self: &std::sync::Arc<Self>,
-        chat: Chat,
+        chat: Space,
         origin: Option<crate::sessions::Origin>,
-    ) -> Result<Chat> {
+    ) -> Result<Space> {
         let place = origin.map(|origin| crate::daemon::places::ExecutionPlace {
             origin,
             agent: true,

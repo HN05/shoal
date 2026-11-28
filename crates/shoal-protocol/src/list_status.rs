@@ -1,6 +1,6 @@
 //! The status lists show for a space or a queued agent.
 use crate::{
-    model::{Chat, QueueEntry, Workspace},
+    model::{QueueEntry, Space, Workspace},
     progress::Progress,
     state::{AgentState, QueueKind, QueueState, Sleep, WorkspaceState},
 };
@@ -54,11 +54,11 @@ impl ListStatus {
             WorkspaceState::Updating => Self::Updating,
             WorkspaceState::Failed => Self::Failed,
             WorkspaceState::Ready if workspace.asleep.is_some() => Self::Asleep,
-            WorkspaceState::Ready if stopped && workspace.done => Self::Finished,
+            WorkspaceState::Ready if stopped && workspace.done() => Self::Finished,
             WorkspaceState::Ready if stopped && !blocked => Self::Stopped,
             WorkspaceState::Ready if agent == Some(AgentState::Waiting) => Self::NeedsInput,
             WorkspaceState::Ready if blocked => Self::Blocked,
-            WorkspaceState::Ready if workspace.done => Self::Finished,
+            WorkspaceState::Ready if workspace.done() => Self::Finished,
             WorkspaceState::Ready if !workspace.review.is_empty() && marks_wait(agent) => {
                 Self::Ready
             }
@@ -99,7 +99,7 @@ impl ListStatus {
         Self::of_listed_workspace(workspace, stopped, entry)
     }
 
-    pub fn of_chat(chat: &Chat) -> Self {
+    pub fn of_chat(chat: &Space) -> Self {
         let agent = chat.agent_state.map(|status| status.state);
         let blocked = chat.progress.as_ref().is_some_and(Progress::blocked);
         if chat.asleep.is_some() {

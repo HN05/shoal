@@ -33,9 +33,9 @@ use shoal_protocol::{
     hub::packages::{Handed, Handing, Leaving},
     item_numbers::ItemNumber,
     model::{
-        Chat, Completion, MergeOptions, MergePlan, OpenedWorkspace, PortReservation,
-        PreparationWait, QueueEntry, QueueRequest, Relation, Repository, Space, SpaceKind,
-        UnmergePlan, Workspace, WorkspaceUsage,
+        Completion, MergeOptions, MergePlan, OpenedWorkspace, PortReservation, PreparationWait,
+        QueueEntry, QueueRequest, Relation, Repository, Space, SpaceKind, UnmergePlan, Workspace,
+        WorkspaceUsage,
     },
     progress::Progress,
     protocol::ScopeMemory,
@@ -134,15 +134,18 @@ pub trait Spaces: Send + Sync {
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, Result<Workspace>>;
 
-    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Chat>>>;
+    fn chat_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
 
-    fn chat_repository<'a>(&'a self, chat: &'a Chat) -> BoxFuture<'a, Result<Option<Repository>>>;
+    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>>;
 
-    fn chat_checkout_path<'a>(&'a self, chat: &'a Chat) -> BoxFuture<'a, Result<PathBuf>>;
+    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>>;
 
     /// The temporary directory of `chat`, of `repository` where it has one.
-    fn chat_tmp_dir(&self, repository: Option<&Repository>, chat: &Chat)
-    -> Result<Option<PathBuf>>;
+    fn chat_tmp_dir(
+        &self,
+        repository: Option<&Repository>,
+        chat: &Space,
+    ) -> Result<Option<PathBuf>>;
 
     /// The completion `shoal done` recorded for the space `id`.
     fn completion<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Completion>>>;

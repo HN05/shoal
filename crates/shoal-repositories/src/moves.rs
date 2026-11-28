@@ -280,7 +280,7 @@ impl Repositories {
         Ok(MovedRepository {
             repository: self.repository(&repo.id).await?,
             from: source,
-            workspace_paths: workspaces.into_iter().map(|w| w.part.path).collect(),
+            workspace_paths: workspaces.into_iter().map(|w| w.worktree.path).collect(),
         })
     }
 
@@ -317,7 +317,7 @@ impl Repositories {
             .to_str()
             .context("repository directory is not UTF-8")?;
         let workspaces: Vec<_> = (self.workspaces().await?.into_iter())
-            .map(|workspace| workspace.part.path)
+            .map(|workspace| workspace.worktree.path)
             .collect();
         reserve_directory(root, name, &self.list().await?, &workspaces)
     }

@@ -10,7 +10,7 @@ use crate::daemon::{
 use shoal_protocol::launches::{LaunchSource, Setup};
 
 /// The space of the chat `starter`, as a scoped caller that runs in it.
-fn caller(starter: &crate::model::Chat) -> Caller {
+fn caller(starter: &crate::model::Space) -> Caller {
     Caller {
         space_id: starter.id.clone(),
         execution: None,

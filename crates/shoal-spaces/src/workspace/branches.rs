@@ -121,7 +121,7 @@ impl Spaces {
                 .await?
                 .into_iter()
                 .filter(|workspace| workspace.repository() == &repo.id)
-                .filter_map(|workspace| workspace.part.branch().cloned()),
+                .filter_map(|workspace| workspace.worktree.branch().cloned()),
         );
         Ok(taken)
     }

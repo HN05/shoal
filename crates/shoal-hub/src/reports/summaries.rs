@@ -15,7 +15,7 @@ use shoal_protocol::{
     config::permissions::Permissions,
     hub::directory::{RegisteredRepository, RepositoryOrigin, Resumable, SpaceSummary},
     list_status::ListStatus,
-    model::{ByKind, QueueEntry, Repository, RunningAgent, Space},
+    model::{QueueEntry, Repository, RunningAgent, Space},
     state::QueueState,
     threads::Thread,
 };
@@ -192,11 +192,9 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     let agent_state = space.agent_state.map(|status| status.state);
     let stopped = around.stopped.contains(&id);
     let resumable = resumable(&space, around);
-    let status = match space.by_kind() {
-        ByKind::Workspace(workspace) => {
-            ListStatus::of_queued_workspace(&workspace, stopped, &around.queued)
-        }
-        ByKind::Chat(chat) => ListStatus::of_chat(&chat),
+    let status = match space.into_workspace() {
+        Ok(workspace) => ListStatus::of_queued_workspace(&workspace, stopped, &around.queued),
+        Err(chat) => ListStatus::of_chat(&chat),
     };
     let threads = (around.threads.iter())
         .filter(|thread| thread.space_id == id)

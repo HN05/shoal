@@ -23,7 +23,7 @@ mod workspaces;
 pub use agents::{
     AgentSession, AgentStatus, Asleep, KeptKind, KeptLease, Protection, RunningAgent,
 };
-pub use chats::{Chat, ChatHome, ChatPart, chat_mode};
+pub use chats::{ChatHome, chat_mode};
 pub use checkpoints::{Checkpoint, CheckpointCause, RestoredCheckpoint};
 pub use cleanup::CleanupReason;
 pub use completion::{Completion, HandedBack};
@@ -56,8 +56,8 @@ pub use repositories::{
 pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};
 pub use spaces::{
-    ByKind, Everywhere, EverywherePart, Located, Offer, Part, RefPart, RenamedSpace, Space,
-    SpaceKind, SpaceMode, SpaceOffer, SpacePart, SpaceRef, SpaceTarget, Spaces, Workdir,
+    Everywhere, EverywherePart, Located, Offer, RefPart, RenamedSpace, Space, SpaceKind, SpaceMode,
+    SpaceOffer, SpaceRef, SpaceTarget, Spaces, Workdir, WorktreePart,
 };
 pub use sync::{CheckoutSync, SyncedRepository};
 pub use workspaces::{

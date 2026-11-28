@@ -37,7 +37,6 @@ use shoal_daemon_base::gates::ResourceGuard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::Launch;
-use shoal_protocol::model::ByKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
@@ -655,8 +654,8 @@ impl Agents {
                 "execution wrapper is no longer alive"
             );
         }
-        let preparation = match daemon.space(selector).await?.by_kind() {
-            ByKind::Workspace(workspace) => {
+        let preparation = match daemon.space(selector).await?.into_workspace() {
+            Ok(workspace) => {
                 // An operation that passes, such as a reclamation, may leave
                 // the worktree unverifiable until it ends; registration
                 // checks again in its transaction, and a failed one compares
@@ -669,7 +668,7 @@ impl Agents {
             }
             // A chat runs only its agent, which its registration checks, with
             // nothing to prepare.
-            ByKind::Chat(chat) => (chat.id, None, PreparedExecution::default()),
+            Err(chat) => (chat.id, None, PreparedExecution::default()),
         };
         Ok(preparation)
     }

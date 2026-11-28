@@ -607,7 +607,7 @@ async fn outside(
     manager: &Fixture,
     name: &str,
     parent: Option<&SpaceId>,
-) -> (crate::model::Chat, shoal_ids::execution_ids::ExecutionId) {
+) -> (crate::model::Space, shoal_ids::execution_ids::ExecutionId) {
     let chat = manager.chat(name, "orchestrate", None, parent).await;
     let agent = manager.run_agent(&chat.id).await;
     (chat, agent)
@@ -680,7 +680,7 @@ async fn a_chat_without_a_repository_keeps_its_temporary_directory_in_root_dir()
         .await
         .unwrap();
     assert_eq!(directory, root_dir);
-    let space = crate::model::Space::from(listed);
+    let space = listed;
     let space = (manager
         .spaces
         .space_ties(

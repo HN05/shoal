@@ -188,7 +188,7 @@ fn workspace(path: PathBuf) -> Workspace {
         "number": 1,
         "name": "worker",
         "repository_id": "repo",
-        "workdir": {
+        "started_at": 0, "workdir": {
             "kind": "worktree",
             "workspace": {"id": "workspace", "name": "worker", "branch": "worker"},
             "path": path,

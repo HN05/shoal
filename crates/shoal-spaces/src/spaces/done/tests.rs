@@ -213,7 +213,7 @@ fn a_completion_recorded_without_a_summary_reads() {
 }
 
 /// A chat in a new repository whose completions request no cleanup.
-async fn chat_in_repository(manager: &Fixture) -> crate::model::Chat {
+async fn chat_in_repository(manager: &Fixture) -> crate::model::Space {
     let repo = manager.repository("repo").await;
     manager
         .write_local_config(&repo.id, Some("[cleanup.done]\nenabled = false\n".into()))
@@ -410,7 +410,7 @@ async fn a_chats_summary_ends_its_notice_and_each_done_replaces_it() {
     .await
     .unwrap();
     let recorded = manager.spaces.chat_by_id(&chat.id).await.unwrap().unwrap();
-    assert_eq!(recorded.part.completion.unwrap().summary, None);
+    assert_eq!(recorded.completion.unwrap().summary, None);
 
     (manager.spaces.mark_space_done(
         &*manager,

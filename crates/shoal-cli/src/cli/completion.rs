@@ -25,7 +25,7 @@ use crate::{
     client::leases,
     config::{Config, modes::ModeName, repo::ConfigLayers, resolve::Stack},
     env,
-    model::{Chat, Workspace},
+    model::{Space, Workspace},
     named_commands::Commands,
     paths::Paths,
     protocol::ConfigTarget,
@@ -570,7 +570,7 @@ fn space_candidate(number: SpaceNumber, name: &SpaceName) -> CompletionCandidate
     CompletionCandidate::new(number.to_string()).help(Some(name.to_string().into()))
 }
 
-fn chat_candidate(chat: &Chat, kind: &str) -> CompletionCandidate {
+fn chat_candidate(chat: &Space, kind: &str) -> CompletionCandidate {
     let help = format!("{} ({kind})", chat.name);
     CompletionCandidate::new(chat.number.to_string()).help(Some(help.into()))
 }
@@ -608,7 +608,7 @@ async fn chat_candidates(
         .collect())
 }
 
-fn stopped_chat_candidates(chats: Vec<Chat>) -> Vec<CompletionCandidate> {
+fn stopped_chat_candidates(chats: Vec<Space>) -> Vec<CompletionCandidate> {
     chats
         .iter()
         .filter(|chat| !chat.running)

@@ -8,7 +8,7 @@ use shoal_daemon_base::{
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     agent::Agent,
-    model::{Repository, Space, SpacePart, Workspace},
+    model::{Repository, Space, Workspace},
     paths::Paths,
     scope_tokens::ScopeToken,
     state::WorkspaceState,
@@ -210,9 +210,7 @@ impl Fixture {
             .await
             .unwrap();
         self.update_space(id, |space| {
-            if let SpacePart::Workspace(workspace) = &mut space.part {
-                workspace.done = true;
-            }
+            space.completion = Some(shoal_protocol::test_support::completion());
         });
     }
 
@@ -262,7 +260,7 @@ impl Fixture {
             .write(move |tx| seeds::chat(tx, &recorded))
             .await
             .unwrap();
-        self.daemon.spaces.lock().unwrap().push(Space::from(chat));
+        self.daemon.spaces.lock().unwrap().push(chat);
         let token = ScopeToken::from(format!("{name}-token"));
         (self.records.chat_tokens.lock().unwrap()).insert(id.clone(), token);
         id
@@ -303,7 +301,7 @@ impl Fixture {
             .await
             .unwrap();
         self.update_space(id, |space| {
-            if let SpacePart::Workspace(workspace) = &mut space.part {
+            if let Some(workspace) = &mut space.worktree {
                 workspace.state = state;
                 workspace.error = error;
             }

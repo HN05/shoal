@@ -12,7 +12,7 @@ use shoal_daemon_base::{
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    model::{Base, Chat, Checkout, Repository, Space, Workspace},
+    model::{Base, Checkout, Repository, Space, Workspace},
     paths::Paths,
 };
 use shoal_store::Store;
@@ -192,8 +192,8 @@ impl Fixture {
     }
 
     /// Record a chat running in the worktree of `workspace`.
-    pub(crate) fn record_chat_in(&self, workspace: &Workspace) -> Chat {
-        let chat: Chat = serde_json::from_value(serde_json::json!({
+    pub(crate) fn record_chat_in(&self, workspace: &Workspace) -> Space {
+        let chat: Space = serde_json::from_value(serde_json::json!({
             "id": SpaceId::generate(),
             "workdir": {
                 "kind": "worktree",
@@ -212,11 +212,7 @@ impl Fixture {
             "started_at": 0,
         }))
         .unwrap();
-        self.recorded
-            .spaces
-            .lock()
-            .unwrap()
-            .push(chat.clone().into());
+        self.recorded.spaces.lock().unwrap().push(chat.clone());
         chat
     }
 }

@@ -11,7 +11,7 @@ use crate::config::hooks::HookCommand;
 use crate::{
     config::Effective,
     hooks::{HookDirectory, HookKind},
-    model::{Part, Repository, Space, Workspace},
+    model::{Repository, Space, Workspace, WorktreePart},
 };
 
 impl Spaces {
@@ -62,7 +62,7 @@ impl Spaces {
     /// Creates the temporary directory when it is missing. `repository` is
     /// the space's own, the registered one a chat without one acts in, or
     /// none.
-    pub async fn hook_environment<P: Part>(
+    pub async fn hook_environment<P: WorktreePart>(
         &self,
         daemon: &dyn Daemon,
         space: &Space<P>,
@@ -84,7 +84,7 @@ impl Spaces {
         (self.environment_from_settings(daemon, workspace, repository, &settings, false)).await
     }
 
-    async fn environment_from_settings<P: Part>(
+    async fn environment_from_settings<P: WorktreePart>(
         &self,
         daemon: &dyn Daemon,
         space: &Space<P>,

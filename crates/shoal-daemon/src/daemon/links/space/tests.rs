@@ -6,7 +6,7 @@ use crate::{
         Manager, chats::NewChat, links::proposals::store_issue_proposal, test_support::manager,
     },
     forge::items::create::NewIssue,
-    model::{Chat, Repository},
+    model::{Repository, Space},
     protocol::{ItemContext, ItemMethod, RepoTarget},
     test_support::repository,
 };
@@ -38,7 +38,7 @@ async fn chat(
     manager: &std::sync::Arc<Manager>,
     name: &str,
     repository: Option<&Repository>,
-) -> Chat {
+) -> Space {
     let new = NewChat {
         priority: None,
         narrowing: Default::default(),
@@ -58,7 +58,7 @@ async fn chat(
 }
 
 /// The context of `chat` acting in `repository`.
-fn acting_in(chat: &Chat, repository: &Repository) -> ItemContext {
+fn acting_in(chat: &Space, repository: &Repository) -> ItemContext {
     ItemContext::Space {
         space: SpaceSelector::id(&chat.id),
         repository: Some(repository.id.clone()),

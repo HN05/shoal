@@ -5,7 +5,7 @@ use crate::{
         notifications::{AlertKind, Source},
         test_support::{manager, repository},
     },
-    model::{Chat, Workspace},
+    model::{Space, Workspace},
     state::AgentState,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -15,7 +15,7 @@ use shoal_protocol::space_names::SpaceSelector;
 async fn chat_and_worker(
     temp: &tempfile::TempDir,
     manager: &std::sync::Arc<Manager>,
-) -> (Chat, Workspace) {
+) -> (Space, Workspace) {
     let checkout = repository(temp.path(), "repo");
     let repo = manager
         .repositories
@@ -38,7 +38,7 @@ async fn chat_and_worker(
     (chat, worker)
 }
 
-async fn received(manager: &Manager, chat: &Chat) -> Vec<String> {
+async fn received(manager: &Manager, chat: &Space) -> Vec<String> {
     let messages = manager
         .agents
         .agent_messages(manager, &SpaceSelector::id(&chat.id))

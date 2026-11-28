@@ -48,7 +48,7 @@ impl Spaces {
         Ok(DiffBase {
             workspace_id: workspace.id,
             commit,
-            path: workspace.part.path,
+            path: workspace.worktree.path,
             machine: None,
         })
     }

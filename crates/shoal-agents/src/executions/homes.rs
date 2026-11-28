@@ -4,7 +4,6 @@ use anyhow::{Context as _, Result, ensure};
 use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::ByKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::Write;
@@ -15,7 +14,6 @@ use crate::Agents;
 use crate::config::Effective;
 use crate::daemon::Daemon;
 use crate::fsutil::off_runtime;
-use crate::model::Chat;
 use crate::model::ExecutionSpace;
 use crate::model::PortReservation;
 use crate::model::Repository;
@@ -24,10 +22,6 @@ use crate::model::Workspace;
 use shoal_store;
 
 /// The space an execution registers in, read and checked for its plan.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "read once by the registration that made it"
-)]
 pub enum Home {
     Workspace {
         workspace: Workspace,
@@ -35,7 +29,7 @@ pub enum Home {
         settings: Effective,
     },
     Chat {
-        chat: Chat,
+        chat: Space,
         /// Its repository's registered checkout; none for a chat without
         /// one.
         repository: Option<Repository>,
@@ -84,8 +78,8 @@ impl Agents {
     /// is there. Running there counts as the space's activity.
     pub async fn execution_home(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Home> {
         let space = daemon.space_by_id(id).await?;
-        let home = match space.by_kind() {
-            ByKind::Workspace(workspace) => {
+        let home = match space.into_workspace() {
+            Ok(workspace) => {
                 ensure!(
                     off_runtime::is_dir(&workspace.path).await?,
                     "workspace directory is missing"
@@ -99,7 +93,7 @@ impl Agents {
                     settings,
                 }
             }
-            ByKind::Chat(chat) => self.chat_execution_home(daemon, chat).await?,
+            Err(chat) => self.chat_execution_home(daemon, chat).await?,
         };
         daemon.touch(id).await;
         Ok(home)
@@ -108,7 +102,7 @@ impl Agents {
     /// The chat `chat` as a place to run its agent, or a process an
     /// external caller starts there: its home, which must be there, its
     /// settings and its temporary directory.
-    pub async fn chat_execution_home(&self, daemon: &dyn Daemon, chat: Chat) -> Result<Home> {
+    pub async fn chat_execution_home(&self, daemon: &dyn Daemon, chat: Space) -> Result<Home> {
         let path = self.chat_path(daemon, &chat).await?;
         ensure!(
             self.file_access
@@ -120,7 +114,7 @@ impl Agents {
         );
         let repository = daemon.chat_repository(&chat).await?;
         let tmp_dir = daemon.chat_tmp_dir(repository.as_ref(), &chat)?;
-        let settings = daemon.space_settings(&Space::from(chat.clone())).await?;
+        let settings = daemon.space_settings(&chat.clone()).await?;
         Ok(Home::Chat {
             chat,
             repository,
@@ -142,11 +136,11 @@ impl Agents {
     /// The directory the agent of `chat` runs in: the worktree of the
     /// workspace it runs in, once a chat may run there, else its checkout
     /// or `root_dir`.
-    pub async fn chat_path(&self, daemon: &dyn Daemon, chat: &Chat) -> Result<PathBuf> {
+    pub async fn chat_path(&self, daemon: &dyn Daemon, chat: &Space) -> Result<PathBuf> {
         match chat.workdir.workspace() {
             Some(workspace) => {
                 let selector = SpaceSelector::id(&workspace.id);
-                Ok(daemon.chat_workspace(&selector).await?.part.path)
+                Ok(daemon.chat_workspace(&selector).await?.worktree.path)
             }
             None => daemon.chat_checkout_path(chat).await,
         }
@@ -178,7 +172,7 @@ impl Home {
     pub fn into_space(self) -> Space {
         match self {
             Self::Workspace { workspace, .. } => Space::from(workspace),
-            Self::Chat { chat, .. } => Space::from(chat),
+            Self::Chat { chat, .. } => chat,
         }
     }
 

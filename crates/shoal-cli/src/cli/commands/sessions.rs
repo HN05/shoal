@@ -15,7 +15,7 @@ use crate::{
         ui::{self, Fallback, NoCurrentWorkspace},
     },
     client::connection::CommandPaths,
-    model::{Chat, QueueEntry, Spaces},
+    model::{QueueEntry, Space, Spaces},
     sessions::Origin,
     state::QueueKind,
     terminal::Session,
@@ -174,7 +174,7 @@ async fn previous(ctx: &Context) -> Result<Chosen> {
 async fn resolve_here(ctx: &Context, name: Option<SpaceSelector>) -> Result<Chosen> {
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
     let chats = spaces.into_chats();
-    let running: Vec<Chat> = (chats.iter())
+    let running: Vec<Space> = (chats.iter())
         .filter(|chat| chat.running)
         .cloned()
         .collect();
@@ -205,7 +205,7 @@ async fn workspace(
     Target::inspected(&ctx.paths, workspace).await
 }
 
-async fn picked(ctx: &Context, chats: Vec<Chat>) -> Result<Chosen> {
+async fn picked(ctx: &Context, chats: Vec<Space>) -> Result<Chosen> {
     let places = chat_places(&ctx.paths, &chats).await;
     let places: Vec<_> = places.iter().map(|(id, place)| (id, place)).collect();
     let attachable = crate::terminal::session_owners(&places);
@@ -236,7 +236,7 @@ async fn picked(ctx: &Context, chats: Vec<Chat>) -> Result<Chosen> {
 /// A list the daemon cannot give counts as no place.
 pub(in crate::cli) async fn chat_places(
     paths: &CommandPaths,
-    chats: &[Chat],
+    chats: &[Space],
 ) -> Vec<(SpaceId, Origin)> {
     let agents = crate::client::agents::all(paths).await.unwrap_or_default();
     let owned = crate::client::places::owned_places(paths)
@@ -254,8 +254,8 @@ pub(in crate::cli) async fn chat_places(
 /// is in.
 pub(in crate::cli::commands) async fn checkout_chat(
     ctx: &Context,
-    chats: &[Chat],
-) -> Result<Option<Chat>> {
+    chats: &[Space],
+) -> Result<Option<Space>> {
     let repos = crate::client::repositories::list(&ctx.paths).await?;
     let Some(repo) = super::issues::current_checkout(&repos).await? else {
         return Ok(None);

@@ -1,7 +1,7 @@
 //! Workspace records and the commit, copy or branch they start from.
 use super::{QueuedJob, Space, SpaceLinks, Workdir};
 use crate::space_names::SpaceName;
-use crate::state::{AgentState, WorkspaceState};
+use crate::state::WorkspaceState;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
@@ -13,10 +13,9 @@ use std::path::{Path, PathBuf};
 /// A workspace: a space with a worktree of its own.
 pub type Workspace = Space<Worktree>;
 
-/// What only a workspace has: the worktree it owns, with its branch, how it
-/// was made and set up, and its completion.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", rename = "workspace")]
+/// What only a workspace has: the worktree it owns, with its branch and how
+/// it was made and set up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Worktree {
     pub path: PathBuf,
     #[serde(flatten)]
@@ -31,13 +30,6 @@ pub struct Worktree {
     /// Its newest local review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_review: Option<crate::reviews::ReviewStatus>,
-    /// In a list, the turn state its coordinator's agent reports while no
-    /// agent of its own has started here, so that agent does its work.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub coordinator_state: Option<AgentState>,
-    /// Whether `shoal done` recorded a completion that is not withdrawn.
-    #[serde(default)]
-    pub done: bool,
     /// Whether it was created without setup, which `shoal setup` runs.
     #[serde(default)]
     pub setup_skipped: bool,
@@ -369,10 +361,15 @@ impl Workspace {
             wake_at: None,
             asleep: None,
             restart: None,
+            coordinator_state: None,
+            agent: None,
+            completion: None,
+            started_at: crate::time::UnixTime::now(),
+            tmp_dir: None,
             parent: None,
             children: Vec::new(),
             workdir,
-            part: Worktree {
+            worktree: Worktree {
                 path,
                 head,
                 copied_from: None,
@@ -380,8 +377,6 @@ impl Workspace {
                 error: None,
                 checkout: Checkout::UNRECORDED,
                 latest_review: None,
-                coordinator_state: None,
-                done: false,
                 setup_skipped: false,
                 preparation_waits: None,
                 disposable: false,
