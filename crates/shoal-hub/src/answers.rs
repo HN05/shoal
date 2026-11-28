@@ -178,7 +178,7 @@ impl Hub {
                 delivery,
             } => (self.route_request(&**daemon, member, &machine, request, delivery)).await?,
             Call::Route { space, request } => {
-                (self.route_to_space(&**daemon, member, &space, request)).await
+                (self.route_to_space(&**daemon, member, &space, request)).await?
             }
             Call::RouteStream {
                 space,
@@ -186,7 +186,7 @@ impl Hub {
                 stream,
             } => {
                 let answering = (calls.streams(), stream);
-                (self.route_stream_to_space(daemon, member, &space, request, answering)).await
+                (self.route_stream_to_space(daemon, member, &space, request, answering)).await?
             }
             Call::Stream {
                 machine,

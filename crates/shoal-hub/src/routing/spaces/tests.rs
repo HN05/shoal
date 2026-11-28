@@ -158,3 +158,24 @@ fn a_space_several_other_machines_list_is_refused() {
     let refused = listed_elsewhere(&directory, &hub, &nine).unwrap_err();
     assert_eq!(Reason::of(&refused), Some(Reason::NotFound));
 }
+
+#[test]
+fn a_reported_status_too_large_for_a_frame_arrives_in_frames_that_fit() {
+    let mut listed = directory().spaces.remove(0);
+    let long = "x".repeat(shoal_protocol::protocol::MAX_FRAME);
+    listed.space.name = serde_json::from_value(json!(long)).unwrap();
+    let machine = directory().machines.remove(0);
+    let reported = Body::ReportedStatus(Box::new(ReportedStatus {
+        space: listed,
+        machine,
+    }));
+    let frames = frames(reported).unwrap();
+    assert!(frames.len() > 1, "the status fits one frame");
+    for frame in &frames {
+        let size = serde_json::to_vec(frame).unwrap().len();
+        assert!(
+            size <= shoal_protocol::protocol::MAX_FRAME,
+            "a frame of {size} bytes"
+        );
+    }
+}

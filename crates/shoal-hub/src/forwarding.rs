@@ -109,7 +109,7 @@ impl Hub {
     ) -> Option<Result<Elsewhere>> {
         let reply = match self.is_hub(daemon) {
             true => match self.own_machine(daemon).await {
-                Ok(own) => Ok(self.route_to_space(daemon, &own, space, request).await),
+                Ok(own) => self.route_to_space(daemon, &own, space, request).await,
                 Err(error) => Err(error),
             },
             false => {
@@ -155,8 +155,8 @@ impl Hub {
         let own = self.own_machine(daemon).await?;
         Ok(
             match self.resolve_route(daemon, &own, space, request).await {
-                Err(refused) => Some(Elsewhere::Answered(frames(refusal(&refused)))),
-                Ok(Routed::Answered(body)) => Some(Elsewhere::Answered(frames(*body))),
+                Err(refused) => Some(Elsewhere::Answered(frames(refusal(&refused))?)),
+                Ok(Routed::Answered(body)) => Some(Elsewhere::Answered(frames(*body)?)),
                 Ok(Routed::NoSpace) => None,
                 Ok(Routed::To(passed)) => {
                     let (machine, request) = (passed.machine, passed.request);

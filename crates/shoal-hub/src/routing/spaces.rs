@@ -57,7 +57,7 @@ impl Hub {
         from: &Member,
         space: &SpaceSelector,
         request: Forwarded,
-    ) -> Reply {
+    ) -> Result<Reply> {
         let passed = async {
             match self.resolve_route(daemon, from, space, request).await? {
                 Routed::To(passed) => {
@@ -70,13 +70,11 @@ impl Hub {
                     sent.await
                         .map_err(|error| unanswered(&machine, space, error))
                 }
-                Routed::Answered(body) => Ok(answered(*body)),
+                Routed::Answered(body) => answered(*body),
                 Routed::NoSpace => Ok(Reply::NoSpace),
             }
         };
-        passed
-            .await
-            .unwrap_or_else(|error| answered(refusal(&error)))
+        passed.await.or_else(|error| answered(refusal(&error)))
     }
 
     /// The reply to `request`, whose answer goes on, which the member `from`
@@ -90,7 +88,7 @@ impl Hub {
         space: &SpaceSelector,
         request: Forwarded,
         streams: (&Streams, u64),
-    ) -> Reply {
+    ) -> Result<Reply> {
         let passed = async {
             match self.resolve_route(&**daemon, from, space, request).await? {
                 Routed::To(passed) => {
@@ -102,13 +100,11 @@ impl Hub {
                     // what fails here is reaching the machine.
                     streamed.map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))
                 }
-                Routed::Answered(body) => Ok(answered(*body)),
+                Routed::Answered(body) => answered(*body),
                 Routed::NoSpace => Ok(Reply::NoSpace),
             }
         };
-        passed
-            .await
-            .unwrap_or_else(|error| answered(refusal(&error)))
+        passed.await.or_else(|error| answered(refusal(&error)))
     }
 
     /// Where `request` from the member `from` for the space `space` names
@@ -384,16 +380,17 @@ fn bind_fields(
 }
 
 /// The hub's own answer `body`, as the reply that carries it.
-fn answered(body: Body) -> Reply {
-    Reply::Answered(Answered {
-        frames: frames(body),
-    })
+fn answered(body: Body) -> Result<Reply> {
+    let frames = frames(body)?;
+    Ok(Reply::Answered(Answered { frames }))
 }
 
-/// The hub's own answer `body`, as the frames a daemon would write.
-pub(crate) fn frames(body: Body) -> Vec<serde_json::Value> {
-    let frame = serde_json::to_value(Response::new(0, body));
-    frame.into_iter().collect()
+/// The hub's own answer `body`, as the frames a daemon would write: pages,
+/// or pieces of its JSON, where one frame cannot hold it.
+pub(crate) fn frames(body: Body) -> Result<Vec<serde_json::Value>> {
+    let frames = Response::new(0, body).frames()?;
+    let frames = frames.into_iter().map(serde_json::to_value);
+    Ok(frames.collect::<Result<_, _>>()?)
 }
 
 /// The answer to a request the hub refused with `error`, with the code of
