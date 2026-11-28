@@ -64,14 +64,9 @@ pub(crate) fn take(
     now: UnixTime,
 ) -> Result<Vec<Renumbered>> {
     let first = !numbered_by_hub(tx)?;
-    let given = (numbering.spares.iter().copied()).chain(
-        numbering
-            .renumbered
-            .iter()
-            .map(|renumbering| renumbering.to),
-    );
-    displace_given(tx, given, now)?;
-    keep_spares(tx, &numbering.spares)?;
+    let given = Given::of(numbering, &taken_here(tx, reported, first)?);
+    displace_given(tx, given.numbers(), now)?;
+    keep_spares(tx, &given.spares)?;
     if first {
         wait_unreported(tx, reported)?;
     }
@@ -79,10 +74,35 @@ pub(crate) fn take(
         confirmed(tx, *number)?;
     }
     let mut told = Vec::new();
-    for renumbering in &numbering.renumbered {
-        told.extend(renumber(tx, records, *renumbering)?);
+    for renumbering in given.renumbered {
+        told.extend(renumber(tx, records, renumbering)?);
     }
     Ok(told)
+}
+
+/// The numbers the hub's answer gives this machine that no alert here took
+/// since the report: the spares, and the new numbers of the alerts it
+/// renumbers. A renumbering it leaves out waits for the next report.
+struct Given {
+    spares: Vec<i64>,
+    renumbered: Vec<AlertRenumbering>,
+}
+
+impl Given {
+    fn of(numbering: &AlertNumbering, taken: &HashSet<i64>) -> Self {
+        let free = |number: &i64| !taken.contains(number);
+        Self {
+            spares: (numbering.spares.iter().copied()).filter(free).collect(),
+            renumbered: (numbering.renumbered.iter().copied())
+                .filter(|renumbering| free(&renumbering.to))
+                .collect(),
+        }
+    }
+
+    fn numbers(&self) -> impl Iterator<Item = i64> + '_ {
+        (self.spares.iter().copied())
+            .chain(self.renumbered.iter().map(|renumbering| renumbering.to))
+    }
 }
 
 /// Stop numbering from a hub's sequence, as once this machine neither
@@ -115,14 +135,44 @@ fn displace_given(tx: &Write<'_>, given: impl Iterator<Item = i64>, now: UnixTim
     Ok(())
 }
 
-/// Keep `spares` as the numbers new alerts take, each above every number
-/// an alert here holds once the hub first numbers them.
+/// The numbers alerts here took that the hub's answer to `reported` may
+/// still give: the spares the report carried that an alert took since, the
+/// numbers alerts took on their own, which the hub has not settled, and,
+/// at the `first` answer, those the store gave since the report. An alert
+/// withdrawn meanwhile must leave its number to the hub's quiet period.
+fn taken_here(tx: &Connection, reported: &AlertsReport, first: bool) -> Result<HashSet<i64>> {
+    let left: HashSet<i64> = numbers(tx, "SELECT number FROM hub_alert_numbering_spares")?
+        .into_iter()
+        .collect();
+    let spares = (reported.spares.iter().copied()).filter(|spare| !left.contains(spare));
+    let unconfirmed = numbers(tx, "SELECT number FROM hub_unconfirmed_alerts")?;
+    let mut taken: HashSet<i64> = spares.chain(unconfirmed).collect();
+    if first {
+        let carried = reported.unconfirmed.iter().copied().max().unwrap_or(0);
+        taken.extend(carried + 1..=store_numbered(tx)?);
+    }
+    Ok(taken)
+}
+
+/// The highest number the store gave an alert here, withdrawn or not, as
+/// it numbers alerts before the hub does.
+fn store_numbered(db: &Connection) -> Result<i64> {
+    Ok(db.query_row(
+        "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='alerts'), 0)",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
+/// Keep `spares` as the numbers new alerts take. Once the hub first
+/// numbers this machine's alerts, the highest number taken starts at the
+/// highest the store gave, withdrawn or not.
 fn keep_spares(tx: &Write<'_>, spares: &[i64]) -> Result<()> {
-    tx.execute_batch(
-        "INSERT OR IGNORE INTO hub_alert_numbering(id, taken, seen)
-            VALUES (1, (SELECT COALESCE(MAX(id), 0) FROM alerts), 0);
-        DELETE FROM hub_alert_numbering_spares;",
+    tx.execute(
+        "INSERT OR IGNORE INTO hub_alert_numbering(id, taken, seen) VALUES (1, ?1, 0)",
+        [store_numbered(tx)?],
     )?;
+    tx.execute("DELETE FROM hub_alert_numbering_spares", [])?;
     let mut insert =
         tx.prepare("INSERT OR IGNORE INTO hub_alert_numbering_spares(number) VALUES (?1)")?;
     for spare in spares {

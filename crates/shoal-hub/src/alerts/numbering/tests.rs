@@ -68,3 +68,113 @@ fn a_number_given_again_displaces_the_read_alert_that_had_it_before() {
     assert_eq!(ids(&tx), [3, 4, 6]);
     assert_eq!(reported_after(&tx).spares, [2]);
 }
+
+#[test]
+fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    tx.execute_batch(
+        "INSERT INTO hub_alert_numbering(id,taken,seen) VALUES (1,0,0);
+         INSERT INTO hub_alert_numbering_spares(number) VALUES (5),(6);",
+    )
+    .unwrap();
+    let reported = reported(&tx).unwrap();
+    // An alert takes 5 and is withdrawn before the hub's answer arrives,
+    // which still names 5 as a spare.
+    let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
+    tx.execute("DELETE FROM alerts WHERE id=5", []).unwrap();
+    let answer = AlertNumbering {
+        spares: vec![5, 6, 7],
+        ..AlertNumbering::default()
+    };
+    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
+    assert_eq!((used, next), (Some(5), Some(6)));
+}
+
+#[test]
+fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    tx.execute(
+        "INSERT INTO hub_alert_numbering(id,taken,seen) VALUES (1,20,0)",
+        [],
+    )
+    .unwrap();
+    let reported = reported(&tx).unwrap();
+    // With no spare left, an alert takes 21 on its own and is withdrawn
+    // before the hub's answer, which gives 21 as a spare.
+    let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
+    tx.execute("DELETE FROM alerts WHERE id=21", []).unwrap();
+    let answer = AlertNumbering {
+        spares: vec![21, 22],
+        ..AlertNumbering::default()
+    };
+    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
+    assert_eq!((used, next), (Some(21), Some(22)));
+}
+
+#[test]
+fn a_new_number_an_alert_here_took_meanwhile_waits_for_the_next_report() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let reported = numbered(&mut db, &[]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    // With no spare left, an alert takes 7 on its own and is withdrawn
+    // before the hub's answer, which renumbers alert 6 to 7.
+    let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
+    let answer = AlertNumbering {
+        renumbered: vec![AlertRenumbering { from: 6, to: 7 }],
+        ..AlertNumbering::default()
+    };
+    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    assert_eq!(used, Some(7));
+    assert_eq!(ids(&tx), [6]);
+    assert_eq!(reported_after(&tx).unconfirmed, [6, 7]);
+}
+
+#[test]
+fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let reported = reported(&tx).unwrap();
+    // Before the hub numbers this machine, an alert takes 1 from the store
+    // and is withdrawn before the hub's first answer, which gives 1.
+    tx.execute(
+        "INSERT INTO alerts(created_at,kind,sender,message) VALUES (0,'message','user','hi')",
+        [],
+    )
+    .unwrap();
+    tx.execute("DELETE FROM alerts", []).unwrap();
+    let answer = AlertNumbering {
+        spares: vec![1, 2],
+        ..AlertNumbering::default()
+    };
+    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
+    assert_eq!(next, Some(2));
+}
+
+#[test]
+fn numbering_on_its_own_after_a_first_answer_passes_every_number_the_store_gave() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let reported = reported(&tx).unwrap();
+    // The store gives 1 to 3 while the first report is on its way, and
+    // their alerts are withdrawn; the answer's spares are all among them.
+    for _ in 0..3 {
+        tx.execute(
+            "INSERT INTO alerts(created_at,kind,sender,message) VALUES (0,'message','user','hi')",
+            [],
+        )
+        .unwrap();
+    }
+    tx.execute("DELETE FROM alerts", []).unwrap();
+    let answer = AlertNumbering {
+        spares: vec![1, 2, 3],
+        ..AlertNumbering::default()
+    };
+    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
+    assert_eq!(next, Some(4));
+}
