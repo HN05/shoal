@@ -433,7 +433,10 @@ A failed cleanup keeps the workspace's ownership, work and leases, and reports
 why. Cleanup decodes every record strictly. One writer builds each record
 from a typed value, and a migration refuses a stored record that does not fit.
 A record that still fails to decode is a store defect, so the sweep fails and
-reports it instead of passing over the record.
+reports it instead of passing over the record. An approval request is the
+exception: lists leave out one whose record does not decode, as
+[a record that does not decode](permissions.md#a-record-that-does-not-decode)
+says, and the sweep goes on without it.
 A failed sweep step does not skip the others. Background loops restart after a
 panic, and a failed daemon log write never stops them.
 

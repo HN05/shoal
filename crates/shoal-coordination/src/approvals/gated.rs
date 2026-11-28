@@ -40,12 +40,12 @@ pub fn stranded(db: &Connection) -> Result<Vec<ApprovalRequest>> {
 /// The pending requests at the gate's step `gate` that `filter` keeps, in
 /// the order they were made.
 fn pending_at(db: &Connection, gate: GateState, filter: &str) -> Result<Vec<ApprovalRequest>> {
-    db.prepare(&format!(
-        "{COLUMNS} WHERE status=?1 AND gate=?2 {filter} ORDER BY rowid"
-    ))?
-    .query_map(params![DecisionStatus::Pending, gate], row::read)?
-    .map(|row| row::decode(row?))
-    .collect()
+    row::decode_each(
+        db.prepare(&format!(
+            "{COLUMNS} WHERE status=?1 AND gate=?2 {filter} ORDER BY rowid"
+        ))?
+        .query_map(params![DecisionStatus::Pending, gate], row::read)?,
+    )
 }
 
 /// The request stored under `key` while the gate still decides it.

@@ -704,3 +704,43 @@ async fn approving_again_refuses_an_item_posted_before_the_origin_moved() {
         "{finished:#}"
     );
 }
+
+#[tokio::test]
+async fn a_request_whose_record_does_not_decode_is_left_out_and_cleanup_goes_on() {
+    let (_root, manager, repo, workspace) = with_workspace().await;
+    let (_, kept) = kept_copy(&manager, &workspace, &repo.id, "shot.png").await;
+    let listed = store_pull_proposal(&manager, &workspace, String::new(), vec![kept.clone()]).await;
+    let broken = store_issue_proposal(&manager, &workspace.clone().into()).await;
+    // A field an older version wrote, which the record no longer takes.
+    let key = broken.key.clone();
+    manager
+        .store
+        .write(move |db| {
+            let record: String = db.query_row(
+                "SELECT record FROM access_requests WHERE id=?1",
+                [&key],
+                |row| row.get(0),
+            )?;
+            let mut record: serde_json::Value = serde_json::from_str(&record)?;
+            record["id"] = 8.into();
+            db.execute(
+                "UPDATE access_requests SET record=?2 WHERE id=?1",
+                rusqlite::params![key, record.to_string()],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let requests = manager
+        .coordination
+        .approval_requests(&*manager, None)
+        .await
+        .unwrap();
+    let keys: Vec<_> = requests.iter().map(|request| &request.key).collect();
+    assert_eq!(keys, [&listed.key]);
+    crate::daemon::cleanup::sweep(&manager, &mut Default::default())
+        .await
+        .unwrap();
+    assert!(kept.path.exists());
+}

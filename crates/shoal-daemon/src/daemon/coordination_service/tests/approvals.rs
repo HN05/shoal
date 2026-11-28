@@ -501,7 +501,11 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
                     .get::<_, i64>(0))?,
                 0
             );
-            assert!(list(db, Some(&SpaceId::from("owner"))).is_err());
+            // The port history's empty record does not decode, so the list
+            // leaves it out.
+            let listed = list(db, Some(&SpaceId::from("owner")))?;
+            let keys: Vec<_> = listed.iter().map(|request| request.key.as_str()).collect();
+            assert_eq!(keys, ["repo"]);
             Ok(())
         })
         .await

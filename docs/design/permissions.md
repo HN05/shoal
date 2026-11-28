@@ -115,6 +115,17 @@ A decision binds to the record its decider was shown or authorized, whoever
 decides, the user or a coordinating agent. A request that took a reused
 number meanwhile is never decided by mistake.
 
+### A record that does not decode
+
+A list of approval requests leaves out a request whose stored record does not
+decode, and logs it at most once an hour for each request. One bad record
+then fails neither the other requests nor what reads them, such as cleanup
+and the machine's reports to the hub. A lookup of that one request, by its
+number or key, still fails with the error.
+
+Cleanup treats a request left out as gone, so the copies of files it
+attached go too.
+
 ## Permissions
 
 ### Permissions belong to spaces

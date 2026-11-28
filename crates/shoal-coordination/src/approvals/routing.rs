@@ -45,11 +45,10 @@ fn needed(
 /// settings as `request`, which lets its agent decide the request for the
 /// workspaces below it.
 fn holds_grant(db: &Connection, workspace: &SpaceId, request: &ApprovalRequest) -> Result<bool> {
-    let candidates = db
-        .prepare(CANDIDATES)?
-        .query_map(params![workspace, request.target], row::read)?
-        .map(|row| row::decode(row?))
-        .collect::<Result<Vec<_>>>()?;
+    let candidates = row::decode_each(
+        db.prepare(CANDIDATES)?
+            .query_map(params![workspace, request.target], row::read)?,
+    )?;
     Ok(candidates.iter().any(|grant| {
         grant.status == DecisionStatus::Approved
             && grant.specification == request.specification

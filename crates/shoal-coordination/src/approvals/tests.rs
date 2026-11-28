@@ -144,7 +144,9 @@ async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result
                 assert_eq!(current(db, owner, &target, "default")?.unwrap().key, id);
             }
             db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number) VALUES ('history','owner',?1,'default','pending','invalid',0,100)", [&target])?;
-            assert!(list(db, Some(&SpaceId::from("owner"))).is_err());
+            let listed = list(db, Some(&SpaceId::from("owner")))?;
+            let keys: Vec<_> = listed.iter().map(|request| request.key.as_str()).collect();
+            assert_eq!(keys, ["wanted", "other-target"]);
             assert_eq!(current(db, &SpaceId::from("owner"), &target, "default")?.unwrap().key, "wanted");
             assert!(current(db, &SpaceId::from("owner"), &target, "absent")?.is_none());
             let request = sample(&SpaceId::from("owner"), target.clone());
@@ -293,7 +295,7 @@ fn decision_messages_name_the_request_target_and_next_step() {
 }
 
 #[tokio::test]
-async fn reuse_validates_all_candidates_but_not_unrelated_history() -> Result<()> {
+async fn reuse_refuses_an_unreadable_column_and_leaves_out_an_undecodable_record() -> Result<()> {
     let fixture = &Fixture::new().await;
     fixture
         .store()
@@ -338,7 +340,9 @@ async fn reuse_validates_all_candidates_but_not_unrelated_history() -> Result<()
 
             let mut broken = grant.clone();
             broken.key = "broken".into();
-            // Put corruption after a reusable grant: a match must not short-circuit decoding.
+            // Put corruption after a reusable grant: a column no candidate
+            // can read fails reuse, and a record that does not decode leaves
+            // its candidate out, so the grant still applies.
             let corrupt_record = |field: &str, value: serde_json::Value| -> Result<()> {
                 let text: String = db.query_row(
                     "SELECT record FROM access_requests WHERE id='broken'",
@@ -360,19 +364,30 @@ async fn reuse_validates_all_candidates_but_not_unrelated_history() -> Result<()
                 )?;
                 Ok(())
             };
-            let corruptions: [&dyn Fn() -> Result<()>; 3] = [
-                &corrupt_status,
-                &|| corrupt_record("lifetime", serde_json::json!("forever")),
-                &|| corrupt_record("specification", serde_json::json!({"member": "lock"})),
+            let corruptions: [(&dyn Fn() -> Result<()>, bool); 3] = [
+                (&corrupt_status, true),
+                (
+                    &|| corrupt_record("lifetime", serde_json::json!("forever")),
+                    false,
+                ),
+                (
+                    &|| corrupt_record("specification", serde_json::json!({"member": "lock"})),
+                    false,
+                ),
             ];
-            for corrupt in corruptions {
+            for (corrupt, refused) in corruptions {
                 save(db, &broken)?;
                 corrupt()?;
-                assert!(check(db, request.clone()).is_err());
+                match check(db, request.clone()) {
+                    Ok(pending) => assert!(!refused && pending.is_none()),
+                    Err(error) => assert!(refused, "{error:#}"),
+                }
                 assert!(by_key(db, "broken").is_err());
             }
-            assert!(list(db, None).is_err());
-            assert!(list(db, Some(&SpaceId::from("owner"))).is_err());
+            for owner in [None, Some(SpaceId::from("owner"))] {
+                let listed = list(db, owner.as_ref())?;
+                assert!(listed.iter().all(|request| request.key != "broken"));
+            }
             assert!(list(db, Some(&SpaceId::from("missing")))?.is_empty());
             Ok(())
         })

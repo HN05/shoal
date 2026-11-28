@@ -129,13 +129,13 @@ fn repository_proposals(
     db: &Connection,
     repository: &RepositoryId,
 ) -> Result<Vec<ApprovalRequest>> {
-    db.prepare(&format!(
-        "{} WHERE repository_id=?1 AND target_key=?2 ORDER BY rowid",
-        COLUMNS
-    ))?
-    .query_map(params![repository, Target::IssueOpen], row::read)?
-    .map(|row| row::decode(row?))
-    .collect()
+    row::decode_each(
+        db.prepare(&format!(
+            "{} WHERE repository_id=?1 AND target_key=?2 ORDER BY rowid",
+            COLUMNS
+        ))?
+        .query_map(params![repository, Target::IssueOpen], row::read)?,
+    )
 }
 
 /// Store the pending proposal's changed record, such as the user's edits or

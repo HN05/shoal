@@ -42,10 +42,10 @@ pub fn by_key(db: &Connection, key: &str) -> Result<Option<ApprovalRequest>> {
 
 /// The requests routed to the space `id`, in the order they were made.
 pub(super) fn list_decided(db: &Connection, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
-    db.prepare(&format!("{COLUMNS} WHERE {DECIDED_BY} ORDER BY rowid"))?
-        .query_map([id], row::read)?
-        .map(|row| row::decode(row?))
-        .collect()
+    row::decode_each(
+        db.prepare(&format!("{COLUMNS} WHERE {DECIDED_BY} ORDER BY rowid"))?
+            .query_map([id], row::read)?,
+    )
 }
 
 /// How many requests of the space `id` wait for a decision: those it
@@ -113,13 +113,13 @@ pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber
 /// Every request, or those `owner` made, including the issues it proposed
 /// for its repository.
 pub fn list(db: &Connection, owner: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
-    db.prepare(&format!(
-        "{COLUMNS} WHERE ?1 IS NULL OR space_id=?1 OR {REPOSITORY_OWNED}
+    row::decode_each(
+        db.prepare(&format!(
+            "{COLUMNS} WHERE ?1 IS NULL OR space_id=?1 OR {REPOSITORY_OWNED}
         ORDER BY rowid"
-    ))?
-    .query_map([owner], row::read)?
-    .map(|row| row::decode(row?))
-    .collect()
+        ))?
+        .query_map([owner], row::read)?,
+    )
 }
 
 /// The oldest request the space `id` made or proposed that waits for the
@@ -130,15 +130,14 @@ pub fn oldest_for_user(
     id: &SpaceId,
     pushing: &dyn Fn(&str) -> bool,
 ) -> Result<Option<ApprovalRequest>> {
-    let pending = db
-        .prepare(&format!(
+    let pending = row::decode_each(
+        db.prepare(&format!(
             "{COLUMNS} WHERE (space_id=?1 OR {REPOSITORY_OWNED})
                 AND status=?2
             ORDER BY rowid"
         ))?
-        .query_map(params![id, DecisionStatus::Pending], row::read)?
-        .map(|row| row::decode(row?))
-        .collect::<Result<Vec<_>>>()?;
+        .query_map(params![id, DecisionStatus::Pending], row::read)?,
+    )?;
     Ok(pending.into_iter().find(|request| {
         request.waits_for_user() && !request.operation.as_deref().is_some_and(pushing)
     }))
@@ -147,13 +146,13 @@ pub fn oldest_for_user(
 /// Every request, or those the space `space` made, proposed or decides, in
 /// the order they were made: what the space lists.
 pub fn list_of_space(db: &Connection, space: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
-    db.prepare(&format!(
-        "{COLUMNS} WHERE ?1 IS NULL OR space_id=?1 OR {REPOSITORY_OWNED} OR {DECIDED_BY}
+    row::decode_each(
+        db.prepare(&format!(
+            "{COLUMNS} WHERE ?1 IS NULL OR space_id=?1 OR {REPOSITORY_OWNED} OR {DECIDED_BY}
         ORDER BY rowid"
-    ))?
-    .query_map([space], row::read)?
-    .map(|row| row::decode(row?))
-    .collect()
+        ))?
+        .query_map([space], row::read)?,
+    )
 }
 
 pub fn current(
@@ -200,11 +199,10 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
 
 fn reusable_grant(db: &Connection, request: &ApprovalRequest) -> Result<bool> {
     // Released workspace grants remain candidates.
-    let candidates = db
-        .prepare(CANDIDATES)?
-        .query_map(params![request.space_id, request.target], row::read)?
-        .map(|row| row::decode(row?))
-        .collect::<Result<Vec<_>>>()?;
+    let candidates = row::decode_each(
+        db.prepare(CANDIDATES)?
+            .query_map(params![request.space_id, request.target], row::read)?,
+    )?;
     Ok(candidates.iter().any(|r| {
         r.status == DecisionStatus::Approved
             && r.lifetime == Lifetime::Workspace
