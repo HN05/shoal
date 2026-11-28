@@ -87,7 +87,7 @@ impl Runner {
     ) -> Result<Option<Registration>> {
         let id = repository_id.to_owned();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 Ok(db
                     .query_row(
                         "SELECT forge_repository,forge_id,uuid,token FROM runners WHERE repository_id=?1",
@@ -177,7 +177,7 @@ impl Runner {
     ) -> Result<()> {
         let id = repository_id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 let runner = registration.runner.as_ref();
                 db.execute(
                     "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
@@ -210,7 +210,7 @@ impl Runner {
         }
         let id = repository.id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("DELETE FROM runners WHERE repository_id=?1", [id])?;
                 Ok(())
             })

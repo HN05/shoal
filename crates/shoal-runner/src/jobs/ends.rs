@@ -41,7 +41,7 @@ impl Runner {
         let id = id.to_owned();
         let ran_job = self
             .store
-            .run(move |db| exists(db, "SELECT 1 FROM ci_jobs WHERE execution_id=?1", [id]))
+            .read(move |db| exists(db, "SELECT 1 FROM ci_jobs WHERE execution_id=?1", [id]))
             .await;
         // A failed lookup costs only a pass that finds nothing to do.
         if ran_job.unwrap_or(true) {
@@ -138,7 +138,7 @@ impl Runner {
     async fn job_claimed(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .run(move |db| exists(db, "SELECT 1 FROM ci_jobs WHERE id=?1", [id]))
+            .read(move |db| exists(db, "SELECT 1 FROM ci_jobs WHERE id=?1", [id]))
             .await
     }
 }

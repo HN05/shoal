@@ -250,7 +250,7 @@ impl Runner {
         let (id, repository, workspace) =
             (entry.id.clone(), repository.clone(), workspace.to_owned());
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "INSERT INTO ci_jobs(id,repository_id,workspace_id,job,handle,started_at)
                      VALUES (?1,?2,?3,?4,?5,?6)",
@@ -272,7 +272,7 @@ impl Runner {
     async fn take_over_entry(&self, id: &shoal_ids::queue_entry_ids::QueueEntryId) -> Result<()> {
         let (records, id) = (self.records.clone(), id.to_owned());
         self.store
-            .run(move |db| records.remove_queue_entry(db, &id))
+            .write(move |db| records.remove_queue_entry(db, &id))
             .await
     }
 
@@ -333,7 +333,9 @@ impl Runner {
     /// again, logging a failure.
     async fn return_claimed(&self, entry: &QueueEntry) {
         let (records, id) = (self.records.clone(), entry.id.clone());
-        let returned = self.store.run(move |db| records.return_job_entry(db, &id));
+        let returned = self
+            .store
+            .write(move |db| records.return_job_entry(db, &id));
         if let Err(error) = returned.await {
             log!("runner: {error:#}");
         }

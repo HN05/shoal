@@ -136,7 +136,7 @@ impl Runner {
             JobColumns::of(job).context("record the job the runner took")?,
         );
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE ci_jobs SET job=?2,handle=?3 WHERE id=?1",
                     params![id, job.job, job.handle],

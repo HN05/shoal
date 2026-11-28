@@ -21,7 +21,7 @@ async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, 
     let job = shoal_store::jobs::JobColumns::of(&job).unwrap();
     let execution = execution.to_owned();
     (fixture.runner.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO ci_jobs(id,repository_id,workspace_id,job,handle,started_at,
                      peak_memory,execution_id)
@@ -39,7 +39,7 @@ async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, 
 async fn peak(fixture: &Fixture, id: &QueueEntryId) -> i64 {
     let id = id.clone();
     (fixture.runner.store)
-        .run(move |db| {
+        .read(move |db| {
             Ok(
                 db.query_row("SELECT peak_memory FROM ci_jobs WHERE id=?1", [id], |row| {
                     row.get(0)
@@ -54,7 +54,7 @@ async fn peak(fixture: &Fixture, id: &QueueEntryId) -> i64 {
 async fn ends(fixture: &Fixture, workspace: &SpaceId) -> Vec<String> {
     let workspace = workspace.clone();
     (fixture.runner.store)
-        .run(move |db| {
+        .write(move |db| {
             let mut query = db.prepare(
                 "SELECT record FROM space_events WHERE space_id=?1 AND kind='job_ended'",
             )?;

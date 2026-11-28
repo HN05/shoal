@@ -12,7 +12,7 @@ impl Runner {
     pub async fn forget_job_entries(&self, repository_id: &RepositoryId) -> Result<()> {
         let (records, id) = (self.records.clone(), repository_id.to_owned());
         self.store
-            .run(move |db| records.forget_job_entries(db, &id))
+            .write(move |db| records.forget_job_entries(db, &id))
             .await
     }
 

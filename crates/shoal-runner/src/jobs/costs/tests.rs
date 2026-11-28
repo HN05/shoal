@@ -27,7 +27,7 @@ async fn claimed(fixture: &Fixture, n: usize, job: &QueuedJob, memory: i64) -> C
     let row = (claimed.id.clone(), claimed.repository_id.clone());
     let workspace = claimed.workspace_id.clone();
     (fixture.runner.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute(
                 "INSERT INTO ci_jobs(id,repository_id,workspace_id,job,handle,started_at,peak_memory)
                  VALUES (?1,?2,?3,'{}','attempt',0,?4)",
@@ -65,7 +65,7 @@ async fn cost(fixture: &Fixture, job: &QueuedJob) -> Option<u64> {
 
 async fn kept_runs(fixture: &Fixture) -> i64 {
     (fixture.runner.store)
-        .run(|db| Ok(db.query_row("SELECT count(*) FROM run_usage", [], |row| row.get(0))?))
+        .read(|db| Ok(db.query_row("SELECT count(*) FROM run_usage", [], |row| row.get(0))?))
         .await
         .unwrap()
 }

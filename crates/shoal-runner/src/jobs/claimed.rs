@@ -26,7 +26,7 @@ pub struct ClaimedJob {
 
 impl Runner {
     pub async fn claimed_jobs(&self) -> Result<Vec<ClaimedJob>> {
-        self.store.run(|db| claims(db)).await
+        self.store.read(|db| claims(db)).await
     }
 
     /// Record `execution` as the one running the claimed job `id`'s
@@ -38,7 +38,7 @@ impl Runner {
     ) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE ci_jobs SET execution_id=?2,launched_at=coalesce(launched_at,?3)
                      WHERE id=?1",

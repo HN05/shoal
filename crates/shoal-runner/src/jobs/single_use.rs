@@ -26,7 +26,7 @@ impl Runner {
     pub async fn record_job_runner(&self, id: &QueueEntryId, runner: RunnerId) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE ci_jobs SET runner_id=?2 WHERE id=?1",
                     params![id, runner],

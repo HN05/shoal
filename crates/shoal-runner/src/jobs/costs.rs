@@ -30,7 +30,7 @@ impl Runner {
     pub(super) async fn raise_job_peak(&self, id: &QueueEntryId, memory: u64) -> Result<()> {
         let (id, memory) = (id.clone(), i64::try_from(memory).unwrap_or(i64::MAX));
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute(
                     "UPDATE ci_jobs SET peak_memory=max(coalesce(peak_memory,0),?2)
                      WHERE id=?1",
@@ -46,7 +46,7 @@ impl Runner {
     pub(super) async fn mark_job_cut_short(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("UPDATE ci_jobs SET cut_short=1 WHERE id=?1", [id])?;
                 Ok(())
             })
@@ -58,7 +58,7 @@ impl Runner {
     pub(super) async fn mark_job_oom_killed(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("UPDATE ci_jobs SET oom_killed=1 WHERE id=?1", [id])?;
                 Ok(())
             })
@@ -87,7 +87,7 @@ impl Runner {
     pub(super) async fn job_usage_unkept(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.clone();
         self.store
-            .run(move |db| {
+            .read(move |db| {
                 exists(
                     db,
                     "SELECT 1 FROM ci_jobs
@@ -103,7 +103,7 @@ impl Runner {
     pub(super) async fn discard_job_usage(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
-            .run(move |db| {
+            .write(move |db| {
                 db.execute("UPDATE ci_jobs SET usage_recorded=1 WHERE id=?1", [id])?;
                 Ok(())
             })
