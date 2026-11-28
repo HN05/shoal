@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
-    member_ids::MemberId,
+    member_ids::{MemberId, MemberNumber},
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::{
@@ -29,8 +29,17 @@ use crate::{Hub, daemon::Daemon, time::UnixTime};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Known {
     machine: MemberId,
-    machines: Vec<(MemberId, String)>,
+    machines: Vec<KnownMachine>,
     spaces: Vec<KnownSpace>,
+}
+
+/// A machine as the tree keeps it, with its number, so a selector by
+/// number names it while the hub cannot be asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct KnownMachine {
+    id: MemberId,
+    number: MemberNumber,
+    name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,7 +62,11 @@ impl Known {
         Self {
             machine: machine.clone(),
             machines: (directory.machines.iter())
-                .map(|member| (member.id.clone(), member.name.clone()))
+                .map(|member| KnownMachine {
+                    id: member.id.clone(),
+                    number: member.number,
+                    name: member.name.clone(),
+                })
                 .collect(),
             spaces: (directory.spaces.iter())
                 .map(|listed| KnownSpace {
@@ -75,9 +88,9 @@ impl Known {
     /// no more of.
     fn directory(self) -> (MemberId, Directory) {
         let machines = (self.machines.into_iter())
-            .map(|(id, name)| Member {
+            .map(|KnownMachine { id, number, name }| Member {
                 id,
-                number: Default::default(),
+                number,
                 kind: MemberKind::Machine,
                 name,
                 version: None,

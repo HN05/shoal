@@ -258,6 +258,7 @@ mod job_handles;
 mod journal_columns;
 mod journal_shapes;
 mod json_columns;
+mod known_machines;
 mod move_destination_kind;
 mod pending_plan_columns;
 mod place_origins;

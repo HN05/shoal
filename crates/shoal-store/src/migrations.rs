@@ -20,6 +20,7 @@ mod item_activity_states;
 mod job_handles;
 mod journal_shapes;
 mod json_rows;
+mod known_machines;
 mod move_destination_kind;
 mod pending_plan_columns;
 mod place_origins;
@@ -34,7 +35,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 348;
+pub const SCHEMA_VERSION: i64 = 349;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -309,6 +310,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         348,
         include_str!("migrations/0348_alert_copy_places.sql"),
         Some(Step::Before(alert_marks::place_held_marks)),
+    ),
+    (
+        349,
+        include_str!("migrations/0349_known_machine_numbers.sql"),
+        Some(Step::Before(known_machines::number_machines)),
     ),
 ];
 

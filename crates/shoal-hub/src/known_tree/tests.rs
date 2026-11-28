@@ -26,6 +26,7 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
     let (machine, kept) = load(&tx).unwrap().unwrap().directory();
     assert_eq!(machine, here);
     assert_eq!(kept.machines[0].name, "laptop");
+    assert_eq!(kept.machines[0].number, 1);
     let child = &kept.spaces[0];
     assert_eq!(child.machine, MemberId::from("laptop".to_owned()));
     assert_eq!(
