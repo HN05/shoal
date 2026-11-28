@@ -5,7 +5,10 @@ use anyhow::{Context, Result, ensure};
 use crate::{
     RepoRequests,
     capability::CapabilityRequests,
-    ci::{run_view::RunViewSteps, runs::Runs},
+    ci::{
+        run_view::RunViewSteps,
+        runs::{JobShapes, Runs},
+    },
     transport::{
         account::Account,
         api::{Request, TransportRequests},

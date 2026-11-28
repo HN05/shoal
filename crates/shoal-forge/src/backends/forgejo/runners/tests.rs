@@ -3,7 +3,8 @@ use std::path::Path;
 use serde_json::json;
 
 use super::*;
-use shoal_forge_types::numbers::PullNumber;
+use crate::ci::runs::JobShapes;
+use shoal_forge_types::{numbers::PullNumber, raw::HttpMethod};
 
 fn repo() -> ForgeRepo {
     ForgeRepo::parse("https://forge.example/team/repo").unwrap()
@@ -123,7 +124,7 @@ fn registration_and_deletion_act_on_the_repository_runner() {
             token: "t".into(),
         }
     );
-    let request = delete(&repo(), RunnerId::new(4));
+    let request = Forgejo.delete_runner(&repo(), RunnerId::new(4)).unwrap();
     assert_eq!(request.method, HttpMethod::Delete);
     assert_eq!(request.endpoint, "repos/team/repo/actions/runners/4");
 }

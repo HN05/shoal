@@ -41,10 +41,6 @@ impl Runners for GitHub {
         waiting_jobs(repo, account, labels).await
     }
 
-    fn job_run_path(&self, id: RunId) -> Result<String> {
-        Ok(format!("actions/runs/{id}"))
-    }
-
     fn job_run(&self, _repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
         job_run(value)
     }
@@ -58,10 +54,6 @@ impl Runners for GitHub {
     ) -> Result<Option<RegisteredRunner>> {
         check_registration(repo, account).await?;
         Ok(None)
-    }
-
-    fn delete_runner(&self, repo: &ForgeRepo, id: RunnerId) -> Result<Request> {
-        Ok(delete(repo, id))
     }
 
     async fn job_command(
@@ -230,11 +222,6 @@ async fn check_registration(repo: &ForgeRepo, account: &Account) -> Result<()> {
         .await
         .context("the forge login cannot administer the repository's runners")?;
     Ok(())
-}
-
-fn delete(repo: &ForgeRepo, id: RunnerId) -> Request {
-    let endpoint = repo.repo_endpoint(&format!("actions/runners/{id}"));
-    Request::new(HttpMethod::Delete, endpoint, None)
 }
 
 /// The state of the runner `id`, or `None` once it is gone.

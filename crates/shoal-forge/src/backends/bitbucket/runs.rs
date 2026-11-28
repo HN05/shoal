@@ -4,7 +4,11 @@ use serde_json::{Value, json};
 use super::Bitbucket;
 use crate::{
     capability,
-    ci::{run::NewRun, run_action::RunOperation, runs::Runs},
+    ci::{
+        run::NewRun,
+        run_action::RunOperation,
+        runs::{JobShapes, Runs},
+    },
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -85,11 +89,13 @@ impl Runs for Bitbucket {
         Err(capability::unsupported(self, Capability::ReadJobLogs))
     }
 
-    fn rerun_job_endpoint(&self, _job: JobId) -> Result<String> {
-        Err(capability::unsupported(self, CiAction::Rerun.capability()))
-    }
-
     fn run_operation(&self, _run: &Run, action: CiAction, _failed: bool) -> Result<RunOperation> {
         Err(capability::unsupported(self, action.capability()))
+    }
+}
+
+impl JobShapes for Bitbucket {
+    fn rerun_job_endpoint(&self, _job: JobId) -> Result<String> {
+        Err(capability::unsupported(self, CiAction::Rerun.capability()))
     }
 }

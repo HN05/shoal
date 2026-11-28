@@ -7,7 +7,8 @@ use shoal_refs::BranchName;
 
 use crate::{
     branches::OpenPulls,
-    ci::{CiCheck, check},
+    capability::Supports,
+    ci::{CiCheck, check, runs::JobShapes},
     conventions::draft::DraftMarker,
     items::{
         ItemShapes,
@@ -34,7 +35,7 @@ use shoal_forge_types::{
         item::{Current, Item, ItemState, PrSummary},
         link::ItemKind,
     },
-    numbers::{CommentId, PullNumber},
+    numbers::{CommentId, JobId, PullNumber, RunId, RunnerId},
     raw::HttpMethod,
 };
 
@@ -282,6 +283,22 @@ impl<T: GitHubShapes> OpenPulls for T {
             }
         }
         Ok(outgoing)
+    }
+}
+
+impl<T: GitHubShapes + Supports> JobShapes for T {
+    fn rerun_job_endpoint(&self, job: JobId) -> Result<String> {
+        Ok(format!("actions/jobs/{job}/rerun"))
+    }
+
+    /// The run's API ID, not its number, names it here.
+    fn job_run_path(&self, id: RunId) -> Result<String> {
+        Ok(format!("actions/runs/{id}"))
+    }
+
+    fn delete_runner(&self, repo: &ForgeRepo, id: RunnerId) -> Result<Request> {
+        let endpoint = repo.repo_endpoint(&format!("actions/runners/{id}"));
+        Ok(Request::new(HttpMethod::Delete, endpoint, None))
     }
 }
 

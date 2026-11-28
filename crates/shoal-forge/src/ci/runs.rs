@@ -16,13 +16,32 @@ use shoal_forge_types::{
         run_action::Run,
         run_view::{RunFilter, RunJob},
     },
-    numbers::{JobId, RunNumber},
+    numbers::{JobId, RunId, RunNumber, RunnerId},
 };
+
+/// How the forge's API shapes CI jobs: the requests that rerun one, read
+/// the run of one this machine runs, and delete the runner that ran it.
+#[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
+pub(crate) trait JobShapes: Supports {
+    /// The endpoint under the repository that reruns the job `job` alone
+    /// once its run has finished.
+    fn rerun_job_endpoint(&self, job: JobId) -> Result<String>;
+
+    /// The path under the repository that reads the run with API ID `id`.
+    fn job_run_path(&self, _id: RunId) -> Result<String> {
+        Err(capability::unsupported(self, Capability::RunJobs))
+    }
+
+    /// The request that deletes the repository's runner `id`.
+    fn delete_runner(&self, _repo: &ForgeRepo, _id: RunnerId) -> Result<Request> {
+        Err(capability::unsupported(self, Capability::RunJobs))
+    }
+}
 
 /// How the forge starts, lists and reads workflow runs and their jobs,
 /// and reruns, cancels and approves them.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
-pub(crate) trait Runs: Supports {
+pub(crate) trait Runs: JobShapes {
     /// The request that starts `run`, or why the forge cannot start it.
     fn start_run(&self, repo: &ForgeRepo, run: &NewRun) -> Result<Request>;
 
@@ -82,10 +101,6 @@ pub(crate) trait Runs: Supports {
     /// The requests that apply `action` to `run`; `failed` reruns only its
     /// failed jobs.
     fn run_operation(&self, run: &Run, action: CiAction, failed: bool) -> Result<RunOperation>;
-
-    /// The endpoint under the repository that reruns the job `job` alone
-    /// once its run has finished.
-    fn rerun_job_endpoint(&self, job: JobId) -> Result<String>;
 
     /// The endpoint under the repository that approves `run`, where the
     /// forge approves runs.

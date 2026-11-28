@@ -5,7 +5,6 @@ use shoal_forge_types::{
     ci::runner::{JobRun, Trigger, WaitingJob},
     items::{link::LinkKind, reference::ItemRef},
     numbers::{JobId, RunId, RunnerId},
-    raw::HttpMethod,
 };
 use std::ffi::OsString;
 
@@ -37,11 +36,6 @@ impl Runners for Forgejo {
         waiting_jobs(repo, account, labels).await
     }
 
-    /// Forgejo reads a run by its API ID here, not its number.
-    fn job_run_path(&self, id: RunId) -> Result<String> {
-        Ok(format!("actions/runs/{id}"))
-    }
-
     fn job_run(&self, repo: &ForgeRepo, value: &Value) -> Result<JobRun> {
         job_run(repo, value)
     }
@@ -54,10 +48,6 @@ impl Runners for Forgejo {
     ) -> Result<Option<RegisteredRunner>> {
         let value = repo.send(account, &register(repo, name)).await?;
         registered(&value).map(Some)
-    }
-
-    fn delete_runner(&self, repo: &ForgeRepo, id: RunnerId) -> Result<Request> {
-        Ok(delete(repo, id))
     }
 
     async fn job_command(
@@ -197,11 +187,6 @@ fn registered(value: &Value) -> Result<RegisteredRunner> {
         uuid: field(value, "uuid")?,
         token: field(value, "token")?,
     })
-}
-
-fn delete(repo: &ForgeRepo, id: RunnerId) -> Request {
-    let endpoint = repo.repo_endpoint(&format!("actions/runners/{id}"));
-    Request::new(HttpMethod::Delete, endpoint, None)
 }
 
 /// `forgejo-runner one-job` for the job `launch` names, each label on the

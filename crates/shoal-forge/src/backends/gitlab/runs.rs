@@ -5,8 +5,12 @@ use shoal_refs::CommitId;
 use super::{GitLab, status_state};
 use crate::{
     ci::{
-        Location, checks::CheckSteps, run::NewRun, run_action::RunOperation, run_view::JOBS_PAGE,
-        runs::Runs,
+        Location,
+        checks::CheckSteps,
+        run::NewRun,
+        run_action::RunOperation,
+        run_view::JOBS_PAGE,
+        runs::{JobShapes, Runs},
     },
     items::item::text,
     transport::{
@@ -125,10 +129,6 @@ impl Runs for GitLab {
             .await
     }
 
-    fn rerun_job_endpoint(&self, job: JobId) -> Result<String> {
-        Ok(format!("jobs/{job}/retry"))
-    }
-
     /// GitLab retries only a pipeline's failed and cancelled jobs.
     fn run_operation(&self, run: &Run, action: CiAction, _failed: bool) -> Result<RunOperation> {
         let id = run.id;
@@ -136,6 +136,12 @@ impl Runs for GitLab {
             CiAction::Rerun => format!("pipelines/{id}/retry"),
             CiAction::Cancel => format!("pipelines/{id}/cancel"),
         }))
+    }
+}
+
+impl JobShapes for GitLab {
+    fn rerun_job_endpoint(&self, job: JobId) -> Result<String> {
+        Ok(format!("jobs/{job}/retry"))
     }
 }
 

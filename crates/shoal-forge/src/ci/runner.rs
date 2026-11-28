@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    capability::{self, CapabilityRequests, Supports},
-    ci::checks::CheckRequests,
+    capability::{self, CapabilityRequests},
+    ci::{checks::CheckRequests, runs::JobShapes},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -29,7 +29,7 @@ use shoal_forge_types::{
 /// How the forge registers runners on this machine and has them take
 /// its jobs.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
-pub(crate) trait Runners: Supports {
+pub(crate) trait Runners: JobShapes {
     /// The program that runs one job on this machine.
     fn runner_program(&self) -> Result<&'static str> {
         Err(capability::unsupported(self, Capability::RunJobs))
@@ -42,11 +42,6 @@ pub(crate) trait Runners: Supports {
         _account: &Account,
         _labels: &[String],
     ) -> Result<Vec<WaitingJob>> {
-        Err(capability::unsupported(self, Capability::RunJobs))
-    }
-
-    /// The path under the repository that reads the run with API ID `id`.
-    fn job_run_path(&self, _id: RunId) -> Result<String> {
         Err(capability::unsupported(self, Capability::RunJobs))
     }
 
@@ -63,11 +58,6 @@ pub(crate) trait Runners: Supports {
         _account: &Account,
         _name: &str,
     ) -> Result<Option<RegisteredRunner>> {
-        Err(capability::unsupported(self, Capability::RunJobs))
-    }
-
-    /// The request that deletes the repository's runner `id`.
-    fn delete_runner(&self, _repo: &ForgeRepo, _id: RunnerId) -> Result<Request> {
         Err(capability::unsupported(self, Capability::RunJobs))
     }
 
