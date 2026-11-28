@@ -35,7 +35,7 @@ impl Demos {
         };
         let recorded = self
             .store
-            .run(move |db| records::list(db, workspace.as_ref()))
+            .read(move |db| records::list(db, workspace.as_ref()))
             .await?;
         let mut demos = Vec::new();
         for demo in recorded {
@@ -81,7 +81,7 @@ impl Demos {
     pub async fn unrun_launch(&self, execution: &ExecutionId) -> Result<Option<String>> {
         let execution = execution.to_owned();
         (self.store)
-            .run(move |db| records::unrun_launch(db, &execution))
+            .read(move |db| records::unrun_launch(db, &execution))
             .await
     }
 
