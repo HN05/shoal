@@ -2,6 +2,7 @@
 //! what the forge left once it applied one.
 
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 use shoal_states::states;
@@ -18,7 +19,7 @@ use crate::{
     numbers::CommentId,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Action {
     /// Boxed, as the largest change by far.
@@ -70,7 +71,7 @@ pub enum Action {
 /// Fields left empty stay as they are; base, reviewers and draft state are
 /// PR-only. Attachments go into the new description, or after the current
 /// one.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Edit {
     pub title: Option<String>,
@@ -88,7 +89,7 @@ pub struct Edit {
 }
 
 /// A new milestone for an item, by its title, or none.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MilestoneChange {
     Set(String),
@@ -158,7 +159,7 @@ pub fn changed_set(current: &[String], added: &[String], removed: &[String]) -> 
 
 /// A reply in the review thread of a PR's inline comment, a change to the
 /// thread's resolution, or both, replying first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadChange {
     /// Any comment of the thread.
     pub comment: CommentId,

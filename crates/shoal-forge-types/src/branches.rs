@@ -1,11 +1,12 @@
 //! A repository's branches as its forge lists them, and the open PRs that
 //! join them.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
 use crate::numbers::PullNumber;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ForgeBranch {
     pub name: BranchName,
     pub head: CommitId,
@@ -19,7 +20,7 @@ pub struct ForgeBranch {
 
 /// An open PR of a repository, or from a branch of it into the repository
 /// it is a fork of, by the branches it joins.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OpenPull {
     pub number: PullNumber,
     /// Its head branch, of this repository unless `fork`.

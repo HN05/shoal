@@ -3,6 +3,7 @@
 //! instead.
 
 use anyhow::{Context, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 
@@ -16,7 +17,7 @@ use crate::{
 };
 
 /// A workflow run in the repository, as its forge reports it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Run {
     /// The ID its API acts on.
     #[serde(skip)]
@@ -72,7 +73,7 @@ impl Run {
 }
 
 /// A run an action reached.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunActed {
     pub url: String,
     pub action: CiAction,

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The largest image Shoal uploads, which is GitHub's limit.
@@ -43,7 +44,7 @@ const TYPES: &[(&str, &str)] = &[
 
 /// A file to attach, by absolute path, with an image's alt text or a
 /// file's link text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Attachment {
     pub path: PathBuf,
     #[serde(default)]

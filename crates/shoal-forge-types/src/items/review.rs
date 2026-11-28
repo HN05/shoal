@@ -3,13 +3,14 @@ pub mod reviewers;
 pub mod thread;
 
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 use shoal_states::states;
 
 /// A review of a PR. A review that requests changes needs a body; any
 /// other needs a body, a line comment or both.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewReview {
     pub verdict: ReviewVerdict,
     #[serde(default)]
@@ -30,7 +31,7 @@ states!(ReviewVerdict {
 });
 
 /// A comment on one line of a file the PR changes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LineComment {
     pub path: String,

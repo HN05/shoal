@@ -1,12 +1,13 @@
 //! New issues and PRs, as a caller asks to open them.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
 
 use crate::items::attach::Attachment;
 use crate::{ForgeRepo, capability::Capability, items::link::ItemKind};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewIssue {
     pub title: String,
     pub body: String,
@@ -22,7 +23,7 @@ pub struct NewIssue {
 
 /// What `shoal pr open` was told about a new PR; unset fields take defaults
 /// from the workspace.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct PullOptions {
     pub title: Option<String>,
@@ -39,7 +40,7 @@ pub struct PullOptions {
 }
 
 /// A PR to open from `head` into `base`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewPull {
     pub title: String,
     pub body: String,

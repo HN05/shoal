@@ -1,9 +1,10 @@
 //! Who a PR can ask for a review, named as `pr edit --add-reviewer` takes
 //! them.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reviewer {
     /// What a reviewer change takes: a username, `owner/team` for a team,
     /// or an account ID where the forge names users by one.

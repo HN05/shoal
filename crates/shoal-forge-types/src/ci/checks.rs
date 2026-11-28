@@ -1,5 +1,6 @@
 //! The log of a failed CI check, shortened to its tail for reading.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The most of a log's end a [`CheckLog`] keeps, in bytes.
@@ -11,7 +12,7 @@ const LINE_BYTES: usize = 1024;
 /// The longest job URL a [`CheckLog`] keeps, in bytes.
 pub const JOB_URL_BYTES: usize = 512;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckLog {
     /// The PR's URL.
     pub url: String,

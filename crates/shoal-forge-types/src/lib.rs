@@ -15,6 +15,7 @@ pub mod repo;
 pub mod updates;
 
 use anyhow::{Context, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
@@ -196,7 +197,7 @@ impl ForgeRepo {
 }
 
 /// A PR's branches, for checking it out locally, and its labels.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PullRequest {
     pub number: PullNumber,
     pub title: String,

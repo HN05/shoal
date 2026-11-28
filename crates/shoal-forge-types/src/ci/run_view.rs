@@ -1,6 +1,7 @@
 //! A CI workflow run with its jobs, and what selects the runs and jobs to
 //! read.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 
@@ -10,7 +11,7 @@ use crate::{
 };
 
 /// A job of a run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunJob {
     /// The ID its API reads the log by, which tells apart jobs of one name.
     pub id: JobId,
@@ -24,7 +25,7 @@ pub struct RunJob {
 }
 
 /// A run with its jobs, and the job logs a reader added.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunView {
     #[serde(flatten)]
     pub run: Run,
@@ -53,7 +54,7 @@ impl RunView {
 }
 
 /// A job of a run, by its ID or by a name no other job of the run has.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JobRef {
     Id(JobId),
@@ -62,7 +63,7 @@ pub enum JobRef {
 }
 
 /// The runs a list selects.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunFilter {
     pub branch: Option<String>,
     pub workflow: Option<String>,

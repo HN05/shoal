@@ -2,6 +2,7 @@
 //! forge.
 
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
@@ -18,7 +19,7 @@ states!(ItemState {
     Merged => "merged",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Item {
     pub kind: ItemKind,
     pub number: u64,
@@ -36,7 +37,7 @@ pub struct Item {
     pub pr: Option<PrSummary>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrSummary {
     pub head: BranchName,
     pub base: BranchName,
@@ -44,7 +45,7 @@ pub struct PrSummary {
 }
 
 /// An item Shoal opened, or the open PR it found for a branch instead.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Opened {
     #[serde(flatten)]
     pub item: Item,

@@ -21,6 +21,7 @@ test-support = []
 [dependencies]
 anyhow.workspace = true
 rusqlite = { workspace = true, optional = true }
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shoal-forge-derive.workspace = true

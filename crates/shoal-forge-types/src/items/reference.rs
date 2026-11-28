@@ -2,9 +2,10 @@
 //! and passed on from there. Each serializes and stores as the text it was
 //! parsed from, its canonical URL or the number.
 
-use std::{fmt, hash, str::FromStr, sync::Arc};
+use std::{borrow::Cow, fmt, hash, str::FromStr, sync::Arc};
 
 use anyhow::{Context, Result, bail, ensure};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{
@@ -238,6 +239,17 @@ impl<'de> Deserialize<'de> for ItemRef {
     }
 }
 
+/// The URL as text.
+impl JsonSchema for ItemRef {
+    fn schema_name() -> Cow<'static, str> {
+        "ItemRef".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string" })
+    }
+}
+
 #[cfg(feature = "rusqlite")]
 impl rusqlite::ToSql for ItemRef {
     fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
@@ -321,6 +333,17 @@ impl<'de> Deserialize<'de> for ItemInput {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let input = String::deserialize(deserializer)?;
         input.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// The number or the URL, as text.
+impl JsonSchema for ItemInput {
+    fn schema_name() -> Cow<'static, str> {
+        "ItemInput".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string" })
     }
 }
 

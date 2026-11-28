@@ -2,6 +2,7 @@
 //! before it reacts.
 
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,7 +12,7 @@ const GITHUB: [&str; 8] = [
 ];
 
 /// The reactions a forge allows, under the names `shoal view` reports.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AllowedReactions {
     pub names: Vec<String>,
     /// Whether the forge also accepts names it does not list, which makes

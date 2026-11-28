@@ -18,6 +18,7 @@ macro_rules! forge_number {
             Ord,
             serde::Serialize,
             serde::Deserialize,
+            schemars::JsonSchema,
         )]
         #[serde(transparent)]
         pub struct $name(u64);

@@ -2,6 +2,7 @@
 //! operation covers.
 
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -17,7 +18,7 @@ shoal_states::states!(
 
 /// A request to a path under the forge's API root, such as
 /// `repos/{owner}/{repo}/branches`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RawRequest {
     pub method: HttpMethod,
     pub path: String,

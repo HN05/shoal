@@ -2,6 +2,7 @@
 //! snapshot of them observed.
 mod state;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use state::{SnapshotKind, SnapshotState};
@@ -20,7 +21,7 @@ shoal_states::states!(UpdateKind {
     BaseMerged => "base_merged",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Update {
     pub url: String,
     pub kind: UpdateKind,

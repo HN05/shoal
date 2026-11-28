@@ -1,12 +1,13 @@
 //! Replacing the body of a comment.
 
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{items::attach::Attachment, numbers::CommentId};
 
 /// A new body for a comment or inline comment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentEdit {
     /// The ID of a comment or inline comment, as `shoal view` shows it.
     pub comment: CommentId,

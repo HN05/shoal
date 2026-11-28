@@ -1,6 +1,7 @@
 //! An issue's or PR's content, status and discussion, in the same shape
 //! for every forge.
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shoal_refs::BranchName;
@@ -17,7 +18,7 @@ use crate::{
 
 /// A failed lookup leaves `details` empty, or the discussion it would have
 /// filled, and records its error instead of failing the request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ItemView {
     pub url: ItemRef,
     pub kind: ItemKind,
@@ -29,7 +30,7 @@ pub struct ItemView {
     pub errors: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Details {
     pub number: u64,
     pub title: String,
@@ -56,7 +57,7 @@ pub struct Details {
     pub reactions: Vec<Reaction>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrDetails {
     pub head: BranchName,
     pub base: BranchName,
@@ -84,13 +85,13 @@ pub struct PrDetails {
 }
 
 /// A merge the forge makes once the PR's required checks and approvals pass.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AutoMerge {
     /// Unknown where the forge does not report it.
     pub method: Option<MergeMethod>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Comment {
     pub id: CommentId,
     pub author: String,
@@ -100,7 +101,7 @@ pub struct Comment {
     pub reactions: Vec<Reaction>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub author: String,
     /// `approved`, `changes_requested`, `commented` or `dismissed`.
@@ -111,7 +112,7 @@ pub struct Review {
     pub comments: Vec<ReviewComment>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewComment {
     /// The ID `shoal pr reply` and `pr resolve` take.
     pub id: CommentId,

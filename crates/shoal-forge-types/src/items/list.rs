@@ -2,6 +2,7 @@
 //! the open ones for choosing one interactively.
 
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -30,7 +31,7 @@ pub const MAX_LIMIT: usize = 1000;
 const PICKER_LIMIT: usize = 200;
 
 /// Which issues or PRs a listing returns, newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Search {
     pub state: StateFilter,
     /// Labels every listed item has.

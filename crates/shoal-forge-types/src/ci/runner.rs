@@ -4,6 +4,7 @@ use crate::items::{link::LinkKind, reference::ItemRef};
 use shoal_refs::CommitId;
 
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -12,7 +13,7 @@ use crate::{
 };
 
 /// A job waiting in the forge's queue for a runner with its labels.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WaitingJob {
     /// What claims this attempt of the job and no other.
     pub handle: String,
@@ -26,7 +27,7 @@ pub struct WaitingJob {
 }
 
 /// What started a run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {
     /// PR `number`, at its head when the run started.
@@ -38,7 +39,7 @@ pub enum Trigger {
 }
 
 /// The run a job belongs to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobRun {
     pub url: ItemRef,
     /// Its workflow file.

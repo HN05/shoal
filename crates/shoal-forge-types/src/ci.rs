@@ -7,6 +7,7 @@ pub mod run_action;
 pub mod run_view;
 pub mod runner;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -19,7 +20,7 @@ states!(CiAction: ValueEnum {
 });
 
 /// The checks an action reached on a PR.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CiActed {
     pub url: String,
     pub action: CiAction,

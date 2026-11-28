@@ -1,5 +1,6 @@
 //! A merged PR, with what reverting its merge with Git needs.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 
@@ -7,7 +8,7 @@ use crate::items::item::Item;
 
 /// A merged PR and what its merge left on the base branch, for reverting it
 /// with Git.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MergedPull {
     pub item: Item,
     /// The commit the merge left at the tip of the base branch: a merge

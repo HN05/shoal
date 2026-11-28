@@ -2,6 +2,7 @@
 //! request. A link of a host this process has not resolved names its forge
 //! by its routes.
 use anyhow::{Context, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -100,7 +101,7 @@ impl LinkKind {
 
 /// The issues, PRs or CI runs a command names: every linked item, those of
 /// one kind, or one item.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Selection {
     /// Missing for every kind, or for a number the CLI has yet to classify.
     pub kind: Option<LinkKind>,

@@ -1,9 +1,10 @@
 //! A CI workflow run Shoal started.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A started run, with its web URL where the forge reports one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StartedRun {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workflow: Option<String>,

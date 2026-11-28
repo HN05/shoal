@@ -1,5 +1,6 @@
 //! A PR's state, CI checks and reviews.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 
@@ -17,7 +18,7 @@ shoal_states::states!(ReviewState {
 
 /// A failed lookup leaves the fields it would have filled empty and records
 /// its error instead of failing the request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrStatus {
     pub url: crate::items::reference::ItemRef,
     pub state: Option<ItemState>,
@@ -36,7 +37,7 @@ pub struct PrStatus {
     pub head: Option<CommitId>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckResult {
     pub name: String,
     #[serde(deserialize_with = "crate::ci::check_state::saved")]
