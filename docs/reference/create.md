@@ -70,8 +70,8 @@ the child was removed meanwhile.
 
 ### Fork the parent's agent
 
-`shoal start --fork` starts the parent's agent in the new workspace from a fork
-of its session. The child's agent begins with the parent's conversation, then
+`shoal start --fork` starts the parent's agent in the new space, a workspace or a
+chat, from a fork of its session. The child's agent begins with the parent's conversation, then
 the prompt after `--`. The parent's session stays unchanged.
 
 The parent is the space, a workspace or a chat, that `--parent` names, else the

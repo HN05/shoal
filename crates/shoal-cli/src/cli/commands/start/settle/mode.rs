@@ -43,13 +43,10 @@ async fn labelled(ctx: &Context, launch: &Launch, modes: &ModeShapes) -> Result<
     crate::client::launches::labelled_mode(&ctx.paths, launch.clone()).await
 }
 
-/// Refused before either picker asks anything.
+/// A copy in a mode whose kind of space takes none is refused before the
+/// copy's picker asks anything.
 pub(super) async fn ensure_located_fit(ctx: &Context, args: &StartArgs) -> Result<()> {
-    let Some(mode) = args
-        .mode
-        .as_ref()
-        .filter(|_| args.copy.is_set() || args.fork)
-    else {
+    let Some(mode) = args.mode.as_ref().filter(|_| args.copy.is_set()) else {
         return Ok(());
     };
     let launch = Launch {
@@ -94,7 +91,7 @@ pub(super) fn ensure_fits(
     modes: &ModeShapes,
 ) -> Result<()> {
     match configured(launch, mode, modes)? {
-        Some(configured) => launches::ensure_fits(launch, &[], configured.kind, Some(mode)),
+        Some(configured) => launches::ensure_fits(launch, configured.kind, Some(mode)),
         None => Ok(()),
     }
 }

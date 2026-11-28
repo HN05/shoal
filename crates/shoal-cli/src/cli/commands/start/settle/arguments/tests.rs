@@ -15,17 +15,14 @@ fn start(args: &[&str]) -> StartArgs {
 }
 
 #[test]
-fn a_chat_mode_refuses_the_copy_and_fork_its_pickers_would_ask_for() {
-    for flag in ["--copy", "--fork"] {
-        let args = start(&["repo", "-m", "chat", flag]);
-        let mode = "chat".into();
-        let error = ensure_flags_fit(&args, SpaceKind::Chat, &mode).unwrap_err();
-        assert!(
-            error.to_string().starts_with(&format!("{flag} ")),
-            "{error}"
-        );
-        ensure_flags_fit(&args, SpaceKind::Workspace, &mode).unwrap();
-    }
+fn a_chat_mode_refuses_the_copy_its_picker_would_ask_for_and_takes_a_fork() {
+    let mode = "chat".into();
+    let copy = start(&["repo", "-m", "chat", "--copy"]);
+    let error = ensure_flags_fit(&copy, SpaceKind::Chat, &mode).unwrap_err();
+    assert!(error.to_string().starts_with("--copy "), "{error}");
+    ensure_flags_fit(&copy, SpaceKind::Workspace, &mode).unwrap();
+    let fork = start(&["repo", "-m", "chat", "--fork"]);
+    ensure_flags_fit(&fork, SpaceKind::Chat, &mode).unwrap();
 }
 
 #[test]

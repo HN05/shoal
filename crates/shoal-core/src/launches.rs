@@ -1,7 +1,8 @@
 //! What a [`Launch`] decides without reading Shoal's state: the kind of
 //! space its arguments fit, the mode its issue's labels call for, and the
 //! arguments a kind of space or another argument refuses, which a start
-//! checks before it asks or creates anything.
+//! checks before it asks or creates anything. Only what opens or shapes a
+//! worktree needs a workspace.
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 use shoal_refs::BranchName;
@@ -13,22 +14,18 @@ use crate::{
 };
 
 /// Refuse the arguments the kind of space `mode`, or the other arguments,
-/// start in cannot use, beside `unfit`, the flags only a workspace takes
-/// that the caller read itself, before anything is asked or created.
-pub fn ensure_fits(
-    launch: &Launch,
-    unfit: &[&'static str],
-    kind: SpaceKind,
-    mode: Option<&ModeName>,
-) -> Result<()> {
+/// start in cannot use, before anything is asked or created: for a chat,
+/// what opens a worktree, and `--replace`, since a new chat replaces no
+/// agent.
+pub fn ensure_fits(launch: &Launch, kind: SpaceKind, mode: Option<&ModeName>) -> Result<()> {
     // A workspace takes every argument a chat does, but an existing one
     // none that names what a new space starts as.
     if kind == SpaceKind::Workspace {
         return ensure_worker_fits(launch);
     }
-    let flags = workspace_flags(launch);
+    let replaces = launch.replace.then_some("--replace");
     let hint = "start it in a mode that starts in a workspace, such as -m worker";
-    let Some(flag) = flags.first().or(unfit.first()) else {
+    let Some(flag) = worktree_flags(launch).first().copied().or(replaces) else {
         return Ok(());
     };
     match mode {
@@ -98,21 +95,18 @@ fn ensure_worker_fits(launch: &Launch) -> Result<()> {
     Ok(())
 }
 
-/// The flags the launch sets that only a workspace takes.
-pub(crate) fn workspace_flags(launch: &Launch) -> Vec<&'static str> {
+/// The flags the launch sets that open or shape a worktree, which only a
+/// workspace has.
+pub(crate) fn worktree_flags(launch: &Launch) -> Vec<&'static str> {
     [
         ("--branch", launch.branch.is_some()),
         ("--pr", launch.pr.is_some()),
         ("--path", launch.path.is_some()),
         ("--base", launch.base.is_some()),
         ("--git-profile", launch.git_profile.is_some()),
-        ("--fork", launch.fork.is_some()),
         ("--copy", launch.copy.is_some()),
         ("--checkpoint", launch.checkpoint.is_some()),
-        ("--add-blocker", !launch.blockers.is_empty()),
         ("--skip-setup", launch.skip_setup),
-        ("--disposable", launch.disposable),
-        ("--replace", launch.replace),
     ]
     .into_iter()
     .filter_map(|(flag, set)| set.then_some(flag))
@@ -126,7 +120,7 @@ pub fn ensure_begins_as_chat(launch: &Launch) -> Result<()> {
         !launch.replace,
         "--replace replaces the stopped agent of an existing workspace; name it with --in"
     );
-    if let Some(flag) = workspace_flags(launch).first() {
+    if let Some(flag) = worktree_flags(launch).first() {
         anyhow::bail!(
             "{flag} applies to a new workspace's branch; name the branch with --branch, since a start without one begins as a chat"
         );
@@ -135,14 +129,14 @@ pub fn ensure_begins_as_chat(launch: &Launch) -> Result<()> {
 }
 
 /// The kind of space the arguments other than the mode fit: a workspace
-/// for a flag only a workspace takes or a PR or branch link.
+/// for a flag that opens or shapes a worktree or a PR or branch link.
 pub(crate) fn fitting_kind(launch: &Launch) -> Option<SpaceKind> {
-    (links_branch(launch) || !workspace_flags(launch).is_empty()).then_some(SpaceKind::Workspace)
+    (links_branch(launch) || !worktree_flags(launch).is_empty()).then_some(SpaceKind::Workspace)
 }
 
 /// Whether `launch` decides the kind of space it starts in: it names its
-/// mode, starts a setup, or names what only a workspace takes, which the
-/// default mode starts. One whose mode a terminal has yet to pick decides
+/// mode, starts a setup, or names what opens or shapes a worktree, which
+/// the default mode starts. One whose mode a terminal has yet to pick decides
 /// none.
 pub fn decides_kind(launch: &Launch) -> bool {
     launch.mode.is_some() || launch.setup.is_some() || fitting_kind(launch).is_some()

@@ -48,7 +48,7 @@ finds the repository and settings without asking, and checks the agent. It
 then sends one `CheckLaunch` before its first picker.
 
 The daemon settles that launch as it would start it, but records nothing. Once
-the mode is decided, or the arguments name what only a workspace takes, it
+the mode is decided, or the arguments name what opens or shapes a worktree, it
 checks the whole placement of the mode's kind. Otherwise it checks what every
 kind shares, such as the repository, the parent and the given permissions.
 

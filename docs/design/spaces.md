@@ -259,6 +259,15 @@ workspace's worktree or `root_dir`, and a workspace gets a new worktree. The
 daemon reads the issue the same way for both. Preparing a workspace is the only
 step that depends on the kind.
 
+So a launch refuses for a chat only what opens or shapes a worktree, such as
+`--branch` or `--copy`. One operation works out what holds every launch's
+agent, in a new chat, a new workspace or an existing workspace: what
+`--add-blocker` names, and the open issues the forge records as blocking the
+issue the agent works on. A start with `--now` waits for neither. One that
+brings a task of its own does not work on its issue, so only what it names
+holds it. A space without a repository has none to read a bare issue number
+in, so it takes an issue blocker by URL only.
+
 The daemon records every new chat before its agent runs anywhere, below where
 it goes and linked to what it starts on. The caller's terminal, a background
 place, the queue or an app only runs the recorded chat's agent. A start that

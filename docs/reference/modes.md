@@ -81,7 +81,7 @@ The picker opens once the start has checked the arguments it was given. It
 offers only the modes those arguments fit:
 
 - only modes of the kind of space they ask for, such as a workspace for a
-  branch, `--base` or another flag only a workspace takes;
+  branch, `--base` or another flag that opens or shapes a worktree;
 - only modes in a repository when they name a repository or an issue, or ask
   for a kind of space.
 

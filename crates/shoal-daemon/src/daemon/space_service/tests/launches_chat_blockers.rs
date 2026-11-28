@@ -1,0 +1,189 @@
+//! A chat's agent waits for its blockers as a workspace's does: what the
+//! launch names, and the open issues its forge records as blocking the
+//! issue it starts on.
+use std::sync::Arc;
+
+use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
+use shoal_protocol::model::QueueEntry;
+use shoal_protocol::protocol::Launched;
+
+use crate::daemon::{
+    manager::Manager,
+    queued_starts::fake::STARTED,
+    test_support::{configure, git, manager, repository},
+};
+use crate::model::{Repository, SpaceKind};
+use crate::state::BlockerKind;
+
+/// A registered repository whose origin is a Forgejo forge where open issue
+/// 41 blocks issue 42.
+struct Forge {
+    _root: tempfile::TempDir,
+    manager: Arc<Manager>,
+    repo: Repository,
+    url: String,
+    _server: shoal_forge::test_support::Server,
+}
+
+impl Forge {
+    async fn new() -> Self {
+        let (root, manager) = manager().await;
+        let server = server();
+        let host = server.host.clone();
+        crate::forge::hosts::learn(&host, crate::forge::backends::ForgeKind::Forgejo);
+        configure(
+            &manager,
+            &format!(
+                "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+                 [machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\
+                 [agents.claude]\ncommand = ['sh']\n"
+            ),
+        )
+        .await;
+        let url = format!("http://{host}/team/repo");
+        let checkout = repository(root.path(), "repo");
+        git(&checkout, &["remote", "add", "origin", &url]);
+        let path = checkout.to_str().unwrap().into();
+        let repo = (manager.repositories.register(path, None, None))
+            .await
+            .unwrap();
+        Self {
+            _root: root,
+            manager,
+            repo,
+            url,
+            _server: server,
+        }
+    }
+
+    fn issue(&self, number: u64) -> String {
+        format!("{}/issues/{number}", self.url)
+    }
+
+    /// Start `claude` in a plan chat of the repository, as `change` sets
+    /// the rest of the launch.
+    async fn start(&self, change: impl FnOnce(&mut Launch)) -> anyhow::Result<Launched> {
+        let mut launch = Launch {
+            target: Some(StartTarget::Repository(self.repo.id.to_string())),
+            mode: Some("plan".into()),
+            agent: Some("claude".into()),
+            ..Launch::default()
+        };
+        change(&mut launch);
+        let daemon = self.manager.daemon();
+        (self.manager.spaces)
+            .launch(&daemon, launch, LaunchSource::Manual, None)
+            .await
+    }
+
+    /// The queue entry of the chat `launched` started, as the queue reads it
+    /// now.
+    async fn entry(&self, launched: &Launched) -> QueueEntry {
+        assert_eq!(launched.space.kind(), SpaceKind::Chat);
+        let id = &launched.entry.as_ref().unwrap().id;
+        let entries = self.manager.agents.queue_entries(&*self.manager).await;
+        (entries.unwrap().into_iter())
+            .find(|entry| &entry.id == id)
+            .unwrap()
+    }
+}
+
+/// A Forgejo forge for `team/repo` with open issues 41 and 42, which 41
+/// blocks.
+fn server() -> shoal_forge::test_support::Server {
+    shoal_forge::test_support::Server::start(move |request| {
+        let path = request.line.split(' ').nth(1).unwrap_or_default();
+        let path = path.split_once('?').map_or(path, |(path, _)| path);
+        let host = request.header("Host").unwrap_or_default().to_owned();
+        let issue = |number: u64| {
+            serde_json::json!({
+                "number": number, "title": format!("Issue {number}"), "state": "open",
+                "html_url": format!("http://{host}/team/repo/issues/{number}"), "labels": [],
+            })
+        };
+        let body = match path.strip_prefix("/api/v1/repos/team/repo/") {
+            Some("issues/41") => issue(41),
+            Some("issues/42") => issue(42),
+            Some("issues/42/dependencies") => serde_json::json!([issue(41)]),
+            Some(dependencies) if dependencies.ends_with("/dependencies") => serde_json::json!([]),
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    })
+}
+
+#[tokio::test]
+async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_it() {
+    let forge = Forge::new().await;
+    let on_issue = |launch: &mut Launch| {
+        launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+    };
+
+    let planned = forge.start(on_issue).await.unwrap();
+
+    assert_eq!(forge.entry(&planned).await.blockers, [forge.issue(41)]);
+    // A task of its own does not work on the issue, and --now waits for
+    // nothing.
+    let tasked = forge.start(|launch| {
+        on_issue(launch);
+        launch.name = Some("tasked".into());
+        launch.task = vec!["Sketch the API".into()];
+    });
+    assert!(
+        forge
+            .entry(&tasked.await.unwrap())
+            .await
+            .blockers
+            .is_empty()
+    );
+    let now = forge.start(|launch| {
+        on_issue(launch);
+        launch.name = Some("now".into());
+        launch.now = true;
+    });
+    assert!(forge.entry(&now.await.unwrap()).await.blockers.is_empty());
+}
+
+#[tokio::test]
+async fn a_chat_waits_for_the_issue_it_names_until_it_closes() {
+    let forge = Forge::new().await;
+
+    let planned = forge.start(|launch| launch.blockers = vec!["41".into()]);
+    let planned = planned.await.unwrap();
+
+    let entry = forge.entry(&planned).await;
+    assert_eq!(entry.blockers, [forge.issue(41)]);
+    let cleared = shoal_daemon_base::blockers::Lookup::Cleared("it closed".into());
+    let lookups = [((BlockerKind::Issue, forge.issue(41)), cleared)].into();
+    (forge.manager.agents)
+        .forget_cleared_launch_blockers(&lookups)
+        .await
+        .unwrap();
+    forge
+        .manager
+        .agents
+        .dispatch_queue(&*forge.manager)
+        .await
+        .unwrap();
+    let started = STARTED.lock().unwrap().clone();
+    assert!(started.iter().any(|(id, _)| *id == entry.id));
+}
+
+#[tokio::test]
+async fn a_chat_without_a_repository_names_an_issue_blocker_by_its_url() {
+    let forge = Forge::new().await;
+    let master = |blocker: String| {
+        forge.start(move |launch| {
+            launch.target = None;
+            launch.mode = Some("orchestrate".into());
+            launch.blockers = vec![blocker];
+        })
+    };
+
+    let error = master("41".into()).await.unwrap_err();
+    assert!(format!("{error:#}").contains("issue URL"), "{error:#}");
+    let master = master(forge.issue(41)).await.unwrap();
+
+    assert_eq!(master.space.repository_id, None);
+    assert_eq!(forge.entry(&master).await.blockers, [forge.issue(41)]);
+}

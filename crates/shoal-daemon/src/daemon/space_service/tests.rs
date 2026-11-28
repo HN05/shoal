@@ -17,6 +17,7 @@ mod holds;
 mod hub_moves_after_turn;
 mod launches;
 mod launches_chat;
+mod launches_chat_blockers;
 mod launches_create;
 mod launches_labels;
 mod launches_run;

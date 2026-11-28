@@ -416,16 +416,20 @@ restore. Resuming or forgetting the agent another way removes it.
 
 ## Blockers
 
-`--add-blocker` names what blocks a launch. Repeat it for more. It takes:
+`--add-blocker` names what blocks a launch's agent, in a workspace or a chat.
+Repeat it for more. It takes:
 
-- a workspace or chat of the repository, by ID,
+- a workspace or chat of the repository, or of any repository for a chat
+  without one, by ID,
 - a queued agent, by its entry's ID, or
-- an issue, by number or URL. A bare number is always an issue.
+- an issue, by number or URL. A bare number is always an issue. A chat without
+  a repository takes an issue by URL only.
 
 An issue launch is also blocked by the open issues its forge records as
 blocking it: Forgejo and GitHub issue dependencies and GitLab "is blocked by"
 links. When the forge cannot list them, such as with that feature turned off,
-Shoal warns and they block nothing.
+Shoal warns and they block nothing. A launch with a task of its own, text
+after `--` or a prompt, does not work on its issue, so they do not block it.
 
 A blocked launch queues even without a limit. It starts once:
 
@@ -438,7 +442,8 @@ A blocked launch queues even without a limit. It starts once:
 A removed space or queued agent no longer blocks. A commit after `shoal done`
 blocks the launch again. Shoal reads issue state every 30 seconds.
 
-A new branch then starts from the done blocker's branch and stacks on that
+A chat's agent then starts in the chat. A new branch starts from the done
+blocker's branch and stacks on that
 workspace, as with `--base`. The agent so builds on the finished work before
 it merges. With several done blockers, the branch starts from the one whose
 HEAD contains the others. While they are on separate branches, the launch

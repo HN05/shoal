@@ -68,6 +68,10 @@ chat. It takes the path a workspace's agent takes. Launches, stops, restores,
 wakes, exit reports, turn state and restarts are thus one code path for both
 kinds of space. The chat runs while that execution is recorded.
 
+A launch holds a chat's agent with the blockers it holds a workspace's agent
+with, and starts it from a fork in the chat's directory as in a worktree. Only
+what opens or shapes a worktree is refused for a chat.
+
 The agent's mode's weight decides its capacity as for a workspace's agent, as
 [Agent queue](queue.md) describes. This includes the restore of an idle agent,
 which waits for an update. A user who wants it sooner attaches to the chat.

@@ -128,11 +128,12 @@ and the `rank` that explains it, and `--now` starts one regardless.
 `shoal priority <low|normal|urgent|0-100> [space]` and `start --priority` set a
 space's priority, at most your own space's.
 
-`--add-blocker <space|queued agent|issue>`, repeatable, holds the agent until
-that work is done. A bare number is an issue. Select a space by its ID and a
+`--add-blocker <space|queued agent|issue>`, repeatable, holds the agent, in a
+workspace or a chat, until that work is done. A bare number is an issue; a
+chat without a repository takes an issue's URL. Select a space by its ID and a
 queued agent by its entry's ID. An issue's agent also waits for the issues its
-forge records as blocking it. The new workspace waits as `preparing`, then
-starts on the done workspace's branch. `blockers` lists what still blocks the
+forge records as blocking it, unless it has a task of its own. A new workspace
+waits as `preparing`, then starts on the done workspace's branch. `blockers` lists what still blocks the
 agent.
 
 ## Child workspaces

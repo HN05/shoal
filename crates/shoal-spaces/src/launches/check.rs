@@ -92,7 +92,7 @@ impl Spaces {
         (shape, starts): (&Shape, Starts),
         caller: Option<&Caller>,
     ) -> Result<Option<Workspace>> {
-        launches::ensure_fits(launch, &[], shape.kind, Some(&shape.mode))?;
+        launches::ensure_fits(launch, shape.kind, Some(&shape.mode))?;
         if shape.starts_worker(launch) {
             return self
                 .check_worker(daemon, launch, shape, caller)

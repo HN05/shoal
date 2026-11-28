@@ -25,16 +25,21 @@ fn issue(number: &str) -> Option<ItemChoice> {
 
 #[test]
 fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
-    let chat = |launch: Launch, unfit: &[&'static str]| {
-        ensure_fits(&launch, unfit, SpaceKind::Chat, Some(&"plan".into()))
-    };
+    let chat = |launch: Launch| ensure_fits(&launch, SpaceKind::Chat, Some(&"plan".into()));
     let talk = launch(Some("repo"), |launch| {
         launch.issue = issue("7");
         launch.name = Some("talk".into());
     });
-    chat(talk, &[]).unwrap();
-    // A chat's agent waits for a slot as a workspace's does, so it takes --now.
-    chat(launch(Some("repo"), |launch| launch.now = true), &[]).unwrap();
+    chat(talk).unwrap();
+    // A chat's agent waits for a slot and for its blockers as a workspace's
+    // does, and starts from a fork in the chat's own directory.
+    chat(launch(Some("repo"), |launch| {
+        launch.now = true;
+        launch.blockers = vec!["12".into()];
+        launch.fork = Some("session".into());
+        launch.disposable = true;
+    }))
+    .unwrap();
     let unfit = [
         (
             launch(Some("repo"), |l| l.branch = Some("topic".into())),
@@ -52,20 +57,19 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
             launch(Some("repo"), |l| l.skip_setup = true),
             "--skip-setup",
         ),
+        // A new chat has no stopped agent to replace.
+        (launch(Some("repo"), |l| l.replace = true), "--replace"),
     ];
     for (launch, flag) in unfit {
         // The refusal names the flag and the kind of space.
-        let error = chat(launch, &[]).unwrap_err().to_string();
+        let error = chat(launch).unwrap_err().to_string();
         assert!(
             error.starts_with(&format!("{flag} ")) && error.contains("chat"),
             "{error}"
         );
     }
-    // A flag only the caller reads is refused the same way.
-    let error = chat(launch(Some("repo"), |_| ()), &["--focus"]).unwrap_err();
-    assert!(error.to_string().starts_with("--focus "), "{error}");
     let workspace =
-        |launch: Launch| ensure_fits(&launch, &[], SpaceKind::Workspace, Some(&"worker".into()));
+        |launch: Launch| ensure_fits(&launch, SpaceKind::Workspace, Some(&"worker".into()));
     workspace(launch(Some("repo"), |launch| {
         launch.branch = Some("topic".into());
         launch.base = Some("main".into());
@@ -80,7 +84,7 @@ fn a_start_refuses_flags_its_kind_of_space_cannot_use() {
 #[test]
 fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
     let worker =
-        |launch: Launch| ensure_fits(&launch, &[], SpaceKind::Workspace, Some(&"worker".into()));
+        |launch: Launch| ensure_fits(&launch, SpaceKind::Workspace, Some(&"worker".into()));
     worker(in_workspace(|launch| {
         launch.blockers = vec!["12".into()];
         launch.fork = Some("session".into());
@@ -120,7 +124,7 @@ fn a_workspaces_worker_refuses_what_only_a_new_space_takes() {
         launch.name = Some("Review".into());
         launch.priority = Some("low".parse().unwrap());
     });
-    ensure_fits(&reader, &[], SpaceKind::Chat, Some(&"chat".into())).unwrap();
+    ensure_fits(&reader, SpaceKind::Chat, Some(&"chat".into())).unwrap();
 }
 
 #[test]
@@ -258,9 +262,10 @@ fn the_arguments_other_than_the_mode_decide_the_kind_they_fit() {
     assert_eq!(fits("repo", |l| l.base = Some("main".into())), workspace);
     assert_eq!(fits("https://forge.example/o/r/pulls/8", |_| ()), workspace);
     assert_eq!(fits("repo", |l| l.pr = issue("8")), workspace);
-    // A name and --now fit either kind.
+    // A name, --now and blockers fit either kind.
     assert_eq!(fits("repo", |l| l.name = Some("talk".into())), None);
     assert_eq!(fits("repo", |l| l.now = true), None);
+    assert_eq!(fits("repo", |l| l.blockers = vec!["12".into()]), None);
 }
 
 #[test]

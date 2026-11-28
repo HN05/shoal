@@ -56,13 +56,8 @@ pub(super) fn ensure_nothing_dropped(args: &StartArgs) -> Result<()> {
     Ok(())
 }
 
-/// `--fork` is included, which only this process reads.
 pub(super) fn ensure_flags_fit(args: &StartArgs, kind: SpaceKind, mode: &ModeName) -> Result<()> {
-    let fork: &[&'static str] = match args.fork {
-        true => &["--fork"],
-        false => &[],
-    };
-    crate::launches::ensure_fits(&args.launch(), fork, kind, Some(mode))
+    crate::launches::ensure_fits(&args.launch(), kind, Some(mode))
 }
 
 #[cfg(test)]

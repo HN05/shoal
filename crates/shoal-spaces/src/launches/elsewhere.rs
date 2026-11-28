@@ -274,7 +274,7 @@ impl Spaces {
         }
         // What the launch would refuse in that repository fails before
         // anything is cloned.
-        launches::ensure_fits(launch, &[], shape.kind, Some(&shape.mode))?;
+        launches::ensure_fits(launch, shape.kind, Some(&shape.mode))?;
         self.ensure_inherited_agent(daemon, launch, caller).await?;
         let url = daemon.origin_url_elsewhere(&parent).await?;
         let url = url.with_context(|| {
