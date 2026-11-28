@@ -90,7 +90,7 @@ async fn a_restart_resumes_only_in_a_ready_recorded_workspace() {
     let id = workspace.id.clone();
     manager
         .store
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [id])?;
             Ok(())
         })

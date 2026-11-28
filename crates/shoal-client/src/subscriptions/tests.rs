@@ -595,7 +595,7 @@ async fn a_log_subscription_keeps_following_its_space_after_a_rename() {
     snapshot(&mut subscription).await;
     let id = own.id.clone();
     (daemon.manager.store)
-        .run(move |db| {
+        .write(move |db| {
             db.execute("UPDATE spaces SET name='renamed' WHERE id=?1", [&id])?;
             Ok(())
         })
