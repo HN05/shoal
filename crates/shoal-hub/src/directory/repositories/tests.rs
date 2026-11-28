@@ -18,14 +18,14 @@ fn registered(id: &str, name: &str) -> RegisteredRepository {
 }
 
 fn replaced(db: &mut Connection, member: &str, repositories: &[RegisteredRepository]) {
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     replace(&tx, &MemberId::from(member.to_owned()), repositories).unwrap();
     tx.commit().unwrap();
 }
 
 /// Each listed repository's machine and name.
 fn listed(db: &mut Connection) -> Vec<(String, String)> {
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     (read(&tx).unwrap().into_iter())
         .map(|listed| {
             (
@@ -60,7 +60,7 @@ fn forgetting_a_machine_drops_its_repositories() {
     let mut db = database();
     replaced(&mut db, "desk", &[registered("1", "web")]);
     replaced(&mut db, "laptop", &[registered("1", "web")]);
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     crate::directory::forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
     tx.commit().unwrap();
     assert_eq!(listed(&mut db), [("laptop".into(), "web".into())]);

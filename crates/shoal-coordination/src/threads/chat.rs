@@ -4,12 +4,13 @@
 use crate::daemon::Records;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     item_numbers::ItemNumber,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
+use shoal_store::Write;
 
 use super::{
     delivery::{self, Delivered, Party, Texts},
@@ -62,7 +63,7 @@ fn side_of(thread: &Thread, id: &SpaceId) -> Option<Side> {
 
 /// The open threads whose last post from a side the space `space_id` made
 /// in its chat, each with that post, which a reply there answers.
-fn answered_in_chat(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<Vec<(Thread, Post)>> {
+fn answered_in_chat(tx: &Connection, space_id: &SpaceId) -> Result<Vec<(Thread, Post)>> {
     let open = records::query(
         tx,
         &format!(
@@ -91,7 +92,7 @@ fn answered_in_chat(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<Vec<(Thr
 /// waits on. The party the post went to loses its unread alert of it, or
 /// hears of the reply once it read it.
 pub fn record_replies(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     space_id: &SpaceId,
     prompt: Option<&str>,

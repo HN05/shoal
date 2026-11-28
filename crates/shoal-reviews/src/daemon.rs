@@ -2,13 +2,14 @@
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::hub::Member;
 use shoal_protocol::protocol::{Body, Operation};
+use shoal_store::Write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_daemon_base::notifications::About;
 use shoal_forge::transport::account::Account;
 use shoal_ids::repository_ids::RepositoryId;
@@ -270,7 +271,7 @@ pub trait Requests: Send + Sync {
 
     /// Hand the pending, unrouted request stored under `key` to the gate;
     /// false when it is no longer one to hand over.
-    fn give(&self, tx: &Transaction<'_>, key: &str) -> Result<bool>;
+    fn give(&self, tx: &Write<'_>, key: &str) -> Result<bool>;
 
     /// The pending requests the gate is deciding, oldest first.
     fn deciding(&self, db: &Connection) -> Result<Vec<ApprovalRequest>>;
@@ -279,16 +280,16 @@ pub trait Requests: Send + Sync {
     fn stranded(&self, db: &Connection) -> Result<Vec<ApprovalRequest>>;
 
     /// Record that the gate allowed the request stored under `key`.
-    fn allow(&self, tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest>;
+    fn allow(&self, tx: &Write<'_>, key: &str) -> Result<ApprovalRequest>;
 
     /// Deny the request stored under `key`, as the gate did.
-    fn deny(&self, tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest>;
+    fn deny(&self, tx: &Write<'_>, key: &str) -> Result<ApprovalRequest>;
 
     /// Pass the request stored under `key` on, for `reason`, quoting the
     /// case `rule`.
     fn escalate(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         key: &str,
         reason: &str,
         rule: &str,
@@ -296,13 +297,13 @@ pub trait Requests: Send + Sync {
 
     /// Give the request stored under `key`, which the gate cannot judge for
     /// `reason`, to the normal route.
-    fn unjudged(&self, tx: &Transaction<'_>, key: &str, reason: &str) -> Result<ApprovalRequest>;
+    fn unjudged(&self, tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalRequest>;
 
     /// Give the allowed request stored under `key`, whose approval failed
     /// with `failure`, to the normal route while it is still pending.
     fn unapplied(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         key: &str,
         failure: &str,
     ) -> Result<Option<ApprovalRequest>>;
@@ -362,7 +363,7 @@ pub trait Records: Send + Sync {
     /// workspace, with its body as the opening post, holding its posts
     /// until its review is submitted; the thread's record ID. It tells no
     /// one: the review's own alert names its threads.
-    fn open_finding(&self, tx: &Transaction<'_>, finding: &FindingThread<'_>) -> Result<i64>;
+    fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64>;
 
     /// The record ID of the thread `number` when it is a `review` thread
     /// Shoal opened that `workspace` holds resolved `fixed`, which a later
@@ -379,7 +380,7 @@ pub trait Records: Send + Sync {
     /// opening, it tells no one.
     fn reopen_finding(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         workspace: &SpaceId,
         thread: i64,
         why: &str,
@@ -387,12 +388,12 @@ pub trait Records: Send + Sync {
 
     /// Delete the threads of review `review`, which its writer cancelled
     /// while it was pending.
-    fn drop_review_threads(&self, tx: &Transaction<'_>, review: ReviewId) -> Result<()>;
+    fn drop_review_threads(&self, tx: &Write<'_>, review: ReviewId) -> Result<()>;
 
     /// Let the threads of review `review`, which its writer submitted, post
     /// as any thread does; it tells no one, since the review's own alert
     /// names its threads.
-    fn release_review_threads(&self, tx: &Transaction<'_>, review: ReviewId) -> Result<()>;
+    fn release_review_threads(&self, tx: &Write<'_>, review: ReviewId) -> Result<()>;
 
     /// The threads review `review` opened, in the order it opened them.
     fn review_threads(&self, db: &Connection, review: ReviewId) -> Result<Vec<Thread>>;

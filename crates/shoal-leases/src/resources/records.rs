@@ -1,9 +1,10 @@
 //! The resource lease records: reading, inserting and naming leases, and each
 //! pool's recorded definition.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use shoal_protocol::acquirers::Acquirer;
 pub use shoal_protocol::resources::{
@@ -121,7 +122,7 @@ pub(super) fn pool_leases(
 
 /// The definition recorded when a pool's leases were granted, if any.
 pub(super) fn stored_definition(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     scope: &Scope,
     pool: &str,
 ) -> Result<Option<Definition>> {
@@ -139,7 +140,7 @@ pub(super) fn stored_definition(
 }
 
 pub(super) fn save_definition(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     scope: &Scope,
     pool: &str,
     definition: &Definition,
@@ -151,7 +152,7 @@ pub(super) fn save_definition(
     Ok(())
 }
 
-pub(super) fn insert_lease(tx: &Transaction<'_>, lease: &ResourceLease) -> Result<()> {
+pub(super) fn insert_lease(tx: &Write<'_>, lease: &ResourceLease) -> Result<()> {
     tx.execute(
         "INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,reason,created_at,mode,acquirer,acquirer_id)
             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",

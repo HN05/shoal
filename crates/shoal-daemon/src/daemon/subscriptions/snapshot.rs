@@ -285,7 +285,7 @@ async fn alerts(
     visible: &Visible,
 ) -> Result<Vec<Record>> {
     let mut alerts: Vec<Record> = (manager.store)
-        .read(|db| crate::daemon::messages::every_unread(db))
+        .read(crate::daemon::messages::every_unread)
         .await?
         .into_iter()
         .filter(|alert| {
@@ -304,7 +304,7 @@ async fn alerts(
 /// ID and URL.
 async fn item_activity(manager: &Manager) -> Result<HashMap<SpaceId, HashMap<String, Snapshot>>> {
     let rows = (manager.store)
-        .read(|tx| shoal_links::wait::followed::observed_items(tx))
+        .read(shoal_links::wait::followed::observed_items)
         .await?;
     let mut activity: HashMap<SpaceId, HashMap<String, Snapshot>> = HashMap::new();
     for (space, url, snapshot) in rows {

@@ -1,9 +1,10 @@
 //! The records of other subsystems the repositories read and write in
 //! their own transactions.
+use shoal_store::Write;
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use anyhow::Result;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_repositories::daemon::{Activity, Records};
 
@@ -68,7 +69,7 @@ impl Records for RepositoryRecords {
         })
     }
 
-    fn reconcile_workspaces(&self, tx: &Transaction<'_>, id: &RepositoryId) -> Result<()> {
+    fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         tx.execute(
             "UPDATE workspaces SET state=?2 WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1)",
             params![id, WorkspaceState::Reconciling],
@@ -78,7 +79,7 @@ impl Records for RepositoryRecords {
 
     fn restore_workspace_state(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         state: WorkspaceState,
     ) -> Result<()> {
@@ -95,7 +96,7 @@ impl Records for RepositoryRecords {
 
     fn rebase_paths(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &RepositoryId,
         source: &Path,
         destination: &Path,
@@ -115,7 +116,7 @@ impl Records for RepositoryRecords {
         crate::daemon::approvals::proposals::rebase_files(tx, source, destination)
     }
 
-    fn forget_repository_pools(&self, tx: &Transaction<'_>, id: &RepositoryId) -> Result<()> {
+    fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         tx.execute(
             "DELETE FROM resource_pools WHERE scope=?1",
             [Scope::Repo(id.clone())],

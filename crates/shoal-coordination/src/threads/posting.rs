@@ -1,9 +1,9 @@
 //! Posting in a thread.
 use crate::{Coordination, daemon::Daemon};
+use shoal_store::Write;
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::Transaction;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     changes::ChangeNumber,
@@ -168,7 +168,7 @@ impl Opening {
     /// the thread, and deliver it; the thread as it is now.
     pub(super) fn record(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: i64,
         outside: &dyn Records,
     ) -> Result<(Thread, Delivered)> {
@@ -191,7 +191,7 @@ impl Opening {
 /// takes none. A participant's post links the thread for its space, which
 /// hears the replies.
 pub fn record_post(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: i64,
     poster: &Poster,
     post: &NewPost,

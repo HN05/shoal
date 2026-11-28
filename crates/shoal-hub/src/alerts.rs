@@ -5,6 +5,7 @@ use shoal_protocol::{
     alerts::AlertKind,
     hub::alerts::{AlertCopies, AlertNumbering, AlertsReport},
 };
+use shoal_store::Write;
 
 use crate::{Hub, daemon::Daemon, log};
 
@@ -17,7 +18,7 @@ pub(crate) mod sequence;
 
 /// As the hub: drop the alerts of `member`, which it revoked, in the
 /// transaction that revokes it, and the numbers it kept for them.
-pub(crate) fn forget(tx: &rusqlite::Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     copies::forget(tx, member)?;
     sequence::forget(tx, member)
 }

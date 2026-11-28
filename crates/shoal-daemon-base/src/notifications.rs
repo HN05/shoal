@@ -1,6 +1,8 @@
 //! The alerts the user receives. Recording one of Shoal's own never fails
 //! the operation that caused it.
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use anyhow::Result;
 use rusqlite::params;
@@ -72,7 +74,7 @@ pub struct Recorded {
 
 /// Record `alert` for the user in the caller's transaction. Callers wake
 /// watchers with [`Notifications::recorded`] after committing a new one.
-pub fn insert(tx: &rusqlite::Transaction<'_>, alert: &NewAlert) -> Result<Recorded> {
+pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     if alert.kind.collapses()
         && let Some(id) = identical_unread(tx, alert)?
     {
@@ -83,7 +85,7 @@ pub fn insert(tx: &rusqlite::Transaction<'_>, alert: &NewAlert) -> Result<Record
 }
 
 /// The ID of an unread alert to the user identical to `alert`.
-fn identical_unread(tx: &rusqlite::Transaction<'_>, alert: &NewAlert) -> Result<Option<i64>> {
+fn identical_unread(tx: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
     let about = &alert.about;
     let candidates = tx
         .prepare(
@@ -111,12 +113,7 @@ fn identical_unread(tx: &rusqlite::Transaction<'_>, alert: &NewAlert) -> Result<
 /// Delete the unread notification of `kind` recording `message` for the
 /// space `space_id`, so the user is not shown an event that no longer
 /// applies. Returns whether there was one.
-pub fn retract(
-    tx: &rusqlite::Transaction<'_>,
-    space_id: &SpaceId,
-    kind: AlertKind,
-    message: &str,
-) -> Result<bool> {
+pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &str) -> Result<bool> {
     let deleted = tx.execute(
         "DELETE FROM alerts
             WHERE recipient_id IS NULL AND read=0 AND space_id=?1 AND kind=?2 AND message=?3",
@@ -127,11 +124,7 @@ pub fn retract(
 
 /// Delete the unread notification of `kind` about the request `subject`.
 /// Returns whether there was one.
-pub fn retract_about(
-    tx: &rusqlite::Transaction<'_>,
-    kind: AlertKind,
-    subject: &str,
-) -> Result<bool> {
+pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> Result<bool> {
     let deleted = tx.execute(
         "DELETE FROM alerts WHERE recipient_id IS NULL AND read=0 AND kind=?1 AND subject=?2",
         params![kind, subject],

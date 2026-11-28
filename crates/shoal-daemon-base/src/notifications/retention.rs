@@ -1,9 +1,10 @@
 //! The expiry of the user's alerts, whose retention
 //! `docs/design/coordination.md` states.
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::Write;
 
 use anyhow::Result;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 
 use super::Notifications;
 use crate::{retention::Retention, time::UnixTime};
@@ -18,7 +19,7 @@ impl Notifications {
     /// Delete the notifications recorded longer ago than the retention of
     /// their space's repository, reading each repository's once.
     pub async fn expire(&self, retention: &dyn Retention) -> Result<()> {
-        let repositories = self.store.read(|db| repositories(db)).await?;
+        let repositories = self.store.read(repositories).await?;
         let now = UnixTime::now();
         let mut kept_from = Vec::new();
         for repository in repositories {
@@ -45,10 +46,7 @@ fn repositories(db: &Connection) -> Result<Vec<Option<RepositoryId>>> {
 /// Delete the notifications of each repository recorded before the time
 /// given with it. Those of a repository that came up since are kept for the
 /// next pass.
-fn forget_before(
-    tx: &Transaction<'_>,
-    kept_from: &[(Option<RepositoryId>, UnixTime)],
-) -> Result<()> {
+fn forget_before(tx: &Write<'_>, kept_from: &[(Option<RepositoryId>, UnixTime)]) -> Result<()> {
     for (repository, time) in kept_from {
         tx.execute(
             &format!(

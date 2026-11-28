@@ -22,7 +22,7 @@ fn alert(id: i64, message: &str) -> Alert {
 
 /// What `member`'s report of `users` changed of the hub's copies.
 fn report(db: &mut Connection, member: &str, users: UsersAlerts) -> Option<AlertCopies> {
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     let changed = record(&tx, &MemberId::from(member.to_owned()), users).unwrap();
     tx.commit().unwrap();
     changed
@@ -67,7 +67,7 @@ fn a_machine_reads_every_other_machine_s_copies_until_the_hub_forgets_them() {
         others.iter().map(|alert| alert.id).collect()
     };
     assert_eq!(read(&db), [1]);
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
     tx.commit().unwrap();
     assert!(read(&db).is_empty());
@@ -83,7 +83,7 @@ fn what_another_machine_did_stays_until_the_alert_s_machine_reports_doing_it() {
         read: vec![1],
         deleted: vec![2],
     };
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     mark(&tx, &desk, &marks).unwrap();
     tx.commit().unwrap();
     // A report the desk sent before it heard undoes neither.

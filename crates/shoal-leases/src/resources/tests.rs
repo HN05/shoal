@@ -152,7 +152,7 @@ fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
             params![id, owner, scope, pool, member, mode],
         )?;
     }
-    let tx = db.transaction()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
     // Leases of another pool are left out of the selection.
     for i in 0..100 {
         tx.execute(
@@ -202,7 +202,7 @@ fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
     };
     // A new global definition cannot hide a repository-scoped name.
     let renewed = renew_lease(
-        db.transaction()?,
+        shoal_store::test_support::write(&mut db)?,
         &existing,
         &Scope::Global,
         request.clone(),
@@ -214,7 +214,7 @@ fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
         space_id: "other".into(),
     };
     renew_lease(
-        db.transaction()?,
+        shoal_store::test_support::write(&mut db)?,
         &existing,
         &existing.scope,
         request.clone(),
@@ -226,7 +226,7 @@ fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
     assert_eq!(renewed.acquirer, agent);
     // The user's makes it the user's.
     renew_lease(
-        db.transaction()?,
+        shoal_store::test_support::write(&mut db)?,
         &renewed,
         &renewed.scope,
         request,

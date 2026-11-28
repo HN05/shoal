@@ -5,6 +5,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::{BranchName, CommitId};
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, bail};
@@ -67,7 +68,7 @@ struct Recorded {
 /// Record `blockers` as what blocks `entry`, a launch in `repository`, or
 /// in none.
 pub fn record(
-    db: &Connection,
+    db: &Write<'_>,
     records: &dyn Records,
     entry: &QueueEntryId,
     repository: Option<&RepositoryId>,
@@ -157,7 +158,7 @@ fn space_of(
 
 /// Hold back `entry` until a preparation of `workspace`, the one it opens,
 /// whose setup failed, gets past its post-setup hook.
-pub fn wait_for_setup(db: &Connection, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
+pub fn wait_for_setup(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
     db.execute(
         "INSERT OR IGNORE INTO agent_queue_blockers(entry_id,kind,target) VALUES (?1,?2,?3)",
         params![entry, BlockerKind::Setup, workspace],
@@ -166,7 +167,7 @@ pub fn wait_for_setup(db: &Connection, entry: &QueueEntryId, workspace: &SpaceId
 }
 
 /// Let `workspace`, which launch `entry` opened, stand for the launch.
-pub fn replace_launch(db: &Connection, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
+pub fn replace_launch(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
     db.execute(
         "UPDATE OR IGNORE agent_queue_blockers SET kind=?3,target=?2 WHERE kind=?4 AND target=?1",
         params![entry, workspace, BlockerKind::Space, BlockerKind::Launch],
@@ -197,7 +198,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Readiness>> {
-        let recorded = self.store.read(|tx| waiting_blockers(tx)).await?;
+        let recorded = self.store.read(waiting_blockers).await?;
         let mut readiness = HashMap::new();
         for (entry, progress) in self.entry_progress(daemon, recorded).await? {
             readiness.insert(entry, readiness_of(progress).await?);
@@ -407,7 +408,7 @@ impl Agents {
 
     /// The issues, PRs and CI runs queued launches wait for.
     pub async fn queued_forge_blockers(&self) -> Result<HashSet<Target>> {
-        self.store.read(|tx| forge_blockers(tx)).await
+        self.store.read(forge_blockers).await
     }
 
     /// Forget the queued launches' blockers that `lookups` says cleared.
@@ -522,7 +523,7 @@ fn forge_blockers(db: &Connection) -> Result<HashSet<Target>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-fn forget_blockers(db: &Connection, cleared: &[Target]) -> Result<()> {
+fn forget_blockers(db: &Write<'_>, cleared: &[Target]) -> Result<()> {
     for (kind, target) in cleared {
         db.execute(
             "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",

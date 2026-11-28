@@ -1,7 +1,8 @@
 //! The reader a space's log and Shoal's share: the newest entries a log
 //! shows, read back from the journal a batch at a time.
 use anyhow::Result;
-use rusqlite::{Params, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{Params, params};
 
 use super::{EventCursor, EventKind, STORED, Stored, log_entry};
 use shoal_ids::space_ids::SpaceId;
@@ -22,7 +23,7 @@ pub(super) enum Journal<'a> {
 /// The newest `limit` events of `journal` that `filter` shows, oldest
 /// first.
 pub(super) fn newest_shown(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     journal: Journal<'_>,
     filter: LogFilter,
     limit: u32,
@@ -50,7 +51,7 @@ pub(super) fn newest_shown(
 /// leaving out for [`LogFilter::Entries`] the frequent events it never
 /// shows.
 fn batch_before(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     journal: Journal<'_>,
     before: EventCursor,
     filter: LogFilter,
@@ -81,7 +82,7 @@ fn batch_before(
 }
 
 /// The log entries of the rows `sql` selects with `params`.
-fn newest_rows(tx: &Transaction<'_>, sql: &str, params: impl Params) -> Result<Vec<LogEntry>> {
+fn newest_rows(tx: &Connection, sql: &str, params: impl Params) -> Result<Vec<LogEntry>> {
     let mut statement = tx.prepare(sql)?;
     let rows = statement.query_map(params, Stored::read)?;
     let mut entries = Vec::new();
@@ -93,7 +94,7 @@ fn newest_rows(tx: &Transaction<'_>, sql: &str, params: impl Params) -> Result<V
 
 /// Whether `filter` shows `entry`. A workspace's creation after its removal
 /// is the reopening its restore records, so only every event shows it.
-fn shows(tx: &Transaction<'_>, entry: &LogEntry, filter: LogFilter) -> Result<bool> {
+fn shows(tx: &Connection, entry: &LogEntry, filter: LogFilter) -> Result<bool> {
     if filter == LogFilter::All {
         return Ok(true);
     }

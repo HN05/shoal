@@ -16,6 +16,7 @@ use shoal_protocol::{
     events::GateEvent,
     time::UnixTime,
 };
+use shoal_store::Write;
 
 /// A verdict as the gate's records keep it.
 struct Recorded<'a> {
@@ -349,7 +350,7 @@ fn gate_event(request: &ApprovalRequest, recorded: &Recorded) -> GateEvent {
 /// Record the verdict `gate`, of `kind`, on `request`, the action `action`,
 /// in its space's verdicts and log.
 fn record(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     request: &ApprovalRequest,
     action: &str,
     kind: GateVerdict,

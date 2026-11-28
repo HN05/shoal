@@ -3,6 +3,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::Plan;
 use super::blockers::{StepRef, Stored};
@@ -30,7 +31,7 @@ pub(super) fn stored(db: &Connection, id: &SpaceId) -> Result<Option<(Plan, Unix
 }
 
 /// Replaces the plan, which changed at `now` and is yet to be published.
-pub(super) fn write(db: &Connection, id: &SpaceId, plan: &Plan, now: UnixTime) -> Result<()> {
+pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) -> Result<()> {
     db.execute(
         "INSERT INTO space_progress(space_id,record,updated_at) VALUES (?1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE

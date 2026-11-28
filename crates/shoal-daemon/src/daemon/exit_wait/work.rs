@@ -1,6 +1,7 @@
 //! The work in progress that a daemon exit would cut off, named for the
 //! client that asked for the exit.
 use anyhow::Result;
+use rusqlite::Connection;
 
 use crate::daemon::manager::Manager;
 use crate::protocol::{Work, WorkPlace};
@@ -60,7 +61,7 @@ fn working_in(work: &Work) -> Option<&SpaceId> {
 }
 
 /// Every workspace with its state, by number.
-fn workspaces(tx: &rusqlite::Transaction<'_>) -> Result<Vec<(WorkPlace, WorkspaceState)>> {
+fn workspaces(tx: &Connection) -> Result<Vec<(WorkPlace, WorkspaceState)>> {
     let mut statement = tx.prepare(
         "SELECT id, number, name, state FROM spaces JOIN workspaces USING(id) ORDER BY number",
     )?;

@@ -74,7 +74,7 @@ impl Fixture {
             self.workspace.id.clone(),
             format!(r#"{{"urls":["{url}"]}}"#),
         );
-        let link = move |tx: &rusqlite::Transaction<'_>| {
+        let link = move |tx: &shoal_store::Write<'_>| {
             tx.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 [id.as_str(), record.as_str()],

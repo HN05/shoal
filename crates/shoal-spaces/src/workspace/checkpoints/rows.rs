@@ -1,7 +1,8 @@
 //! The rows of the checkpoints table: a checkpoint's columns, and the JSON
 //! of the fields no query reads.
 use anyhow::Result;
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Row, params};
+use shoal_store::Write;
 use shoal_store::split::{self, Column};
 
 use crate::model::Checkpoint;
@@ -23,7 +24,7 @@ pub(crate) fn columns(alias: &str) -> String {
     columns.join(",")
 }
 
-pub(crate) fn insert(db: &Connection, checkpoint: &Checkpoint) -> Result<()> {
+pub(crate) fn insert(db: &Write<'_>, checkpoint: &Checkpoint) -> Result<()> {
     db.execute(
         "INSERT INTO checkpoints(workspace_id,number,repository_id,expires_at,record)
             VALUES (?1,?2,?3,?4,?5)",

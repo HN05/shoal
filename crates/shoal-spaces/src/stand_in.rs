@@ -3,6 +3,7 @@
 //! whose records read as empty.
 
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_store::Write;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::ops::Deref;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_coordination::Coordination;
 use shoal_coordination::daemon::{Attaching, KeptFinding, PassedUp};
 use shoal_daemon_base::alerts::AlertKind;
@@ -763,7 +764,7 @@ impl shoal_coordination::daemon::Records for CoordinationRecords {
         Ok(None)
     }
 
-    fn place_approved_hold(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
+    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
         crate::holds::place_approved(tx, request, &self.0)
     }
 
@@ -775,7 +776,7 @@ impl shoal_coordination::daemon::Records for CoordinationRecords {
         Ok((None, None))
     }
 
-    fn queue_alert_in(&self, _: &Transaction<'_>, _: &SpaceId, _: &NewAlert) -> Result<Recorded> {
+    fn queue_alert_in(&self, _: &Write<'_>, _: &SpaceId, _: &NewAlert) -> Result<Recorded> {
         bail!("{NOT_HERE}: agents' alerts")
     }
 }
@@ -1857,23 +1858,23 @@ impl Records for StandInRecords {
         Ok(self.agents.state(id))
     }
 
-    fn hand_alerts_to_user(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<Option<i64>> {
+    fn hand_alerts_to_user(&self, _: &Write<'_>, _: &SpaceId) -> Result<Option<i64>> {
         Ok(Default::default())
     }
 
     fn remove_issue_links(
         &self,
-        _: &Transaction<'_>,
+        _: &Connection,
         _: &SpaceId,
     ) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
         Ok(Default::default())
     }
 
-    fn drop_pending_reviews(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<()> {
+    fn drop_pending_reviews(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
-    fn cancel_wake(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<()> {
+    fn cancel_wake(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
@@ -1908,15 +1909,15 @@ impl Records for StandInRecords {
         Ok(Default::default())
     }
 
-    fn forget_executions(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<()> {
+    fn forget_executions(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
-    fn forget_command_executions(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<()> {
+    fn forget_command_executions(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
-    fn interrupt_operations(&self, _: &Transaction<'_>) -> Result<()> {
+    fn interrupt_operations(&self, _: &Write<'_>) -> Result<()> {
         Ok(())
     }
 
@@ -1924,7 +1925,7 @@ impl Records for StandInRecords {
         repositories(db)
     }
 
-    fn touch_repository(&self, _: &Transaction<'_>, _: &RepositoryId) -> Result<()> {
+    fn touch_repository(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
     }
 
@@ -1932,11 +1933,11 @@ impl Records for StandInRecords {
         Ok(Default::default())
     }
 
-    fn next_space_number(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<Option<SpaceNumber>> {
+    fn next_space_number(&self, _: &Write<'_>, _: &SpaceId) -> Result<Option<SpaceNumber>> {
         Ok(Default::default())
     }
 
-    fn ensure_holders_fit(&self, _: &Transaction<'_>, _: &[PathBuf]) -> Result<()> {
+    fn ensure_holders_fit(&self, _: &Connection, _: &[PathBuf]) -> Result<()> {
         Ok(())
     }
 

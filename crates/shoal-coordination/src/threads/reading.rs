@@ -112,7 +112,7 @@ impl Coordination {
     /// on their own, a snapshot after each store change, where following
     /// would make a background pass over the worktrees.
     pub async fn open_threads(&self) -> Result<Vec<Thread>> {
-        self.store.read(|tx| records::open_with_posts(tx)).await
+        self.store.read(records::open_with_posts).await
     }
 
     /// How many threads the space `id` opened here wait for their holder.

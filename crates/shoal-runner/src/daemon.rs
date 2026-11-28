@@ -1,5 +1,6 @@
 //! The interfaces through which the triggers and the runner reach the rest
 //! of the daemon.
+use shoal_store::Write;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -262,7 +263,7 @@ pub struct WaitingEntry {
 /// The agent queue's rows the runner changes in its own transaction. Its
 /// methods run on the store's thread, so they return no futures.
 pub trait Records: Send + Sync {
-    fn forget_job_entries(&self, db: &Connection, repository: &RepositoryId) -> Result<()>;
+    fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId) -> Result<()>;
 
     fn waiting_jobs(&self, db: &Connection)
     -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
@@ -282,25 +283,25 @@ pub trait Records: Send + Sync {
     /// reattachment.
     fn recorded_executions(&self, db: &Connection) -> Result<RecordedExecutions>;
 
-    fn remove_queue_entry(&self, db: &Connection, id: &QueueEntryId) -> Result<()>;
+    fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()>;
 
     /// Put the admitted entry `id` back in the queue, where it waits again.
-    fn return_job_entry(&self, db: &Connection, id: &QueueEntryId) -> Result<()>;
+    fn return_job_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()>;
 
     /// Delete the entry `id` if it still waits, returning whether it did.
-    fn delete_waiting_entry(&self, db: &Connection, id: &QueueEntryId) -> Result<bool>;
+    fn delete_waiting_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<bool>;
 
     /// Delete `repository`'s waiting job entries whose handles are not
     /// among `listed`, returning the handles of those it keeps: listed,
     /// or admitted.
     fn forget_unlisted_job_entries(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         repository: &RepositoryId,
         listed: &HashSet<String>,
     ) -> Result<HashSet<String>>;
 
     /// Queue `job` of `repository` behind the work already waiting; its
     /// rank decides when it starts.
-    fn queue_job(&self, db: &Connection, repository: &RepositoryId, job: &QueuedJob) -> Result<()>;
+    fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()>;
 }

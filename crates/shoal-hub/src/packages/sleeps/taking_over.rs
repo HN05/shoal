@@ -1,5 +1,6 @@
 //! Taking a sleeping machine's spaces with work over once it has stayed
 //! away.
+use rusqlite::Connection;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -7,7 +8,7 @@ use std::{
 };
 
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_daemon_base::{alerts::About, log::elapsed};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -57,7 +58,7 @@ pub(super) struct Sleeper {
     pub lags: HashMap<SpaceId, Option<UnixTime>>,
 }
 
-fn sleepers(tx: &Transaction<'_>) -> Result<Vec<Sleeper>> {
+fn sleepers(tx: &Connection) -> Result<Vec<Sleeper>> {
     let mut members =
         tx.prepare("SELECT id, asleep_at FROM hub_members WHERE asleep_at IS NOT NULL")?;
     let asleep = members.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
@@ -328,7 +329,7 @@ fn current_enough(sleeper: &Sleeper, id: &SpaceId) -> bool {
 }
 
 /// The start and workspace the hub keeps with each package `member` sent.
-fn kept_starts(tx: &Transaction<'_>, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
+fn kept_starts(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
     let mut statement =
         tx.prepare("SELECT space_id, start, within FROM hub_packages WHERE member_id=?1")?;
     let rows = statement.query_map(params![member], |row| {

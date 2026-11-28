@@ -1,8 +1,9 @@
 //! The store side of a space's alerts.
+use shoal_store::Write;
 use std::path::PathBuf;
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 
 use super::{Delivery, Queued, RecordCopies};
 use crate::daemon::Records;
@@ -23,7 +24,7 @@ use shoal_ids::space_ids::SpaceId;
 /// unread than its agent receives at once fails, and the caller's
 /// transaction rolls back what it recorded.
 pub(crate) fn insert(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     space_id: &SpaceId,
     alert: &NewAlert,
@@ -53,13 +54,13 @@ pub(crate) fn insert(
 }
 
 /// Have the unread alert `id` wake its agent.
-fn wake_with(tx: &Transaction<'_>, id: i64) -> Result<()> {
+fn wake_with(tx: &Write<'_>, id: i64) -> Result<()> {
     tx.execute("UPDATE alerts SET wakes=1 WHERE id=?1", [id])?;
     Ok(())
 }
 
 /// Fail when the space `space_id` holds as many unread alerts as one may.
-fn ensure_room(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<()> {
+fn ensure_room(tx: &Connection, space_id: &SpaceId) -> Result<()> {
     let unread: i64 = tx.query_row(
         "SELECT COUNT(*) FROM alerts WHERE recipient_id=?1 AND read=0",
         [space_id],
@@ -75,7 +76,7 @@ fn ensure_room(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<()> {
 /// The ID of an unread alert to the space `space_id` identical to `alert`,
 /// with whether it wakes the agent.
 fn identical_unread(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     space_id: &SpaceId,
     alert: &NewAlert,
 ) -> Result<Option<(i64, bool)>> {
@@ -201,7 +202,7 @@ pub fn every_unread(db: &Connection) -> Result<Vec<Alert>> {
 
 /// Mark the alert `id` of the space `space_id` read, which its agent
 /// received.
-pub(crate) fn mark_delivered(tx: &Transaction<'_>, space_id: &SpaceId, id: i64) -> Result<()> {
+pub(crate) fn mark_delivered(tx: &Write<'_>, space_id: &SpaceId, id: i64) -> Result<()> {
     tx.execute(
         "UPDATE alerts SET read=1 WHERE id=?1 AND recipient_id=?2",
         params![id, space_id],
@@ -213,7 +214,7 @@ pub(crate) fn mark_delivered(tx: &Transaction<'_>, space_id: &SpaceId, id: i64) 
 /// removed, that the user would have received without its agent, with the
 /// files they attach, in the transaction that deletes the space and with it
 /// the alerts. Returns the last alert recorded.
-pub fn hand_to_user(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<Option<i64>> {
+pub fn hand_to_user(tx: &Write<'_>, space_id: &SpaceId) -> Result<Option<i64>> {
     let mut last = None;
     for alert in for_user_unread(tx, space_id)? {
         let recorded = notifications::insert(tx, &alert)?;
@@ -226,7 +227,7 @@ pub fn hand_to_user(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<Option<i
 
 /// The unread alerts of the space `space_id` that the user would have
 /// received without its agent, oldest first, as the user's alerts.
-fn for_user_unread(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<Vec<NewAlert>> {
+fn for_user_unread(tx: &Connection, space_id: &SpaceId) -> Result<Vec<NewAlert>> {
     let unread = tx
         .prepare(
             "SELECT id,kind,sender,space,space_id,message,relayed_files FROM alerts

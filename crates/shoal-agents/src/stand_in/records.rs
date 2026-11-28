@@ -1,11 +1,12 @@
 //! The records the stand-in keeps of the other subsystems' tables.
+use shoal_store::Write;
 use std::{
     collections::{HashMap, HashSet},
     sync::Mutex,
 };
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction};
+use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     approvals::ApprovalRequest,
@@ -44,7 +45,7 @@ pub(crate) struct StandInRecords {
 }
 
 impl Records for StandInRecords {
-    fn end_commands(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<()> {
+    fn end_commands(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
@@ -56,7 +57,7 @@ impl Records for StandInRecords {
         )?)
     }
 
-    fn wake_asleep(&self, _: &Connection, _: &SpaceId) -> Result<()> {
+    fn wake_asleep(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
@@ -110,29 +111,23 @@ impl Records for StandInRecords {
         Ok(None)
     }
 
-    fn note_preparation_stopped(&self, _: &Connection, _: &SpaceId) -> Result<()> {
+    fn note_preparation_stopped(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
-    fn agent_ended(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<()> {
+    fn agent_ended(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 
-    fn release_decided_by(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<Vec<ApprovalRequest>> {
+    fn release_decided_by(&self, _: &Write<'_>, _: &SpaceId) -> Result<Vec<ApprovalRequest>> {
         Ok(Vec::new())
     }
 
-    fn record_demo(
-        &self,
-        _: &Transaction<'_>,
-        _: &ExecutionId,
-        _: &SpaceId,
-        _: &Launch,
-    ) -> Result<()> {
+    fn record_demo(&self, _: &Write<'_>, _: &ExecutionId, _: &SpaceId, _: &Launch) -> Result<()> {
         Ok(())
     }
 
-    fn mark_demo_run(&self, _: &Transaction<'_>, _: &ExecutionId) -> Result<()> {
+    fn mark_demo_run(&self, _: &Write<'_>, _: &ExecutionId) -> Result<()> {
         Ok(())
     }
 
@@ -163,7 +158,7 @@ impl Records for StandInRecords {
 
     fn record_space_mode(
         &self,
-        _: &Connection,
+        _: &Write<'_>,
         _: &SpaceId,
         _: &ModeName,
         _: &PermissionsConfig,
@@ -171,11 +166,11 @@ impl Records for StandInRecords {
         Ok(())
     }
 
-    fn reserve_setup(&self, _: &Transaction<'_>, _: &SpaceId) -> Result<bool> {
+    fn reserve_setup(&self, _: &Write<'_>, _: &SpaceId) -> Result<bool> {
         Ok(true)
     }
 
-    fn end_setup(&self, _: &Transaction<'_>, _: &SpaceId, _: Option<&str>) -> Result<()> {
+    fn end_setup(&self, _: &Write<'_>, _: &SpaceId, _: Option<&str>) -> Result<()> {
         Ok(())
     }
 

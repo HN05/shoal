@@ -5,6 +5,7 @@
 use crate::Spaces;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -209,7 +210,7 @@ async fn replayed_commits(
 
 /// Does both in one transaction.
 fn replace_replayed(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     undone: i64,
     repository_id: &RepositoryId,
     default: &BranchName,
@@ -222,7 +223,7 @@ fn replace_replayed(
     Ok(())
 }
 
-fn insert(db: &Connection, merge: &LocalMerge) -> Result<()> {
+fn insert(db: &Write<'_>, merge: &LocalMerge) -> Result<()> {
     db.execute(
         "INSERT INTO merges(repository_id,default_branch,workspace_id,workspace,branch,
             source_commit,previous_commit,result_commit,method,merged_at)
@@ -273,7 +274,7 @@ fn list(
 }
 
 fn rewrite(
-    db: &Connection,
+    db: &Write<'_>,
     recorded: &RecordedMerge,
     rewritten: &HashMap<CommitId, CommitId>,
 ) -> Result<()> {
@@ -289,7 +290,7 @@ fn rewrite(
     Ok(())
 }
 
-fn delete(db: &Connection, ids: &[i64]) -> Result<()> {
+fn delete(db: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
         db.execute("DELETE FROM merges WHERE id=?1", [id])?;
     }

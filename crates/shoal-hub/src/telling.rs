@@ -1,6 +1,7 @@
 //! Events that go up a tree spanning machines.
 use anyhow::{Context as _, Result};
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::AlertKind,
@@ -11,6 +12,7 @@ use shoal_protocol::{
     },
     space_names::SpaceName,
 };
+use shoal_store::Write;
 
 use super::{membership, session::Calls};
 use crate::{Hub, daemon::Daemon, daemon::Receiver, log, time::UnixTime};
@@ -301,7 +303,7 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
     }
 }
 
-fn push_outbox(tx: &Transaction<'_>, call: &Call, queued_at: UnixTime) -> Result<()> {
+fn push_outbox(tx: &Write<'_>, call: &Call, queued_at: UnixTime) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_outbox (call, queued_at) VALUES (?1, ?2)",
         params![serde_json::to_string(call)?, queued_at],
@@ -309,7 +311,7 @@ fn push_outbox(tx: &Transaction<'_>, call: &Call, queued_at: UnixTime) -> Result
     Ok(())
 }
 
-pub(super) fn first_outbox(tx: &Transaction<'_>) -> Result<Option<(i64, Call)>> {
+pub(super) fn first_outbox(tx: &Connection) -> Result<Option<(i64, Call)>> {
     let row = tx
         .query_row(
             "SELECT seq, call FROM hub_outbox ORDER BY seq LIMIT 1",
@@ -326,7 +328,7 @@ pub(super) fn first_outbox(tx: &Transaction<'_>) -> Result<Option<(i64, Call)>> 
     .transpose()
 }
 
-fn remove_outbox(tx: &Transaction<'_>, seq: i64) -> Result<()> {
+fn remove_outbox(tx: &Write<'_>, seq: i64) -> Result<()> {
     tx.execute("DELETE FROM hub_outbox WHERE seq=?1", [seq])?;
     Ok(())
 }

@@ -1,10 +1,11 @@
 //! Handing a space's open threads to the space that absorbs its work.
 use crate::daemon::Records;
 use crate::{Coordination, daemon::Daemon};
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{Side, Thread, ThreadSpace};
 
@@ -19,7 +20,7 @@ use crate::item_numbers::ItemNumber;
 /// files, which `copies` maps each file's record ID to; the moved threads'
 /// numbers, as they are now, and what telling their other side delivered.
 fn move_open(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     from: &SpaceId,
     to: &SpaceId,
@@ -71,7 +72,7 @@ fn move_open(
 /// The posts `from` sent in the thread `id` name the copies of their files,
 /// and `to` as their sender.
 fn repoint_files(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: i64,
     from: &SpaceId,
     to: &SpaceId,

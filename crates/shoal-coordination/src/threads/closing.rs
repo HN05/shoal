@@ -3,11 +3,13 @@
 use crate::daemon::Records;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::Connection;
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{
     CloseCause, NewPost, Outcome, OutcomeKind, Resolution, Sender, Side, Thread, ThreadSpace,
 };
+use shoal_store::Write;
 
 use super::{
     delivery::{self, Delivered, Party, Texts},
@@ -19,7 +21,7 @@ use crate::item_numbers::ItemNumber;
 /// holds, for `cause`, telling their openers, but the space itself, that it
 /// finished or went; their numbers and what that delivered.
 pub fn close(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     space_id: &SpaceId,
     cause: CloseCause,
@@ -61,7 +63,7 @@ pub fn close(
 /// How Shoal's post about `thread` names the space `space_id` that closed
 /// or reopened it: by its record here, else as the thread names it, as for
 /// a space of another machine.
-fn party_label(tx: &Transaction<'_>, thread: &Thread, space_id: &SpaceId) -> Result<String> {
+fn party_label(tx: &Connection, thread: &Thread, space_id: &SpaceId) -> Result<String> {
     if let Some(label) = records::named(tx, space_id)? {
         return Ok(label);
     }
@@ -74,7 +76,7 @@ fn party_label(tx: &Transaction<'_>, thread: &Thread, space_id: &SpaceId) -> Res
 /// Record Shoal's post `text` on the holder's side of `thread` and
 /// deliver it to the opener.
 fn tell_opener(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     thread: &Thread,
     text: String,
@@ -111,7 +113,7 @@ fn tell_opener(
 /// holder and the space whose removal closed it, whichever of them
 /// `space_id` restores last.
 pub fn reopen(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     space_id: &SpaceId,
     cause: CloseCause,

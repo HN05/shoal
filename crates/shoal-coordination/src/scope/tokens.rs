@@ -7,6 +7,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_store::Write;
 
 impl Coordination {
     /// Whether the scope token a long-lived request came with, if any,
@@ -57,7 +58,7 @@ fn space(db: &Connection, token: &ScopeToken) -> Result<Option<SpaceId>> {
 }
 
 /// Issue a new token that acts for the space `id` until revoked.
-pub fn issue(db: &Connection, id: &SpaceId) -> Result<ScopeToken> {
+pub fn issue(db: &Write<'_>, id: &SpaceId) -> Result<ScopeToken> {
     let token = ScopeToken::generate();
     insert(db, id, &token, false)?;
     Ok(token)
@@ -65,18 +66,18 @@ pub fn issue(db: &Connection, id: &SpaceId) -> Result<ScopeToken> {
 
 /// Issue the token the agent of the chat `id` carries, which lasts as long
 /// as the chat.
-pub fn issue_agent(db: &Connection, id: &SpaceId) -> Result<ScopeToken> {
+pub fn issue_agent(db: &Write<'_>, id: &SpaceId) -> Result<ScopeToken> {
     let token = ScopeToken::generate();
     record_agent(db, id, &token)?;
     Ok(token)
 }
 
 /// Let `token` act for the agent of the chat `id`.
-pub fn record_agent(db: &Connection, id: &SpaceId, token: &ScopeToken) -> Result<()> {
+pub fn record_agent(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<()> {
     insert(db, id, token, true)
 }
 
-fn insert(db: &Connection, id: &SpaceId, token: &ScopeToken, agent: bool) -> Result<()> {
+fn insert(db: &Write<'_>, id: &SpaceId, token: &ScopeToken, agent: bool) -> Result<()> {
     db.execute(
         "INSERT INTO space_scopes(token,space_id,agent) VALUES (?1,?2,?3)",
         params![token, id, agent],
@@ -86,7 +87,7 @@ fn insert(db: &Connection, id: &SpaceId, token: &ScopeToken, agent: bool) -> Res
 
 /// Revoke the token `token` the space `id` issued, returning whether it
 /// issued it; its chat's agent keeps its own.
-pub fn revoke(db: &Connection, id: &SpaceId, token: &ScopeToken) -> Result<bool> {
+pub fn revoke(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<bool> {
     let deleted = db.execute(
         "DELETE FROM space_scopes WHERE space_id=?1 AND token=?2 AND NOT agent",
         params![id, token],
@@ -96,7 +97,7 @@ pub fn revoke(db: &Connection, id: &SpaceId, token: &ScopeToken) -> Result<bool>
 
 /// Revoke `token`, which the agent of the chat that became the space `id`
 /// carried.
-pub fn revoke_agent(db: &Connection, id: &SpaceId, token: &ScopeToken) -> Result<()> {
+pub fn revoke_agent(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<()> {
     db.execute(
         "DELETE FROM space_scopes WHERE space_id=?1 AND token=?2 AND agent",
         params![id, token],
@@ -105,7 +106,7 @@ pub fn revoke_agent(db: &Connection, id: &SpaceId, token: &ScopeToken) -> Result
 }
 
 /// Revoke the tokens the space `id` issued, keeping its agent's.
-pub fn revoke_issued(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn revoke_issued(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "DELETE FROM space_scopes WHERE space_id=?1 AND NOT agent",
         [id],
@@ -114,7 +115,7 @@ pub fn revoke_issued(db: &Connection, id: &SpaceId) -> Result<()> {
 }
 
 /// Revoke every token of the space `id`.
-pub fn clear(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn clear(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute("DELETE FROM space_scopes WHERE space_id=?1", [id])?;
     Ok(())
 }

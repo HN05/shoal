@@ -1,4 +1,5 @@
 use anyhow::Result;
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::test_support::seeds;

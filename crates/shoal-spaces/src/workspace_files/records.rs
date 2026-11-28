@@ -3,10 +3,11 @@
 //! stay.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
     AttachedFile, AttachedTo, Attacher, FileSource, HomeKey, KeptCopy, Space, layout::Copy,
@@ -74,7 +75,7 @@ fn space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Space> {
 /// same files are sent again, keeps its record and takes any new title.
 /// Nothing is recorded for a space that is gone.
 pub fn record(
-    tx: &Connection,
+    tx: &Write<'_>,
     space_id: &SpaceId,
     source: FileSource,
     attacher: &Attacher,
@@ -116,7 +117,7 @@ pub fn record(
 
 /// Returns the copies' records in their order.
 pub(super) fn record_all(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     space_id: &SpaceId,
     source: FileSource,
     attacher: &Attacher,
@@ -277,14 +278,14 @@ pub(super) fn any_in(db: &Connection, directories: &[PathBuf]) -> Result<bool> {
     Ok(false)
 }
 
-pub(super) fn forget(tx: &Transaction<'_>, ids: &[i64]) -> Result<()> {
+pub(super) fn forget(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
         tx.execute("DELETE FROM space_files WHERE id=?1", [id])?;
     }
     Ok(())
 }
 
-pub(super) fn forget_space(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<()> {
+pub(super) fn forget_space(tx: &Write<'_>, space_id: &SpaceId) -> Result<()> {
     tx.execute("DELETE FROM space_files WHERE space_id=?1", [space_id])?;
     tx.execute(
         "DELETE FROM removed_space_files WHERE space_id=?1",
@@ -297,7 +298,7 @@ pub(super) fn forget_space(tx: &Transaction<'_>, space_id: &SpaceId) -> Result<(
 /// its own parent. Runs in the transaction that deletes the space's record,
 /// before the record goes.
 pub fn keep_removed(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     space_id: &SpaceId,
     expires_at: crate::time::UnixTime,
 ) -> Result<()> {
@@ -317,7 +318,7 @@ pub fn keep_removed(
 }
 
 /// As when `files rm` deleted them all.
-pub(super) fn forget_expired(db: &Connection) -> Result<()> {
+pub(super) fn forget_expired(db: &Write<'_>) -> Result<()> {
     db.execute(
         "DELETE FROM removed_space_files WHERE expires_at <= unixepoch()
             AND space_id NOT IN (SELECT space_id FROM space_files)",
@@ -328,7 +329,7 @@ pub(super) fn forget_expired(db: &Connection) -> Result<()> {
 
 /// Under the space's name and parent now, in the transaction that records
 /// the restore.
-pub fn restore(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(
         "UPDATE space_files SET space=(SELECT name FROM spaces WHERE id=?1),
             parent_id=(SELECT parent_id FROM space_parents WHERE space_id=?1)
@@ -340,7 +341,7 @@ pub fn restore(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// Keeps them at least until `until`, while a restore of the space runs.
-pub fn claim(tx: &Transaction<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -> Result<()> {
+pub fn claim(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -> Result<()> {
     tx.execute(
         "UPDATE removed_space_files SET expires_at=?2 WHERE space_id=?1 AND expires_at < ?2",
         params![space_id, until],
@@ -348,7 +349,7 @@ pub fn claim(tx: &Transaction<'_>, space_id: &SpaceId, until: crate::time::UnixT
     Ok(())
 }
 
-fn reparent(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+fn reparent(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(
         "UPDATE space_files
             SET parent_id=(SELECT parent_id FROM space_parents WHERE space_id=?1)
@@ -358,7 +359,7 @@ fn reparent(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn forget_repository(db: &Connection, repository_id: &RepositoryId) -> Result<()> {
+pub(super) fn forget_repository(db: &Write<'_>, repository_id: &RepositoryId) -> Result<()> {
     db.execute(
         "DELETE FROM space_files WHERE repository_id=?1",
         [repository_id],
@@ -368,7 +369,7 @@ pub(super) fn forget_repository(db: &Connection, repository_id: &RepositoryId) -
 
 /// Runs in the transaction that moves the repository's directory.
 pub fn rebase(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     repository_id: &RepositoryId,
     source: &Path,
     destination: &Path,

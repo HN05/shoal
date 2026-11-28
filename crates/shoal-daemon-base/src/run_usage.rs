@@ -1,6 +1,7 @@
 //! What the runs Shoal measures used, kept by repository, kind and key, and
 //! the memory a run of a key is expected to use, which admission counts it
 //! at. docs/design/queue.md says why the estimate reads what it does.
+use shoal_store::Write;
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
@@ -77,7 +78,7 @@ pub struct RunUsage {
 /// Keep `run` as the latest run of `key` in `repository`, forgetting the
 /// runs no estimate reads any more.
 pub fn record_run(
-    db: &Connection,
+    db: &Write<'_>,
     repository: &RepositoryId,
     key: &RunKey,
     run: &RunUsage,
@@ -256,7 +257,7 @@ fn percentile(mut peaks: Vec<f64>) -> f64 {
 /// has a whole one, among those that ended before `demand_since`, from
 /// which placement reads every run as its repository's demand.
 fn forget_unread_runs(
-    db: &Connection,
+    db: &Write<'_>,
     repository: &RepositoryId,
     key: &RunKey,
     median_since: UnixTime,
@@ -283,7 +284,7 @@ fn forget_unread_runs(
 }
 
 /// Forget every key whose latest run ended before `before`.
-fn forget_idle_keys(db: &Connection, before: UnixTime) -> Result<()> {
+fn forget_idle_keys(db: &Write<'_>, before: UnixTime) -> Result<()> {
     db.execute(
         "DELETE FROM run_usage WHERE (repository_id,kind,key) IN (
              SELECT repository_id,kind,key FROM run_usage

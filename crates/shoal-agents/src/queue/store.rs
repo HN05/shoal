@@ -1,8 +1,9 @@
 //! The queue's rows.
 use anyhow::{Context, Result, ensure};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::Write;
 
 mod plans;
 
@@ -153,7 +154,7 @@ impl From<QueueRequest> for LaunchRequest {
 /// End the starting launches that created or opened `workspace` whose setup
 /// failed, freeing their slots, whether or not their caller is still there to
 /// end them. The launch left waiting for its setup takes their place.
-fn end_failed_starts(tx: &rusqlite::Transaction<'_>, workspace: &SpaceId) -> Result<()> {
+fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
     tx.execute(
         "DELETE FROM agent_queue WHERE ?1 IN (space_id,opens_workspace_id)
          AND kind=?2 AND state=?3",
@@ -166,7 +167,7 @@ fn end_failed_starts(tx: &rusqlite::Transaction<'_>, workspace: &SpaceId) -> Res
 /// The starting launches whose setup failed there do not count, since the
 /// launch left waiting for that setup takes their place. Nor does an asleep
 /// agent's waiting restore, which counts as its stopped agent.
-pub fn queues_agent_in(tx: &rusqlite::Transaction<'_>, workspace: &SpaceId) -> Result<bool> {
+pub fn queues_agent_in(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
     shoal_store::exists(
         tx,
         "SELECT 1 FROM agent_queue WHERE ?1 IN (space_id,opens_workspace_id)
@@ -185,10 +186,7 @@ pub fn queues_agent_in(tx: &rusqlite::Transaction<'_>, workspace: &SpaceId) -> R
 
 /// The restores of an asleep agent of `workspace`, which Shoal queued on
 /// its own, that wait in the queue.
-pub fn asleep_restores(
-    tx: &rusqlite::Transaction<'_>,
-    workspace: &SpaceId,
-) -> Result<Vec<QueueEntryId>> {
+pub fn asleep_restores(tx: &Connection, workspace: &SpaceId) -> Result<Vec<QueueEntryId>> {
     Ok(tx
         .prepare(
             "SELECT id FROM agent_queue WHERE space_id=?1 AND kind=?2 AND automatic AND state=?3",
@@ -202,7 +200,7 @@ pub fn asleep_restores(
 
 /// Whether a launch waits in the queue or starts in `workspace`, holding
 /// its one agent.
-pub fn queues_launch_in(tx: &rusqlite::Transaction<'_>, workspace: &SpaceId) -> Result<bool> {
+pub fn queues_launch_in(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
     shoal_store::exists(
         tx,
         "SELECT 1 FROM agent_queue WHERE ?1 IN (space_id,opens_workspace_id) AND kind=?2",
@@ -265,7 +263,7 @@ pub fn queued_agent(
 /// Whether `workspace`'s setup failed, or never started and runs in no
 /// execution, as when the daemon refused it, either of which a retried
 /// setup can ready.
-fn setup_failed(tx: &rusqlite::Transaction<'_>, workspace: &SpaceId) -> Result<bool> {
+fn setup_failed(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
     use crate::state::WorkspaceState;
     let state = shoal_store::spaces::facts(tx, workspace)?.and_then(|space| space.state);
     Ok(match state {
@@ -283,7 +281,7 @@ fn setup_failed(tx: &rusqlite::Transaction<'_>, workspace: &SpaceId) -> Result<b
 /// of the start whose setup failed in a workspace it waits in, and of its
 /// space's failed launch.
 pub fn insert_launch(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     removals: &dyn Removals,
     launch: &Launch,
@@ -346,7 +344,7 @@ pub fn insert_launch(
 /// space, or is refused here. Returns whether it waits for the workspace's
 /// setup.
 pub fn ensure_recordable(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Connection,
     removals: &dyn Removals,
     launch: &Launch,
 ) -> Result<bool> {
@@ -402,7 +400,7 @@ pub fn ensure_recordable(
 /// Record a launch `id`, waiting to open `workspace`, that keeps what
 /// [`insert_launch`] recorded for the launch `from`.
 pub fn copy_launch_waiting(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     from: &QueueEntryId,
     id: &QueueEntryId,
     workspace: &SpaceId,
@@ -426,10 +424,7 @@ pub struct WaitingRestore {
 /// Record `restore` behind the work already waiting, as Shoal's own,
 /// returning its entry's ID. One already recorded keeps its place and waits
 /// again.
-pub fn record_waiting_restore(
-    db: &rusqlite::Connection,
-    restore: &WaitingRestore,
-) -> Result<QueueEntryId> {
+pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Result<QueueEntryId> {
     let now = UnixTime::now();
     let space = &restore.space;
     db.execute(
@@ -457,7 +452,7 @@ pub fn record_waiting_restore(
 
 /// Return the entry `id` to the queue while it still starts, to be admitted
 /// again.
-pub fn return_start(db: &rusqlite::Connection, id: &QueueEntryId) -> Result<()> {
+pub fn return_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
     db.execute(
         "UPDATE agent_queue SET state=?2 WHERE id=?1 AND state=?3",
         params![id, QueueState::Queued, QueueState::Starting],

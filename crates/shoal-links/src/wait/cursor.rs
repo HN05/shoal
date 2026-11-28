@@ -4,6 +4,7 @@
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use shoal_forge::updates::WatchRecord;
 use shoal_forge_types::updates::{SnapshotState, Update};
@@ -44,7 +45,7 @@ pub fn cursor_spaces(db: &rusqlite::Connection, url: &str) -> Result<Vec<SpaceId
 
 /// Store `record` as the item's record on the workspace's watch cursor.
 pub fn save_cursor_record(
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     url: &str,
     record: &WatchRecord,
@@ -83,12 +84,7 @@ pub fn pending_updates(db: &rusqlite::Connection, id: &SpaceId, url: &str) -> Re
 
 /// Store `updates` as the pending updates of the item on the workspace's
 /// watch cursor.
-pub fn save_pending(
-    db: &rusqlite::Connection,
-    id: &SpaceId,
-    url: &str,
-    updates: &[Update],
-) -> Result<()> {
+pub fn save_pending(db: &Write<'_>, id: &SpaceId, url: &str, updates: &[Update]) -> Result<()> {
     if updates.is_empty() {
         db.execute(
             "DELETE FROM pending_updates WHERE space_id=?1 AND url=?2",

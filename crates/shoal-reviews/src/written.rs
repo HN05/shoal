@@ -1,8 +1,8 @@
 //! Reviews the user or a space writes.
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::Transaction;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
+use shoal_store::Write;
 
 use crate::{
     Reviews,
@@ -198,7 +198,7 @@ pub(crate) fn verdict(approve: bool, comments: usize) -> Verdict {
 /// with their threads, as its removal does in its transaction: their
 /// comments reached nobody, and a restore could never submit them.
 pub fn drop_pending_of_removed(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     space: &SpaceId,
 ) -> Result<()> {

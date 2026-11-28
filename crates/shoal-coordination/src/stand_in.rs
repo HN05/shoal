@@ -3,13 +3,14 @@
 //! and no review or proposal is pending; a test that needs one of those
 //! drives a whole daemon instead.
 use shoal_daemon_base::operations::Operations;
+use shoal_store::Write;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context as _, Result, bail};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_daemon_base::{
     alerts::Sent,
     config_state::ConfigState,
@@ -728,7 +729,7 @@ impl Records for StandIn {
         Ok(None)
     }
 
-    fn place_approved_hold(&self, _: &Transaction<'_>, _: &ApprovalRequest) -> Result<()> {
+    fn place_approved_hold(&self, _: &Write<'_>, _: &ApprovalRequest) -> Result<()> {
         Ok(())
     }
 
@@ -740,12 +741,7 @@ impl Records for StandIn {
         Ok((None, None))
     }
 
-    fn queue_alert_in(
-        &self,
-        tx: &Transaction<'_>,
-        id: &SpaceId,
-        alert: &NewAlert,
-    ) -> Result<Recorded> {
+    fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Recorded> {
         let id = shoal_daemon_base::alerts::insert(tx, Some(id), alert, true, false)?;
         Ok(Recorded { id, new: true })
     }

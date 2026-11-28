@@ -1,7 +1,8 @@
 //! The requests the gate decides.
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_protocol::approvals::GateState;
+use shoal_store::Write;
 
 use crate::events::{self, EventKind};
 
@@ -12,7 +13,7 @@ use super::{
 
 /// Hand the pending, unrouted request stored under `key` to the gate; false
 /// when it is no longer one to hand over.
-pub fn give_gate(tx: &Transaction<'_>, key: &str) -> Result<bool> {
+pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
     let Some(mut request) = by_key(tx, key)? else {
         return Ok(false);
     };
@@ -48,7 +49,7 @@ fn pending_at(db: &Connection, gate: GateState, filter: &str) -> Result<Vec<Appr
 }
 
 /// The request stored under `key` while the gate still decides it.
-fn with_gate(tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
+fn with_gate(tx: &Connection, key: &str) -> Result<ApprovalRequest> {
     let request = by_key(tx, key)?.context("the approval request no longer exists")?;
     ensure!(
         request.status == DecisionStatus::Pending && request.gate == Some(GateStep::Deciding),
@@ -60,7 +61,7 @@ fn with_gate(tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
 
 /// Record that the gate allowed the request stored under `key`, which its
 /// approval then carries out.
-pub fn allow(tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
+pub fn allow(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     let mut request = with_gate(tx, key)?;
     request.gate = Some(GateStep::Allowed);
     row::write(tx, &request)?;
@@ -69,7 +70,7 @@ pub fn allow(tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
 
 /// Record that the gate could not judge the request stored under `key`, for
 /// `reason`, so it takes the normal route.
-pub fn unjudged(tx: &Transaction<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
+pub fn unjudged(tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
     let mut request = with_gate(tx, key)?;
     request.gate = Some(GateStep::Unjudged {
         reason: reason.to_owned(),
@@ -81,7 +82,7 @@ pub fn unjudged(tx: &Transaction<'_>, key: &str, reason: &str) -> Result<Approva
 /// Record that the allow of the pending request stored under `key` could not
 /// be carried out, for `error`, so it takes the normal route and a restart
 /// never carries it out again; `None` once it is no longer pending.
-pub fn unapplied(tx: &Transaction<'_>, key: &str, error: &str) -> Result<Option<ApprovalRequest>> {
+pub fn unapplied(tx: &Write<'_>, key: &str, error: &str) -> Result<Option<ApprovalRequest>> {
     let Some(mut request) = by_key(tx, key)? else {
         return Ok(None);
     };
@@ -98,7 +99,7 @@ pub fn unapplied(tx: &Transaction<'_>, key: &str, error: &str) -> Result<Option<
 /// Record the gate's denial of the request stored under `key`: a proposal
 /// goes as a decided one does, and any other request stays as denied but
 /// no longer current, so asking again makes a new request.
-pub fn deny(tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
+pub fn deny(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     let request = with_gate(tx, key)?;
     let denied = ApprovalRequest {
         status: DecisionStatus::Denied,
@@ -118,12 +119,7 @@ pub fn deny(tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
 
 /// Record that the gate passed the request stored under `key` on, with its
 /// reason and the case it quoted, for the normal route to take.
-pub fn escalate(
-    tx: &Transaction<'_>,
-    key: &str,
-    reason: &str,
-    rule: &str,
-) -> Result<ApprovalRequest> {
+pub fn escalate(tx: &Write<'_>, key: &str, reason: &str, rule: &str) -> Result<ApprovalRequest> {
     let mut request = with_gate(tx, key)?;
     request.gate = Some(GateStep::Escalated {
         reason: reason.to_owned(),

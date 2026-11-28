@@ -1,9 +1,10 @@
 //! The records of the daemon's other subsystems that the spaces read and write
 //! in their own transactions.
+use shoal_store::Write;
 use std::path::PathBuf;
 
 use anyhow::Result;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::execution_ids::ExecutionId;
@@ -76,13 +77,13 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         Ok(turn_state::current(db, id)?.map(|status| status.state))
     }
 
-    fn hand_alerts_to_user(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<i64>> {
+    fn hand_alerts_to_user(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<i64>> {
         messages::hand_to_user(tx, id)
     }
 
     fn remove_issue_links(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Connection,
         id: &SpaceId,
     ) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
         let assignees = (crate::daemon::links::issue::removed_assignees(tx, id)?.into_iter())
@@ -97,7 +98,7 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         ))
     }
 
-    fn drop_pending_reviews(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+    fn drop_pending_reviews(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         shoal_reviews::written::drop_pending_of_removed(
             tx,
             &crate::daemon::review_service::ReviewRecords,
@@ -105,7 +106,7 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         )
     }
 
-    fn cancel_wake(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+    fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         turn_retry::cancel(tx, id)?;
         wake_timers::cancel(tx, id)
     }
@@ -135,15 +136,15 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         shoal_agents::queue::store::launch_waits_to_open(db, id)
     }
 
-    fn forget_executions(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+    fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         executions::forget_space(tx, id)
     }
 
-    fn forget_command_executions(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+    fn forget_command_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         executions::forget_commands(tx, id)
     }
 
-    fn interrupt_operations(&self, tx: &Transaction<'_>) -> Result<()> {
+    fn interrupt_operations(&self, tx: &Write<'_>) -> Result<()> {
         shoal_leases::sim::interrupt_clean_requests(tx)?;
         executions::interrupt_running(tx)
     }
@@ -152,7 +153,7 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         shoal_repositories::records::all(db)
     }
 
-    fn touch_repository(&self, tx: &Transaction<'_>, id: &RepositoryId) -> Result<()> {
+    fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         shoal_repositories::records::touch(tx, id)
     }
 
@@ -160,11 +161,11 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         shoal_leases::resources::holding_workspaces(db, name)
     }
 
-    fn next_space_number(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+    fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
         crate::daemon::hub_service::numbering::next(tx, id)
     }
 
-    fn ensure_holders_fit(&self, tx: &Transaction<'_>, paths: &[PathBuf]) -> Result<()> {
+    fn ensure_holders_fit(&self, tx: &Connection, paths: &[PathBuf]) -> Result<()> {
         messages::ensure_holders_fit(tx, paths)
     }
 

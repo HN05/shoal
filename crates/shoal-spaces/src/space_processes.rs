@@ -193,7 +193,7 @@ impl Spaces {
     /// Every execution's wrapper and command, a chat's agent's among them,
     /// and the daemon, which runs hooks.
     async fn tracked_processes(&self) -> Result<Vec<Identity>> {
-        let executions = self.store.read(|db| store::all_executions(db)).await?;
+        let executions = self.store.read(store::all_executions).await?;
         let mut tracked: Vec<Identity> = executions
             .into_iter()
             .flat_map(|execution| [execution.wrapper, execution.child])

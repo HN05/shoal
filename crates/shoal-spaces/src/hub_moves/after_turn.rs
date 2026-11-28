@@ -5,8 +5,10 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::RunningAgent;
 use anyhow::Result;
+use rusqlite::Connection;
 use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use crate::{
     protocol::operations::{Ended, Failure, OperationSpec, Outcome},
@@ -162,7 +164,7 @@ impl Spaces {
 }
 
 /// By the space of each agent.
-pub fn waiting_moves(db: &rusqlite::Transaction<'_>) -> Result<Vec<(SpaceId, MoveOrder)>> {
+pub fn waiting_moves(db: &Connection) -> Result<Vec<(SpaceId, MoveOrder)>> {
     let mut statement =
         db.prepare("SELECT space_id,move_order FROM pending_moves WHERE operation_id IS NULL")?;
     let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?;
@@ -175,7 +177,7 @@ pub fn waiting_moves(db: &rusqlite::Transaction<'_>) -> Result<Vec<(SpaceId, Mov
 }
 
 /// Returns the space of its agent.
-fn take_move_of_operation(tx: &rusqlite::Transaction<'_>, id: &str) -> Result<Option<SpaceId>> {
+fn take_move_of_operation(tx: &Write<'_>, id: &str) -> Result<Option<SpaceId>> {
     Ok(tx
         .query_row(
             "DELETE FROM pending_moves WHERE operation_id=?1 RETURNING space_id",
@@ -186,7 +188,7 @@ fn take_move_of_operation(tx: &rusqlite::Transaction<'_>, id: &str) -> Result<Op
 }
 
 /// By the space of each agent, with the operation that runs each.
-pub fn started_moves(db: &rusqlite::Transaction<'_>) -> Result<Vec<(SpaceId, String)>> {
+pub fn started_moves(db: &Connection) -> Result<Vec<(SpaceId, String)>> {
     let mut statement = db.prepare(
         "SELECT space_id,operation_id FROM pending_moves WHERE operation_id IS NOT NULL",
     )?;
@@ -194,7 +196,7 @@ pub fn started_moves(db: &rusqlite::Transaction<'_>) -> Result<Vec<(SpaceId, Str
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-pub fn started(tx: &rusqlite::Transaction<'_>, space: &SpaceId, id: &str) -> Result<()> {
+pub fn started(tx: &Write<'_>, space: &SpaceId, id: &str) -> Result<()> {
     tx.execute(
         "UPDATE pending_moves SET operation_id=?2 WHERE space_id=?1",
         params![space, id],

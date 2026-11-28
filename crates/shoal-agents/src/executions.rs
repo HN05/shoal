@@ -30,7 +30,7 @@ use crate::refusal::{Reason, Refusal};
 use crate::state::ExecutionState;
 use crate::state::WorkspaceState;
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::{OptionalExtension as _, params};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::gates::GuardMode;
 use shoal_daemon_base::gates::ResourceGuard;
@@ -41,6 +41,7 @@ use shoal_protocol::model::ByKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
+use shoal_store::Write;
 use shoal_store::lifecycle::Generation;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -175,7 +176,7 @@ pub trait ExecutionKindExt {
     /// Apply the kind's lifecycle checks in the registration transaction.
     fn reserve(
         self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         records: &dyn crate::daemon::Records,
         workspace_id: &SpaceId,
         parent_execution: Option<&ExecutionId>,
@@ -185,7 +186,7 @@ pub trait ExecutionKindExt {
 impl ExecutionKindExt for ExecutionKind {
     fn reserve(
         self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         records: &dyn crate::daemon::Records,
         workspace_id: &SpaceId,
         parent_execution: Option<&ExecutionId>,
@@ -1132,7 +1133,7 @@ impl Agents {
     /// The wrappers of the executions that run agents, each of which owns
     /// its agent wherever the process that started it runs.
     pub async fn agent_wrappers(&self) -> Result<Vec<process::Identity>> {
-        self.store.read(|db| shoal_store::agent_wrappers(db)).await
+        self.store.read(shoal_store::agent_wrappers).await
     }
 
     /// What the agents of executions run now, which is theirs wherever the
@@ -1173,7 +1174,7 @@ pub fn other_executions(
 
 /// Mark the executions a stopped daemon left running as of unknown state,
 /// which the next one resolves once it sees whether they still run.
-pub fn interrupt_running(tx: &Transaction<'_>) -> Result<()> {
+pub fn interrupt_running(tx: &Write<'_>) -> Result<()> {
     tx.execute(
         "UPDATE executions SET state=?1 WHERE state=?2",
         [ExecutionState::Unknown, ExecutionState::Running],
@@ -1183,14 +1184,14 @@ pub fn interrupt_running(tx: &Transaction<'_>) -> Result<()> {
 
 /// Delete the executions of the space `id`, and the queue entries that
 /// restore or opened them, as its kind changes under it.
-pub fn forget_space(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute("DELETE FROM executions WHERE space_id=?1", [id])?;
     tx.execute("DELETE FROM agent_queue WHERE space_id=?1", [id])?;
     Ok(())
 }
 
 /// Delete the executions of the space `id` that run no agent.
-pub fn forget_commands(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+pub fn forget_commands(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(
         "DELETE FROM executions WHERE space_id=?1 AND agent IS NULL",
         [id],

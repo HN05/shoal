@@ -1,12 +1,13 @@
 //! A stand-in for the rest of the daemon, which the tests of the hub's own
 //! operations build the service over.
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_core::config::Config;
 use shoal_daemon_base::{
     alerts::{NewAlert, Sent},
@@ -526,13 +527,13 @@ impl Records for StandInRecords {
         Ok(None)
     }
 
-    fn renumber_alert(&self, tx: &Transaction<'_>, from: i64, to: i64) -> Result<bool> {
+    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
         shoal_daemon_base::alerts::numbering::renumber(tx, from, to)
     }
 
     fn renumber_space(
         &self,
-        _: &Transaction<'_>,
+        _: &Write<'_>,
         _: &SpaceId,
         _: SpaceNumber,
         _: SpaceNumber,

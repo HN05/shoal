@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
+use shoal_store::Write;
 
 use super::gates::{GuardMode, ResourceGuard};
 use crate::{
@@ -240,7 +241,7 @@ pub enum Authority {
 }
 
 impl Authority {
-    fn ensure(self, tx: &rusqlite::Transaction<'_>, id: &SpaceId, name: &str) -> Result<()> {
+    fn ensure(self, tx: &Connection, id: &SpaceId, name: &str) -> Result<()> {
         if let Authority::Caller = self {
             return Ok(());
         }
@@ -262,7 +263,7 @@ impl Authority {
 /// Returns the hold as it stands: a held name keeps the hold as it was
 /// placed.
 fn place(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     name: &str,
     reason: Option<&str>,
@@ -281,12 +282,7 @@ fn place(
 
 /// An agent releases only the holds agents placed. Releasing ends the
 /// hold's approval, so holding it again needs another.
-fn release(
-    tx: &rusqlite::Transaction<'_>,
-    id: &SpaceId,
-    name: &str,
-    released_by: HoldPlacer,
-) -> Result<()> {
+fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) -> Result<()> {
     let placed_by: Option<HoldPlacer> = tx
         .query_row(
             "SELECT placed_by FROM space_holds WHERE space_id=?1 AND name=?2",
@@ -309,7 +305,7 @@ fn release(
 /// Runs in the transaction that approved `request`, and refuses where a new
 /// hold is refused: a decision never stands without its hold.
 pub fn place_approved(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     request: &ApprovalRequest,
     removing: &crate::spaces::Removing,
 ) -> Result<()> {
@@ -322,7 +318,7 @@ pub fn place_approved(
 }
 
 fn insert(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     name: &str,
     reason: Option<&str>,

@@ -32,16 +32,17 @@ fn space() -> SpaceId {
 
 #[test]
 fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result<()> {
-    let db = chat()?;
+    let mut db = chat()?;
+    let db = &crate::test_support::write(&mut db).unwrap();
     let from = side("claude", Some("before"), IntegrationKind::Claude);
     let to = side("codex", None, IntegrationKind::Codex);
-    record(&db, &space(), &from, &to)?;
+    record(db, &space(), &from, &to)?;
     let execution = ExecutionId::from("codex-run".to_owned());
-    started(&db, &space(), &execution, &AgentSessionId::from("after"))?;
+    started(db, &space(), &execution, &AgentSessionId::from("after"))?;
     // A later session of the same agent starts nothing.
-    started(&db, &space(), &execution, &AgentSessionId::from("later"))?;
+    started(db, &space(), &execution, &AgentSessionId::from("later"))?;
 
-    let continued = continued_from(&db, &space())?;
+    let continued = continued_from(db, &space())?;
     assert_eq!(continued.len(), 1);
     assert_eq!(continued[&AgentSessionId::from("after")], from);
     let events: Vec<String> = db
@@ -73,32 +74,34 @@ fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result
 
 #[test]
 fn a_session_of_another_agent_leaves_the_handoff_waiting() -> Result<()> {
-    let db = chat()?;
+    let mut db = chat()?;
+    let db = &crate::test_support::write(&mut db).unwrap();
     db.execute(
         "INSERT INTO executions(id,space_id,state,agent) VALUES ('claude-run','chat','running','claude')",
         [],
     )?;
     let from = side("claude", Some("before"), IntegrationKind::Claude);
     record(
-        &db,
+        db,
         &space(),
         &from,
         &side("codex", None, IntegrationKind::Codex),
     )?;
     let claude = ExecutionId::from("claude-run".to_owned());
-    started(&db, &space(), &claude, &AgentSessionId::from("other"))?;
-    assert!(continued_from(&db, &space())?.is_empty());
+    started(db, &space(), &claude, &AgentSessionId::from("other"))?;
+    assert!(continued_from(db, &space())?.is_empty());
     Ok(())
 }
 
 #[test]
 fn a_new_handoff_drops_one_that_never_started_a_session() -> Result<()> {
-    let db = chat()?;
+    let mut db = chat()?;
+    let db = &crate::test_support::write(&mut db).unwrap();
     let claude = side("claude", Some("before"), IntegrationKind::Claude);
     let gemini = side("gemini", None, IntegrationKind::None);
-    record(&db, &space(), &claude, &gemini)?;
+    record(db, &space(), &claude, &gemini)?;
     record(
-        &db,
+        db,
         &space(),
         &claude,
         &side("codex", None, IntegrationKind::Codex),
@@ -110,10 +113,11 @@ fn a_new_handoff_drops_one_that_never_started_a_session() -> Result<()> {
 
 #[test]
 fn handoffs_go_with_their_space() -> Result<()> {
-    let db = chat()?;
+    let mut db = chat()?;
+    let db = &crate::test_support::write(&mut db).unwrap();
     let from = side("claude", Some("before"), IntegrationKind::Claude);
     record(
-        &db,
+        db,
         &space(),
         &from,
         &side("codex", None, IntegrationKind::Codex),

@@ -1,11 +1,12 @@
 //! What `shoal-coordination` needs of the rest of the daemon, which the
 //! daemon implements here.
+use shoal_store::Write;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_coordination::daemon::{
     Agents, Attaching, Callers, Files, Hub, KeptFinding, Links, PassedUp, Records, Repositories,
     Reviews, Spaces,
@@ -178,7 +179,7 @@ impl Files for Manager {
                         ..alert
                     };
                     let attacher = attacher.clone();
-                    let record = Box::new(move |tx: &Transaction<'_>, id: &SpaceId| {
+                    let record = Box::new(move |tx: &shoal_store::Write<'_>, id: &SpaceId| {
                         let source = FileSource::Message;
                         crate::daemon::workspace_files::record(tx, id, source, &attacher, &copies)
                     });
@@ -486,7 +487,7 @@ impl Records for CoordinationRecords {
         shoal_reviews::written::store::pending_of(db, workspace, &writer)
     }
 
-    fn place_approved_hold(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
+    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
         crate::daemon::holds::place_approved(tx, request, &self.0)
     }
 
@@ -498,12 +499,7 @@ impl Records for CoordinationRecords {
         crate::daemon::turn_state::turn_of(db, space)
     }
 
-    fn queue_alert_in(
-        &self,
-        tx: &Transaction<'_>,
-        id: &SpaceId,
-        alert: &NewAlert,
-    ) -> Result<Recorded> {
+    fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Recorded> {
         let queued = crate::daemon::messages::queue_in(
             tx,
             &crate::daemon::agent_service::AgentRecords,

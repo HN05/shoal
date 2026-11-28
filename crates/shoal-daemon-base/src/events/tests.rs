@@ -77,10 +77,11 @@ async fn an_agent_ends_once_whether_a_stop_or_its_exit_reports_it() {
 
 #[test]
 fn link_events_include_item_kind_and_url() -> Result<()> {
-    let db = shoal_store::test_support::migrated()?;
-    seeds::ready_workspace(&db, "repo", "w", "worker")?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    seeds::ready_workspace(db, "repo", "w", "worker")?;
     super::record_link(
-        &db,
+        db,
         &SpaceId::from("w"),
         super::EventKind::Linked,
         crate::model::Relation::Assigned,
@@ -103,8 +104,9 @@ fn link_events_include_item_kind_and_url() -> Result<()> {
 
 #[test]
 fn item_activity_events_include_item_and_update_details() -> Result<()> {
-    let db = shoal_store::test_support::migrated()?;
-    seeds::ready_workspace(&db, "repo", "w", "worker")?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    seeds::ready_workspace(db, "repo", "w", "worker")?;
     let update = crate::forge::updates::Update {
         url: "https://forge.example/team/repo/pulls/7".into(),
         kind: crate::forge::updates::UpdateKind::Comment,
@@ -114,7 +116,7 @@ fn item_activity_events_include_item_and_update_details() -> Result<()> {
         workspace: None,
     };
     super::record_item_activity(
-        &db,
+        db,
         &SpaceId::from("w"),
         crate::forge::items::link::LinkKind::Pr,
         &update.url,
@@ -137,11 +139,12 @@ fn item_activity_events_include_item_and_update_details() -> Result<()> {
 fn run_link_activity_and_approval_events_read_back() -> Result<()> {
     use super::EventDetails;
     use crate::forge::items::link::LinkKind;
-    let db = shoal_store::test_support::migrated()?;
-    seeds::ready_workspace(&db, "repo", "w", "worker")?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    seeds::ready_workspace(db, "repo", "w", "worker")?;
     let url = "https://forge.example/team/repo/actions/runs/2765";
     super::record_link(
-        &db,
+        db,
         &SpaceId::from("w"),
         super::EventKind::Linked,
         crate::model::Relation::Related,
@@ -156,9 +159,9 @@ fn run_link_activity_and_approval_events_read_back() -> Result<()> {
         check: None,
         workspace: None,
     };
-    super::record_item_activity(&db, &SpaceId::from("w"), LinkKind::Ci, url, &update)?;
+    super::record_item_activity(db, &SpaceId::from("w"), LinkKind::Ci, url, &update)?;
     super::record_item(
-        &db,
+        db,
         &SpaceId::from("w"),
         LinkKind::Ci,
         url,
@@ -188,18 +191,19 @@ fn run_link_activity_and_approval_events_read_back() -> Result<()> {
 #[test]
 fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
     use super::{EventDetails, EventKind};
-    let db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let checkout = std::path::Path::new("/repo");
-    seeds::repository(&db, &test_support::repository("repo", checkout))?;
+    seeds::repository(db, &test_support::repository("repo", checkout))?;
     let mut chat = test_support::chat("c", Some("repo"), "chat", checkout);
     chat.name = "planner".into();
-    seeds::chat(&db, &chat)?;
+    seeds::chat(db, &chat)?;
     db.execute(
         "INSERT INTO space_review(space_id,url,kind) VALUES ('c','',NULL)",
         [],
     )?;
     super::record_link(
-        &db,
+        db,
         &SpaceId::from("c"),
         EventKind::Linked,
         crate::model::Relation::Assigned,
@@ -257,8 +261,9 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
 #[test]
 fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
     use serde_json::json;
-    let db = shoal_store::test_support::migrated()?;
-    seeds::ready_workspace(&db, "repo", "w", "worker")?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    seeds::ready_workspace(db, "repo", "w", "worker")?;
     let id = SpaceId::from("w");
     let url = "https://forge.example/team/repo/pulls/12";
     let blocker = serde_json::from_value(json!({
@@ -292,14 +297,14 @@ fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
         cause: None,
     };
     record(
-        &db,
+        db,
         &id,
         SpaceEvent::Retained,
         EventCause::Idle,
         Some("busy"),
     )?;
     record_link(
-        &db,
+        db,
         &id,
         EventKind::Linked,
         crate::model::Relation::Assigned,
@@ -307,19 +312,19 @@ fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
         url,
     )?;
     record_item(
-        &db,
+        db,
         &id,
         crate::forge::items::link::LinkKind::Pr,
         url,
         ItemChange::Merge,
     )?;
     let pr = crate::forge::items::link::LinkKind::Pr;
-    record_item_activity(&db, &id, pr, url, &update)?;
-    record_blocker(&db, &id, EventKind::BlockerCleared, &blocker)?;
-    record_absorb(&db, &id, EventKind::AbsorbedSpace, &absorb)?;
-    record_progress(&db, &id, &progress)?;
-    record_no_merge_runs(&db, &id, &merge)?;
-    insert_agent(&db, &id, EventKind::AgentExited, agent)?;
+    record_item_activity(db, &id, pr, url, &update)?;
+    record_blocker(db, &id, EventKind::BlockerCleared, &blocker)?;
+    record_absorb(db, &id, EventKind::AbsorbedSpace, &absorb)?;
+    record_progress(db, &id, &progress)?;
+    record_no_merge_runs(db, &id, &merge)?;
+    insert_agent(db, &id, EventKind::AgentExited, agent)?;
 
     let mut statement = db.prepare("SELECT record FROM space_events ORDER BY id")?;
     let records = statement

@@ -14,6 +14,7 @@ use shoal_protocol::{
     model::{Assigner, Space},
     space_names::SpaceSelector,
 };
+use shoal_store::Write;
 
 use crate::{Links, daemon::Daemon, space::LinkSpace};
 
@@ -247,7 +248,7 @@ pub fn settled_here(db: &Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
 
 /// Record that an agent of the space `id` ended: the issues an agent assigned
 /// it count as worked only while it has an agent again.
-pub fn agent_ended(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn agent_ended(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "UPDATE space_issue SET linked_by=?2 WHERE space_id=?1 AND linked_by=?3",
         params![id, Assigner::User, Assigner::Agent],
@@ -256,7 +257,7 @@ pub fn agent_ended(db: &Connection, id: &SpaceId) -> Result<()> {
 }
 
 /// Record that this Shoal put or kept the agent account on the issue `url`.
-pub fn record_agent_assigned(db: &Connection, url: &str) -> Result<()> {
+pub fn record_agent_assigned(db: &Write<'_>, url: &str) -> Result<()> {
     db.execute(
         "INSERT OR IGNORE INTO agent_assigned_issues(url) VALUES (?1)",
         [url],
@@ -274,14 +275,14 @@ pub fn agent_assigned_here(db: &Connection, url: &str) -> Result<bool> {
 }
 
 /// Forget that this Shoal put the agent account on the issue `url`.
-pub fn forget_agent_assigned(db: &Connection, url: &str) -> Result<()> {
+pub fn forget_agent_assigned(db: &Write<'_>, url: &str) -> Result<()> {
     db.execute("DELETE FROM agent_assigned_issues WHERE url=?1", [url])?;
     Ok(())
 }
 
 /// Leave the agent account on `issues`, which a space that moved to
 /// another machine links, to that machine, where no space here settles it.
-pub fn hand_over_agent(db: &Connection, issues: &[ItemRef]) -> Result<()> {
+pub fn hand_over_agent(db: &Write<'_>, issues: &[ItemRef]) -> Result<()> {
     for url in issues {
         db.execute(
             "DELETE FROM agent_assigned_issues WHERE url=?1 AND NOT EXISTS(

@@ -1,8 +1,9 @@
 //! Acquiring a resource lease: claiming it in one transaction, renewing one
 //! held under the same name, and freeing capacity asleep agents hold.
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -224,7 +225,7 @@ pub(super) struct Claimant {
 /// its own outcome in `Store::write_committing`. Earlier queued requests keep
 /// new claims busy but never block renewal or approval.
 pub(super) fn acquire_lease(
-    tx: Transaction<'_>,
+    tx: Write<'_>,
     records: &dyn Records,
     claimant: Claimant,
     scope: Scope,
@@ -364,7 +365,7 @@ pub(super) fn acquire_lease(
 /// reason and, for the user's request, becoming the user's, as long as the
 /// request does not contradict it.
 pub(super) fn renew_lease(
-    tx: Transaction<'_>,
+    tx: Write<'_>,
     existing: &ResourceLease,
     scope: &Scope,
     request: ResourceRequest,

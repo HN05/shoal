@@ -1,9 +1,11 @@
 //! Cooperative TCP port reservations owned by a worktree.
 pub use crate::model::PortRequest;
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Transaction, params};
+use rusqlite::Connection;
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
+use shoal_store::Write;
 use std::{
     io,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -288,7 +290,7 @@ enum Selection {
 /// Claim or renew atomically, returning the outcome and any port conflict to
 /// report. Records and approval requests commit; a suggestion changes nothing.
 fn claim_port(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     claim: PortClaim,
 ) -> Result<(Acquisition, Option<String>)> {
@@ -363,7 +365,7 @@ fn claim_port(
 /// An existing reservation with the same name is returned again, refreshing
 /// its reason, as long as the request does not contradict it.
 fn renew_reservation(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     existing: &PortReservation,
     request: PortRequest,
 ) -> Result<PortReservation> {
@@ -388,7 +390,7 @@ fn renew_reservation(
 
 /// The preferred port when no reservation holds it and it is free, otherwise
 /// the first free port in the range, which the conflict policy may only suggest.
-fn select_port(tx: &Transaction<'_>, claim: &PortClaim) -> Result<Selection> {
+fn select_port(tx: &Connection, claim: &PortClaim) -> Result<Selection> {
     let reserved = store::ports(tx, None)?;
     if let Some(port) = claim.preferred
         && !reserved.iter().any(|p| p.port == port)
@@ -412,7 +414,7 @@ fn select_port(tx: &Transaction<'_>, claim: &PortClaim) -> Result<Selection> {
     })
 }
 
-fn insert_reservation(tx: &Transaction<'_>, reservation: &PortReservation) -> Result<()> {
+fn insert_reservation(tx: &Write<'_>, reservation: &PortReservation) -> Result<()> {
     tx.execute(
         "INSERT INTO ports (workspace_id,name,port,env_var,reason) VALUES (?1,?2,?3,?4,?5)",
         params![

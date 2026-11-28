@@ -1,6 +1,7 @@
 //! The journal's write path: it builds each space event from the
 //! [`SpaceEvent`] it records and the space's record, and stores it.
 //! `docs/design/daemon.md` describes the journal.
+use crate::Write;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::repository_ids::RepositoryId;
@@ -19,12 +20,24 @@ pub use functions::register;
 
 /// Record `event` for the space `id`, in the transaction that makes the
 /// change it records. A space that is gone records nothing.
-pub fn append(db: &Connection, id: &SpaceId, event: SpaceEvent) -> Result<()> {
+pub fn append(db: &Write<'_>, id: &SpaceId, event: SpaceEvent) -> Result<()> {
     append_caused(db, id, event, None, None)
 }
 
 /// [`append`] `event` with what caused it and the error it ended with.
 pub fn append_caused(
+    db: &Write<'_>,
+    id: &SpaceId,
+    event: SpaceEvent,
+    cause: Option<EventCause>,
+    error: Option<&str>,
+) -> Result<()> {
+    record_caused(db, id, event, cause, error)
+}
+
+/// [`append_caused`] on the connection a trigger's function receives, which
+/// writes inside the statement that fired it.
+fn record_caused(
     db: &Connection,
     id: &SpaceId,
     event: SpaceEvent,
@@ -129,7 +142,7 @@ fn workspaces_only(event: &SpaceEvent) -> bool {
 }
 
 /// Record `details`, an event of Shoal itself, which belongs to no space.
-pub fn append_shoal(db: &Connection, details: &ShoalEventDetails) -> Result<()> {
+pub fn append_shoal(db: &Write<'_>, details: &ShoalEventDetails) -> Result<()> {
     insert(db, &Row::shoal_event(details)?)
 }
 

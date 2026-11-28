@@ -2,9 +2,11 @@
 //! alert about a thread names it as its subject, so withdrawing the thread
 //! takes back those still unread.
 use crate::{Coordination, daemon::Daemon};
+use rusqlite::Connection;
+use shoal_store::Write;
 
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     changes::ChangeSize,
@@ -107,7 +109,7 @@ fn alert(thread: &Thread, post: Option<&Post>, kind: AlertKind, message: String)
 /// that takes no alert, as while it is being removed, is skipped and
 /// logged.
 pub(super) fn deliver(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     thread: &Thread,
     post: Option<&Post>,
@@ -157,13 +159,13 @@ pub(super) fn deliver(
 }
 
 /// Whether the space `id` is this machine's.
-fn here(tx: &Transaction<'_>, id: &SpaceId) -> Result<bool> {
+fn here(tx: &Connection, id: &SpaceId) -> Result<bool> {
     shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [id])
 }
 
 /// Take back the unread alerts about `thread` that `party` has; whether
 /// there were any.
-pub(super) fn retract(tx: &Transaction<'_>, thread: &Thread, party: &Party) -> Result<bool> {
+pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<bool> {
     let recipient = match party {
         Party::User => None,
         Party::Space(id) => Some(id),
@@ -176,7 +178,7 @@ pub(super) fn retract(tx: &Transaction<'_>, thread: &Thread, party: &Party) -> R
 }
 
 /// Take back the alert `id` while it is unread; whether it was.
-pub(super) fn retract_alert(tx: &Transaction<'_>, id: i64) -> Result<bool> {
+pub(super) fn retract_alert(tx: &Write<'_>, id: i64) -> Result<bool> {
     Ok(tx.execute("DELETE FROM alerts WHERE id=?1 AND read=0", [id])? > 0)
 }
 
@@ -448,7 +450,7 @@ fn hint(thread: &Thread, side: Side) -> String {
 /// that linked it, each once and none to its sender, recording on the post
 /// the alert that carried it to the side across.
 pub(super) fn deliver_post(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     thread: &Thread,
     delivered: &mut Delivered,

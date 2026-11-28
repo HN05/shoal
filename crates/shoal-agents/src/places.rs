@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_core::sessions::OriginExt;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use shoal_store::origins::{OriginColumns, origin};
 
 use crate::Agents;
@@ -28,7 +29,7 @@ pub struct ExecutionPlace {
 /// Record `place` for `execution` of `workspace` in its registration, so
 /// an agent that cannot take its place over never starts.
 pub fn record_execution_place(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     execution: &ExecutionId,
     workspace: &SpaceId,
     place: &ExecutionPlace,
@@ -56,7 +57,7 @@ pub fn record_execution_place(
 /// starts there, and one Shoal opened for the chat is recorded as the
 /// chat's own, as [`Manager::record_owned_place`] records a workspace's, so
 /// the chat's removal closes either.
-pub fn record_chat_place(db: &Connection, chat: &SpaceId, place: &Origin) -> Result<()> {
+pub fn record_chat_place(db: &Write<'_>, chat: &SpaceId, place: &Origin) -> Result<()> {
     if place.owned && place.place.is_some() {
         insert_owned(db, chat, place)?;
     }
@@ -101,7 +102,7 @@ fn on_server_of(
 }
 
 /// Make `space` the owner of `place` when the daemon records it.
-fn take_over(db: &Connection, space: &SpaceId, place: &Origin) -> Result<()> {
+fn take_over(db: &Write<'_>, space: &SpaceId, place: &Origin) -> Result<()> {
     db.execute(
         "UPDATE owned_places SET space_id=?1
          WHERE origin_host=?2 AND server=?3 AND origin_place=?4",
@@ -244,7 +245,7 @@ impl Agents {
 
 /// Forget the record of `place`, the instance it names: a later instance
 /// under its ID keeps its own record.
-fn forget_owned(db: &Connection, place: &Origin) -> Result<()> {
+fn forget_owned(db: &Write<'_>, place: &Origin) -> Result<()> {
     db.execute(
         "DELETE FROM owned_places WHERE origin_host=?1 AND server=?2 AND origin_place=?3
          AND origin_instance IS ?4",
@@ -256,7 +257,7 @@ fn forget_owned(db: &Connection, place: &Origin) -> Result<()> {
 /// Record `origin` as owned by `space` unless that place is recorded
 /// already. A record of an earlier instance under the same ID, which a host
 /// that reuses IDs left, gives way to it.
-fn insert_owned(db: &Connection, space: &SpaceId, origin: &Origin) -> Result<()> {
+fn insert_owned(db: &Write<'_>, space: &SpaceId, origin: &Origin) -> Result<()> {
     let server = origin.server();
     let columns = OriginColumns::of(origin)?;
     db.execute(

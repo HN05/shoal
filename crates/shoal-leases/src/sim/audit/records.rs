@@ -2,12 +2,13 @@
 //! and status in columns, which queries read, and its other fields in its
 //! record.
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
+use shoal_store::Write;
 
 use super::{AuditEntry, CleanAction, CleanRequest, CleanRequestStatus, EvictedDevice, SimRequest};
 use crate::time::UnixTime;
@@ -127,7 +128,7 @@ fn decoded(id: i64, row: &Row<'_>) -> Result<AuditEntry> {
 }
 
 /// Record `audit`, in place of the row of its request ID.
-pub fn save(db: &Connection, audit: &CleanRequest) -> Result<()> {
+pub fn save(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
     let CleanRequest {
         workspace_id,
         workspace_name,
@@ -195,7 +196,7 @@ pub fn save(db: &Connection, audit: &CleanRequest) -> Result<()> {
 }
 
 /// Mark the clean requests a stopped daemon left running as interrupted.
-pub fn interrupt(tx: &Transaction<'_>) -> Result<()> {
+pub fn interrupt(tx: &Write<'_>) -> Result<()> {
     tx.execute(
         "UPDATE simulator_clean_requests SET status=?1 WHERE status=?2",
         [

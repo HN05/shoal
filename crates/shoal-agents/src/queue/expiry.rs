@@ -1,4 +1,5 @@
 //! Atomic expiry of starting queue entries and its reportable failures.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -27,7 +28,7 @@ pub enum FailedStart {
 /// reportable failures, which the caller reports only once its transaction
 /// commits.
 pub fn expire_starts(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     held: &HashSet<QueueEntryId>,
     cutoff: crate::time::UnixTime,
 ) -> Result<Vec<FailedStart>> {
@@ -63,7 +64,7 @@ pub fn expire_starts(
 }
 
 /// End the expired launch `id`, which its recorded space keeps as failed.
-fn expire_launch(tx: &rusqlite::Transaction<'_>, id: &QueueEntryId) -> Result<Option<FailedStart>> {
+fn expire_launch(tx: &Write<'_>, id: &QueueEntryId) -> Result<Option<FailedStart>> {
     let failed = super::failures::end_start(tx, id, ENDED)?;
     Ok(failed.map(|failed| match (failed.space, failed.kept) {
         (Some(space), true) => FailedStart::KeptLaunch(space),

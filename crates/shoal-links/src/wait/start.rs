@@ -6,6 +6,7 @@ use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{items::reference::ItemRef, updates::UpdateKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
+use shoal_store::Write;
 use tokio::sync::watch;
 
 use super::{
@@ -161,7 +162,7 @@ struct Starting {
 /// an update.
 fn start_followed(
     records: &dyn Records,
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     reads: Vec<(String, Snapshot)>,
     starting: &Starting,

@@ -5,6 +5,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::cancel;
 use crate::{
@@ -53,7 +54,7 @@ impl Unretried {
 /// went unretried, together, keeping the latest failure of a run of them.
 /// Whether the note is new.
 fn record(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     space_id: &SpaceId,
     execution: &ExecutionId,
     failure: TurnFailure,
@@ -84,7 +85,7 @@ pub fn failure(db: &Connection, execution: &ExecutionId) -> Result<Option<TurnFa
 /// no failure ended: the agent going idle from a turn ended one that went
 /// through, so the next failed turn is told again.
 pub fn follow_state(
-    db: &Connection,
+    db: &Write<'_>,
     execution: Option<&ExecutionId>,
     previous: Option<AgentState>,
     state: AgentState,

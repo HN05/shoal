@@ -1,12 +1,13 @@
 //! What the agents need of the rest of the daemon, which implements these
 //! traits.
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_core::{
     config::{Effective, repo::ConfigLayers},
     hooks::HookKind,
@@ -691,13 +692,13 @@ impl<T> Daemon for T where
 pub trait Records: Send + Sync {
     /// Forget the commands the agent of the space `id` left running, which
     /// no hook reports the end of once it is idle.
-    fn end_commands(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()>;
+    fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     fn stop_recorded(&self, db: &Connection, id: &ExecutionId) -> Result<bool>;
 
     /// Wake the agent of the space `id` if it is asleep: the restores Shoal
     /// queued on its own for it wait only for their turn in the agent queue.
-    fn wake_asleep(&self, db: &Connection, id: &SpaceId) -> Result<()>;
+    fn wake_asleep(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// Whether the agent of the space `id`, or of a space below it whose
     /// activity it receives while the spaces `own` have agents of their
@@ -736,31 +737,27 @@ pub trait Records: Send + Sync {
 
     /// Record that the preparation of the workspace `id` waits for its
     /// agent, which stopped.
-    fn note_preparation_stopped(&self, db: &Connection, id: &SpaceId) -> Result<()>;
+    fn note_preparation_stopped(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// Record that the agent of the space `id` ended, for the issues it was
     /// assigned.
-    fn agent_ended(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()>;
+    fn agent_ended(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// Give the user back the requests the space `id` decides, which its
     /// agent leaves.
-    fn release_decided_by(
-        &self,
-        tx: &Transaction<'_>,
-        id: &SpaceId,
-    ) -> Result<Vec<ApprovalRequest>>;
+    fn release_decided_by(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>>;
 
     /// Record the demo `launch` the execution `id` runs in the space `space`.
     fn record_demo(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &ExecutionId,
         space: &SpaceId,
         launch: &shoal_protocol::demos::Launch,
     ) -> Result<()>;
 
     /// Record that the demo of the execution `id` runs.
-    fn mark_demo_run(&self, tx: &Transaction<'_>, id: &ExecutionId) -> Result<()>;
+    fn mark_demo_run(&self, tx: &Write<'_>, id: &ExecutionId) -> Result<()>;
 
     /// The launch of the demo the execution `id` runs.
     fn demo_launch(
@@ -789,7 +786,7 @@ pub trait Records: Send + Sync {
     /// Record `mode` and `narrowing` as the space `id`'s agent's.
     fn record_space_mode(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         mode: &ModeName,
         narrowing: &PermissionsConfig,
@@ -797,11 +794,11 @@ pub trait Records: Send + Sync {
 
     /// Reserve the workspace `id`, ready, failed or preparing, for its
     /// setup, clearing what an earlier one recorded; whether it was.
-    fn reserve_setup(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<bool>;
+    fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool>;
 
     /// End the setup of the workspace `id` while it prepares: ready
     /// without an `error`, failed with one.
-    fn end_setup(&self, tx: &Transaction<'_>, id: &SpaceId, error: Option<&str>) -> Result<()>;
+    fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()>;
 
     /// What the space `id` records that its agent's terminal shows, with
     /// `pushing` telling which operations still push what the user

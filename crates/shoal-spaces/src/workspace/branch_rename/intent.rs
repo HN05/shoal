@@ -1,9 +1,10 @@
 //! The stored rename intent: the reserved branch a workspace is moving to.
 use crate::Spaces;
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
+use shoal_store::Write;
 
 use crate::{git, model::Workspace};
 
@@ -14,7 +15,7 @@ pub(super) struct RenameIntent {
 
 impl RenameIntent {
     /// Runs in the caller's transaction.
-    pub(super) fn record(&self, db: &Connection, workspace_id: &SpaceId) -> Result<()> {
+    pub(super) fn record(&self, db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
         db.execute(
             "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,?2)",
             params![workspace_id, self.branch],
@@ -80,7 +81,7 @@ impl Spaces {
     }
 }
 
-fn release(db: &Connection, workspace_id: &SpaceId) -> Result<()> {
+fn release(db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
     db.execute(
         "DELETE FROM workspace_renames WHERE workspace_id=?1",
         [workspace_id],

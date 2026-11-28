@@ -5,6 +5,7 @@ use crate::{
     daemon::{Daemon, Records},
 };
 use anyhow::{Context as _, Result, bail, ensure};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::Member,
@@ -293,11 +294,7 @@ impl Opened {
 
     /// The pending review its opener writes of its holder, which a thread
     /// without a kind joins.
-    fn joined_review(
-        &self,
-        tx: &rusqlite::Transaction<'_>,
-        outside: &dyn Records,
-    ) -> Result<Option<ReviewId>> {
+    fn joined_review(&self, tx: &Connection, outside: &dyn Records) -> Result<Option<ReviewId>> {
         match (self.kind, &self.holder) {
             (None, Some(holder)) => {
                 let writer = self.opener.as_ref().map(|opener| &opener.id);

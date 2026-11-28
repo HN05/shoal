@@ -18,6 +18,7 @@ mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod tree;
+mod write;
 
 pub use executions::{
     AgentExecution, EXECUTION_COLUMNS, agent_executions, agent_wrappers, all_executions, execution,
@@ -33,3 +34,4 @@ pub use ports::ports;
 pub use rows::{REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, repository, workspace};
 pub use sql::{exists, json_column, json_text, narrowing_column};
 pub use store::Store;
+pub use write::Write;

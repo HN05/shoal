@@ -1,10 +1,11 @@
 //! The record of a conversion whose agent has yet to start in the new
 //! place.
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::handoff::Taking;
 use super::record::ChatRow;
@@ -136,7 +137,7 @@ pub struct ConvertedChat {
     pub narrowing: PermissionsConfig,
 }
 
-pub fn record(tx: &Transaction<'_>, id: &SpaceId, pending: &Pending) -> Result<()> {
+pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<()> {
     let (target, preparation, record) = pending.columns()?;
     tx.execute(
         "INSERT INTO space_conversions(space_id,target,preparation,record)
@@ -147,11 +148,7 @@ pub fn record(tx: &Transaction<'_>, id: &SpaceId, pending: &Pending) -> Result<(
 }
 
 /// Writes `id`'s conversion back when `edit` changed it.
-fn change(
-    tx: &Transaction<'_>,
-    id: &SpaceId,
-    edit: impl FnOnce(&mut Pending) -> bool,
-) -> Result<()> {
+fn change(tx: &Write<'_>, id: &SpaceId, edit: impl FnOnce(&mut Pending) -> bool) -> Result<()> {
     let Some(mut pending) = pending(tx, id)? else {
         return Ok(());
     };
@@ -197,7 +194,7 @@ pub fn all_pending(db: &Connection) -> Result<Vec<(SpaceId, Pending)>> {
 }
 
 /// The agent's restart in the workspace waits for its end.
-pub fn record_preparation(tx: &Transaction<'_>, id: &SpaceId, operation: &str) -> Result<()> {
+pub fn record_preparation(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<()> {
     change(tx, id, |pending| match pending {
         Pending::Workspace(to) => {
             to.preparation = Some(operation.to_owned());
@@ -211,7 +208,7 @@ pub fn record_preparation(tx: &Transaction<'_>, id: &SpaceId, operation: &str) -
 /// before the conversion recorded its preparation, which starts first,
 /// records that preparation too.
 pub fn record_prepared(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     operation: &str,
     hook_failure: Option<&str>,
@@ -233,7 +230,7 @@ pub fn record_prepared(
 }
 
 /// The agent that carries on stays stopped once the conversion is made.
-pub fn hold(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+pub fn hold(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     change(tx, id, |pending| match pending {
         Pending::Chat(ToChat { held, .. }) | Pending::Agent(ToAgent { held, .. }) => {
             *held = true;
@@ -244,7 +241,7 @@ pub fn hold(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// Runs once its agent started in the new place.
-pub fn forget(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute("DELETE FROM space_conversions WHERE space_id=?1", [id])?;
     Ok(())
 }
@@ -254,7 +251,7 @@ pub fn forget(db: &Connection, id: &SpaceId) -> Result<()> {
 /// An agent tool that takes the work over takes it from a stopped agent
 /// too.
 pub fn record_chat_conversion(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     chat: ConvertedChat,
     carrying: Carrying,
@@ -276,7 +273,7 @@ pub fn record_chat_conversion(
 
 /// Records only while that agent's execution runs.
 pub fn record_agent_switch(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     execution: ExecutionId,
     taking: Taking,
@@ -294,7 +291,7 @@ pub fn record_agent_switch(
 
 /// No agent starts there until the space's sessions are copied.
 pub fn record_stopped_switch(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     execution: ExecutionId,
     taking: Taking,

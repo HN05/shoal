@@ -1,4 +1,5 @@
 //! What the repositories need of the rest of the daemon.
+use shoal_store::Write;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -6,7 +7,7 @@ use std::{
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_core::shoal_dirs::ShoalDir;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::run_usage::RunUsage;
@@ -228,14 +229,14 @@ pub trait Records: Send + Sync {
 
     /// Mark the workspaces of the repository `id`, whose directory moves,
     /// as reconciling.
-    fn reconcile_workspaces(&self, tx: &Transaction<'_>, id: &RepositoryId) -> Result<()>;
+    fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 
     /// Return the workspace `id` to `state`, which it had before its
     /// repository's directory moved, dropping an error a restart recorded
     /// meanwhile once it is ready.
     fn restore_workspace_state(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         state: WorkspaceState,
     ) -> Result<()>;
@@ -244,14 +245,14 @@ pub trait Records: Send + Sync {
     /// inside `source`, its directory that moved, at `destination`.
     fn rebase_paths(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &RepositoryId,
         source: &Path,
         destination: &Path,
     ) -> Result<()>;
 
     /// Forget the resource pools of the repository `id`, which goes.
-    fn forget_repository_pools(&self, tx: &Transaction<'_>, id: &RepositoryId) -> Result<()>;
+    fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 }
 
 /// What other subsystems record of a repository's use.

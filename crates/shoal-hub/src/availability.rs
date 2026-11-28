@@ -1,9 +1,9 @@
 //! Each machine's availability, which the hub works out and tells the
 //! machine.
+use rusqlite::Connection;
 use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
-use rusqlite::Transaction;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
     MemberKind,
@@ -104,7 +104,7 @@ fn there_for(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Durat
 }
 
 /// The availability of the machine `member` at `now`.
-fn of_member(tx: &Transaction<'_>, member: &MemberId, now: UnixTime) -> Result<Classified> {
+fn of_member(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<Classified> {
     let (battery, setting) = members::description(tx, member)?;
     let history = presence::history(tx, member, now)?;
     Ok(classify(battery, setting, &history, now))
@@ -112,7 +112,7 @@ fn of_member(tx: &Transaction<'_>, member: &MemberId, now: UnixTime) -> Result<C
 
 /// The availability of each of `machines` at `now`.
 pub(super) fn of_machines(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     machines: impl IntoIterator<Item = MemberId>,
     now: UnixTime,
 ) -> Result<HashMap<MemberId, Classified>> {

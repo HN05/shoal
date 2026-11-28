@@ -1,11 +1,12 @@
 //! The interfaces through which the hub reaches the rest of the daemon.
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_daemon_base::{alerts::NewAlert, callers::Caller, notifications::Coordinators};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -390,13 +391,13 @@ pub trait Records: Send + Sync {
 
     /// Give the alert `from` the number `to`, and the posts it carried
     /// with it, unless an alert here holds `to`; whether it did.
-    fn renumber_alert(&self, tx: &Transaction<'_>, from: i64, to: i64) -> Result<bool>;
+    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool>;
 
     /// Give the space `id` the number `to` instead of `from`, and its
     /// threads and approval requests with it.
     fn renumber_space(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         from: SpaceNumber,
         to: SpaceNumber,

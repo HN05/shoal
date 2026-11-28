@@ -1,5 +1,6 @@
 //! The OOM kills of each space's agent since it last finished a turn, which
 //! make its restores wait for memory to recover and back off as they repeat.
+use shoal_store::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -77,12 +78,7 @@ fn backoff(kills: u32) -> Duration {
 
 /// Count the OOM kill that ended `execution`, the agent of the space `id`, at
 /// `at`, unless it was the last kill counted. Returns whether it counted it.
-pub fn record(
-    db: &Connection,
-    id: &SpaceId,
-    execution: &ExecutionId,
-    at: UnixTime,
-) -> Result<bool> {
+pub fn record(db: &Write<'_>, id: &SpaceId, execution: &ExecutionId, at: UnixTime) -> Result<bool> {
     let counted = db.execute(
         "INSERT INTO agent_oom_kills(space_id,kills,killed_at,execution_id) VALUES (?1,1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE SET
@@ -114,7 +110,7 @@ pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<OomKills>> {
 /// going from `previous`, working, to `state`, idle, without the turn
 /// failing.
 pub fn follow_state(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     previous: Option<AgentState>,
     state: AgentState,

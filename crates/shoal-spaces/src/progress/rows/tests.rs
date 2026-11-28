@@ -17,7 +17,8 @@ fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
 
 #[test]
 fn a_plan_round_trips_through_its_record_and_blocker_rows() -> Result<()> {
-    let db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let id = SpaceId::from("space");
     let plan = Plan {
         status: Some("waiting".into()),
@@ -36,18 +37,18 @@ fn a_plan_round_trips_through_its_record_and_blocker_rows() -> Result<()> {
             ),
         ],
     };
-    write(&db, &id, &plan, UnixTime::from_seconds(5))?;
+    write(db, &id, &plan, UnixTime::from_seconds(5))?;
     let record: String = db.query_row("SELECT record FROM space_progress", [], |row| row.get(0))?;
     assert!(!record.contains("blockers"), "{record}");
     assert_eq!(
-        stored(&db, &id)?,
+        stored(db, &id)?,
         Some((plan.clone(), UnixTime::from_seconds(5)))
     );
     let fewer = Plan {
         blockers: plan.blockers[1..].to_vec(),
         ..plan
     };
-    write(&db, &id, &fewer, UnixTime::from_seconds(6))?;
-    assert_eq!(stored(&db, &id)?.map(|(plan, _)| plan), Some(fewer));
+    write(db, &id, &fewer, UnixTime::from_seconds(6))?;
+    assert_eq!(stored(db, &id)?.map(|(plan, _)| plan), Some(fewer));
     Ok(())
 }

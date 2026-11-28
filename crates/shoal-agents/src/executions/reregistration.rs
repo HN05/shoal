@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_store::Write;
 
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -61,7 +62,7 @@ impl Agents {
 /// plan takes from `home`, in one transaction, as
 /// [`Manager::persist_execution`] does for a new one.
 fn register_again(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &ExecutionId,
     home: &Home,
     place: Option<ExecutionPlace>,

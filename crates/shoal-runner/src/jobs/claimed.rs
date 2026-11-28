@@ -26,7 +26,7 @@ pub struct ClaimedJob {
 
 impl Runner {
     pub async fn claimed_jobs(&self) -> Result<Vec<ClaimedJob>> {
-        self.store.read(|db| claims(db)).await
+        self.store.read(claims).await
     }
 
     /// Record `execution` as the one running the claimed job `id`'s

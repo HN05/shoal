@@ -251,7 +251,7 @@ impl Agents {
         request: &CommandRequest,
         stops: mpsc::UnboundedSender<String>,
     ) -> Result<OneShotAdmission<'_>> {
-        let queued_after = self.store.read(|tx| last_seq(tx)).await?;
+        let queued_after = self.store.read(last_seq).await?;
         let serving = Serving {
             space: admitting.space.clone(),
             queued_after,
@@ -311,7 +311,7 @@ impl Agents {
             oom_killed,
         };
         let (space, repository) = (admitting.space.clone(), admitting.repository.clone());
-        let record = move |tx: &rusqlite::Connection| {
+        let record = move |tx: &shoal_store::Write<'_>| {
             record_run(tx, &repository, &RunKey::Command(command), &run)?;
             record_command_ran(tx, &space, &event)
         };

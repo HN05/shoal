@@ -6,6 +6,7 @@ use crate::execution::recovery::{LastSession, LastSessionExt, StoppedAgent};
 use crate::model::EventCause;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -310,7 +311,7 @@ pub fn kept_record_ids(db: &Connection) -> Result<Vec<SpaceId>> {
 /// under beside the chat. A disposable workspace has none. Runs in the
 /// transaction that commits the conversion, so one that fails leaves them
 /// the workspace's.
-pub fn rekey_converted(tx: &rusqlite::Transaction<'_>, id: &SpaceId) -> Result<()> {
+pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let recorded = tx
         .query_row(
             &format!("SELECT {COLUMNS} FROM removed_spaces WHERE space_id=?1 AND NOT chat"),
@@ -336,7 +337,7 @@ pub fn rekey_converted(tx: &rusqlite::Transaction<'_>, id: &SpaceId) -> Result<(
 }
 
 /// Replaces one an earlier attempt left.
-pub fn record(db: &Connection, removed: &RemovedSpace) -> Result<()> {
+pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
     db.execute(
         &format!(
             "INSERT OR REPLACE INTO removed_spaces({COLUMNS},chat)
@@ -349,7 +350,7 @@ pub fn record(db: &Connection, removed: &RemovedSpace) -> Result<()> {
 
 /// Writes `removed` over the record of `id`, which keeps its place among
 /// the newest.
-fn rewrite(db: &Connection, id: &SpaceId, removed: &RemovedSpace) -> Result<()> {
+fn rewrite(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) -> Result<()> {
     let mut values = row_values(removed)?;
     values.push(id.to_string().into());
     db.execute(
@@ -375,11 +376,7 @@ fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<RemovedSpace> {
 
 /// As a root move that took its files there says, when it has a removal
 /// record.
-pub fn rehome_removed_chat(
-    db: &Connection,
-    id: &SpaceId,
-    root_dir: &std::path::Path,
-) -> Result<()> {
+pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::Path) -> Result<()> {
     let Some(mut removed) = find(db, id)? else {
         return Ok(());
     };
@@ -395,7 +392,7 @@ pub const RESTORE_CLAIM: std::time::Duration = std::time::Duration::from_secs(36
 
 /// Keeps it, its checkpoints and its attached files for at least
 /// [`RESTORE_CLAIM`].
-fn claim(tx: &rusqlite::Transaction<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
+fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
     let Some(mut removed) = find(tx, id)? else {
         return Ok(None);
     };

@@ -1,5 +1,4 @@
 use anyhow::{Context as _, Result};
-use rusqlite::Transaction;
 use shoal_hub::daemon::Records as _;
 use shoal_hub::numbering::{forget_unless_joined, keep_spares, next};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -8,6 +7,7 @@ use shoal_protocol::{
     hub::numbering::{Numbering, Renumbering},
     space_names::{SpaceName, SpaceSelector},
 };
+use shoal_store::Write;
 use shoal_store::test_support::seeds;
 
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
 
 /// Record a chat `id` as a new space is, and its number.
 fn record(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn shoal_spaces::daemon::Records,
     id: &str,
 ) -> Result<SpaceNumber> {

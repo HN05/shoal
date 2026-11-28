@@ -1,12 +1,13 @@
 //! The hub's alert once a machine whose spaces had something to do stays
 //! unreachable.
+use rusqlite::Connection;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
 };
 
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_daemon_base::{alerts::About, log::elapsed};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -124,7 +125,7 @@ fn dropped<'a>(
 }
 
 /// What the hub holds for `member` since `since`.
-pub(super) fn held(tx: &Transaction<'_>, member: &MemberId, since: UnixTime) -> Result<Held> {
+pub(super) fn held(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Held> {
     let mut held = Held::default();
     for call in queue::held_since(tx, member, since)? {
         match queue::held_for(&call) {
@@ -136,7 +137,7 @@ pub(super) fn held(tx: &Transaction<'_>, member: &MemberId, since: UnixTime) -> 
 }
 
 /// When `member` built the package the hub keeps of each of its spaces.
-fn packaged(tx: &Transaction<'_>, member: &MemberId) -> Result<HashMap<SpaceId, UnixTime>> {
+fn packaged(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, UnixTime>> {
     let mut statement =
         tx.prepare("SELECT space_id, built_at FROM hub_packages WHERE member_id=?1")?;
     let rows = statement.query_map([member], |row| Ok((row.get(0)?, row.get(1)?)))?;

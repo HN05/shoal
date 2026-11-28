@@ -1,4 +1,6 @@
 use super::*;
+use rusqlite::Connection;
+use shoal_store::Write;
 
 use crate::alerts::{About, AlertKind, NewAlert, insert};
 
@@ -13,13 +15,13 @@ async fn store() -> (tempfile::TempDir, crate::store::Store) {
 }
 
 /// Record an alert for the user, returning its number.
-fn record(tx: &Transaction<'_>) -> Result<i64> {
+fn record(tx: &Write<'_>) -> Result<i64> {
     let alert = NewAlert::shoal(AlertKind::Message, About::default(), "hello".into());
     insert(tx, None, &alert, false, false)
 }
 
 /// Keep `spares` as the hub gave them, with `taken` and `seen`.
-fn numbered(tx: &Transaction<'_>, spares: &[i64], taken: i64, seen: i64) -> Result<()> {
+fn numbered(tx: &Write<'_>, spares: &[i64], taken: i64, seen: i64) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_alert_numbering(id, taken, seen) VALUES (1, ?1, ?2)",
         params![taken, seen],
@@ -33,7 +35,7 @@ fn numbered(tx: &Transaction<'_>, spares: &[i64], taken: i64, seen: i64) -> Resu
     Ok(())
 }
 
-fn unconfirmed(tx: &Transaction<'_>) -> Result<Vec<i64>> {
+fn unconfirmed(tx: &Connection) -> Result<Vec<i64>> {
     let mut statement = tx.prepare("SELECT number FROM hub_unconfirmed_alerts ORDER BY number")?;
     let numbers = statement.query_map([], |row| row.get(0))?;
     Ok(numbers.collect::<rusqlite::Result<_>>()?)

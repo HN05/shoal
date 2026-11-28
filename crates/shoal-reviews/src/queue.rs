@@ -195,7 +195,7 @@ impl Reviews {
     /// or its pause holds back, queueing each again to run once the agent
     /// queue admits it after the machine wakes or is unpaused.
     pub async fn stop_to_run_later(&self) {
-        let running = match self.store.read(|db| store::running(db)).await {
+        let running = match self.store.read(store::running).await {
             Ok(running) => running,
             Err(error) => return log!("reviews to stop and run later: {error:#}"),
         };

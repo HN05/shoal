@@ -1,5 +1,6 @@
 //! A stand-in for the rest of the daemon, which the links' tests build
 //! their operations over.
+use shoal_store::Write;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex},
@@ -7,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_daemon_base::{
     alerts::{About, Alert, AlertKind, NewAlert, Sent, Unread},
@@ -490,7 +491,7 @@ impl Records for StandInRecords {
         Ok(true)
     }
 
-    fn forget_ready_marks(&self, _: &Connection, _: &SpaceId, _: &[String]) -> Result<()> {
+    fn forget_ready_marks(&self, _: &Write<'_>, _: &SpaceId, _: &[String]) -> Result<()> {
         Ok(())
     }
 
@@ -521,22 +522,22 @@ impl Records for StandInRecords {
 
     fn record_proposal(
         &self,
-        _: &Transaction<'_>,
+        _: &Write<'_>,
         _: ApprovalRequest,
         _: ProposalKind,
     ) -> Result<(ApprovalRequest, bool)> {
         bail!(NOT_HERE)
     }
 
-    fn save_proposal(&self, _: &Transaction<'_>, _: &ApprovalRequest) -> Result<()> {
+    fn save_proposal(&self, _: &Write<'_>, _: &ApprovalRequest) -> Result<()> {
         bail!(NOT_HERE)
     }
 
-    fn forget_proposal(&self, _: &Transaction<'_>, _: &ApprovalRequest) -> Result<()> {
+    fn forget_proposal(&self, _: &Write<'_>, _: &ApprovalRequest) -> Result<()> {
         bail!(NOT_HERE)
     }
 
-    fn retire_approval(&self, _: &Transaction<'_>, _: &ApprovalRequest) -> Result<()> {
+    fn retire_approval(&self, _: &Write<'_>, _: &ApprovalRequest) -> Result<()> {
         bail!(NOT_HERE)
     }
 
@@ -566,7 +567,7 @@ impl Records for StandInRecords {
 
     fn change_base(
         &self,
-        _: &Transaction<'_>,
+        _: &Write<'_>,
         _: &SpaceId,
         _: &SpaceId,
         _: Option<&SpaceId>,
@@ -575,13 +576,7 @@ impl Records for StandInRecords {
         bail!(NOT_HERE)
     }
 
-    fn queue_shoal_message(
-        &self,
-        _: &Transaction<'_>,
-        _: &SpaceId,
-        _: AlertKind,
-        _: &str,
-    ) -> Result<()> {
+    fn queue_shoal_message(&self, _: &Write<'_>, _: &SpaceId, _: AlertKind, _: &str) -> Result<()> {
         bail!(NOT_HERE)
     }
 

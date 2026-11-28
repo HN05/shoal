@@ -4,6 +4,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{threads::Sender, time::UnixTime};
+use shoal_store::Write;
 
 use shoal_refs::CommitId;
 
@@ -22,7 +23,7 @@ fn columns(writer: &Writer) -> (Sender, Option<&SpaceId>) {
 /// Start `writer`'s pending review of the workspace `workspace`, or find the
 /// one it has.
 pub fn start(
-    db: &Connection,
+    db: &Write<'_>,
     workspace: &SpaceId,
     writer: &Writer,
     now: UnixTime,
@@ -104,7 +105,7 @@ pub struct Submitted<'a> {
 /// End pending review `id` as `submitted`, finished; false when it is no
 /// longer pending.
 pub fn submit(
-    db: &Connection,
+    db: &Write<'_>,
     id: ReviewId,
     submitted: &Submitted<'_>,
     now: UnixTime,
@@ -126,7 +127,7 @@ pub fn submit(
 }
 
 /// End pending review `id` as cancelled; false when it is no longer pending.
-pub fn cancel(db: &Connection, id: ReviewId, now: UnixTime) -> Result<bool> {
+pub fn cancel(db: &Write<'_>, id: ReviewId, now: UnixTime) -> Result<bool> {
     Ok(db.execute(
         "UPDATE reviews SET state=?2,ended_at=?3 WHERE id=?1 AND state=?4",
         params![id, ReviewState::Cancelled, now, ReviewState::Pending],

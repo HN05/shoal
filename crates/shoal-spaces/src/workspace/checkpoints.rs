@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -440,7 +441,7 @@ impl Spaces {
     /// not skip the rest.
     pub async fn expire_checkpoints(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut failed = Vec::new();
-        if let Err(error) = self.store.write(|db| delete_expired_removals(db)).await {
+        if let Err(error) = self.store.write(delete_expired_removals).await {
             failed.push(format!("{error:#}"));
         }
         for repo in daemon.repositories().await? {
@@ -535,10 +536,7 @@ fn branch_label(branch: Option<&BranchName>) -> String {
 }
 
 /// Runs in the caller's transaction.
-pub fn insert_numbered(
-    tx: &rusqlite::Transaction,
-    checkpoint: &Checkpoint,
-) -> Result<CheckpointNumber> {
+pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> Result<CheckpointNumber> {
     // The sequence outlives expired checkpoints, so a number never names a
     // second one.
     let number: CheckpointNumber = tx.query_row(
@@ -556,7 +554,7 @@ pub fn insert_numbered(
 }
 
 /// False when it expired meanwhile.
-fn extend(db: &Connection, checkpoint: &Checkpoint) -> Result<bool> {
+fn extend(db: &Write<'_>, checkpoint: &Checkpoint) -> Result<bool> {
     Ok(db.execute(
         "UPDATE checkpoints SET expires_at=?3
             WHERE workspace_id=?1 AND number=?2 AND expires_at > unixepoch()",
@@ -568,7 +566,7 @@ fn extend(db: &Connection, checkpoint: &Checkpoint) -> Result<bool> {
     )? == 1)
 }
 
-pub fn reassign(db: &Connection, from: &SpaceId, to: &SpaceId) -> Result<()> {
+pub fn reassign(db: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
     db.execute(
         "INSERT INTO checkpoint_numbers(workspace_id,last)
             SELECT ?2, last FROM checkpoint_numbers WHERE workspace_id=?1
@@ -590,7 +588,7 @@ pub fn reassign(db: &Connection, from: &SpaceId, to: &SpaceId) -> Result<()> {
 
 /// Also deletes the numbering of workspaces that neither exist nor have a
 /// removal record or checkpoint left.
-fn delete_expired_removals(db: &Connection) -> Result<()> {
+fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
     db.execute(
         "DELETE FROM removed_spaces WHERE expires_at <= unixepoch()",
         [],
@@ -606,7 +604,7 @@ fn delete_expired_removals(db: &Connection) -> Result<()> {
 
 /// Leaves a workspace's starting checkpoint. Also deletes checkpoints that
 /// neither a workspace nor a removal record owns.
-fn delete_expired(db: &Connection, repository_id: &RepositoryId) -> Result<()> {
+fn delete_expired(db: &Write<'_>, repository_id: &RepositoryId) -> Result<()> {
     db.execute(
         &format!(
             "DELETE FROM checkpoints WHERE repository_id=?1

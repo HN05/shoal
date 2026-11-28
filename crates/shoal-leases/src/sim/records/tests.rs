@@ -32,13 +32,14 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("state.db");
     let store = Store::open(path.clone()).await?;
-    let db = open_database(&path)?;
+    let mut db = open_database(&path)?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut sim = record("b", Some("A"), None);
-    save(&db, &sim)?;
-    save(&db, &record("a", None, Some("A")))?;
-    save(&db, &record("c", None, None))?;
-    assert_eq!(ids(&db, Some(&SpaceId::from("A")))?, ["a", "b"]);
-    assert_eq!(ids(&db, None)?, ["a", "b", "c"]);
+    save(db, &sim)?;
+    save(db, &record("a", None, Some("A")))?;
+    save(db, &record("c", None, None))?;
+    assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a", "b"]);
+    assert_eq!(ids(db, None)?, ["a", "b", "c"]);
     for state in [
         SimulatorState::Creating,
         SimulatorState::Booting,
@@ -46,47 +47,48 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
         SimulatorState::Failed,
     ] {
         sim.state = state;
-        save(&db, &sim)?;
-        assert_eq!(ids(&db, Some(&SpaceId::from("A")))?, ["a", "b"]);
+        save(db, &sim)?;
+        assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a", "b"]);
     }
     sim.workspace_id = None;
     sim.last_workspace_id = Some("A".into());
     sim.state = SimulatorState::Idle;
-    save(&db, &sim)?;
-    assert_eq!(ids(&db, Some(&SpaceId::from("A")))?, ["a", "b"]);
+    save(db, &sim)?;
+    assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a", "b"]);
 
     // The persisted claim changes owner before boot updates the previous owner.
     sim.workspace_id = Some("B".into());
     sim.state = SimulatorState::Booting;
-    save(&db, &sim)?;
-    assert_eq!(ids(&db, Some(&SpaceId::from("A")))?, ["a"]);
-    assert_eq!(ids(&db, Some(&SpaceId::from("B")))?, ["b"]);
+    save(db, &sim)?;
+    assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a"]);
+    assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
     drop(store);
     drop(Store::open(path).await?);
-    assert_eq!(ids(&db, Some(&SpaceId::from("B")))?, ["b"]);
+    assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
     sim.last_workspace_id = Some("B".into());
     sim.state = SimulatorState::Failed;
-    save(&db, &sim)?;
-    assert_eq!(ids(&db, Some(&SpaceId::from("A")))?, ["a"]);
-    assert_eq!(ids(&db, Some(&SpaceId::from("B")))?, ["b"]);
+    save(db, &sim)?;
+    assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a"]);
+    assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
     sim.workspace_id = None;
     sim.state = SimulatorState::Idle;
-    save(&db, &sim)?;
-    assert_eq!(ids(&db, Some(&SpaceId::from("B")))?, ["b"]);
-    delete(&db, "b")?;
-    assert!(ids(&db, Some(&SpaceId::from("B")))?.is_empty());
+    save(db, &sim)?;
+    assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
+    delete(db, "b")?;
+    assert!(ids(db, Some(&SpaceId::from("B")))?.is_empty());
     Ok(())
 }
 
 #[test]
 fn a_simulator_round_trips_through_its_columns_and_record() -> Result<()> {
-    let db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut sim = record("sim", Some("A"), Some("B"));
     (sim.udid, sim.reason, sim.error) = (Some("U".into()), Some("why".into()), Some("e".into()));
     (sim.state, sim.installed_apps) = (SimulatorState::Leased, Some(3));
-    save(&db, &sim)?;
+    save(db, &sim)?;
 
-    let [saved] = &list(&db, None)?[..] else {
+    let [saved] = &list(db, None)?[..] else {
         anyhow::bail!("expected one simulator");
     };
     assert_eq!(serde_json::to_value(saved)?, serde_json::to_value(&sim)?);
@@ -105,16 +107,17 @@ fn a_simulator_round_trips_through_its_columns_and_record() -> Result<()> {
 
 #[test]
 fn a_row_that_does_not_decode_names_its_simulator() -> Result<()> {
-    let db = shoal_store::test_support::migrated()?;
-    save(&db, &record("owned", Some("A"), None))?;
-    save(&db, &record("broken", Some("B"), None))?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    save(db, &record("owned", Some("A"), None))?;
+    save(db, &record("broken", Some("B"), None))?;
     db.execute(
         "UPDATE simulators SET state='unknown-state' WHERE id='broken'",
         [],
     )?;
-    assert_eq!(ids(&db, Some(&SpaceId::from("A")))?, ["owned"]);
+    assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["owned"]);
     for owner in [None, Some(SpaceId::from("B"))] {
-        let diagnostic = format!("{:#}", list(&db, owner.as_ref()).unwrap_err());
+        let diagnostic = format!("{:#}", list(db, owner.as_ref()).unwrap_err());
         assert!(
             diagnostic.contains("decode simulator broken"),
             "{diagnostic}"
@@ -130,7 +133,7 @@ fn a_row_that_does_not_decode_names_its_simulator() -> Result<()> {
         "UPDATE simulators SET state='idle', record=?1 WHERE id='broken'",
         [stale.to_string()],
     )?;
-    let diagnostic = format!("{:#}", list(&db, None).unwrap_err());
+    let diagnostic = format!("{:#}", list(db, None).unwrap_err());
     assert!(
         diagnostic.contains("decode simulator broken"),
         "{diagnostic}"

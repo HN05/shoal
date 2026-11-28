@@ -7,6 +7,7 @@ use ring::{
 };
 use rusqlite::OptionalExtension as _;
 use shoal_protocol::hub::{Nonce, PublicKey, Signature};
+use shoal_store::Write;
 
 /// A key pair as PKCS#8, which the store keeps; its `Debug` leaves the key
 /// out.
@@ -78,7 +79,7 @@ pub fn random<const N: usize>() -> [u8; N] {
 
 /// The hub's key pair the store keeps, after keeping a new one when it has
 /// none.
-pub fn stored_or_new_key(tx: &rusqlite::Transaction<'_>) -> Result<KeyPair> {
+pub fn stored_or_new_key(tx: &Write<'_>) -> Result<KeyPair> {
     let stored = tx
         .query_row(
             "SELECT private_key FROM hub_identity WHERE id=1",

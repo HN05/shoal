@@ -1,9 +1,10 @@
 //! The store of approval requests.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, Params, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Params, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::config::repo::Lifetime;
+use shoal_store::Write;
 
 use super::{ApprovalRequest, DecisionStatus, MERGE, ReasonRequired, Target, proposals, row};
 use crate::{
@@ -57,7 +58,7 @@ pub fn pending_count(db: &Connection, id: &SpaceId) -> Result<usize> {
 /// Give the pending requests the space `id` decides back to the user, as
 /// it ends, is saved or is removed, in the caller's transaction; the
 /// requests given back.
-pub fn release_decided_by(tx: &Transaction<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
+pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
     let mut released = list_decided(tx, id)?;
     released.retain(|request| request.status == DecisionStatus::Pending);
     for request in &mut released {
@@ -70,7 +71,7 @@ pub fn release_decided_by(tx: &Transaction<'_>, id: &SpaceId) -> Result<Vec<Appr
 /// Delete the requests of the space `id` that bind its worktree, its branch
 /// or its leases, which go with them as it becomes a chat; its requests to
 /// take actions stay.
-pub fn drop_worktree_requests(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+pub fn drop_worktree_requests(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(
         "DELETE FROM access_requests WHERE space_id=?1 AND target_key NOT LIKE 'action/%'",
         [id],
@@ -80,7 +81,7 @@ pub fn drop_worktree_requests(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> 
 
 /// Give the request stored under `key` back to the user while it is pending
 /// and still `decider`'s, in the caller's transaction.
-pub(super) fn give_back(tx: &Transaction<'_>, key: &str, decider: Option<&SpaceId>) -> Result<()> {
+pub(super) fn give_back(tx: &Write<'_>, key: &str, decider: Option<&SpaceId>) -> Result<()> {
     let Some(mut stored) = by_key(tx, key)? else {
         return Ok(());
     };
@@ -98,12 +99,7 @@ pub fn by_number(db: &Connection, number: ItemNumber) -> Result<Option<ApprovalR
 /// Number the requests of the space `id` after its new number `to`,
 /// instead of `from`: its own, and the issues it proposed for its
 /// repository.
-pub fn renumber(
-    tx: &Transaction<'_>,
-    id: &SpaceId,
-    from: SpaceNumber,
-    to: SpaceNumber,
-) -> Result<()> {
+pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber) -> Result<()> {
     tx.execute(
         &format!(
             "UPDATE access_requests SET space_number=?3
@@ -171,10 +167,7 @@ pub fn current(
 
 /// The caller holds the allocation transaction (or simulator gate). The exact
 /// specification includes effective policy, so a changed policy cannot reuse a grant.
-pub fn check(
-    tx: &Transaction<'_>,
-    mut request: ApprovalRequest,
-) -> Result<Option<ApprovalRequest>> {
+pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<ApprovalRequest>> {
     shoal_store::require_ready_space(tx, &request.space_id)?;
     if let Some(existing) = current(tx, &request.space_id, &request.target, &request.name)? {
         ensure!(
@@ -225,14 +218,14 @@ fn reusable_grant(db: &Connection, request: &ApprovalRequest) -> Result<bool> {
 /// replaced, cancelled or found stale, as outdated until its workspace is
 /// removed: its number is never reused for a newer request, and deciding it
 /// is refused.
-pub fn retire(tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
+pub fn retire(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     close(tx, request.clone(), DecisionStatus::Outdated)?;
     Ok(())
 }
 
 /// Keep `request` undecidable with `status` until its workspace is removed.
 pub(super) fn close(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     mut request: ApprovalRequest,
     status: DecisionStatus,
 ) -> Result<ApprovalRequest> {
@@ -260,7 +253,7 @@ fn own_request(db: &Connection, space: &Space, number: ItemNumber) -> Result<App
 /// workspace; any other request stays as withdrawn, like an outdated one.
 /// The stored request is found by its key, so a later request that took the
 /// number since it was selected is never withdrawn in its place.
-pub fn withdraw(tx: &Transaction<'_>, selected: &ApprovalRequest) -> Result<ApprovalRequest> {
+pub fn withdraw(tx: &Write<'_>, selected: &ApprovalRequest) -> Result<ApprovalRequest> {
     let id = selected.number;
     let request = by_key(tx, &selected.key)?
         .with_context(|| format!("approval request {id} was decided meanwhile"))?;
@@ -284,7 +277,7 @@ pub fn withdraw(tx: &Transaction<'_>, selected: &ApprovalRequest) -> Result<Appr
 }
 
 /// Cancel requests or end lease grants; retain approved workspace grants.
-pub fn release(tx: &Transaction<'_>, owner: &SpaceId, target: &Target, name: &str) -> Result<bool> {
+pub fn release(tx: &Write<'_>, owner: &SpaceId, target: &Target, name: &str) -> Result<bool> {
     let Some(mut request) = current(tx, owner, target, name)? else {
         return Ok(false);
     };
@@ -303,7 +296,7 @@ pub fn release(tx: &Transaction<'_>, owner: &SpaceId, target: &Target, name: &st
 /// request for the same merge keeps the reason it was decided on, though the
 /// commit count or open PRs it names changed since.
 pub fn request_merge(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     mut request: ApprovalRequest,
 ) -> Result<Option<ApprovalRequest>> {
     let owner = request.space_id.clone();
@@ -322,7 +315,7 @@ pub fn request_merge(
 /// refused a decision; an approval lets the action proceed once, so one
 /// that `takes` it releases the request.
 pub fn request_action(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     request: ApprovalRequest,
     takes: bool,
 ) -> Result<Option<ApprovalRequest>> {

@@ -8,6 +8,7 @@ use shoal_forge_types::items::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Relation;
+use shoal_store::Write;
 
 use crate::Links;
 
@@ -29,7 +30,7 @@ fn ensure_unassigned(db: &Connection, id: &SpaceId, kind: LinkKind, url: &str) -
 /// unlinked. What they kept stays, so the relation that replaces them
 /// carries on from it.
 pub fn drop_recorded(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     url: &str,
     kept: Option<Relation>,
@@ -50,7 +51,7 @@ pub fn drop_recorded(
 }
 
 /// Drop the replay cursors of items that are no longer linked.
-pub fn forget_activity(db: &Connection, id: &SpaceId, urls: &[String]) -> Result<()> {
+pub fn forget_activity(db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
     let urls = serde_json::to_string(urls)?;
     for table in ["pr_activity", "pending_updates", "space_item_activity"] {
         db.execute(
@@ -70,7 +71,7 @@ impl Links {
     /// it again keeps the first record and fills in a newly known title.
     pub fn record(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         relation: Relation,
         kind: impl Into<LinkKind>,
@@ -105,7 +106,7 @@ impl Links {
     /// were removed.
     pub fn remove(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         relation: Relation,
         kind: Option<LinkKind>,
@@ -133,7 +134,7 @@ impl Links {
     /// marks, and journal each as unlinked.
     pub fn forget_assigned(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         kind: ItemKind,
         urls: &[ItemRef],

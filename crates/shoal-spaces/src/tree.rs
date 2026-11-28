@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension};
@@ -241,7 +242,7 @@ pub fn parent_in_repository(
 }
 
 /// Makes the space top-level when `parent` is `None`.
-pub fn set_parent(db: &Connection, space: &SpaceId, parent: Option<&SpaceId>) -> Result<()> {
+pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&SpaceId>) -> Result<()> {
     match parent {
         Some(parent) => db.execute(
             "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)
@@ -257,7 +258,7 @@ pub fn set_parent(db: &Connection, space: &SpaceId, parent: Option<&SpaceId>) ->
 /// parent this machine does not have runs on another joined machine, as a
 /// restore found, and that machine decides what it takes.
 pub fn place_below(
-    db: &Connection,
+    db: &Write<'_>,
     repository_id: Option<&RepositoryId>,
     space: &SpaceId,
     parent: &SpaceId,

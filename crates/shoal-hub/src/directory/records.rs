@@ -1,9 +1,10 @@
 //! The hub's records of its machines' spaces: one owner per space ID, and
 //! the copies other machines report under it.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::directory::{
     Conflict, Keeps, Kept, KeptRemoved, Listed, Report, SpaceSummary,
@@ -16,11 +17,7 @@ use crate::time::UnixTime;
 /// Apply `member`'s `report`, and the conflicts it newly raised: the space
 /// IDs it reported that another machine owns. A member the hub revoked
 /// meanwhile, whose spaces left the directory, is refused.
-pub(super) fn apply(
-    tx: &Transaction<'_>,
-    member: &MemberId,
-    report: Report,
-) -> Result<Vec<Conflict>> {
+pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result<Vec<Conflict>> {
     ensure_admitted(tx, member)?;
     let (changed, removed) = match report {
         Report::Whole(spaces) => {
@@ -45,7 +42,7 @@ pub(super) fn apply(
 
 /// Forget every space and repository of `member`, as once the hub revoked
 /// it; another machine's copy takes the place of each space it owned.
-pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_space_claims WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_kept_removed WHERE member_id=?1", [member])?;
     numbers::forget(tx, member)?;
@@ -58,7 +55,7 @@ pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
 
 /// Every space in the directory, by machine and number, and every copy
 /// the directory leaves out.
-pub(super) fn read(tx: &Transaction<'_>) -> Result<(Vec<Listed>, Vec<Conflict>)> {
+pub(super) fn read(tx: &Connection) -> Result<(Vec<Listed>, Vec<Conflict>)> {
     let mut statement = tx.prepare(
         "SELECT member_id, space_id, number, summary, reported_at FROM hub_spaces
             ORDER BY member_id, space_id",
@@ -85,7 +82,7 @@ pub(super) fn read(tx: &Transaction<'_>) -> Result<(Vec<Listed>, Vec<Conflict>)>
 
 /// Record that `member` keeps what `kept` lists of removed spaces, and
 /// nothing of others.
-pub(super) fn keep(tx: &Transaction<'_>, member: &MemberId, kept: &KeptRemoved) -> Result<()> {
+pub(super) fn keep(tx: &Write<'_>, member: &MemberId, kept: &KeptRemoved) -> Result<()> {
     tx.execute("DELETE FROM hub_kept_removed WHERE member_id=?1", [member])?;
     let mut insert = tx.prepare(
         "INSERT OR IGNORE INTO hub_kept_removed(space_id, member_id, keeps) VALUES (?1,?2,?3)",
@@ -100,7 +97,7 @@ pub(super) fn keep(tx: &Transaction<'_>, member: &MemberId, kept: &KeptRemoved) 
 
 /// Every removed space a machine keeps something of, with that machine
 /// and what it keeps.
-pub(super) fn kept(tx: &Transaction<'_>) -> Result<Vec<Kept>> {
+pub(super) fn kept(tx: &Connection) -> Result<Vec<Kept>> {
     let mut statement = tx.prepare(
         "SELECT space_id, member_id, keeps FROM hub_kept_removed
             ORDER BY space_id, member_id, keeps",
@@ -116,7 +113,7 @@ pub(super) fn kept(tx: &Transaction<'_>) -> Result<Vec<Kept>> {
 }
 
 /// The machine that owns the space `id`, if any reported it.
-pub(crate) fn owner(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<MemberId>> {
+pub(crate) fn owner(tx: &Connection, id: &SpaceId) -> Result<Option<MemberId>> {
     Ok(tx
         .query_row(
             "SELECT member_id FROM hub_spaces WHERE space_id=?1",
@@ -127,7 +124,7 @@ pub(crate) fn owner(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<MemberI
 }
 
 /// The IDs of the spaces `member` reported, owned or copies.
-fn held(tx: &Transaction<'_>, member: &MemberId) -> Result<Vec<SpaceId>> {
+fn held(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
     let mut statement = tx.prepare(
         "SELECT space_id FROM hub_spaces WHERE member_id=?1
          UNION SELECT space_id FROM hub_space_copies WHERE member_id=?1",
@@ -142,7 +139,7 @@ fn held(tx: &Transaction<'_>, member: &MemberId) -> Result<Vec<SpaceId>> {
 /// copy `member` handed over stays a copy until its space ends there, even
 /// once the machine that took it over ended its own.
 fn record(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     space: &SpaceSummary,
     now: UnixTime,
@@ -185,7 +182,7 @@ fn record(
 /// Keep `member`'s `summary` of the space `id` as a copy, first reported
 /// `now` unless it was before.
 fn keep_copy(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     id: &SpaceId,
     summary: &Stored,
@@ -204,7 +201,7 @@ fn keep_copy(
 /// Record `member` as the owner of the space `id`, with its `summary`, in
 /// place of any copy of it `member` kept, and settle the number it lists.
 fn own(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     id: &SpaceId,
     summary: &Stored,
@@ -224,7 +221,7 @@ fn own(
 
 /// Record that `member` claims the space `id`, which it imports, unless the
 /// hub revoked it meanwhile.
-pub(super) fn claim(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
+pub(super) fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     ensure_admitted(tx, member)?;
     tx.execute(
         "INSERT INTO hub_space_claims(space_id, member_id) VALUES (?1,?2)
@@ -237,7 +234,7 @@ pub(super) fn claim(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Re
 /// The machine that owns the space `id`, as `asker` sees it: none while
 /// `asker` claims it.
 pub(super) fn owner_seen_by(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     id: &SpaceId,
     asker: &MemberId,
 ) -> Result<Option<MemberId>> {
@@ -248,7 +245,7 @@ pub(super) fn owner_seen_by(
 }
 
 /// Whether `member` claims the space `id`.
-pub(super) fn claimed_by(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
+pub(super) fn claimed_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
     Ok(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_space_claims WHERE space_id=?1 AND member_id=?2)",
         params![id, member],
@@ -257,7 +254,7 @@ pub(super) fn claimed_by(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) 
 }
 
 /// Whether `member` claimed the space `id`, a claim this spends.
-fn take_claim(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
+fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
     let taken = tx.execute(
         "DELETE FROM hub_space_claims WHERE space_id=?1 AND member_id=?2",
         params![id, member],
@@ -268,7 +265,7 @@ fn take_claim(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<b
 /// Keep the owner's space `id` as a copy its machine retires, as the
 /// machine that claimed it takes the ID over; the copy goes once its space
 /// ends there, and never takes the ID back.
-fn hand_over(tx: &Transaction<'_>, id: &SpaceId, now: UnixTime) -> Result<()> {
+fn hand_over(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_space_copies(space_id, member_id, number, summary, since, handed_over)
          SELECT space_id, member_id, number, summary, ?2, 1 FROM hub_spaces WHERE space_id=?1
@@ -280,7 +277,7 @@ fn hand_over(tx: &Transaction<'_>, id: &SpaceId, now: UnixTime) -> Result<()> {
 }
 
 /// Whether `member` reported a copy of the space `id` before.
-fn has_copy(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
+fn has_copy(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
     Ok(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_space_copies WHERE space_id=?1 AND member_id=?2)",
         params![id, member],
@@ -289,7 +286,7 @@ fn has_copy(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<boo
 }
 
 /// Whether `member` keeps a copy of the space `id` it handed over.
-fn handed_over(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
+fn handed_over(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
     Ok(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_space_copies
             WHERE space_id=?1 AND member_id=?2 AND handed_over)",
@@ -300,7 +297,7 @@ fn handed_over(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<
 
 /// Drop `member`'s space `id`, owned or a copy; the earliest copy of one it
 /// owned takes its place.
-fn release(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
+fn release(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     numbers::release(tx, member, id)?;
     drop_copy(tx, member, id)?;
     if disown(tx, member, id)? {
@@ -311,7 +308,7 @@ fn release(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<()> 
 
 /// Drop the space `id` from the directory if `member` owns it, and whether
 /// it did.
-fn disown(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<bool> {
+fn disown(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<bool> {
     let owned = tx.execute(
         "DELETE FROM hub_spaces WHERE space_id=?1 AND member_id=?2",
         params![id, member],
@@ -320,7 +317,7 @@ fn disown(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<bool>
 }
 
 /// Drop `member`'s copy of the space `id`, if it kept one.
-fn drop_copy(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
+fn drop_copy(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_space_copies WHERE space_id=?1 AND member_id=?2",
         params![id, member],
@@ -331,7 +328,7 @@ fn drop_copy(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<()
 /// Make the earliest copy of the space `id`, which no machine owns now, the
 /// owner's. A copy its machine handed over does not count, since that
 /// machine retires it.
-fn promote_earliest_copy(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let earliest: Option<(MemberId, Stored, UnixTime)> = tx
         .query_row(
             "SELECT member_id, number, summary, since FROM hub_space_copies
@@ -356,7 +353,7 @@ fn promote_earliest_copy(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
 
 /// Every copy the directory leaves out but one handed over, which its
 /// machine retires, with the machine that owns its ID.
-fn conflicts(tx: &Transaction<'_>) -> Result<Vec<Conflict>> {
+fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
     let mut statement = tx.prepare(
         "SELECT c.space_id, c.member_id, c.number, c.summary, c.since, s.member_id
          FROM hub_space_copies c JOIN hub_spaces s USING (space_id)
@@ -391,7 +388,7 @@ fn conflicts(tx: &Transaction<'_>) -> Result<Vec<Conflict>> {
 
 /// Refuse what `member` records once the hub revoked it, in the
 /// transaction that records it, so nothing of it outlasts the revocation.
-fn ensure_admitted(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+fn ensure_admitted(tx: &Connection, member: &MemberId) -> Result<()> {
     anyhow::ensure!(
         members::admitted(tx, member)?,
         "the hub revoked this machine's credential"

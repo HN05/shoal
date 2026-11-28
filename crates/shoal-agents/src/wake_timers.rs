@@ -1,10 +1,11 @@
 //! The timer `shoal sleep --for` or `--until` sets for a space, which sends the
 //! space's agent its message when due. `docs/design/agent-lifecycle.md` says
 //! how long it lasts.
+use shoal_store::Write;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::time::UnixTime;
 use crate::{Agents, daemon::Records, log, messages};
@@ -19,7 +20,7 @@ const MAX_WAIT: Duration = Duration::from_secs(60);
 const RETRY_DELAY: Duration = Duration::from_secs(60);
 
 /// Give the space `id` `timer`, replacing the one it had.
-pub fn set(db: &Connection, id: &SpaceId, timer: &WakeTimer) -> Result<()> {
+pub fn set(db: &Write<'_>, id: &SpaceId, timer: &WakeTimer) -> Result<()> {
     db.execute(
         "INSERT INTO space_wake_timers(space_id,due_at,message) VALUES (?1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE SET due_at=excluded.due_at,message=excluded.message",
@@ -29,7 +30,7 @@ pub fn set(db: &Connection, id: &SpaceId, timer: &WakeTimer) -> Result<()> {
 }
 
 /// Cancel the timer of the space `id`, if it has one.
-pub fn cancel(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn cancel(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute("DELETE FROM space_wake_timers WHERE space_id=?1", [id])?;
     Ok(())
 }
@@ -62,7 +63,7 @@ fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
 /// Fire the timer of the space `id` when it is still due at `now`: queue
 /// its message and delete it together, so a timer set meanwhile is kept.
 /// Whether a message was queued.
-fn fire(tx: &Transaction<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime) -> Result<bool> {
+fn fire(tx: &Write<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime) -> Result<bool> {
     let message: Option<Option<String>> = tx
         .query_row(
             "DELETE FROM space_wake_timers WHERE space_id=?1 AND due_at<=?2 RETURNING message",
@@ -81,7 +82,7 @@ fn fire(tx: &Transaction<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime
 
 /// Hold the timer of the space `id` that failed to fire at `now` back
 /// until `later`. A timer set since, which is not yet due, is left alone.
-fn postpone(db: &Connection, id: &SpaceId, now: UnixTime, later: UnixTime) -> Result<()> {
+fn postpone(db: &Write<'_>, id: &SpaceId, now: UnixTime, later: UnixTime) -> Result<()> {
     db.execute(
         "UPDATE space_wake_timers SET due_at=?3 WHERE space_id=?1 AND due_at<=?2",
         params![id, now, later],
@@ -115,7 +116,7 @@ impl Agents {
         if queued {
             self.signals.message_queued();
         }
-        self.store.read(|tx| next_due(tx)).await
+        self.store.read(next_due).await
     }
 
     /// Fire the timer of the space `id` due at `now`, or hold it back

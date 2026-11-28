@@ -5,6 +5,7 @@ use crate::model::EventCause;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
+use shoal_store::Write;
 use std::path::Path;
 
 use crate::refusal::{Reason, Refusal};
@@ -92,7 +93,7 @@ impl Spaces {
 
 /// Journals the change. Fails when nothing would change.
 fn change_base(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     repository_id: &RepositoryId,
     id: &SpaceId,
     base: Option<&SpaceId>,
@@ -135,12 +136,7 @@ pub fn builds_on(db: &Connection, id: &SpaceId, base: &SpaceId) -> Result<bool> 
 
 /// Refuses a base that would make the workspace build on itself. The
 /// caller holds the PR gates of both, as every base change takes them.
-pub fn stack_on(
-    tx: &rusqlite::Transaction<'_>,
-    id: &SpaceId,
-    base: &SpaceId,
-    cause: EventCause,
-) -> Result<()> {
+pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
     ensure_acyclic(tx, id, base)?;
     tx.execute(
         "UPDATE workspaces SET base_workspace_id=?2 WHERE id=?1",
@@ -149,7 +145,7 @@ pub fn stack_on(
     record_base_changed(tx, id, cause)
 }
 
-pub fn record_base_changed(db: &Connection, id: &SpaceId, cause: EventCause) -> Result<()> {
+pub fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {
     let base_workspace = store::journal::base_of(db, id)?;
     let event = SpaceEvent::BaseChanged { base_workspace };
     store::journal::append_caused(db, id, event, Some(cause), None)

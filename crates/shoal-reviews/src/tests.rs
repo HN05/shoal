@@ -214,7 +214,7 @@ impl Fixture {
 }
 
 /// Queue a review of the workspace `id` by an agent no config names.
-fn queue_absent(db: &rusqlite::Connection, id: &SpaceId) -> anyhow::Result<ReviewId> {
+fn queue_absent(db: &shoal_store::Write<'_>, id: &SpaceId) -> anyhow::Result<ReviewId> {
     let queued = store::queue(
         db,
         id,

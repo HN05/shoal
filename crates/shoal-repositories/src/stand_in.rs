@@ -2,6 +2,7 @@
 //! build the service over. It has no coordinators, reviews, runner, agents
 //! or forge.
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_store::Write;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -12,7 +13,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_core::shoal_dirs::ShoalDir;
 use shoal_daemon_base::{
     alerts::{NewAlert, Sent},
@@ -465,30 +466,19 @@ impl Records for StandIn {
         })
     }
 
-    fn reconcile_workspaces(&self, _: &Transaction<'_>, _: &RepositoryId) -> Result<()> {
+    fn reconcile_workspaces(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
     }
 
-    fn restore_workspace_state(
-        &self,
-        _: &Transaction<'_>,
-        _: &SpaceId,
-        _: WorkspaceState,
-    ) -> Result<()> {
+    fn restore_workspace_state(&self, _: &Write<'_>, _: &SpaceId, _: WorkspaceState) -> Result<()> {
         Ok(())
     }
 
-    fn rebase_paths(
-        &self,
-        _: &Transaction<'_>,
-        _: &RepositoryId,
-        _: &Path,
-        _: &Path,
-    ) -> Result<()> {
+    fn rebase_paths(&self, _: &Write<'_>, _: &RepositoryId, _: &Path, _: &Path) -> Result<()> {
         Ok(())
     }
 
-    fn forget_repository_pools(&self, _: &Transaction<'_>, _: &RepositoryId) -> Result<()> {
+    fn forget_repository_pools(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
     }
 }

@@ -7,6 +7,7 @@ use crate::daemon::Daemon;
 use crate::daemon::Records;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_store::Write;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -477,7 +478,7 @@ impl ChatHome<'_> {
 /// Refuses a repository or workspace that is being removed, and a parent
 /// that cannot take the chat or is a chat being removed.
 fn insert(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     mut chat: Chat,
     parent: Option<(SpaceId, super::spaces::Removing)>,
@@ -523,7 +524,7 @@ fn insert(
 /// Refuses a repository being removed or moved, and a workspace that is not
 /// ready, as it is not while it is being removed.
 fn ensure_place_free(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Connection,
     repository_id: Option<&RepositoryId>,
     workspace: Option<&SpaceId>,
 ) -> Result<()> {
@@ -679,7 +680,7 @@ fn workdir(
 
 /// Deletes the record of a chat whose start failed before it ran, and
 /// journals that as a removed space.
-fn forget_unstarted(tx: &rusqlite::Transaction<'_>, id: &SpaceId, error: &str) -> Result<()> {
+fn forget_unstarted(tx: &Write<'_>, id: &SpaceId, error: &str) -> Result<()> {
     let unstarted =
         store::spaces::is_chat(tx, id)? && crate::executions::execution_count(tx, id, None)? == 0;
     if unstarted {

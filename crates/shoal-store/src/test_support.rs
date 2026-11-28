@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use rusqlite::Connection;
 
-use crate::Store;
+use crate::{Store, Write};
 
 pub mod queries;
 pub mod queue;
@@ -32,6 +32,12 @@ pub fn migrated() -> Result<Connection> {
     let mut db = Connection::open_in_memory()?;
     crate::migrations::migrate(&mut db)?;
     Ok(db)
+}
+
+/// A write transaction on a test's own connection, for a test that calls
+/// functions that write. Dropping it rolls its changes back.
+pub fn write(db: &mut Connection) -> Result<Write<'_>> {
+    Write::begin(db)
 }
 
 /// The store at `path`, as [`Store::open`] opens it but with

@@ -1,4 +1,5 @@
 //! The queue's CI job entries, which the runner queues, admits and forgets.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -23,7 +24,7 @@ pub struct JobEntry {
 }
 
 /// Queue `job` of `repository` behind the work already waiting.
-pub fn queue(db: &Connection, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
+pub fn queue(db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
     let name = SpaceName::derive(&format!("ci-{}-{}", job.job.name, job.job.id), "workspace");
     let columns = JobColumns::of(job)?;
     db.execute(
@@ -68,7 +69,7 @@ pub fn in_state(
 }
 
 /// Forget the job entry `id`, waiting or admitted.
-pub fn remove(db: &Connection, id: &QueueEntryId) -> Result<()> {
+pub fn remove(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
     db.execute(
         "DELETE FROM agent_queue WHERE id=?1 AND kind=?2",
         params![id, QueueKind::Job],
@@ -77,7 +78,7 @@ pub fn remove(db: &Connection, id: &QueueEntryId) -> Result<()> {
 }
 
 /// Forget every job entry of `repository`.
-pub fn forget_all(db: &Connection, repository: &RepositoryId) -> Result<()> {
+pub fn forget_all(db: &Write<'_>, repository: &RepositoryId) -> Result<()> {
     db.execute(
         "DELETE FROM agent_queue WHERE repository_id=?1 AND kind=?2",
         params![repository, QueueKind::Job],
@@ -88,7 +89,7 @@ pub fn forget_all(db: &Connection, repository: &RepositoryId) -> Result<()> {
 /// Forget `repository`'s waiting job entries whose handles are not among
 /// `listed`, returning the handles of those it keeps: listed, or admitted.
 pub fn forget_unlisted(
-    db: &Connection,
+    db: &Write<'_>,
     repository: &RepositoryId,
     listed: &HashSet<String>,
 ) -> Result<HashSet<String>> {

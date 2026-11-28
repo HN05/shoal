@@ -1,8 +1,9 @@
 //! This machine's side of the hub's sequence of alert numbers.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::alerts::{AlertNumbering, AlertRenumbering, AlertsReport};
 
@@ -19,7 +20,7 @@ pub(crate) struct Renumbered {
 /// What this machine reports of its alerts' numbers: the spares it has
 /// not used, and the numbers the hub has not confirmed, which are every
 /// alert's until the hub first numbers this machine's alerts.
-pub(crate) fn reported(db: &Transaction<'_>) -> Result<AlertsReport> {
+pub(crate) fn reported(db: &Connection) -> Result<AlertsReport> {
     if !numbered_by_hub(db)? {
         return Ok(AlertsReport {
             spares: Vec::new(),
@@ -52,7 +53,7 @@ pub(crate) fn reported(db: &Transaction<'_>) -> Result<AlertsReport> {
 /// number yet, waits for the next. Returns the unread alerts spaces sent
 /// that took a new number.
 pub(crate) fn take(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     reported: &AlertsReport,
     numbering: &AlertNumbering,
@@ -74,7 +75,7 @@ pub(crate) fn take(
 
 /// Stop numbering from a hub's sequence, as once this machine neither
 /// takes the hub role nor is a member of a hub.
-pub(crate) fn forget(tx: &Transaction<'_>) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>) -> Result<()> {
     tx.execute_batch(
         "DELETE FROM hub_alert_numbering; DELETE FROM hub_alert_numbering_spares;
         DELETE FROM hub_unconfirmed_alerts;",
@@ -92,7 +93,7 @@ fn numbered_by_hub(db: &Connection) -> Result<bool> {
 
 /// Keep `spares` as the numbers new alerts take, each above every number
 /// an alert here holds once the hub first numbers them.
-fn keep_spares(tx: &Transaction<'_>, spares: &[i64]) -> Result<()> {
+fn keep_spares(tx: &Write<'_>, spares: &[i64]) -> Result<()> {
     tx.execute_batch(
         "INSERT OR IGNORE INTO hub_alert_numbering(id, taken, seen)
             VALUES (1, (SELECT COALESCE(MAX(id), 0) FROM alerts), 0);
@@ -108,7 +109,7 @@ fn keep_spares(tx: &Transaction<'_>, spares: &[i64]) -> Result<()> {
 
 /// Have the alerts recorded since the first report, which it did not
 /// carry, wait for the hub to confirm their numbers.
-fn wait_unreported(tx: &Transaction<'_>, reported: &AlertsReport) -> Result<()> {
+fn wait_unreported(tx: &Write<'_>, reported: &AlertsReport) -> Result<()> {
     let carried: HashSet<i64> = reported.unconfirmed.iter().copied().collect();
     for number in numbers(tx, "SELECT id FROM alerts")? {
         if !carried.contains(&number) {
@@ -121,7 +122,7 @@ fn wait_unreported(tx: &Transaction<'_>, reported: &AlertsReport) -> Result<()> 
     Ok(())
 }
 
-fn confirmed(tx: &Transaction<'_>, number: i64) -> Result<()> {
+fn confirmed(tx: &Write<'_>, number: i64) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_unconfirmed_alerts WHERE number=?1",
         [number],
@@ -133,7 +134,7 @@ fn confirmed(tx: &Transaction<'_>, number: i64) -> Result<()> {
 /// alert is gone, or when an alert here holds `to`, so it waits for another.
 /// Returns the alert when a space sent it unread, so its agent hears of it.
 fn renumber(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     AlertRenumbering { from, to }: AlertRenumbering,
 ) -> Result<Option<Renumbered>> {

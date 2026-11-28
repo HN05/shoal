@@ -1,7 +1,8 @@
 //! The records of other subsystems the agents read and write in their own
 //! transactions.
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 
 use shoal_agents::daemon::{Records, Removals, SpaceStatus, Steps, Waiting};
@@ -30,7 +31,7 @@ use crate::{
 pub(crate) struct AgentRecords;
 
 impl Records for AgentRecords {
-    fn end_commands(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+    fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         changes::records::end_commands(tx, id)
     }
 
@@ -38,7 +39,7 @@ impl Records for AgentRecords {
         agents::stop_recorded(db, id)
     }
 
-    fn wake_asleep(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn wake_asleep(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
         agent_queue::asleep::wake(db, id)
     }
 
@@ -96,25 +97,21 @@ impl Records for AgentRecords {
         starts::preparation_waits(db, id)
     }
 
-    fn note_preparation_stopped(&self, db: &Connection, id: &SpaceId) -> Result<()> {
+    fn note_preparation_stopped(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
         starts::note_stopped(db, id)
     }
 
-    fn agent_ended(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+    fn agent_ended(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         links::issue::agent_ended(tx, id)
     }
 
-    fn release_decided_by(
-        &self,
-        tx: &Transaction<'_>,
-        id: &SpaceId,
-    ) -> Result<Vec<ApprovalRequest>> {
+    fn release_decided_by(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
         approvals::release_decided_by(tx, id)
     }
 
     fn record_demo(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &ExecutionId,
         space: &SpaceId,
         launch: &Launch,
@@ -122,7 +119,7 @@ impl Records for AgentRecords {
         shoal_demos::records::record(tx, id, space, launch)
     }
 
-    fn mark_demo_run(&self, tx: &Transaction<'_>, id: &ExecutionId) -> Result<()> {
+    fn mark_demo_run(&self, tx: &Write<'_>, id: &ExecutionId) -> Result<()> {
         shoal_demos::records::mark_run(tx, id)
     }
 
@@ -166,7 +163,7 @@ impl Records for AgentRecords {
 
     fn record_space_mode(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         mode: &ModeName,
         narrowing: &PermissionsConfig,
@@ -178,7 +175,7 @@ impl Records for AgentRecords {
         Ok(())
     }
 
-    fn reserve_setup(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<bool> {
+    fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
         let reserved = tx.execute(
             "UPDATE workspaces SET state=?2,error=NULL,setup_finished=0,setup_skipped=0
              WHERE id=?1 AND state IN (?3,?4,?2)",
@@ -192,7 +189,7 @@ impl Records for AgentRecords {
         Ok(reserved == 1)
     }
 
-    fn end_setup(&self, tx: &Transaction<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
+    fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
         let state = match error {
             None => WorkspaceState::Ready,
             Some(_) => WorkspaceState::Failed,

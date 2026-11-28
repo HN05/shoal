@@ -1,5 +1,6 @@
 //! Recording what a space opens as its own: an open PR of its branch, or an
 //! item it just created.
+use shoal_store::Write;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -131,7 +132,7 @@ impl Links {
 /// caller's check prevents.
 fn record_opened(
     links: &Links,
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     kind: ItemKind,
     url: &str,

@@ -1,12 +1,13 @@
 //! What leases need of the rest of the daemon, which [`Manager`] gives
 //! them.
+use shoal_store::Write;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use shoal_agents::messages::Delivery;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -125,7 +126,7 @@ impl Agents for Manager {
     }
 
     fn recorded_executions(&self) -> BoxFuture<'_, Result<HashSet<ExecutionId>>> {
-        Box::pin(self.store.read(|db| recorded_executions(db)))
+        Box::pin(self.store.read(recorded_executions))
     }
 
     fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
@@ -211,7 +212,7 @@ pub(super) struct DaemonRecords;
 impl Records for DaemonRecords {
     fn check_approval(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         request: ApprovalRequest,
     ) -> Result<Option<ApprovalRequest>> {
         approvals::check(tx, request)
@@ -219,7 +220,7 @@ impl Records for DaemonRecords {
 
     fn release_approval(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         owner: &SpaceId,
         target: &Target,
         name: &str,

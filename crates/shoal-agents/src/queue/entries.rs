@@ -2,6 +2,7 @@
 //! its slot, or its failure.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::ByKind;
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -686,11 +687,7 @@ const STARTED_KEPT: std::time::Duration = std::time::Duration::from_secs(15 * 60
 /// Record that the launch `entry` started its agent in `workspace`, in the
 /// transaction that takes it out of the queue, forgetting launches that
 /// started long ago.
-fn record_started(
-    tx: &rusqlite::Transaction<'_>,
-    entry: &QueueEntryId,
-    workspace: &SpaceId,
-) -> Result<()> {
+fn record_started(tx: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
     let now = crate::time::UnixTime::now();
     tx.execute(
         "DELETE FROM started_launches WHERE started_at<=?1",

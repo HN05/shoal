@@ -1,5 +1,6 @@
 //! A stand-in for the rest of the daemon, which the tests of leases build
 //! the service over, with one ready workspace.
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, ensure};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_daemon_base::approval_requests::ReasonRequired;
 use shoal_daemon_base::{
     alerts::{NewAlert, Sent},
@@ -368,7 +369,7 @@ impl StandInRecords {
 impl Records for StandInRecords {
     fn check_approval(
         &self,
-        _tx: &Transaction<'_>,
+        _tx: &Write<'_>,
         request: ApprovalRequest,
     ) -> Result<Option<ApprovalRequest>> {
         let mut requests = self.requests.lock().unwrap();
@@ -394,7 +395,7 @@ impl Records for StandInRecords {
 
     fn release_approval(
         &self,
-        _tx: &Transaction<'_>,
+        _tx: &Write<'_>,
         owner: &SpaceId,
         target: &Target,
         name: &str,

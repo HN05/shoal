@@ -108,9 +108,10 @@ fn removed(id: &str, kind: serde_json::Value) -> RemovedSpace {
 
 #[test]
 fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result<()> {
-    let db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let repository = shoal_protocol::test_support::repository("repo", std::path::Path::new("/r"));
-    shoal_store::test_support::seeds::repository(&db, &repository)?;
+    shoal_store::test_support::seeds::repository(db, &repository)?;
     let checkpoint = serde_json::json!({
         "workspace_id": "work", "repository_id": "repo", "number": 2, "cause": "removal",
         "branch": "fix", "head": "a".repeat(40), "commit": "a".repeat(40),
@@ -126,8 +127,8 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
             "id": "work", "name": "fix", "branch": "fix"}}}),
     );
     for record in [&workspace, &chat] {
-        super::record(&db, record)?;
-        assert_eq!(super::find(&db, &record.space_id)?.as_ref(), Some(record));
+        super::record(db, record)?;
+        assert_eq!(super::find(db, &record.space_id)?.as_ref(), Some(record));
     }
     let mut records = db.prepare("SELECT record FROM removed_spaces ORDER BY space_id")?;
     let records = records

@@ -36,7 +36,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
 }
 
 /// Keep `runs` of the job `rust`, the last one latest.
-fn record(db: &Connection, runs: impl IntoIterator<Item = RunUsage>) {
+fn record(db: &shoal_store::Write<'_>, runs: impl IntoIterator<Item = RunUsage>) {
     for run in runs {
         record_run(db, &repository(), &job("rust"), &run).unwrap();
     }
@@ -58,84 +58,90 @@ fn kept_runs(db: &Connection) -> i64 {
 
 #[test]
 fn a_key_counts_at_the_95th_percentile_of_its_whole_runs() {
-    let db = database();
-    assert_eq!(estimate(&db), None);
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    assert_eq!(estimate(db), None);
 
     // With few runs, the estimate stays close to the highest.
-    record(&db, [run(1, 10 * GIB), run(2, 20 * GIB)]);
-    assert_eq!(estimate(&db), Some(GIB * 39 / 2));
+    record(db, [run(1, 10 * GIB), run(2, 20 * GIB)]);
+    assert_eq!(estimate(db), Some(GIB * 39 / 2));
 
     // One outlier among the latest 30 runs no longer sets the estimate.
     record(
-        &db,
+        db,
         (3..=32).map(|n| run(n, if n == 3 { 23 } else { 15 } * GIB)),
     );
-    assert_eq!(estimate(&db), Some(15 * GIB));
+    assert_eq!(estimate(db), Some(15 * GIB));
     assert_eq!(
-        expected_memory(&db, &repository(), &job("docs")).unwrap(),
+        expected_memory(db, &repository(), &job("docs")).unwrap(),
         None
     );
 }
 
 #[test]
 fn only_the_latest_whole_runs_count_whatever_their_age() {
-    let db = database();
-    record(&db, [run(1, 40 * GIB)]);
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    record(db, [run(1, 40 * GIB)]);
     // After the window a median reads, so only an estimate could read it.
     let later = MEDIAN_WINDOW.as_secs() as i64;
-    record(&db, (2..=31).map(|n| run(later + n, 10 * GIB)));
-    assert_eq!(estimate(&db), Some(10 * GIB));
-    assert_eq!(kept_runs(&db), WHOLE_RUNS);
+    record(db, (2..=31).map(|n| run(later + n, 10 * GIB)));
+    assert_eq!(estimate(db), Some(10 * GIB));
+    assert_eq!(kept_runs(db), WHOLE_RUNS);
 }
 
 #[test]
 fn runs_cut_short_bound_the_estimate_only_until_a_whole_run() {
-    let db = database();
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let cut_short = |ended_at, peak| RunUsage {
         whole: false,
         ..run(ended_at, peak)
     };
-    record(&db, [cut_short(1, 6 * GIB), cut_short(2, 4 * GIB)]);
-    assert_eq!(estimate(&db), Some(6 * GIB));
+    record(db, [cut_short(1, 6 * GIB), cut_short(2, 4 * GIB)]);
+    assert_eq!(estimate(db), Some(6 * GIB));
 
-    record(&db, [run(window() + 3, 9 * GIB)]);
-    assert_eq!(estimate(&db), Some(9 * GIB));
-    assert_eq!(kept_runs(&db), 1, "the runs cut short are forgotten");
+    record(db, [run(window() + 3, 9 * GIB)]);
+    assert_eq!(estimate(db), Some(9 * GIB));
+    assert_eq!(kept_runs(db), 1, "the runs cut short are forgotten");
 }
 
 #[test]
 fn a_run_the_oom_killer_hit_counts_as_whole_above_its_peak() {
-    let db = database();
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     record(
-        &db,
+        db,
         [RunUsage {
             whole: false,
             oom_killed: true,
             ..run(1, 10 * GIB)
         }],
     );
-    assert_eq!(estimate(&db), Some(12 * GIB));
+    assert_eq!(estimate(db), Some(12 * GIB));
 }
 
 #[test]
 fn a_key_that_has_not_run_for_the_kept_period_is_forgotten() {
-    let db = database();
-    record(&db, [run(1, 10 * GIB)]);
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    record(db, [run(1, 10 * GIB)]);
     let later = 2 + i64::try_from(KEPT_FOR.as_secs()).unwrap();
-    record_run(&db, &repository(), &job("docs"), &run(later, GIB)).unwrap();
-    assert_eq!(estimate(&db), None);
-    assert_eq!(kept_runs(&db), 1);
+    record_run(db, &repository(), &job("docs"), &run(later, GIB)).unwrap();
+    assert_eq!(estimate(db), None);
+    assert_eq!(kept_runs(db), 1);
 }
 
 #[test]
 fn a_command_by_name_and_one_by_arguments_keep_their_own_estimates() {
-    let db = database();
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let named = RunKey::Command(CommandKey::Named("test".into()));
     let argv = RunKey::Command(CommandKey::Argv(vec!["test".into()]));
-    record_run(&db, &repository(), &named, &run(1, 8 * GIB)).unwrap();
-    record_run(&db, &repository(), &argv, &run(2, GIB)).unwrap();
-    record_run(&db, &repository(), &RunKey::SeedBuild, &run(3, 12 * GIB)).unwrap();
-    let estimate = |key| expected_memory(&db, &repository(), key).unwrap();
+    record_run(db, &repository(), &named, &run(1, 8 * GIB)).unwrap();
+    record_run(db, &repository(), &argv, &run(2, GIB)).unwrap();
+    record_run(db, &repository(), &RunKey::SeedBuild, &run(3, 12 * GIB)).unwrap();
+    let estimate = |key| expected_memory(db, &repository(), key).unwrap();
     assert_eq!(estimate(&named), Some(8 * GIB));
     assert_eq!(estimate(&argv), Some(GIB));
     assert_eq!(estimate(&RunKey::SeedBuild), Some(12 * GIB));
@@ -151,7 +157,8 @@ fn lasting(ended_at: i64, seconds: u64) -> RunUsage {
 
 #[test]
 fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
-    let db = database();
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let cut_short = RunUsage {
         whole: false,
         ..lasting(20, 1)
@@ -162,14 +169,14 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
     };
     // The run before the window, and those cut short or OOM killed, are
     // left out.
-    record(&db, [lasting(5, 1000), lasting(10, 100), lasting(11, 300)]);
+    record(db, [lasting(5, 1000), lasting(10, 100), lasting(11, 300)]);
     record(
-        &db,
+        db,
         [cut_short, oom_killed, lasting(12, 200), lasting(13, 600)],
     );
-    record_run(&db, &repository(), &RunKey::SeedBuild, &lasting(14, 90)).unwrap();
+    record_run(db, &repository(), &RunKey::SeedBuild, &lasting(14, 90)).unwrap();
     let now = UnixTime::from_seconds(10) + MEDIAN_WINDOW;
-    let medians = median_durations(&db, now).unwrap();
+    let medians = median_durations(db, now).unwrap();
     let medians: Vec<(&str, u64)> = (medians.iter())
         .map(|median| (median.run.as_str(), median.seconds))
         .collect();
@@ -184,28 +191,30 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
 
 #[test]
 fn a_keys_median_reads_every_whole_run_of_the_window_beyond_those_an_estimate_reads() {
-    let db = database();
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let window = MEDIAN_WINDOW.as_secs() as i64;
     // Long runs well before the window, then many short runs across it.
-    record(&db, (0..20).map(|at| lasting(at, 1000)));
+    record(db, (0..20).map(|at| lasting(at, 1000)));
     let start = window + 100;
-    record(&db, (0..70).map(|at| lasting(start + at, 600)));
-    record(&db, (70..100).map(|at| lasting(start + at, 100)));
+    record(db, (0..70).map(|at| lasting(start + at, 600)));
+    record(db, (70..100).map(|at| lasting(start + at, 100)));
     let now = UnixTime::from_seconds(start + 100);
-    let medians = median_durations(&db, now).unwrap();
+    let medians = median_durations(db, now).unwrap();
     assert_eq!(medians[0].seconds, 600);
     // Runs before the window go once an estimate reads them no more.
-    assert_eq!(kept_runs(&db), 100);
+    assert_eq!(kept_runs(db), 100);
 }
 
 #[test]
 fn placement_reads_every_run_of_its_window_beside_the_estimate_s() {
-    let db = database();
-    record(&db, (1..=40).map(|n| run(n, GIB)));
-    assert_eq!(kept_runs(&db), 40);
-    record_run(&db, &repository(), &RunKey::SeedBuild, &run(41, GIB)).unwrap();
+    let mut db = database();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    record(db, (1..=40).map(|n| run(n, GIB)));
+    assert_eq!(kept_runs(db), 40);
+    record_run(db, &repository(), &RunKey::SeedBuild, &run(41, GIB)).unwrap();
 
-    let busy = busy_since(&db, UnixTime::from_seconds(11)).unwrap();
+    let busy = busy_since(db, UnixTime::from_seconds(11)).unwrap();
     assert_eq!(
         busy.get(&repository()),
         Some(&Duration::from_secs(30 * 600))

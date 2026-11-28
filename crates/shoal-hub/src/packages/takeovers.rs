@@ -1,4 +1,6 @@
 //! Taking a space over from the package the hub keeps of it.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::{
     collections::HashSet,
     io::BufReader,
@@ -7,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::{OptionalExtension as _, params};
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
@@ -141,7 +143,7 @@ impl Hub {
 
 /// The machine the directory lists the space `id` under and when it built
 /// the package the hub keeps of it, if it sent one.
-fn owners_package(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<(MemberId, UnixTime)>> {
+fn owners_package(tx: &Connection, id: &SpaceId) -> Result<Option<(MemberId, UnixTime)>> {
     let Some(owner) = directory::owner(tx, id)? else {
         return Ok(None);
     };
@@ -160,7 +162,7 @@ fn owners_package(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<(MemberId
 /// is another than `claimer` and not among the `connected` ones, or it
 /// `handed` the space over to `claimer`.
 pub(crate) fn record_takeover(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     claimer: &MemberId,
     (connected, handed): (&HashSet<MemberId>, bool),
@@ -184,7 +186,7 @@ pub(crate) fn record_takeover(
 
 /// Whether another machine took the space `id` over from `member`, which
 /// has yet to retire its copy.
-pub(crate) fn taken_from(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
+pub(crate) fn taken_from(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
     let taken = tx
         .query_row(
             "SELECT 1 FROM hub_takeovers WHERE space_id=?1 AND member_id=?2",
@@ -197,7 +199,7 @@ pub(crate) fn taken_from(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) 
 
 /// Forget the takeovers of spaces taken from `member`, as once the hub
 /// revoked it.
-pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_takeovers WHERE member_id=?1", [member])?;
     Ok(())
 }

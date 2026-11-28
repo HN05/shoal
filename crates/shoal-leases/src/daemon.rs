@@ -1,11 +1,12 @@
 //! What leases need of the rest of the daemon.
+use shoal_store::Write;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -155,7 +156,7 @@ pub trait Records: Send + Sync {
     /// granted.
     fn check_approval(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         request: ApprovalRequest,
     ) -> Result<Option<ApprovalRequest>>;
 
@@ -163,7 +164,7 @@ pub trait Records: Send + Sync {
     /// its grant, returning whether there was one.
     fn release_approval(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         owner: &SpaceId,
         target: &Target,
         name: &str,

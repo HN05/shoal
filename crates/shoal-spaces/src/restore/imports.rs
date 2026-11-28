@@ -6,6 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::repository::Selector;
 use shoal_protocol::transcripts::CarriedSessionFile;
 use shoal_refs::CommitId;
+use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -482,7 +483,7 @@ fn on_copied_base(removed: &mut RemovedSpace, parent: &SpaceRef, copy: &SpaceRef
 /// A workspace's checkpoint goes under its next number, which the record
 /// names. Refuses while a space here has its ID or its repository is being
 /// removed.
-fn record_import(tx: &rusqlite::Transaction<'_>, mut removed: RemovedSpace) -> Result<()> {
+fn record_import(tx: &Write<'_>, mut removed: RemovedSpace) -> Result<()> {
     let id = &removed.space_id;
     ensure!(
         !crate::store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [id])?,

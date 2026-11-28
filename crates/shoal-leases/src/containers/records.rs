@@ -2,6 +2,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use shoal_protocol::containers::ContainerProject;
 
@@ -50,7 +51,7 @@ pub fn list(db: &Connection, owner: Option<&SpaceId>) -> Result<Vec<Recorded>> {
 }
 
 /// Record `recorded`, replacing the workspace's earlier record.
-pub fn save(db: &Connection, recorded: &Recorded) -> Result<()> {
+pub fn save(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     let project = &recorded.project;
     db.execute(
         &format!(
@@ -74,7 +75,7 @@ pub fn save(db: &Connection, recorded: &Recorded) -> Result<()> {
 }
 
 /// Forget the project of the workspace `id`, once `compose down` removed it.
-pub fn delete(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn delete(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute("DELETE FROM container_projects WHERE workspace_id=?1", [id])?;
     Ok(())
 }

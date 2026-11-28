@@ -1,9 +1,10 @@
 //! The records of moves in progress, written before any agent stops, so a
 //! daemon restarted during a move finishes it from its record.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::refusal::{Reason, Refusal};
 use crate::store;
@@ -20,7 +21,7 @@ const COLUMNS: &str =
 const DESTINATION: &[Column] = &[("destination_kind", &["kind"])];
 
 /// Refuses a space another move already takes.
-pub fn insert(tx: &Transaction<'_>, record: &MoveRecord) -> Result<()> {
+pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
     if read(tx, &record.space)?.is_some() {
         let message = "another move of this space is recorded; Shoal finishes it first";
         return Err(Refusal::new(Reason::MoveInProgress, message).into());
@@ -46,7 +47,7 @@ pub fn insert(tx: &Transaction<'_>, record: &MoveRecord) -> Result<()> {
 }
 
 /// Records the checkpoints its package holds too.
-pub(super) fn advance(tx: &Transaction<'_>, record: &MoveRecord) -> Result<()> {
+pub(super) fn advance(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
     let changed = tx.execute(
         "UPDATE space_moves SET phase=?2,checkpoints=?3 WHERE space_id=?1",
         params![
@@ -69,7 +70,7 @@ pub fn read(db: &Connection, space: &SpaceId) -> Result<Option<MoveRecord>> {
         .optional()?)
 }
 
-pub fn all(db: &Transaction<'_>) -> Result<Vec<MoveRecord>> {
+pub fn all(db: &Connection) -> Result<Vec<MoveRecord>> {
     Ok(db
         .prepare(&format!("SELECT {COLUMNS} FROM space_moves"))?
         .query_map([], record)?
@@ -88,7 +89,7 @@ pub(super) fn held_after(db: &Connection, now: UnixTime) -> Result<HashSet<Space
 
 /// Does nothing when that machine ended the space already. The move then
 /// waits for the machine until `until`.
-pub(super) fn read_whole(tx: &Transaction<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
+pub(super) fn read_whole(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
     tx.execute(
         "UPDATE space_moves SET phase=iif(phase='packing','delivering',phase),held_until=?2
             WHERE space_id=?1",
@@ -97,7 +98,7 @@ pub(super) fn read_whole(tx: &Transaction<'_>, space: &SpaceId, until: UnixTime)
     Ok(())
 }
 
-pub(super) fn hold_until(tx: &Transaction<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
+pub(super) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
     tx.execute(
         "UPDATE space_moves SET held_until=?2 WHERE space_id=?1",
         params![space, until],
@@ -105,7 +106,7 @@ pub(super) fn hold_until(tx: &Transaction<'_>, space: &SpaceId, until: UnixTime)
     Ok(())
 }
 
-pub(super) fn forget(tx: &Transaction<'_>, space: &SpaceId) -> Result<()> {
+pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     tx.execute("DELETE FROM space_moves WHERE space_id=?1", [space])?;
     Ok(())
 }

@@ -157,7 +157,7 @@ impl Fixture {
     /// nothing.
     async fn reviewed_in(&self, workspace: &Workspace) {
         let (id, head) = (workspace.id.clone(), self.head.clone());
-        let write = move |tx: &rusqlite::Transaction<'_>| {
+        let write = move |tx: &shoal_store::Write<'_>| {
             let at = UnixTime::from_seconds;
             let target = ReviewTarget::Workspace;
             let review = store::queue(tx, &id, &target, &"fake".into(), &Default::default(), at(1));

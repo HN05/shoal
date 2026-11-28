@@ -46,16 +46,17 @@ fn journaled(db: &Connection) -> Result<Vec<EventDetails>> {
 
 #[test]
 fn an_event_records_its_space_as_it_is() -> Result<()> {
-    let db = spaces()?;
-    append(&db, &"work".into(), SpaceEvent::Renamed)?;
+    let mut db = spaces()?;
+    let db = &crate::test_support::write(&mut db).unwrap();
+    append(db, &"work".into(), SpaceEvent::Renamed)?;
     append_caused(
-        &db,
+        db,
         &"chat".into(),
         SpaceEvent::Removed,
         Some(EventCause::Idle),
         Some("busy"),
     )?;
-    let [work, chat] = &journaled(&db)?[..] else {
+    let [work, chat] = &journaled(db)?[..] else {
         anyhow::bail!("expected two events");
     };
     assert_eq!(
@@ -91,27 +92,29 @@ fn an_event_records_its_space_as_it_is() -> Result<()> {
 
 #[test]
 fn a_space_that_is_gone_records_nothing() -> Result<()> {
-    let db = spaces()?;
-    append(&db, &"gone".into(), SpaceEvent::Renamed)?;
-    assert!(journaled(&db)?.is_empty());
+    let mut db = spaces()?;
+    let db = &crate::test_support::write(&mut db).unwrap();
+    append(db, &"gone".into(), SpaceEvent::Renamed)?;
+    assert!(journaled(db)?.is_empty());
     Ok(())
 }
 
 #[test]
 fn a_chat_leaves_out_what_only_a_workspace_records() -> Result<()> {
-    let db = spaces()?;
+    let mut db = spaces()?;
+    let db = &crate::test_support::write(&mut db).unwrap();
     let parent = SpaceRef {
         id: "base".into(),
         name: "api".parse()?,
         part: RefPart::Workspace { branch: None },
     };
     for id in ["chat", "work"] {
-        append(&db, &id.into(), SpaceEvent::BranchChanged)?;
+        append(db, &id.into(), SpaceEvent::BranchChanged)?;
         let parent = Some(parent.clone());
-        append(&db, &id.into(), SpaceEvent::ParentChanged { parent })?;
-        append(&db, &id.into(), SpaceEvent::Undone)?;
+        append(db, &id.into(), SpaceEvent::ParentChanged { parent })?;
+        append(db, &id.into(), SpaceEvent::Undone)?;
     }
-    let recorded: Vec<_> = (journaled(&db)?.into_iter())
+    let recorded: Vec<_> = (journaled(db)?.into_iter())
         .map(|event| format!("{} {}", event.space_id, event.kind()))
         .collect();
     assert_eq!(

@@ -2,9 +2,10 @@
 //! states.
 use super::EventKind;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::Write;
 
 use anyhow::Result;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 
 use crate::{
     retention::{Periods, Retention},
@@ -23,7 +24,7 @@ struct Gone {
 /// Forget the events of each space gone for longer than its `retention`,
 /// and Shoal's own events older than the global retention.
 pub async fn expire(store: &Store, retention: &dyn Retention) -> Result<()> {
-    let gone = store.read(|db| gone(db)).await?;
+    let gone = store.read(gone).await?;
     let expired = expired(gone, retention).await;
     let shoal_kept_from = UnixTime::now() - retention.of(None).await;
     store
@@ -79,7 +80,7 @@ fn gone(db: &Connection) -> Result<Vec<Gone>> {
 }
 
 /// Forget the events of the spaces `ids`, unless one came back meanwhile.
-fn forget(tx: &Transaction<'_>, ids: &[SpaceId]) -> Result<()> {
+fn forget(tx: &Write<'_>, ids: &[SpaceId]) -> Result<()> {
     for id in ids {
         tx.execute(
             "UPDATE journal_pruned SET id=MAX(id, (SELECT COALESCE(MAX(id),0)
@@ -97,7 +98,7 @@ fn forget(tx: &Transaction<'_>, ids: &[SpaceId]) -> Result<()> {
 }
 
 /// Forget Shoal's own events recorded before `time`.
-fn forget_shoal_before(tx: &Transaction<'_>, time: UnixTime) -> Result<()> {
+fn forget_shoal_before(tx: &Write<'_>, time: UnixTime) -> Result<()> {
     tx.execute(
         "UPDATE journal_pruned SET id=MAX(id, (SELECT COALESCE(MAX(id),0)
             FROM space_events WHERE space_id IS NULL AND created_at<?1))",

@@ -5,6 +5,7 @@ use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
 use shoal_protocol::hub::Member;
 use shoal_protocol::protocol::{Body, Operation};
+use shoal_store::Write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail};
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_daemon_base::{gates::Gates, notifications::About};
 use shoal_forge::transport::account::Account;
 use shoal_ids::repository_ids::RepositoryId;
@@ -578,7 +579,7 @@ impl Records for StandInRecords {
         Ok(listed.then(|| self.workspace.into()).into_iter().collect())
     }
 
-    fn open_finding(&self, tx: &Transaction<'_>, finding: &FindingThread<'_>) -> Result<i64> {
+    fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
         let mut threads = self.threads.lock().unwrap();
         let item = u32::try_from(threads.len()).unwrap() + 1;
         let thread = finding_thread(item, self.name, finding);
@@ -608,7 +609,7 @@ impl Records for StandInRecords {
 
     fn reopen_finding(
         &self,
-        _tx: &Transaction<'_>,
+        _tx: &Write<'_>,
         workspace: &SpaceId,
         id: i64,
         why: &str,
@@ -626,13 +627,13 @@ impl Records for StandInRecords {
         Ok(true)
     }
 
-    fn drop_review_threads(&self, _tx: &Transaction<'_>, review: ReviewId) -> Result<()> {
+    fn drop_review_threads(&self, _tx: &Write<'_>, review: ReviewId) -> Result<()> {
         let mut threads = self.threads.lock().unwrap();
         threads.retain(|thread| thread.finding.and_then(|finding| finding.review) != Some(review));
         Ok(())
     }
 
-    fn release_review_threads(&self, _tx: &Transaction<'_>, review: ReviewId) -> Result<()> {
+    fn release_review_threads(&self, _tx: &Write<'_>, review: ReviewId) -> Result<()> {
         let mut threads = self.threads.lock().unwrap();
         let of_review = (threads.iter_mut())
             .filter(|thread| thread.finding.and_then(|finding| finding.review) == Some(review));
@@ -964,7 +965,7 @@ impl Requests for StandInRequests {
         Ok(self.get(key))
     }
 
-    fn give(&self, _tx: &Transaction<'_>, key: &str) -> Result<bool> {
+    fn give(&self, _tx: &Write<'_>, key: &str) -> Result<bool> {
         let given = self.change(key, |request| {
             if request.status == DecisionStatus::Pending && request.gate.is_none() {
                 request.gate = Some(GateStep::Deciding);
@@ -982,17 +983,17 @@ impl Requests for StandInRequests {
         Ok(self.pending_at(GateStep::Allowed))
     }
 
-    fn allow(&self, _tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
+    fn allow(&self, _tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
         self.with_gate(key, |request| request.gate = Some(GateStep::Allowed))
     }
 
-    fn deny(&self, _tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
+    fn deny(&self, _tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
         self.with_gate(key, |request| request.status = DecisionStatus::Denied)
     }
 
     fn escalate(
         &self,
-        _tx: &Transaction<'_>,
+        _tx: &Write<'_>,
         key: &str,
         reason: &str,
         rule: &str,
@@ -1002,7 +1003,7 @@ impl Requests for StandInRequests {
         self.with_gate(key, |request| request.gate = Some(escalated))
     }
 
-    fn unjudged(&self, _tx: &Transaction<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
+    fn unjudged(&self, _tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
         let reason = reason.to_owned();
         let unjudged = GateStep::Unjudged { reason };
         self.with_gate(key, |request| request.gate = Some(unjudged))
@@ -1010,7 +1011,7 @@ impl Requests for StandInRequests {
 
     fn unapplied(
         &self,
-        _tx: &Transaction<'_>,
+        _tx: &Write<'_>,
         key: &str,
         failure: &str,
     ) -> Result<Option<ApprovalRequest>> {

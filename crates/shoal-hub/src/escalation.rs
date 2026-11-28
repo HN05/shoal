@@ -1,12 +1,14 @@
 //! Passing a thread or approval request past a coordinator on a machine
 //! that is offline or lost its agent.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
 };
 
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::AlertKind,
@@ -241,7 +243,7 @@ fn offline_since(directory: &Directory) -> HashMap<SpaceId, UnixTime> {
         .collect()
 }
 
-fn record_escalated(tx: &Transaction<'_>, waiting: &Waiting) -> Result<()> {
+fn record_escalated(tx: &Write<'_>, waiting: &Waiting) -> Result<()> {
     tx.execute(
         "INSERT OR IGNORE INTO hub_escalated_threads (space_id, number, created_at)
             VALUES (?1, ?2, ?3)",
@@ -256,7 +258,7 @@ fn record_escalated(tx: &Transaction<'_>, waiting: &Waiting) -> Result<()> {
 
 /// Forget the escalations of the threads that no longer wait since the
 /// post they were passed on for.
-fn forget_answered(tx: &Transaction<'_>, waiting: &[Waiting]) -> Result<()> {
+fn forget_answered(tx: &Write<'_>, waiting: &[Waiting]) -> Result<()> {
     let waiting: HashSet<_> = waiting.iter().map(Waiting::escalation).collect();
     for answered in escalations(tx)?.difference(&waiting) {
         forget_escalation(tx, answered)?;
@@ -264,10 +266,7 @@ fn forget_answered(tx: &Transaction<'_>, waiting: &[Waiting]) -> Result<()> {
     Ok(())
 }
 
-fn forget_escalation(
-    tx: &Transaction<'_>,
-    (space_id, number, created_at): &Escalation,
-) -> Result<()> {
+fn forget_escalation(tx: &Write<'_>, (space_id, number, created_at): &Escalation) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_escalated_threads
             WHERE space_id=?1 AND number=?2 AND created_at=?3",
@@ -281,7 +280,7 @@ fn forget_escalation(
 type Escalation = (SpaceId, u32, UnixTime);
 
 /// Every recorded escalation.
-fn escalations(tx: &Transaction<'_>) -> Result<HashSet<Escalation>> {
+fn escalations(tx: &Connection) -> Result<HashSet<Escalation>> {
     let mut statement =
         tx.prepare("SELECT space_id, number, created_at FROM hub_escalated_threads")?;
     let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;

@@ -2,6 +2,7 @@
 //! integrations that never notifies, completes, or changes cleanup.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
@@ -749,7 +750,7 @@ fn recorded(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
 /// changed it, or `None` when its space takes no report by then, or its
 /// agent no turn since Shoal decided to stop it.
 fn save(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     report: &Report,
 ) -> Result<Option<(AgentStatus, bool)>> {
@@ -802,7 +803,7 @@ fn takes_report(db: &Connection, id: &SpaceId) -> Result<bool> {
 /// that `starts` a turn counts it in the space's turn generation. An interrupt
 /// stays with the execution whose turn it ended. Returns whether anything
 /// changed.
-fn write_state(db: &Connection, report: &Report, starts: bool) -> Result<bool> {
+fn write_state(db: &Write<'_>, report: &Report, starts: bool) -> Result<bool> {
     let changed = db.execute(
         "INSERT INTO space_agent_state
              (space_id,state,execution_id,since,prompt_cache_expires_at,turn,interrupted)

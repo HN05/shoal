@@ -1,9 +1,10 @@
 //! The user pausing this machine until they unpause it. `docs/design/hub.md`
 //! says what a pause stops and hands over.
+use shoal_store::Write;
 use std::time::Duration;
 
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_protocol::time::UnixTime;
 
 use crate::{
@@ -84,14 +85,14 @@ pub struct PauseStop {
 }
 
 /// Since when the store records this machine paused.
-fn paused_at(tx: &Transaction<'_>) -> Result<Option<UnixTime>> {
+fn paused_at(tx: &Connection) -> Result<Option<UnixTime>> {
     let since = tx.query_row("SELECT paused_at FROM machine_pause", [], |row| row.get(0));
     Ok(since.optional()?)
 }
 
 /// Record this machine paused from `now`, unless it already is; since when
 /// it is.
-fn record_pause(tx: &Transaction<'_>, now: UnixTime) -> Result<UnixTime> {
+fn record_pause(tx: &Write<'_>, now: UnixTime) -> Result<UnixTime> {
     tx.execute(
         "INSERT OR IGNORE INTO machine_pause(id,paused_at) VALUES (1,?1)",
         params![now],
@@ -100,7 +101,7 @@ fn record_pause(tx: &Transaction<'_>, now: UnixTime) -> Result<UnixTime> {
 }
 
 /// Forget this machine's pause; since when it was paused.
-fn clear_pause(tx: &Transaction<'_>) -> Result<Option<UnixTime>> {
+fn clear_pause(tx: &Write<'_>) -> Result<Option<UnixTime>> {
     let was = paused_at(tx)?;
     tx.execute("DELETE FROM machine_pause", [])?;
     Ok(was)

@@ -1,9 +1,11 @@
 //! The launches waiting for the setup of a workspace.
+use rusqlite::Connection;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::{OptionalExtension, params};
 
 use super::blockers;
 use super::store::{ENTRY_COLUMNS, copy_launch_waiting, entry};
@@ -142,7 +144,7 @@ fn released_at_once(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<Ve
 /// Return each starting launch of a workspace outside `preparing` whose
 /// setup failed to the queue, returning each new entry with its workspace.
 fn return_failed_starts(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     preparing: &HashSet<SpaceId>,
 ) -> Result<Vec<(QueueEntryId, SpaceId)>> {
     let mut returned = Vec::new();
@@ -155,7 +157,7 @@ fn return_failed_starts(
 }
 
 /// The starting launches in workspaces whose setup failed.
-fn failed_starts(tx: &Transaction<'_>) -> Result<Vec<FailedStart>> {
+fn failed_starts(tx: &Connection) -> Result<Vec<FailedStart>> {
     let failed: HashSet<SpaceId> = (shoal_store::spaces::all_facts(tx)?.into_iter())
         .filter(|space| space.state == Some(WorkspaceState::Failed) && !space.setup_finished)
         .map(|space| space.id)
@@ -180,7 +182,7 @@ fn failed_starts(tx: &Transaction<'_>) -> Result<Vec<FailedStart>> {
 /// Replace `start` with a new entry, which no hold on the old one keeps
 /// from admission, waiting for a retried setup to open its workspace,
 /// returning the new entry with the workspace.
-fn return_start(tx: &Transaction<'_>, start: FailedStart) -> Result<(QueueEntryId, SpaceId)> {
+fn return_start(tx: &Write<'_>, start: FailedStart) -> Result<(QueueEntryId, SpaceId)> {
     let id = QueueEntryId::generate();
     copy_launch_waiting(tx, &start.id, &id, &start.workspace)?;
     blockers::wait_for_setup(tx, &id, &start.workspace)?;

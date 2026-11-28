@@ -3,7 +3,9 @@
 use std::{path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::Connection;
+
+use crate::Write;
 use tokio::sync::watch;
 
 #[cfg(test)]
@@ -59,20 +61,19 @@ impl Store {
     /// succeeds and rolls back when it fails.
     pub async fn write<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(&Transaction<'_>) -> Result<T> + Send + 'static,
+        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         self.run(|db| write_transaction(db, operation)).await
     }
 
     /// Run once in an immediate transaction that the operation owns, for one
-    /// that decides its own outcome: `commit()` keeps its changes, and
+    /// that decides its own outcome: [`Write::commit`] keeps its changes, and
     /// dropping the transaction rolls them back, even when it succeeds.
     pub async fn write_committing<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(Transaction<'_>) -> Result<T> + Send + 'static,
+        operation: impl FnOnce(Write<'_>) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        self.run(|db| operation(db.transaction_with_behavior(TransactionBehavior::Immediate)?))
-            .await
+        self.run(|db| operation(Write::begin(db)?)).await
     }
 
     /// Run once in a deferred transaction, so every query reads one snapshot.
@@ -80,7 +81,7 @@ impl Store {
     /// turning the read into a write.
     pub async fn read<T: Send + 'static>(
         &self,
-        operation: impl FnOnce(&Transaction<'_>) -> Result<T> + Send + 'static,
+        operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         self.run(|db| {
             db.pragma_update(None, "query_only", true)?;
@@ -111,17 +112,17 @@ impl Store {
 /// succeeds.
 pub(crate) fn write_transaction<T>(
     db: &mut Connection,
-    operation: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    operation: impl FnOnce(&Write<'_>) -> Result<T>,
 ) -> Result<T> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let value = operation(&tx)?;
-    tx.commit()?;
+    let write = Write::begin(db)?;
+    let value = operation(&write)?;
+    write.commit()?;
     Ok(value)
 }
 
 fn read_transaction<T>(
     db: &mut Connection,
-    operation: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    operation: impl FnOnce(&Connection) -> Result<T>,
 ) -> Result<T> {
     let tx = db.transaction()?;
     let value = operation(&tx)?;

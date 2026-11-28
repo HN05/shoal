@@ -81,7 +81,7 @@ impl Spaces {
                 failed.push(format!("{}: {error:#}", key.describe()));
             }
         }
-        self.store.write(|tx| records::forget_expired(tx)).await?;
+        self.store.write(records::forget_expired).await?;
         ensure!(failed.is_empty(), "{}", failed.join("; "));
         Ok(())
     }
@@ -100,7 +100,7 @@ impl Spaces {
 
     /// Those that attached them first come first.
     pub async fn kept_results(&self) -> Result<Vec<Space>> {
-        self.store.read(|db| records::kept(db)).await
+        self.store.read(records::kept).await
     }
 
     /// Deletes only where `holds` says the files or their directories are,

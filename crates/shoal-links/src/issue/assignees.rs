@@ -15,6 +15,7 @@ use shoal_forge_types::{ForgeRepo, items::reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::model::{Assigner, IssueAssignee};
+use shoal_store::Write;
 
 use crate::{Links, wait::changes::record_shoal_change};
 
@@ -179,7 +180,7 @@ pub fn also_assigned(url: &ItemRef, others: &[String]) -> String {
 /// assignees of the issue `url`, and with `added` that Shoal added it. A
 /// space that no longer links the issue gives the login back to release.
 pub fn record_assignee(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     url: &str,
     login: &str,
@@ -222,7 +223,7 @@ pub fn dropped(db: &Connection, id: &SpaceId, urls: &[ItemRef]) -> Result<Vec<Dr
 /// Record as Shoal's the user's assignees of the space `id` that
 /// `assignees` says Shoal added, as a restored or moved space carries them,
 /// for the issues the space links with an assignee again.
-pub fn claim(db: &Connection, id: &SpaceId, assignees: &[IssueAssignee]) -> Result<()> {
+pub fn claim(db: &Write<'_>, id: &SpaceId, assignees: &[IssueAssignee]) -> Result<()> {
     let added =
         (assignees.iter()).filter(|assignee| assignee.added && assignee.account == Assigner::User);
     for assignee in added {
@@ -240,7 +241,7 @@ pub fn claim(db: &Connection, id: &SpaceId, assignees: &[IssueAssignee]) -> Resu
 /// space's links no longer say who assigned them, so its agent works none
 /// here, and the agent account stays on the issues no other space here
 /// links.
-pub fn hand_over(db: &Connection, id: &SpaceId) -> Result<()> {
+pub fn hand_over(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "UPDATE space_issue SET linked_by=NULL WHERE space_id=?1",
         [id],
@@ -259,7 +260,7 @@ pub fn hand_over(db: &Connection, id: &SpaceId) -> Result<()> {
 
 /// Forget Shoal's assignment of `login` to the issue `url` once no space
 /// links the issue for that login, returning whether Shoal had made it.
-pub fn take_assignment(db: &Connection, url: &str, login: &str) -> Result<bool> {
+pub fn take_assignment(db: &Write<'_>, url: &str, login: &str) -> Result<bool> {
     let linked: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM space_issue WHERE url=?1 AND assignee=?2 COLLATE NOCASE)",
         rusqlite::params![url, login],

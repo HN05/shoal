@@ -1,8 +1,8 @@
 //! The forge's waiting jobs as entries of the agent queue.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Connection;
 use shoal_core::git::default_branch::{self, DefaultBranchLookup};
 use shoal_forge::ci::runner::RunnerRequests;
 use shoal_forge_types::ci::runner::{JobRun, Trigger};
@@ -110,7 +110,7 @@ fn on_branch(run: &JobRun, branch: Option<&str>) -> bool {
 /// the runner still knows: queued, starting, claimed or passed over.
 fn forget_unlisted_jobs(
     records: &dyn crate::daemon::Records,
-    tx: &Connection,
+    tx: &Write<'_>,
     repository_id: &RepositoryId,
     listed: &HashSet<String>,
 ) -> Result<HashSet<String>> {

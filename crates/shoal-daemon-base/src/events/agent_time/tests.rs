@@ -16,7 +16,14 @@ async fn store() -> (tempfile::TempDir, Store) {
 
 /// Record that the agent of `execution` in the space `space`, of `mode`,
 /// started or ended as `kind` says, at the second `at`.
-fn journal(db: &Connection, space: &str, kind: EventKind, execution: &str, mode: &str, at: i64) {
+fn journal(
+    db: &shoal_store::Write<'_>,
+    space: &str,
+    kind: EventKind,
+    execution: &str,
+    mode: &str,
+    at: i64,
+) {
     let agent = AgentEvent {
         source: None,
         name: "claude".into(),
@@ -48,7 +55,7 @@ fn ran(time: &AgentTime, repository: &str, mode: &str) -> Option<u64> {
 /// How long agents ran between the seconds 1000 and 2000, of the agent
 /// events `journaled` records in the workspaces `a` and `b` of `repo` and
 /// `c` of `other`.
-async fn running(journaled: impl FnOnce(&Connection) + Send + 'static) -> AgentTime {
+async fn running(journaled: impl FnOnce(&shoal_store::Write<'_>) + Send + 'static) -> AgentTime {
     let (_temp, store) = store().await;
     store
         .write(move |db| {

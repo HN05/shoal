@@ -1,9 +1,10 @@
 //! Launches whose start failed. Each stays on its space as a failed entry until
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::{OptionalExtension, params};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -32,7 +33,7 @@ pub struct Failed {
 /// End the starting entry `id`, which failed with `error`: a launch in a
 /// recorded space stays as that space's failed launch, and anything else
 /// goes. `None` once the entry is gone, as with its removed space.
-pub fn end_start(tx: &Transaction<'_>, id: &QueueEntryId, error: &str) -> Result<Option<Failed>> {
+pub fn end_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<Option<Failed>> {
     let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
         .query_row(
             "SELECT name,state,COALESCE(space_id,opens_workspace_id) FROM agent_queue WHERE id=?1",
@@ -58,7 +59,7 @@ pub fn end_start(tx: &Transaction<'_>, id: &QueueEntryId, error: &str) -> Result
 /// Keep the launch `id` as the failed launch, with `error`, of `space`,
 /// the space it starts its agent in, replacing the one it had, returning
 /// whether that space is recorded.
-fn keep(tx: &Transaction<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Result<bool> {
+fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Result<bool> {
     if shoal_store::spaces::facts(tx, space)?.is_none() {
         return Ok(false);
     }
@@ -76,7 +77,7 @@ fn keep(tx: &Transaction<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -
 
 /// Give the failed launch `id` the permissions its row's `column`
 /// records, refusing one no longer failed.
-pub fn give(tx: &Transaction<'_>, id: &QueueEntryId, column: &Option<String>) -> Result<()> {
+pub fn give(tx: &Write<'_>, id: &QueueEntryId, column: &Option<String>) -> Result<()> {
     let updated = tx.execute(
         "UPDATE failed_launches SET narrowing=?2 WHERE id=?1",
         params![id, column],
@@ -86,7 +87,7 @@ pub fn give(tx: &Transaction<'_>, id: &QueueEntryId, column: &Option<String>) ->
 }
 
 /// Drop the failed launch of `space`, which a new launch there replaces.
-pub fn replace(tx: &Transaction<'_>, space: &SpaceId) -> Result<()> {
+pub fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     tx.execute("DELETE FROM failed_launches WHERE space_id=?1", [space])?;
     Ok(())
 }
@@ -132,7 +133,7 @@ pub fn entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
 /// Queue the failed launch `id` again as it was, behind the work already
 /// waiting, returning its space.
 fn requeue(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &QueueEntryId,
     records: &dyn Records,
     removals: &dyn Removals,
@@ -215,7 +216,7 @@ impl Agents {
 
     /// The failed launch of the space `space`, if it has one.
     pub async fn failed_launch_of(&self, space: &SpaceId) -> Result<Option<QueueEntry>> {
-        let entries = self.store.read(move |db| entries(db)).await?;
+        let entries = self.store.read(entries).await?;
         Ok((entries.into_iter()).find(|entry| entry.space() == Some(space)))
     }
 

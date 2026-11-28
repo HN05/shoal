@@ -30,13 +30,14 @@ fn clean_request(workspace: &str, name: &str) -> CleanRequest {
 
 #[test]
 fn a_clean_request_round_trips_through_its_columns_and_record() -> Result<()> {
-    let db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut audit = clean_request("A", "default");
-    save(&db, &audit)?;
+    save(db, &audit)?;
     (audit.status, audit.attempts) = (CleanRequestStatus::Busy, 2);
-    save(&db, &audit)?;
+    save(db, &audit)?;
 
-    let found = find(&db, &audit.request.request_id)?.expect("the saved request");
+    let found = find(db, &audit.request.request_id)?.expect("the saved request");
     assert_eq!(serde_json::to_value(&found)?, serde_json::to_value(&audit)?);
     let (status, record): (String, String) = db.query_row(
         "SELECT status,record FROM simulator_clean_requests",
@@ -54,9 +55,10 @@ fn a_clean_request_round_trips_through_its_columns_and_record() -> Result<()> {
 
 #[test]
 fn history_lists_a_workspace_s_requests_newest_first() -> Result<()> {
-    let db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     for (workspace, name) in [("A", "first"), ("B", "other"), ("A", "second")] {
-        save(&db, &clean_request(workspace, name))?;
+        save(db, &clean_request(workspace, name))?;
     }
     let names = |entries: Vec<AuditEntry>| -> Vec<String> {
         entries
@@ -66,26 +68,25 @@ fn history_lists_a_workspace_s_requests_newest_first() -> Result<()> {
     };
     let owner = SpaceId::from("A");
     assert_eq!(
-        names(history(&db, Some(&owner), 10, None)?),
+        names(history(db, Some(&owner), 10, None)?),
         ["second", "first"]
     );
-    assert_eq!(names(history(&db, None, 10, Some(3))?), ["other", "first"]);
+    assert_eq!(names(history(db, None, 10, Some(3))?), ["other", "first"]);
     Ok(())
 }
 
 #[test]
 fn interrupting_marks_only_requests_in_progress() -> Result<()> {
     let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut busy = clean_request("A", "busy");
     busy.status = CleanRequestStatus::Busy;
     let running = clean_request("A", "running");
-    save(&db, &busy)?;
-    save(&db, &running)?;
-    let tx = db.transaction()?;
-    interrupt(&tx)?;
-    tx.commit()?;
+    save(db, &busy)?;
+    save(db, &running)?;
+    interrupt(db)?;
     let status = |audit: &CleanRequest| -> Result<CleanRequestStatus> {
-        Ok(find(&db, &audit.request.request_id)?.expect("saved").status)
+        Ok(find(db, &audit.request.request_id)?.expect("saved").status)
     };
     assert_eq!(status(&busy)?, CleanRequestStatus::Busy);
     assert_eq!(status(&running)?, CleanRequestStatus::Interrupted);

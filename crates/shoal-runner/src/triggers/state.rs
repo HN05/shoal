@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::triggers::{RunOutcome, TriggerRun};
+use shoal_store::Write;
 
 use crate::time::UnixTime;
 
@@ -78,7 +79,7 @@ pub struct Queued {
 
 /// The state of the trigger `name` of `scope`, recorded as new and active
 /// at `now` the first time it is read.
-pub fn state(db: &Connection, scope: &str, name: &str, now: UnixTime) -> Result<State> {
+pub fn state(db: &Write<'_>, scope: &str, name: &str, now: UnixTime) -> Result<State> {
     db.execute(
         "INSERT OR IGNORE INTO trigger_states(scope,name,created_at,counted_from)
             VALUES (?1,?2,?3,?3)",
@@ -102,7 +103,7 @@ pub fn state(db: &Connection, scope: &str, name: &str, now: UnixTime) -> Result<
 /// Pause the trigger, or resume it counting from `now`, so a resume never
 /// catches up.
 pub fn set_paused(
-    db: &Connection,
+    db: &Write<'_>,
     scope: &str,
     name: &str,
     paused: bool,
@@ -119,7 +120,7 @@ pub fn set_paused(
 }
 
 /// Have the trigger's source count from `to`.
-pub fn count_from(db: &Connection, scope: &str, name: &str, to: UnixTime) -> Result<()> {
+pub fn count_from(db: &Write<'_>, scope: &str, name: &str, to: UnixTime) -> Result<()> {
     db.execute(
         "UPDATE trigger_states SET counted_from=?3 WHERE scope=?1 AND name=?2",
         params![scope, name, to],
@@ -127,7 +128,7 @@ pub fn count_from(db: &Connection, scope: &str, name: &str, to: UnixTime) -> Res
     Ok(())
 }
 
-pub fn fired(db: &Connection, scope: &str, name: &str, at: UnixTime) -> Result<()> {
+pub fn fired(db: &Write<'_>, scope: &str, name: &str, at: UnixTime) -> Result<()> {
     db.execute(
         "UPDATE trigger_states SET last_fired_at=?3 WHERE scope=?1 AND name=?2",
         params![scope, name, at],
@@ -139,7 +140,7 @@ pub fn fired(db: &Connection, scope: &str, name: &str, at: UnixTime) -> Result<(
 /// launch. Drop the oldest runs beyond [`HISTORY`], but keep the queued
 /// run and the last started one.
 pub fn record(
-    db: &Connection,
+    db: &Write<'_>,
     scope: &str,
     name: &str,
     run: &TriggerRun,
@@ -218,7 +219,7 @@ pub fn last_started(db: &Connection, scope: &str, name: &str) -> Result<Option<(
 
 /// Record that the run `id`, whose launch waited in the agent queue,
 /// opened `space`.
-pub fn opened(db: &Connection, id: i64, space: &SpaceId) -> Result<()> {
+pub fn opened(db: &Write<'_>, id: i64, space: &SpaceId) -> Result<()> {
     db.execute(
         "UPDATE trigger_runs SET space_id=?2 WHERE id=?1",
         params![id, space],
@@ -250,7 +251,7 @@ pub fn queued(db: &Connection, scope: &str, name: &str) -> Result<Option<Queued>
 
 /// Record how the queued run `id` ended, as `run` did: started, with what
 /// it launched, or failed for its reason.
-pub fn settle(db: &Connection, id: i64, run: &TriggerRun) -> Result<()> {
+pub fn settle(db: &Write<'_>, id: i64, run: &TriggerRun) -> Result<()> {
     db.execute(
         "UPDATE trigger_runs SET outcome=?2,reason=?3,space_id=?4,queue_entry=?5,launch=NULL
             WHERE id=?1",
@@ -262,7 +263,7 @@ pub fn settle(db: &Connection, id: i64, run: &TriggerRun) -> Result<()> {
 /// Whether a run the trigger started within its window had `key`; keys
 /// whose window ended are forgotten.
 pub fn key_is_live(
-    db: &Connection,
+    db: &Write<'_>,
     scope: &str,
     name: &str,
     key: &str,
@@ -284,7 +285,7 @@ pub fn key_is_live(
 
 /// Keep `key` of a run the trigger started until `expires_at`.
 pub fn keep_key(
-    db: &Connection,
+    db: &Write<'_>,
     scope: &str,
     name: &str,
     key: &str,

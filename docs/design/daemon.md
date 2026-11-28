@@ -148,6 +148,12 @@ the write transaction itself: committing keeps its changes, and dropping it
 rolls them back. Only the store's own code, such as the migration, reaches the
 connection outside a transaction.
 
+A write hands its operation a `Write`, which only the store begins, and a
+read hands it the connection. A function that writes takes `&Write`, so the
+compiler refuses it inside a read. A function that only reads takes the
+connection, which `Write` derefs to, so it runs in either. The store's journal
+functions keep the connection, since its triggers call them on it.
+
 An operation that must not let one failure undo another, such as delivering
 each space's turn retry, runs one transaction for each.
 

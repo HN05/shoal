@@ -1,9 +1,10 @@
 //! The hub's one sequence of alert numbers across its machines, which never
 //! gives a number twice.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::alerts::{AlertNumbering, AlertRenumbering, AlertsReport};
 
@@ -14,7 +15,7 @@ const SPARES: usize = 20;
 /// number it took on its own, and drops the spares it used or never heard
 /// of. Returns the numbers kept for the machine, with its spares topped up.
 pub(crate) fn number(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     report: &AlertsReport,
 ) -> Result<AlertNumbering> {
@@ -63,7 +64,7 @@ pub(crate) fn number(
 
 /// Drop every number the hub keeps for `member`, as once it revoked it;
 /// the sequence goes on past them.
-pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_alert_numbers WHERE member_id=?1", [member])?;
     Ok(())
 }
@@ -87,7 +88,7 @@ fn keeps(db: &Connection, member: &MemberId, number: i64) -> Result<bool> {
 }
 
 /// Keep `number` for `member`: as a spare, or for one of its alerts.
-fn keep(tx: &Transaction<'_>, member: &MemberId, number: i64, spare: bool) -> Result<()> {
+fn keep(tx: &Write<'_>, member: &MemberId, number: i64, spare: bool) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_alert_numbers(number, member_id, spare) VALUES (?1,?2,?3)
          ON CONFLICT(number) DO UPDATE SET spare=excluded.spare",
@@ -100,7 +101,7 @@ fn keep(tx: &Transaction<'_>, member: &MemberId, number: i64, spare: bool) -> Re
 /// the machine does not report as `left`, and the numbers of its alerts
 /// that it no longer reports. Numbers it `kept` now stay.
 fn drop_heard(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     left: &HashSet<i64>,
     kept: &HashSet<i64>,

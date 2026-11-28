@@ -4,10 +4,11 @@
 //! decides for a launch. A failed lookup keeps its blocker and records why.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::Transaction;
 
 use super::{Plan, stored, write};
 use crate::{
@@ -95,7 +96,7 @@ impl Spaces {
     }
 }
 
-fn blocked_plans(db: &Transaction<'_>) -> Result<Vec<Blocked>> {
+fn blocked_plans(db: &Connection) -> Result<Vec<Blocked>> {
     let rows = db
         .prepare(
             "SELECT p.space_id,s.repository_id FROM space_progress p
@@ -118,12 +119,7 @@ fn blocked_plans(db: &Transaction<'_>) -> Result<Vec<Blocked>> {
 }
 
 /// Journals each. None unless any cleared.
-fn clear(
-    tx: &Transaction<'_>,
-    id: &SpaceId,
-    found: &Lookups,
-    now: UnixTime,
-) -> Result<Option<Cleared>> {
+fn clear(tx: &Write<'_>, id: &SpaceId, found: &Lookups, now: UnixTime) -> Result<Option<Cleared>> {
     let Some((before, _)) = stored(tx, id)? else {
         return Ok(None);
     };

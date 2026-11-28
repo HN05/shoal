@@ -1,6 +1,7 @@
 //! Emptying a repository's shared tool caches, which only happens while
 //! nothing Shoal started can be using them.
 use anyhow::Result;
+use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
 
 use shoal_core::caches::Layout;
@@ -47,7 +48,7 @@ impl Repositories {
 /// an execution prepares the caches under the same write lock, so none can
 /// start in between.
 fn move_unless_running(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Connection,
     repository_id: &RepositoryId,
     layout: &Layout,
     dry_run: bool,

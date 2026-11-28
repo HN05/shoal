@@ -2,11 +2,13 @@
 //! numbers, as `docs/design/hub.md` describes. A machine in no hub leaves
 //! the numbers to the store.
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension as _, params};
+use shoal_store::Write;
 
 /// The number a new alert takes from the hub's sequence; none while this
 /// machine takes no part in one, where the store numbers it.
-pub fn next(tx: &Transaction<'_>) -> Result<Option<i64>> {
+pub fn next(tx: &Write<'_>) -> Result<Option<i64>> {
     let Some(numbering) = load(tx)? else {
         return Ok(None);
     };
@@ -27,7 +29,7 @@ pub fn next(tx: &Transaction<'_>) -> Result<Option<i64>> {
 
 /// Remember that another machine's alert took `number`, which a number
 /// this machine takes above its spares then passes.
-pub fn saw(tx: &Transaction<'_>, number: i64) -> Result<()> {
+pub fn saw(tx: &Write<'_>, number: i64) -> Result<()> {
     tx.execute(
         "UPDATE hub_alert_numbering SET seen=?1 WHERE seen<?1",
         [number],
@@ -37,7 +39,7 @@ pub fn saw(tx: &Transaction<'_>, number: i64) -> Result<()> {
 
 /// Give the alert `from` the number `to`, unless an alert here holds `to`
 /// already; whether it did.
-pub fn renumber(tx: &Transaction<'_>, from: i64, to: i64) -> Result<bool> {
+pub fn renumber(tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
     if super::exists(tx, to)? {
         return Ok(false);
     }
@@ -51,7 +53,7 @@ struct Numbering {
     seen: i64,
 }
 
-fn load(tx: &Transaction<'_>) -> Result<Option<Numbering>> {
+fn load(tx: &Connection) -> Result<Option<Numbering>> {
     let row = tx
         .query_row("SELECT taken, seen FROM hub_alert_numbering", [], |row| {
             Ok((row.get(0)?, row.get(1)?))
@@ -73,7 +75,7 @@ fn load(tx: &Transaction<'_>) -> Result<Option<Numbering>> {
 
 /// The smallest spare above the highest number taken that no alert here
 /// holds, as one recorded before the hub numbered this machine's alerts.
-fn free_spare(tx: &Transaction<'_>, numbering: &Numbering) -> Result<Option<i64>> {
+fn free_spare(tx: &Connection, numbering: &Numbering) -> Result<Option<i64>> {
     let mut spares = numbering.spares.clone();
     spares.sort_unstable();
     for spare in spares.into_iter().filter(|spare| *spare > numbering.taken) {
@@ -86,7 +88,7 @@ fn free_spare(tx: &Transaction<'_>, numbering: &Numbering) -> Result<Option<i64>
 
 /// The number above every one this machine took, holds, keeps as a spare
 /// or saw another machine's alert take.
-fn above_known(tx: &Transaction<'_>, numbering: &Numbering) -> Result<i64> {
+fn above_known(tx: &Connection, numbering: &Numbering) -> Result<i64> {
     let held: i64 = tx.query_row("SELECT COALESCE(MAX(id), 0) FROM alerts", [], |row| {
         row.get(0)
     })?;

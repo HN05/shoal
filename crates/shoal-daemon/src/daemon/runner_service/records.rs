@@ -1,5 +1,6 @@
 //! The agent queue's rows, and the executions, that the runner reads or
 //! changes in its own transactions.
+use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -15,7 +16,7 @@ use crate::{model::QueuedJob, state::QueueState};
 pub(crate) struct RunnerRecords;
 
 impl shoal_runner::daemon::Records for RunnerRecords {
-    fn forget_job_entries(&self, db: &Connection, repository: &RepositoryId) -> Result<()> {
+    fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId) -> Result<()> {
         jobs::forget_all(db, repository)
     }
 
@@ -57,28 +58,28 @@ impl shoal_runner::daemon::Records for RunnerRecords {
         Ok(recorded)
     }
 
-    fn remove_queue_entry(&self, db: &Connection, id: &QueueEntryId) -> Result<()> {
+    fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
         jobs::remove(db, id)
     }
 
-    fn return_job_entry(&self, db: &Connection, id: &QueueEntryId) -> Result<()> {
+    fn return_job_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
         crate::daemon::agent_queue::store::return_start(db, id)
     }
 
-    fn delete_waiting_entry(&self, db: &Connection, id: &QueueEntryId) -> Result<bool> {
+    fn delete_waiting_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<bool> {
         crate::daemon::agent_queue::actions::delete_waiting(db, &AgentRecords, id)
     }
 
     fn forget_unlisted_job_entries(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         repository: &RepositoryId,
         listed: &HashSet<String>,
     ) -> Result<HashSet<String>> {
         jobs::forget_unlisted(db, repository, listed)
     }
 
-    fn queue_job(&self, db: &Connection, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
+    fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
         jobs::queue(db, repository, job)
     }
 }

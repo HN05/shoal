@@ -14,9 +14,7 @@ impl Agents {
     /// waits in the agent queue or is saved for `shoal resume`. An agent
     /// Shoal did not launch runs while it reports its turn state.
     pub async fn own_agents(&self) -> Result<OwnAgents> {
-        let mut running = (self.store)
-            .read(|tx| turn_state::reported_untracked(tx))
-            .await?;
+        let mut running = (self.store).read(turn_state::reported_untracked).await?;
         running.extend(self.running_agent_workspaces().await);
         let mut waiting = self.recorded_agent_spaces().await?;
         waiting.extend(self.queued_agent_workspaces().await?);

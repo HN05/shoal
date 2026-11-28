@@ -1,10 +1,11 @@
 //! What links read of a space in their own transactions: whether it takes
 //! link changes, its place in the space tree and its checked branch.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction};
+use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{ProposalKind, Records};
 use shoal_protocol::model::{ChangedOnBothSides, SpaceRef};
+use shoal_store::Write;
 
 use crate::daemon::{
     agent_service::AgentRecords,
@@ -30,7 +31,7 @@ impl Records for LinkRecords {
         super::accepts_links(db, id)
     }
 
-    fn forget_ready_marks(&self, db: &Connection, id: &SpaceId, urls: &[String]) -> Result<()> {
+    fn forget_ready_marks(&self, db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
         crate::daemon::ready_marks::forget(db, id, urls)
     }
 
@@ -70,7 +71,7 @@ impl Records for LinkRecords {
 
     fn record_proposal(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         request: ApprovalRequest,
         kind: ProposalKind,
     ) -> Result<(ApprovalRequest, bool)> {
@@ -81,16 +82,16 @@ impl Records for LinkRecords {
         }
     }
 
-    fn save_proposal(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
+    fn save_proposal(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
         proposals::save(tx, request)
     }
 
-    fn forget_proposal(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
+    fn forget_proposal(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
         events::record_approval(tx, EventKind::ApprovalDecided, request)?;
         proposals::remove(tx, &request.key)
     }
 
-    fn retire_approval(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
+    fn retire_approval(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
         approvals::retire(tx, request)
     }
 
@@ -127,7 +128,7 @@ impl Records for LinkRecords {
 
     fn change_base(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         base: &SpaceId,
         new_base: Option<&SpaceId>,
@@ -145,7 +146,7 @@ impl Records for LinkRecords {
 
     fn queue_shoal_message(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         kind: AlertKind,
         message: &str,

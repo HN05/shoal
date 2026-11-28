@@ -9,7 +9,7 @@ use std::path::Path;
 #[test]
 fn a_move_round_trips_through_its_columns_and_json() -> Result<()> {
     let mut db = shoal_store::test_support::migrated()?;
-    let tx = db.transaction()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
     seeds::chat(
         &tx,
         &test_support::chat("chat", None, "chat", Path::new("/root")),

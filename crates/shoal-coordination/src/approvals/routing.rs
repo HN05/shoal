@@ -2,8 +2,9 @@
 //! recording that space's or the user's decision.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_store::Write;
 
 use super::{
     ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, proposals, row,
@@ -69,7 +70,7 @@ fn may_decide(db: &Connection, workspace: &SpaceId, request: &ApprovalRequest) -
 /// or to the user. Without `from` this is its first routing, which a routed
 /// request keeps; with `from`, the space that decides it passes it on.
 pub(super) fn route(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     key: &str,
     candidates: &[SpaceId],
     from: Option<&SpaceId>,
@@ -103,7 +104,7 @@ pub(super) fn route(
 /// that stays to the first space with one of `agents` above that space now,
 /// or to the user; the requests routed.
 fn pass_on(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     leaving: &[SpaceId],
     agents: &shoal_store::tree::TrackedAgents,
 ) -> Result<Vec<ApprovalRequest>> {
@@ -128,7 +129,7 @@ pub struct Decision {
 
 /// Record a decision on the pending request stored under `key`; repeating the
 /// same decision is a no-op.
-pub fn decide(tx: &Transaction<'_>, key: &str, approve: bool) -> Result<Decision> {
+pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
     let mut request = by_key(tx, key)?.context("the approval request no longer exists")?;
     shoal_store::require_ready_space(tx, &request.space_id)?;
     ensure!(
@@ -162,7 +163,7 @@ pub fn decide(tx: &Transaction<'_>, key: &str, approve: bool) -> Result<Decision
 /// [`decide`], placing the hold an approved hold request asks for in the
 /// same transaction unless a removal reserves its space.
 fn decide_and_place(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     key: &str,
     approve: bool,
     outside: &dyn Records,

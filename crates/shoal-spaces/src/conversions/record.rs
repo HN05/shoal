@@ -1,11 +1,12 @@
 //! The store side of a conversion: changing a space's kind and swapping its
 //! kind's row.
 use anyhow::{Context as _, Result, bail};
-use rusqlite::{Connection, OptionalExtension, Transaction, types::Value as SqlValue};
+use rusqlite::{Connection, OptionalExtension, types::Value as SqlValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use crate::daemon::Records;
 use crate::model::EventCause;
@@ -88,7 +89,7 @@ impl ChatAgent {
 /// Returns the row the chat had and the execution its agent runs as, or a
 /// new one for a stopped chat.
 pub fn replace_chat(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     (mode, narrowing): (&ModeName, &PermissionsConfig),
     switches: bool,
@@ -109,11 +110,7 @@ pub fn replace_chat(
 /// The agent restarted under a scope of its own, so the chat's `token`
 /// goes. So do the tokens the chat issued, as a workspace's exported
 /// environments go with its worktree when it becomes a chat.
-pub fn relocated_chat(
-    tx: &Transaction<'_>,
-    id: &SpaceId,
-    token: Option<&ScopeToken>,
-) -> Result<()> {
+pub fn relocated_chat(tx: &Write<'_>, id: &SpaceId, token: Option<&ScopeToken>) -> Result<()> {
     if let Some(token) = token {
         tokens::revoke_agent(tx, id, token)?;
     }
@@ -125,7 +122,7 @@ pub fn relocated_chat(
 /// messages return to the chat. Of its scope tokens only the chat's own
 /// stays.
 pub fn restore_chat(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     row: &ChatRow,
@@ -147,7 +144,7 @@ pub fn restore_chat(
 /// workspace has goes with its row. Returns the requests the workspace
 /// decided, given back to the user, since a stopped chat decides none.
 pub fn replace_workspace(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     chat: &ConvertedChat,
@@ -170,7 +167,7 @@ pub fn replace_workspace(
 }
 
 /// The completion ends with the kind the space had.
-fn forget_completion(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+fn forget_completion(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute("DELETE FROM space_completion WHERE space_id=?1", [id])?;
     Ok(())
 }
@@ -214,7 +211,7 @@ fn kept_completion(db: &Connection, id: &SpaceId) -> Result<Option<KeptCompletio
     }
 }
 
-fn give_back_chat_row(tx: &Transaction<'_>, id: &SpaceId, row: &ChatRow) -> Result<()> {
+fn give_back_chat_row(tx: &Write<'_>, id: &SpaceId, row: &ChatRow) -> Result<()> {
     insert_chat(tx, row)?;
     let narrowing = row.agent()?.narrowing()?;
     spaces::convert(tx, id, SpaceKind::Chat, &row.mode()?, &narrowing)?;
@@ -227,7 +224,7 @@ fn give_back_chat_row(tx: &Transaction<'_>, id: &SpaceId, row: &ChatRow) -> Resu
 
 /// Inserts the chat's row with the values `row` kept, null where it kept
 /// none.
-fn insert_chat(tx: &Transaction<'_>, row: &ChatRow) -> Result<()> {
+fn insert_chat(tx: &Write<'_>, row: &ChatRow) -> Result<()> {
     let values: Vec<SqlValue> = (CHAT_COLUMNS.iter())
         .map(|column| sql_value(row.columns.get(*column)))
         .collect::<Result<_>>()?;

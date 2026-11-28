@@ -2,7 +2,7 @@
 //! it.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_daemon_base::notifications::About;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -11,6 +11,7 @@ use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::views::Viewed;
 use shoal_reviews::daemon::{Approvals, Requesters, Requests};
+use shoal_store::Write;
 
 use crate::daemon::{
     approvals::{ApprovalRequest, by_key, gated, proposals::ProposalDecision},
@@ -89,7 +90,7 @@ impl Requests for GatedRequests {
         by_key(db, key)
     }
 
-    fn give(&self, tx: &Transaction<'_>, key: &str) -> Result<bool> {
+    fn give(&self, tx: &Write<'_>, key: &str) -> Result<bool> {
         gated::give_gate(tx, key)
     }
 
@@ -101,17 +102,17 @@ impl Requests for GatedRequests {
         gated::stranded(db)
     }
 
-    fn allow(&self, tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
+    fn allow(&self, tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
         gated::allow(tx, key)
     }
 
-    fn deny(&self, tx: &Transaction<'_>, key: &str) -> Result<ApprovalRequest> {
+    fn deny(&self, tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
         gated::deny(tx, key)
     }
 
     fn escalate(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         key: &str,
         reason: &str,
         rule: &str,
@@ -119,13 +120,13 @@ impl Requests for GatedRequests {
         gated::escalate(tx, key, reason, rule)
     }
 
-    fn unjudged(&self, tx: &Transaction<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
+    fn unjudged(&self, tx: &Write<'_>, key: &str, reason: &str) -> Result<ApprovalRequest> {
         gated::unjudged(tx, key, reason)
     }
 
     fn unapplied(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         key: &str,
         failure: &str,
     ) -> Result<Option<ApprovalRequest>> {

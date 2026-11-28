@@ -1,7 +1,8 @@
 //! The sleep `shoal sleep` sets. `docs/design/agent-lifecycle.md` says what it
 //! ends and what wakes the agent.
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
+use shoal_store::Write;
 
 use crate::{
     Agents,
@@ -26,7 +27,7 @@ pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<Sleep>> {
 
 /// Record that the agent of the space `id` sleeps as `sleep` says, or
 /// wakes with none.
-fn set(db: &Connection, id: &SpaceId, sleep: Option<Sleep>) -> Result<()> {
+fn set(db: &Write<'_>, id: &SpaceId, sleep: Option<Sleep>) -> Result<()> {
     match sleep {
         Some(sleep) => db.execute(
             "INSERT INTO space_sleep(space_id,sleep) VALUES (?1,?2)
@@ -43,7 +44,7 @@ fn set(db: &Connection, id: &SpaceId, sleep: Option<Sleep>) -> Result<()> {
 /// to `state`: a turn starts when an agent that was idle, or had reported
 /// nothing, works.
 pub fn follow_state(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     previous: Option<AgentState>,
     state: AgentState,
@@ -75,7 +76,7 @@ fn check(sleep: Option<Sleep>, timer: Option<&WakeTimer>) -> Result<()> {
 /// `timer` replacing its timer when one is given, or with no sleep wake it
 /// and cancel its timer; how long it then sleeps, and when its timer fires.
 fn record(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     sleep: Option<Sleep>,

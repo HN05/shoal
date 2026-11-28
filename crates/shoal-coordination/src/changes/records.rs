@@ -1,9 +1,10 @@
 //! The rows of changes, and the snapshot base and running commands their
 //! recording diffs against.
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     changes::{Change, ChangeAuthor, ChangeDiff, ChangeEntry, ChangeKind, Counted, Hunk},
@@ -118,7 +119,7 @@ pub fn query<T>(
 /// space, with the turn its agent is in, an agent's or mixed one for the
 /// thread the agent works for; the changes as recorded.
 pub(super) fn insert(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     made: &Made,
     changes: &[NewChange],
@@ -176,7 +177,7 @@ pub(super) fn insert(
 }
 
 /// The next number of the space `space`'s changes, which no change took.
-fn next_number(tx: &Transaction<'_>, space: &SpaceId) -> Result<u32> {
+fn next_number(tx: &Write<'_>, space: &SpaceId) -> Result<u32> {
     Ok(tx.query_row(
         "INSERT INTO space_change_numbers(space_id,last) VALUES (?1,1)
             ON CONFLICT(space_id) DO UPDATE SET last=last+1 RETURNING last",
@@ -207,7 +208,7 @@ pub(super) fn base(db: &Connection, space: &SpaceId) -> Result<Option<String>> {
         .optional()?)
 }
 
-pub fn set_base(tx: &Transaction<'_>, space: &SpaceId, tree: &str) -> Result<()> {
+pub fn set_base(tx: &Write<'_>, space: &SpaceId, tree: &str) -> Result<()> {
     tx.execute(
         "INSERT INTO space_change_bases(space_id,tree) VALUES (?1,?2)
             ON CONFLICT(space_id) DO UPDATE SET tree=excluded.tree",
@@ -225,7 +226,7 @@ pub(super) fn commands(db: &Connection, space: &SpaceId) -> Result<Vec<(String, 
 }
 
 pub(super) fn start_command(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     space: &SpaceId,
     call: &str,
     at: UnixTime,
@@ -237,7 +238,7 @@ pub(super) fn start_command(
     Ok(())
 }
 
-pub(super) fn end_command(tx: &Transaction<'_>, space: &SpaceId, call: &str) -> Result<()> {
+pub(super) fn end_command(tx: &Write<'_>, space: &SpaceId, call: &str) -> Result<()> {
     tx.execute(
         "DELETE FROM space_change_commands WHERE space_id=?1 AND call=?2",
         params![space, call],
@@ -247,7 +248,7 @@ pub(super) fn end_command(tx: &Transaction<'_>, space: &SpaceId, call: &str) -> 
 
 /// Forget the commands of the space `space` that still run once its
 /// agent's turn ended, which no hook will report the end of.
-pub fn end_commands(tx: &Transaction<'_>, space: &SpaceId) -> Result<()> {
+pub fn end_commands(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     tx.execute(
         "DELETE FROM space_change_commands WHERE space_id=?1",
         [space],
@@ -380,7 +381,7 @@ pub(super) fn named(db: &Connection, named: &[(SpaceId, u32)]) -> Result<Vec<(i6
 }
 
 /// Record that the changes `ids` were made by `author`.
-pub(super) fn set_author(tx: &Transaction<'_>, ids: &[i64], author: ChangeAuthor) -> Result<()> {
+pub(super) fn set_author(tx: &Write<'_>, ids: &[i64], author: ChangeAuthor) -> Result<()> {
     tx.execute(
         "UPDATE space_changes SET author=?2 WHERE id IN (SELECT value FROM json_each(?1))",
         params![serde_json::to_string(ids)?, author],
@@ -389,7 +390,7 @@ pub(super) fn set_author(tx: &Transaction<'_>, ids: &[i64], author: ChangeAuthor
 }
 
 /// Record that the changes `ids` are for the thread `thread`, or none.
-pub(super) fn set_thread(tx: &Transaction<'_>, ids: &[i64], thread: Option<i64>) -> Result<()> {
+pub(super) fn set_thread(tx: &Write<'_>, ids: &[i64], thread: Option<i64>) -> Result<()> {
     tx.execute(
         "UPDATE space_changes SET thread_id=?2 WHERE id IN (SELECT value FROM json_each(?1))",
         params![serde_json::to_string(ids)?, thread],
@@ -399,7 +400,7 @@ pub(super) fn set_thread(tx: &Transaction<'_>, ids: &[i64], thread: Option<i64>)
 
 /// Record that the space `space`'s agent works for the thread `thread`,
 /// or none.
-pub(super) fn switch(tx: &Transaction<'_>, space: &SpaceId, thread: Option<i64>) -> Result<()> {
+pub(super) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<i64>) -> Result<()> {
     match thread {
         Some(thread) => tx.execute(
             "INSERT INTO space_current_thread(space_id,thread_id) VALUES (?1,?2)
@@ -415,7 +416,7 @@ pub(super) fn switch(tx: &Transaction<'_>, space: &SpaceId, thread: Option<i64>)
 }
 
 /// Record that the post `post` points at the changes `named` names.
-pub fn point(tx: &Transaction<'_>, post: i64, named: &[(SpaceId, u32)]) -> Result<()> {
+pub fn point(tx: &Write<'_>, post: i64, named: &[(SpaceId, u32)]) -> Result<()> {
     for (id, _) in self::named(tx, named)? {
         tx.execute(
             "INSERT OR IGNORE INTO thread_post_changes(post_id,change_id) VALUES (?1,?2)",
@@ -449,7 +450,7 @@ pub fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Chang
 
 /// Delete the changes of the repository `repository` made before `before`
 /// that neither a thread nor a post keeps, as checkpoints expire.
-pub fn expire(db: &Connection, repository: &RepositoryId, before: UnixTime) -> Result<()> {
+pub fn expire(db: &Write<'_>, repository: &RepositoryId, before: UnixTime) -> Result<()> {
     db.execute(
         "DELETE FROM space_changes WHERE repository_id=?1 AND thread_id IS NULL AND made_at<?2
             AND id NOT IN (SELECT change_id FROM thread_post_changes)",
@@ -462,7 +463,7 @@ pub fn expire(db: &Connection, repository: &RepositoryId, before: UnixTime) -> R
 /// in `state`, unless they were followed from `from` meanwhile; whether
 /// they moved.
 pub fn follow(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     space: &SpaceId,
     number: u32,
     from: &CodeAt,
@@ -490,12 +491,7 @@ pub fn follow(
 
 /// Record that an editor reported the user edited the file `path` of the
 /// space `space`'s worktree at `at`.
-pub(super) fn report_edit(
-    tx: &Transaction<'_>,
-    space: &SpaceId,
-    path: &str,
-    at: UnixTime,
-) -> Result<()> {
+pub(super) fn report_edit(tx: &Write<'_>, space: &SpaceId, path: &str, at: UnixTime) -> Result<()> {
     tx.execute(
         "INSERT INTO space_edit_reports(space_id,path,at) VALUES (?1,?2,?3)
             ON CONFLICT(space_id,path) DO UPDATE SET at=excluded.at",

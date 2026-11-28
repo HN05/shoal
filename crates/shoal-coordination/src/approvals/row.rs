@@ -1,10 +1,11 @@
 //! A request's row of `access_requests`: the columns that queries read,
 //! and the record that holds the rest of the request.
 use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{approvals::GateState, config::repo::Lifetime, space_names::SpaceName};
+use shoal_store::Write;
 
 use super::{ApprovalRequest, DecisionStatus, GateStep, Specification, Target};
 use crate::{forge::items::reference::ItemRef, item_numbers::ItemNumber, time::UnixTime};
@@ -255,7 +256,7 @@ fn record(request: &ApprovalRequest) -> Result<String> {
 /// Record the new `request`. One its repository owns names its space as
 /// the proposer instead of the owner, so it stays when the space goes, and
 /// keeps its space's number from another space.
-pub fn insert(db: &Connection, request: &ApprovalRequest) -> Result<()> {
+pub fn insert(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     let (owner, proposer) = match request.repository_id {
         Some(_) => (None, Some(&request.space_id)),
         None => (Some(&request.space_id), None),
@@ -286,7 +287,7 @@ pub fn insert(db: &Connection, request: &ApprovalRequest) -> Result<()> {
 
 /// Store what `request` says now in place of the row under its key; its
 /// owner, target, name and number stay.
-pub fn write(db: &Connection, request: &ApprovalRequest) -> Result<()> {
+pub fn write(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     db.execute(
         "UPDATE access_requests SET status=?2,decider=?3,gate=?4,operation=?5,record=?6,active=?7
             WHERE id=?1",

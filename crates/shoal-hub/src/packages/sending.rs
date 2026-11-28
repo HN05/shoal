@@ -1,11 +1,13 @@
 //! A machine's side of packages: sending the hub a new package of each
 //! space that changed while the machine is intermittent.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::{collections::HashMap, convert::Infallible, time::Duration};
 
 use tokio::time::Instant;
 
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{availability::Availability, link::Call},
@@ -162,7 +164,7 @@ impl Hub {
     /// hub's package lacks.
     async fn record_look(&self, id: &SpaceId, state: String, now: UnixTime) -> Result<Look> {
         let id = id.clone();
-        let look = move |tx: &Transaction<'_>| {
+        let look = move |tx: &Write<'_>| {
             let recorded = load(tx, &id)?;
             let look = look(&recorded, state, now);
             let unsent_since = match look {
@@ -321,11 +323,11 @@ fn look(recorded: &Recorded, state: String, now: UnixTime) -> Look {
 
 /// The state the last package of the space `id` that reached the hub
 /// holds, none before one did.
-pub(super) fn sent_state(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<String>> {
+pub(super) fn sent_state(tx: &Connection, id: &SpaceId) -> Result<Option<String>> {
     Ok(load(tx, id)?.sent)
 }
 
-fn load(tx: &Transaction<'_>, id: &SpaceId) -> Result<Recorded> {
+fn load(tx: &Connection, id: &SpaceId) -> Result<Recorded> {
     let recorded = tx
         .query_row(
             "SELECT sent, tried_at, unsent_since FROM hub_package_states WHERE space_id=?1",
@@ -344,7 +346,7 @@ fn load(tx: &Transaction<'_>, id: &SpaceId) -> Result<Recorded> {
 
 /// Since when each space has changes the hub's package lacks, of those
 /// that have.
-pub(super) fn unsent(tx: &Transaction<'_>) -> Result<HashMap<SpaceId, UnixTime>> {
+pub(super) fn unsent(tx: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
     let mut statement = tx.prepare(
         "SELECT space_id, unsent_since FROM hub_package_states WHERE unsent_since IS NOT NULL",
     )?;
@@ -354,7 +356,7 @@ pub(super) fn unsent(tx: &Transaction<'_>) -> Result<HashMap<SpaceId, UnixTime>>
 
 /// Record that the space `id` has had changes the hub's package lacks
 /// since `since`, or none.
-fn record_unsent_since(tx: &Transaction<'_>, id: &SpaceId, since: Option<UnixTime>) -> Result<()> {
+fn record_unsent_since(tx: &Write<'_>, id: &SpaceId, since: Option<UnixTime>) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_package_states(space_id, unsent_since) VALUES (?1,?2)
          ON CONFLICT(space_id) DO UPDATE SET unsent_since=excluded.unsent_since",
@@ -364,7 +366,7 @@ fn record_unsent_since(tx: &Transaction<'_>, id: &SpaceId, since: Option<UnixTim
 }
 
 /// Record that this machine tries to send a package of the space `id` now.
-fn record_tried(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+fn record_tried(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_package_states(space_id, tried_at) VALUES (?1,?2)
          ON CONFLICT(space_id) DO UPDATE SET tried_at=excluded.tried_at",
@@ -375,7 +377,7 @@ fn record_tried(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
 
 /// Record that the hub keeps a package of the space `id` that holds
 /// `state`, which it has no changes past.
-pub(super) fn record_sent(tx: &Transaction<'_>, id: &SpaceId, state: &str) -> Result<()> {
+pub(super) fn record_sent(tx: &Write<'_>, id: &SpaceId, state: &str) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_package_states(space_id, sent) VALUES (?1,?2)
          ON CONFLICT(space_id) DO UPDATE SET sent=excluded.sent, unsent_since=NULL",

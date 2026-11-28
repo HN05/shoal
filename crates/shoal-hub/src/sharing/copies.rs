@@ -1,6 +1,8 @@
 //! The hub's copies of the shared items of a kind.
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension as _, params};
+use shoal_store::Write;
 
 use shoal_protocol::hub::sharing;
 
@@ -8,7 +10,7 @@ use super::{Copy, Edit, Kind, values};
 
 /// Keep each of `edits` that changes an item's copy as its copy now,
 /// returning the copies it changed.
-pub(crate) fn record<S: Kind>(tx: &Transaction<'_>, edits: Vec<Edit<S>>) -> Result<Vec<Copy<S>>> {
+pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec<Copy<S>>> {
     let mut changed = Vec::new();
     for sharing::Edit { key, value } in edits {
         let current: Option<Option<String>> = tx
@@ -50,7 +52,7 @@ pub(crate) fn record<S: Kind>(tx: &Transaction<'_>, edits: Vec<Edit<S>>) -> Resu
 
 /// The hub's copy of every shared item of `S`, a removed one's without a
 /// value.
-pub(crate) fn list<S: Kind>(tx: &Transaction<'_>) -> Result<Vec<Copy<S>>> {
+pub(crate) fn list<S: Kind>(tx: &Connection) -> Result<Vec<Copy<S>>> {
     let mut statement =
         tx.prepare("SELECT key, value, revision FROM hub_shared_items WHERE kind=?1 ORDER BY key")?;
     let rows = statement.query_map([S::NAME], values::row)?;

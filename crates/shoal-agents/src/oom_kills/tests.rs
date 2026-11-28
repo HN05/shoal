@@ -15,24 +15,25 @@ fn restores_back_off_as_kills_repeat() {
 
 #[test]
 fn a_finished_turn_forgets_the_kills() {
-    let db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
     let id = SpaceId::from("space");
     let at = UnixTime::from_seconds(1_000_000);
-    assert!(record(&db, &id, &"first".into(), at).unwrap());
+    assert!(record(db, &id, &"first".into(), at).unwrap());
     // A kill counts once, whether reported or named by its record.
-    assert!(!record(&db, &id, &"first".into(), at).unwrap());
-    assert!(record(&db, &id, &"second".into(), at).unwrap());
+    assert!(!record(db, &id, &"first".into(), at).unwrap());
+    assert!(record(db, &id, &"second".into(), at).unwrap());
     let counted = Some(OomKills {
         kills: 2,
         killed_at: at,
     });
-    assert_eq!(get(&db, &id).unwrap(), counted);
+    assert_eq!(get(db, &id).unwrap(), counted);
     // A failed turn and a report that ends none keep them.
-    follow_state(&db, &id, Some(AgentState::Working), AgentState::Idle, true).unwrap();
-    follow_state(&db, &id, Some(AgentState::Idle), AgentState::Idle, false).unwrap();
-    assert_eq!(get(&db, &id).unwrap(), counted);
-    follow_state(&db, &id, Some(AgentState::Working), AgentState::Idle, false).unwrap();
-    assert_eq!(get(&db, &id).unwrap(), None);
+    follow_state(db, &id, Some(AgentState::Working), AgentState::Idle, true).unwrap();
+    follow_state(db, &id, Some(AgentState::Idle), AgentState::Idle, false).unwrap();
+    assert_eq!(get(db, &id).unwrap(), counted);
+    follow_state(db, &id, Some(AgentState::Working), AgentState::Idle, false).unwrap();
+    assert_eq!(get(db, &id).unwrap(), None);
 }
 
 /// An agent the OOM killer ended shows its kills and that it also waits for

@@ -6,6 +6,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_store::Write;
 
 use crate::model::AgentRestart;
 use crate::time::UnixTime;
@@ -27,7 +28,7 @@ pub struct Recorded {
 
 /// Record `recorded`, not begun, replacing what the space had, returning
 /// the generation it takes.
-pub fn put(db: &Connection, recorded: &Recorded) -> Result<String> {
+pub fn put(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
     let generation = uuid::Uuid::new_v4().to_string();
     db.execute(
         "INSERT INTO agent_restarts(space_id,restart,asked_by,recorded_at,generation,execution)
@@ -48,14 +49,14 @@ pub fn put(db: &Connection, recorded: &Recorded) -> Result<String> {
 
 /// Record `recorded` as begun, replacing what the space had, returning the
 /// generation it takes.
-pub fn put_begun(db: &Connection, recorded: &Recorded) -> Result<String> {
+pub fn put_begun(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
     let generation = put(db, recorded)?;
     begin(db, &recorded.space_id, &generation)?;
     Ok(generation)
 }
 
 /// The restart recorded for the space `id`, which it no longer has.
-pub fn take(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
+pub fn take(db: &Write<'_>, id: &SpaceId) -> Result<Option<Recorded>> {
     let recorded = find(db, id)?;
     db.execute("DELETE FROM agent_restarts WHERE space_id=?1", [id])?;
     Ok(recorded)
@@ -63,7 +64,7 @@ pub fn take(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
 
 /// The restart recorded for the space `id` that the daemon keeps for
 /// later, which it no longer has; one it began goes on.
-pub fn take_kept(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
+pub fn take_kept(db: &Write<'_>, id: &SpaceId) -> Result<Option<Recorded>> {
     let kept = find(db, id)?.filter(|recorded| !recorded.begun);
     db.execute(
         "DELETE FROM agent_restarts WHERE space_id=?1 AND begun=0",
@@ -88,7 +89,7 @@ pub fn find_generation(db: &Connection, id: &SpaceId) -> Result<Option<(Recorded
 
 /// Forget the restart recorded for the space `id` if it is still of
 /// `generation`, which a newer request's record replaces.
-pub fn take_generation(db: &Connection, id: &SpaceId, generation: &str) -> Result<()> {
+pub fn take_generation(db: &Write<'_>, id: &SpaceId, generation: &str) -> Result<()> {
     db.execute(
         "DELETE FROM agent_restarts WHERE space_id=?1 AND generation=?2",
         params![id, generation],
@@ -98,7 +99,7 @@ pub fn take_generation(db: &Connection, id: &SpaceId, generation: &str) -> Resul
 
 /// Mark the restart of `generation` recorded for the space `id` as begun,
 /// which a wrapper that reattaches to the next daemon continues.
-pub fn begin(db: &Connection, id: &SpaceId, generation: &str) -> Result<()> {
+pub fn begin(db: &Write<'_>, id: &SpaceId, generation: &str) -> Result<()> {
     db.execute(
         "UPDATE agent_restarts SET begun=1 WHERE space_id=?1 AND generation=?2",
         params![id, generation],
@@ -123,7 +124,7 @@ pub fn begun(db: &Connection, execution: &ExecutionId) -> Result<Option<AgentRes
 
 /// Forget the begun restart recorded for the agent that runs as
 /// `execution`, whose restore applied its options.
-pub fn applied(db: &Connection, execution: &ExecutionId) -> Result<()> {
+pub fn applied(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     db.execute(
         "DELETE FROM agent_restarts WHERE execution=?1 AND begun=1",
         [execution],
@@ -133,7 +134,7 @@ pub fn applied(db: &Connection, execution: &ExecutionId) -> Result<()> {
 
 /// Let the restart begun for the agent that runs as `execution` begin
 /// again, as its wrapper still runs the agent it never stopped.
-pub fn undelivered(db: &Connection, execution: &ExecutionId) -> Result<()> {
+pub fn undelivered(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     db.execute(
         "UPDATE agent_restarts SET begun=0 WHERE execution=?1",
         [execution],
@@ -144,7 +145,7 @@ pub fn undelivered(db: &Connection, execution: &ExecutionId) -> Result<()> {
 /// Follow the agent that ran as `from` to `to`, the execution a new
 /// wrapper runs it as after a restart, whose registration applied the
 /// options of the restart begun for it.
-pub fn follow(db: &Connection, from: &ExecutionId, to: &ExecutionId) -> Result<()> {
+pub fn follow(db: &Write<'_>, from: &ExecutionId, to: &ExecutionId) -> Result<()> {
     applied(db, from)?;
     db.execute(
         "UPDATE agent_restarts SET execution=?2 WHERE execution=?1",

@@ -3,6 +3,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, Row, params, types::Value as SqlValue};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use shoal_store::split::{self, Column};
 
 use super::PendingWorktree;
@@ -44,7 +45,7 @@ pub(super) fn read(db: &Connection, id: &SpaceId) -> Result<Option<PendingWorktr
     )?)
 }
 
-pub(super) fn write(db: &Connection, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
+pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
     let [json, source, checkpoint] = values(Some(plan))?;
     db.execute(
         "UPDATE workspaces SET pending_plan=?2,pending_source=?3,pending_checkpoint=?4

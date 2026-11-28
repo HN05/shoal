@@ -1,8 +1,9 @@
 //! Releasing a resource lease, after its release hook, and giving one to the
 //! user.
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::records::named_lease;
 use crate::{
@@ -135,7 +136,7 @@ pub(super) fn releasable_lease(
 /// nothing when `holder` names an acquirer the lease no longer has.
 /// Whether it released them.
 pub(super) fn release_lease(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     workspace: &Workspace,
     pool: &str,

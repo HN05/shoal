@@ -81,10 +81,7 @@ impl Spaces {
     /// and the relocation reads the conversion as that stop left it, or
     /// after the new agent runs, which it stops.
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        let pending = self
-            .store
-            .read(|db| super::pending::all_pending(db))
-            .await?;
+        let pending = self.store.read(super::pending::all_pending).await?;
         #[cfg(any(test, feature = "test-support"))]
         LISTED.notify_one();
         for id in pending.into_iter().map(|(id, _)| id) {

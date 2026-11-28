@@ -8,6 +8,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
+use shoal_store::Write;
 use shoal_store::tree::OwnAgents;
 
 use super::{
@@ -31,7 +32,7 @@ impl Links {
     /// its deliveries reports the change back.
     pub fn record_received_change(
         &self,
-        db: &rusqlite::Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         change: OwnChange<'_>,
         agents: &OwnAgents,
@@ -108,7 +109,7 @@ impl Links {
                 // updates as well.
                 waits.with_unwatched(&delivered, |unwatched| {
                     acknowledge_deliveries(&tx, unwatched, &deliveries)?;
-                    Ok(tx.commit()?)
+                    tx.commit()
                 })
             })
             .await?;
@@ -138,7 +139,7 @@ struct Poll {
 /// items the watch no longer follows are dropped.
 fn record_observations(
     records: &dyn Records,
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     observations: Vec<(String, Snapshot)>,
     poll: &Poll,
@@ -215,7 +216,7 @@ fn recorded_urls(
 /// gates of these spaces from before the change.
 pub(crate) fn record_received_change(
     records: &dyn Records,
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     change: OwnChange<'_>,
     agents: &OwnAgents,

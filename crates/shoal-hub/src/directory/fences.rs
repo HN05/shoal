@@ -1,10 +1,11 @@
 //! The moves through the hub that their source settled without the
 //! destination's claim. Each one's ticket refuses later claims that carry
 //! it, so the space never runs on both machines.
+use shoal_store::Write;
 use std::time::Duration;
 
 use anyhow::{Result, ensure};
-use rusqlite::{Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
 
 use super::records;
@@ -16,7 +17,7 @@ const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// Refuse a claim that carries `ticket`, of a move its source settled
 /// without it.
-pub(super) fn ensure_unsettled(tx: &Transaction<'_>, ticket: &MoveTicket) -> Result<()> {
+pub(super) fn ensure_unsettled(tx: &Connection, ticket: &MoveTicket) -> Result<()> {
     let settled = shoal_store::exists(
         tx,
         "SELECT 1 FROM hub_move_fences WHERE ticket=?1",
@@ -33,7 +34,7 @@ pub(super) fn ensure_unsettled(tx: &Transaction<'_>, ticket: &MoveTicket) -> Res
 /// `member` claimed the space or owns it since its claim; when not, refuse
 /// its claims that carry the ticket from now on.
 pub(super) fn settle(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     member: &MemberId,
     ticket: &MoveTicket,

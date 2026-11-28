@@ -1,8 +1,10 @@
 //! This machine's record of the hub it joined.
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{Membership, PublicKey, Route};
+use shoal_store::Write;
 
 use crate::identity::KeyPair;
 
@@ -16,7 +18,7 @@ pub struct Joined {
     pub revoked: bool,
 }
 
-pub fn load(tx: &Transaction<'_>) -> Result<Option<Joined>> {
+pub fn load(tx: &Connection) -> Result<Option<Joined>> {
     Ok(tx
         .query_row(
             "SELECT member_id, name, private_key, hub_key, url, connect, joined_at, revoked
@@ -57,7 +59,7 @@ fn through(row: &rusqlite::Row<'_>) -> rusqlite::Result<Route> {
 }
 
 /// Keep `joined` as this machine's membership, replacing any other.
-pub fn save(tx: &Transaction<'_>, joined: &Joined) -> Result<()> {
+pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
     let Membership {
         member,
         name,
@@ -88,7 +90,7 @@ pub fn save(tx: &Transaction<'_>, joined: &Joined) -> Result<()> {
 
 /// Record that the hub revoked the membership of `member`, which a later
 /// join may have replaced.
-pub fn revoked(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute(
         "UPDATE hub_membership SET revoked=1 WHERE id=1 AND member_id=?1",
         [member],
@@ -96,7 +98,7 @@ pub fn revoked(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
     Ok(())
 }
 
-pub fn forget(tx: &Transaction<'_>) -> Result<()> {
+pub fn forget(tx: &Write<'_>) -> Result<()> {
     tx.execute("DELETE FROM hub_membership", [])?;
     Ok(())
 }

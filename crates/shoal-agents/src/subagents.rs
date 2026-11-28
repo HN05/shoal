@@ -5,6 +5,7 @@
 //! until none has for [`LOST_AFTER`].
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::Write;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -72,7 +73,7 @@ fn check(change: &SubagentChange) -> Result<()> {
 /// forgets the requests the proxy passed before it, since a restore that
 /// starts it may run the agent without that proxy.
 fn record(
-    db: &Connection,
+    db: &Write<'_>,
     execution: &ExecutionId,
     change: &SubagentChange,
     now: UnixTime,
@@ -109,7 +110,7 @@ fn record(
 /// Record that a request of the subagents of `execution`, an execution of
 /// the space `space`, passed its proxy at `at`, unless a later one did.
 fn record_request(
-    db: &Connection,
+    db: &Write<'_>,
     space: &SpaceId,
     execution: &ExecutionId,
     at: UnixTime,

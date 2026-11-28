@@ -1,18 +1,20 @@
 //! The hub's one sequence of space numbers across its machines.
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::hub::numbering::{Numbering, Renumbering};
+use shoal_store::Write;
 
 /// How many spare numbers the hub keeps for each machine.
 const SPARES: usize = 3;
 
 /// The numbers the hub keeps for `member`, its spares topped up to
 /// [`SPARES`].
-pub(super) fn kept_for(tx: &Transaction<'_>, member: &MemberId) -> Result<Numbering> {
+pub(super) fn kept_for(tx: &Write<'_>, member: &MemberId) -> Result<Numbering> {
     let mut spares = spares(tx, member)?;
     while spares.len() < SPARES {
         let number = smallest_free(tx)?;
@@ -31,7 +33,7 @@ pub(super) fn kept_for(tx: &Transaction<'_>, member: &MemberId) -> Result<Number
 /// number, which ends any renumbering. When another machine's space or
 /// reservation held the number first, the hub keeps a new one for the
 /// space, unless it keeps one already.
-pub(super) fn settle(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
+pub(super) fn settle(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     let number = listed_number(tx, id)?;
     if took_kept(tx, member, id, number)? {
         // As where the machine holds the space's new number without a
@@ -49,7 +51,7 @@ pub(super) fn settle(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> R
 /// imports the space, and return it: its new number, should the hub
 /// renumber it, or else the one the directory lists it with, if any.
 pub(super) fn keep_for_claim(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     id: &SpaceId,
 ) -> Result<Option<SpaceNumber>> {
@@ -67,7 +69,7 @@ pub(super) fn keep_for_claim(
 
 /// Drop the new number the hub keeps for `member`'s space `id`, which
 /// ended there or holds another the hub kept for it.
-pub(super) fn release(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
+pub(super) fn release(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_numbers WHERE space_id=?1 AND member_id=?2",
         params![id, member],
@@ -78,7 +80,7 @@ pub(super) fn release(tx: &Transaction<'_>, member: &MemberId, id: &SpaceId) -> 
 /// Keep `reserved`, every number `member` holds without a space, from
 /// any other space.
 pub(super) fn reserve_held(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     reserved: &[SpaceNumber],
 ) -> Result<()> {
@@ -99,7 +101,7 @@ pub(super) fn reserve_held(
 /// listed space of its own: a number it reserves for a removed space, or a
 /// copy's number. A spare goes, and a space's new number gives way to
 /// another.
-pub(super) fn replace_held(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(super) fn replace_held(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     let mut statement = tx.prepare(
         "SELECT number, space_id FROM hub_numbers WHERE member_id=?1
             AND number IN (SELECT number FROM hub_held_numbers WHERE member_id=?1)",
@@ -117,7 +119,7 @@ pub(super) fn replace_held(tx: &Transaction<'_>, member: &MemberId) -> Result<()
 }
 
 /// Drop every number the hub keeps for `member`, as once it revoked it.
-pub(super) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     for forgotten in [
         "DELETE FROM hub_numbers WHERE member_id=?1",
         "DELETE FROM hub_reserved_numbers WHERE member_id=?1",
@@ -130,12 +132,7 @@ pub(super) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
 /// Whether `number`, which `member`'s space `id` took, is a spare or the
 /// space's new number the hub kept for `member`, which the listing holds
 /// from now on.
-fn took_kept(
-    tx: &Transaction<'_>,
-    member: &MemberId,
-    id: &SpaceId,
-    number: SpaceNumber,
-) -> Result<bool> {
+fn took_kept(tx: &Write<'_>, member: &MemberId, id: &SpaceId, number: SpaceNumber) -> Result<bool> {
     let taken = tx.execute(
         "DELETE FROM hub_numbers WHERE number=?1 AND member_id=?2
             AND (space_id IS NULL OR space_id=?3)",
@@ -145,12 +142,12 @@ fn took_kept(
 }
 
 /// The number the directory lists the space `id` with.
-fn listed_number(tx: &Transaction<'_>, id: &SpaceId) -> Result<SpaceNumber> {
+fn listed_number(tx: &Connection, id: &SpaceId) -> Result<SpaceNumber> {
     of_listed(tx, id)?.ok_or_else(|| anyhow::anyhow!("the hub lists no space {id}"))
 }
 
 /// The number the directory lists the space `id` with, if it lists it.
-fn of_listed(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+fn of_listed(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     Ok(tx
         .query_row(
             "SELECT number FROM hub_spaces WHERE space_id=?1",
@@ -165,7 +162,7 @@ fn of_listed(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> 
 /// or space, or another machine without a listed space of its own. That
 /// machine's copy of this space does not count.
 fn held_elsewhere(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     member: &MemberId,
     id: &SpaceId,
     number: SpaceNumber,
@@ -186,7 +183,7 @@ fn held_elsewhere(
 
 /// The smallest number no listed space or machine holds and the hub keeps
 /// for none.
-fn smallest_free(tx: &Transaction<'_>) -> Result<SpaceNumber> {
+fn smallest_free(tx: &Connection) -> Result<SpaceNumber> {
     Ok(tx.query_row(
         "WITH held(number) AS (
             SELECT number FROM hub_spaces
@@ -201,7 +198,7 @@ fn smallest_free(tx: &Transaction<'_>) -> Result<SpaceNumber> {
 
 /// Keep `number` for `member`: for its space `space`, or as a spare.
 fn reserve(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     space: Option<&SpaceId>,
     number: SpaceNumber,
@@ -214,7 +211,7 @@ fn reserve(
 }
 
 /// The new number the hub keeps for the space `id`, if it renumbers it.
-fn renumbering(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+fn renumbering(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     Ok(tx
         .query_row(
             "SELECT number FROM hub_numbers WHERE space_id=?1",
@@ -225,7 +222,7 @@ fn renumbering(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>
 }
 
 /// The spare numbers the hub keeps for `member`, smallest first.
-fn spares(tx: &Transaction<'_>, member: &MemberId) -> Result<Vec<SpaceNumber>> {
+fn spares(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceNumber>> {
     let mut statement = tx.prepare(
         "SELECT number FROM hub_numbers WHERE member_id=?1 AND space_id IS NULL ORDER BY number",
     )?;
@@ -234,7 +231,7 @@ fn spares(tx: &Transaction<'_>, member: &MemberId) -> Result<Vec<SpaceNumber>> {
 }
 
 /// The spaces of `member` the hub renumbers, each with its new number.
-fn renumbered(tx: &Transaction<'_>, member: &MemberId) -> Result<Vec<Renumbering>> {
+fn renumbered(tx: &Connection, member: &MemberId) -> Result<Vec<Renumbering>> {
     let mut statement = tx.prepare(
         "SELECT space_id, number FROM hub_numbers
             WHERE member_id=?1 AND space_id IS NOT NULL ORDER BY number",

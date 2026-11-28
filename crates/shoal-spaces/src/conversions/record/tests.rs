@@ -70,7 +70,7 @@ async fn a_chat_s_row_kept_by_a_conversion_inserts_it_again_as_it_was() {
             seeds::chat(tx, &chat)?;
             let id = "c".into();
             type Columns = (String, Option<String>, Option<String>);
-            let read = |tx: &rusqlite::Transaction<'_>| -> rusqlite::Result<Columns> {
+            let read = |tx: &rusqlite::Connection| -> rusqlite::Result<Columns> {
                 tx.query_row(
                     "SELECT id,workspace_id,root_dir FROM chats WHERE id='c'",
                     [],

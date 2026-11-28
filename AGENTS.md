@@ -68,6 +68,10 @@ should take another shape, change it now, while that is cheap.
 - A store operation runs in `Store::write`, or in `Store::read` when it only
   reads. One that commits or rolls back on its own, such as a claim that keeps
   a grant but drops a busy outcome, runs in `Store::write_committing`.
+- A function that writes the store, or reads and then writes, takes
+  `&Write`. One that only reads takes `&Connection`. A test that calls a
+  writer on its own connection takes a `Write` from `shoal-store`'s
+  `test_support::write`.
 - Refuse a request only for a reason `docs/design/overview.md` accepts. Support
   any other request instead, or file an issue for it when that lies outside the
   change.

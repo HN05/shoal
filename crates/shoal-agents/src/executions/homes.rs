@@ -1,12 +1,13 @@
 //! What an execution takes from the space it runs in, whose records differ by
 //! kind. Registration asks nothing else of a space's kind.
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::Transaction;
+use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::ByKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::Write;
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
 use super::{ExecutionKind, ExecutionKindExt, ProcessDirectories};
@@ -197,7 +198,7 @@ impl Home {
     /// none while a removal holds it.
     pub fn reserve(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         records: &dyn crate::daemon::Records,
         kind: ExecutionKind,
         agent: bool,
@@ -237,7 +238,7 @@ impl Home {
     /// The scope token a new execution's processes carry, read in the
     /// transaction that records it: a new one for a workspace's, and for a
     /// chat's agent the chat's own, which lasts as long as the chat.
-    pub fn scope_token(&self, tx: &Transaction<'_>) -> Result<ScopeToken> {
+    pub fn scope_token(&self, tx: &Connection) -> Result<ScopeToken> {
         match self {
             Self::Workspace { .. } => Ok(ScopeToken::generate()),
             Self::Chat { chat, records, .. } => {
@@ -251,7 +252,7 @@ impl Home {
     /// processes use, created when missing; a chat reserves no ports.
     pub fn provide(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Connection,
         caches: &BTreeMap<String, crate::config::repo::Cache>,
     ) -> Result<Provisions> {
         match self {

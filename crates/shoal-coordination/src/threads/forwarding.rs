@@ -1,13 +1,13 @@
 //! Forwarding a thread's role to another party.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::Transaction;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::Located,
     space_names::SpaceSelector,
     threads::{Holder, NewPost, Post, Sender, Side, Thread, ThreadNumber, ThreadSpace},
 };
+use shoal_store::Write;
 
 use super::{
     delivery::{self, Delivered, Party, Texts},
@@ -43,7 +43,7 @@ impl Forward {
     /// whom it concerns; the thread as it is now.
     fn record(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: i64,
         outside: &dyn Records,
     ) -> Result<(Thread, Delivered)> {
@@ -94,7 +94,7 @@ impl Forward {
 
     /// Give the forwarder's role in the thread, as it was `before`, to the
     /// successor, numbering it in a new opener's space.
-    fn pass_role(&self, tx: &Transaction<'_>, before: &Thread) -> Result<()> {
+    fn pass_role(&self, tx: &Write<'_>, before: &Thread) -> Result<()> {
         let party = self.successor.party.as_ref();
         match self.side {
             Side::Holder => records::set_holder(tx, before.id, party),
@@ -111,7 +111,7 @@ impl Forward {
     }
 
     /// Keep the thread `id` linked for the forwarder's space, or unlink it.
-    fn link_forwarder(&self, tx: &Transaction<'_>, id: i64) -> Result<()> {
+    fn link_forwarder(&self, tx: &Write<'_>, id: i64) -> Result<()> {
         let Some(forwarder) = &self.poster.space else {
             return Ok(());
         };
@@ -128,7 +128,7 @@ impl Forward {
     /// thread nobody heard of yet.
     fn tell(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         outside: &dyn Records,
         before: &Thread,
         thread: &Thread,
@@ -155,7 +155,7 @@ impl Forward {
 /// `reached` already, that `forward` gave its opener's role away, which
 /// made `before` what it is now.
 fn tell_reopened(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     before: &Thread,
     thread: &Thread,

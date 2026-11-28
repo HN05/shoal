@@ -2,9 +2,10 @@
 //! machine did to an alert stays on the copy until the alert's own machine
 //! reports doing the same, so a report sent meanwhile undoes nothing.
 use anyhow::{Result, anyhow};
+use shoal_store::Write;
 use std::collections::HashSet;
 
-use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::Alert,
@@ -47,7 +48,7 @@ impl Changes {
 /// machine read stays read, and one it cleared stays out, until `member`
 /// reports doing the same.
 pub(crate) fn record(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     users: UsersAlerts,
 ) -> Result<Option<AlertCopies>> {
@@ -109,7 +110,7 @@ pub(crate) fn record(
 /// Take what another machine did to `member`'s alerts to the user into
 /// the hub's copies, returning what changed of them, none when nothing did.
 pub(crate) fn mark(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     marks: &AlertMarks,
 ) -> Result<Option<AlertCopies>> {
@@ -173,7 +174,7 @@ pub(crate) fn others(db: &Connection, except: &MemberId) -> Result<Vec<Alert>> {
 }
 
 /// Drop `member`'s alerts, as once the hub revoked it.
-pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_user_alerts WHERE member_id=?1", [member])?;
     Ok(())
 }

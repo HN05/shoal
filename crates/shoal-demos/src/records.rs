@@ -1,10 +1,11 @@
 //! The store's record of each demo with the execution that runs it.
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Launch, Running, validate_name};
 use shoal_protocol::space_names::SpaceName;
+use shoal_store::Write;
 
 use crate::time::UnixTime;
 
@@ -50,7 +51,7 @@ pub(crate) fn unrun_launch(db: &Connection, execution: &ExecutionId) -> Result<O
 /// registers the execution. A record lasts as long as its execution, so a
 /// name still recorded belongs to a demo that runs or is stopping.
 pub fn record(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     execution: &ExecutionId,
     workspace: &SpaceId,
     launch: &Launch,
@@ -144,7 +145,7 @@ pub(crate) fn list(db: &Connection, workspace: Option<&SpaceId>) -> Result<Vec<R
 
 /// Note in the transaction registering an execution's child that its demo,
 /// if it runs one, has started its command.
-pub fn mark_run(tx: &Transaction<'_>, execution: &ExecutionId) -> Result<()> {
+pub fn mark_run(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     tx.execute(
         "UPDATE demos SET has_run=1 WHERE execution_id=?1",
         [execution],

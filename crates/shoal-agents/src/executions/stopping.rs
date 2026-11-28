@@ -153,7 +153,7 @@ impl Agents {
         daemon: &dyn Daemon,
         launches: QueuedLaunches,
     ) -> Result<Vec<Space>> {
-        let mut targets = self.store.read(|db| running_workspaces(db)).await?;
+        let mut targets = self.store.read(running_workspaces).await?;
         let records = self.records.clone();
         let converting = (self.store)
             .read(move |db| records.converting_to_workspaces(db))

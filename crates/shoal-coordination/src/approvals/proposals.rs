@@ -1,10 +1,11 @@
 //! Issues and PRs a scoped caller proposed instead of opening them. A
 //! decided proposal is no longer stored.
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
+use shoal_store::Write;
 use std::path::Path;
 
 use super::{
@@ -22,7 +23,7 @@ pub type Recorded = (ApprovalRequest, bool);
 /// Record a proposed issue for the repository it names, else the space's,
 /// or return the identical one the space proposed before and the user has
 /// not decided.
-pub fn propose_issue(tx: &Transaction<'_>, mut request: ApprovalRequest) -> Result<Recorded> {
+pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Recorded> {
     shoal_store::require_ready_space(tx, &request.space_id)?;
     let repository = match request.repository_id.clone() {
         Some(repository) => repository,
@@ -50,7 +51,7 @@ pub fn propose_issue(tx: &Transaction<'_>, mut request: ApprovalRequest) -> Resu
 /// Record the workspace's PR proposal. A pending one for the same branch,
 /// commit and head repository is returned with the user's edits; any other
 /// is outdated.
-pub fn propose_pull(tx: &Transaction<'_>, request: ApprovalRequest) -> Result<Recorded> {
+pub fn propose_pull(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded> {
     store::require_ready(tx, &request.space_id)?;
     if let Some(existing) = current(tx, &request.space_id, &Target::PrOpen, PR)? {
         let source = |r: &ApprovalRequest| {
@@ -82,7 +83,7 @@ pub fn propose_pull(tx: &Transaction<'_>, request: ApprovalRequest) -> Result<Re
 /// Record the workspace's push of one ref. A pending request for the same
 /// push is returned, as is a pending PR proposal that pushes it; any other
 /// request for the ref is outdated.
-pub fn propose_push(tx: &Transaction<'_>, request: ApprovalRequest) -> Result<Recorded> {
+pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded> {
     store::require_ready(tx, &request.space_id)?;
     let push = request
         .pending_push()
@@ -104,7 +105,7 @@ pub fn propose_push(tx: &Transaction<'_>, request: ApprovalRequest) -> Result<Re
     Ok((insert(tx, request)?, true))
 }
 
-fn insert(tx: &Transaction<'_>, mut request: ApprovalRequest) -> Result<ApprovalRequest> {
+fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalRequest> {
     request.space = Some(space_record(tx, &request.space_id)?.0);
     request.key = uuid::Uuid::new_v4().to_string();
     request.number = item_numbers::next(tx, &request.space_id)?;
@@ -139,7 +140,7 @@ fn repository_proposals(
 
 /// Store the pending proposal's changed record, such as the user's edits or
 /// a duplicate's finding.
-pub fn save(tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
+pub fn save(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     let stored = by_key(tx, &request.key)?;
     ensure!(
         stored.is_some_and(|stored| stored.status == DecisionStatus::Pending),
@@ -150,7 +151,7 @@ pub fn save(tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()> {
 }
 
 /// Forget a decided proposal; the agent's message carries the outcome.
-pub fn remove(tx: &Transaction<'_>, key: &str) -> Result<()> {
+pub fn remove(tx: &Write<'_>, key: &str) -> Result<()> {
     tx.execute("DELETE FROM access_requests WHERE id=?1", [key])?;
     Ok(())
 }
@@ -173,7 +174,7 @@ pub fn pull_pending(db: &Connection, workspace: &SpaceId) -> Result<bool> {
 /// Point the pending proposals' copies below `source`, a repository
 /// directory moved to `destination`, at their new place, in their files and
 /// the descriptions that show them, in the caller's transaction.
-pub fn rebase_files(tx: &Transaction<'_>, source: &Path, destination: &Path) -> Result<()> {
+pub fn rebase_files(tx: &Write<'_>, source: &Path, destination: &Path) -> Result<()> {
     let pending = list(tx, None)?
         .into_iter()
         .filter(|request| request.status == DecisionStatus::Pending);

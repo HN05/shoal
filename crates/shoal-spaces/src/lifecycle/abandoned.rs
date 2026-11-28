@@ -4,6 +4,7 @@
 //! finishes it. At startup, the files such a removal deleted come back.
 use crate::Spaces;
 use crate::model::EventCause;
+use shoal_store::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
@@ -89,7 +90,7 @@ impl Spaces {
 
 /// Runs in the transaction that quarantines the other interrupted
 /// operations at startup.
-pub fn fail_interrupted_removals(tx: &Connection) -> Result<()> {
+pub fn fail_interrupted_removals(tx: &Write<'_>) -> Result<()> {
     let ids = tx
         .prepare("SELECT id FROM workspaces WHERE state=?1")?
         .query_map([WorkspaceState::Removing], |row| row.get(0))?
@@ -101,7 +102,7 @@ pub fn fail_interrupted_removals(tx: &Connection) -> Result<()> {
 }
 
 /// Records that the workspace stays, for that removal's cause.
-fn fail_stopped_removal(tx: &Connection, id: &SpaceId, why: &str) -> Result<()> {
+fn fail_stopped_removal(tx: &Write<'_>, id: &SpaceId, why: &str) -> Result<()> {
     let number: Option<Option<SpaceNumber>> = tx
         .query_row(
             "SELECT number FROM spaces JOIN workspaces USING(id) WHERE id=?1 AND state=?2",

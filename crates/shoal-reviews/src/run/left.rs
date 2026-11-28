@@ -39,7 +39,7 @@ impl Reviews {
     /// run, for when the run directories cannot be listed.
     async fn unlisted_runs(&self, daemon: &dyn Daemon) -> Result<Vec<Unreconciled>> {
         let mut unlisted = Vec::new();
-        for id in self.store.read(|db| store::running(db)).await? {
+        for id in self.store.read(store::running).await? {
             unlisted.push(Unreconciled {
                 id,
                 left_running: true,

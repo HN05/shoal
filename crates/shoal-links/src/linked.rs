@@ -2,6 +2,7 @@
 use rusqlite::{Connection, Row};
 use shoal_forge_types::items::link::ItemKind;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::model::{LinkedItem, Relation, SpaceLinks};
@@ -84,7 +85,7 @@ fn linked_url(row: &Row<'_>) -> rusqlite::Result<ItemRef> {
 /// Take `title`, which the forge reports for the item at `url`, as each
 /// title the space records for it, so its links show the item's current
 /// title.
-pub fn refresh_titles(db: &Connection, id: &SpaceId, url: &str, title: &str) -> anyhow::Result<()> {
+pub fn refresh_titles(db: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> anyhow::Result<()> {
     for table in ["space_issue", "space_items"] {
         db.execute(
             &format!(

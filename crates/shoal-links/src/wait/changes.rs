@@ -4,6 +4,7 @@ use anyhow::Result;
 use shoal_forge::updates::Edited;
 use shoal_forge_types::{items::item::ItemState, updates::Update};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::cursor::{
     all_pending, cursor_record, cursor_spaces, pending_updates, save_cursor_record, save_pending,
@@ -24,7 +25,7 @@ pub struct OwnChange<'a> {
 /// PR gate from before the change, so no poll that observed it can record it
 /// first.
 pub fn record_own_change(
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     workspace_id: &SpaceId,
     change: OwnChange<'_>,
 ) -> Result<()> {
@@ -37,7 +38,7 @@ pub fn record_own_change(
 /// such as an assignee it added, on every space's cursor of the item, so
 /// no watch reports it. The caller holds the gate a poll checks for such a
 /// change from before it.
-pub fn record_shoal_change(db: &rusqlite::Connection, url: &str, edited: &Edited) -> Result<()> {
+pub fn record_shoal_change(db: &Write<'_>, url: &str, edited: &Edited) -> Result<()> {
     if edited.is_empty() {
         return Ok(());
     }
@@ -55,11 +56,7 @@ pub fn record_shoal_change(db: &rusqlite::Connection, url: &str, edited: &Edited
 
 /// Queue an update for the workspace's next watch of `update.url`, ahead of
 /// newly observed activity.
-pub fn queue_update(
-    db: &rusqlite::Connection,
-    workspace_id: &SpaceId,
-    update: Update,
-) -> Result<()> {
+pub fn queue_update(db: &Write<'_>, workspace_id: &SpaceId, update: Update) -> Result<()> {
     let mut pending = pending_updates(db, workspace_id, &update.url)?;
     let url = update.url.clone();
     pending.push(update);
@@ -69,7 +66,7 @@ pub fn queue_update(
 /// Remove `deliveries` from the pending updates of the workspaces `ids`;
 /// updates queued after them stay pending.
 pub fn acknowledge_deliveries(
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     ids: &[SpaceId],
     deliveries: &[String],
 ) -> Result<()> {

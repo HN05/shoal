@@ -1,4 +1,5 @@
 use anyhow::bail;
+use rusqlite::Connection;
 
 use super::*;
 use crate::{store::write_transaction, test_support::migrated};

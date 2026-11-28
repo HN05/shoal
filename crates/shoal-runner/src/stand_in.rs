@@ -2,6 +2,7 @@
 //! and the runner build the service over, with one registered repository.
 use shoal_core::test_support::git;
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -551,7 +552,7 @@ impl Coordinators for StandIn {
 /// The agent queue's rows, which the stand-in only records the runner
 /// changing.
 impl Records for StandIn {
-    fn forget_job_entries(&self, _: &Connection, repository: &RepositoryId) -> Result<()> {
+    fn forget_job_entries(&self, _: &Write<'_>, repository: &RepositoryId) -> Result<()> {
         self.forgotten.lock().unwrap().push(repository.clone());
         Ok(())
     }
@@ -572,23 +573,23 @@ impl Records for StandIn {
         Ok(self.executions.lock().unwrap().clone())
     }
 
-    fn remove_queue_entry(&self, _: &Connection, _: &QueueEntryId) -> Result<()> {
+    fn remove_queue_entry(&self, _: &Write<'_>, _: &QueueEntryId) -> Result<()> {
         Ok(())
     }
 
-    fn return_job_entry(&self, _: &Connection, _: &QueueEntryId) -> Result<()> {
+    fn return_job_entry(&self, _: &Write<'_>, _: &QueueEntryId) -> Result<()> {
         Ok(())
     }
 
     /// Every entry still waits.
-    fn delete_waiting_entry(&self, _: &Connection, _: &QueueEntryId) -> Result<bool> {
+    fn delete_waiting_entry(&self, _: &Write<'_>, _: &QueueEntryId) -> Result<bool> {
         Ok(true)
     }
 
     /// The stand-in's queue holds no jobs.
     fn forget_unlisted_job_entries(
         &self,
-        _: &Connection,
+        _: &Write<'_>,
         _: &RepositoryId,
         _: &HashSet<String>,
     ) -> Result<HashSet<String>> {
@@ -596,7 +597,7 @@ impl Records for StandIn {
     }
 
     /// The stand-in's queue keeps no jobs.
-    fn queue_job(&self, _: &Connection, _: &RepositoryId, _: &QueuedJob) -> Result<()> {
+    fn queue_job(&self, _: &Write<'_>, _: &RepositoryId, _: &QueuedJob) -> Result<()> {
         Ok(())
     }
 

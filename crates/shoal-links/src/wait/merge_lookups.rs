@@ -1,5 +1,6 @@
 //! The stored lookups of the default branch's CI runs for the merges a
 //! space follows.
+use shoal_store::Write;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -119,7 +120,7 @@ impl Links {
 /// [`follow_merge`] does, and say in the merge's update when the forge
 /// reported no merge commit to follow.
 pub fn follow_reported_merge(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     url: &str,
     record: &mut WatchRecord,
@@ -161,7 +162,7 @@ pub enum Following {
 /// `url` from `now`, when the space `id` follows the PR, it merged into
 /// `target`'s branch and no lookup already does.
 pub fn follow_merge(
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     url: &str,
     snapshot: &Snapshot,
@@ -196,7 +197,7 @@ fn followed_pr(db: &rusqlite::Connection, id: &SpaceId, url: &str) -> Result<Opt
 /// Look up the runs of `commit` on `branch`, which `merged` left there at
 /// `now`, for the space `id`, unless a lookup of that commit already does.
 pub fn start_lookup(
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     merged: &Merged,
     commit: &CommitId,
@@ -243,7 +244,7 @@ pub fn unseen_prs(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ItemRef
 /// lookup at `now` once its window and the runs it linked are over.
 pub fn record_merge_runs(
     links: &Links,
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     mut lookup: MergeLookup,
     runs: &[Run],
@@ -266,7 +267,7 @@ pub fn record_merge_runs(
 /// record it as the lookup's.
 fn link_new_runs(
     links: &Links,
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     lookup: &mut MergeLookup,
     runs: &[Run],
@@ -287,12 +288,7 @@ fn link_new_runs(
 /// merge when it `found_none`. The ended lookup stays, so a read that sees
 /// the merge later, such as a cursor that held older updates back, starts
 /// none again.
-fn end_lookup(
-    db: &rusqlite::Connection,
-    id: &SpaceId,
-    lookup: &MergeLookup,
-    found_none: bool,
-) -> Result<()> {
+fn end_lookup(db: &Write<'_>, id: &SpaceId, lookup: &MergeLookup, found_none: bool) -> Result<()> {
     if found_none {
         let merge = MergeEvent {
             pr: (lookup.merged.columns().0).map(str::to_owned),
@@ -311,7 +307,7 @@ fn end_lookup(
 /// it links the run already.
 fn link_merge_run(
     service: &Links,
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     url: &ItemRef,
     workflow: Option<&str>,
@@ -393,7 +389,7 @@ fn merged(row: &rusqlite::Row<'_>) -> rusqlite::Result<Merged> {
     }
 }
 
-fn save_lookup(db: &rusqlite::Connection, id: &SpaceId, lookup: &MergeLookup) -> Result<()> {
+fn save_lookup(db: &Write<'_>, id: &SpaceId, lookup: &MergeLookup) -> Result<()> {
     db.execute(
         "UPDATE merge_runs SET looking=?3, runs=?4 WHERE space_id=?1 AND merge_commit=?2",
         params![

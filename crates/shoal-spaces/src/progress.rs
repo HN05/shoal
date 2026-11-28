@@ -3,9 +3,10 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::notifications::AlertKind;
 use crate::model::Space;
@@ -149,7 +150,7 @@ pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<Progress>> {
 }
 
 /// Records nothing when the plan changed after the PRs were written.
-fn mark_published(tx: &Transaction<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
+fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
     if stored(tx, id)?.is_some_and(|(stored, _)| stored == *plan) {
         tx.execute(
             "UPDATE space_progress SET published_at=updated_at WHERE space_id=?1",
@@ -161,12 +162,7 @@ fn mark_published(tx: &Transaction<'_>, id: &SpaceId, plan: &Plan) -> Result<()>
 
 /// Runs in the caller's transaction and journals the change. `None` when it
 /// changes nothing.
-fn save(
-    tx: &Transaction<'_>,
-    id: &SpaceId,
-    change: Change,
-    now: UnixTime,
-) -> Result<Option<Progress>> {
+fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<Option<Progress>> {
     let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
     let (after, events) = before.clone().applied(change)?;
     write(tx, id, &before, after, &events, now)
@@ -175,7 +171,7 @@ fn save(
 /// Runs in the caller's transaction and journals the change with the
 /// blocker `events`. `None` when it changes nothing.
 fn write(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     before: &Plan,
     after: Plan,
@@ -197,7 +193,7 @@ fn write(
 /// Runs in the caller's transaction, as a completion's summary does.
 /// Returns whether the line changed.
 pub fn record_status(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     status: Option<&str>,
     now: UnixTime,
@@ -215,7 +211,7 @@ fn blocked(progress: Option<&Progress>) -> bool {
 
 /// Runs in the caller's transaction, as completion does, and journals each
 /// removal. Returns whether any blocker went.
-pub fn remove_blockers(tx: &Transaction<'_>, id: &SpaceId, now: UnixTime) -> Result<bool> {
+pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<bool> {
     let Some((before, _)) = stored(tx, id)? else {
         return Ok(false);
     };

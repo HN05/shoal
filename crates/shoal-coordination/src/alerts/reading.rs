@@ -2,10 +2,11 @@
 use crate::{Coordination, daemon::Daemon};
 use shoal_daemon_base::notifications::{chosen, merged};
 use shoal_daemon_base::permitted_actions::Action;
+use shoal_store::Write;
 use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::Cleared, hub::alerts::AlertMarks, protocol::AlertsFor, space_names::SpaceSelector,
@@ -36,7 +37,7 @@ impl Coordination {
             AlertsFor::User => return self.notifications.list(unread_only, limit).await,
             AlertsFor::Space { space } => {
                 let id = daemon.space(&space).await?.id;
-                let listed = move |db: &Transaction<'_>| listed(db, Some(&id), unread_only);
+                let listed = move |db: &Connection| listed(db, Some(&id), unread_only);
                 return Ok(chosen(self.store.read(listed).await?, unread_only, limit));
             }
             AlertsFor::Every => self.store.read(move |db| listed(db, None, unread_only)),
@@ -207,7 +208,7 @@ fn recipients(db: &Connection, ids: &[i64]) -> Result<Vec<(i64, Option<SpaceId>)
 /// Mark read the user's unread alerts that the space `id` sent from its
 /// chat, which a prompt the user submits there answers. Alerts are
 /// one-way, so the prompt is no reply to them.
-pub fn read_in_chat(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
+pub fn read_in_chat(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     tx.execute(
         "UPDATE alerts SET read=1 WHERE recipient_id IS NULL AND read=0 AND in_chat
             AND sender='space' AND space_id=?1",
@@ -217,7 +218,7 @@ pub fn read_in_chat(tx: &Transaction<'_>, id: &SpaceId) -> Result<()> {
 }
 
 /// Record that the alerts `ids` carry a turn's final message.
-pub fn mark_in_chat(tx: &Transaction<'_>, ids: &[i64]) -> Result<()> {
+pub fn mark_in_chat(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
         tx.execute("UPDATE alerts SET in_chat=1 WHERE id=?1", [id])?;
     }

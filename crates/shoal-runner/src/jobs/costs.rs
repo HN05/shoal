@@ -1,7 +1,8 @@
 //! What each repository's CI jobs use, and what admission expects a run of a
 //! job to use.
 use anyhow::Result;
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension, params};
 use shoal_daemon_base::{
     jobs::JobCost,
     run_usage::{RunKey, RunUsage, expected_memory, record_run},
@@ -123,7 +124,7 @@ impl Runner {
 
 /// What the claimed job `id`, which ended at `now`, used, unless no sample
 /// saw it run or it is kept already.
-fn ended_run(tx: &Transaction<'_>, id: &QueueEntryId, now: UnixTime) -> Result<Option<RunUsage>> {
+fn ended_run(tx: &Connection, id: &QueueEntryId, now: UnixTime) -> Result<Option<RunUsage>> {
     let run = tx
         .query_row(
             "SELECT peak_memory, coalesce(launched_at,started_at), cut_short, oom_killed

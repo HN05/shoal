@@ -5,13 +5,14 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
     chat_marks::{ChatMark, ChatMarked},
     space_names::SpaceSelector,
     threads::ThreadNumber,
 };
+use shoal_store::Write;
 
 use crate::{model::Space, scope::Caller};
 
@@ -31,7 +32,7 @@ enum Mark {
 }
 
 /// Returns what the replaced mark showed.
-fn put(tx: &Transaction<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Option<ChatMark>> {
+fn put(tx: &Write<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Option<ChatMark>> {
     let replaced = match take(tx, execution)? {
         Some(replaced) => Some(shown(tx, &replaced)?),
         None => None,
@@ -47,7 +48,7 @@ fn put(tx: &Transaction<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Opt
     Ok(replaced)
 }
 
-fn take(tx: &Transaction<'_>, execution: &ExecutionId) -> Result<Option<Mark>> {
+fn take(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<Mark>> {
     let row: Option<(Option<i64>, Option<String>)> = tx
         .query_row(
             "SELECT thread_id,alert FROM chat_marks WHERE execution_id=?1",
@@ -65,7 +66,7 @@ fn take(tx: &Transaction<'_>, execution: &ExecutionId) -> Result<Option<Mark>> {
 }
 
 /// Also returns what the mark shows the agent.
-fn taken(tx: &Transaction<'_>, execution: &ExecutionId) -> Result<Option<(Mark, ChatMark)>> {
+fn taken(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<(Mark, ChatMark)>> {
     let Some(mark) = take(tx, execution)? else {
         return Ok(None);
     };

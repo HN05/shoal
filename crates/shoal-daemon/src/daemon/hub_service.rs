@@ -1,11 +1,12 @@
 //! What the hub needs of the rest of the daemon, which [`Manager`] gives
 //! it.
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::alerts::{AlertKind, NewAlert};
 use shoal_hub::daemon::{
     Approvals, Apps, Dispatch, GlobalConfig, Messages, Packages, Receiver, Records, Registrations,
@@ -417,7 +418,7 @@ impl Records for HubRecords {
             .optional()?)
     }
 
-    fn renumber_alert(&self, tx: &Transaction<'_>, from: i64, to: i64) -> Result<bool> {
+    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
         if !shoal_daemon_base::alerts::numbering::renumber(tx, from, to)? {
             return Ok(false);
         }
@@ -427,7 +428,7 @@ impl Records for HubRecords {
 
     fn renumber_space(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         from: SpaceNumber,
         to: SpaceNumber,

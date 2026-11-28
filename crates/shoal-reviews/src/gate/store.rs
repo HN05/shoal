@@ -1,6 +1,7 @@
 //! The gate's records of its sessions and verdicts.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use shoal_store::Write;
 
 use crate::agent::Agent;
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -38,7 +39,7 @@ pub fn session(db: &Connection, space: &SpaceId, subject: &str) -> Result<Option
 
 /// Keep `session` as the one of `space` for `subject`, in place of any other.
 pub fn save_session(
-    db: &Connection,
+    db: &Write<'_>,
     space: &SpaceId,
     subject: &str,
     session: &Session,
@@ -64,7 +65,7 @@ pub fn save_session(
 
 /// Record the gate's verdict on `action` of `space`.
 pub fn record_verdict(
-    db: &Connection,
+    db: &Write<'_>,
     space: &SpaceId,
     action: &str,
     verdict: GateVerdict,

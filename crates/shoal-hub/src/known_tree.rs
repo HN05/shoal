@@ -4,7 +4,8 @@
 //! elsewhere it cannot reach.
 use crate::log;
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction};
+use rusqlite::Connection;
+use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     member_ids::MemberId,
@@ -19,6 +20,7 @@ use shoal_protocol::{
     model::SpaceKind,
     space_names::SpaceName,
 };
+use shoal_store::Write;
 
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
@@ -179,7 +181,7 @@ impl Hub {
     }
 }
 
-fn store(tx: &Transaction<'_>, known: &Known) -> Result<()> {
+fn store(tx: &Write<'_>, known: &Known) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_known_tree (id, tree) VALUES (1, ?1)
             ON CONFLICT(id) DO UPDATE SET tree=excluded.tree",
@@ -188,7 +190,7 @@ fn store(tx: &Transaction<'_>, known: &Known) -> Result<()> {
     Ok(())
 }
 
-fn load(tx: &Transaction<'_>) -> Result<Option<Known>> {
+fn load(tx: &Connection) -> Result<Option<Known>> {
     let tree: Option<String> = tx
         .query_row("SELECT tree FROM hub_known_tree WHERE id=1", [], |row| {
             row.get(0)

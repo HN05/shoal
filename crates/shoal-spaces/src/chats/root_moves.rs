@@ -3,6 +3,7 @@
 //! temporary directory, attached files and kept session files, running,
 //! stopped or removed.
 use crate::Spaces;
+use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
@@ -109,7 +110,7 @@ impl Spaces {
                 let root_dir = removed.chat()?.root_dir.clone();
                 Some((removed.space_id, removed.name, root_dir))
             });
-        let files = self.store.read(|db| outside_file_homes(db)).await?;
+        let files = self.store.read(outside_file_homes).await?;
         for (id, name, root_dir) in live.chain(removed).chain(files) {
             if !homes.iter().any(|(known, ..)| *known == id) {
                 homes.push((id, name, root_dir));
@@ -245,7 +246,7 @@ fn outside_file_homes(
 
 /// Rewrites the chat's record, its removal record and the paths of its
 /// attached files, which named the root it ran in before.
-fn rehome(tx: &rusqlite::Transaction<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
+fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
     tx.execute(
         "UPDATE chats SET root_dir=?2 WHERE id=?1",
         params![id, root_dir.to_string_lossy()],

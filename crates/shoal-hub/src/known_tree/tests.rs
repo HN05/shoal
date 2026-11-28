@@ -20,7 +20,7 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
     }))
     .unwrap();
     let mut db = shoal_store::test_support::migrated().unwrap();
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     let here = MemberId::from("desk".to_owned());
     store(&tx, &Known::of(&here, &directory)).unwrap();
     let (machine, kept) = load(&tx).unwrap().unwrap().directory();

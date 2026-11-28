@@ -4,6 +4,7 @@
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use super::{Agent, Protection, ProtectionExt, restart};
@@ -129,7 +130,7 @@ fn idle_in_turn(db: &Connection, id: &ExecutionId, between: Between) -> Result<b
 /// already, or one chosen `between` turns finds that no longer holds.
 /// Whether it was recorded.
 pub fn insert(
-    db: &Connection,
+    db: &Write<'_>,
     id: &ExecutionId,
     protection: &Protection,
     between: Option<Between>,
@@ -150,7 +151,7 @@ pub fn insert(
 
 /// Record that `protection` stopped the agent of execution `id`, as its
 /// reattaching wrapper reports it, in place of the stop recorded before.
-fn set(db: &Connection, id: &ExecutionId, protection: &Protection) -> Result<()> {
+fn set(db: &Write<'_>, id: &ExecutionId, protection: &Protection) -> Result<()> {
     db.execute(
         "INSERT INTO agent_stops(execution_id,reason,resumes_when,turn)
          VALUES (?1,?2,?3,(SELECT turn FROM space_agent_state WHERE execution_id=?1))
@@ -162,7 +163,7 @@ fn set(db: &Connection, id: &ExecutionId, protection: &Protection) -> Result<()>
 }
 
 /// Forget the stop recorded for execution `id`.
-pub fn delete(db: &Connection, id: &ExecutionId) -> Result<()> {
+pub fn delete(db: &Write<'_>, id: &ExecutionId) -> Result<()> {
     db.execute("DELETE FROM agent_stops WHERE execution_id=?1", [id])?;
     Ok(())
 }
@@ -171,7 +172,7 @@ pub fn delete(db: &Connection, id: &ExecutionId) -> Result<()> {
 /// the turn state it reported before, so nothing counts it idle in a turn
 /// it ended before its stop until it reports its own; its space's turn
 /// count continues.
-fn resume(db: &Connection, id: &ExecutionId) -> Result<()> {
+fn resume(db: &Write<'_>, id: &ExecutionId) -> Result<()> {
     delete(db, id)?;
     db.execute("DELETE FROM space_agent_state WHERE execution_id=?1", [id])?;
     Ok(())

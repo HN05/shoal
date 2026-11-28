@@ -2,9 +2,10 @@
 //! space's kind row goes in first, in the same transaction, so that what
 //! journals the space's creation reads both.
 use anyhow::Result;
+use shoal_store::Write;
 
 use crate::daemon::Records;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceName;
@@ -31,11 +32,7 @@ pub struct NewSpace<'a> {
 }
 
 /// Its kind's row is already recorded. Returns its number.
-pub fn record(
-    tx: &Transaction<'_>,
-    records: &dyn Records,
-    space: &NewSpace<'_>,
-) -> Result<SpaceNumber> {
+pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
     // The trigger that numbers a recorded space gives one recorded with 0
     // the smallest number free.
     let number = match space.number.get() {
@@ -66,7 +63,7 @@ pub fn record(
 /// Runs once its row of that kind is recorded and before its other kind's
 /// row goes.
 pub fn convert(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     kind: SpaceKind,
     mode: &ModeName,
@@ -81,6 +78,6 @@ pub fn convert(
 
 /// Removes its kind's row and what the tables of spaces hold for it too.
 /// Returns whether it was recorded.
-pub fn remove(tx: &Transaction<'_>, id: &SpaceId) -> Result<bool> {
+pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
 }

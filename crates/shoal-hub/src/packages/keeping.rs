@@ -1,5 +1,7 @@
 //! The hub's side of packages: keeping each space's latest one, whole,
 //! before it replaces the one before.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -10,7 +12,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_schedule::placement::snapshot::Request;
 use tokio::sync::OwnedRwLockReadGuard;
@@ -255,7 +257,7 @@ impl Hub {
 }
 
 /// Whether the directory lists the space `id` under `member`.
-fn lists_under(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
+fn lists_under(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {
     Ok(directory::owner(tx, id)?.as_ref() == Some(member))
 }
 
@@ -263,7 +265,7 @@ fn lists_under(tx: &Transaction<'_>, id: &SpaceId, member: &MemberId) -> Result<
 /// `size` bytes, in place of the one before. It records what continues the
 /// space from it too, while the directory lists the space under `member`.
 fn record(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     (member, id): (&MemberId, &SpaceId),
     (built_at, size): (UnixTime, u64),
     continuation: &Continuation,
@@ -295,12 +297,12 @@ fn record(
 }
 
 /// Forget every package `member` sent, as once the hub revoked it.
-pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_packages WHERE member_id=?1", [member])?;
     Ok(())
 }
 
-fn kept_spaces(tx: &Transaction<'_>) -> Result<HashSet<String>> {
+fn kept_spaces(tx: &Connection) -> Result<HashSet<String>> {
     let mut statement = tx.prepare("SELECT space_id FROM hub_packages")?;
     let ids = statement.query_map([], |row| row.get(0))?;
     Ok(ids.collect::<rusqlite::Result<_>>()?)

@@ -100,7 +100,7 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
 async fn shoal_s_own_events_stay_for_the_global_retention() {
     let (_temp, store) = store().await;
     let decade = 3651 * 24 * 3600;
-    let shoal = |db: &Connection, version: &str, age: i64| {
+    let shoal = |db: &shoal_store::Write<'_>, version: &str, age: i64| {
         let mut started = ShoalEventDetails::new(ShoalEventKind::DaemonStarted);
         started.version = Some(version.into());
         journal::append_shoal(db, &started)?;

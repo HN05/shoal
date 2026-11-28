@@ -1,7 +1,8 @@
 //! Sending alerts and withdrawing unread ones.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::{Transaction, params};
+use rusqlite::params;
+use shoal_store::Write;
 
 use super::{About, Alert, NewAlert, Reader, Recipients, Route, Sender, Sent};
 use crate::{
@@ -377,7 +378,7 @@ struct Withdrawn {
 
 impl Withdrawn {
     /// Delete the alert while it is unread.
-    fn delete(self, tx: &Transaction<'_>) -> Result<Alert> {
+    fn delete(self, tx: &Write<'_>) -> Result<Alert> {
         let Self {
             id,
             sender: space,

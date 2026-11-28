@@ -4,6 +4,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_protocol::hub::Member;
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_reviews::daemon::Machines;
+use shoal_store::Write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -137,7 +138,7 @@ impl Agents for Manager {
         stop: Box<dyn FnOnce() + Send + Sync>,
     ) -> BoxFuture<'a, Result<Box<dyn Admission + 'a>>> {
         Box::pin(async move {
-            let queued_after = self.store.read(|tx| agent_queue::last_seq(tx)).await?;
+            let queued_after = self.store.read(agent_queue::last_seq).await?;
             let serving = Serving {
                 space: space.clone(),
                 queued_after,
@@ -294,11 +295,7 @@ impl Records for ReviewRecords {
         super::spaces::workspace_ids(db, repository)
     }
 
-    fn open_finding(
-        &self,
-        tx: &rusqlite::Transaction<'_>,
-        finding: &FindingThread<'_>,
-    ) -> Result<i64> {
+    fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
         let code = (finding.code.iter())
             .map(|code| super::threads::findings::FindingCode {
                 commit: &code.commit,
@@ -328,7 +325,7 @@ impl Records for ReviewRecords {
 
     fn reopen_finding(
         &self,
-        tx: &rusqlite::Transaction<'_>,
+        tx: &Write<'_>,
         workspace: &SpaceId,
         thread: i64,
         why: &str,
@@ -336,15 +333,11 @@ impl Records for ReviewRecords {
         super::threads::findings::reopen(tx, workspace, thread, why)
     }
 
-    fn drop_review_threads(&self, tx: &rusqlite::Transaction<'_>, review: ReviewId) -> Result<()> {
+    fn drop_review_threads(&self, tx: &Write<'_>, review: ReviewId) -> Result<()> {
         super::threads::findings::drop_of_review(tx, review)
     }
 
-    fn release_review_threads(
-        &self,
-        tx: &rusqlite::Transaction<'_>,
-        review: ReviewId,
-    ) -> Result<()> {
+    fn release_review_threads(&self, tx: &Write<'_>, review: ReviewId) -> Result<()> {
         super::threads::findings::release_of_review(tx, review)
     }
 

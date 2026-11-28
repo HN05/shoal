@@ -5,6 +5,7 @@ use crate::execution::recovery::RecordExt;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_store::Write;
 use std::{
     collections::{BTreeMap, HashSet},
     path::PathBuf,
@@ -97,7 +98,7 @@ impl Restore {
 /// automatic; a restore that starts at once refuses it. Its space must be a
 /// ready workspace or a chat. Its execution must have ended, since a recorded
 /// one runs or is unresolved, unless its wrapper waits to restore it.
-fn insert(tx: &rusqlite::Transaction<'_>, restore: &Restore) -> Result<()> {
+fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
     if !shoal_store::spaces::is_chat(tx, &restore.target.id)? {
         shoal_store::require_ready(tx, &restore.target.id)
             .context("restore agents in a ready workspace")?;
@@ -152,7 +153,7 @@ fn insert(tx: &rusqlite::Transaction<'_>, restore: &Restore) -> Result<()> {
 /// Keep the restore a waiting wrapper carries out for `restore`'s execution
 /// in place, no longer automatic unless `restore` is, returning whether the
 /// wrapper has one.
-fn keep_wrapper_restore(db: &Connection, restore: &Restore) -> Result<bool> {
+fn keep_wrapper_restore(db: &Write<'_>, restore: &Restore) -> Result<bool> {
     let kept = db.execute(
         "UPDATE agent_queue SET automatic=automatic AND ?2
          WHERE execution_id=?1 AND kind=?3 AND env IS NULL",
@@ -199,10 +200,7 @@ fn stopped_restores(db: &Connection) -> Result<HashSet<ExecutionId>> {
 
 /// The stopped agents of the space `id` whose restore is in the queue, with
 /// whether it is starting.
-fn space_restores(
-    tx: &rusqlite::Transaction<'_>,
-    id: &SpaceId,
-) -> Result<Vec<(ExecutionId, bool)>> {
+fn space_restores(tx: &Connection, id: &SpaceId) -> Result<Vec<(ExecutionId, bool)>> {
     Ok(tx
         .prepare("SELECT execution_id, state=?3 FROM agent_queue WHERE space_id=?1 AND kind=?2")?
         .query_map(
@@ -241,7 +239,7 @@ fn orphaned_restores(db: &Connection) -> Result<Vec<(SpaceId, ExecutionId)>> {
 /// Take over the restore of `execution`, whose waiting wrapper is gone, from
 /// the agent's `record`, or forget it once the record is gone.
 fn take_over(
-    db: &Connection,
+    db: &Write<'_>,
     execution: &ExecutionId,
     record: Option<&recovery::Record>,
 ) -> Result<()> {
@@ -257,7 +255,7 @@ fn take_over(
 /// its place in the queue for the daemon to start with `env`, saying why its
 /// agent is asleep while Shoal restores it on its own.
 fn adopt(
-    db: &Connection,
+    db: &Write<'_>,
     execution: &ExecutionId,
     env: &BTreeMap<String, String>,
     asleep: &Asleep,
@@ -362,7 +360,7 @@ fn stopped_agent(
 }
 
 /// Delete the restores the daemon starts of `workspace_id`'s stopped agents.
-fn delete_stopped_restores(db: &Connection, workspace_id: &SpaceId) -> Result<()> {
+fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
     db.execute(
         "DELETE FROM agent_queue WHERE space_id=?1 AND kind=?2 AND env IS NOT NULL",
         params![workspace_id, QueueKind::Restore],
@@ -371,7 +369,7 @@ fn delete_stopped_restores(db: &Connection, workspace_id: &SpaceId) -> Result<()
 }
 
 /// Return the entries `ids` that still start to their place in the queue.
-fn requeue_starts(db: &Connection, ids: &[QueueEntryId]) -> Result<()> {
+fn requeue_starts(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     for id in ids {
         super::store::return_start(db, id)?;
     }
@@ -379,7 +377,7 @@ fn requeue_starts(db: &Connection, ids: &[QueueEntryId]) -> Result<()> {
 }
 
 /// Delete the entries `ids` that still wait; a starting one belongs to its agent.
-fn delete_waiting(db: &Connection, ids: &[QueueEntryId]) -> Result<()> {
+fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     for id in ids {
         db.execute(
             "DELETE FROM agent_queue WHERE id=?1 AND state=?2",
@@ -587,7 +585,7 @@ impl Agents {
     /// its execution has ended. A restore whose record is gone is forgotten,
     /// and one whose record cannot be read waits.
     pub async fn adopt_orphaned_restores(&self) -> Result<()> {
-        let orphaned = self.store.read(|db| orphaned_restores(db)).await?;
+        let orphaned = self.store.read(orphaned_restores).await?;
         for (space, execution) in orphaned {
             let path = recovery::record_path(&self.paths, &space, &execution);
             let Ok(record) = recovery::Record::load(&path) else {
@@ -670,7 +668,7 @@ impl Agents {
     /// Forget the waiting restores whose stopped agent's record is gone, as
     /// after `shoal restore --now` or `--discard-agent`.
     pub async fn forget_resolved_restores(&self) -> Result<()> {
-        let waiting = self.store.read(|db| waiting_restores(db)).await?;
+        let waiting = self.store.read(waiting_restores).await?;
         let resolved = resolved_restores(&self.paths, waiting);
         if resolved.is_empty() {
             return Ok(());
@@ -738,7 +736,7 @@ impl Agents {
     /// The executions of stopped agents whose restore the daemon starts from
     /// the queue, unlike one a waiting wrapper restores.
     pub async fn queued_stopped_restores(&self) -> Result<HashSet<ExecutionId>> {
-        self.store.read(|db| stopped_restores(db)).await
+        self.store.read(stopped_restores).await
     }
 
     /// Whether a restore in the queue is about to run the agent of the space

@@ -1,9 +1,11 @@
 //! The CI jobs a machine's sleep or shutdown cut off, which the hub keeps
 //! and reruns in its place.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_daemon_base::alerts::About;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
@@ -241,7 +243,7 @@ fn outcome(job: &CutOffJob, rerun: Result<CutOffRerun>, now: UnixTime) -> Outcom
 }
 
 /// Keep `jobs`, which `member` cut off, beside those the hub keeps.
-fn keep(tx: &Transaction<'_>, member: &MemberId, jobs: &[CutOffJob]) -> Result<()> {
+fn keep(tx: &Write<'_>, member: &MemberId, jobs: &[CutOffJob]) -> Result<()> {
     let mut insert = tx.prepare(
         "INSERT OR REPLACE INTO hub_ci_job_reruns(run_url,job_id,member_id,job_name,cut_off_by,stopped_at)
          VALUES (?1,?2,?3,?4,?5,?6)",
@@ -259,7 +261,7 @@ fn keep(tx: &Transaction<'_>, member: &MemberId, jobs: &[CutOffJob]) -> Result<(
     Ok(())
 }
 
-fn held_jobs(tx: &Transaction<'_>) -> Result<Vec<Held>> {
+fn held_jobs(tx: &Connection) -> Result<Vec<Held>> {
     let mut statement = tx.prepare(
         "SELECT run_url,job_id,job_name,cut_off_by,stopped_at,member_id FROM hub_ci_job_reruns",
     )?;
@@ -279,7 +281,7 @@ fn held_jobs(tx: &Transaction<'_>) -> Result<Vec<Held>> {
 }
 
 /// Forget `job`, which needs no more tries.
-fn forget(tx: &Transaction<'_>, job: &CutOffJob) -> Result<()> {
+fn forget(tx: &Write<'_>, job: &CutOffJob) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_ci_job_reruns WHERE run_url=?1 AND job_id=?2",
         params![job.run, job.job],

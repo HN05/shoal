@@ -1,6 +1,7 @@
 //! Fitting a response's updates and messages into one protocol frame,
 //! moving what does not fit to a later delivery.
 use anyhow::Result;
+use shoal_store::Write;
 
 use shoal_forge_types::updates::Update;
 use shoal_ids::space_ids::SpaceId;
@@ -107,12 +108,7 @@ pub fn frame_cut(batch: &Batch, limit: usize) -> Cut {
 
 /// Move the pending updates of `delivery` on the workspace's cursor after the
 /// first `kept` to a new delivery, so acknowledging `delivery` keeps them.
-fn redeliver_after(
-    db: &rusqlite::Connection,
-    workspace: &SpaceId,
-    delivery: &str,
-    kept: usize,
-) -> Result<()> {
+fn redeliver_after(db: &Write<'_>, workspace: &SpaceId, delivery: &str, kept: usize) -> Result<()> {
     let next = uuid::Uuid::new_v4().to_string();
     let mut seen = 0;
     for (id, url, mut pending) in all_pending(db, std::slice::from_ref(workspace))? {

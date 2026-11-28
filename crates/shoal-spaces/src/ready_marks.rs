@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use crate::forge::items::reference::ItemRef;
 use crate::model::Space;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -58,7 +59,7 @@ pub fn list(db: &Connection, id: &SpaceId) -> Result<Vec<ReviewMark>> {
 }
 
 /// Unlinking an item withdraws its mark in the same transaction.
-pub fn forget(db: &Connection, id: &SpaceId, urls: &[String]) -> Result<()> {
+pub fn forget(db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
     db.execute(
         "DELETE FROM space_review WHERE space_id=?1
          AND url IN (SELECT value FROM json_each(?2))",

@@ -315,7 +315,7 @@ impl Agents {
     ) -> Result<WaitingWork> {
         let now = std::time::Instant::now();
         let held = self.agent_queue.held();
-        let mut queued = self.store.read(|db| queued_rows(db)).await?;
+        let mut queued = self.store.read(queued_rows).await?;
         queued.retain(|row| !held.contains(&row.id) || Some(&row.id) == caller);
         let oneshots = self.agent_queue.waiting_oneshots();
         let light = match queued.is_empty() && oneshots.is_empty() {

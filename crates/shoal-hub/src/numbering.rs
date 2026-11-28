@@ -1,7 +1,8 @@
 //! How this machine numbers its spaces while it takes part in a hub: from
 //! the spares the hub keeps for it, so a new space never waits for the hub.
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension as _, params};
 use shoal_daemon_base::notifications::About;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::AlertKind;
@@ -9,6 +10,7 @@ use shoal_protocol::{
     hub::numbering::{Numbering, Renumbering},
     space_names::SpaceName,
 };
+use shoal_store::Write;
 
 use crate::{Hub, daemon::Daemon, daemon::Records, log};
 
@@ -74,7 +76,7 @@ impl Hub {
     /// still a member of a hub.
     pub(super) async fn forget_hub_unless_joined(
         &self,
-        change: impl FnOnce(&Transaction<'_>) -> Result<()> + Send + 'static,
+        change: impl FnOnce(&Write<'_>) -> Result<()> + Send + 'static,
     ) -> Result<()> {
         let forgot = (self.store)
             .write(move |tx| {
@@ -93,7 +95,7 @@ impl Hub {
 /// one it keeps as an import while no space here holds it, else the next
 /// one; none while this machine takes no part in a hub's sequence, where it
 /// takes the smallest free.
-pub fn next(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+pub fn next(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     if let Some(kept) = take_kept(tx, id)? {
         return Ok(Some(kept));
     }
@@ -106,7 +108,7 @@ pub fn next(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     }
 }
 
-fn numbered_by_hub(tx: &Transaction<'_>) -> Result<bool> {
+fn numbered_by_hub(tx: &Connection) -> Result<bool> {
     Ok(
         tx.query_row("SELECT EXISTS(SELECT 1 FROM hub_numbering)", [], |row| {
             row.get(0)
@@ -116,7 +118,7 @@ fn numbered_by_hub(tx: &Transaction<'_>) -> Result<bool> {
 
 /// The smallest spare the hub keeps for this machine that no space here
 /// holds.
-fn free_spare(tx: &Transaction<'_>) -> Result<Option<SpaceNumber>> {
+fn free_spare(tx: &Connection) -> Result<Option<SpaceNumber>> {
     Ok(tx.query_row(
         "SELECT MIN(number) FROM hub_numbering_spares
             WHERE number NOT IN (SELECT number FROM space_numbers)",
@@ -126,7 +128,7 @@ fn free_spare(tx: &Transaction<'_>) -> Result<Option<SpaceNumber>> {
 }
 
 /// The number above the highest any space here holds.
-fn above_highest(tx: &Transaction<'_>) -> Result<SpaceNumber> {
+fn above_highest(tx: &Connection) -> Result<SpaceNumber> {
     Ok(tx.query_row(
         "SELECT COALESCE(MAX(number), 0) + 1 FROM space_numbers",
         [],
@@ -135,7 +137,7 @@ fn above_highest(tx: &Transaction<'_>) -> Result<SpaceNumber> {
 }
 
 /// Keep `number` for the imported space `id`.
-fn keep_imported(tx: &Transaction<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
+fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
     tx.execute(
         "INSERT OR REPLACE INTO hub_kept_numbers(space_id, number) VALUES (?1,?2)",
         params![id, number],
@@ -145,7 +147,7 @@ fn keep_imported(tx: &Transaction<'_>, id: &SpaceId, number: SpaceNumber) -> Res
 
 /// The number the hub keeps for the imported space `id`, which this
 /// spends, unless a space here holds it.
-fn take_kept(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     let kept = tx
         .query_row(
             "DELETE FROM hub_kept_numbers WHERE space_id=?1 RETURNING number",
@@ -160,7 +162,7 @@ fn take_kept(tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> 
 }
 
 /// Keep the spares `numbering` brings as those new spaces here take.
-pub fn keep_spares(tx: &Transaction<'_>, numbering: &Numbering) -> Result<()> {
+pub fn keep_spares(tx: &Write<'_>, numbering: &Numbering) -> Result<()> {
     tx.execute_batch(
         "INSERT OR IGNORE INTO hub_numbering(id) VALUES (1);
         DELETE FROM hub_numbering_spares;",
@@ -177,7 +179,7 @@ pub fn keep_spares(tx: &Transaction<'_>, numbering: &Numbering) -> Result<()> {
 /// its threads and approval requests, unless this machine holds that
 /// number, and return those it renumbered.
 fn renumber(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     renumbered: &[Renumbering],
 ) -> Result<Vec<Renumbered>> {
@@ -208,7 +210,7 @@ fn renumber(
 
 /// Whether a space here, or a request that outlives its space, holds
 /// `number`.
-fn held(tx: &Transaction<'_>, number: SpaceNumber) -> Result<bool> {
+fn held(tx: &Connection, number: SpaceNumber) -> Result<bool> {
     Ok(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM space_numbers WHERE number=?1)",
         [number],
@@ -219,7 +221,7 @@ fn held(tx: &Transaction<'_>, number: SpaceNumber) -> Result<bool> {
 /// Stop numbering spaces and alerts from a hub's sequence, unless this
 /// machine is an unrevoked member of a hub. This applies once it leaves a
 /// hub or gives up the hub role. Returns whether it stopped.
-pub fn forget_unless_joined(tx: &Transaction<'_>) -> Result<bool> {
+pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {
     let joined: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_membership WHERE revoked=0)",
         [],

@@ -6,8 +6,10 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension, params};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_store::Write;
 
 use crate::{
     model::{Space, SpaceRef},
@@ -75,7 +77,7 @@ fn leaving(space: &Space, carried: &[Space]) -> Vec<SpaceId> {
 /// Moves them below `above`, or to the top level where `above` cannot take
 /// one. [`staying`] finds them.
 fn move_up(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     leaving: &[SpaceId],
     above: Option<&SpaceId>,
     held: &[Removing; 2],
@@ -98,7 +100,7 @@ fn move_up(
 }
 
 /// Records the space each was below. [`staying`] finds them.
-fn detach(tx: &Transaction<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<()> {
+fn detach(tx: &Write<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<()> {
     for (space, parent) in staying(tx, leaving, None, held)? {
         crate::tree::set_parent(tx, &space.id, None)?;
         tx.execute(
@@ -110,7 +112,7 @@ fn detach(tx: &Transaction<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Re
     Ok(())
 }
 
-fn attach(tx: &Transaction<'_>, leaving: &[SpaceId]) -> Result<()> {
+fn attach(tx: &Write<'_>, leaving: &[SpaceId]) -> Result<()> {
     for parent in leaving {
         let detached: Vec<SpaceId> = tx
             .prepare("SELECT space_id FROM moved_parents WHERE parent_id=?1")?
@@ -124,7 +126,7 @@ fn attach(tx: &Transaction<'_>, leaving: &[SpaceId]) -> Result<()> {
 }
 
 /// Only those whose parent has no recorded move.
-fn attach_settled(tx: &Transaction<'_>) -> Result<()> {
+fn attach_settled(tx: &Write<'_>) -> Result<()> {
     let detached: Vec<(SpaceId, SpaceId)> = tx
         .prepare(
             "SELECT space_id,parent_id FROM moved_parents
@@ -138,7 +140,7 @@ fn attach_settled(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-fn relink(tx: &Transaction<'_>, space: &SpaceId, parent: &SpaceId) -> Result<()> {
+fn relink(tx: &Write<'_>, space: &SpaceId, parent: &SpaceId) -> Result<()> {
     crate::tree::set_parent(tx, space, Some(parent))?;
     tx.execute("DELETE FROM moved_parents WHERE space_id=?1", [space])?;
     Ok(())
@@ -149,7 +151,7 @@ fn relink(tx: &Transaction<'_>, space: &SpaceId, parent: &SpaceId) -> Result<()>
 /// removed: a removal that listed the spaces below one of those would
 /// otherwise miss it.
 fn staying(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     leaving: &[SpaceId],
     above: Option<&SpaceId>,
     held: &[Removing; 2],

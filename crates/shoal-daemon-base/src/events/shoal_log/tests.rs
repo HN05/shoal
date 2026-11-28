@@ -12,7 +12,7 @@ use shoal_store::{journal, test_support::seeds};
 
 /// Record the live workspace `plan`, and the journal of `fix`, removed by
 /// cleanup and restored, between Shoal's own events.
-fn journal(db: &rusqlite::Connection) -> anyhow::Result<()> {
+fn journal(db: &shoal_store::Write<'_>) -> anyhow::Result<()> {
     seeds::ready_workspace(db, "repo", "plan", "plan")?;
     let shoal = |kind, change: fn(&mut ShoalEventDetails)| {
         let mut details = ShoalEventDetails::new(kind);
@@ -85,7 +85,7 @@ fn lines(entries: &[LogEntry]) -> Vec<String> {
 #[tokio::test]
 async fn shoal_s_log_holds_every_space_s_entries_and_shoal_s_own() {
     let (_temp, store) = store().await;
-    store.write(|tx| journal(tx)).await.unwrap();
+    store.write(journal).await.unwrap();
     let entries = read(&store, LogFilter::Entries, 50).await.unwrap();
     assert_eq!(
         lines(&entries),
@@ -110,7 +110,7 @@ async fn shoal_s_log_holds_every_space_s_entries_and_shoal_s_own() {
 #[tokio::test]
 async fn shoal_s_log_reads_the_newest_entries_across_batches() {
     let (_temp, store) = store().await;
-    let journal = |db: &rusqlite::Transaction<'_>| {
+    let journal = |db: &shoal_store::Write<'_>| {
         for version in 1..=1200 {
             let mut started = ShoalEventDetails::new(ShoalEventKind::DaemonStarted);
             started.version = Some(version.to_string());

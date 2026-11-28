@@ -163,7 +163,7 @@ impl Agents {
     /// The IDs of the restore entries that wait for an update, whose agent
     /// stopped between turns.
     pub async fn restores_waiting_for_updates(&self) -> Result<HashSet<QueueEntryId>> {
-        let restores = self.store.read(|db| restore_rows(db)).await?;
+        let restores = self.store.read(restore_rows).await?;
         Ok((restores.into_iter())
             .filter(|row| self.stopped_as(&row.workspace, &row.execution) == Stopped::BetweenTurns)
             .map(|row| row.id)

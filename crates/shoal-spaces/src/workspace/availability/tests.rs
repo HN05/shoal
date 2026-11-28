@@ -13,7 +13,7 @@ fn database() -> Result<Connection> {
 #[test]
 fn a_branch_belongs_to_one_workspace_of_its_repository() -> Result<()> {
     let mut db = database()?;
-    let tx = db.transaction()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
     let error = ensure_branch_available(&tx, &"repo".into(), Some("topic"), None).unwrap_err();
     assert_eq!(Reason::of(&error), Some(Reason::NameTaken));
     ensure_branch_available(&tx, &"other".into(), Some("topic"), None)?;

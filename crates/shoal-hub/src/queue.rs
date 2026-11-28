@@ -1,9 +1,11 @@
 //! What the hub holds for a joined machine while it is offline, delivered
 //! in order once it connects.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
-use rusqlite::{OptionalExtension as _, Transaction, params};
+use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     Member,
@@ -270,7 +272,7 @@ fn reported(call: &Call) -> bool {
 }
 
 fn push(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     to: &MemberId,
     held: &Held,
     now: UnixTime,
@@ -295,11 +297,7 @@ fn push(
 
 /// Claim the oldest call held for `member` that the hub has not sent and
 /// that has not expired by `now`, with its place in the queue.
-fn claim_first(
-    tx: &Transaction<'_>,
-    member: &MemberId,
-    now: UnixTime,
-) -> Result<Option<(i64, Lapsed)>> {
+fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Option<(i64, Lapsed)>> {
     let row = tx
         .query_row(
             &format!("SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND NOT delivering AND expires_at > ?2 ORDER BY seq LIMIT 1"),
@@ -316,7 +314,7 @@ fn claim_first(
 
 /// Take the calls held for `member` that the hub sent without hearing
 /// back, oldest first, as when it stopped meanwhile.
-fn take_claimed(tx: &Transaction<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
+fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
     let rows = tx
         .prepare(&format!(
             "SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND delivering ORDER BY seq"
@@ -330,7 +328,7 @@ fn take_claimed(tx: &Transaction<'_>, member: &MemberId) -> Result<Vec<Lapsed>> 
     rows.into_iter().map(|row| Ok(decode(row)?.1)).collect()
 }
 
-fn release(tx: &Transaction<'_>, seq: i64) -> Result<()> {
+fn release(tx: &Write<'_>, seq: i64) -> Result<()> {
     tx.execute("UPDATE hub_queue SET delivering=0 WHERE seq=?1", [seq])?;
     Ok(())
 }
@@ -378,11 +376,7 @@ fn decode(row: Row) -> Result<(i64, Lapsed)> {
 }
 
 /// The calls the hub holds for `member` that it took since `since`.
-pub(super) fn held_since(
-    tx: &Transaction<'_>,
-    member: &MemberId,
-    since: UnixTime,
-) -> Result<Vec<Call>> {
+pub(super) fn held_since(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Vec<Call>> {
     let mut statement =
         tx.prepare("SELECT call FROM hub_queue WHERE member_id=?1 AND queued_at>=?2")?;
     let calls = statement.query_map(params![member, since], |row| row.get::<_, String>(0))?;
@@ -391,13 +385,13 @@ pub(super) fn held_since(
         .collect()
 }
 
-fn remove(tx: &Transaction<'_>, seq: i64) -> Result<()> {
+fn remove(tx: &Write<'_>, seq: i64) -> Result<()> {
     tx.execute("DELETE FROM hub_queue WHERE seq=?1", [seq])?;
     Ok(())
 }
 
 /// Take the calls held past `now`, oldest first.
-fn take_expired(tx: &Transaction<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
+fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
     let rows = tx
         .prepare(&format!(
             "SELECT {COLUMNS} FROM hub_queue WHERE expires_at <= ?1 AND NOT delivering ORDER BY seq"
@@ -423,12 +417,7 @@ pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
 
 /// Hold for `to` the events and requests the hub holds for the space `id`
 /// on `from`, which `to` took over, but one it is sending now.
-pub(super) fn redirect(
-    tx: &Transaction<'_>,
-    id: &SpaceId,
-    from: &MemberId,
-    to: &MemberId,
-) -> Result<()> {
+pub(super) fn redirect(tx: &Write<'_>, id: &SpaceId, from: &MemberId, to: &MemberId) -> Result<()> {
     let mut statement =
         tx.prepare("SELECT seq, call FROM hub_queue WHERE member_id=?1 AND NOT delivering")?;
     let rows = statement.query_map([from], |row| Ok((row.get::<_, i64>(0)?, row.get(1)?)))?;
@@ -450,7 +439,7 @@ pub(super) fn redirect(
 }
 
 /// Drop what the hub holds for `member`, which it revoked.
-pub(super) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_queue WHERE member_id=?1", [member])?;
     Ok(())
 }

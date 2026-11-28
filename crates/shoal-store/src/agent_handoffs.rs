@@ -1,5 +1,6 @@
 //! The handoffs of a space's work from one agent tool to another. The new
 //! agent's first session report completes a handoff and journals it.
+use crate::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -21,7 +22,7 @@ struct Sides {
 /// over from the session `from`. An earlier handoff of the space whose
 /// agent never reported a session goes: nothing continues from it.
 pub fn record(
-    tx: &Connection,
+    tx: &Write<'_>,
     space_id: &SpaceId,
     from: &HandedOverSession,
     to: &HandedOverSession,
@@ -44,7 +45,7 @@ pub fn record(
 /// Complete the handoff of the space `space_id` that waits for a session of
 /// the agent `execution` runs, which reported `session`.
 pub fn started(
-    tx: &Connection,
+    tx: &Write<'_>,
     space_id: &SpaceId,
     execution: &ExecutionId,
     session: &AgentSessionId,

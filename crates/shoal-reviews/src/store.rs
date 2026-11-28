@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
+use shoal_store::Write;
 
 use crate::{
     agent::{Agent, ModelChoice},
@@ -38,7 +39,7 @@ impl Queued {
 /// Queue a review of the workspace, or return the one already queued; a
 /// running review refuses another.
 pub fn queue(
-    db: &Connection,
+    db: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
     agent: &Agent,
@@ -72,7 +73,7 @@ pub(crate) enum Opener<'a> {
 /// Record a new review of `target` in the workspace `workspace_id`, which
 /// `opener` opens in `state`.
 pub(crate) fn insert(
-    db: &Connection,
+    db: &Write<'_>,
     workspace_id: &SpaceId,
     target: &ReviewTarget,
     opener: &Opener,
@@ -152,7 +153,7 @@ pub fn queued(db: &Connection) -> Result<Vec<ReviewId>> {
 
 /// Queue again the reviews a daemon stop interrupted, which start over,
 /// except those in `kept`, whose runs could not be cleaned up.
-pub fn requeue_running(db: &Connection, kept: &[ReviewId]) -> Result<usize> {
+pub fn requeue_running(db: &Write<'_>, kept: &[ReviewId]) -> Result<usize> {
     Ok(db.execute(
         "UPDATE reviews SET state=?2,head=NULL,base=NULL,started_at=NULL,reviewer=NULL
             WHERE state=?3 AND id NOT IN (SELECT value FROM json_each(?1))",
@@ -169,7 +170,7 @@ pub fn requeue_running(db: &Connection, kept: &[ReviewId]) -> Result<usize> {
 /// running review's run wrote; returns the reviews it failed and how many
 /// it queued.
 pub fn settle_interrupted(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     kept: &[ReviewId],
     now: UnixTime,
@@ -189,7 +190,7 @@ pub fn settle_interrupted(
 /// Queue running review `id` again after its run was stopped, by
 /// protection to wait for healthy readings when `waits_for_recovery`, else
 /// by the machine's sleep; false when it is no longer running.
-pub fn requeue(db: &Connection, id: ReviewId, waits_for_recovery: bool) -> Result<bool> {
+pub fn requeue(db: &Write<'_>, id: ReviewId, waits_for_recovery: bool) -> Result<bool> {
     Ok(db.execute(
         "UPDATE reviews SET state=?2,head=NULL,base=NULL,started_at=NULL,reviewer=NULL,
             waits_for_recovery=?4
@@ -236,7 +237,7 @@ pub fn running(db: &Connection) -> Result<Vec<ReviewId>> {
 /// Move a queued review to running at `head`; false when it is no longer
 /// queued, as after a cancel.
 pub fn start(
-    db: &Connection,
+    db: &Write<'_>,
     id: ReviewId,
     head: &CommitId,
     base: &CommitId,
@@ -257,7 +258,7 @@ pub fn start(
 }
 
 /// Record that `agent` reviews running review `id` now.
-pub fn attempt(db: &Connection, id: ReviewId, agent: &Agent) -> Result<()> {
+pub fn attempt(db: &Write<'_>, id: ReviewId, agent: &Agent) -> Result<()> {
     db.execute(
         "UPDATE reviews SET reviewer=?2 WHERE id=?1 AND state=?3",
         params![id, agent, ReviewState::Running],
@@ -267,7 +268,7 @@ pub fn attempt(db: &Connection, id: ReviewId, agent: &Agent) -> Result<()> {
 
 /// Hold, until running review `id` is submitted, its reopen of the finding
 /// whose thread is `thread`, with the `reason` its post gives.
-pub fn hold_reopen(db: &Connection, id: ReviewId, thread: i64, reason: &str) -> Result<()> {
+pub fn hold_reopen(db: &Write<'_>, id: ReviewId, thread: i64, reason: &str) -> Result<()> {
     db.execute(
         "INSERT INTO review_reopens(review_id,thread_id,reason) VALUES (?1,?2,?3)
             ON CONFLICT(review_id,thread_id) DO UPDATE SET reason=excluded.reason",
@@ -281,7 +282,7 @@ pub fn hold_reopen(db: &Connection, id: ReviewId, thread: i64, reason: &str) -> 
 /// post the reopens it held and let its threads post as any thread does.
 /// False when it is no longer running.
 pub fn submit_run(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: ReviewId,
     workspace: &SpaceId,
@@ -314,7 +315,7 @@ pub fn submit_run(
 /// `workspace`, dropping each whose thread is no longer a finding resolved
 /// `fixed`.
 fn post_held_reopens(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: ReviewId,
     workspace: &SpaceId,
@@ -338,11 +339,7 @@ fn post_held_reopens(
 /// Drop what the run of Shoal's review `id` wrote while the review has not
 /// finished: the threads it opened and the reopens it held, before the
 /// review fails, its fallback runs or it runs again; whether it did.
-pub fn drop_run_writes(
-    tx: &rusqlite::Transaction<'_>,
-    records: &dyn Records,
-    id: ReviewId,
-) -> Result<bool> {
+pub fn drop_run_writes(tx: &Write<'_>, records: &dyn Records, id: ReviewId) -> Result<bool> {
     let unfinished: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM reviews WHERE id=?1 AND opener='shoal' AND state<>?2)",
         params![id, ReviewState::Finished],
@@ -399,7 +396,7 @@ fn subject_session(
 
 /// Record that review `id`'s session went on as `session`, which later
 /// reviews of its subject continue.
-pub fn continue_session(db: &Connection, id: ReviewId, session: &AgentSessionId) -> Result<()> {
+pub fn continue_session(db: &Write<'_>, id: ReviewId, session: &AgentSessionId) -> Result<()> {
     db.execute(
         "UPDATE reviews SET session=?2 WHERE id=?1",
         params![id, session.as_str()],
@@ -409,7 +406,7 @@ pub fn continue_session(db: &Connection, id: ReviewId, session: &AgentSessionId)
 
 /// End an active review as failed for `reason`; false when it already ended.
 pub fn fail(
-    db: &Connection,
+    db: &Write<'_>,
     id: ReviewId,
     reviewer: Option<&Agent>,
     reason: FailureReason,
@@ -432,7 +429,7 @@ pub fn fail(
 
 /// Cancel an active review for a process of workspace `by`, if one asked;
 /// false when it already ended.
-pub fn cancel(db: &Connection, id: ReviewId, by: Option<&SpaceId>, now: UnixTime) -> Result<bool> {
+pub fn cancel(db: &Write<'_>, id: ReviewId, by: Option<&SpaceId>, now: UnixTime) -> Result<bool> {
     Ok(db.execute(
         "UPDATE reviews SET state=?4,cancelled_by=?2,ended_at=?3
             WHERE id=?1 AND state IN (?5,?6)",
@@ -459,7 +456,7 @@ pub fn cancelled_by(db: &Connection, id: ReviewId) -> Result<Option<String>> {
         .flatten())
 }
 
-pub fn set_posted(db: &Connection, id: ReviewId, posted: &Posted) -> Result<()> {
+pub fn set_posted(db: &Write<'_>, id: ReviewId, posted: &Posted) -> Result<()> {
     db.execute(
         "UPDATE reviews SET posted=?2 WHERE id=?1",
         params![id, serde_json::to_string(posted)?],

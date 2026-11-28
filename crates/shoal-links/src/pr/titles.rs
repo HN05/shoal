@@ -1,4 +1,5 @@
 //! The titles of a space's assigned PRs, which lists and pickers show.
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -8,7 +9,7 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 
 /// Record `title` as the assigned PR `url`'s.
-pub fn record(db: &Connection, id: &SpaceId, url: &str, title: &str) -> Result<()> {
+pub fn record(db: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> Result<()> {
     db.execute(
         "INSERT INTO space_pr_titles(space_id,url,title) VALUES (?1,?2,?3)
          ON CONFLICT(space_id,url) DO UPDATE SET title=excluded.title",
@@ -19,7 +20,7 @@ pub fn record(db: &Connection, id: &SpaceId, url: &str, title: &str) -> Result<(
 
 /// Record `title`, which the forge reports for `url`, as its title when the
 /// space assigns that PR.
-pub fn refresh(db: &Connection, id: &SpaceId, url: &str, title: &str) -> Result<()> {
+pub fn refresh(db: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> Result<()> {
     if super::watched_prs(db, id)?.iter().any(|pr| pr.url() == url) {
         record(db, id, url, title)?;
     }
@@ -27,7 +28,7 @@ pub fn refresh(db: &Connection, id: &SpaceId, url: &str, title: &str) -> Result<
 }
 
 /// Forget the titles of the PRs `urls`, which the space no longer assigns.
-pub fn forget(db: &Connection, id: &SpaceId, urls: &[ItemRef]) -> Result<()> {
+pub fn forget(db: &Write<'_>, id: &SpaceId, urls: &[ItemRef]) -> Result<()> {
     for url in urls {
         db.execute(
             "DELETE FROM space_pr_titles WHERE space_id=?1 AND url=?2",

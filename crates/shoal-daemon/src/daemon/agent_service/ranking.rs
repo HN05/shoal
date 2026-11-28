@@ -1,10 +1,10 @@
 //! The snapshot the agent queue's policy ranks, built from the store, what
 //! the daemon keeps in memory and the repositories' settings.
+use rusqlite::Connection;
 use std::collections::{HashMap, hash_map};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::Transaction;
 use shoal_agents::daemon::Ranking;
 use shoal_agents::queue::state::WaitingOneShot;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
@@ -73,7 +73,7 @@ type Settings = HashMap<RepositoryId, Option<Effective>>;
 /// its entry's ID in `jobs`, the `oneshots` waiting for admission and the
 /// spaces waiting for the `leases` they queue for.
 fn snapshot(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
     oneshots: &[WaitingOneShot],
     leases: &[(Target, SpaceId)],

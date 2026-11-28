@@ -318,7 +318,7 @@ impl Agents {
         if starting.is_empty() {
             return Ok(());
         }
-        let queued = self.store.read(|db| queued_ids(db)).await?;
+        let queued = self.store.read(queued_ids).await?;
         for (execution, entry) in starting {
             if !queued.contains(&entry) {
                 let reason = "its start from the agent queue ended before the agent ran";

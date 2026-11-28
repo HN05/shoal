@@ -3,10 +3,10 @@
 use crate::daemon::Records;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::Transaction;
 use shoal_protocol::threads::{
     Outcome, OutcomeKind, Post, Resolution, Resolving, Sender, Side, Thread, ThreadNumber,
 };
+use shoal_store::Write;
 
 use super::{
     delivery::{self, Delivered, Party, Texts},
@@ -127,7 +127,7 @@ impl Coordination {
 /// takes back that side's unread alerts instead, and tells it only when
 /// it read one already.
 fn tell_resolution(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     outside: &dyn Records,
     thread: &Thread,
     side: Side,

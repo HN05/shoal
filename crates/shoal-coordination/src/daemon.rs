@@ -1,10 +1,11 @@
 //! What coordination needs of the rest of the daemon.
+use shoal_store::Write;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_daemon_base::notifications::{Coordinators, Recorded};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::member_ids::MemberId;
@@ -419,7 +420,7 @@ pub trait Records: Send + Sync {
     ) -> Result<Option<ReviewId>>;
 
     /// Place the hold the approved `request` asks for.
-    fn place_approved_hold(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()>;
+    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
 
     /// The turn the agent of the space `space` is in, as the space counts
     /// them, and its execution.
@@ -431,10 +432,5 @@ pub trait Records: Send + Sync {
 
     /// Queue `alert` for the agents of the space `id`, which they receive
     /// once the transaction `tx` commits.
-    fn queue_alert_in(
-        &self,
-        tx: &Transaction<'_>,
-        id: &SpaceId,
-        alert: &NewAlert,
-    ) -> Result<Recorded>;
+    fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Recorded>;
 }

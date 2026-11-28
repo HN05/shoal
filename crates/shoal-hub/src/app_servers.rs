@@ -1,5 +1,6 @@
 //! The hub's forwarding of signed HTTP requests to the local servers
 //! `[machine.hub] forward` names.
+use shoal_store::Write;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow, ensure};
@@ -103,7 +104,7 @@ impl Hub {
 
 /// Take `nonce`, unless a request took it before, keeping it until
 /// `expires_at`, when no request signed with it is taken any longer.
-fn take_nonce(tx: &rusqlite::Transaction<'_>, nonce: &Nonce, expires_at: u64) -> Result<bool> {
+fn take_nonce(tx: &Write<'_>, nonce: &Nonce, expires_at: u64) -> Result<bool> {
     let now = crate::time::UnixTime::now();
     tx.execute(
         "DELETE FROM hub_forward_nonces WHERE expires_at < ?1",

@@ -1,8 +1,10 @@
 //! Persist verified execution completion and setup readiness in one transaction.
 use anyhow::Result;
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension, params};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::ExecutionKind;
 use crate::Agents;
@@ -102,7 +104,7 @@ impl Agents {
 /// Persist setup readiness and its diagnostic only for the preparing workspace
 /// that owns this execution; verification failure never readies it.
 fn record_setup_result(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
     exit_code: Option<i32>,
@@ -125,11 +127,7 @@ fn record_setup_result(
 }
 
 /// Fail the preparing workspace of setup execution `id`, which never ran.
-fn record_setup_not_started(
-    tx: &Transaction<'_>,
-    records: &dyn Records,
-    id: &ExecutionId,
-) -> Result<()> {
+fn record_setup_not_started(tx: &Write<'_>, records: &dyn Records, id: &ExecutionId) -> Result<()> {
     match execution_space(tx, id)? {
         Some(workspace) => records.end_setup(tx, &workspace, Some(SETUP_NOT_STARTED)),
         None => Ok(()),
@@ -137,7 +135,7 @@ fn record_setup_not_started(
 }
 
 /// The space execution `id` runs in, while it is recorded.
-fn execution_space(tx: &Transaction<'_>, id: &ExecutionId) -> Result<Option<SpaceId>> {
+fn execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option<SpaceId>> {
     Ok(tx
         .query_row("SELECT space_id FROM executions WHERE id=?1", [id], |row| {
             row.get(0)
@@ -153,7 +151,7 @@ const SETUP_NOT_STARTED: &str =
 /// when the user attends that space, a chat, whose one execution is its
 /// agent: without it no one is there to decide them.
 fn release_attended_decisions(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Vec<ApprovalRequest>> {
@@ -173,7 +171,7 @@ fn release_attended_decisions(
 /// Record the end of agent execution `id` for its space, returning the
 /// space; none for another execution.
 fn record_agent_end(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<SpaceId>> {
@@ -185,7 +183,7 @@ fn record_agent_end(
 }
 
 /// The space whose agent execution `id` runs; none for another execution.
-pub fn agent_execution_space(tx: &Transaction<'_>, id: &ExecutionId) -> Result<Option<SpaceId>> {
+pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option<SpaceId>> {
     Ok(tx
         .query_row(
             "SELECT space_id FROM executions WHERE id=?1 AND agent IS NOT NULL",
@@ -197,7 +195,7 @@ pub fn agent_execution_space(tx: &Transaction<'_>, id: &ExecutionId) -> Result<O
 
 /// Retain unverified executions for recovery; only verified completion deletes
 /// the record, together with any demo it owns.
-fn record_execution_end(tx: &Transaction<'_>, id: &ExecutionId, complete: bool) -> Result<()> {
+fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<()> {
     if complete {
         tx.execute("DELETE FROM executions WHERE id=?1", [id])?;
     } else {

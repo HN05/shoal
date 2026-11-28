@@ -58,7 +58,7 @@ fn append(db: &Connection, kind: &str, space: Option<&SpaceId>, source: &str) ->
     let Some(triggered) = super::sources::event(db, kind, space, source)? else {
         return Ok(());
     };
-    super::append_caused(
+    super::record_caused(
         db,
         space,
         triggered.event,

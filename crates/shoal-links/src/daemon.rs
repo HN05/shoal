@@ -1,9 +1,10 @@
 //! What links need of the rest of the daemon, which implements it.
+use shoal_store::Write;
 use std::collections::BTreeMap;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_core::config::Effective;
 use shoal_daemon_base::{
     alerts::{About, Alert, AlertKind, Unread},
@@ -379,7 +380,7 @@ pub trait Records: Send + Sync {
 
     /// Forget the ready marks the space `id` holds on the items at `urls`,
     /// which it no longer links.
-    fn forget_ready_marks(&self, db: &Connection, id: &SpaceId, urls: &[String]) -> Result<()>;
+    fn forget_ready_marks(&self, db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()>;
 
     /// Refuse a change to the links, cursor or marks of the space `id`
     /// while it is not ready, as a removed space is not.
@@ -419,19 +420,19 @@ pub trait Records: Send + Sync {
     /// one still pending, returning it and whether this recorded it.
     fn record_proposal(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         request: ApprovalRequest,
         kind: ProposalKind,
     ) -> Result<(ApprovalRequest, bool)>;
 
     /// Store the changes made to the pending proposal `request`.
-    fn save_proposal(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()>;
+    fn save_proposal(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
 
     /// Journal the decided proposal `request` and forget it.
-    fn forget_proposal(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()>;
+    fn forget_proposal(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
 
     /// Keep `request` as outdated, so it is no longer decided.
-    fn retire_approval(&self, tx: &Transaction<'_>, request: &ApprovalRequest) -> Result<()>;
+    fn retire_approval(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
 
     fn approval_by_number(
         &self,
@@ -457,7 +458,7 @@ pub trait Records: Send + Sync {
     /// no longer builds on `base`.
     fn change_base(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         base: &SpaceId,
         new_base: Option<&SpaceId>,
@@ -467,7 +468,7 @@ pub trait Records: Send + Sync {
     /// Queue Shoal's `message` of `kind` for the agent of the space `id`.
     fn queue_shoal_message(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         kind: AlertKind,
         message: &str,

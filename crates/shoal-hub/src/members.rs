@@ -1,11 +1,13 @@
 //! The hub's record of its members.
 use anyhow::{Result, bail};
-use rusqlite::{OptionalExtension as _, Row, Transaction, params};
+use rusqlite::Connection;
+use rusqlite::{OptionalExtension as _, Row, params};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
     Member, MemberKind, PublicKey,
     availability::{AvailabilitySetting, Description},
 };
+use shoal_store::Write;
 
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_protocol::time::UnixTime;
@@ -43,7 +45,7 @@ fn recorded(row: &Row<'_>, own: &PublicKey) -> rusqlite::Result<Recorded> {
 }
 
 /// Record the hub's own machine, holding `own`, named `name`, unless it is.
-pub fn record_own(tx: &Transaction<'_>, own: &PublicKey, name: &str) -> Result<()> {
+pub fn record_own(tx: &Write<'_>, own: &PublicKey, name: &str) -> Result<()> {
     let recorded: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_members WHERE public_key=?1)",
         [own],
@@ -57,12 +59,7 @@ pub fn record_own(tx: &Transaction<'_>, own: &PublicKey, name: &str) -> Result<(
 
 /// Record a new member of `kind` named `name`, which proves `key`, under a
 /// new ID.
-pub fn join(
-    tx: &Transaction<'_>,
-    kind: MemberKind,
-    name: &str,
-    key: &PublicKey,
-) -> Result<MemberId> {
+pub fn join(tx: &Write<'_>, kind: MemberKind, name: &str, key: &PublicKey) -> Result<MemberId> {
     let taken: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_members WHERE public_key=?1)",
         [key],
@@ -80,7 +77,7 @@ pub fn join(
 }
 
 /// The member `id`, revoked or not.
-pub fn find(tx: &Transaction<'_>, id: &MemberId, own: &PublicKey) -> Result<Option<Recorded>> {
+pub fn find(tx: &Connection, id: &MemberId, own: &PublicKey) -> Result<Option<Recorded>> {
     let query = format!("SELECT {COLUMNS} FROM hub_members WHERE id=?1");
     Ok(tx
         .query_row(&query, [id], |row| recorded(row, own))
@@ -88,7 +85,7 @@ pub fn find(tx: &Transaction<'_>, id: &MemberId, own: &PublicKey) -> Result<Opti
 }
 
 /// The name of the member `id`, revoked or not.
-pub fn name(tx: &Transaction<'_>, id: &MemberId) -> Result<Option<String>> {
+pub fn name(tx: &Connection, id: &MemberId) -> Result<Option<String>> {
     Ok(tx
         .query_row("SELECT name FROM hub_members WHERE id=?1", [id], |row| {
             row.get(0)
@@ -97,7 +94,7 @@ pub fn name(tx: &Transaction<'_>, id: &MemberId) -> Result<Option<String>> {
 }
 
 /// Every member the hub has not revoked, its own machine first.
-pub fn list(tx: &Transaction<'_>, own: &PublicKey) -> Result<Vec<Member>> {
+pub fn list(tx: &Connection, own: &PublicKey) -> Result<Vec<Member>> {
     let query = format!(
         "SELECT {COLUMNS} FROM hub_members WHERE revoked_at IS NULL
             ORDER BY public_key=?1 DESC, joined_at, id"
@@ -111,7 +108,7 @@ pub fn list(tx: &Transaction<'_>, own: &PublicKey) -> Result<Vec<Member>> {
 
 /// The member that `selector`, an ID or a name only one member has, names
 /// among those the hub has not revoked.
-pub fn select(tx: &Transaction<'_>, selector: &str, own: &PublicKey) -> Result<Member> {
+pub fn select(tx: &Connection, selector: &str, own: &PublicKey) -> Result<Member> {
     let members = list(tx, own)?;
     if let Some(member) = members.iter().find(|member| member.id.as_str() == selector) {
         return Ok(member.clone());
@@ -133,7 +130,7 @@ pub fn select(tx: &Transaction<'_>, selector: &str, own: &PublicKey) -> Result<M
 }
 
 /// Revoke `id`'s credential, which its links then cannot open.
-pub fn revoke(tx: &Transaction<'_>, id: &MemberId) -> Result<()> {
+pub fn revoke(tx: &Write<'_>, id: &MemberId) -> Result<()> {
     tx.execute(
         "UPDATE hub_members SET revoked_at=?2 WHERE id=?1 AND revoked_at IS NULL",
         params![id, UnixTime::now()],
@@ -142,7 +139,7 @@ pub fn revoke(tx: &Transaction<'_>, id: &MemberId) -> Result<()> {
 }
 
 /// Record that `id` connected now, or its link ended now, with `version`.
-pub fn seen(tx: &Transaction<'_>, id: &MemberId, version: &str) -> Result<()> {
+pub fn seen(tx: &Write<'_>, id: &MemberId, version: &str) -> Result<()> {
     tx.execute(
         "UPDATE hub_members SET last_seen=?2, version=?3 WHERE id=?1",
         params![id, UnixTime::now(), version],
@@ -151,7 +148,7 @@ pub fn seen(tx: &Transaction<'_>, id: &MemberId, version: &str) -> Result<()> {
 }
 
 /// Whether `id` names a member the hub has not revoked.
-pub fn admitted(tx: &Transaction<'_>, id: &MemberId) -> Result<bool> {
+pub fn admitted(tx: &Connection, id: &MemberId) -> Result<bool> {
     Ok(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_members WHERE id=?1 AND revoked_at IS NULL)",
         [id],
@@ -159,7 +156,7 @@ pub fn admitted(tx: &Transaction<'_>, id: &MemberId) -> Result<bool> {
     )?)
 }
 
-pub fn describe(tx: &Transaction<'_>, id: &MemberId, description: Description) -> Result<()> {
+pub fn describe(tx: &Write<'_>, id: &MemberId, description: Description) -> Result<()> {
     tx.execute(
         "UPDATE hub_members SET battery=?2, availability=?3 WHERE id=?1",
         params![id, description.battery, description.availability],
@@ -169,10 +166,7 @@ pub fn describe(tx: &Transaction<'_>, id: &MemberId, description: Description) -
 
 /// What the machine `id` last said of itself: whether it has a battery,
 /// none before it said, and its setting.
-pub fn description(
-    tx: &Transaction<'_>,
-    id: &MemberId,
-) -> Result<(Option<bool>, AvailabilitySetting)> {
+pub fn description(tx: &Connection, id: &MemberId) -> Result<(Option<bool>, AvailabilitySetting)> {
     Ok(tx.query_row(
         "SELECT battery, availability FROM hub_members WHERE id=?1",
         [id],

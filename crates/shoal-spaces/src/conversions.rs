@@ -1,8 +1,8 @@
 //! Converting a space into the other kind, and handing its work over to
 //! another agent tool. See `docs/design/spaces.md`.
 use anyhow::Result;
-use rusqlite::Transaction;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use crate::{config::modes::ModeName, model::Workspace};
 
@@ -44,7 +44,7 @@ impl Converting {
 
     /// Records that the chat's agent restarts in the workspace once its turn
     /// ends.
-    pub fn replace_chat(&self, tx: &Transaction<'_>) -> Result<()> {
+    pub fn replace_chat(&self, tx: &Write<'_>) -> Result<()> {
         let switches = self.carrying.taking.is_some();
         let agent = (&self.mode, &self.chat.narrowing);
         let (chat, execution) = record::replace_chat(tx, &self.chat.id, agent, switches)?;

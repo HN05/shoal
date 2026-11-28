@@ -5,6 +5,7 @@ use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
+use shoal_store::Write;
 
 use super::Simulator;
 use crate::time::UnixTime;
@@ -70,7 +71,7 @@ fn simulator(id: String, row: &Row<'_>) -> Result<Simulator> {
 }
 
 /// Record `sim`, in place of the row of its ID.
-pub(crate) fn save(db: &Connection, sim: &Simulator) -> Result<()> {
+pub(crate) fn save(db: &Write<'_>, sim: &Simulator) -> Result<()> {
     let Simulator {
         id,
         udid,
@@ -113,7 +114,7 @@ pub(crate) fn save(db: &Connection, sim: &Simulator) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn delete(db: &Connection, id: &str) -> Result<()> {
+pub(crate) fn delete(db: &Write<'_>, id: &str) -> Result<()> {
     db.execute("DELETE FROM simulators WHERE id=?1", [id])?;
     Ok(())
 }

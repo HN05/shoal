@@ -113,7 +113,7 @@ impl Spaces {
     /// record left. The caller holds the checkpoint gate.
     pub async fn expire_imported_sessions(&self, home: &HomeKey) -> Result<()> {
         let layout = self.sessions_layout(home);
-        let owners = self.store.read(|db| session_owners(db)).await?;
+        let owners = self.store.read(session_owners).await?;
         tokio::task::spawn_blocking(move || layout.remove_unowned(&owners))
             .await
             .context("delete expired session files")?

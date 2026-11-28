@@ -4,8 +4,9 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::{OptionalExtension as _, Transaction};
+use rusqlite::OptionalExtension as _;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_store::Write;
 
 use crate::daemon::Restack;
 
@@ -39,7 +40,7 @@ impl Spaces {
 /// Refuses while a removal `held` reserves the space or either parent: a
 /// removal that listed the spaces below one of them would otherwise miss
 /// it.
-fn move_up(tx: &Transaction<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<SpaceRef>> {
+fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<Option<SpaceRef>> {
     let parent = super::parent_id(tx, id)?.context("the space has no parent to move up from")?;
     let above = super::parent_id(tx, &parent)?;
     let involved = [Some(id), Some(&parent), above.as_ref()];

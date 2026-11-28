@@ -2,6 +2,7 @@
 #[cfg(test)]
 pub(crate) use crate::model::Assigner;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use anyhow::Result;
 use rusqlite::Connection;
@@ -30,7 +31,7 @@ pub(crate) fn removed_issues(db: &Connection, id: &SpaceId) -> Result<Vec<ItemRe
 /// Record that an agent of the space `id` ended, within the caller's
 /// transaction, so the issues an agent assigned it no longer count as
 /// worked without one.
-pub(crate) fn agent_ended(db: &Connection, id: &SpaceId) -> Result<()> {
+pub(crate) fn agent_ended(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     agent_records::agent_ended(db, id)
 }
 

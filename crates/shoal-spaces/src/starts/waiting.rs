@@ -4,6 +4,7 @@
 //! `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
+use shoal_store::Write;
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Result, bail};
@@ -81,7 +82,7 @@ impl Spaces {
         if self.gates.exiting().is_some() {
             return Ok(());
         }
-        for waiting in self.store.read(|tx| waiting_preparations(tx)).await? {
+        for waiting in self.store.read(waiting_preparations).await? {
             let workspace = waiting.workspace.clone();
             if let Err(error) = self.advance_waiting(daemon, waiting).await {
                 log!("the waiting preparation of {workspace} did not advance: {error:#}");
@@ -279,7 +280,7 @@ pub fn preparation_waits(
 
 /// As a stop or cancelling its agent's launch leaves it, until an explicit
 /// preparation runs it.
-pub fn note_stopped(db: &rusqlite::Connection, id: &SpaceId) -> Result<()> {
+pub fn note_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "UPDATE waiting_preparations SET waits=?2 WHERE workspace_id=?1",
         params![id, stopped()?],
@@ -314,7 +315,7 @@ fn waiting_preparations(db: &rusqlite::Connection) -> Result<Vec<Waiting>> {
 }
 
 /// For one that starts another way.
-fn end_wait(db: &rusqlite::Connection, id: &SpaceId) -> Result<()> {
+fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "DELETE FROM waiting_preparations WHERE workspace_id=?1",
         [id],
@@ -325,11 +326,7 @@ fn end_wait(db: &rusqlite::Connection, id: &SpaceId) -> Result<()> {
 /// Only while it still waits, unstopped, and, where it waits for an agent,
 /// that agent's launch still waits to open the workspace: a stop since its
 /// gate was read keeps it waiting.
-fn claim_waiting(
-    db: &rusqlite::Connection,
-    records: &dyn Records,
-    id: &SpaceId,
-) -> Result<Option<Claimed>> {
+fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<Claimed>> {
     let launch_waits = records.launch_waits_to_open(db, id)?;
     let claimed: Option<(String, Option<String>, Option<SpaceId>)> = db
         .query_row(

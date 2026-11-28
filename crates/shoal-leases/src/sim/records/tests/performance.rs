@@ -7,7 +7,7 @@ fn owner(index: usize) -> SpaceId {
 }
 
 fn populate(db: &mut Connection, count: usize) -> Result<()> {
-    let tx = db.transaction()?;
+    let tx = shoal_store::test_support::write(db)?;
     for index in (0..count).rev() {
         let id = format!("00000000-0000-0000-0000-{index:012}");
         let current = owner(index / 2);

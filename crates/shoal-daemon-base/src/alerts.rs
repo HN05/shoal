@@ -1,10 +1,11 @@
 //! The alert record, for the user (see [`crate::notifications`]) or for a
 //! space's agent. Files attached to an alert are Shoal's copies, which
 //! their space's attached files keep.
+use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use rusqlite::{Connection, Params, Transaction, params};
+use rusqlite::{Connection, Params, params};
 use shoal_ids::space_ids::SpaceId;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Recipient, Sender, Sent};
 use shoal_protocol::files::{KeptCopy, SentFile};
@@ -215,7 +216,7 @@ pub fn attaching_same<T>(
 /// sequence while this machine takes part in one, and prune the oldest
 /// read alerts beyond those kept. Returns its ID.
 pub fn insert(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     recipient: Option<&SpaceId>,
     alert: &NewAlert,
     wakes: bool,
@@ -231,7 +232,7 @@ pub fn insert(
 /// Write the row of `alert` for `recipient`, numbered `number`, or by the
 /// table's own sequence without one. Returns its ID.
 fn insert_row(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     number: Option<i64>,
     recipient: Option<&SpaceId>,
     alert: &NewAlert,
@@ -261,7 +262,7 @@ fn insert_row(
 }
 
 /// Delete the oldest read alerts beyond the [`RETAINED`] newest.
-fn prune_read(tx: &Transaction<'_>) -> Result<()> {
+fn prune_read(tx: &Write<'_>) -> Result<()> {
     tx.execute(
         "DELETE FROM alerts WHERE read=1
             AND id <= (SELECT id FROM alerts ORDER BY id DESC LIMIT 1 OFFSET ?1)",
@@ -271,7 +272,7 @@ fn prune_read(tx: &Transaction<'_>) -> Result<()> {
 }
 
 /// Record that the alert `id` attaches the copies at `paths`, in order.
-fn attach(tx: &Transaction<'_>, id: i64, paths: &[PathBuf]) -> Result<()> {
+fn attach(tx: &Write<'_>, id: i64, paths: &[PathBuf]) -> Result<()> {
     let mut statement = tx.prepare_cached(
         "INSERT INTO alert_attachments(alert_id,position,path) VALUES (?1,?2,?3)",
     )?;
@@ -290,7 +291,7 @@ pub fn exists(db: &Connection, id: i64) -> Result<bool> {
 /// `destination`, in the transaction that moves a repository's directory
 /// there. Any alert may hold the files a space of that repository sent,
 /// such as one to a chat of another repository.
-pub fn rebase_attachments(tx: &Transaction<'_>, source: &Path, destination: &Path) -> Result<()> {
+pub fn rebase_attachments(tx: &Write<'_>, source: &Path, destination: &Path) -> Result<()> {
     let attached: Vec<(i64, i64, String)> = tx
         .prepare("SELECT alert_id,position,path FROM alert_attachments")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?

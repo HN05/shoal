@@ -1,7 +1,8 @@
 //! Durable terminal cleanup requests, committed before a demo record disappears.
 use anyhow::{Context, Result};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_store::Write;
 
 use crate::daemon::Records;
 use shoal_core::sessions::{Origin, Owner};
@@ -15,7 +16,7 @@ pub struct Close {
 /// Queue only hosts that supply session cleanup. The unique launch ID binds
 /// retries to this demo even if its host has since reused the session's name.
 pub fn record_demo(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     execution: &ExecutionId,
     hosts: &[shoal_core::sessions::HostName],
@@ -70,7 +71,7 @@ pub fn list(db: &Connection, id: Option<&str>) -> Result<Vec<Close>> {
     .collect()
 }
 
-pub fn forget(db: &Connection, id: &str) -> Result<()> {
+pub fn forget(db: &Write<'_>, id: &str) -> Result<()> {
     db.execute("DELETE FROM session_cleanup WHERE id=?1", [id])?;
     Ok(())
 }

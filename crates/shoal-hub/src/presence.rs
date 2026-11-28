@@ -1,10 +1,12 @@
 //! The hub's record of when each machine was there. A mark shortly after a
 //! span's end extends it, so a network blip or a daemon restart never
 //! shows as a gap.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::time::Duration;
 
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::member_ids::MemberId;
 
 use shoal_protocol::time::UnixTime;
@@ -33,7 +35,7 @@ pub struct History {
 /// Record that `member` is there at `now`: its latest span lasts until
 /// `now` when it ended less than [`SHORT_GAP`] before, and a new one
 /// starts otherwise.
-pub fn mark(tx: &Transaction<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
+pub fn mark(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
     let extended = tx.execute(
         "UPDATE hub_presence SET ended_at=MAX(ended_at, ?2)
             WHERE member_id=?1 AND ended_at > ?3
@@ -53,14 +55,14 @@ pub fn mark(tx: &Transaction<'_>, member: &MemberId, now: UnixTime) -> Result<()
     Ok(())
 }
 
-pub fn prune(tx: &Transaction<'_>, now: UnixTime) -> Result<()> {
+pub fn prune(tx: &Write<'_>, now: UnixTime) -> Result<()> {
     tx.execute("DELETE FROM hub_presence WHERE ended_at < ?1", [now - KEPT])?;
     Ok(())
 }
 
 /// When the hub has seen `member` there, with its spans that end within
 /// [`KEPT`] of `now`.
-pub fn history(tx: &Transaction<'_>, member: &MemberId, now: UnixTime) -> Result<History> {
+pub fn history(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<History> {
     let since = tx.query_row(
         "SELECT present_since FROM hub_members WHERE id=?1",
         [member],

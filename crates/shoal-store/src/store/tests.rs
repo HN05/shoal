@@ -120,10 +120,7 @@ async fn a_read_refuses_writes_and_leaves_the_connection_writable() {
         .write(|db| Ok(insert_repository(db, "written")?))
         .await
         .unwrap();
-    assert_eq!(
-        store.read(|db| repositories(db)).await.unwrap(),
-        ["written"]
-    );
+    assert_eq!(store.read(repositories).await.unwrap(), ["written"]);
 }
 
 #[tokio::test]
@@ -133,7 +130,7 @@ async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
     store
         .write_committing(|tx| {
             insert_repository(&tx, "committed")?;
-            Ok(tx.commit()?)
+            tx.commit()
         })
         .await
         .unwrap();
@@ -141,8 +138,5 @@ async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
         .write_committing(|tx| Ok(insert_repository(&tx, "dropped")?))
         .await
         .unwrap();
-    assert_eq!(
-        store.read(|db| repositories(db)).await.unwrap(),
-        ["committed"]
-    );
+    assert_eq!(store.read(repositories).await.unwrap(), ["committed"]);
 }

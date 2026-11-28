@@ -1,5 +1,6 @@
 //! The background poll of spaces' linked items, which queues what changed
 //! on each space's watch cursor.
+use shoal_store::Write;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -200,7 +201,7 @@ impl Links {
 /// and following the merges they show into `merges`' branch.
 fn record_baseline(
     records: &dyn Records,
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     observations: Vec<(String, Snapshot)>,
     merges: Option<&MergeTarget>,
@@ -249,7 +250,7 @@ struct Observed<'a> {
 /// Record `observed` on the space `id`'s baseline, adding what changed
 /// since the last read to `seen`. The first read establishes the baseline.
 fn record_baseline_item(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     observed: Observed<'_>,
     merges: Option<&MergeTarget>,
@@ -300,7 +301,7 @@ pub struct Seen {
 /// Store `snapshot` as the background poll's observation of the item at
 /// `url` for the space `id`, taking the title it shows as the item's.
 pub fn save_observation(
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     url: &str,
     snapshot: &Snapshot,

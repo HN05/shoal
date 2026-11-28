@@ -1,9 +1,10 @@
 //! The files a thread's post sent, which `thread_post_files` lists by
 //! their records, in the order the post sent them.
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_protocol::files::{KeptCopy, SentFile};
 
 /// The files the posts `posts` sent, by post, each post's in order. A file
@@ -47,7 +48,7 @@ pub(super) fn ids(db: &Connection, post: i64) -> Result<Vec<i64>> {
 
 /// Have the post `post` name the files whose records are `files`, in that
 /// order, in place of those it named.
-pub(super) fn set(tx: &Transaction<'_>, post: i64, files: &[i64]) -> Result<()> {
+pub(super) fn set(tx: &Write<'_>, post: i64, files: &[i64]) -> Result<()> {
     tx.execute("DELETE FROM thread_post_files WHERE post_id=?1", [post])?;
     for (position, file) in (0_i64..).zip(files) {
         tx.execute(

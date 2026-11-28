@@ -3,7 +3,7 @@ use super::*;
 /// `member`'s report of the spares it has `left` and the numbers its
 /// alerts took `unconfirmed`, and the numbering the hub answers it with.
 fn report(db: &mut Connection, member: &str, left: &[i64], unconfirmed: &[i64]) -> AlertNumbering {
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     let report = AlertsReport {
         spares: left.to_vec(),
         unconfirmed: unconfirmed.to_vec(),

@@ -1,7 +1,7 @@
 //! The store's record of app entries. A change applies only from the
 //! revision its writer read.
 use anyhow::{Result, ensure};
-use rusqlite::{OptionalExtension as _, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use shoal_core::config::machine::AppStore;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::apps::{
@@ -68,7 +68,7 @@ impl<'a> Entries<'a> {
     }
 
     /// The entry under `key`, with its bytes.
-    pub(crate) fn read(&self, tx: &Transaction<'_>, key: &EntryKey) -> Result<Option<Stored>> {
+    pub(crate) fn read(&self, tx: &Connection, key: &EntryKey) -> Result<Option<Stored>> {
         let (scope, device) = self.holder.columns();
         let sql = format!(
             "SELECT {ENTRY}, bytes FROM app_entries WHERE app=?1 AND scope=?2 AND device=?3 AND key=?4"
@@ -84,7 +84,7 @@ impl<'a> Entries<'a> {
 
     /// The entries whose keys start with `prefix`, without their bytes, by
     /// key.
-    pub(crate) fn list(&self, tx: &Transaction<'_>, prefix: &KeyPrefix) -> Result<Vec<Entry>> {
+    pub(crate) fn list(&self, tx: &Connection, prefix: &KeyPrefix) -> Result<Vec<Entry>> {
         let (scope, device) = self.holder.columns();
         let sql = format!(
             "SELECT {ENTRY} FROM app_entries WHERE app=?1 AND scope=?2 AND device=?3 \
@@ -100,7 +100,7 @@ impl<'a> Entries<'a> {
     /// than `limits` allow.
     pub(crate) fn check_write(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Connection,
         write: &Write,
         size: u64,
         limits: &AppStore,
@@ -127,7 +127,7 @@ impl<'a> Entries<'a> {
     /// it, and the entry it leaves.
     pub(crate) fn write(
         &self,
-        tx: &Transaction<'_>,
+        tx: &shoal_store::Write<'_>,
         write: &Write,
         bytes: Vec<u8>,
         limits: &AppStore,
@@ -159,7 +159,7 @@ impl<'a> Entries<'a> {
     /// Delete the entry under `key`, which must be at `replaces`.
     pub(crate) fn delete(
         &self,
-        tx: &Transaction<'_>,
+        tx: &shoal_store::Write<'_>,
         key: &EntryKey,
         replaces: Revision,
     ) -> Result<()> {
@@ -175,7 +175,7 @@ impl<'a> Entries<'a> {
     }
 
     /// The entry under `key`, without its bytes.
-    fn current(&self, tx: &Transaction<'_>, key: &EntryKey) -> Result<Option<Entry>> {
+    fn current(&self, tx: &Connection, key: &EntryKey) -> Result<Option<Entry>> {
         let (scope, device) = self.holder.columns();
         let sql = format!(
             "SELECT {ENTRY} FROM app_entries WHERE app=?1 AND scope=?2 AND device=?3 AND key=?4"
@@ -185,7 +185,7 @@ impl<'a> Entries<'a> {
     }
 
     /// The bytes every entry of the app holds, whoever holds it.
-    fn app_bytes(&self, tx: &Transaction<'_>) -> Result<u64> {
+    fn app_bytes(&self, tx: &Connection) -> Result<u64> {
         let total: i64 = tx.query_row(
             "SELECT COALESCE(SUM(length(bytes)), 0) FROM app_entries WHERE app=?1",
             [self.app],
@@ -196,7 +196,7 @@ impl<'a> Entries<'a> {
 }
 
 /// The revision the next change takes, which no change took before.
-fn next_revision(tx: &Transaction<'_>) -> Result<Revision> {
+fn next_revision(tx: &shoal_store::Write<'_>) -> Result<Revision> {
     let revision: i64 = tx.query_row(
         "UPDATE app_revisions SET revision = revision + 1 WHERE id = 1 RETURNING revision",
         [],

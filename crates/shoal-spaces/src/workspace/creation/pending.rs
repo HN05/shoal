@@ -14,12 +14,14 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Context, Result, bail, ensure};
+use rusqlite::Connection;
 use rusqlite::params;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::{BranchName, CommitId};
+use shoal_store::Write;
 use std::path::PathBuf;
 use tokio::sync::OwnedMutexGuard;
 
@@ -436,10 +438,7 @@ impl Spaces {
 }
 
 /// As their plans name them.
-pub fn pending_revisions(
-    tx: &rusqlite::Transaction<'_>,
-    repository: &RepositoryId,
-) -> Result<Vec<String>> {
+pub fn pending_revisions(tx: &Connection, repository: &RepositoryId) -> Result<Vec<String>> {
     let mut plans = tx.prepare(&format!(
         "SELECT {} FROM spaces JOIN workspaces USING(id)
          WHERE repository_id=?1 AND pending_plan IS NOT NULL",
@@ -459,7 +458,7 @@ pub fn pending_revisions(
 /// its base, which would make a cycle, though the worktree still holds its
 /// work.
 pub fn build_pending_in(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     id: &SpaceId,
     base: &BranchName,
     owner: Option<&SpaceId>,

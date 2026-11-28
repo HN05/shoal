@@ -5,6 +5,7 @@
 //! is checked again.
 use crate::execution::recovery::RecordExt;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_store::Write;
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -376,7 +377,7 @@ fn assess(interrupted: &Interrupted, processes: &Processes) -> Outcome {
 /// for its space. Returns, once deleted, the space whose agent it ran, if
 /// it ran one.
 fn forget_unknown_execution(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<Option<shoal_ids::space_ids::SpaceId>>> {

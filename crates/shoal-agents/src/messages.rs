@@ -1,9 +1,9 @@
 //! Alerts for a space's agent. `docs/design/coordination.md` says how they
 //! reach it.
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use anyhow::Result;
-use rusqlite::Transaction;
 
 use crate::{
     Agents,
@@ -38,7 +38,7 @@ pub struct Queued {
 /// Records the copies of the files an alert attaches among the attached
 /// files of the space it goes to, by its ID, in the transaction that
 /// queues it.
-pub type RecordCopies = dyn Fn(&Transaction<'_>, &SpaceId) -> Result<()> + Send;
+pub type RecordCopies = dyn Fn(&Write<'_>, &SpaceId) -> Result<()> + Send;
 
 /// Queue Shoal's alert of `kind`, about no other space, for the agent of
 /// the space `id` in the caller's transaction, as
@@ -46,7 +46,7 @@ pub type RecordCopies = dyn Fn(&Transaction<'_>, &SpaceId) -> Result<()> + Send;
 /// same transaction whether to send it: its ID, or `None` when an identical
 /// alert is unread. The caller wakes the waits for alerts after committing.
 pub fn queue_shoal_message(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     kind: AlertKind,
@@ -62,7 +62,7 @@ pub fn queue_shoal_message(
 /// agent, as [`Agents::queue_alert`] queues one. The caller wakes the
 /// waits for alerts after committing.
 pub fn queue_in(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     alert: &NewAlert,

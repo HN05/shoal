@@ -1,7 +1,8 @@
 //! The reports the daemon applied, kept by the ID their sender gave them so
 //! that a report sent again applies once, as docs/design/daemon.md describes.
+use crate::Write;
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use shoal_ids::report_ids::ReportId;
 
 /// How long, in seconds, a report's ID is kept after the daemon applied it:
@@ -13,9 +14,9 @@ const KEPT_FOR: i64 = 24 * 60 * 60;
 /// of `apply` must roll the transaction back, so that the report applies
 /// when it comes again.
 pub fn apply_once<T>(
-    db: &Connection,
+    db: &Write<'_>,
     report: &ReportId,
-    apply: impl FnOnce(&Connection) -> Result<T>,
+    apply: impl FnOnce(&Write<'_>) -> Result<T>,
 ) -> Result<Option<T>> {
     db.execute(
         "DELETE FROM applied_reports WHERE applied_at < unixepoch() - ?1",

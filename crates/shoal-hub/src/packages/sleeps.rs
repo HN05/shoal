@@ -1,12 +1,14 @@
 //! The hub's record of its machines' sleep, kept in its store so a restart
 //! of the hub's daemon changes nothing.
+use rusqlite::Connection;
+use shoal_store::Write;
 use std::{
     collections::{HashMap, HashSet},
     sync::Mutex,
 };
 
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     availability::Availability,
@@ -127,12 +129,7 @@ fn reported_lags(directory: &Directory, member: &MemberId) -> Vec<Lagging> {
 
 /// Record that `member` went to sleep at `at`, its packages lacking what
 /// `lagging` says, in place of any sleep recorded of it.
-fn record(
-    tx: &Transaction<'_>,
-    member: &MemberId,
-    at: UnixTime,
-    lagging: &[Lagging],
-) -> Result<()> {
+fn record(tx: &Write<'_>, member: &MemberId, at: UnixTime, lagging: &[Lagging]) -> Result<()> {
     tx.execute(
         "UPDATE hub_members SET asleep_at=?2 WHERE id=?1",
         params![member, at],
@@ -151,7 +148,7 @@ fn record(
 /// Record the sleep [`record`] records, unless one of `member` is
 /// recorded already.
 fn record_unless_asleep(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     at: UnixTime,
     lagging: &[Lagging],
@@ -167,14 +164,14 @@ fn record_unless_asleep(
     }
 }
 
-pub(super) fn asleep_members(tx: &Transaction<'_>) -> Result<HashSet<MemberId>> {
+pub(super) fn asleep_members(tx: &Connection) -> Result<HashSet<MemberId>> {
     let mut statement = tx.prepare("SELECT id FROM hub_members WHERE asleep_at IS NOT NULL")?;
     let ids = statement.query_map([], |row| row.get(0))?;
     Ok(ids.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Forget `member`'s sleep, as once its link opened or the hub revoked it.
-pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute(
         "UPDATE hub_members SET asleep_at=NULL WHERE id=?1",
         [member],
@@ -189,7 +186,7 @@ pub(crate) fn forget(tx: &Transaction<'_>, member: &MemberId) -> Result<()> {
 /// differs still catches up: it builds a package for its sleep after the
 /// notice.
 pub(super) fn caught_up(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     member: &MemberId,
     id: &SpaceId,
     arrived_at: UnixTime,

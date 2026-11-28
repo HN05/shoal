@@ -4,11 +4,12 @@
 //! one, or tells of a turn Shoal does not retry.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
 
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 pub use shoal_protocol::executions::{FailedTurn, TurnRetry};
 
 use self::unretried::Unretried;
@@ -64,7 +65,7 @@ pub fn get(db: &Connection, space_id: &SpaceId) -> Result<Option<TurnRetry>> {
 
 /// Follow a reported turn state: a new turn cancels a retry not delivered
 /// yet, and the end of the turn a delivered retry started finishes it.
-pub(crate) fn follow_state(db: &Connection, space_id: &SpaceId, state: AgentState) -> Result<()> {
+pub(crate) fn follow_state(db: &Write<'_>, space_id: &SpaceId, state: AgentState) -> Result<()> {
     let delivered = match state {
         AgentState::Working => false,
         AgentState::Idle => true,
@@ -102,7 +103,7 @@ fn spread() -> f64 {
 /// [`known_reset`], read in the same transaction as a report of the proxy's, so
 /// neither can slip between.
 fn record_failure(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     space_id: &SpaceId,
     execution: &ExecutionId,
     failed: FailedTurn,
@@ -143,11 +144,7 @@ fn known_reset(
 /// until, and hold its pending turn retry until past it, together, so a
 /// failure recorded at the same time sees one or the other; `None` forgets
 /// it. Whether a pending retry was held.
-fn record_reset(
-    tx: &Transaction<'_>,
-    execution: &ExecutionId,
-    reset: Option<UnixTime>,
-) -> Result<bool> {
+fn record_reset(tx: &Write<'_>, execution: &ExecutionId, reset: Option<UnixTime>) -> Result<bool> {
     let Some(reset) = reset else {
         forget_upstream_reset(tx, execution)?;
         return Ok(false);
@@ -179,7 +176,7 @@ pub fn upstream_reset(db: &Connection, execution: &ExecutionId) -> Result<Option
 }
 
 /// Forget the reset `execution`'s proxy reported.
-fn forget_upstream_reset(db: &Connection, execution: &ExecutionId) -> Result<()> {
+fn forget_upstream_reset(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     db.execute(
         "DELETE FROM execution_upstream_resets WHERE execution_id=?1",
         [execution],
@@ -251,7 +248,7 @@ struct Retry {
 
 /// Persist the next attempt, replacing a previous one for the space.
 fn save_retry(
-    db: &Connection,
+    db: &Write<'_>,
     space_id: &SpaceId,
     execution: &ExecutionId,
     retry: &Retry,
@@ -276,7 +273,7 @@ fn save_retry(
 }
 
 /// Drop the space's retry.
-pub fn cancel(db: &Connection, space_id: &SpaceId) -> Result<()> {
+pub fn cancel(db: &Write<'_>, space_id: &SpaceId) -> Result<()> {
     db.execute(
         "DELETE FROM space_turn_retries WHERE space_id=?1",
         [space_id],
@@ -344,7 +341,7 @@ fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
 /// checks and delivers, so a turn that starts meanwhile never receives a
 /// cancelled retry. Whether a message was queued.
 fn deliver(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     space_id: &SpaceId,
     now: UnixTime,
@@ -368,7 +365,7 @@ fn deliver(
 
 /// Hold the space's retry until at least `due_at`, keeping a later
 /// deadline, such as one a reset recorded after the failed delivery.
-fn postpone(db: &Connection, space_id: &SpaceId, due_at: UnixTime) -> Result<()> {
+fn postpone(db: &Write<'_>, space_id: &SpaceId, due_at: UnixTime) -> Result<()> {
     db.execute(
         "UPDATE space_turn_retries SET due_at=MAX(due_at,?2) WHERE space_id=?1 AND delivered=0",
         params![space_id, due_at],
@@ -483,7 +480,7 @@ impl Agents {
         for space_id in due {
             self.deliver_turn_retry(space_id, now).await?;
         }
-        self.store.read(|tx| next_due(tx)).await
+        self.store.read(next_due).await
     }
 
     /// Deliver the space's retry due at `now`, or postpone it by the first

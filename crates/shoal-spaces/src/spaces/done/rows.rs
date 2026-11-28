@@ -3,6 +3,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use shoal_store::split::{self, Column};
 
 use crate::model::{Completion, EventCause};
@@ -40,7 +41,7 @@ pub(crate) fn read_with_cause(
 
 /// Replaces the space's completion.
 pub(crate) fn write(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     completion: &Completion,
     cause: EventCause,

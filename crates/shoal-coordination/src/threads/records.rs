@@ -1,8 +1,9 @@
 //! The rows of threads and their posts.
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     changes::MAX_ENTRIES_BYTES,
@@ -342,7 +343,7 @@ pub(super) fn earlier_side(
 
 /// Link the thread `id` for the space `space` while this machine has it,
 /// as a participant's post does.
-pub(super) fn link_here(tx: &Transaction<'_>, space: &SpaceId, id: i64) -> Result<()> {
+pub(super) fn link_here(tx: &Write<'_>, space: &SpaceId, id: i64) -> Result<()> {
     tx.execute(
         "INSERT OR IGNORE INTO thread_links(space_id,thread_id)
             SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM spaces WHERE id=?1)",
@@ -401,7 +402,7 @@ impl<'a> Opener<'a> {
 }
 
 /// Record `new` under its space's next number; the thread's record ID.
-pub(super) fn insert_thread(tx: &Transaction<'_>, new: &NewThread<'_>) -> Result<i64> {
+pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> {
     let number = item_numbers::next(tx, new.space_id)?;
     let opener = new.opener.space();
     tx.execute(
@@ -458,7 +459,7 @@ pub(super) struct NewRecord<'a> {
 
 /// Record `new` with the files it sent and the code it points at; the
 /// post's ID.
-pub(super) fn insert_post(tx: &Transaction<'_>, new: &NewRecord<'_>) -> Result<i64> {
+pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
     let post = insert_post_row(tx, new)?;
     let files: Vec<i64> = new.files.iter().map(|file| file.id).collect();
     post_files::set(tx, post, &files)?;
@@ -470,7 +471,7 @@ pub(super) fn insert_post(tx: &Transaction<'_>, new: &NewRecord<'_>) -> Result<i
 
 /// Record the row of `new`, without the files and code it names; the
 /// post's ID.
-fn insert_post_row(tx: &Transaction<'_>, new: &NewRecord<'_>) -> Result<i64> {
+fn insert_post_row(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
     let sender = new.author.space;
     let forwarded_to = new.forwards.flatten();
     tx.execute(
@@ -504,7 +505,7 @@ fn insert_post_row(tx: &Transaction<'_>, new: &NewRecord<'_>) -> Result<i64> {
 }
 
 /// Replace the text of the post `post` with `text`.
-pub(super) fn replace_text(tx: &Transaction<'_>, post: i64, text: &str) -> Result<()> {
+pub(super) fn replace_text(tx: &Write<'_>, post: i64, text: &str) -> Result<()> {
     tx.execute(
         "UPDATE thread_posts SET text=?2 WHERE id=?1",
         params![post, text],
@@ -515,7 +516,7 @@ pub(super) fn replace_text(tx: &Transaction<'_>, post: i64, text: &str) -> Resul
 /// Delete Shoal's posts in the thread `id` made at `since` or later, as the
 /// ones that told its opener a closing did; how many there were.
 pub(super) fn drop_shoal_posts_since(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: i64,
     since: Option<crate::time::UnixTime>,
 ) -> Result<usize> {
@@ -526,7 +527,7 @@ pub(super) fn drop_shoal_posts_since(
 }
 
 /// Record that the alert `alert` carried the post `post`.
-pub(super) fn set_alert(tx: &Transaction<'_>, post: i64, alert: i64) -> Result<()> {
+pub(super) fn set_alert(tx: &Write<'_>, post: i64, alert: i64) -> Result<()> {
     tx.execute(
         "UPDATE thread_posts SET alert_id=?2 WHERE id=?1",
         params![post, alert],
@@ -535,7 +536,7 @@ pub(super) fn set_alert(tx: &Transaction<'_>, post: i64, alert: i64) -> Result<(
 }
 
 /// Have the posts the alert `from` carried name its new number `to`.
-pub fn renumber_alert(tx: &Transaction<'_>, from: i64, to: i64) -> Result<()> {
+pub fn renumber_alert(tx: &Write<'_>, from: i64, to: i64) -> Result<()> {
     tx.execute(
         "UPDATE thread_posts SET alert_id=?2 WHERE alert_id=?1",
         params![from, to],
@@ -544,11 +545,7 @@ pub fn renumber_alert(tx: &Transaction<'_>, from: i64, to: i64) -> Result<()> {
 }
 
 /// Give the thread `id` to `holder`, none for the user.
-pub(super) fn set_holder(
-    tx: &Transaction<'_>,
-    id: i64,
-    holder: Option<&ThreadSpace>,
-) -> Result<()> {
+pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) -> Result<()> {
     tx.execute(
         "UPDATE threads SET holder_id=?2,holder_name=?3,holder_number=?4 WHERE id=?1",
         params![
@@ -566,11 +563,7 @@ pub(super) fn set_holder(
 
 /// Give the opener's role in the thread `id` to `opener`, none for the
 /// user.
-pub(super) fn set_opener(
-    tx: &Transaction<'_>,
-    id: i64,
-    opener: Option<&ThreadSpace>,
-) -> Result<()> {
+pub(super) fn set_opener(tx: &Write<'_>, id: i64, opener: Option<&ThreadSpace>) -> Result<()> {
     let sender = match opener {
         Some(_) => Sender::Space,
         None => Sender::User,
@@ -588,7 +581,7 @@ pub(super) fn set_opener(
     Ok(())
 }
 
-fn add_holder(tx: &Transaction<'_>, id: i64, holder: &SpaceId) -> Result<()> {
+fn add_holder(tx: &Write<'_>, id: i64, holder: &SpaceId) -> Result<()> {
     tx.execute(
         "INSERT OR IGNORE INTO thread_holders(thread_id,space_id) VALUES (?1,?2)",
         params![id, holder],
@@ -598,7 +591,7 @@ fn add_holder(tx: &Transaction<'_>, id: i64, holder: &SpaceId) -> Result<()> {
 
 /// Record `resolution` on the thread `id`, or reopen it without one.
 pub(super) fn set_resolution(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: i64,
     resolution: Option<&Resolution>,
 ) -> Result<()> {
@@ -628,12 +621,7 @@ pub(super) fn set_resolution(
 
 /// Link the thread `id` for the space `space`, or unlink it; whether that
 /// changed anything.
-pub(super) fn set_link(
-    tx: &Transaction<'_>,
-    space: &SpaceId,
-    id: i64,
-    linked: bool,
-) -> Result<bool> {
+pub(super) fn set_link(tx: &Write<'_>, space: &SpaceId, id: i64, linked: bool) -> Result<bool> {
     let changed = if linked {
         tx.execute(
             "INSERT OR IGNORE INTO thread_links(space_id,thread_id) VALUES (?1,?2)",
@@ -714,7 +702,7 @@ pub(super) fn reread(db: &Connection, id: i64) -> Result<Thread> {
 /// Renumber the thread `id` as the next item of the space `to`, which it
 /// is numbered in from now on, and which opened it if the space it was
 /// numbered in did.
-pub(super) fn renumber(tx: &Transaction<'_>, id: i64, to: &SpaceId) -> Result<ItemNumber> {
+pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumber> {
     let number = item_numbers::next(tx, to)?;
     tx.execute(
         "UPDATE threads SET space_id=?2,space_number=?3,number=?4,

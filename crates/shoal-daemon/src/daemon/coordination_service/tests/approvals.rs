@@ -40,7 +40,7 @@ fn owners(db: &Connection) -> Result<()> {
 
 /// Store `request` under its key, keeping the number a stored request
 /// with that key holds or taking a free one.
-fn save(db: &Connection, request: &ApprovalRequest) -> Result<()> {
+fn save(db: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
     let number = match db
         .query_row(
             "SELECT space_number,number FROM access_requests WHERE id=?1",

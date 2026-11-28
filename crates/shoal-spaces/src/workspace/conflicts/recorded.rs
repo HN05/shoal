@@ -4,11 +4,12 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
+use shoal_store::Write;
 
 use crate::model::{ChangedOnBothSides, ConflictCheck};
 
 /// Does nothing once the workspace is gone.
-pub(super) fn save(db: &Connection, check: &ConflictCheck) -> Result<()> {
+pub(super) fn save(db: &Write<'_>, check: &ConflictCheck) -> Result<()> {
     db.execute(
         "INSERT OR REPLACE INTO changed_on_both_sides(workspace_id,target,target_commit,head,files)
             SELECT ?1,?2,?3,?4,?5 WHERE EXISTS (SELECT 1 FROM workspaces WHERE id=?1)",

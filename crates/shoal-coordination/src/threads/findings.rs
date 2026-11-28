@@ -2,7 +2,7 @@
 //! transaction and tells no one, since the review's one alert names its
 //! threads.
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{code::CodeAt, reviews::Severity};
 use shoal_protocol::{
@@ -14,6 +14,7 @@ use shoal_protocol::{
     validate::MAX_MESSAGE_LEN,
 };
 use shoal_refs::CommitId;
+use shoal_store::Write;
 
 use super::{
     code::NewCode,
@@ -51,7 +52,7 @@ pub struct AwaitedPost {
 /// holds it, its title the thread's name and its body the opening post,
 /// pointing at its code, holding its posts until its review is submitted;
 /// the thread's record ID.
-pub fn open(tx: &Transaction<'_>, finding: &FindingThread<'_>) -> Result<i64> {
+pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
     let name = shoal_text::cut_bytes(one_line(finding.title), MAX_MESSAGE_LEN);
     let new = NewThread {
         kind: ThreadKind::Review,
@@ -111,7 +112,7 @@ pub fn fixed_finding(
 /// Reopen the thread `id` with a post from Shoal saying `why`, while it is
 /// a finding the workspace `workspace` holds resolved `fixed`; whether it
 /// did.
-pub fn reopen(tx: &Transaction<'_>, workspace: &SpaceId, id: i64, why: &str) -> Result<bool> {
+pub fn reopen(tx: &Write<'_>, workspace: &SpaceId, id: i64, why: &str) -> Result<bool> {
     if !is_fixed_finding(&records::reread(tx, id)?, workspace) {
         return Ok(false);
     }
@@ -139,14 +140,14 @@ fn is_fixed_finding(thread: &Thread, workspace: &SpaceId) -> bool {
 
 /// Delete the threads of review `review`, which its writer cancelled while
 /// it was pending.
-pub fn drop_of_review(tx: &Transaction<'_>, review: ReviewId) -> Result<()> {
+pub fn drop_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
     tx.execute("DELETE FROM threads WHERE review_id=?1", [review.0])?;
     Ok(())
 }
 
 /// Let the threads of review `review`, which its writer submitted, post as
 /// any thread does.
-pub fn release_of_review(tx: &Transaction<'_>, review: ReviewId) -> Result<()> {
+pub fn release_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
     tx.execute("UPDATE threads SET held=0 WHERE review_id=?1", [review.0])?;
     Ok(())
 }
@@ -200,7 +201,7 @@ pub fn by_ids(db: &Connection, ids: &[i64]) -> Result<Vec<Thread>> {
 
 /// Record a post from Shoal, on the opener's side, in the thread `id`
 /// with `text` pointing at `code`, without delivering it.
-fn record_shoal_post(tx: &Transaction<'_>, id: i64, text: &str, code: &[NewCode]) -> Result<()> {
+fn record_shoal_post(tx: &Write<'_>, id: i64, text: &str, code: &[NewCode]) -> Result<()> {
     let post = NewPost {
         text: text.to_owned(),
         ..NewPost::default()

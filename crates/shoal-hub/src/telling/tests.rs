@@ -14,7 +14,7 @@ fn told(files: &[&str]) -> Told {
 #[test]
 fn the_outbox_sends_in_the_order_events_came() {
     let mut db = shoal_store::test_support::migrated().unwrap();
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     for message in ["first", "second"] {
         let mut event = told(&[]);
         event.record = ToldRecord::Alert {

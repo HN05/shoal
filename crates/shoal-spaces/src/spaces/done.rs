@@ -6,6 +6,7 @@ use crate::opened_elsewhere::Followed;
 use anyhow::{Context, Result, ensure};
 use rusqlite::OptionalExtension;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::path::{Path, PathBuf};
 
 use crate::{
@@ -313,17 +314,13 @@ pub fn recorded(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<Comple
 }
 
 /// Returns whether it differs from the recorded one in any field.
-pub fn record_completion(
-    tx: &rusqlite::Transaction,
-    id: &SpaceId,
-    completion: &Completion,
-) -> Result<bool> {
+pub fn record_completion(tx: &Write<'_>, id: &SpaceId, completion: &Completion) -> Result<bool> {
     let recorded = rows::read(tx, id)?;
     rows::write(tx, id, completion, EventCause::Manual)?;
     Ok(recorded.as_ref() != Some(completion))
 }
 
-pub fn take_completion(tx: &rusqlite::Transaction, id: &SpaceId) -> Result<Option<Completion>> {
+pub fn take_completion(tx: &Write<'_>, id: &SpaceId) -> Result<Option<Completion>> {
     Ok(tx
         .query_row(
             &format!(

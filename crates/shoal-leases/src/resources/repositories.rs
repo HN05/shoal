@@ -3,6 +3,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -77,7 +78,7 @@ pub(super) fn resolve(
     })
 }
 
-pub(super) fn record(db: &Connection, lease: &ResourceLease) -> Result<()> {
+pub(super) fn record(db: &Write<'_>, lease: &ResourceLease) -> Result<()> {
     if let Some(repo) = &lease.repository {
         db.execute(
             "INSERT INTO repository_resource_leases(lease_id,repository_id,path) VALUES (?1,?2,?3)",

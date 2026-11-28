@@ -1,11 +1,12 @@
 //! What the spaces need of the rest of the daemon, which implements it.
+use shoal_store::Write;
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use shoal_coordination::Coordination;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::blockers::Readiness;
@@ -957,22 +958,22 @@ pub trait Records: Send + Sync {
 
     /// Hands the alerts the agent did not read to the user, as removal does.
     /// Returns the alert the user got for them.
-    fn hand_alerts_to_user(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<i64>>;
+    fn hand_alerts_to_user(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<i64>>;
 
     /// Forgets the logins the removed space stood for on its issues, and its
     /// issue links, and returns them.
     fn remove_issue_links(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Connection,
         id: &SpaceId,
     ) -> Result<(Vec<Dropped>, Vec<ItemRef>)>;
 
     /// Drops the pending reviews the removed space writes, or of it, with
     /// their comments.
-    fn drop_pending_reviews(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()>;
+    fn drop_pending_reviews(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// Cancels the turn retry too.
-    fn cancel_wake(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()>;
+    fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     fn turn_retry(&self, db: &Connection, id: &SpaceId) -> Result<Option<TurnRetry>>;
 
@@ -994,26 +995,26 @@ pub trait Records: Send + Sync {
 
     /// Forgets the queue entries that restore or opened them too, as the
     /// space's kind changes under it.
-    fn forget_executions(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()>;
+    fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
-    fn forget_command_executions(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<()>;
+    fn forget_command_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// Marks what other subsystems recorded as running when the daemon
     /// stopped as interrupted: executions and simulator clean requests.
-    fn interrupt_operations(&self, tx: &Transaction<'_>) -> Result<()>;
+    fn interrupt_operations(&self, tx: &Write<'_>) -> Result<()>;
 
     fn repositories(&self, db: &Connection) -> Result<Vec<Repository>>;
 
-    fn touch_repository(&self, tx: &Transaction<'_>, id: &RepositoryId) -> Result<()>;
+    fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 
     fn leasing_workspaces(&self, db: &Connection, name: &str) -> Result<Vec<SpaceId>>;
 
     /// None on a machine that does not number its spaces from a hub's
     /// sequence.
-    fn next_space_number(&self, tx: &Transaction<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>>;
+    fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>>;
 
     /// Refuses while alerts hold more files than fit.
-    fn ensure_holders_fit(&self, tx: &Transaction<'_>, paths: &[PathBuf]) -> Result<()>;
+    fn ensure_holders_fit(&self, tx: &Connection, paths: &[PathBuf]) -> Result<()>;
 
     fn coordination(&self) -> &dyn shoal_coordination::daemon::Records;
 }

@@ -3,6 +3,7 @@ pub mod agent_settles;
 pub mod agents;
 pub mod assignees;
 
+use shoal_store::Write;
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
@@ -186,7 +187,7 @@ impl Links {
     /// for a new one or one whose assignment failed.
     pub fn assign(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         url: &str,
         title: Option<&str>,
@@ -223,7 +224,7 @@ impl Links {
     /// the issues removed and the user's assignees the space stood for.
     pub fn unlink(
         &self,
-        db: &Connection,
+        db: &Write<'_>,
         id: &SpaceId,
         selected: Option<&str>,
     ) -> Result<(Vec<ItemRef>, Vec<Dropped>)> {

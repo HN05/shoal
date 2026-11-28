@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::super::workspace::NewWorkspace;
 use crate::{
@@ -201,7 +202,7 @@ impl Spaces {
 /// the hub lists `elsewhere` takes it, and its own machine decides what it
 /// takes.
 fn assign(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     workspace: &SpaceId,
     (parent, elsewhere): (Option<&SpaceId>, bool),
     [removing, owners]: &[Removing; 2],

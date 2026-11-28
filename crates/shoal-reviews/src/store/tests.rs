@@ -7,6 +7,7 @@ use shoal_protocol::code::{CodeAt, Lines};
 use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::threads::Outcome;
 use shoal_store::Store;
+use shoal_store::Write;
 
 /// A migrated store with one workspace, `work`, in the stand-in's records.
 async fn store(directory: &tempfile::TempDir) -> Store {
@@ -32,7 +33,7 @@ struct Reopened {
 /// findings in the commit `head`, the reopens `reopened` of those
 /// `fixed`, then submit it, recording the `session` its run reported.
 fn submit_with(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &StandInRecords,
     id: ReviewId,
     reviewer: &str,
@@ -86,7 +87,7 @@ fn submit_with(
 }
 
 /// Queue a review of `work` and start it at `head`.
-fn started(tx: &rusqlite::Transaction<'_>, target: &ReviewTarget, head: &str) -> Result<ReviewId> {
+fn started(tx: &Write<'_>, target: &ReviewTarget, head: &str) -> Result<ReviewId> {
     let id = queue(
         tx,
         &SpaceId::from("work"),

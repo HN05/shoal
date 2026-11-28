@@ -18,7 +18,7 @@ impl Agents {
         // The restarts first: one that ends meanwhile has queued its
         // restore, which the records read after hold.
         let mut spaces = self.renewing_workspaces().await;
-        spaces.extend(self.store.read(|db| recorded_agent_spaces(db)).await?);
+        spaces.extend(self.store.read(recorded_agent_spaces).await?);
         Ok(spaces)
     }
 
@@ -27,7 +27,7 @@ impl Agents {
     /// agent queue, which it entered as the agent stopped and leaves once
     /// it runs again, whatever wakes it meanwhile.
     pub async fn asleep_agents(&self) -> Result<HashMap<SpaceId, UnixTime>> {
-        self.store.read(|db| asleep_agents(db)).await
+        self.store.read(asleep_agents).await
     }
 }
 

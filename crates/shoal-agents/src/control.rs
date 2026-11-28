@@ -1059,10 +1059,7 @@ impl Agents {
     /// Spaces with a recorded agent execution, connected or not, such as
     /// one whose wrapper waits to reattach after a daemon restart.
     pub async fn recorded_agent_spaces(&self) -> anyhow::Result<HashSet<SpaceId>> {
-        let agents = self
-            .store
-            .read(|tx| shoal_store::agent_executions(tx))
-            .await?;
+        let agents = self.store.read(shoal_store::agent_executions).await?;
         Ok(agents.into_keys().collect())
     }
 

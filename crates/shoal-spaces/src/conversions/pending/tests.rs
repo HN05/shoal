@@ -1,6 +1,7 @@
 use super::*;
 use crate::stand_in::Fixture;
 use serde_json::json;
+use shoal_store::Write;
 
 fn to_workspace() -> ToWorkspace {
     ToWorkspace {
@@ -61,7 +62,7 @@ async fn stored_in(
     store: &shoal_store::Store,
     id: &str,
     pending: Pending,
-    edit: impl FnOnce(&Transaction<'_>, &SpaceId) -> Result<()> + Send + 'static,
+    edit: impl FnOnce(&Write<'_>, &SpaceId) -> Result<()> + Send + 'static,
 ) -> (Pending, (ConversionTarget, Option<String>)) {
     let id = SpaceId::from(id);
     store
@@ -81,7 +82,7 @@ async fn stored_in(
 
 async fn stored(
     pending: Pending,
-    edit: impl FnOnce(&Transaction<'_>, &SpaceId) -> Result<()> + Send + 'static,
+    edit: impl FnOnce(&Write<'_>, &SpaceId) -> Result<()> + Send + 'static,
 ) -> (Pending, (ConversionTarget, Option<String>)) {
     let manager = Fixture::new().await;
     stored_in(&manager.store, "w", pending, edit).await

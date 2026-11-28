@@ -15,6 +15,7 @@ use shoal_protocol::{
     model::{EventCause, Workspace, WorkspaceRef},
 };
 use shoal_refs::{BranchName, CommitId};
+use shoal_store::Write;
 
 use crate::{
     Links,
@@ -402,7 +403,7 @@ fn base_merged_message(restack: &Restack<'_>, retargeted: &str) -> String {
 /// manual change already moved it.
 fn record_restack(
     records: &dyn Records,
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     stacked: &Stacked,
     tell: Tell,
 ) -> Result<()> {

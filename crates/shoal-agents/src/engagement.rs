@@ -3,6 +3,7 @@
 //! how long it waits for them before it sleeps.
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::Write;
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
@@ -102,7 +103,7 @@ pub fn get(db: &Connection, id: &SpaceId) -> Result<Engagement> {
 /// for the agent of the space `id`: one that leaves working or waiting for
 /// idle. A session that starts idle ends none.
 pub fn follow_state(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     previous: Option<AgentState>,
     state: AgentState,
@@ -123,7 +124,7 @@ pub fn follow_state(
 
 /// Record that the user interacted with the agent of the space `id` at
 /// `at`, with the reply time it gives.
-fn interact(db: &Connection, id: &SpaceId, at: UnixTime) -> Result<()> {
+fn interact(db: &Write<'_>, id: &SpaceId, at: UnixTime) -> Result<()> {
     if let Some(reply) = get(db, id)?.reply(at) {
         db.execute(
             "INSERT INTO reply_times(space_id,seconds) VALUES (?1,?2)",
@@ -213,7 +214,7 @@ impl Agents {
 
     /// When the user last interacted with the agent of each space.
     pub async fn interactions(&self) -> Result<HashMap<SpaceId, UnixTime>> {
-        self.store.read(|db| interactions(db)).await
+        self.store.read(interactions).await
     }
 
     /// Record that the user interacted with the agent of the space

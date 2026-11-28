@@ -21,7 +21,7 @@ fn space(id: &str, name: &str) -> SpaceSummary {
 }
 
 fn report(db: &mut Connection, member: &str, report: Report) -> Vec<Conflict> {
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     let conflicts = apply(&tx, &MemberId::from(member.to_owned()), report).unwrap();
     tx.commit().unwrap();
     conflicts
@@ -29,7 +29,7 @@ fn report(db: &mut Connection, member: &str, report: Report) -> Vec<Conflict> {
 
 /// Each listed space's ID with the machine that owns it.
 fn listed(db: &mut Connection) -> Vec<(String, String)> {
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     let (spaces, _) = read(&tx).unwrap();
     spaces
         .into_iter()
@@ -67,7 +67,7 @@ fn a_second_machine_reporting_an_id_raises_one_conflict_and_is_left_out() {
     let again = report(&mut db, "laptop", Report::Whole(vec![space("a", "copy")]));
     assert!(again.is_empty());
     assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     let (_, kept) = read(&tx).unwrap();
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].name.as_str(), "copy");
@@ -80,7 +80,7 @@ fn the_earliest_copy_owns_an_id_its_owner_released() {
     report(&mut db, "laptop", Report::Whole(vec![space("a", "moved")]));
     report(&mut db, "desk", Report::Whole(Vec::new()));
     assert_eq!(listed(&mut db), [("a".into(), "laptop".into())]);
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     assert!(read(&tx).unwrap().1.is_empty());
 }
 
@@ -93,7 +93,7 @@ fn a_forgotten_machine_hands_its_ids_to_their_copies() {
         Report::Whole(vec![space("a", "one"), space("b", "two")]),
     );
     report(&mut db, "laptop", Report::Whole(vec![space("a", "copy")]));
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     forget(&tx, &MemberId::from("desk".to_owned())).unwrap();
     tx.commit().unwrap();
     assert_eq!(listed(&mut db), [("a".into(), "laptop".into())]);
@@ -103,7 +103,7 @@ fn a_forgotten_machine_hands_its_ids_to_their_copies() {
 fn a_claimed_space_changes_hands_without_a_conflict() {
     let mut db = database();
     report(&mut db, "desk", Report::Whole(vec![space("a", "moving")]));
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     claim(
         &tx,
         &MemberId::from("laptop".to_owned()),
@@ -117,14 +117,14 @@ fn a_claimed_space_changes_hands_without_a_conflict() {
     // The machine it moved from reports it until its space ends there.
     let conflicts = report(&mut db, "desk", Report::Whole(vec![space("a", "moving")]));
     assert!(conflicts.is_empty());
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     assert!(read(&tx).unwrap().1.is_empty());
 }
 
 /// Have desk report the space `a`, then laptop claim and report it.
 fn moved_to_laptop(db: &mut Connection) {
     report(db, "desk", Report::Whole(vec![space("a", "moving")]));
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     claim(
         &tx,
         &MemberId::from("laptop".to_owned()),
@@ -143,7 +143,7 @@ fn a_moved_space_its_new_machine_ended_has_no_owner_before_the_old_one_ends_it()
     assert!(listed(&mut db).is_empty());
     // Desk reports its space again as it ends it.
     report(&mut db, "desk", Report::Whole(vec![space("a", "ending")]));
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     let laptop = MemberId::from("laptop".to_owned());
     assert_eq!(
         owner_seen_by(&tx, &"a".to_owned().into(), &laptop).unwrap(),
@@ -175,7 +175,7 @@ fn a_machine_that_claims_a_space_sees_no_other_owner() {
         MemberId::from("laptop".to_owned()),
     );
     let id = SpaceId::from("a".to_owned());
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     assert_eq!(
         owner_seen_by(&tx, &id, &laptop).unwrap(),
         Some(desk.clone())
@@ -194,7 +194,7 @@ fn a_claim_is_spent_when_its_space_ended_at_the_source_first() {
     );
     let id = SpaceId::from("a".to_owned());
     report(&mut db, "desk", Report::Whole(vec![space("a", "moving")]));
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     claim(&tx, &laptop, &id).unwrap();
     tx.commit().unwrap();
     report(&mut db, "desk", Report::Whole(Vec::new()));
@@ -202,7 +202,7 @@ fn a_claim_is_spent_when_its_space_ended_at_the_source_first() {
     // It moves back; the claim it spent no longer hides desk as its owner.
     report(&mut db, "laptop", Report::Whole(Vec::new()));
     report(&mut db, "desk", Report::Whole(vec![space("a", "back")]));
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     assert_eq!(owner_seen_by(&tx, &id, &laptop).unwrap(), Some(desk));
 }
 
@@ -215,7 +215,7 @@ fn a_space_that_moves_back_before_its_copy_ends_conflicts_with_no_one() {
     );
     let id = SpaceId::from("a".to_owned());
     let claim_by = |db: &mut Connection, member: &MemberId| {
-        let tx = db.transaction().unwrap();
+        let tx = shoal_store::test_support::write(db).unwrap();
         claim(&tx, member, &id).unwrap();
         tx.commit().unwrap();
     };
@@ -226,7 +226,7 @@ fn a_space_that_moves_back_before_its_copy_ends_conflicts_with_no_one() {
     claim_by(&mut db, &desk);
     report(&mut db, "desk", Report::Whole(vec![space("a", "back")]));
     assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     let (_, conflicts) = read(&tx).unwrap();
     assert!(conflicts.iter().all(|conflict| conflict.copy != desk));
 }
@@ -236,7 +236,7 @@ fn a_revoked_machine_records_nothing() {
     let mut db = database();
     db.execute("UPDATE hub_members SET revoked_at=1 WHERE id='desk'", [])
         .unwrap();
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     let desk = MemberId::from("desk".to_owned());
     assert!(apply(&tx, &desk, Report::Whole(vec![space("a", "late")])).is_err());
     assert!(claim(&tx, &desk, &"b".to_owned().into()).is_err());
@@ -261,7 +261,7 @@ fn a_returning_machine_s_copy_of_a_space_taken_from_it_raises_no_conflict() {
 /// Each removed space a machine keeps something of, with that machine and
 /// what it keeps.
 fn kept_removed(db: &mut Connection) -> Vec<(String, String, Keeps)> {
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     (kept(&tx).unwrap().into_iter())
         .map(|kept| (kept.space.to_string(), kept.machine.to_string(), kept.keeps))
         .collect()
@@ -277,7 +277,7 @@ fn report_kept(db: &mut Connection, member: &str, records: &[&str], files: &[&st
         records: ids(records),
         files: ids(files),
     };
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
     keep(&tx, &MemberId::from(member.to_owned()), &kept).unwrap();
     tx.commit().unwrap();
 }
@@ -294,7 +294,7 @@ fn what_a_machine_keeps_of_removed_spaces_replaces_its_last_report_until_it_is_f
         ("c".into(), "laptop".into(), Keeps::Record),
     ];
     assert_eq!(kept_removed(&mut db), expected);
-    let tx = db.transaction().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
     forget(&tx, &MemberId::from("laptop".to_owned())).unwrap();
     tx.commit().unwrap();
     assert_eq!(kept_removed(&mut db), expected[..2]);

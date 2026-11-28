@@ -63,7 +63,7 @@ pub async fn store_issue_proposal(manager: &Manager, space: &LinkSpace) -> Appro
     });
     let mut request = proposal(&space.id, Target::IssueOpen, ISSUE, specification);
     request.repository_id = Some(space.repository_id().to_owned());
-    let store = |tx: &rusqlite::Transaction<'_>| {
+    let store = |tx: &shoal_store::Write<'_>| {
         crate::daemon::approvals::proposals::propose_issue(tx, request)
     };
     let (request, _) = manager.store.write(store).await.unwrap();

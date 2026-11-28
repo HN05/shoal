@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
+use shoal_store::Write;
 
 use super::super::scope::Caller;
 use crate::model::QueueRequest;
@@ -23,7 +24,7 @@ pub fn current(db: &Connection, id: &SpaceId) -> Result<Priority> {
     Ok(set.unwrap_or_default())
 }
 
-pub fn set(db: &Connection, id: &SpaceId, priority: Priority) -> Result<()> {
+pub fn set(db: &Write<'_>, id: &SpaceId, priority: Priority) -> Result<()> {
     db.execute(
         "INSERT INTO space_priority(space_id,priority) VALUES (?1,?2)
          ON CONFLICT(space_id) DO UPDATE SET priority=excluded.priority",

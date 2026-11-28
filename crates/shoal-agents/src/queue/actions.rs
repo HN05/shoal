@@ -3,6 +3,7 @@
 //! meanwhile.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -348,11 +349,7 @@ impl Agents {
 /// Delete the entry `id` if it still waits, returning whether it did. The
 /// preparation of the workspace a launch waited to open then waits for its
 /// stopped agent.
-pub fn delete_waiting(
-    db: &rusqlite::Connection,
-    records: &dyn Records,
-    id: &QueueEntryId,
-) -> Result<bool> {
+pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) -> Result<bool> {
     let opens: Option<SpaceId> = db
         .query_row(
             "SELECT opens_workspace_id FROM agent_queue WHERE id=?1 AND state=?2",
@@ -373,10 +370,7 @@ pub fn delete_waiting(
 
 /// Delete the launches waiting to open `workspace_id`, returning them in
 /// queue order.
-fn delete_waiting_launches(
-    tx: &rusqlite::Transaction<'_>,
-    workspace_id: &SpaceId,
-) -> Result<Vec<QueueEntry>> {
+fn delete_waiting_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEntry>> {
     const WAITING: &str = "FROM agent_queue WHERE opens_workspace_id=?1 AND kind=?2 AND state=?3";
     let selection = params![workspace_id, QueueKind::Launch, QueueState::Queued];
     let launches = tx

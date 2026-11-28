@@ -10,6 +10,7 @@ use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::CloseCause;
+use shoal_store::Write;
 use std::borrow::Cow;
 
 use super::{
@@ -368,7 +369,7 @@ struct Deleted {
 /// stay until `expires_at`, the pending reviews it writes or of it go, and
 /// its open threads close.
 fn delete_record(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     cause: crate::model::EventCause,

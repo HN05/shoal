@@ -1,4 +1,5 @@
 //! The PRs a space assigns, as its PR watch record names them.
+use shoal_store::Write;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
@@ -109,7 +110,7 @@ impl RegistrationChange {
     /// replaces the PR's opened or related link, and every watch added or
     /// dropped is journaled as an assigned PR link change. A title the caller
     /// knows replaces the recorded one.
-    fn apply(&self, links: &Links, db: &Connection, id: &SpaceId) -> anyhow::Result<()> {
+    fn apply(&self, links: &Links, db: &Write<'_>, id: &SpaceId) -> anyhow::Result<()> {
         links.forget_assigned(db, id, ItemKind::Pr, &self.removed)?;
         titles::forget(db, id, &self.removed)?;
         store_registration(db, id, self.registration.as_ref())?;
@@ -132,7 +133,7 @@ impl RegistrationChange {
 }
 
 fn store_registration(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     registration: Option<&Registration>,
 ) -> anyhow::Result<()> {
@@ -308,7 +309,7 @@ impl Links {
     /// writing one would outlive it.
     pub fn record_change(
         &self,
-        tx: &rusqlite::Transaction<'_>,
+        tx: &Write<'_>,
         id: &SpaceId,
         change: RegistrationChange,
     ) -> anyhow::Result<()> {

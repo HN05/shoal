@@ -1,8 +1,9 @@
 //! The rows of code references.
+use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     code::{CodeAt, CodeRef, CodeState, Lines},
@@ -69,7 +70,7 @@ pub(in crate::threads) fn of_posts(
 
 /// Record `new` as a reference of the post `post`, followed to where it was
 /// made.
-pub(in crate::threads) fn insert(tx: &Transaction<'_>, post: i64, new: &NewCode) -> Result<()> {
+pub(in crate::threads) fn insert(tx: &Write<'_>, post: i64, new: &NewCode) -> Result<()> {
     let (start, end) = new.at.lines.map(|lines| (lines.start, lines.end)).unzip();
     tx.execute(
         "INSERT INTO thread_code(post_id,space_id,space_name,repository_id,commit_id,path,start,
@@ -95,7 +96,7 @@ pub(in crate::threads) fn insert(tx: &Transaction<'_>, post: i64, new: &NewCode)
 /// Move the reference `id` to `latest` in `state`, unless it was followed
 /// from `from` meanwhile; whether it moved.
 pub(super) fn follow(
-    tx: &Transaction<'_>,
+    tx: &Write<'_>,
     id: i64,
     from: &CodeAt,
     latest: &CodeAt,

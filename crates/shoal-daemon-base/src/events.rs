@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use super::{log, store::Store};
 use crate::time::UnixTime;
@@ -168,7 +169,7 @@ fn events_after(db: &Connection, cursor: EventCursor, limit: u32) -> Result<Vec<
 
 /// Append in the transaction that owns the transition, before deleting ownership.
 pub fn record(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     event: SpaceEvent,
     cause: EventCause,
@@ -230,7 +231,7 @@ pub fn newest_of(
 /// Leave the workspace `id`, whose removal for `cause` failed with `error`,
 /// in `state`, recording that it stays.
 pub fn retain(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     state: crate::state::WorkspaceState,
     cause: EventCause,
@@ -245,7 +246,7 @@ pub fn retain(
 
 /// Record a link mutation in the transaction that changes its association.
 pub fn record_link(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     event_kind: EventKind,
     relation: crate::model::Relation,
@@ -267,7 +268,7 @@ pub fn record_link(
 
 /// Record a change Shoal made to one of the space's issues or PRs.
 pub fn record_item(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     kind: impl Into<crate::forge::items::link::LinkKind>,
     url: &str,
@@ -283,7 +284,7 @@ pub fn record_item(
 
 /// Record activity observed on an issue or PR by the background poller.
 pub fn record_item_activity(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     kind: crate::forge::items::link::LinkKind,
     url: &str,
@@ -303,7 +304,7 @@ pub fn record_item_activity(
 /// Record that no CI run of the default branch started for `merge`, which
 /// the space `id` watched, while Shoal looked for one.
 pub fn record_no_merge_runs(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     merge: &shoal_protocol::events::MergeEvent,
 ) -> Result<()> {
@@ -313,7 +314,7 @@ pub fn record_no_merge_runs(
 
 /// Record the new `progress` of the space `id`.
 pub fn record_progress(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     progress: &shoal_protocol::progress::Progress,
 ) -> Result<()> {
@@ -323,7 +324,7 @@ pub fn record_progress(
 
 /// Record that a blocker of the space `id` was added, removed or cleared.
 pub fn record_blocker(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     kind: EventKind,
     blocker: &shoal_protocol::events::BlockerEvent,
@@ -341,7 +342,7 @@ pub fn record_blocker(
 /// Record one side of an absorb for the space `id`: that it was absorbed,
 /// or that it absorbed another.
 pub fn record_absorb(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     kind: EventKind,
     absorb: &shoal_protocol::events::AbsorbEvent,
@@ -358,7 +359,7 @@ pub fn record_absorb(
 /// Record that the agent of the space `id` started, stopped or exited. An
 /// execution's agent ends once: a stop that saved it for a restore, then its
 /// wrapper's end, records one stop.
-fn insert_agent(db: &Connection, id: &SpaceId, kind: EventKind, agent: AgentEvent) -> Result<()> {
+fn insert_agent(db: &Write<'_>, id: &SpaceId, kind: EventKind, agent: AgentEvent) -> Result<()> {
     if kind != EventKind::AgentStarted && agent_ended(db, id, agent.execution_id.as_ref())? {
         return Ok(());
     }
@@ -413,7 +414,7 @@ fn agent_ended(db: &Connection, id: &SpaceId, execution: Option<&ExecutionId>) -
 /// Record that the request's space asked for it, or that it was decided,
 /// in the transaction that stores it.
 pub fn record_approval(
-    db: &Connection,
+    db: &Write<'_>,
     kind: EventKind,
     request: &shoal_protocol::approvals::ApprovalRequest,
 ) -> Result<()> {
@@ -434,7 +435,7 @@ pub fn record_approval(
 /// Record the gate's verdict on the request's space's request, in the
 /// transaction that records it.
 pub fn record_gate(
-    db: &Connection,
+    db: &Write<'_>,
     request: &shoal_protocol::approvals::ApprovalRequest,
     gate: &shoal_protocol::events::GateEvent,
 ) -> Result<()> {
@@ -515,7 +516,7 @@ pub async fn record_job_ended(store: &Store, id: &SpaceId, job: JobEndedEvent) {
 
 /// Record that the `shoal run` command of `ran` ended in the space `id`.
 pub fn record_command_ran(
-    db: &Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     ran: &shoal_protocol::events::CommandRanEvent,
 ) -> Result<()> {

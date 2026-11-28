@@ -1,8 +1,9 @@
 //! A space's name. Only `shoal rename` changes it after its creation.
 use crate::Spaces;
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use crate::model::RenamedSpace;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -30,7 +31,7 @@ impl Spaces {
 
 /// Returns the name it replaces, read in the same transaction so a
 /// concurrent rename cannot come between.
-fn store_name(tx: &Transaction<'_>, id: &SpaceId, name: &SpaceName) -> Result<SpaceName> {
+fn store_name(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) -> Result<SpaceName> {
     let previous = tx.query_row("SELECT name FROM spaces WHERE id=?1", [id], |row| {
         row.get(0)
     })?;
