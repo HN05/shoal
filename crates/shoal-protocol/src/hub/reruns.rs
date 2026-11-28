@@ -1,5 +1,6 @@
 //! CI jobs a machine's sleep or shutdown cut off, which it hands the hub
 //! to rerun once their runs finish, so they need not wait for it to wake.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -10,7 +11,7 @@ use crate::{
 /// A CI job a machine cut off and recorded to rerun: the job `job`, named
 /// `name`, of the run `run`, stopped at `stopped_at` by what `cut_off_by`
 /// names, such as the machine's sleep.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CutOffJob {
     pub run: ItemRef,
     pub job: JobId,
@@ -31,7 +32,7 @@ impl CutOffJob {
 }
 
 /// What became of a machine's try to rerun a [`CutOffJob`] as the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CutOffRerun {
     /// The forge reruns it.

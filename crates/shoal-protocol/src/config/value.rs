@@ -1,12 +1,13 @@
 //! A setting's value, as written, from a variable of the environment, or
 //! from a command's standard output, on this machine or another of its hub.
 //! Shoal's own code reads it.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A setting's value: as written, `{ env = "<variable>" }` or
 /// `{ cmd = ["<program>", ...] }`, which `on` runs on the machine of the hub
 /// it names.
-#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(
     untagged,
     deny_unknown_fields,
@@ -72,7 +73,7 @@ impl Value {
 
 /// A setting whose value a process asks its daemon for, as one it cannot
 /// read itself.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ValueKey {
     /// `[secrets.NAME]`'s value, which the caller's launch resolved as
@@ -87,7 +88,7 @@ pub enum ValueKey {
 
 /// The value the daemon read for a [`ValueKey`], which never shows in what
 /// Shoal prints.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Resolved(pub String);
 

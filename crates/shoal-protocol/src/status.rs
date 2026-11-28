@@ -5,10 +5,11 @@ use crate::model::{
 };
 use crate::resources::ResourceLease;
 use crate::sim::Simulator;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Inspection {
     /// The assigned issues in the order they were assigned.
     pub issues: Vec<crate::links::issue::Registration>,
@@ -29,7 +30,7 @@ pub struct Inspection {
     pub machine: Option<crate::hub::Machine>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct DiffSummary {
     pub files_changed: u64,
     pub insertions: u64,
@@ -38,7 +39,7 @@ pub struct DiffSummary {
 
 /// A space's status: what every space has, and under `kind` the space's
 /// own record with what only its kind has.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceStatus {
     #[serde(flatten)]
     pub space: SpaceDetail,
@@ -87,7 +88,7 @@ pub struct SpaceStatus {
 
 /// What a space's machine last reported of it to the hub, which is its
 /// status while that machine is offline.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ReportedStatus {
     pub space: crate::hub::directory::Listed,
     pub machine: crate::hub::Member,
@@ -114,7 +115,7 @@ impl TryFrom<crate::protocol::Body> for StatusAnswer {
 }
 
 /// What awaits the user about a space.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Attention {
     /// Unread notifications about the space.
     pub unread_notifications: u64,
@@ -132,7 +133,7 @@ pub struct Attention {
 
 /// The space a status describes: a workspace with what its worktree adds,
 /// or a chat.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SpaceDetail {
     Workspace(Box<WorktreeStatus>),
@@ -204,7 +205,7 @@ impl SpaceDetail {
 }
 
 /// A workspace's status that needs its worktree, with its record.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct WorktreeStatus {
     pub workspace: Workspace,
     pub executions: Vec<Execution>,
@@ -246,7 +247,7 @@ pub struct WorktreeStatus {
 
 /// The state of the issue at `url`; a failed lookup leaves `state` empty and
 /// records its error.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct IssueStatus {
     pub url: crate::forge::items::reference::ItemRef,
     pub state: Option<crate::forge::items::item::ItemState>,

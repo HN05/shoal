@@ -5,6 +5,7 @@ use std::{fmt, str::FromStr};
 
 use anyhow::{Context as _, Result, ensure};
 use imara_diff::{Algorithm, Diff, Hunk, InternedInput};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::CodeState;
@@ -12,7 +13,7 @@ use super::CodeState;
 /// Lines `start..end` of a file, counted from 0, as editors count them; an
 /// empty range is the point before line `start`. Text shows and takes them
 /// counted from 1, as `FIRST-LAST`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Lines {
     pub start: u32,
     pub end: u32,

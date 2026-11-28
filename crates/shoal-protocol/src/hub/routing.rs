@@ -1,5 +1,6 @@
 //! What one joined machine sends another through the hub: a request for a
 //! space the other owns, and an event a space passes to the space above it.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 
@@ -14,7 +15,7 @@ use crate::{
 /// Who a forwarded request comes from, as the machine that forwards it
 /// vouches: each machine vouches for its own callers, and a device's
 /// requests are the user's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Vouched {
     /// The user: an unscoped caller of the forwarding machine, or a device.
@@ -26,7 +27,7 @@ pub enum Vouched {
 /// A space's process whose request its machine forwards, with what the
 /// owning machine needs to decide it as that space's: the reach of its
 /// scope and its effective permissions there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct VouchedSpace {
     pub space: SpaceId,
     /// Whether its scope reaches every space, as a chat's without a
@@ -53,7 +54,7 @@ pub struct VouchedSpace {
 /// The mode a space's agent started in, with the values its `--permission`
 /// gave, in the chain of a chat without a repository from the top of its
 /// tree down to it, each narrowed by the one above.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChainedMode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<crate::config::modes::ModeName>,
@@ -62,7 +63,7 @@ pub struct ChainedMode {
 }
 
 /// A request a machine forwards to the machine that owns its space.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Forwarded {
     pub caller: Vouched,
     /// The request's method, as its caller sent it, which the owning
@@ -83,7 +84,7 @@ pub struct Forwarded {
 }
 
 /// How the hub delivers a forwarded request whose machine is offline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Delivery {
     /// It fails at once, naming the machine and when the hub last saw it.
@@ -94,14 +95,14 @@ pub enum Delivery {
 
 /// The owning machine's answer to a forwarded request: the response frames
 /// its daemon wrote, which the forwarding daemon writes to its caller.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Answered {
     pub frames: Vec<serde_json::Value>,
 }
 
 /// A request the hub holds for an offline machine, which its caller reads
 /// as the request's outcome.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Queued {
     pub machine: MemberId,
     pub name: String,
@@ -115,7 +116,7 @@ pub struct Queued {
 /// an agent, passing it on where the tree goes on elsewhere. Without
 /// `about`, it is a message for `above` itself, such as an approval request
 /// routed to it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Told {
     /// The space whose coordinator receives it, or the nearest above it.
     pub above: SpaceId,
@@ -130,7 +131,7 @@ pub struct Told {
 
 /// What a [`Told`] tells, which the machine that receives it turns into
 /// its own alert as it would for an event of its own.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ToldRecord {
     /// An alert of `kind` with its text and the records of the files it
@@ -178,7 +179,7 @@ impl ToldRecord {
 }
 
 /// The space an event is about.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToldAbout {
     pub space: SpaceId,
     pub name: SpaceName,
@@ -187,7 +188,7 @@ pub struct ToldAbout {
 /// What the hub tells a machine whose queued request or event did not go
 /// through: it expired, reached its machine without word that it ran, or
 /// was refused there.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Expired {
     /// The space whose process sent it, which hears of it, or none for the
     /// user's.
@@ -203,7 +204,7 @@ pub struct Expired {
 
 /// What became of a request or event the hub held for an offline machine,
 /// which its sender hears of.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HeldOutcome {
     /// It expired before the machine connected.

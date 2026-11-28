@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -22,7 +23,7 @@ use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
 
 /// What a package holds besides its session files and bundle.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
     /// The exporting repository's origin, which selects the repository to
     /// import into.
@@ -53,7 +54,7 @@ pub struct Manifest {
 /// A space a package carries with its space, which the import records as
 /// removed and opens again under its ID, below its parent and in the
 /// worktree it ran in.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CarriedSpace {
     /// Its repository's origin, which selects the repository it goes to
     /// when that is not its package's.
@@ -68,7 +69,7 @@ pub struct CarriedSpace {
 
 /// Which of the spaces below a space its export carries; the chats in the
 /// worktree of a workspace it carries always go, since their place goes.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Carrying {
     /// Every space below it.
@@ -82,7 +83,7 @@ pub enum Carrying {
 /// The space a package holds: its removal record, whose kind it is, with
 /// agents that start new sessions, and for a workspace how its checkpoint's
 /// commits arrive.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PackagedSpace {
     /// A commit of the default branch the bundle leaves out, which the
     /// importing repository fetches when it lacks it.
@@ -98,7 +99,7 @@ pub struct PackagedSpace {
 
 /// A package's stopped agents and last sessions as the exporting machine
 /// recorded them; a chat's agent is its one last session.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Sessions {
     /// The exporting machine's ID, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,7 +128,7 @@ impl Sessions {
 }
 
 /// A package the daemon wrote.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ExportedSpace {
     pub manifest: Manifest,
     /// What the package left out, such as session files it could not read.
@@ -137,7 +138,7 @@ pub struct ExportedSpace {
 
 /// A package `shoal move` wrote, which the daemon reads and imports, and
 /// how its spaces open here.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PackageImport {
     pub package: PackageSource,
     /// The registered repository to import into instead of the one with the
@@ -154,7 +155,7 @@ pub struct PackageImport {
 }
 
 /// How an import claims at the hub the spaces it records here.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Claim {
     /// As any import does, so this machine's report of a space takes its
@@ -180,7 +181,7 @@ impl Claim {
 }
 
 /// Where the daemon reads a package from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PackageSource {
     /// A file, by its absolute path.
@@ -193,7 +194,7 @@ pub enum PackageSource {
 /// What an import opened: the package's own space, opened again, and the
 /// spaces it carries, recorded as removed here for the caller to open after
 /// it, parents first.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ImportedPackage {
     pub restored: RestoredSpace,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -201,7 +202,7 @@ pub struct ImportedPackage {
 }
 
 /// A space a package carries, as its import recorded it.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum CarriedRecord {
     /// Recorded as removed under `space`, its own ID or a copy's, with
@@ -217,7 +218,7 @@ pub enum CarriedRecord {
 }
 
 /// Where a move delivers the packages of its spaces.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MoveDestination {
     /// Another machine's Shoal, which `ssh` reaches.
@@ -240,7 +241,7 @@ pub enum MoveDestination {
 }
 
 /// Another machine's Shoal, which `ssh` reaches without a prompt.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SshDestination {
     /// A host, `user@host` or an alias of the SSH config of the machine
     /// that runs the move.
@@ -253,7 +254,7 @@ pub struct SshDestination {
 }
 
 /// Another machine joined to the same hub.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MachineDestination {
     /// Its name, or its ID as `shoal hub ls` shows it, as the move names it.
     pub machine: String,
@@ -323,7 +324,7 @@ shoal_states::states!(
 
 /// A move of a space and those it carries, which the daemon records before
 /// any agent stops and forgets once the move ends.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoveRecord {
     pub space: SpaceId,
     pub destination: MoveDestination,
@@ -349,7 +350,7 @@ pub type StoppedExecutions = BTreeMap<SpaceId, BTreeSet<ExecutionId>>;
 
 /// A move the daemon runs as an operation: the spaces it takes, each with
 /// the spaces below it that go with it, to one destination.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MoveOrder {
     /// The spaces it takes by ID: live ones, or for a file removed ones,
     /// which their removal records move.
@@ -377,7 +378,7 @@ pub struct MoveOrder {
 }
 
 /// A caller's consent to what a move ends.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Consent {
     /// To whatever it ends, as `--yes` gives it.
@@ -407,14 +408,14 @@ impl MoveOrder {
 }
 
 /// What a move did with each space it took.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct MoveReport {
     pub moved: Vec<SpaceMoved>,
     pub failed: Vec<MoveFailure>,
 }
 
 /// A space a move delivered, or a copy of it with `--keep`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceMoved {
     pub id: SpaceId,
     pub name: SpaceName,
@@ -438,7 +439,7 @@ pub struct SpaceMoved {
 
 /// A space as another machine's import opened it, with the restores of
 /// its agents queued there.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Arrived {
     pub space: crate::model::Space,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -446,7 +447,7 @@ pub struct Arrived {
 }
 
 /// How the import of a package another joined machine moved here went.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum ImportedMove {
     /// Its spaces opened here, its own as `arrived` says, with the IDs of
@@ -473,14 +474,14 @@ pub enum ImportedMove {
 
 /// The package of a removed space's record that a move delivered to a
 /// joined machine, and how that went.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RemovedDelivery {
     pub exported: ExportedSpace,
     pub arrival: RecordArrival,
 }
 
 /// How a removed space's record arrived on a joined machine.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum RecordArrival {
     /// That machine recorded it, so this one forgot it, with the records it
@@ -495,7 +496,7 @@ pub enum RecordArrival {
 
 /// A move to a joined machine that would stop the agent that asked for
 /// it, which starts once that agent's turn ends.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DeferredMove {
     /// The space whose agent's turn it waits for.
     pub space: SpaceId,
@@ -515,7 +516,7 @@ shoal_states::states!(
 
 /// A space a move failed to take, which stayed here unless its error says
 /// otherwise.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MoveFailure {
     pub id: SpaceId,
     pub name: SpaceName,

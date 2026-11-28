@@ -1,6 +1,7 @@
 //! Repository selectors and the names and identity a source path or URL
 //! gives a repository.
 use anyhow::{Context, Result, bail};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -10,7 +11,7 @@ use shoal_ids::repository_ids::RepositoryId;
 /// What names a repository: the ID of a registered one, or the caller's
 /// argument, an ID, name, path or source, with a path resolved in its
 /// directory. An ID serializes as `{"id": ...}`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub enum Selector {
     #[serde(rename = "id")]
     Id(RepositoryId),

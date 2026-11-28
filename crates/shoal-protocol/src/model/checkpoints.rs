@@ -1,5 +1,6 @@
 //! Checkpoints of a workspace's HEAD and unsaved files.
 use super::Workspace;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::repository_ids::RepositoryId;
@@ -33,7 +34,7 @@ impl CheckpointCause {
 }
 
 /// A workspace's HEAD and unsaved files, kept until `expires_at`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Checkpoint {
     pub workspace_id: SpaceId,
     pub repository_id: RepositoryId,
@@ -56,7 +57,7 @@ pub struct Checkpoint {
 
 /// A workspace `shoal restore` returned to one of its checkpoints, and the
 /// checkpoint of the state it replaced.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RestoredCheckpoint {
     pub workspace: Workspace,
     pub checkpoint: Checkpoint,

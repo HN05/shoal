@@ -2,12 +2,13 @@
 use shoal_ids::execution_ids::ExecutionId;
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
 use crate::{model::Workspace, processes::Identity, state::ExecutionState};
 
-#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct ReconcileOptions {
     /// Apply safe state repairs instead of only reporting.
     pub repair: bool,
@@ -28,7 +29,7 @@ states!(DirectoryState {
     Unverified => "unverified",
 });
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ExecutionReport {
     pub id: ExecutionId,
     pub state: ExecutionState,
@@ -42,7 +43,7 @@ pub struct ExecutionReport {
     pub notes: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Report {
     pub workspace: Workspace,
     pub directory: DirectoryState,

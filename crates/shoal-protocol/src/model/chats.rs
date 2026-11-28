@@ -1,5 +1,6 @@
 //! Chat records and where a chat runs.
 use super::{Completion, Repository, Space, Workspace};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 
@@ -14,7 +15,7 @@ pub type Chat = Space<ChatPart>;
 
 /// What only a chat has: its agent, its temporary directory and its
 /// completion.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename = "chat")]
 pub struct ChatPart {
     /// Its agent: the one its execution runs, else the one it saved last,

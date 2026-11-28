@@ -6,6 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -60,7 +61,7 @@ impl Preset {
 }
 
 /// One `[demos.NAME]` table.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Demo {
     /// The command, run in the workspace and restarted when it exits.
@@ -84,7 +85,7 @@ pub struct Demo {
 
 /// A simulator demo's `viewer`: a command, with `{udid}` and `{port}`
 /// filled in, or whether [`DEFAULT_VIEWER`] runs.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ViewerSetting {
     Enabled(bool),
@@ -93,7 +94,7 @@ pub enum ViewerSetting {
 
 /// What a demo's wrapper records with its execution: everything opening,
 /// reading or typing into the demo needs later.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct Launch {
     /// Unique to one start, so the starting CLI finds its own record.
     pub id: String,
@@ -118,7 +119,7 @@ pub struct Launch {
 }
 
 /// A running demo as listings show it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct Running {
     pub workspace_id: SpaceId,
     pub workspace: SpaceName,
@@ -142,7 +143,7 @@ pub struct Running {
 }
 
 /// A simulator demo's viewer as listings show it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct Viewer {
     /// The program it runs, such as `serve-sim`, which says what protocol
     /// a client speaks to it.
@@ -214,7 +215,7 @@ impl Launch {
 }
 
 /// How far a launch the starting CLI waits on got.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Progress {
     /// Not recorded yet, or recorded before its command started.

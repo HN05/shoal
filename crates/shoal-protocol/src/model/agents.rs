@@ -1,12 +1,13 @@
 //! Running agents, their reported state and sessions.
 use crate::state::AgentState;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 /// The turn state a space's agent last reported, and since when.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentStatus {
     pub state: AgentState,
     pub since: crate::time::UnixTime,
@@ -17,7 +18,7 @@ pub struct AgentStatus {
 }
 
 /// Why protection stopped an agent, and what its automatic restore waits for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Protection {
     pub reason: String,
     /// Completes "once …"; recovery also waits for every other signal.
@@ -27,7 +28,7 @@ pub struct Protection {
 /// Why Shoal put a space's agent to sleep and what wakes it: an asleep
 /// agent comes back on its own through the agent queue, unlike a stopped
 /// one, which waits for `shoal resume`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Asleep {
     pub reason: String,
     /// Completes "wakes once …".
@@ -44,7 +45,7 @@ pub struct Asleep {
 }
 
 /// A lease an asleep agent keeps.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptLease {
     pub kind: KeptKind,
     /// A simulator lease's name or a permit's pool; none for containers.
@@ -65,7 +66,7 @@ shoal_states::states!(
 );
 
 /// A connected agent, or an execution whose wrapper is gone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunningAgent {
     pub execution: ExecutionId,
     /// The workspace it runs in, or the chat it is the agent of.
@@ -104,7 +105,7 @@ impl RunningAgent {
 
 /// The session a workspace's agent reported last, which a new agent can
 /// start from a fork of.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentSession {
     /// Named as `--agent` names it.
     pub agent: crate::agent::Agent,

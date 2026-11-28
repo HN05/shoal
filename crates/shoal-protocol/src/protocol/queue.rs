@@ -1,11 +1,12 @@
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 use super::{Forwarding, Lifetime, Target};
 
 /// Requests about the agent queue under `max_heavy_agents`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum QueueMethod {
     /// Queue the worker of the ready `workspace`, resolving `launch` under
@@ -104,7 +105,7 @@ pub enum QueueMethod {
 }
 
 /// How a failed launch queued again starts.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RetryStart {
     /// As the queue admits it.

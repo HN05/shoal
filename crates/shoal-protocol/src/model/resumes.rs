@@ -1,11 +1,12 @@
 //! Resuming a space's agent: how a request asks for it and what the daemon
 //! did with it.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use std::collections::BTreeSet;
 
 /// How a space's agent resumes, as `shoal resume` asks for it.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentResume {
     /// Resume only these executions, as `--execution` picks one or a move
     /// stopped them, with the space's stopped commands. It continues no
@@ -31,7 +32,7 @@ pub struct AgentResume {
 }
 
 /// What the daemon did with a request to resume a space's agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum ResumeOutcome {
     /// It continued the turn an interrupt ended of the space's agent.

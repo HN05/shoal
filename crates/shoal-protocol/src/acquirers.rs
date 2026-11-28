@@ -1,5 +1,6 @@
 //! Who acquired a lease, which decides how long it lasts.
 use anyhow::{Result, bail};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -14,7 +15,7 @@ shoal_states::states!(
 );
 
 /// Who acquired a lease.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Acquirer {
     /// An unscoped caller, whose lease stays until it is released or its

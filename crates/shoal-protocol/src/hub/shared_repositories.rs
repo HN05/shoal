@@ -3,11 +3,14 @@
 //! registrations by.
 use std::{fmt, str::FromStr};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A repository's origin, as [`crate::repository::url_key`] reads the URL
 /// it is cloned from.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct Origin(String);
 
@@ -38,7 +41,7 @@ impl fmt::Display for Origin {
 
 /// A shared repository as the machine that last shared it registers it:
 /// the URL other machines clone it from, and its name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SharedRepository {
     pub url: String,
     pub name: String,

@@ -1,10 +1,11 @@
 //! Port reservations, requests and catalogs.
 use super::Workspace;
 use crate::config::repo::{ConflictPolicy, PortDefinition};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PortReservation {
     pub workspace_id: SpaceId,
     pub name: String,
@@ -13,7 +14,7 @@ pub struct PortReservation {
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PortSuggestion {
     pub workspace_id: SpaceId,
     pub name: String,
@@ -23,14 +24,14 @@ pub struct PortSuggestion {
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct PortOverview {
     pub workspace: Workspace,
     pub reserved: Vec<PortReservation>,
 }
 
 /// The port configuration a workspace's reservations draw from.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct PortCatalog {
     pub workspace: Workspace,
     pub start: u16,
@@ -41,7 +42,7 @@ pub struct PortCatalog {
 
 /// Caller overrides for a named port; unset fields fall back to the
 /// repository's port definition.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct PortRequest {
     pub port: Option<u16>,
     pub env_var: Option<String>,

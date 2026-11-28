@@ -1,12 +1,13 @@
 //! The PRs a workspace watches until they merge, or the commit the user
 //! acknowledged as merged.
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 
 use crate::forge::items::reference::{ItemInput, ItemRef};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "RegistrationRecord", into = "RegistrationRecord")]
 pub struct Registration {
     pub kind: RegistrationKind,
@@ -24,7 +25,7 @@ pub enum RegistrationKind {
 }
 
 /// A registration as stored: the watched URLs, or the acknowledged head.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct RegistrationRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     urls: Option<Vec<ItemRef>>,
@@ -79,7 +80,7 @@ impl From<Registration> for RegistrationRecord {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ActionFields", into = "ActionFields")]
 pub enum Action {
     /// Watch the PR a number or URL names, recording its title when the
@@ -96,7 +97,7 @@ pub enum Action {
 }
 
 /// The existing SetPr fields remain flattened on the wire.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct ActionFields {
     url: Option<ItemInput>,
     clear: bool,

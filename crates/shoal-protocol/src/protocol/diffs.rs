@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
@@ -5,7 +6,7 @@ use crate::space_names::SpaceSelector;
 
 /// Requests for what a workspace changed against its base and what
 /// conflicts with it, which the daemon reads in its worktree.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DiffMethod {
     DiffBase {

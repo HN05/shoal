@@ -4,6 +4,7 @@ use std::{fmt, net::SocketAddr, str::FromStr};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use base64::Engine as _;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 use shoal_ids::member_ids::MemberId;
@@ -223,14 +224,14 @@ impl PublicKey {
 }
 
 /// The joined machine an answer comes from, as the hub names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Machine {
     pub id: MemberId,
     pub name: String,
 }
 
 /// A machine or device paired with the hub, the hub's own machine included.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Member {
     pub id: MemberId,
     pub kind: MemberKind,
@@ -296,7 +297,7 @@ impl Member {
 
 /// The hub's listener: where it listens, which Shoal never encrypts, and the
 /// URL it advertises.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Listener {
     /// The address it is bound to; none while it cannot bind.
     pub address: Option<SocketAddr>,
@@ -307,14 +308,14 @@ pub struct Listener {
 }
 
 /// What `shoal hub ls` shows: the hub's listener and its members.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
     pub listener: Listener,
     pub members: Vec<Member>,
 }
 
 /// How a member reaches the hub.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Route {
     /// A WebSocket to the hub's URL.
@@ -334,7 +335,7 @@ impl fmt::Display for Route {
 }
 
 /// This machine's membership of a hub.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Membership {
     /// The ID the hub gave this machine.
     pub member: MemberId,
@@ -345,7 +346,7 @@ pub struct Membership {
 }
 
 /// The hub role this daemon takes, which `shoal status` shows.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "role", rename_all = "snake_case")]
 pub enum HubRole {
     /// It is the hub.
@@ -372,7 +373,7 @@ pub enum HubRole {
 /// A member whose credential the hub revoked, with the settings whose
 /// values it fetched from other machines' commands, which it may still
 /// hold, so they need rotating.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Revoked {
     pub member: Member,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -380,7 +381,7 @@ pub struct Revoked {
 }
 
 /// A setting whose value a machine fetched from another machine's command.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Fetched {
     pub setting: String,
     /// The name of the machine that ran the command.
@@ -390,7 +391,7 @@ pub struct Fetched {
 }
 
 /// What `shoal hub leave` did.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Left {
     pub membership: Membership,
     /// Whether the hub revoked the credential; one that could not be
@@ -399,7 +400,7 @@ pub struct Left {
 }
 
 /// What `shoal hub update` did on the hub.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HubUpdate {
     /// The version the hub ran.
     pub previous: String,

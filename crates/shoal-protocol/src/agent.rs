@@ -5,7 +5,16 @@
 /// a record loads the name it holds unchanged, so one saved before names
 /// were validated still loads.
 #[derive(
-    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Deserialize, serde::Serialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    serde::Deserialize,
+    serde::Serialize,
+    schemars::JsonSchema,
 )]
 #[serde(transparent)]
 pub struct Agent(String);
@@ -118,7 +127,9 @@ impl rusqlite::types::FromSql for Agent {
 /// The model and reasoning effort an agent runs with; each one left out
 /// keeps the tool's own. Values pass to the tool unchanged, which checks
 /// them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema,
+)]
 pub struct ModelChoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,

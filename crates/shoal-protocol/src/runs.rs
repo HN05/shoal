@@ -1,6 +1,7 @@
 //! The `shoal run` commands the daemon admits by their measured memory:
 //! what tells one command's runs apart from another's, and what the
 //! wrapper and the daemon say to each other about a run's admission.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::model::HeldBy;
@@ -9,7 +10,7 @@ use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
 /// What tells the runs of a `shoal run` command apart, whose peaks one
 /// estimate reads: a configured command's name, whatever arguments follow
 /// it, or the exact arguments of `shoal run -- …`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CommandKey {
     Named(String),
@@ -26,7 +27,7 @@ impl std::fmt::Display for CommandKey {
 }
 
 /// How a command asks for admission.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AdmitAs {
     /// A new run, which waits until it fits.
@@ -42,7 +43,7 @@ pub enum AdmitAs {
 
 /// Daemon → wrapper frames about a command's admission, after the
 /// [`AdmitCommand`](crate::protocol::QueueMethod::AdmitCommand) response.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AdmissionFrame {
     /// The command waits; `held` says for what at the last admission pass,
@@ -59,7 +60,7 @@ pub enum AdmissionFrame {
 }
 
 /// Wrapper → daemon frames about an admitted command.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RunReport {
     /// The run registered as `execution`, whose processes take its place

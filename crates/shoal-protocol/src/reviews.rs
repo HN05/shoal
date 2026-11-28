@@ -4,6 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 use shoal_states::states;
@@ -98,7 +99,9 @@ impl FailureReason {
 
 /// A review's ID, which the daemon numbers from 1 and the protocol and the
 /// store carry as an integer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct ReviewId(pub i64);
 
@@ -136,7 +139,7 @@ impl rusqlite::types::FromSql for ReviewId {
 
 /// A review queued or running in a workspace as a package of it was
 /// written, which the machine that imports the package queues again.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CarriedReview {
     pub target: ReviewTarget,
     /// The agent asked to review.
@@ -146,7 +149,7 @@ pub struct CarriedReview {
 }
 
 /// What a review covers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReviewTarget {
     /// The workspace's committed HEAD against its diff base.
@@ -162,7 +165,7 @@ pub enum ReviewTarget {
 }
 
 /// Who writes a review.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "by", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Author {
     /// Shoal, whose reviewer is a one-shot run of `agent`, with `model`
@@ -192,7 +195,7 @@ impl Author {
 
 /// One review: what it covers, who wrote it, how it ended, and the threads
 /// of its findings or comments.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub id: ReviewId,
     pub workspace_id: SpaceId,
@@ -240,7 +243,7 @@ pub struct Review {
 }
 
 /// What posting a PR review did.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "posted", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Posted {
     /// The review is on the PR.
@@ -331,7 +334,7 @@ impl Review {
 }
 
 /// A workspace's latest review as lists show it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewStatus {
     pub id: ReviewId,
     pub state: ReviewState,

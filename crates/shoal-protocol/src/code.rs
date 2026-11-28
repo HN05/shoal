@@ -2,6 +2,7 @@
 //! at, and how they follow the code as it changes.
 use std::{fmt, path::PathBuf};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 use shoal_states::states;
@@ -45,7 +46,7 @@ impl CodeState {
 }
 
 /// A place in a worktree that a new post points at.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewCodeRef {
     /// A file or directory, by absolute path, in the worktree of a space
     /// the caller's scope reaches, which the reference names.
@@ -59,7 +60,7 @@ pub struct NewCodeRef {
 }
 
 /// Where a reference's code is in one version of its file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CodeAt {
     /// The file or directory, relative to the worktree's root.
     pub path: String,
@@ -83,7 +84,7 @@ impl fmt::Display for CodeAt {
 
 /// A place a post points at: where it was made, which never changes, and
 /// where Shoal followed it to since.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CodeRef {
     pub id: i64,
     /// The space whose worktree it is in, still named once the space is

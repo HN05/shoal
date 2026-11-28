@@ -1,5 +1,6 @@
 //! A workspace's service containers: their config, and the Compose project
 //! Shoal records.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_states::states;
@@ -55,7 +56,7 @@ impl ContainerState {
 }
 
 /// A workspace's Compose project, as Shoal records it.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct ContainerProject {
     pub workspace_id: SpaceId,
     /// The Compose project name, which only this workspace's project has.
@@ -71,7 +72,7 @@ pub struct ContainerProject {
 }
 
 /// One service of a running project, as the runtime lists it.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct ContainerService {
     pub service: String,
     pub state: String,
@@ -79,7 +80,7 @@ pub struct ContainerService {
 }
 
 /// A container port the runtime published on this machine.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct PublishedPort {
     pub target: u16,
     pub published: u16,
@@ -88,7 +89,7 @@ pub struct PublishedPort {
 
 /// A workspace's project with its services as the runtime lists them, or
 /// why it could not.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct Containers {
     #[serde(flatten)]
     pub project: ContainerProject,
@@ -98,14 +99,14 @@ pub struct Containers {
 }
 
 /// The projects of one workspace or of every one.
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 pub struct ContainerOverview {
     pub projects: Vec<Containers>,
 }
 
 /// What a workspace's repository and this machine configure for its
 /// containers, and whether the runtime can run them.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
 pub struct ContainerCatalog {
     /// The Compose file; none gives the workspace no containers.
     pub compose: Option<String>,

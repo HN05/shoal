@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 
@@ -9,7 +10,7 @@ use crate::forge::numbers::CommentId;
 use crate::space_names::SpaceSelector;
 
 /// Requests about the issues, PRs and forge of a space's repository.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemMethod {
     LinkItem {
@@ -213,7 +214,7 @@ pub enum ItemMethod {
 
 /// A piece of a downloaded file, sent in order: its content type, if the
 /// forge named one, then its bytes in base64 pieces that each fit a frame.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadPiece {
     ContentType(String),
@@ -252,12 +253,12 @@ impl DownloadPiece {
 
 /// A piece of the JSON of an item read the client joins: a view, or an
 /// issue's details.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ViewPiece(pub String);
 
 /// Where an item request runs.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemContext {
     /// The space acting in its own repository. A chat without one acts in
@@ -286,7 +287,7 @@ impl ItemContext {
 /// repository or by URL on any forge, else the one an item's, run's or
 /// workflow's URL names, else the context's own. A request without a
 /// context comes from nowhere, which a URL makes enough.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct RepoTarget {
     #[serde(flatten)]
     pub context: Option<ItemContext>,

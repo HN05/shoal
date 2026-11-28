@@ -2,6 +2,7 @@
 //! on another: the screen one way, the viewer's keys and size the other,
 //! each as a tag, a length and the bytes.
 use anyhow::{Context as _, Result, bail, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
@@ -11,7 +12,7 @@ use crate::sessions::{HostName, Origin};
 pub const MAX_FRAME: usize = 1 << 20;
 
 /// The size of a terminal, in character cells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TerminalSize {
     pub rows: u16,
     pub columns: u16,
@@ -19,7 +20,7 @@ pub struct TerminalSize {
 
 /// The terminal on another machine, or on a device, that an attach shows a
 /// session in, and what it asks for.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Viewer {
     /// The session to attach, else the one `shoal attach` chooses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,7 +36,7 @@ pub struct Viewer {
 /// The terminal on another machine, or on a device, that shows a place of
 /// this one: what Shoal makes the terminal it runs there like, and how the
 /// host's apps there reach it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Terminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<TerminalSize>,
@@ -50,7 +51,7 @@ pub struct Terminal {
 
 /// An app of the viewer's that shows the sessions of a host's servers on
 /// several machines, connecting to each as a client of its own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ViewerApp {
     pub host: HostName,
     /// The label the app reports to each server.
@@ -66,7 +67,7 @@ impl Terminal {
 }
 
 /// The session an attach chose, and where its host keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChosenSession {
     pub name: String,
     pub place: Origin,
@@ -75,7 +76,7 @@ pub struct ChosenSession {
 /// What an attach run for a viewer on another machine reports to the
 /// daemon that runs it, a line each: the session it chose, then whether
 /// that session still runs once the viewer left it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttachReport {
     Chosen(ChosenSession),

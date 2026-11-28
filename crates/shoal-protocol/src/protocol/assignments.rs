@@ -1,11 +1,12 @@
 use super::{Forwarding, Target};
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
 /// Requests about a space's assignment: completion, ready marks and a
 /// workspace's stopped work.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AssignmentMethod {
     MarkDone {
@@ -46,7 +47,7 @@ pub enum AssignmentMethod {
 }
 
 /// A workspace's stopped agent or last session, by its execution.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedAgent {
     pub workspace: SpaceSelector,
     pub execution: ExecutionId,

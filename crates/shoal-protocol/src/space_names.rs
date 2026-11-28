@@ -1,6 +1,7 @@
 //! A space's name, which people read, and the selector a command takes a
 //! space by.
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
@@ -20,7 +21,9 @@ pub const MAX_SPACE_NAME_BYTES: usize = 160;
 /// whitespace and single spaces inside. It never selects a space and nothing
 /// is built from it, so names may repeat. A name a record holds reads as it
 /// was stored, whatever rule it predates.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(from = "String", into = "String")]
 pub struct SpaceName(String);
 
@@ -261,7 +264,7 @@ impl PartialEq<SpaceName> for String {
 /// What selects a space where a command takes one: its number, when all
 /// digits, else its ID, or `-` for the previous space a command acted on.
 /// A name never selects a space, since names can repeat.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub enum SpaceSelector {
     Number(SpaceNumber),

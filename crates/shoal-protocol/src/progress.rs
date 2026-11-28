@@ -1,6 +1,7 @@
 //! A space's progress: its status line, its plan's steps and what blocks
 //! the space or a step.
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -17,7 +18,7 @@ use crate::{
 pub const MAX_STEPS: usize = 50;
 
 /// A space's progress as its agent last reported it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Progress {
     /// One line in the agent's words; none until it sets one.
     pub status: Option<String>,
@@ -63,7 +64,7 @@ impl Progress {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Step {
     pub name: String,
     pub done: bool,
@@ -73,7 +74,7 @@ pub struct Step {
 }
 
 /// What blocks a space or one of its steps, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RecordedBlocker {
     pub kind: BlockerKind,
     /// The space's ID, or the issue's, PR's or CI run's URL.
@@ -112,7 +113,7 @@ states!(
 );
 
 /// A step as an agent's plan tool or task list reports it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PlanStep {
     pub name: String,
     pub state: StepState,
@@ -123,7 +124,7 @@ pub struct PlanStep {
 
 /// What blocks work until it clears. A URL of another kind than the
 /// variant's is refused as the blocker is read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", try_from = "BlockerFields")]
 pub enum Blocker {
     /// A space, or for a launch a queued launch of the same repository, by
@@ -138,7 +139,7 @@ pub enum Blocker {
 }
 
 /// How a [`Blocker`] reads, before its URL's kind is checked.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum BlockerFields {
     Space(String),
@@ -191,7 +192,7 @@ impl std::str::FromStr for Blocker {
 }
 
 /// A change to a space's progress.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ProgressChange {
     /// The status line; none clears it.

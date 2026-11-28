@@ -1,4 +1,5 @@
 //! A space's log, or Shoal's, as the daemon's event journal holds them.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -20,7 +21,7 @@ states!(
 
 /// The entries of a space's log, or Shoal's without `space`, that a
 /// subscription follows: the newest `limit` that `filter` shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LogTopic {
     pub space: Option<SpaceSelector>,
     pub filter: LogFilter,
@@ -28,7 +29,7 @@ pub struct LogTopic {
 }
 
 /// One event of a log, as `shoal internal events` prints it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum LogEntry {
     Event(Box<JournaledSpaceEvent>),

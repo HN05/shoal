@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Target};
@@ -5,7 +6,7 @@ use crate::space_names::SpaceSelector;
 
 /// Requests about the places a space's executions run in and those Shoal
 /// created for it, a workspace's or a chat's.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaceMethod {
     /// Where the space's executions run and the places Shoal created for

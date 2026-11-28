@@ -3,6 +3,7 @@
 use std::{collections::BTreeSet, fmt, path::PathBuf, str::FromStr};
 
 use anyhow::{Context as _, Result, bail};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceNumber};
 use shoal_refs::CommitId;
@@ -48,7 +49,7 @@ states!(
 );
 
 /// What an agent's hook reports about a tool call that changes files.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolChange {
     /// A tool that may change any file, such as a shell command, starts:
@@ -63,7 +64,7 @@ pub enum ToolChange {
 
 /// A change Shoal recorded: a hunk of one file in a space's worktree,
 /// numbered in that space's own sequence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Change {
     pub number: u32,
     /// The space whose worktree it is in.
@@ -129,7 +130,7 @@ impl Change {
 pub const MAX_DIFF_LEN: usize = 32 * 1024;
 
 /// A change with the lines it removed and added, which a diff shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangeDiff {
     #[serde(flatten)]
     pub change: Change,
@@ -264,7 +265,7 @@ impl fmt::Display for ChangeSize {
 
 /// A change as a command names it: `S.N`, change `N` of the space numbered
 /// `S`, or a bare `N` of the caller's own space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ChangeNumber {
     Full(ItemNumber),

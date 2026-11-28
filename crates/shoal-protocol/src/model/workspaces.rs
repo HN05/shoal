@@ -2,6 +2,7 @@
 use super::{QueuedJob, Space, SpaceLinks, Workdir};
 use crate::space_names::SpaceName;
 use crate::state::{AgentState, WorkspaceState};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::repository_ids::RepositoryId;
@@ -14,7 +15,7 @@ pub type Workspace = Space<Worktree>;
 
 /// What only a workspace has: the worktree it owns, with its branch, how it
 /// was made and set up, and its completion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename = "workspace")]
 pub struct Worktree {
     pub path: PathBuf,
@@ -81,7 +82,7 @@ impl Worktree {
 
 /// Whether Git created a workspace's worktree, with what its creation
 /// recorded.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Checkout {
     /// Its preparation still creates the worktree, from the plan its record
@@ -146,7 +147,7 @@ impl Checkout {
 
 /// The commit a workspace was created from, and the ref that named it, if
 /// any, which `shoal diff` compares against.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Base {
     pub commit: CommitId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -154,7 +155,7 @@ pub struct Base {
 }
 
 /// What a workspace's preparation waits for before it creates the worktree.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "for", rename_all = "snake_case")]
 pub enum PreparationWait {
     /// The work its agent waits for, by name or URL, on whose done branch
@@ -180,7 +181,7 @@ impl std::fmt::Display for PreparationWait {
 
 /// What a workspace has checked out: its branch, or the commit it was
 /// created at without one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Head {
     Branch(BranchName),
@@ -206,7 +207,7 @@ impl Head {
 
 /// The CPU and memory a workspace's processes use, from the daemon's latest
 /// sample of the processes carrying its identity.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceUsage {
     /// Percent of one core used since the previous sample; absent until the
     /// daemon has two.
@@ -233,7 +234,7 @@ fn is_zero(bytes: &u64) -> bool {
 }
 
 /// The commit a workspace without a branch started at, and what named it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StartingCommit {
     pub commit: CommitId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -267,7 +268,7 @@ impl StartingCommit {
 
 /// The workspace a copy was made from and the copy's starting checkpoint,
 /// which keeps what it started with for as long as the copy exists.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CopiedFrom {
     /// The workspace copied; `None` once it is removed.
     pub workspace: Option<WorkspaceRef>,
@@ -295,7 +296,7 @@ impl CopiedFrom {
 }
 
 /// What a workspace at a commit was created for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MadeFor {
     /// A branch or tag, by the name it was given.
@@ -314,7 +315,7 @@ impl std::fmt::Display for MadeFor {
 }
 
 /// Another workspace a record refers to, with its current name and branch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceRef {
     pub id: SpaceId,
     pub name: SpaceName,
@@ -445,7 +446,7 @@ pub fn no_branch(name: &str, action: &str) -> anyhow::Error {
 }
 
 /// A workspace on an existing branch, and whether it was already open.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct OpenedWorkspace {
     pub workspace: Workspace,
     pub reused: bool,
@@ -453,7 +454,7 @@ pub struct OpenedWorkspace {
 
 /// What `shoal refresh` did to a workspace: the HEAD it had and has, and
 /// what it was brought up to date with.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Refreshed {
     pub workspace: Workspace,
     /// What it was made from, as Git or Shoal names it, such as `main`,
@@ -470,7 +471,7 @@ pub struct Refreshed {
 }
 
 /// A branch a new workspace can take, local or on a remote.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Branch {
     pub name: BranchName,
     pub remote: Option<String>,

@@ -1,8 +1,9 @@
 //! What `shoal start` and `shoal contribute` start on, named by their
 //! positional argument.
-use std::{fmt, str::FromStr};
+use std::{borrow::Cow, fmt, str::FromStr};
 
 use anyhow::Result;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 
 use crate::forge::{
     ForgeRepo, IssueInput,
@@ -119,6 +120,16 @@ impl<'de> serde::Deserialize<'de> for StartTarget {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let input = String::deserialize(deserializer)?;
         input.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+impl JsonSchema for StartTarget {
+    fn schema_name() -> Cow<'static, str> {
+        "StartTarget".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string" })
     }
 }
 

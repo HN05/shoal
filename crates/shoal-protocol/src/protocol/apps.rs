@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{ConfigTarget, Forwarding, Lifetime, Target};
@@ -8,7 +9,7 @@ use crate::apps::{
 
 /// Requests of apps built on Shoal for their settings and their entries in
 /// the app store.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AppMethod {
     /// The table `[apps.<app>]` resolves to for `target` after every

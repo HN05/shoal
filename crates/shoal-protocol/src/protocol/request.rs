@@ -8,9 +8,10 @@ use super::{
     RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod, SimulatorMethod,
     SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, VERSION, WorkspaceMethod,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Request {
     pub protocol: u32,
     pub id: u64,
@@ -33,7 +34,7 @@ impl Request {
 }
 
 /// Every request; each decodes from its own spelling.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Method {
     /// Answered before the protocol check and authorization.
@@ -48,7 +49,7 @@ pub enum Method {
 }
 
 /// A request that resumes a connection rather than asking a domain.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Reattachment {
     /// Long-lived: an execution connection resumed after a daemon restart.
@@ -56,7 +57,7 @@ pub enum Reattachment {
 }
 
 /// A request one of the daemon's domains answers, by its domain.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Operation {
     Daemon(DaemonMethod),

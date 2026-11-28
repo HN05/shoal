@@ -1,8 +1,9 @@
 use super::{Forwarding, Target};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Requests about chats.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatMethod {
     /// `root_dir`, where a chat without a repository runs, prepared as
@@ -11,7 +12,7 @@ pub enum ChatMethod {
 }
 
 /// The answer to [`ChatMethod::ChatRoot`].
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ChatRoot {
     pub path: std::path::PathBuf,
 }

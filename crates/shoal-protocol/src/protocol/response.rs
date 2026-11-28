@@ -16,9 +16,10 @@ use crate::sim::{AuditEntry, Simulator, SimulatorCatalog};
 use crate::status::Inspection;
 use crate::status::SpaceStatus;
 use anyhow::{Context as _, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Response {
     pub protocol: u32,
     pub id: u64,
@@ -170,8 +171,8 @@ impl ErrorCode {
 
 // Keep payload conversions and variant names tied to the wire enum.
 macro_rules! response_bodies {
-    ($($variant:ident($payload:ty),)*) => {
-        #[derive(Debug, Serialize, Deserialize)]
+    ($($variant:ident($(#[$attribute:meta])* $payload:ty),)*) => {
+        #[derive(Debug, Serialize, Deserialize, JsonSchema)]
         #[serde(tag = "type", content = "data", rename_all = "snake_case")]
         pub enum Body {
             Ok,
@@ -186,7 +187,7 @@ macro_rules! response_bodies {
             /// A piece of the JSON of a body too large for one frame even
             /// in pages, such as a thread; a response's pieces join into it.
             Piece(String),
-            $($variant($payload),)*
+            $($variant($(#[$attribute])* $payload),)*
         }
 
         impl Body {
@@ -272,7 +273,10 @@ response_bodies! {
     MachineUnpaused(crate::pause::Unpaused),
     PlacementAsked(crate::hub::placement::Asked),
     Queued(crate::hub::routing::Queued),
-    AppConfig(Option<toml::Table>),
+    AppConfig(
+        #[schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")]
+        Option<toml::Table>
+    ),
     AppEntryPieces(Vec<crate::apps::store::EntryPiece>),
     AppEntries(Vec<crate::apps::store::Entry>),
     AppEntry(crate::apps::store::Entry),

@@ -7,12 +7,13 @@ use shoal_ids::space_ids::SpaceId;
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
 use crate::validate;
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     #[serde(default)]
@@ -25,7 +26,7 @@ pub struct Profile {
     pub runtime: String,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct SimConfig {
     pub max_booted: usize,
@@ -80,7 +81,7 @@ impl SimConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct SimRequest {
     /// Client-generated UUID that makes clean requests idempotent and auditable.
     pub request_id: String,
@@ -124,7 +125,7 @@ states!(SimulatorState {
     Failed => "failed",
 });
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct Simulator {
     pub id: String,
     pub udid: Option<String>,
@@ -146,7 +147,7 @@ pub struct Simulator {
 
 /// What could be created for a workspace: installed inventory, the policy,
 /// and the repository's preferred profiles.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SimulatorCatalog {
     pub device_types: Vec<DeviceType>,
     pub runtimes: Vec<Runtime>,
@@ -159,18 +160,18 @@ pub struct SimulatorCatalog {
 }
 
 /// Managed simulators and their leases.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SimulatorOverview {
     pub simulators: Vec<Simulator>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
 pub struct DeviceType {
     pub identifier: String,
     pub name: String,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Runtime {
     pub identifier: String,
@@ -221,14 +222,14 @@ states!(CleanAction {
     CreateAfterEviction => "create_after_eviction",
 });
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct EvictedDevice {
     pub id: String,
     pub udid: Option<String>,
     pub installed_apps: Option<usize>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CleanRequest {
     pub workspace_id: SpaceId,
     pub workspace_name: SpaceName,
@@ -248,7 +249,7 @@ pub struct CleanRequest {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AuditEntry {
     pub id: i64,
     #[serde(flatten)]

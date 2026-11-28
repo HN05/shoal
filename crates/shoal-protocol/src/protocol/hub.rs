@@ -1,11 +1,12 @@
 //! Requests about the hub: those the hub answers itself, and that a joined
 //! machine's daemon passes to it over its link.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
 use crate::hub::pairing::PairingCode;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HubMethod {
     /// A new pairing code from the hub. Answers with
@@ -44,7 +45,7 @@ pub enum HubMethod {
 }
 
 /// How a joining machine reaches the hub.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JoinVia {
     /// The hub's URL, with the code that admits it and the hub's key.

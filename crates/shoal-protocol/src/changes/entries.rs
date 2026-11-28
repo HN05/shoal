@@ -2,6 +2,7 @@
 //! its history shows between its posts. A thread's entries stay within
 //! [`MAX_ENTRIES_BYTES`] however much work it holds, so it still fits one
 //! response: older entries sum up their files, then merge.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -12,7 +13,7 @@ use crate::threads::ThreadSpace;
 pub const MAX_ENTRIES_BYTES: usize = 8 * 1024;
 
 /// What one turn of one agent changed for a thread.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangeEntry {
     /// When its first change was made.
     pub at: crate::time::UnixTime,
@@ -35,7 +36,7 @@ pub struct ChangeEntry {
 
 /// A file a change entry changed, with the lines its hunks added and
 /// removed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EntryFile {
     pub path: String,
     pub kind: ChangeKind,
@@ -45,7 +46,7 @@ pub struct EntryFile {
 
 /// Text files an entry no longer names, with the lines their hunks added
 /// and removed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoreFiles {
     pub files: u32,
     pub added: u64,

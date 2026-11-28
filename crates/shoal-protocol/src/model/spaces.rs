@@ -4,12 +4,13 @@ use super::{Chat, Workspace};
 mod record;
 use crate::space_names::{SpaceName, SpaceSelector};
 pub use record::{ByKind, Part, Space, SpacePart, Workdir};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 
 /// Where the space a request names runs, among those the caller sees.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Located {
     Here(Box<Space>),
@@ -41,7 +42,7 @@ pub struct Everywhere {
 
 /// How the request a picker offers spaces for judges one of them. The
 /// daemon of the space's machine decides it with the request's own check.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "offer", rename_all = "snake_case")]
 pub enum Offer {
     /// The request acts on it.
@@ -54,7 +55,7 @@ pub enum Offer {
 }
 
 /// How the request a picker offers spaces for judges the space `space`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceOffer {
     pub space: SpaceId,
     #[serde(flatten)]
@@ -64,7 +65,7 @@ pub struct SpaceOffer {
 /// A piece of [`Everywhere`], which a response carries in pages: this
 /// machine's spaces, then the pieces of the hub's view, or why the hub
 /// could not be asked.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[expect(clippy::large_enum_variant, reason = "a page holds a few spaces")]
 pub enum EverywherePart {
@@ -114,7 +115,7 @@ impl Everywhere {
 
 /// Another space a record refers to, with its current name, and its branch
 /// when it is a workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceRef {
     pub id: SpaceId,
     pub name: SpaceName,
@@ -123,7 +124,7 @@ pub struct SpaceRef {
 }
 
 /// What only the kind of space a [`SpaceRef`] refers to has.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RefPart {
     Workspace {
@@ -177,14 +178,14 @@ pub struct SpaceMode<'a> {
 
 /// A space after it took a new name, with the name it had before, which
 /// the places shown for it may still show.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RenamedSpace {
     pub space: Space,
     pub previous_name: SpaceName,
 }
 
 /// Something a space links or a workspace holds, for finding that space.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpaceTarget {
     /// An issue, PR or CI run number or URL.

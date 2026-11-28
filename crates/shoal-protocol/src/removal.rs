@@ -1,6 +1,7 @@
 //! What removing a space would discard, what the caller confirmed, and what
 //! the removal did.
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
@@ -11,7 +12,7 @@ use crate::state::WorkspaceState;
 #[cfg(test)]
 mod tests;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RemovalCheck {
     pub workspace: Workspace,
     pub running_commands: usize,
@@ -61,7 +62,7 @@ pub struct RemovalCheck {
 }
 
 /// What removing a space at a request would do.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceRemovalCheck {
     pub space: Space,
     /// What removing its worktree would discard; none for a space without
@@ -100,7 +101,7 @@ impl SpaceRemovalCheck {
 
 /// What a manual removal may delete that neither a branch nor a remote
 /// keeps. The removal's checkpoint keeps it until it expires.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UnsavedWork {
     /// What the caller saw and confirmed: uncommitted and untracked files,
@@ -252,20 +253,23 @@ pub struct RemovalResult {
     pub children: Vec<crate::space_names::SpaceName>,
 }
 
+/// How a [`RemovalResult`] writes: the existing response shape, without
+/// storing a second source of truth for deletion. Deserialization likewise
+/// uses only the outcome.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RemovalResult")]
+struct RemovalResponse<'a> {
+    removed: bool,
+    branch: &'a Option<BranchName>,
+    branch_deleted: bool,
+    branch_outcome: &'a BranchOutcome,
+    hook_error: &'a Option<String>,
+    children: &'a [crate::space_names::SpaceName],
+}
+
 impl Serialize for RemovalResult {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        // Keep the existing response shape, but never store a second source of
-        // truth for deletion. Deserialization likewise uses only the outcome.
-        #[derive(Serialize)]
-        struct Response<'a> {
-            removed: bool,
-            branch: &'a Option<BranchName>,
-            branch_deleted: bool,
-            branch_outcome: &'a BranchOutcome,
-            hook_error: &'a Option<String>,
-            children: &'a [crate::space_names::SpaceName],
-        }
-        Response {
+        RemovalResponse {
             removed: self.removed,
             branch: &self.branch,
             branch_deleted: self.branch_outcome.is_deleted(),
@@ -274,6 +278,16 @@ impl Serialize for RemovalResult {
             children: &self.children,
         }
         .serialize(serializer)
+    }
+}
+
+impl JsonSchema for RemovalResult {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        RemovalResponse::schema_name()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        RemovalResponse::json_schema(generator)
     }
 }
 

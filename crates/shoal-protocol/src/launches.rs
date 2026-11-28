@@ -2,6 +2,7 @@
 //! agent.
 use std::{collections::BTreeMap, path::PathBuf};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use shoal_ids::{agent_session_ids::AgentSessionId, checkpoint_numbers::CheckpointNumber};
@@ -24,7 +25,7 @@ pub use target::StartTarget;
 /// What `shoal start` takes, as the command line gave it. The daemon decides
 /// what it leaves out, such as the mode, the kind of space and the
 /// repository.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Launch {
     /// The positional argument: a registered repository, or an issue, PR,
     /// CI run or branch it starts on.
@@ -163,7 +164,7 @@ pub struct Launch {
 
 /// What a launch forwarded from another joined machine carries of what that
 /// machine read for it, in a form this machine reads alike.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Carried {
     /// The URL of the origin of the repository it starts in, which this
     /// machine registers as a URL clone where it has none of it.
@@ -185,7 +186,7 @@ pub struct Carried {
 }
 
 /// A copy that another joined machine carried here for a launch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CarriedCopy {
     /// The commit on the launch's base keeping the copied files, which its
     /// new branch starts with unsaved.
@@ -196,7 +197,7 @@ pub struct CarriedCopy {
 }
 
 /// What a setup launch sets up, which decides the space its agent starts in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Setup {
     /// The config of the repository the launch names, in a workspace on its
@@ -208,7 +209,7 @@ pub enum Setup {
 }
 
 /// What made a launch, which the journal records with its agent's start.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LaunchSource {
     /// A start someone made, such as with `shoal start`.
@@ -227,7 +228,7 @@ impl std::fmt::Display for LaunchSource {
 }
 
 /// The issue or PR a start names.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemChoice {
     /// One a terminal picks among the repository's open ones.
@@ -254,7 +255,7 @@ impl From<Option<ItemInput>> for ItemChoice {
 }
 
 /// A space a start names, or the one it is made in.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpaceChoice {
     /// The workspace the start is made in.

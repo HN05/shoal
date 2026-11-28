@@ -1,9 +1,10 @@
 //! What Shoal reports of a space to the terminal its agent runs in, through
 //! the Program Status Protocol (OSC 7501).
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A report of a space's status, which replaces the one before it whole.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProgramStatus {
     #[serde(flatten)]
     pub state: ProgramState,
@@ -20,7 +21,7 @@ pub struct ProgramStatus {
 }
 
 /// The protocol's states Shoal reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ProgramState {
     Idle,
@@ -40,7 +41,7 @@ pub enum ProgramState {
 }
 
 /// What a blocked space waits for the user to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Waits {
     /// Approve or deny something.

@@ -11,13 +11,14 @@ use std::{
 };
 
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::integrations::IntegrationKind;
 use shoal_ids::agent_session_ids::AgentSessionId;
 
 /// A file of an agent's session, copied unread.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionFile {
     /// The agent whose session it belongs to.
     pub agent: crate::agent::Agent,
@@ -40,7 +41,7 @@ impl SessionFile {
 }
 
 /// A session file with its contents at `contents`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CarriedSessionFile {
     pub file: SessionFile,
     pub contents: PathBuf,
@@ -48,7 +49,7 @@ pub struct CarriedSessionFile {
 
 /// A session an agent of a space reported. Sessions its hooks never
 /// reported, such as those before a `/clear`, stay unknown.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReportedSession {
     pub agent: crate::agent::Agent,
     pub session: AgentSessionId,
@@ -66,7 +67,7 @@ pub struct ReportedSession {
 /// A session on one side of a handoff of a space's work from one agent tool
 /// to another: the agent, the session it reported, if it reported one, and
 /// the tool whose format its files are in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HandedOverSession {
     pub agent: crate::agent::Agent,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,7 +77,7 @@ pub struct HandedOverSession {
 
 /// The sessions a space's agents reported, with what says where their
 /// files are.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceSessions {
     pub sessions: Vec<ReportedSession>,
     /// The tool of each agent with a session, by agent name, as the space's
@@ -87,7 +88,7 @@ pub struct SpaceSessions {
 }
 
 /// A session a space's agent reported, with its files on this machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Transcript {
     #[serde(flatten)]
     pub session: ReportedSession,
@@ -106,7 +107,7 @@ pub struct Transcript {
 
 /// The session a client follows, sent before its files' bytes. The space's
 /// ID follows it again where its number may name another space by then.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FollowedSession {
     #[serde(flatten)]
     pub session: ReportedSession,
@@ -116,7 +117,7 @@ pub struct FollowedSession {
 
 /// How far a client read a followed file, and how long the file was then,
 /// which tells a file its tool wrote anew, shorter, once it follows again.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReadTo {
     pub offset: u64,
     pub size: u64,
@@ -125,7 +126,7 @@ pub struct ReadTo {
 /// Bytes of a followed session's file, as its tool wrote them from
 /// `offset` on. A file that shrank, as one its tool wrote again, comes
 /// again from offset 0.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionBytes {
     /// The file, relative to its tool's session directory; the
     /// transcript or another file of the session.

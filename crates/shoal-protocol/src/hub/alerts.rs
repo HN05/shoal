@@ -1,5 +1,6 @@
 //! The alerts a hub's machines keep, and the one sequence their numbers
 //! come from. `docs/design/hub.md` says how the hub numbers and copies them.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 
@@ -7,7 +8,7 @@ use crate::alerts::Alert;
 
 /// What a machine reports of the alerts it keeps, which the hub answers
 /// with an [`AlertNumbering`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertsReport {
     /// The spares the hub kept for it that it has not used, smallest
     /// first.
@@ -25,7 +26,7 @@ pub struct AlertsReport {
 }
 
 /// What a machine reports of the user's alerts it keeps.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UsersAlerts {
     /// Every one, which replaces what the hub had for it, as a machine
@@ -43,7 +44,7 @@ pub enum UsersAlerts {
 /// What the hub writes on the stream a member follows the other machines'
 /// alerts to the user on, one JSON line each; every alert names the machine
 /// that keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertCopies {
     /// Every other machine's, which replace what the member had, as the
@@ -63,7 +64,7 @@ pub enum AlertCopies {
 
 /// The alert numbers the hub keeps for a machine, which it answers each of
 /// the machine's reports of its alerts with.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertNumbering {
     /// The numbers the machine gives its new alerts, smallest first.
     pub spares: Vec<i64>,
@@ -83,7 +84,7 @@ pub struct AlertNumbering {
 /// What a machine did to another machine's alerts to the user, which the
 /// hub passes on to the machine that keeps them: those it read, and those
 /// it cleared.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertMarks {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub read: Vec<i64>,
@@ -99,7 +100,7 @@ impl AlertMarks {
 
 /// The number `to` an alert takes instead of `from`, which another
 /// machine's alert took first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertRenumbering {
     pub from: i64,
     pub to: i64,

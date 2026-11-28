@@ -1,10 +1,11 @@
 //! The default branch's sync with its remote.
 use super::PulledBranch;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 
 /// How the background sync of a repository's default branch went.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckoutSync {
     pub repository_id: RepositoryId,
     /// When the default branch last followed its remote.
@@ -19,7 +20,7 @@ pub struct CheckoutSync {
 }
 
 /// A repository's remote fetched and its local default branch fast-forwarded.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SyncedRepository {
     pub repository_id: RepositoryId,
     /// The default branch's upstream remote, absent when it has none.

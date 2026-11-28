@@ -2,6 +2,7 @@
 //! do at once, after approval, or not at all. Values are ordered from the
 //! narrowest to the widest: `deny` < `propose` < `gate` < `direct`.
 use anyhow::{Context, Result, bail};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -71,7 +72,18 @@ macro_rules! permission_keys {
     ($($(#[$doc:meta])* $field:ident: $key:ident => $name:literal, $value:ty;)+) => {
         /// What a scoped agent may do at once, after approval, or not at all, as
         /// one layer writes it; resolving the config fills what no layer sets.
-        #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Options)]
+        #[derive(
+            Debug,
+            Default,
+            Clone,
+            Copy,
+            PartialEq,
+            Eq,
+            Serialize,
+            Deserialize,
+            Options,
+            JsonSchema,
+        )]
         #[serde(default, deny_unknown_fields)]
         #[options(resolved = Self)]
         pub struct PermissionsConfig {
@@ -90,7 +102,7 @@ macro_rules! permission_keys {
         );
 
         /// A space's effective permissions.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
         pub struct Permissions {
             $(pub $field: Permission<$value>,)+
         }
@@ -304,7 +316,7 @@ impl PermissionsConfig {
 /// What `--permission` assignments change in the permissions an agent was
 /// given: each key `set` names takes its value, each `KEY=mode` in `dropped`
 /// loses the one it was given, and the rest keep theirs.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PermissionChange {
     #[serde(default, skip_serializing_if = "PermissionsConfig::is_empty")]
     pub set: PermissionsConfig,
@@ -427,7 +439,7 @@ states!(
 );
 
 /// One effective permission and where it comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Permission<T> {
     pub value: T,
     pub from: PermissionSource,

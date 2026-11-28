@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
@@ -5,7 +6,7 @@ use crate::space_names::SpaceSelector;
 use crate::{executions::ExecutionKind, processes::Identity};
 
 /// Requests that run tracked commands, agents included, in a space.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[expect(
     clippy::large_enum_variant,
@@ -69,7 +70,7 @@ pub enum ExecutionMethod {
 
 /// A signal that ends an execution's session, as closing its terminal,
 /// logging out or shutting down sends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionSignal {
     Hangup,

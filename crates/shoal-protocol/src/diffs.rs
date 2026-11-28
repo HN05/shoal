@@ -1,10 +1,11 @@
 //! A workspace's diff as its own machine's Git writes it, for a caller on
 //! another machine, whose own Git decides its colour and pager.
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// How the caller shows a streamed diff, as its own Git would show it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DiffDisplay {
     /// Whether Git colours the diff.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -16,7 +17,7 @@ pub struct DiffDisplay {
 }
 
 /// A frame of a streamed diff: what Git wrote, then how it exited.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DiffOutput {
     /// Bytes Git wrote to its standard output, in standard base64.

@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Target};
@@ -5,7 +6,7 @@ use crate::space_names::SpaceSelector;
 
 /// Requests about how `shoal merge` merges a space's work and what a local
 /// merge of a workspace does.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MergingMethod {
     /// How `shoal merge` merges the space's work, from the open PRs it

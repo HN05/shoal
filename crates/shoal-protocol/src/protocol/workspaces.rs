@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
@@ -8,7 +9,7 @@ use crate::space_names::SpaceSelector;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 
 /// Requests that create, inspect and change workspaces.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkspaceMethod {
     OpenBranch {
@@ -136,7 +137,7 @@ pub enum WorkspaceMethod {
 
 /// What a new workspace leaves out, for workspaces on a branch and at a
 /// commit alike.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CreationOptions {
     /// The new workspace's name, which otherwise derives from what it is
     /// created for.
@@ -162,7 +163,7 @@ impl CreationOptions {
 }
 
 /// Where a workspace at a commit starts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CommitStart {
     /// A revision as `--base` names it; `None` for the default branch.
@@ -174,7 +175,7 @@ pub enum CommitStart {
 
 /// The workspace a new one copies: its current files, or one of its
 /// checkpoints, of a live or a removed workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CopySource {
     /// The workspace's number, name or ID; a removed workspace's name or
     /// ID only with `checkpoint`.
@@ -185,7 +186,7 @@ pub struct CopySource {
 
 /// The workspace a copy takes its files from, live or removed, and its
 /// repository.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CopyOrigin {
     pub workspace: shoal_ids::space_ids::SpaceId,
     pub repository: shoal_ids::repository_ids::RepositoryId,
@@ -193,7 +194,7 @@ pub struct CopyOrigin {
 
 /// PR `number`'s head, which `origin` serves under `reference`, expected at
 /// `commit`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PullHead {
     pub number: PullNumber,
     pub reference: String,

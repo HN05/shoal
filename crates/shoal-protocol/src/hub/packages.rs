@@ -2,6 +2,7 @@
 //! machine takes a space over while its own is gone.
 use std::collections::HashSet;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_states::states;
@@ -14,7 +15,7 @@ use crate::{
 /// The package the hub keeps of a space whose machine is offline: the
 /// space as the package records it, and when its machine built it, so
 /// what changed after is not in it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct KeptPackage {
     pub record: RemovedSpace,
     pub built_at: UnixTime,
@@ -69,7 +70,7 @@ impl Handing {
 }
 
 /// Where the hub sends a space a machine hands over.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "to", content = "decision", rename_all = "snake_case")]
 pub enum Destination {
     /// The machine the decision names continues it.

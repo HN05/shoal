@@ -1,8 +1,9 @@
 //! The numbers of threads and approval requests: the number of the space
 //! they belong to, then the item's own number within it, written `3.2`.
-use std::{fmt, str::FromStr};
+use std::{borrow::Cow, fmt, str::FromStr};
 
 use anyhow::{Context, Result, bail};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize, ser::SerializeStruct};
 
 use shoal_ids::space_ids::SpaceNumber;
@@ -96,6 +97,24 @@ impl<'de> Deserialize<'de> for ItemNumber {
         Ok(Self {
             space: space_number,
             item,
+        })
+    }
+}
+
+impl JsonSchema for ItemNumber {
+    fn schema_name() -> Cow<'static, str> {
+        "ItemNumber".into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "object",
+            "properties": {
+                (FIELDS[0]): generator.subschema_for::<SpaceNumber>(),
+                (FIELDS[1]): generator.subschema_for::<u32>(),
+                (FIELDS[2]): { "type": "string" },
+            },
+            "required": FIELDS,
         })
     }
 }

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use crate::space_names::SpaceName;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
@@ -204,7 +205,7 @@ states!(Sender {
     Shoal => "shoal",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Alert {
     pub id: i64,
     pub created_at: crate::time::UnixTime,
@@ -272,7 +273,7 @@ impl Alert {
 /// delivered of each machine's alerts, since each machine's come in their
 /// own order. Written as this machine's number, then `,MACHINE=NUMBER` for
 /// each other machine.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AlertCursor {
     pub here: i64,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -328,7 +329,7 @@ impl std::str::FromStr for AlertCursor {
 /// Where an alert went: the alerts recorded, which their sender may
 /// withdraw while unread, to the user or the spaces it reached, or passed
 /// up to a coordinator on another machine.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Sent {
     /// The IDs of the alerts recorded, one for each recipient that took it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -344,7 +345,7 @@ pub struct Sent {
     pub reached: Reached,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Cleared {
     /// Alerts deleted, read or not.
     pub cleared: u64,
@@ -352,7 +353,7 @@ pub struct Cleared {
 
 /// The spaces a message reached, by whether their agent receives it now or
 /// once it next runs, or they have none.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reached {
     /// The spaces whose agent runs.
     pub now: ReachedSpaces,
@@ -379,7 +380,7 @@ impl Reached {
 }
 
 /// Workspaces and chats that refused a message.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Refused {
     pub workspaces: Vec<RefusedSpace>,
     pub chats: Vec<RefusedSpace>,
@@ -392,7 +393,7 @@ impl Refused {
 }
 
 /// A space that refused a message, with why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RefusedSpace {
     #[serde(flatten)]
     pub space: Recipient,
@@ -400,14 +401,14 @@ pub struct RefusedSpace {
 }
 
 /// Workspaces and chats a message reached.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReachedSpaces {
     pub workspaces: Vec<Recipient>,
     pub chats: Vec<Recipient>,
 }
 
 /// A space a message was sent to, by its number, ID and name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Recipient {
     pub number: SpaceNumber,
     pub id: SpaceId,

@@ -1,11 +1,12 @@
 //! A space's assignment: what marking it done records.
 use anyhow::{Context as _, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::files::NewFile;
 
 /// What `shoal done` records besides the HEAD it binds to.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Done {
     /// Remove the space once nothing keeps it, even when `[cleanup.done]
     /// enabled` is false.

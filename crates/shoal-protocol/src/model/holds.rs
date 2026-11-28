@@ -1,9 +1,10 @@
 //! Holds that keep a space from cleanup.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 
 /// A caller-named claim that a space is still in use.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceHold {
     pub space_id: SpaceId,
     pub name: String,

@@ -1,4 +1,5 @@
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
@@ -6,7 +7,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use super::{Forwarding, Lifetime, Target};
 
 /// Requests between a space's agents and the daemon.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentMethod {
     /// The caller's execution, when scoped, is recorded as the reporter,
@@ -212,21 +213,21 @@ pub enum AgentMethod {
 
 /// Whether updates wait for a space's agent, as
 /// [`AgentMethod::UpdatesWaiting`] answers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WaitingUpdates {
     pub waiting: bool,
 }
 
 /// Whether the turn a wake hook starts goes ahead: not when a stop of the
 /// agent came first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WokenTurn {
     pub starts: bool,
 }
 
 /// Why a wake hook ended without starting its agent's turn, apart from a
 /// newer delivery taking its updates, which the daemon sees itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WakeEnd {
     /// The agent's process exited.
@@ -240,7 +241,7 @@ pub enum WakeEnd {
 }
 
 /// What an agent reports when a turn ends.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnEnd {
     /// How long its prompt cache lives after the turn, as its own settings
     /// give it.
@@ -260,7 +261,7 @@ impl TurnEnd {
 }
 
 /// A change to the subagents an agent runs, as its hooks report it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SubagentChange {
     /// The subagent its AI tool names `agent_id` started.

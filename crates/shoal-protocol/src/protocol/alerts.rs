@@ -1,10 +1,11 @@
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
 
 /// Requests about alerts.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertMethod {
     /// The alerts for `to`, oldest first: the oldest unread ones when
@@ -82,7 +83,7 @@ impl AlertMethod {
 }
 
 /// Whose alerts a listing reads.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertsFor {
     /// The user's.
@@ -95,7 +96,7 @@ pub enum AlertsFor {
 }
 
 /// Where an alert goes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlertTarget {
     /// Up from the caller's space: to its coordinator, the agent of the

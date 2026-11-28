@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{CreationOptions, Forwarding, Target};
@@ -13,7 +14,7 @@ use crate::{
 /// work over in a new session from copies of the space's sessions, told
 /// `note` after its mode's instructions. Without one, the agent goes on from
 /// a fork of its session.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<Agent>,
@@ -26,7 +27,7 @@ pub struct AgentChange {
 }
 
 /// The answer to [`ConversionMethod::ConvertAgent`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AgentSwitch {
     pub space: crate::model::Space,
     pub from: Option<Agent>,
@@ -43,7 +44,7 @@ impl AgentChange {
 
 /// Requests that turn a space into the other kind, keeping it with its
 /// number, links and children.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversionMethod {
     /// Turn the chat `chat` into a workspace on `branch`, an existing branch

@@ -3,6 +3,7 @@
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context as _, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::text_key;
 
@@ -92,7 +93,7 @@ fn quoted(text: &str) -> String {
 text_key!(PairingCode);
 
 /// A pairing code the hub issued, which it takes once until `expires_at`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Pairing {
     pub code: PairingCode,
     pub expires_at: UnixTime,

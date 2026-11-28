@@ -1,5 +1,6 @@
 //! Absorbing a space into one above it: what `shoal absorb` asks and what
 //! the absorbed space's work became.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
@@ -12,7 +13,7 @@ use crate::{
 
 /// Fold the space `space` into the space `into`, which takes its work,
 /// links, files, threads and children, then remove it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Absorb {
     pub space: SpaceSelector,
     /// The space that takes the work: the caller's own by default, or for
@@ -35,7 +36,7 @@ pub struct Absorb {
 }
 
 /// What absorbing a space did; its removal goes on in the background.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Absorbed {
     /// The absorbed space.
     pub space: SpaceRef,
@@ -72,7 +73,7 @@ pub struct Absorbed {
 
 /// An absorbed space's branch, merged into the branch of the space that
 /// took it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AbsorbedCode {
     pub branch: BranchName,
     pub into: BranchName,

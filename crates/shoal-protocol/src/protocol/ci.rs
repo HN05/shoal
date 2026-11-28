@@ -1,8 +1,9 @@
 use super::{Forwarding, Target};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Whose CI runs a list reads.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunsOf {
     /// The branch its filter names, by default the workspace's, a chat's
@@ -22,7 +23,7 @@ impl RunsOf {
 }
 
 /// Requests about CI checks and workflow runs of the target repository.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CiMethod {
     /// The log of a failed check of a PR.

@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -33,7 +34,7 @@ pub const MAX_SURFACE_BYTES: usize = 32 * 1024;
 /// One surface: an A2UI `createSurface` message that carries its
 /// components and initial data model, never updated after it is posted.
 /// It is what [`Surface::checked`] accepted, or a post's stored surface.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Surface(Value);
 

@@ -3,6 +3,7 @@
 use super::{Checkpoint, Head, OpenedWorkspace, SpaceLinks, SpaceRef};
 use crate::space_names::SpaceName;
 use anyhow::Context as _;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -39,7 +40,7 @@ shoal_states::states!(EventCause {
 });
 
 /// A Git worktree under a repository's Shoal directory that no workspace owns.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UntrackedWorktree {
     pub repository_id: RepositoryId,
     pub path: std::path::PathBuf,
@@ -47,7 +48,7 @@ pub struct UntrackedWorktree {
 
 /// A branch removal kept because only it has some commits: none of them is on
 /// a remote or the default branch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptBranch {
     pub repository_id: RepositoryId,
     /// The repository's name, or its path when it has none.
@@ -63,7 +64,7 @@ pub struct KeptBranch {
 }
 
 /// A kept branch to delete, at the commit the user saw.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BranchTarget {
     pub repository_id: RepositoryId,
     pub branch: BranchName,
@@ -71,7 +72,7 @@ pub struct BranchTarget {
 }
 
 /// What `shoal restore` recreates of a removed space until `expires_at`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemovedSpace {
     /// Named as removal records and exports of workspaces have always
     /// named it.
@@ -107,7 +108,7 @@ pub struct RemovedSpace {
 }
 
 /// What a removal keeps of a space of one kind.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum RemovedKind {
     Chat {
@@ -120,7 +121,7 @@ pub enum RemovedKind {
 
 /// What a removal keeps of a chat only: how its agent ran, and where; the
 /// record's agents and last sessions keep the agent itself.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptChat {
     /// The mode its agent ran in, which its restore keeps.
     pub mode: crate::config::modes::ModeName,
@@ -140,7 +141,7 @@ pub struct KeptChat {
 }
 
 /// What a removal keeps of a workspace only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptWorkspace {
     /// The checkpoint taken at removal.
     pub checkpoint: Checkpoint,
@@ -165,7 +166,7 @@ pub struct KeptWorkspace {
 
 /// A removed space's record and where it is kept: here, or on another
 /// joined machine, which the hub lists as keeping it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LocatedRemoved {
     Here(Box<RemovedSpace>),
@@ -256,7 +257,7 @@ impl RemovedSpace {
 }
 
 /// A space `shoal restore` opened again from its removal record.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RestoredSpace {
     Workspace(Box<RestoredWorkspace>),
@@ -284,7 +285,7 @@ impl RestoredSpace {
 /// A chat `shoal restore` recorded again from its removal record, stopped,
 /// with its stopped agent and last session saved; the caller links its PRs
 /// and restores its agent.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RestoredChat {
     pub chat: super::Chat,
     pub removed: RemovedSpace,
@@ -298,7 +299,7 @@ pub struct RestoredChat {
 
 /// A workspace `shoal restore` opened again from its removal record; the
 /// caller sets it up and links its PRs.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RestoredWorkspace {
     pub opened: OpenedWorkspace,
     pub removed: RemovedSpace,

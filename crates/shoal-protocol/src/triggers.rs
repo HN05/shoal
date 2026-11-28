@@ -1,4 +1,5 @@
 //! Triggers and the runtime state the daemon keeps for each.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_states::states;
@@ -52,7 +53,7 @@ states!(
 );
 
 /// What became of a firing `shoal trigger run` made.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Fired {
     /// It reached a run.
@@ -62,7 +63,7 @@ pub enum Fired {
 }
 
 /// One run of a trigger, as its history keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TriggerRun {
     /// When it fired, or the scheduled time it skipped.
     pub at: UnixTime,
@@ -82,7 +83,7 @@ pub struct TriggerRun {
 
 /// A configured trigger with its runtime state, as `shoal trigger ls`
 /// lists it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TriggerStatus {
     pub name: String,
     /// The registered repository whose config defines it; none for the
@@ -100,7 +101,7 @@ pub struct TriggerStatus {
 
 /// An HTTP request to a webhook trigger, or the sample `shoal trigger run`
 /// gives one.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WebhookRequest {
     /// Its headers in the order sent, a repeated one once per value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

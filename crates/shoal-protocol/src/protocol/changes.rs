@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Target};
@@ -8,7 +9,7 @@ use crate::{
 };
 
 /// Requests about the changes Shoal records of agents' worktrees.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ChangeMethod {
     /// What a tool call of the caller's agent changed in its space's
@@ -89,7 +90,7 @@ impl ChangeFilter {
 
 /// Which changes a reading returns: a thread's, those made since one of
 /// its posts with `since`, else a space's latest.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ChangeFilter {
     /// The space whose changes to read, the caller's own by default.
     #[serde(default, skip_serializing_if = "Option::is_none")]

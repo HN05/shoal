@@ -1,5 +1,6 @@
 //! Requests for a repository's config, and the layers they return.
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{Forwarding, Target};
@@ -7,7 +8,7 @@ use crate::space_names::SpaceSelector;
 
 /// Requests for the repository config of a space, a repository or the
 /// global config alone.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigMethod {
     /// The config file the repository of the space `space` tracks, as
@@ -59,7 +60,7 @@ impl ConfigMethod {
 /// Whose repository config: a space's, a workspace's worktree file under
 /// the saved config or a chat's repository's; the registered checkout's
 /// before a workspace exists; or none, for the global config alone.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigTarget {
     Space(crate::space_names::SpaceSelector),
@@ -85,7 +86,7 @@ impl ConfigTarget {
 
 /// A target's repository config layers as the daemon read them. The
 /// protocol carries them without reading them; `shoal-core` parses them.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct RepositoryLayers(serde_json::Value);
 

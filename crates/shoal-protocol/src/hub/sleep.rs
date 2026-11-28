@@ -1,11 +1,12 @@
 //! What a machine tells the hub of its power and its sleep.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 
 use crate::time::UnixTime;
 
 /// How a machine is powered as it reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Power {
     /// Whether it runs on its battery, not on external power.
     pub on_battery: bool,
@@ -28,7 +29,7 @@ impl Power {
 /// A space whose package the hub keeps lacks changes as its machine goes
 /// to sleep: since when, none where the machine cannot tell, as one that
 /// keeps no packages current.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Lagging {
     pub space: SpaceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]

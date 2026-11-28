@@ -3,11 +3,14 @@
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A shared file, as its name below the shared config's directory reads:
 /// `shared.toml`, `modes/<name>.md` or `rules/<name>.md`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(try_from = "String", into = "String")]
 pub enum FileName {
     /// `shared.toml`.

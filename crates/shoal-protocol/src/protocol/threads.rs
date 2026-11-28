@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
@@ -10,7 +11,7 @@ use crate::threads::{
 use shoal_ids::space_ids::SpaceId;
 
 /// Requests about threads.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadMethod {
     /// Open a thread with the space `to` names, else with the caller's

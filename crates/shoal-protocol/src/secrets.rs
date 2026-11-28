@@ -3,12 +3,13 @@
 use crate::config::repo::Lifetime;
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{approvals::SecretSpecification, config::value::Value};
 
 /// A request to fetch a configured secret.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct SecretRequest {
     pub reason: Option<String>,
     /// The source the caller will fetch from, when it was resolved earlier: a
@@ -17,7 +18,7 @@ pub struct SecretRequest {
 }
 
 /// The caller may fetch the named secret.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SecretGrant {
     pub name: String,
     /// False when the secret needs no decision for this caller.
@@ -25,7 +26,7 @@ pub struct SecretGrant {
 }
 
 /// A configured secret without the command that fetches it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CatalogSecret {
     pub name: String,
     /// Programs that receive the value; empty means the agent's environment.
@@ -35,12 +36,12 @@ pub struct CatalogSecret {
 }
 
 /// The secrets configured for a workspace's agents.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SecretCatalog {
     pub secrets: Vec<CatalogSecret>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Secret {
     pub value: Value,

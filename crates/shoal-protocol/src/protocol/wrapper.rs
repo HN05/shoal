@@ -2,6 +2,7 @@
 //! the daemon's controls.
 use crate::model::Protection;
 use crate::processes::Identity;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -17,7 +18,7 @@ pub const RESUME_NARROWING: u32 = 241;
 /// of older releases reattach after an upgrade. Add fields only with
 /// defaults, and keep the execution events and controls such a wrapper
 /// understands.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Reattach {
     pub execution: ExecutionId,
     pub wrapper: Identity,
@@ -58,7 +59,7 @@ pub struct Reattach {
 
 /// Wrapper → daemon messages after an
 /// [`ExecutionMethod::Execute`](super::ExecutionMethod::Execute) response.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ExecutionEvent {
     Started {
@@ -116,7 +117,7 @@ pub enum ExecutionEvent {
 
 /// What the scope a tracked command ran in recorded of its memory, over
 /// every run of it, as a demo's restarts make.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ScopeMemory {
     /// How many of its processes the kernel's OOM killer killed.
     pub oom_kills: u64,
@@ -136,7 +137,7 @@ impl ScopeMemory {
 }
 
 /// Daemon → wrapper messages during an execution.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Control {
     Started,

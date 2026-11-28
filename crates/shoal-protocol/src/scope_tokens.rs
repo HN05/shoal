@@ -1,10 +1,11 @@
 //! A scope token: the secret that grants a space's scope to whoever
 //! presents it. Its `Debug` redacts it. Read its text with
 //! [`ScopeToken::expose`] only to send it.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A scope token, stored and serialized as its text.
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ScopeToken(String);
 

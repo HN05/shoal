@@ -1,10 +1,11 @@
 use super::{Forwarding, ItemContext, Target};
 use crate::triggers::WebhookRequest;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Requests about triggers, those of the repository `context` acts in and
 /// the global config's; without a context, only the global config's.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TriggerMethod {
     /// Every trigger with its runtime state. Answers with

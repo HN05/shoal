@@ -3,6 +3,7 @@
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context as _, Result, bail};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_states::states;
@@ -88,7 +89,7 @@ states!(
 );
 
 /// How a thread was settled; each outcome carries what it needs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 pub enum Outcome {
     /// A question got its answer.
@@ -227,7 +228,7 @@ impl ThreadKind {
 /// A space a thread names: by its ID, and by its name and number while it
 /// exists here, or as Shoal found them when the thread named a space of
 /// another machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadSpace {
     pub id: SpaceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -278,7 +279,7 @@ impl ThreadSpace {
 }
 
 /// Who holds a thread: the user or a space.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Holder {
     User,
@@ -305,7 +306,7 @@ impl Holder {
 /// What a new post says: its Markdown text, and optionally a surface it
 /// offers, an interface to pick or fill in, or the action of the other
 /// side's surface it answers.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewPost {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -316,7 +317,7 @@ pub struct NewPost {
 
 /// An answer to a surface: one of its actions, with the values entered for
 /// the inputs it takes.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Answer {
     /// The post whose surface it answers. A new post without one answers
     /// the latest surface the other side posted.
@@ -331,7 +332,7 @@ pub struct Answer {
 }
 
 /// A post in a thread.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Post {
     pub id: i64,
     pub created_at: crate::time::UnixTime,
@@ -411,7 +412,7 @@ impl fmt::Display for ThreadStatus {
 
 /// How a thread is to be settled, as `shoal thread resolve` names it: an
 /// outcome with its data, or none to reopen it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Resolving {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<OutcomeKind>,
@@ -432,7 +433,7 @@ impl Resolving {
 
 /// What a thread opens with. Without text or code it opens empty; with
 /// code alone its opening post is its name.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadOpening {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -464,7 +465,7 @@ impl ThreadOpening {
 
 /// What a `review` thread is about: the review that opened it, while it
 /// exists, and how much its finding matters, as Shoal's reviewer judged it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Finding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub severity: Option<crate::reviews::Severity>,
@@ -473,7 +474,7 @@ pub struct Finding {
 }
 
 /// How a thread was settled, by whom and when.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Resolution {
     #[serde(flatten)]
     pub outcome: Outcome,
@@ -485,7 +486,7 @@ pub struct Resolution {
     pub resolved_at: crate::time::UnixTime,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Thread {
     /// Its record's ID, which outlasts a change of its number.
     pub id: i64,
@@ -739,7 +740,7 @@ impl Thread {
 }
 
 /// Threads that fit one response, and how many older ones were left out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Listing {
     pub threads: Vec<Thread>,
     pub omitted: usize,
@@ -747,7 +748,7 @@ pub struct Listing {
 
 /// A thread as a command names it: `S.N`, or inside a space a bare `N`,
 /// which names the thread `N` of the caller's own space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ThreadNumber {
     Full(ItemNumber),

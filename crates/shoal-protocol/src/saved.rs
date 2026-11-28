@@ -3,13 +3,14 @@
 use shoal_ids::execution_ids::ExecutionId;
 use std::{collections::BTreeSet, path::PathBuf};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{agent::Agent, sessions::Origin, time::UnixTime};
 use shoal_ids::space_ids::SpaceId;
 
 /// What a space saved, in brief, as listings and pickers show it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSummary {
     pub space: SpaceId,
     /// The agent of each stopped agent and then each last session, `None`
@@ -25,7 +26,7 @@ pub struct SavedSummary {
 }
 
 /// What `shoal stop` or overload protection saved for one workspace.
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Saved {
     /// The stopped agents, by execution ID.
     pub agents: Vec<SavedSession>,
@@ -36,7 +37,7 @@ pub struct Saved {
 }
 
 /// A stopped agent or the last session of one that exited.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSession {
     pub id: ExecutionId,
     /// The file that keeps it, which its restore claims and consumes.
@@ -58,7 +59,7 @@ pub struct SavedSession {
 }
 
 /// A stopped command, which a restored agent of its workspace is told about.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedCommand {
     pub id: ExecutionId,
     /// The file that keeps it, which the restore that reports it consumes.

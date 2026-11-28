@@ -2,6 +2,7 @@
 //! branches into the default branch.
 use super::{MergeWarning, Repository, Workspace};
 use crate::forge::items::action::MergeMethod;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -11,7 +12,7 @@ use std::path::PathBuf;
 /// How `shoal merge` merges a space's work: through its one open PR on the
 /// forge, or for a workspace without one, by merging its branch into the
 /// default branch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "path", rename_all = "snake_case")]
 pub enum MergePath {
     Pr {
@@ -20,7 +21,7 @@ pub enum MergePath {
     Local,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PulledBranch {
     pub branch: BranchName,
     pub repository_id: RepositoryId,
@@ -51,7 +52,7 @@ impl PulledBranch {
 }
 
 /// A workspace branch merged into its repository's default branch.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MergedBranch {
     pub workspace_id: SpaceId,
     pub repository_id: RepositoryId,
@@ -73,7 +74,7 @@ pub struct MergedBranch {
 }
 
 /// A daemon-authorized merge, held under the repository Git gate.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MergePlan {
     pub workspace: Workspace,
     /// The workspace's branch, which merges.
@@ -93,7 +94,7 @@ pub struct MergePlan {
 
 /// A daemon-authorized unmerge, held under the repository Git gate: the
 /// recorded merge of `branch` it undoes and the default branch it changes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct UnmergePlan {
     pub workspace: Workspace,
     pub repo: Repository,
@@ -115,7 +116,7 @@ pub struct UnmergePlan {
 
 /// A merge undone: the default branch moved back from `previous_commit` to
 /// `commit`, which no longer contains the branch's commits.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Unmerged {
     pub workspace_id: SpaceId,
     pub repository_id: RepositoryId,
@@ -134,7 +135,7 @@ pub struct Unmerged {
 }
 
 /// The upstream a merge pushes the default branch to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MergePush {
     pub remote: String,
@@ -167,7 +168,7 @@ impl MergePush {
 
 /// How a merge runs: by which method, whether it pushes, and the merge the
 /// user confirmed.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MergeOptions {
     /// Whether to push the default branch to its upstream afterwards, else
     /// as `[merge] push` says on the machine that merges.
@@ -187,7 +188,7 @@ pub struct MergeOptions {
 
 /// The commits, method, push destination and warning a user confirmed for a
 /// merge.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MergeConfirmation {
     pub head: CommitId,
     pub method: MergeMethod,
@@ -204,7 +205,7 @@ pub struct MergeConfirmation {
 
 /// What merging a workspace branch into the default branch does, for the
 /// user to confirm or approve before it happens.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MergePreview {
     pub workspace_id: SpaceId,
     pub branch: BranchName,

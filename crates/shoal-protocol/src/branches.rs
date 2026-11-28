@@ -1,6 +1,7 @@
 //! A repository's branches on its forge as `shoal branch ls` lists them,
 //! with what decides whether one can go, and those `shoal branch delete`
 //! deleted.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_refs::{BranchName, CommitId};
@@ -12,7 +13,7 @@ use crate::{
 };
 
 /// A branch on the forge with what decides whether it can go.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedBranch {
     #[serde(flatten)]
     pub branch: ForgeBranch,
@@ -30,7 +31,7 @@ pub struct ListedBranch {
 }
 
 /// The space a branch on the forge belongs to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BranchSpace {
     pub id: SpaceId,
     pub number: SpaceNumber,
@@ -53,7 +54,7 @@ states!(
 
 /// A branch `shoal branch delete` deleted on the forge, at the commit it
 /// pointed to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DeletedBranch {
     pub name: BranchName,
     pub head: CommitId,

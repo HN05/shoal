@@ -1,7 +1,8 @@
 //! The daemon's status.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct DaemonStatus {
     pub pid: u32,
     pub version: String,
@@ -38,7 +39,7 @@ shoal_states::states! {
 
 /// The limit in effect on the memory Shoal's work holds together, and what
 /// sets it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkMemoryLimit {
     /// The limit in bytes; none without a limit, or for a share of RAM that
     /// cannot be read.
@@ -59,7 +60,7 @@ pub const PRIVACY_PROMPT: Option<&str> = if cfg!(target_os = "macos") {
 /// A directory whose file access timed out, as under heavy memory pressure or
 /// while macOS waits for an answer to a privacy prompt, until a later check
 /// there finishes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AccessStall {
     /// The directory holding the checked path, whose other paths' checks
     /// skip it meanwhile.

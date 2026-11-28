@@ -1,4 +1,5 @@
 //! The issues, PRs and CI runs a space links, and selections of them.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -6,7 +7,7 @@ use crate::forge::items::{link::LinkKind, reference::ItemRef};
 
 /// Canonical issue and pull-request links associated with a space, a
 /// workspace or chat.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 pub struct SpaceLinks {
     /// The assigned issues in the order they were assigned, each with its
     /// title when the linking caller knew it.
@@ -36,7 +37,7 @@ shoal_states::states!(
 /// The forge assignee an assigned issue stands for: the user's own login,
 /// with whether Shoal added it, or the agent account. Shoal takes back a
 /// login it added once no space links the issue.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 pub struct IssueAssignee {
     pub url: ItemRef,
     pub account: Assigner,
@@ -120,7 +121,7 @@ shoal_states::states!(
 
 /// An issue, PR or CI run a space links, with its title when the linking
 /// caller knew it.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 #[serde(into = "LinkedFields", try_from = "LinkedFields")]
 pub struct LinkedItem {
     pub url: ItemRef,
@@ -140,7 +141,7 @@ impl LinkedItem {
 }
 
 /// How a [`LinkedItem`] serializes, its kind beside its URL.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct LinkedFields {
     kind: LinkKind,
     url: String,
@@ -171,14 +172,14 @@ impl TryFrom<LinkedFields> for LinkedItem {
 
 /// The items a selection names and the worktree or checkout whose origin
 /// names their repository, unless they were selected from none.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Selected {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<PathBuf>,
     pub items: Vec<SelectedItem>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SelectedItem {
     pub url: ItemRef,
     /// The relations under which the space links the item; none for an

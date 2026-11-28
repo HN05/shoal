@@ -1,11 +1,12 @@
 //! Registered repositories and changes to their registration.
 use super::Execution;
 use crate::forge::repo::remote_url::source_name;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Repository {
     pub id: RepositoryId,
     pub path: PathBuf,
@@ -36,13 +37,13 @@ impl Repository {
 }
 
 /// A saved edit of a repository's local config and the backup it kept.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LocalConfigEdit {
     pub config: PathBuf,
     pub backup: Option<PathBuf>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryRemoval {
     pub removed: bool,
     pub repository_id: RepositoryId,
@@ -55,7 +56,7 @@ pub struct RepositoryRemoval {
 
 /// What removing a repository would remove on its machine: its spaces,
 /// with the work of their own it would lose.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryRemovalPreview {
     pub repository: Repository,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -63,7 +64,7 @@ pub struct RepositoryRemovalPreview {
 }
 
 /// A space a repository's removal removes.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceWork {
     #[serde(flatten)]
     pub space: super::SpaceRef,
@@ -75,7 +76,7 @@ pub struct SpaceWork {
 }
 
 /// What a worktree holds that neither a branch nor a remote keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorktreeWork {
     /// It has uncommitted or untracked files.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -91,7 +92,7 @@ fn is_zero(count: &u64) -> bool {
 
 /// The repository directories a move would take into `directory`, the
 /// canonical directory that holds `root_dir`'s repositories.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryMoves {
     pub directory: PathBuf,
     pub repositories: Vec<Repository>,
@@ -106,7 +107,7 @@ pub struct RepositoryMoves {
 }
 
 /// A repository directory moved into the configured `root_dir`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct MovedRepository {
     /// The registration as recorded after the move.
     pub repository: Repository,

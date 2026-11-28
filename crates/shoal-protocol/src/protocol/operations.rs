@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{CreationOptions, ErrorCode, Forwarding, Lifetime, PullHead, Target};
@@ -14,7 +15,7 @@ use crate::{
 
 /// Requests about operations: work the daemon runs in a worker process of
 /// its own, so that it continues when its caller goes.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OperationMethod {
     /// Start `spec` under the caller's scope; answers with
@@ -148,7 +149,7 @@ impl OperationMethod {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Started {
     pub id: String,
 }
@@ -156,7 +157,7 @@ pub struct Started {
 /// An operation a request names: its ID, and the space it works in where
 /// the caller knows it. The space takes the request to the machine that
 /// runs it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OperationRef {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,7 +179,7 @@ impl OperationRef {
 }
 
 /// Where a workspace [`OperationMethod::StartWorkspace`] opens starts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkspaceStart {
     /// A new branch of this name, from the request's `base`.
@@ -213,7 +214,7 @@ pub enum WorkspaceStart {
 
 /// The preparation of a workspace a request opened, with the workspace as
 /// it began and the queue entry of the agent the request queued there.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StartedWorkspace {
     /// None while the preparation waits, as the workspace's
     /// `preparation_waits` says, for the daemon to start it.
@@ -230,13 +231,13 @@ pub struct StartedWorkspace {
 }
 
 /// What the daemon hands an operation's worker on its standard input.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Order {
     pub id: String,
     pub spec: OperationSpec,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum OperationSpec {
     Prepare {
@@ -279,7 +280,7 @@ pub enum OperationSpec {
 /// then runs setup, links `pr`, runs the post-setup hook and queues `agent`.
 /// Linking `pr` only warns when refused. A failed worktree or setup leaves
 /// `agent`, or else `waiting`, in the queue for a retried preparation.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Preparation {
     pub setup: bool,
     pub post_setup: bool,
@@ -294,7 +295,7 @@ pub struct Preparation {
 
 /// An agent to queue in a ready workspace. A request names it as a
 /// [`LaunchRequest`], which the daemon resolves into the launch it queues.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct QueuedLaunch<A = crate::agent::Agent> {
     pub agent: A,
     /// Its first message when no issue gives it one.
@@ -428,7 +429,7 @@ impl From<QueuedLaunch> for LaunchRequest {
 
 /// The issue a queued agent works on. The start looks up its URL for the
 /// prompt; the queue shows its title and ranks by its labels.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct LaunchIssue {
     pub url: crate::forge::items::reference::ItemRef,
     pub title: String,
@@ -518,7 +519,7 @@ shoal_states::states!(Stream {
 });
 
 /// What an operation reports while it runs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Progress {
     Step {
@@ -532,21 +533,21 @@ pub enum Progress {
 }
 
 /// The `index`th event of an operation, from 0.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OperationEvent {
     pub index: u64,
     #[serde(flatten)]
     pub progress: Progress,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Report {
     Step(Step),
     Ended(Ended),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Ended {
     Succeeded(Box<Outcome>),
@@ -554,7 +555,7 @@ pub enum Ended {
 }
 
 /// What a successful operation did.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[expect(
     clippy::large_enum_variant,
@@ -570,7 +571,7 @@ pub enum Outcome {
 }
 
 /// A prepared workspace, ready, and the agent queued in it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Prepared {
     pub workspace: Box<Workspace>,
     pub agent: Option<QueueEntry>,
@@ -602,7 +603,7 @@ outcomes!(
 );
 
 /// Why an operation failed, typed as far as its caller acts on it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum Failure {
     /// Creating the worktree failed; the workspace is kept as failed, with

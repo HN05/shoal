@@ -3,6 +3,7 @@
 //! unless `[machine] availability` sets it.
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -40,7 +41,7 @@ impl AvailabilitySetting {
 }
 
 /// Why a machine has the availability it has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum AvailabilityReason {
     /// `[machine] availability` sets it.
@@ -70,7 +71,7 @@ impl fmt::Display for AvailabilityReason {
 }
 
 /// A machine's availability and why.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Classified {
     pub availability: Availability,
     #[serde(flatten)]
@@ -85,7 +86,7 @@ impl fmt::Display for Classified {
 
 /// What a machine tells the hub of itself when its link opens, and again
 /// when its setting or its agent tools change.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Description {
     pub battery: bool,
     pub availability: AvailabilitySetting,

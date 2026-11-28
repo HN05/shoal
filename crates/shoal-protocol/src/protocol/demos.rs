@@ -1,10 +1,11 @@
 use crate::{attaching::Terminal, space_names::SpaceSelector};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
 
 /// Requests about workspaces' running demos.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DemoMethod {
     /// Running demos, of one workspace or, unscoped, of every workspace.

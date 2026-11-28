@@ -1,12 +1,13 @@
 //! Hunks: the runs of lines a change removed and added, as a unified
 //! diff's hunk holds them between its unchanged lines, so an agent's edit
 //! tool and Git's diff of two snapshots give the same records.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::code::Lines;
 
 /// One run of removed and added lines, with no unchanged line inside.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Hunk {
     /// Where it starts in the version before, counted from 0.
     pub before: u32,

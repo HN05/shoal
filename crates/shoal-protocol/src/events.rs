@@ -8,13 +8,16 @@ use shoal_refs::BranchName;
 use std::{fmt, path::PathBuf, str::FromStr};
 
 use anyhow::{Context, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
 use crate::time::UnixTime;
 
 /// An event's ID in the journal, where a replay after it resumes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct EventCursor(i64);
 
@@ -200,7 +203,7 @@ states!(
 );
 
 /// An event of a space, a workspace or a chat.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct EventDetails {
     pub space_id: SpaceId,
     /// What the space was when it recorded the event.
@@ -223,7 +226,7 @@ impl EventDetails {
 
 /// What happened to a space, with what only that kind of event records.
 /// Its `kind` is the [`EventKind`] of the same name.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SpaceEvent {
     Created {
@@ -445,7 +448,7 @@ impl SpaceEvent {
 }
 
 /// The kind of space that recorded an event, with what only that kind has.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "space_kind", rename_all = "snake_case")]
 pub enum EventSpace {
     Workspace {
@@ -475,7 +478,7 @@ impl EventSpace {
 
 /// A handoff of a space's work from one agent tool to another: the session
 /// it stopped and the one the new tool started.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HandoffEvent {
     pub from: crate::transcripts::HandedOverSession,
     pub to: crate::transcripts::HandedOverSession,
@@ -483,7 +486,7 @@ pub struct HandoffEvent {
 
 /// One side of an absorb: the space on the other side, how the absorbed
 /// space's branch merged, and what the space that took it took over.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AbsorbEvent {
     /// The space that took the work, or the one it took.
     pub space: crate::model::SpaceRef,
@@ -504,7 +507,7 @@ pub struct AbsorbEvent {
     pub carried: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct BlockerEvent {
     #[serde(flatten)]
     pub blocker: crate::progress::RecordedBlocker,
@@ -516,14 +519,14 @@ pub struct BlockerEvent {
     pub cleared: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ReviewEvent {
     /// The linked issue or PR; both are null for a workspace mark.
     pub kind: Option<crate::forge::items::link::ItemKind>,
     pub url: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DemoEvent {
     pub name: String,
     pub preset: Option<crate::demos::Preset>,
@@ -531,7 +534,7 @@ pub struct DemoEvent {
     pub udid: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SimulatorEvent {
     /// The lease's name, such as `default`.
     pub name: String,
@@ -540,7 +543,7 @@ pub struct SimulatorEvent {
     pub runtime: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AgentEvent {
     /// The agent's name, such as `claude`.
     pub name: crate::agent::Agent,
@@ -567,7 +570,7 @@ pub struct AgentEvent {
     pub cause: Option<crate::agent_ends::StopCause>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ThreadEvent {
     #[serde(flatten)]
     pub number: crate::item_numbers::ItemNumber,
@@ -586,7 +589,7 @@ pub struct ThreadEvent {
     pub outcome: Option<crate::threads::OutcomeKind>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ApprovalEvent {
     #[serde(flatten)]
     pub number: crate::item_numbers::ItemNumber,
@@ -598,7 +601,7 @@ pub struct ApprovalEvent {
 }
 
 /// What the gate made of an approval request.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct GateEvent {
     #[serde(flatten)]
     pub number: crate::item_numbers::ItemNumber,
@@ -616,7 +619,7 @@ pub struct GateEvent {
     pub session: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AlertEvent {
     pub message: String,
     /// The numbers of the alerts recorded on this machine, one for each
@@ -626,7 +629,7 @@ pub struct AlertEvent {
 }
 
 /// A merge into the default branch: a PR's, or one `shoal merge` pushed.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MergeEvent {
     /// The merged PR's URL; none for a merge `shoal merge` pushed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -635,7 +638,7 @@ pub struct MergeEvent {
     pub commit: shoal_refs::CommitId,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct JobEndedEvent {
     /// The job's name.
     pub name: String,
@@ -651,7 +654,7 @@ pub struct JobEndedEvent {
 }
 
 /// A `shoal run` command's run, as its estimate keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommandRanEvent {
     /// The command, by its configured name or its arguments.
     pub command: crate::runs::CommandKey,
@@ -675,47 +678,47 @@ fn is_zero<T: Default + PartialEq>(count: &T) -> bool {
 pub const COMMAND_LIMIT: usize = 300;
 
 /// A process Shoal stopped, as a person recognizes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoppedProcess {
     pub pid: u32,
     pub command: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AgentStateEvent {
     /// Null once the execution that reported the state has ended.
     pub state: Option<crate::state::AgentState>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct LinkEvent {
     pub kind: crate::forge::items::link::LinkKind,
     pub url: String,
     pub relation: crate::model::Relation,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ItemEvent {
     pub kind: crate::forge::items::link::LinkKind,
     pub url: String,
     pub action: crate::forge::items::change::ItemChange,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ItemActivityEvent {
     pub kind: crate::forge::items::link::LinkKind,
     pub url: String,
     pub update: ItemActivityUpdate,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ItemActivityUpdate {
     pub kind: crate::forge::updates::UpdateKind,
     pub message: String,
 }
 
 /// A space's event as the journal holds it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct JournaledSpaceEvent {
     pub id: EventCursor,
     pub created_at: UnixTime,
@@ -723,7 +726,7 @@ pub struct JournaledSpaceEvent {
     pub details: EventDetails,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct FileEvent {
     pub id: EventCursor,
     pub created_at: UnixTime,
@@ -733,7 +736,7 @@ pub struct FileEvent {
 
 /// A file event as stored: its space may be gone, so its file carries the
 /// space's identity in place of its record.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct FileEventDetails {
     pub kind: FileEventKind,
     /// The space the file is attached to, which may be gone.
@@ -745,7 +748,7 @@ pub struct FileEventDetails {
 }
 
 /// An event of Shoal itself.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ShoalEvent {
     pub id: EventCursor,
     pub created_at: UnixTime,
@@ -754,7 +757,7 @@ pub struct ShoalEvent {
 }
 
 /// An event of Shoal itself as stored, with no space.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShoalEventDetails {
     pub kind: ShoalEventKind,
     /// The daemon's release, as it starts.
@@ -779,7 +782,7 @@ impl ShoalEventDetails {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventItem {
     Event(Box<JournaledSpaceEvent>),

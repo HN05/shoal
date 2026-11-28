@@ -1,10 +1,11 @@
 //! The one sequence of space numbers across a hub's machines.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
 /// The numbers the hub keeps for a machine, which it answers each of the
 /// machine's reports with.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Numbering {
     /// The numbers the machine gives its new spaces, smallest first.
     pub spares: Vec<SpaceNumber>,
@@ -16,7 +17,7 @@ pub struct Numbering {
 
 /// The number the space `space` takes instead of one another machine's
 /// space held first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Renumbering {
     pub space: SpaceId,
     pub number: SpaceNumber,

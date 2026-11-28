@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Lifetime, Target};
@@ -6,7 +7,7 @@ use crate::space_names::SpaceSelector;
 
 /// Requests about local reviews, whose findings are threads. Reviews come
 /// back as pieces of their JSON, in as many frames as they need.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewMethod {
     /// Queue a review of the workspace, or return the one already queued.
@@ -95,7 +96,7 @@ impl ReviewMethod {
 }
 
 /// A piece of the JSON of a review response, which the client joins.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ReviewPiece(pub String);
 

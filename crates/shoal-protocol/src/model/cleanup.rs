@@ -1,11 +1,12 @@
 //! Why automatic cleanup keeps a space.
 use crate::space_names::SpaceName;
 use crate::state::WorkspaceState;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The first condition that keeps a space from automatic cleanup, in the
 /// order the daemon checks them, or the idle delay when none does.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum CleanupReason {
     NotReady {

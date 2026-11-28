@@ -1,6 +1,7 @@
 //! The records subscriptions carry, each named by a [`RecordKey`].
 use shoal_ids::space_ids::SpaceId;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 use shoal_states::states;
@@ -52,14 +53,16 @@ states!(
 
 /// What names a record among those of its kind. The ID is opaque: compare
 /// it, never parse it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 pub struct RecordKey {
     pub kind: RecordKind,
     pub id: String,
 }
 
 /// One record, tagged with its kind.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", content = "record", rename_all = "snake_case")]
 pub enum Record {
     Repository(Repository),
@@ -91,7 +94,7 @@ impl Record {
 }
 
 /// A space, with its agent.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceRecord {
     /// A workspace's record carries its worktree, a chat's its own part.
     pub space: Space,
@@ -126,7 +129,7 @@ states!(
 );
 
 /// A space's agent and what it is doing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentActivity {
     pub state: ActivityState,
     /// The agent's name, such as `claude`, when known.
@@ -137,7 +140,7 @@ pub struct AgentActivity {
 
 /// An issue, PR or CI run a space links, with its state as the daemon last
 /// recorded it from the forge.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Link {
     pub id: String,
     pub space_id: SpaceId,
@@ -161,14 +164,14 @@ pub struct Link {
 
 /// The sessions a workspace's or chat's agents reported, whose files
 /// [`crate::transcripts`] finds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReportedSessions {
     pub space_id: SpaceId,
     pub sessions: Vec<ReportedSession>,
 }
 
 /// One CI check of a PR.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Check {
     pub name: String,
     pub state: CheckState,
@@ -177,7 +180,7 @@ pub struct Check {
 }
 
 /// A part of an item the daemon could not read from its forge.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LookupError {
     /// What it could not read, such as `CI`.
     pub source: String,

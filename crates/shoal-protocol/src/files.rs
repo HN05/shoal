@@ -5,6 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -27,7 +28,7 @@ states!(FileSource {
 /// The file of an agent's session that an attached file copies, as a
 /// handoff to another tool copies it: the session, the tool whose format it
 /// is in, and its path in that tool's session directory.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionCopy {
     pub agent: crate::agent::Agent,
     pub session: shoal_ids::agent_session_ids::AgentSessionId,
@@ -40,7 +41,7 @@ pub struct SessionCopy {
 }
 
 /// Who attached a file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Attacher {
     /// A request from outside any agent.
@@ -119,7 +120,7 @@ pub fn missing_selection(files: &[AttachedFile], names: &[String], ids: &[i64]) 
 }
 
 /// A file to attach, by absolute path, with the title that says what it is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewFile {
     pub path: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,7 +144,7 @@ impl NewFile {
 
 /// A frame of an attached file's bytes, as the machine that keeps its
 /// copy reads them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileBytes {
     /// The next bytes, in standard base64.
@@ -172,7 +173,7 @@ impl FileBytes {
 
 /// The directory where this machine keeps the copies of a space's files
 /// that a caller here fetches from the machine that keeps them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FetchedDirectory {
     pub path: PathBuf,
 }
@@ -180,7 +181,7 @@ pub struct FetchedDirectory {
 /// Where Shoal's copy of an attached file is: at a path on the machine
 /// that answered, or on another joined machine, which alone keeps it and
 /// from which a client reads it by its space and record ID.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum KeptCopy {
     Here { path: PathBuf },
@@ -223,7 +224,7 @@ impl KeptCopy {
 
 /// A file an agent sent with an alert or a post: the record of
 /// Shoal's copy, which `shoal files` lists, and where the copy is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SentFile {
     pub id: i64,
     /// The space it is attached to, which with `id` selects it.
@@ -273,7 +274,7 @@ pub fn paths_here(files: &[SentFile]) -> Vec<PathBuf> {
 }
 
 /// The space a file is attached to, which may be gone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AttachedTo {
     pub id: SpaceId,
     /// Its name when the file was attached, or its last once it is removed.
@@ -282,7 +283,7 @@ pub struct AttachedTo {
 }
 
 /// A file attached to a workspace or chat: Shoal's copy and how it came.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AttachedFile {
     pub id: i64,
     /// The space it is attached to.

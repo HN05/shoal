@@ -1,11 +1,12 @@
 //! A workspace's committed HEAD against a target: the diff base and
 //! conflict checks.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 use std::path::PathBuf;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct DiffBase {
     pub workspace_id: SpaceId,
     pub commit: CommitId,
@@ -18,7 +19,7 @@ pub struct DiffBase {
 }
 
 /// Whether a workspace's committed HEAD merges cleanly into a target.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ConflictCheck {
     pub workspace_id: SpaceId,
     pub target: String,
@@ -34,7 +35,7 @@ pub struct ConflictCheck {
 
 /// The sensitive paths that a workspace's HEAD and its default conflict
 /// target both changed, as the last check found them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedOnBothSides {
     pub target: String,
     pub target_commit: CommitId,
@@ -45,7 +46,7 @@ pub struct ChangedOnBothSides {
 
 /// The sensitive files a merge brings to a target that changed them too,
 /// as the last check of the merged head found them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MergeWarning {
     /// What is merged: a PR or a branch.
     pub subject: String,
@@ -59,7 +60,7 @@ pub struct MergeWarning {
 
 /// The warning a user confirmed before merging a PR, `None` when the merge
 /// warned about nothing, which the merge must still have.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ConfirmedWarning {
     pub warning: Option<MergeWarning>,
 }

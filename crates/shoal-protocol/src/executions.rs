@@ -3,6 +3,7 @@ use crate::space_names::SpaceName;
 use shoal_ids::execution_ids::ExecutionId;
 use std::{fs, io, path::Path, time::Duration};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -62,7 +63,9 @@ pub const STAGGER: Duration = Duration::from_secs(10);
 /// What tells a file at a path apart from its replacement. It follows
 /// symlinks, so retargeting a link, renaming another file over it or rewriting
 /// it in place all change the identity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct FileIdentity {
     device: u64,
     inode: u64,
@@ -101,7 +104,7 @@ states!(
     }
 );
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Record {
     pub agent: crate::agent::Agent,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,7 +166,7 @@ pub struct Record {
 
 /// What the first session of an agent tool that takes a space's work over
 /// is told: `told` before its mode's instructions, then `note`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HandoffBrief {
     pub told: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -172,7 +175,7 @@ pub struct HandoffBrief {
 
 /// How an agent of a copied workspace starts: from a fork of the session
 /// it reported in the original, or anew.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Copied {
     /// The workspace's files come from a checkpoint older than the session,
     /// so the conversation describes work they do not contain.
@@ -185,7 +188,7 @@ pub struct Copied {
 }
 
 /// Why and when Shoal stopped an agent, which its restore tells it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Stop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -196,7 +199,7 @@ pub struct Stop {
 
 /// An agent stopped in a removed workspace, which `shoal restore` saves
 /// again for `shoal resume`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoppedAgent {
     pub execution: ExecutionId,
     pub record: Record,
@@ -209,7 +212,7 @@ pub struct StoppedAgent {
 /// `shoal resume` continues. Unlike stopped work, it uses no heavy slot, never
 /// delays cleanup and nothing restores it on its own. A workspace keeps one
 /// per agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LastSession {
     /// The execution the agent ran as, which `--execution` selects. Its file
     /// is named after it.
@@ -256,7 +259,7 @@ pub struct LastSession {
 }
 
 /// A space's retry of its agent's failed turn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnRetry {
     pub failure: TurnFailure,
     /// The attempt the retry makes or made, from 1.
@@ -286,7 +289,7 @@ impl From<TurnFailure> for FailedTurn {
 }
 
 /// A retry the proxy waits to make.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProxyRetry {
     pub failure: TurnFailure,
     /// The attempt that failed, from 1.
@@ -307,7 +310,7 @@ states!(
 
 /// A limit the proxy of an agent found its tool's upstream under, which
 /// holds back that tool's queued agents while it stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UpstreamLimit {
     pub limit: ServiceLimit,
     /// When the upstream said it lifts, such as a usage limit's reset.
@@ -316,7 +319,7 @@ pub struct UpstreamLimit {
 }
 
 /// What `shoal restore --discard-agent` discarded in a space.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct DiscardedAgent {
     /// The name of the space that saved it.
     pub space: SpaceName,

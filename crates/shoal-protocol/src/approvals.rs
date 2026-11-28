@@ -6,6 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::{fmt, str::FromStr};
 
 use anyhow::{Result, bail, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 use shoal_states::{states, text_key};
@@ -157,7 +158,7 @@ impl Target {
 /// The effective allocation settings a decision binds; a later request with
 /// different settings cannot reuse the grant. Each kind keeps the JSON shape
 /// its allocator has always recorded.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Specification {
     Resource(ResourceSpecification),
@@ -173,7 +174,7 @@ pub enum Specification {
     Action(ActionSpecification),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ResourceSpecification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -184,7 +185,7 @@ pub struct ResourceSpecification {
     pub mode: LockMode,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PortSpecification {
     pub env: String,
@@ -194,7 +195,7 @@ pub struct PortSpecification {
     pub range: [u16; 2],
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SimulatorSpecification {
     pub clean: bool,
@@ -205,7 +206,7 @@ pub struct SimulatorSpecification {
 /// default branch afterwards and what else that push publishes, and the
 /// sensitive files it warned about; later commits or another warning need a
 /// new one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MergeSpecification {
     pub branch: BranchName,
@@ -251,7 +252,7 @@ impl MergeSpecification {
 /// An unmerge decision covers undoing one recorded merge of the branch: the
 /// commit that merged and the default branch's commit it left; another merge
 /// needs a new one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UnmergeSpecification {
     /// The record of the merge it undoes, which tells apart merges of the
@@ -264,7 +265,7 @@ pub struct UnmergeSpecification {
 
 /// A secret grant covers the configured source; changing the value or the
 /// tools it serves needs a new decision.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SecretSpecification {
     /// The value as [`Value::recorded`](crate::config::value::Value::recorded)
@@ -274,7 +275,7 @@ pub struct SecretSpecification {
 }
 
 /// A hold covers its name on the requesting workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HoldSpecification {
     pub hold: String,
@@ -282,7 +283,7 @@ pub struct HoldSpecification {
 
 /// An action a permission held back, bound to what it does, such as a
 /// command with its arguments: another action needs another decision.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ActionSpecification {
     pub action: String,
@@ -298,7 +299,7 @@ impl fmt::Display for Specification {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ApprovalRequest {
     /// The number the user decides it by, its space's and its own; reused
     /// once the request is deleted.
@@ -369,7 +370,7 @@ states!(
 /// Where the gate is with a request. After [`Self::Allowed`] the approval
 /// path carries the allow out; after the other ends the request takes the
 /// normal route.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GateStep {
     Deciding,
@@ -542,7 +543,7 @@ pub const PR: &str = "branch";
 pub const ISSUE: &str = "issue";
 
 /// What `shoal issue open` was told, and where it was proposed from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IssueSpecification {
     pub issue: NewIssue,
@@ -568,7 +569,7 @@ pub struct IssueSpecification {
 }
 
 /// The proposing workspace's HEAD when it proposed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProposedAt {
     /// None for a detached HEAD, as in a workspace at a commit.
@@ -578,7 +579,7 @@ pub struct ProposedAt {
 
 /// A duplicate proposal's text and files, which become a comment on what it
 /// duplicates.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Finding {
     pub body: String,
@@ -588,7 +589,7 @@ pub struct Finding {
 
 /// The PR `shoal pr open` would open, bound to the branch commit the user
 /// approves; a newer commit outdates it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PullSpecification {
     pub pull: NewPull,
@@ -607,7 +608,7 @@ pub struct PullSpecification {
 
 /// A push of one ref that the `push` permission held back, which approval
 /// runs as recorded: the commit, not whatever the branch has by then.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PushSpecification {
     /// The remote the push goes to, by name or URL.
@@ -679,7 +680,7 @@ impl PushSpecification {
 }
 
 /// What the user decides about a proposal besides yes or no.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ProposalDecision {
     /// Replaces the proposed title on approval.
@@ -697,7 +698,7 @@ pub struct ProposalDecision {
 }
 
 /// What a denied issue proposal duplicates.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Duplicate {
     /// An issue number or URL in the same repository.

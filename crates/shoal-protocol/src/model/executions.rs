@@ -2,12 +2,13 @@
 use super::{MergePlan, PortReservation, Protection, UnmergePlan};
 use crate::processes::Identity;
 use crate::state::ExecutionState;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::path::PathBuf;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Execution {
     pub id: ExecutionId,
     /// The space it runs in, a workspace or a chat.
@@ -43,7 +44,7 @@ pub struct Execution {
 /// Everything the execution wrapper needs to launch a tracked command.
 /// What only a workspace has, such as setup, ports and merges, is absent
 /// for a chat.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ExecutionPlan {
     pub id: ExecutionId,
     pub space: ExecutionSpace,
@@ -67,7 +68,7 @@ pub struct ExecutionPlan {
 
 /// The space an execution runs in, a workspace or a chat, as its wrapper
 /// reads it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ExecutionSpace {
     pub id: SpaceId,
     pub number: SpaceNumber,
@@ -97,7 +98,7 @@ impl<P: super::Part> From<&super::Space<P>> for ExecutionSpace {
 }
 
 /// Setup's copy of the main checkout's ignored files.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CopyIgnored {
     /// Gitignore-style patterns of the entries it leaves out.
     pub exclude: Vec<String>,
@@ -105,7 +106,7 @@ pub struct CopyIgnored {
 
 /// Where a space's executions were recorded running, with their agents, and
 /// the places Shoal created for it, a workspace's or a chat's.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SpacePlaces {
     pub executions: Vec<Execution>,
     pub places: Vec<crate::sessions::Origin>,
@@ -116,7 +117,7 @@ pub struct SpacePlaces {
 
 /// A place Shoal created for a space, a workspace or a chat, which closes
 /// with it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OwnedPlace {
     pub space_id: SpaceId,
     pub origin: crate::sessions::Origin,

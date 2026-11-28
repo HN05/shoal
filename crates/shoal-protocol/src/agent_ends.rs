@@ -1,12 +1,13 @@
 //! What ended an agent that stopped, which its `agent_stopped` event
 //! records and `shoal log` prints.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 use std::fmt;
 
 /// What stopped an agent. `docs/design/agent-lifecycle.md` says which
 /// causes leave it asleep and which leave it stopped.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StopCause {
     /// Shoal put it to sleep, idle while the user was away.
@@ -41,7 +42,7 @@ pub enum StopCause {
 }
 
 /// A signal that ended an agent's session, and what received it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionEnd {
     pub signal: EndingSignal,
     pub reached: SignalTarget,

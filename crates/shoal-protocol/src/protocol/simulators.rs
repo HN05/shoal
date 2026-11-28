@@ -1,10 +1,11 @@
 use super::{Forwarding, Target};
 use crate::sim::SimRequest;
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Requests about simulator leases.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SimulatorMethod {
     SimCatalog {

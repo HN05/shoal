@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Forwarding, Target, operations::OperationKind};
@@ -6,7 +7,7 @@ use crate::state::WorkspaceState;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
 /// Daemon administration, which must reach a daemon of any release.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DaemonMethod {
     Status,
@@ -15,7 +16,7 @@ pub enum DaemonMethod {
 
 /// Ask the daemon to exit. Daemons answer it before their protocol check, so
 /// service commands reach a daemon of another release; keep its spelling.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub struct ExitRequest {
     pub exit: Exit,
     #[serde(default)]
@@ -25,7 +26,7 @@ pub struct ExitRequest {
 /// When the daemon exits, against work in progress that its exit would cut
 /// off. A daemon that waits sends the work it waits for as
 /// [`super::Body::ExitWaits`], again each time it changes, before `ok`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExitWhen {
     /// At once, whatever runs.
@@ -40,7 +41,7 @@ pub enum ExitWhen {
 
 /// Work in progress that the daemon's exit would cut off. Agents and CI
 /// jobs reattach to the next daemon, so none of them is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Work {
     /// A workspace in a state its exit would interrupt, such as preparing
@@ -87,7 +88,7 @@ impl Work {
 }
 
 /// The workspace a piece of [`Work`] works in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkPlace {
     pub id: SpaceId,
     pub number: SpaceNumber,
@@ -95,7 +96,7 @@ pub struct WorkPlace {
 }
 
 /// What happens to running work as the daemon exits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Exit {
     /// Work stops as `shoal stop --all` stops it.
@@ -106,7 +107,7 @@ pub enum Exit {
 
 /// What a daemon an exit request ended left, which it sends after its
 /// answer to the request once its work has ended.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Exited {
     /// The exit stopped work that waits for `shoal resume`, or may have
     /// where `spaces` names none.

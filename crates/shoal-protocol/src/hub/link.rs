@@ -22,6 +22,7 @@
 //! all. A reader that stops reading sends [`Frame::Close`]. A duplex stream
 //! carries the opener's bytes too, with credit of its own; frames about
 //! them say `up` and still name the stream by the opener's number.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     member_ids::MemberId,
@@ -61,14 +62,14 @@ pub const STREAM_WINDOW: u64 = 256 << 10;
 /// The method of a request that opens a link on the daemon's socket. The hub
 /// reads the hello it carries only after checking the request's protocol, so
 /// it can refuse a member of another release, whose hello it may not read.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Opening {
     HubLink(serde_json::Value),
 }
 
 /// The member's first message.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Hello {
     /// The member's Shoal version, which a refusal for another protocol
     /// names.
@@ -129,7 +130,7 @@ impl Hello {
 }
 
 /// What the member opens the link for.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Intent {
     /// Pair as a new member.
@@ -141,7 +142,7 @@ pub enum Intent {
 /// A new member: its kind and name, and the key it holds. Over the
 /// listener its proof also proves a pairing code; through the daemon's
 /// socket, whose callers act as the user already, it needs none.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Joining {
     pub kind: MemberKind,
     pub name: String,
@@ -149,7 +150,7 @@ pub struct Joining {
 }
 
 /// One message after the hello.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Frame {
     /// The hub's key, its nonce and ephemeral key, and its signature of the
@@ -231,7 +232,7 @@ pub enum Frame {
 }
 
 /// Why the hub refused a link, and what the member's user reads.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Refusal {
     pub reason: RefusalReason,
     pub message: String,
@@ -243,7 +244,7 @@ pub struct Refusal {
 /// The hub's Shoal version, signed with its key over the member's nonce, so
 /// a member that checks it with the key it paired with follows it although
 /// the refusal that carries it comes before the link is sealed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HubVersion {
     pub version: String,
     /// The newest state schema the hub's release reads, so a member whose
@@ -293,7 +294,7 @@ states! {
 /// A request one side sends the other once the link is open. Calls from a
 /// member act as the user: a machine refuses its scoped callers before it
 /// sends one, except a request it forwards, which names who it vouches for.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Call {
     /// A new pairing code. Answered with [`Reply::Pairing`].
@@ -610,7 +611,7 @@ impl Call {
 }
 
 /// The answer to a [`Call`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
     Pairing(Pairing),
@@ -654,7 +655,7 @@ pub enum Reply {
 
 /// A frame after the proof: its number in its direction, and its text
 /// encrypted with its tag, in unpadded base64url.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Sealed {
     pub seq: u64,
     pub data: String,

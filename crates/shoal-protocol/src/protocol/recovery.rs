@@ -1,18 +1,19 @@
 use super::{Forwarding, Target};
 use crate::recovery::ReconcileOptions;
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 
 /// A piece of the JSON of a workspace's saved work, which the client joins:
 /// a saved command's arguments alone may outgrow a frame.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct SavedPiece(pub String);
 
 /// Requests that keep, restore and repair workspace state: checkpoints,
 /// saved work and reconciliation.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RecoveryMethod {
     /// Keep the workspace's HEAD and unsaved files in a new checkpoint.

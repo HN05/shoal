@@ -1,6 +1,7 @@
 //! Requests that launch agents, and what a launch answers.
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -12,7 +13,7 @@ use crate::{
     model::{QueueEntry, Space},
 };
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LaunchMethod {
     /// Start an agent as `launch` asks. The daemon decides its mode, space
@@ -74,7 +75,7 @@ impl LaunchMethod {
 
 /// The space a launch started its agent in, a workspace or a chat, and how
 /// that agent started.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Launched {
     /// The space's record as the launch created or found it, before its
     /// agent runs.
@@ -98,7 +99,7 @@ pub struct Launched {
 
 /// How a launch started its agent, with what only that kind of start
 /// reports.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Started {
     /// In a new or, when `reused`, reopened workspace, which the operation
@@ -122,7 +123,7 @@ pub enum Started {
 
 /// An agent session an app runs detached: its execution, process and log,
 /// and how its first message reached it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DetachedRun {
     pub execution_id: ExecutionId,
     pub pid: u32,

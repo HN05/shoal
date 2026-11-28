@@ -35,6 +35,7 @@ fancy-regex = "0.20"
 pulldown-cmark = { version = "0.13", default-features = false }
 clap = { workspace = true, features = ["derive"], optional = true }
 rusqlite = { workspace = true, optional = true }
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"

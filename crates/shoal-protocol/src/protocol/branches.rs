@@ -1,9 +1,10 @@
 use super::{Forwarding, Target};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
 
 /// Requests about the branches on the forge of the target repository.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BranchMethod {
     /// The branches, with what decides whether each can go, answered in one

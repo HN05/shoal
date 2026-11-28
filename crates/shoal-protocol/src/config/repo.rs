@@ -1,10 +1,11 @@
 //! The repository config's types that requests, records and output carry.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use shoal_states::states;
 
 /// Display uses human-readable layer labels rather than the snake_case JSON names.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigLayer {
     BuiltInDefault,
@@ -51,7 +52,7 @@ states!(
     }
 );
 
-#[derive(Debug, Default, Clone, Deserialize, Serialize)]
+#[derive(Debug, Default, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct PortDefinition {
     pub requires_approval: bool,

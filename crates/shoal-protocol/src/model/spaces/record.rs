@@ -7,6 +7,7 @@ use super::{RefPart, SpaceKind, SpaceMode, SpaceRef};
 use crate::config::modes::ModeName;
 use crate::config::permissions::PermissionsConfig;
 use crate::space_names::SpaceName;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -14,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// A space, running or stopped: what every space has, and `part`, what only
 /// its kind has. Its JSON names the kind in `kind`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Space<P = SpacePart> {
     pub id: SpaceId,
     /// Unique among the spaces that exist, workspaces and chats; freed when
@@ -80,7 +81,7 @@ pub struct Space<P = SpacePart> {
 }
 
 /// What only a space of one kind has. Each part names its `kind` itself.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[expect(
     clippy::large_enum_variant,
@@ -103,7 +104,7 @@ pub enum ByKind {
 
 /// Where a space's agent works, which the daemon finds when it reads the
 /// space.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Workdir {
     /// A workspace's own worktree, or the one a chat runs in.

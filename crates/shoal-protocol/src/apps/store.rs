@@ -6,6 +6,7 @@ use std::{fmt, str::FromStr};
 
 use anyhow::{Context as _, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::{states, text_key};
 
@@ -147,7 +148,9 @@ text_key!(ContentType);
 
 /// An entry's revision: each change of the daemon's entries takes the next
 /// one, so a later change has a higher revision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 pub struct Revision(pub u64);
 
@@ -158,7 +161,7 @@ impl fmt::Display for Revision {
 }
 
 /// What an entry is, without its bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Entry {
     pub key: EntryKey,
     pub content_type: ContentType,
@@ -177,7 +180,7 @@ pub struct Stored {
 
 /// What to write to an entry: what its bytes are, and the revision it
 /// replaces, none for a key that holds no entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Write {
     pub key: EntryKey,
     pub content_type: ContentType,
@@ -191,7 +194,7 @@ const PIECE_BYTES: usize = MAX_FRAME / 4 * 3 / 2;
 
 /// A piece of an entry as a read sends it, in order: the entry, then its
 /// bytes in base64 pieces that each fit a frame.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryPiece {
     Entry(Entry),
@@ -241,7 +244,7 @@ impl EntryPiece {
 
 /// A piece of the bytes a write sends after the daemon took its request,
 /// in base64, at most [`AppData::BYTES`] bytes each.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct AppData(pub String);
 
@@ -268,7 +271,7 @@ impl AppData {
 }
 
 /// A change a watch reports.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Change {
     /// The entry was written.

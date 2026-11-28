@@ -5,12 +5,13 @@ use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, fmt, path::PathBuf, str::FromStr};
 
 use anyhow::{Result, bail, ensure};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::{states, text_key};
 
 use crate::validate;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct RepositoryView {
     pub id: RepositoryId,
     pub path: PathBuf,
@@ -63,7 +64,7 @@ states!(LockMode: ValueEnum {
     Write => "write",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ResourceConfig {
     pub requires_approval: bool,
@@ -88,7 +89,7 @@ impl Default for ResourceConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct PoolConfig {
     pub capacity: Option<u32>,
@@ -97,7 +98,7 @@ pub struct PoolConfig {
 }
 
 /// A normalized pool: standalone resources become one-member pools.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 pub struct Definition {
     pub capacity: u32,
     pub reason: Option<String>,
@@ -169,7 +170,7 @@ pub fn definitions(
     Ok(result)
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub struct ResourceLease {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryView>,
@@ -187,7 +188,7 @@ pub struct ResourceLease {
     pub acquirer: crate::acquirers::Acquirer,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 pub struct ResourceRequest {
     #[serde(default)]
     pub mode: Option<LockMode>,
@@ -203,7 +204,7 @@ pub struct ResourceRequest {
     pub queue: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ResourceStatus {
     pub kind: ResourceKind,
     pub readers: u32,
@@ -216,7 +217,7 @@ pub struct ResourceStatus {
     pub available: u32,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct PoolStatus {
     pub name: String,
     pub scope: Scope,
@@ -229,14 +230,14 @@ pub struct PoolStatus {
     pub resources: Vec<ResourceStatus>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
     pub pools: Vec<PoolStatus>,
     pub leases: Vec<ResourceLease>,
 }
 
 /// A configured pool with the scope its leases count against.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CatalogPool {
     pub name: String,
     pub scope: Scope,
@@ -245,7 +246,7 @@ pub struct CatalogPool {
 }
 
 /// The pools a workspace's resource and repository leases draw from.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Catalog {
     pub pools: Vec<CatalogPool>,
 }

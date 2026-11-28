@@ -4,6 +4,7 @@
 //! group, place and data.
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
@@ -34,7 +35,7 @@ impl std::str::FromStr for HostName {
 }
 
 /// A place in a terminal host, or the group a later place opens in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Origin {
     pub host: HostName,
     /// The host's group of places, such as a Herdr workspace or a Rex
@@ -97,7 +98,7 @@ impl Origin {
 }
 
 /// Whose a place is, as the daemon knows it when asked for a space.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaceOwnership {
     /// The space's: its record names the space, or its host labels it as
@@ -111,7 +112,7 @@ pub enum PlaceOwnership {
 }
 
 /// What happened to a recorded place a watcher asked the daemon to close.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaceClose {
     /// It was the workspace's, and is closed.
@@ -130,7 +131,7 @@ mod tests;
 
 /// A terminal host's session that `shoal attach` can reach, with the agent
 /// running there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TerminalSession {
     pub name: String,
     /// The agent the daemon recorded running there, when one runs there.

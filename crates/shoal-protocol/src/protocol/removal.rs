@@ -1,11 +1,12 @@
 use super::{Forwarding, Target};
 use crate::removal::UnsavedWork;
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// What a stop at the user's request does with the agent launches waiting
 /// to start in the workspace.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum QueuedLaunches {
     /// Cancel them, as `shoal stop` does, so no agent starts in a workspace
@@ -18,7 +19,7 @@ pub enum QueuedLaunches {
 
 /// What a stop at the user's request does with the workspace's processes
 /// Shoal does not track, which nothing saves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UntrackedProcesses {
     /// Stop them, as `shoal stop` does, other than process `requester` and
@@ -33,7 +34,7 @@ pub enum UntrackedProcesses {
 }
 
 /// Requests that stop, remove, clean up, export and restore spaces.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RemovalMethod {
     /// The spaces `stop --all` stops.

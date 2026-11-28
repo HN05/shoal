@@ -1,11 +1,12 @@
 //! Where the hub placed a start that named no machine, which the start's
 //! answer carries so its caller can say where the space went and why.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_schedule::placement::{Policy, Reason, SkippedBy};
 
 /// The machine the hub chose for a start, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Decision {
     pub machine: MemberId,
     /// The machine's name.
@@ -24,7 +25,7 @@ pub struct Decision {
 }
 
 /// A connected machine a start could not go to, by name, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Skipped {
     pub name: String,
     pub why: SkippedBy,
@@ -45,7 +46,7 @@ shoal_states::states! {
 
 /// A snapshot the hub asks the registered placer to place, which it
 /// answers by `number`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Asked {
     pub number: u64,
     pub snapshot: shoal_schedule::placement::snapshot::Snapshot,

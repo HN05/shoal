@@ -4,9 +4,10 @@
 use crate::space_names::SpaceName;
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Identity {
     pub pid: u32,
     pub birth: String,
@@ -34,14 +35,14 @@ impl std::hash::Hash for Identity {
 }
 
 /// Unique process IDs start over at each boot.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UniqueId {
     pub boot: String,
     pub id: u64,
 }
 
 /// Which of a space's untracked processes an operation takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Selection {
     /// Every untracked process, leftovers included.
@@ -51,7 +52,7 @@ pub enum Selection {
 }
 
 /// What a stop of a space's processes stopped.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Stopped {
     /// The name of the workspace or chat.
     pub space: SpaceName,
@@ -60,7 +61,7 @@ pub struct Stopped {
 }
 
 /// A leftover as people recognize it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Leftover {
     pub pid: u32,
     pub command: String,

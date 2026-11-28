@@ -1,9 +1,10 @@
 use super::{Forwarding, Lifetime, Target};
 use crate::space_names::SpaceSelector;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Requests about the files attached to spaces.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileMethod {
     /// The files attached to a space, oldest first.

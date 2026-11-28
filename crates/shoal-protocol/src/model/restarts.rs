@@ -1,9 +1,10 @@
 //! Restarting a space's agent so it runs its agent's current binary: how a
 //! request asks for it and what the daemon did with it.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// How a space's agent restarts, as `shoal restart` asks for it.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentRestart {
     /// Only once its turn ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -21,7 +22,7 @@ pub struct AgentRestart {
 }
 
 /// What the daemon did with a request to restart a space's agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum RestartOutcome {
     /// The agent runs again, at `place` when its wrapper runs in a terminal
@@ -45,7 +46,7 @@ pub enum RestartOutcome {
 }
 
 /// What a restart the daemon took waits for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RestartWait {
     /// The agent's turn to end.

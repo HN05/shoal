@@ -1,5 +1,6 @@
 //! The hub's directory of every joined machine's spaces. It lists each space
 //! ID under one machine, the first to report it.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     member_ids::MemberId,
@@ -18,7 +19,7 @@ mod selection;
 pub use selection::Offered;
 
 /// A space as the machine that owns it reports it to the hub.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceSummary {
     pub id: SpaceId,
     /// Its number, from the hub's one sequence across its machines.
@@ -80,7 +81,7 @@ pub struct SpaceSummary {
 
 /// A repository as every machine tells it: by its origin, never by the ID
 /// each machine gives it, with the name its machine shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryOrigin {
     /// Its origin remote's URL, as `shoal move` matches repositories by;
     /// none for a checkout without one.
@@ -94,7 +95,7 @@ pub struct RepositoryOrigin {
 }
 
 /// A repository a machine registers, as it reports it to the hub.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RegisteredRepository {
     /// The ID its machine gives it, which a request there names it by.
     pub id: RepositoryId,
@@ -106,7 +107,7 @@ pub struct RegisteredRepository {
 }
 
 /// A repository in the hub's directory, as its machine last reported it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedRepository {
     /// The machine that registers it.
     pub machine: MemberId,
@@ -115,7 +116,7 @@ pub struct ListedRepository {
 }
 
 /// What a machine reports of its spaces.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Report {
     /// Every space it has, which replaces what the hub had for it, as a
@@ -144,7 +145,7 @@ impl Report {
 }
 
 /// A space in the hub's directory, as its machine last reported it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Listed {
     /// The machine that owns it.
     pub machine: MemberId,
@@ -155,7 +156,7 @@ pub struct Listed {
 
 /// A space ID a second machine reports while another owns it. The hub
 /// lists and routes to the owner's space only, until it ends there.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Conflict {
     pub space: SpaceId,
     /// The name of the copy.
@@ -194,7 +195,7 @@ shoal_states::states! {
 }
 
 /// A removed space of which a machine keeps what `keeps` says.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Kept {
     pub space: SpaceId,
     pub machine: MemberId,
@@ -202,7 +203,7 @@ pub struct Kept {
 }
 
 /// The removed spaces a machine keeps something of, as it reports them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeptRemoved {
     /// Those whose removal record it keeps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -230,7 +231,7 @@ impl KeptRemoved {
 /// The hub's directory: its machines, every space and repository they
 /// reported, the space IDs two of them report, and the removed spaces
 /// whose records or files they keep.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Directory {
     /// The joined machines, the hub's own among them, with when each was
     /// last seen.
@@ -306,7 +307,7 @@ impl Directory {
 
 /// What a machine's callers see of the hub's directory: the spaces of the
 /// other machines that they see, and this machine's ID at the hub.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct HubView {
     pub machine: MemberId,
     #[serde(flatten)]
@@ -320,7 +321,7 @@ pub struct HubView {
 /// A piece of a [`HubView`], which a response carries in pages, since the
 /// spaces of every machine may not fit in one frame, nor one space's
 /// threads and approval requests.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[expect(clippy::large_enum_variant, reason = "a view holds a few spaces")]
 pub enum ViewPart {
