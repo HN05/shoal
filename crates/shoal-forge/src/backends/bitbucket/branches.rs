@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::Bitbucket;
 use crate::{
-    branches::{BranchFields, Branches},
+    branches::{BranchFields, Branches, OpenPulls},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -43,7 +43,9 @@ impl Branches for Bitbucket {
         };
         restricted_branches(&listed, &restricted, &model)
     }
+}
 
+impl OpenPulls for Bitbucket {
     fn open_pulls_path(&self) -> &'static str {
         "pullrequests?state=OPEN"
     }

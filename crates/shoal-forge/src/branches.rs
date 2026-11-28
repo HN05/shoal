@@ -14,12 +14,9 @@ use shoal_forge_types::{
     branches::{ForgeBranch, OpenPull},
 };
 
-/// How the forge lists a repository's branches.
+/// How the forge lists a repository's open PRs.
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
-pub(crate) trait Branches {
-    /// The repository's branches.
-    async fn branches(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<ForgeBranch>>;
-
+pub(crate) trait OpenPulls {
     /// The path under the repository that lists its open PRs.
     fn open_pulls_path(&self) -> &'static str;
 
@@ -30,6 +27,13 @@ pub(crate) trait Branches {
     /// fork of, which its own listing leaves out; none for a repository that
     /// is no fork.
     async fn outgoing_pulls(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<OpenPull>>;
+}
+
+/// How the forge lists a repository's branches.
+#[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
+pub(crate) trait Branches: OpenPulls {
+    /// The repository's branches.
+    async fn branches(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<ForgeBranch>>;
 }
 
 /// Where a forge's listing of branches puts what Shoal reads of each, as

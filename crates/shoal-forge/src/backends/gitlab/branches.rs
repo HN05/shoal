@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use super::GitLab;
 use crate::{
-    branches::{BranchFields, Branches},
+    branches::{BranchFields, Branches, OpenPulls},
     transport::{account::Account, api::TransportRequests},
 };
 use shoal_forge_types::{
@@ -26,7 +26,9 @@ impl Branches for GitLab {
             .map(|branch| FIELDS.read(branch, branch["protected"] == true))
             .collect()
     }
+}
 
+impl OpenPulls for GitLab {
     fn open_pulls_path(&self) -> &'static str {
         "merge_requests?state=opened"
     }

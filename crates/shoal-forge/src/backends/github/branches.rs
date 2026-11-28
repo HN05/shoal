@@ -2,18 +2,14 @@
 //! times, and only to a login, so an anonymous reader lists them through
 //! REST without those times.
 use anyhow::{Context, Result};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{GitHub, graphql::graphql_nodes, rulesets::DeletionRules};
 use crate::{
-    backends::github_rest,
     branches::{BranchFields, Branches},
     transport::{account::Account, api::TransportRequests},
 };
-use shoal_forge_types::{
-    ForgeRepo,
-    branches::{ForgeBranch, OpenPull},
-};
+use shoal_forge_types::{ForgeRepo, branches::ForgeBranch};
 
 const BRANCHES: &str = "query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { refs(refPrefix: \"refs/heads/\", first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { name target { oid ... on Commit { committedDate } } branchProtectionRule { id } } } } }";
 
@@ -40,18 +36,6 @@ impl Branches for GitHub {
             branch.protected |= rules.protects(branch.name.as_str());
         }
         Ok(branches)
-    }
-
-    fn open_pulls_path(&self) -> &'static str {
-        "pulls?state=open"
-    }
-
-    fn open_pull(&self, repo: &ForgeRepo, value: &Value) -> Result<OpenPull> {
-        github_rest::open_pull(repo, value)
-    }
-
-    async fn outgoing_pulls(&self, repo: &ForgeRepo, account: &Account) -> Result<Vec<OpenPull>> {
-        github_rest::outgoing_pulls(repo, account).await
     }
 }
 
