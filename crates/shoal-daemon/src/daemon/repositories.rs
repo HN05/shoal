@@ -2,8 +2,8 @@
 //! the daemon implements here.
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_repositories::daemon::{
-    Agents, Branches, Daemon, Followers, Gate, Host, Imports, KeptFiles, OutsideChats, Queue,
-    Removals, Reviews, Runner, Spaces, Worktrees,
+    Agents, Branches, Daemon, Followers, Gate, Host, ImportedSessions, Imports, Links,
+    OutsideChats, Queue, Removals, Reviews, Runner, SpaceFiles, Spaces, Worktrees,
 };
 
 use crate::daemon::manager::Manager;
@@ -56,7 +56,15 @@ impl Daemon for Manager {
         self
     }
 
-    fn kept_files(&self) -> &dyn KeptFiles {
+    fn links(&self) -> &dyn Links {
+        self
+    }
+
+    fn imported_sessions(&self) -> &dyn ImportedSessions {
+        self
+    }
+
+    fn space_files(&self) -> &dyn SpaceFiles {
         self
     }
 

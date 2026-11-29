@@ -3,7 +3,9 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_repositories::daemon::{Gate, Imports, KeptFiles, Reviews, Runner};
+use shoal_repositories::daemon::{
+    Gate, ImportedSessions, Imports, Links, Reviews, Runner, SpaceFiles,
+};
 
 use crate::{daemon::manager::Manager, model::Repository, shoal_dirs::ShoalDir};
 
@@ -39,13 +41,26 @@ impl Runner for Manager {
     }
 }
 
-impl KeptFiles for Manager {
-    fn delete_kept_files<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            self.links.delete_proposal_files(repo).await?;
-            super::super::imported_sessions::remove_imported_sessions(repo).await?;
-            self.spaces.delete_repository_fetched(repo).await?;
-            self.spaces.delete_repository_files(repo).await
-        })
+impl Links for Manager {
+    fn delete_proposal_files<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.links.delete_proposal_files(repo))
+    }
+}
+
+impl ImportedSessions for Manager {
+    fn remove_imported_sessions<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>> {
+        Box::pin(super::super::imported_sessions::remove_imported_sessions(
+            repo,
+        ))
+    }
+}
+
+impl SpaceFiles for Manager {
+    fn delete_repository_fetched<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.delete_repository_fetched(repo))
+    }
+
+    fn delete_repository_files<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.delete_repository_files(repo))
     }
 }

@@ -21,27 +21,33 @@ use shoal_store::test_support::seeds;
 use crate::{
     Repositories,
     daemon::{
-        Agents, Branches, Daemon, Followers, Gate, Host, Imports, KeptFiles, LeaseRecords,
-        OutsideChats, Queue, Records, Removals, Reviews, Runner, SpaceRecords, Spaces, UseRecords,
+        Agents, AlertRecords, ApprovalRecords, Branches, Daemon, Followers, Gate, Host,
+        ImportedSessions, Imports, JobRecords, LeaseRecords, Links, OutsideChats, Queue,
+        QueueRecords, Records, Removals, Reviews, Runner, SpaceFiles, SpaceRecords, Spaces,
         Worktrees,
     },
 };
 
 mod agents;
+mod alert_records;
+mod approval_records;
 mod followers;
 mod gate;
 mod host;
+mod imported_sessions;
 mod imports;
-mod kept_files;
+mod job_records;
 mod lease_records;
+mod links;
 mod outside_chats;
 mod queue;
+mod queue_records;
 mod removals;
 mod reviews;
 mod runner;
+mod space_files;
 mod space_records;
 mod spaces;
-mod use_records;
 mod worktrees;
 
 pub(crate) use queue::SeedBuilds;
@@ -264,7 +270,9 @@ pub(crate) struct Supplied {
     pub(crate) reviews: Box<dyn Reviews>,
     pub(crate) gate: Box<dyn Gate>,
     pub(crate) runner: Box<dyn Runner>,
-    pub(crate) kept_files: Box<dyn KeptFiles>,
+    pub(crate) links: Box<dyn Links>,
+    pub(crate) imported_sessions: Box<dyn ImportedSessions>,
+    pub(crate) space_files: Box<dyn SpaceFiles>,
     pub(crate) agents: Box<dyn Agents>,
     pub(crate) branches: Box<dyn Branches>,
     pub(crate) host: Box<dyn Host>,
@@ -272,7 +280,10 @@ pub(crate) struct Supplied {
     pub(crate) coordinators: Box<dyn Coordinators>,
     pub(crate) space_records: Box<dyn SpaceRecords>,
     pub(crate) lease_records: Box<dyn LeaseRecords>,
-    pub(crate) use_records: Box<dyn UseRecords>,
+    pub(crate) queue_records: Box<dyn QueueRecords>,
+    pub(crate) approval_records: Box<dyn ApprovalRecords>,
+    pub(crate) job_records: Box<dyn JobRecords>,
+    pub(crate) alert_records: Box<dyn AlertRecords>,
 }
 
 impl Supplied {
@@ -289,7 +300,9 @@ impl Supplied {
             reviews: Box::new(Absent),
             gate: Box::new(Absent),
             runner: Box::new(Absent),
-            kept_files: Box::new(Absent),
+            links: Box::new(Absent),
+            imported_sessions: Box::new(Absent),
+            space_files: Box::new(Absent),
             agents: Box::new(Absent),
             branches: Box::new(Absent),
             host: Box::new(recorded.clone()),
@@ -297,16 +310,19 @@ impl Supplied {
             coordinators: Box::new(Absent),
             space_records: Box::new(space_records::Stored),
             lease_records: Box::new(Absent),
-            use_records: Box::new(Absent),
+            queue_records: Box::new(Absent),
+            approval_records: Box::new(Absent),
+            job_records: Box::new(Absent),
+            alert_records: Box::new(Absent),
         }
     }
 }
 
 /// The stand-ins of a repository nothing else uses, which a test that
-/// removes or moves one supplies: no review, gate run or import works in it,
-/// no runner, agent's trust, lease, kept file or chat holds it, its
-/// workspaces own their worktrees, and no conversion hands a space over
-/// meanwhile.
+/// removes or moves one supplies: no review, gate run or import works in it;
+/// no runner, agent's trust, lease, queued work, request, rerun, kept file
+/// or chat holds it; its workspaces own their worktrees; and no conversion
+/// hands a space over meanwhile.
 pub(crate) fn unused(daemon: &mut Supplied) {
     daemon.removals = Box::new(removals::NoHandovers);
     daemon.worktrees = Box::new(worktrees::Owned);
@@ -315,10 +331,16 @@ pub(crate) fn unused(daemon: &mut Supplied) {
     daemon.reviews = Box::new(reviews::NoReviews);
     daemon.gate = Box::new(gate::Idle);
     daemon.runner = Box::new(runner::NoRunners);
-    daemon.kept_files = Box::new(kept_files::NoKeptFiles);
+    daemon.links = Box::new(links::NoProposals);
+    daemon.imported_sessions = Box::new(imported_sessions::NoSessions);
+    daemon.space_files = Box::new(space_files::NoFiles);
     daemon.agents = Box::new(agents::Untrusted);
+    daemon.space_records = Box::new(space_records::Unused);
     daemon.lease_records = Box::new(lease_records::NoLeases);
-    daemon.use_records = Box::new(use_records::Unused);
+    daemon.queue_records = Box::new(queue_records::Empty);
+    daemon.approval_records = Box::new(approval_records::NoRequests);
+    daemon.job_records = Box::new(job_records::NoReruns);
+    daemon.alert_records = Box::new(alert_records::NoAttachments);
 }
 
 /// Supply no follower of a repository's local config.
@@ -363,8 +385,16 @@ impl Daemon for Supplied {
         &*self.runner
     }
 
-    fn kept_files(&self) -> &dyn KeptFiles {
-        &*self.kept_files
+    fn links(&self) -> &dyn Links {
+        &*self.links
+    }
+
+    fn imported_sessions(&self) -> &dyn ImportedSessions {
+        &*self.imported_sessions
+    }
+
+    fn space_files(&self) -> &dyn SpaceFiles {
+        &*self.space_files
     }
 
     fn agents(&self) -> &dyn Agents {
@@ -397,7 +427,19 @@ impl Records for Supplied {
         &*self.lease_records
     }
 
-    fn uses(&self) -> &dyn UseRecords {
-        &*self.use_records
+    fn queue(&self) -> &dyn QueueRecords {
+        &*self.queue_records
+    }
+
+    fn approvals(&self) -> &dyn ApprovalRecords {
+        &*self.approval_records
+    }
+
+    fn jobs(&self) -> &dyn JobRecords {
+        &*self.job_records
+    }
+
+    fn alerts(&self) -> &dyn AlertRecords {
+        &*self.alert_records
     }
 }

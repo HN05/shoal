@@ -25,11 +25,22 @@ impl Repositories {
         delete_shoal_dir(repo, Contents::GateRuns).await?;
         delete_shoal_dir(repo, Contents::Imports).await?;
         delete_shoal_dir(repo, Contents::Fetched).await?;
-        daemon.kept_files().delete_kept_files(repo).await?;
+        delete_kept_files(daemon, repo).await?;
         delete_checkout(repo.path.clone()).await?;
         delete_local_config(repo.workspaces_dir.clone()).await?;
         delete_empty_workspaces_dir(repo.workspaces_dir.clone()).await
     }
+}
+
+/// Delete the files other subsystems keep in `repo`'s directory: its
+/// proposals', imported sessions' and spaces' kept files.
+async fn delete_kept_files(daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
+    daemon.links().delete_proposal_files(repo).await?;
+    (daemon.imported_sessions())
+        .remove_imported_sessions(repo)
+        .await?;
+    daemon.space_files().delete_repository_fetched(repo).await?;
+    daemon.space_files().delete_repository_files(repo).await
 }
 
 async fn delete_checkout(path: PathBuf) -> Result<()> {

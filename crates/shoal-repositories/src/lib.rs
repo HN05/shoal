@@ -26,6 +26,7 @@ mod stand_in;
 pub mod sync;
 #[cfg(feature = "test-support")]
 mod test_support;
+mod uses;
 
 pub struct Repositories {
     store: Store,

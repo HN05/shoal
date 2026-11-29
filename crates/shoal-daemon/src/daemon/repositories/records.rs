@@ -6,7 +6,9 @@ use std::{collections::BTreeMap, path::Path, sync::Arc};
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_repositories::daemon::{Activity, LeaseRecords, Records, SpaceRecords, UseRecords};
+use shoal_repositories::daemon::{
+    AlertRecords, ApprovalRecords, JobRecords, LeaseRecords, QueueRecords, Records, SpaceRecords,
+};
 
 use crate::{
     daemon::{
@@ -33,7 +35,19 @@ impl Records for RepositoryRecords {
         self
     }
 
-    fn uses(&self) -> &dyn UseRecords {
+    fn queue(&self) -> &dyn QueueRecords {
+        self
+    }
+
+    fn approvals(&self) -> &dyn ApprovalRecords {
+        self
+    }
+
+    fn jobs(&self) -> &dyn JobRecords {
+        self
+    }
+
+    fn alerts(&self) -> &dyn AlertRecords {
         self
     }
 }
@@ -71,56 +85,41 @@ impl SpaceRecords for RepositoryRecords {
         )?;
         Ok(())
     }
-}
 
-impl LeaseRecords for RepositoryRecords {
-    fn ensure_no_external_leases(&self, db: &Connection, id: &RepositoryId) -> Result<()> {
-        resources::ensure_no_external_leases(db, &DaemonRecords, id)
-    }
-
-    fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-        tx.execute(
-            "DELETE FROM resource_pools WHERE scope=?1",
-            [Scope::Repo(id.clone())],
-        )?;
-        Ok(())
-    }
-}
-
-impl UseRecords for RepositoryRecords {
-    fn repository_in_use(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
-        Ok(recorded_use(db, id)? || resources::borrowed(db, &DaemonRecords, id)?)
-    }
-
-    fn repository_activity(&self, db: &Connection, id: &RepositoryId) -> Result<Activity> {
-        let checkout_leased = store::exists(
+    fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        store::exists(
             db,
-            "SELECT 1 FROM repository_resource_leases WHERE repository_id=?1",
+            "SELECT 1 FROM spaces WHERE repository_id=?1
+            UNION ALL SELECT 1 FROM kept_branches WHERE repository_id=?1
+            UNION ALL SELECT 1 FROM checkpoints
+                WHERE repository_id=?1 AND expires_at > unixepoch()
+            UNION ALL SELECT 1 FROM removed_spaces
+                WHERE repository_id=?1 AND expires_at > unixepoch()
+            UNION ALL SELECT 1 FROM removed_space_files JOIN space_files USING(space_id)
+                WHERE repository_id=?1 AND expires_at > unixepoch()",
             [id],
-        )?;
-        let chats = store::exists(
-            db,
-            "SELECT 1 FROM spaces WHERE repository_id=?1 AND kind='chat'",
-            [id],
-        )?;
-        // Claiming a waiting job creates its workspace under the Git gate a
-        // move holds.
-        let launches = agent_queue::store::queues_work_in(db, id)?;
-        let workspace_states = db
+        )
+    }
+
+    fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        let chats = "SELECT 1 FROM spaces WHERE repository_id=?1 AND kind='chat'";
+        store::exists(db, chats, [id])
+    }
+
+    fn workspace_states(
+        &self,
+        db: &Connection,
+        id: &RepositoryId,
+    ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
+        Ok(db
             .prepare(
                 "SELECT id,state FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1",
             )?
             .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<rusqlite::Result<BTreeMap<SpaceId, WorkspaceState>>>()?;
-        Ok(Activity {
-            checkout_leased,
-            chats,
-            launches,
-            workspace_states,
-        })
+            .collect::<rusqlite::Result<_>>()?)
     }
 
-    fn rebase_paths(
+    fn rebase_workspace_paths(
         &self,
         tx: &Write<'_>,
         id: &RepositoryId,
@@ -137,34 +136,71 @@ impl UseRecords for RepositoryRecords {
             ),
             params![id, from, to],
         )?;
-        crate::daemon::alerts::rebase_attachments(tx, source, destination)?;
-        crate::daemon::workspace_files::rebase(tx, id, source, destination)?;
+        crate::daemon::workspace_files::rebase(tx, id, source, destination)
+    }
+}
+
+impl LeaseRecords for RepositoryRecords {
+    fn ensure_no_external_leases(&self, db: &Connection, id: &RepositoryId) -> Result<()> {
+        resources::ensure_no_external_leases(db, &DaemonRecords, id)
+    }
+
+    fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+        tx.execute(
+            "DELETE FROM resource_pools WHERE scope=?1",
+            [Scope::Repo(id.clone())],
+        )?;
+        Ok(())
+    }
+
+    fn borrowed(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        resources::borrowed(db, &DaemonRecords, id)
+    }
+
+    fn checkout_leased(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        let leased = "SELECT 1 FROM repository_resource_leases WHERE repository_id=?1";
+        store::exists(db, leased, [id])
+    }
+}
+
+impl QueueRecords for RepositoryRecords {
+    fn queues_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        agent_queue::store::queues_in(db, id)
+    }
+
+    fn queues_work_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        agent_queue::store::queues_work_in(db, id)
+    }
+}
+
+impl ApprovalRecords for RepositoryRecords {
+    fn requests_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        let active = "SELECT 1 FROM access_requests WHERE repository_id=?1 AND active=1";
+        store::exists(db, active, [id])
+    }
+
+    fn rebase_proposal_files(
+        &self,
+        tx: &Write<'_>,
+        source: &Path,
+        destination: &Path,
+    ) -> Result<()> {
         crate::daemon::approvals::proposals::rebase_files(tx, source, destination)
     }
 }
 
-/// Whether the repository `id` still has a space, a queued agent, a pending
-/// issue proposal, a kept branch, a job waiting to rerun, or an unexpired
-/// checkpoint, removal record or removed space's files.
-fn recorded_use(db: &Connection, id: &RepositoryId) -> Result<bool> {
-    Ok(agent_queue::store::queues_in(db, id)? || recorded_use_outside_queue(db, id)?)
+impl JobRecords for RepositoryRecords {
+    fn reruns_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
+        store::exists(
+            db,
+            "SELECT 1 FROM ci_job_reruns WHERE repository_id=?1",
+            [id],
+        )
+    }
 }
 
-/// Whether the repository `id` has a record of [`recorded_use`] outside the
-/// agent queue.
-fn recorded_use_outside_queue(db: &Connection, id: &RepositoryId) -> Result<bool> {
-    store::exists(
-        db,
-        "SELECT 1 FROM spaces WHERE repository_id=?1
-        UNION ALL SELECT 1 FROM access_requests WHERE repository_id=?1 AND active=1
-        UNION ALL SELECT 1 FROM kept_branches WHERE repository_id=?1
-        UNION ALL SELECT 1 FROM ci_job_reruns WHERE repository_id=?1
-        UNION ALL SELECT 1 FROM checkpoints
-            WHERE repository_id=?1 AND expires_at > unixepoch()
-        UNION ALL SELECT 1 FROM removed_spaces
-            WHERE repository_id=?1 AND expires_at > unixepoch()
-        UNION ALL SELECT 1 FROM removed_space_files JOIN space_files USING(space_id)
-            WHERE repository_id=?1 AND expires_at > unixepoch()",
-        [id],
-    )
+impl AlertRecords for RepositoryRecords {
+    fn rebase_attachments(&self, tx: &Write<'_>, source: &Path, destination: &Path) -> Result<()> {
+        crate::daemon::alerts::rebase_attachments(tx, source, destination)
+    }
 }

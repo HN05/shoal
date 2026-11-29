@@ -14,6 +14,14 @@ impl LeaseRecords for NoLeases {
         Ok(())
     }
 
+    fn borrowed(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
+        Ok(false)
+    }
+
+    fn checkout_leased(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
+        Ok(false)
+    }
+
     fn forget_repository_pools(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
     }

@@ -131,9 +131,7 @@ impl Repositories {
                     ),
                     params![id, from, to],
                 )?;
-                records
-                    .uses()
-                    .rebase_paths(tx, &id, &source, &destination)?;
+                rebase_recorded_paths(tx, &*records, &id, &source, &destination)?;
                 tx.execute(
                     "UPDATE repository_moves SET switched=1 WHERE repository_id=?1",
                     [&id],
@@ -320,6 +318,20 @@ fn utf8(path: &Path) -> Result<String> {
         .to_owned())
 }
 
+/// Point what other subsystems record inside `source`, the directory of the
+/// repository `id` that moved, at `destination`.
+fn rebase_recorded_paths(
+    tx: &shoal_store::Write<'_>,
+    records: &dyn Records,
+    id: &RepositoryId,
+    source: &Path,
+    destination: &Path,
+) -> Result<()> {
+    (records.spaces()).rebase_workspace_paths(tx, id, source, destination)?;
+    (records.alerts()).rebase_attachments(tx, source, destination)?;
+    (records.approvals()).rebase_proposal_files(tx, source, destination)
+}
+
 /// Refuse a repository whose records show it in use: a lease that handed its
 /// checkout to a caller, a command or agent unless `running` lets the caller
 /// stop it, a chat, a queued launch or a starting CI job, or a workspace in
@@ -330,7 +342,7 @@ fn movable_records(
     id: &RepositoryId,
     running: Running,
 ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-    let activity = records.uses().repository_activity(db, id)?;
+    let activity = crate::uses::activity(db, records, id)?;
     ensure!(
         !activity.checkout_leased,
         "the repository checkout is leased as a resource; release it first"

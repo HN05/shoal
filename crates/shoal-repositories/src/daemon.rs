@@ -35,7 +35,9 @@ pub trait Daemon: Send + Sync {
     fn reviews(&self) -> &dyn Reviews;
     fn gate(&self) -> &dyn Gate;
     fn runner(&self) -> &dyn Runner;
-    fn kept_files(&self) -> &dyn KeptFiles;
+    fn links(&self) -> &dyn Links;
+    fn imported_sessions(&self) -> &dyn ImportedSessions;
+    fn space_files(&self) -> &dyn SpaceFiles;
     fn agents(&self) -> &dyn Agents;
     fn branches(&self) -> &dyn Branches;
     fn host(&self) -> &dyn Host;
@@ -160,13 +162,28 @@ pub trait Runner: Send + Sync {
     fn delete_runner_of_removed<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>>;
 }
 
-/// The files other subsystems keep in a repository's directory, which its
-/// removal deletes.
+/// The links' proposals, which keep files in a repository's directory.
 #[interface]
-pub trait KeptFiles: Send + Sync {
-    /// Delete the files other subsystems keep in `repo`'s directory: its
-    /// proposals', imported sessions' and spaces' kept files.
-    fn delete_kept_files<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>>;
+pub trait Links: Send + Sync {
+    /// Delete the files the proposals of `repo` keep.
+    fn delete_proposal_files<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The agents' sessions imported into a repository's directory.
+#[interface]
+pub trait ImportedSessions: Send + Sync {
+    /// Delete the sessions imported into `repo`'s directory.
+    fn remove_imported_sessions<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The files spaces keep in a repository's directory.
+#[interface]
+pub trait SpaceFiles: Send + Sync {
+    /// Delete what spaces fetched into `repo`'s directory.
+    fn delete_repository_fetched<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>>;
+
+    /// Delete the files spaces of `repo` attached, kept in its directory.
+    fn delete_repository_files<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The agents' tools, whose configs trust a repository's paths.
@@ -262,7 +279,10 @@ pub trait SeedAdmission: Send + Sync {
 pub trait Records: Send + Sync {
     fn spaces(&self) -> &dyn SpaceRecords;
     fn leases(&self) -> &dyn LeaseRecords;
-    fn uses(&self) -> &dyn UseRecords;
+    fn queue(&self) -> &dyn QueueRecords;
+    fn approvals(&self) -> &dyn ApprovalRecords;
+    fn jobs(&self) -> &dyn JobRecords;
+    fn alerts(&self) -> &dyn AlertRecords;
 }
 
 /// The spaces' records.
@@ -273,6 +293,20 @@ pub trait SpaceRecords: Send + Sync {
 
     /// How many spaces the removal of the space `id` takes before it.
     fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32>;
+
+    /// Whether the repository `id` still has a space, a kept branch, or an
+    /// unexpired checkpoint, removal record or removed space's files.
+    fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+
+    /// Whether a chat runs in the repository `id`.
+    fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+
+    /// The state of each workspace of the repository `id`.
+    fn workspace_states(
+        &self,
+        db: &Connection,
+        id: &RepositoryId,
+    ) -> Result<BTreeMap<SpaceId, WorkspaceState>>;
 
     /// Mark the workspaces of the repository `id`, whose directory moves,
     /// as reconciling.
@@ -287,6 +321,17 @@ pub trait SpaceRecords: Send + Sync {
         id: &SpaceId,
         state: WorkspaceState,
     ) -> Result<()>;
+
+    /// Point the worktrees and kept files of the workspaces of the
+    /// repository `id` inside `source`, its directory that moved, at
+    /// `destination`.
+    fn rebase_workspace_paths(
+        &self,
+        tx: &Write<'_>,
+        id: &RepositoryId,
+        source: &Path,
+        destination: &Path,
+    ) -> Result<()>;
 }
 
 /// The leases' records, whose resources may borrow a repository's checkout.
@@ -296,44 +341,57 @@ pub trait LeaseRecords: Send + Sync {
     /// the repository `id` as a resource.
     fn ensure_no_external_leases(&self, db: &Connection, id: &RepositoryId) -> Result<()>;
 
+    /// Whether another repository's workspace borrows the checkout of the
+    /// repository `id` as a resource.
+    fn borrowed(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+
+    /// Whether a lease handed the checkout of the repository `id` to a
+    /// caller.
+    fn checkout_leased(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+
     /// Forget the resource pools of the repository `id`, which goes.
     fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 }
 
-/// What every other subsystem records of a repository: its use, and the
-/// paths inside its directory.
+/// The agent queue's records.
 #[interface]
-pub trait UseRecords: Send + Sync {
-    /// Whether anything recorded still uses the repository `id`: a space,
-    /// a queued agent, a pending issue proposal, a kept branch, a job
-    /// waiting to rerun, an unexpired checkpoint, removal record or removed
-    /// space's files, or a resource another repository's workspace borrows.
-    fn repository_in_use(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+pub trait QueueRecords: Send + Sync {
+    /// Whether an agent or a CI job is queued for the repository `id`.
+    fn queues_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
 
-    /// What other subsystems record of the use of the repository `id`,
-    /// which decides whether its directory may move.
-    fn repository_activity(&self, db: &Connection, id: &RepositoryId) -> Result<Activity>;
+    /// Whether an agent launch, or a CI job other than one waiting for the
+    /// runner, is queued for the repository `id`.
+    fn queues_work_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+}
 
-    /// Point the records of the repository `id` other subsystems keep
-    /// inside `source`, its directory that moved, at `destination`.
-    fn rebase_paths(
+/// The approval requests' records.
+#[interface]
+pub trait ApprovalRecords: Send + Sync {
+    /// Whether an active request, such as a pending issue proposal, is of
+    /// the repository `id`.
+    fn requests_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+
+    /// Point the files proposals keep inside `source`, a repository's
+    /// directory that moved, at `destination`.
+    fn rebase_proposal_files(
         &self,
         tx: &Write<'_>,
-        id: &RepositoryId,
         source: &Path,
         destination: &Path,
     ) -> Result<()>;
 }
 
-/// What other subsystems record of a repository's use.
-pub struct Activity {
-    /// A lease handed its checkout to a caller.
-    pub checkout_leased: bool,
-    /// A chat runs in it.
-    pub chats: bool,
-    /// An agent launch, or a CI job other than one waiting for the runner,
-    /// is queued for it.
-    pub launches: bool,
-    /// The state of each of its workspaces.
-    pub workspace_states: BTreeMap<SpaceId, WorkspaceState>,
+/// The CI jobs' records.
+#[interface]
+pub trait JobRecords: Send + Sync {
+    /// Whether a job of the repository `id` waits to rerun.
+    fn reruns_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+}
+
+/// The alerts' records.
+#[interface]
+pub trait AlertRecords: Send + Sync {
+    /// Point the files alerts attach inside `source`, a repository's
+    /// directory that moved, at `destination`.
+    fn rebase_attachments(&self, tx: &Write<'_>, source: &Path, destination: &Path) -> Result<()>;
 }

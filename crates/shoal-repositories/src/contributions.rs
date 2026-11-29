@@ -84,7 +84,7 @@ impl Repositories {
         }
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
-            .read(move |db| records.uses().repository_in_use(db, &id))
+            .read(move |db| crate::uses::in_use(db, &*records, &id))
             .await
     }
 
@@ -100,7 +100,7 @@ impl Repositories {
         let directory = real_directory_identity(&repo.path)?;
         self.store
             .write(move |tx| {
-                if records.uses().repository_in_use(tx, &id)? {
+                if crate::uses::in_use(tx, &*records, &id)? {
                     return Ok(false);
                 }
                 tx.execute(
