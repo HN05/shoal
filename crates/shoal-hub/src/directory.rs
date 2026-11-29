@@ -61,7 +61,7 @@ impl Hub {
                 numbers::replace_held(tx, &member)?;
                 records::keep(tx, &member, &held.kept)?;
                 let (listed, _) = records::read(tx)?;
-                let overlaps = overlaps::record_new(tx, &listed, &reported)?;
+                let overlaps = overlaps::new_overlaps(tx, &listed, &reported)?;
                 Ok((conflicts, overlaps, numbers::kept_for(tx, &member)?))
             })
             .await?;

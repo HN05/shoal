@@ -128,6 +128,7 @@ impl Hub {
                         name: thread.space.clone(),
                     }),
                     for_user: true,
+                    exact: false,
                     record: ToldRecord::Alert {
                         kind: AlertKind::ThreadPosted,
                         message: thread.notice(),

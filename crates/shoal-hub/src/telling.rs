@@ -88,6 +88,7 @@ impl Hub {
             above: id.clone(),
             about: None,
             for_user: false,
+            exact: false,
             record: ToldRecord::Alert {
                 kind,
                 message,
@@ -173,6 +174,9 @@ impl Hub {
     /// Otherwise pass it on to the machine where the tree goes on, or tell the
     /// user what is for the user.
     pub(super) async fn deliver_told(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {
+        if told.exact {
+            return self.deliver_exact(daemon, told).await;
+        }
         let receiver = daemon.spaces().receiver_from(&told.above).await?;
         let kind = told.record.kind();
         let (agent, user) = told.record.texts();
@@ -204,6 +208,19 @@ impl Hub {
             }
             (None, None) => anyhow::bail!("space {} has no agent to tell", told.above),
         }
+    }
+
+    /// Queue `told` for the agent of `told.above` itself, a space of this
+    /// machine, which reads it once it starts.
+    async fn deliver_exact(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {
+        let kind = told.record.kind();
+        let (agent, _) = told.record.texts();
+        let about = (told.about.as_ref()).map_or_else(About::default, |about| {
+            About::space(&about.name, &about.space)
+        });
+        let files = self.files_here(daemon, told.record.files()).await?;
+        let alert = told_alert(kind, about, agent, files);
+        (daemon.messages().alert(&told.above, alert, told.for_user)).await
     }
 
     /// `files` as this machine reads them. Those it keeps itself go by their
@@ -288,6 +305,7 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
             name: event.name.clone(),
         }),
         for_user: event.for_user,
+        exact: false,
         record: match event.agent {
             Some(agent) => ToldRecord::Thread {
                 kind: event.kind,

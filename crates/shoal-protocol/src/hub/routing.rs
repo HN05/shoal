@@ -125,6 +125,10 @@ pub struct Told {
     pub about: Option<ToldAbout>,
     /// Whether the user receives it when no space above takes it.
     pub for_user: bool,
+    /// Whether it waits for the agent of `above` itself, which reads it once
+    /// it starts, rather than going to the nearest space with an agent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact: bool,
     /// What it tells, from which the receiving machine builds its alert.
     pub record: ToldRecord,
 }
