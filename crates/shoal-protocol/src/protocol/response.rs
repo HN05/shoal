@@ -266,7 +266,7 @@ response_bodies! {
     ConfigValue(crate::config::value::Resolved),
     Triggers(Vec<crate::triggers::TriggerStatus>),
     Trigger(crate::triggers::TriggerStatus),
-    TriggerFired(crate::triggers::Fired),
+    TriggerFired(Vec<crate::triggers::Fired>),
     Pairing(crate::hub::pairing::Pairing),
     Membership(crate::hub::Membership),
     LeftHub(crate::hub::Left),

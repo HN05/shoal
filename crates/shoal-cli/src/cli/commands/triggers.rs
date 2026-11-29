@@ -3,7 +3,9 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::triggers::{Fired, RunOutcome, TriggerRun, TriggerStatus, WebhookRequest};
+use shoal_protocol::triggers::{
+    Fired, PendingIssue, RunOutcome, TriggerRun, TriggerStatus, WebhookRequest,
+};
 
 use super::items::{current_context, named_repository};
 use crate::{
@@ -38,7 +40,7 @@ impl LeafCommand for TriggerResumeArgs {
 
 impl LeafCommand for TriggerRunArgs {
     const PATH: &'static [&'static str] = &["trigger", "run"];
-    type Output = Fired;
+    type Output = Vec<Fired>;
 }
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: TriggerCommand) -> Result<i32> {
@@ -104,17 +106,33 @@ async fn fire(
 ) -> Result<i32> {
     let context = trigger_context(ctx, repository).await?;
     let fired = crate::client::triggers::run(&ctx.paths, context, name.clone(), sample).await?;
-    let message = match &fired {
-        Fired::Ran { run } => format!("Trigger {name}: {}", run_text(run)),
-        Fired::Dropped { condition } => {
-            format!(
-                "Trigger {name}: its filter dropped the firing, since {condition} does not hold"
-            )
-        }
+    let message = match fired.is_empty() {
+        true => format!("Trigger {name}: no issue matches while unowned"),
+        false => (fired.iter())
+            .map(|fired| fired_text(&name, fired))
+            .collect::<Vec<_>>()
+            .join("\n"),
     };
-    let failed = matches!(&fired, Fired::Ran { run } if run.outcome == RunOutcome::Failed);
+    let failed = (fired.iter())
+        .any(|fired| matches!(fired, Fired::Ran { run } if run.outcome == RunOutcome::Failed));
     ctx.emit(&message, fired)?;
     Ok(i32::from(failed))
+}
+
+/// What became of one firing of the trigger `name`, naming the issue it
+/// fired for.
+fn fired_text(name: &str, fired: &Fired) -> String {
+    let (issue, text) = match fired {
+        Fired::Ran { run } => (run.issue.as_ref(), run_text(run)),
+        Fired::Dropped { condition, issue } => (
+            issue.as_ref(),
+            format!("its filter dropped the firing, since {condition} does not hold"),
+        ),
+    };
+    match issue {
+        Some(issue) => format!("Trigger {name}, issue {issue}: {text}"),
+        None => format!("Trigger {name}: {text}"),
+    }
 }
 
 fn sample_request(payload: Option<&Path>, headers: &[String]) -> Result<Option<WebhookRequest>> {
@@ -181,7 +199,24 @@ fn trigger_rows(
             ]
         })
         .collect();
-    ui::aligned(rows, palette)
+    let rows = ui::aligned(rows, palette).into_iter();
+    (rows.zip(triggers))
+        .flat_map(|(row, trigger)| {
+            let pending = (trigger.pending.iter()).map(|issue| pending_row(issue, palette));
+            std::iter::once(row).chain(pending)
+        })
+        .collect()
+}
+
+/// An issue a trigger waits to fire for, under the trigger's row.
+fn pending_row(issue: &PendingIssue, palette: Palette) -> String {
+    let text = format!(
+        "  issue #{} unowned since {}, fires {}",
+        issue.url.number().get(),
+        issue.unowned_since.local_minutes(),
+        issue.due_at.local_minutes()
+    );
+    palette.paint(Style::Muted, text)
 }
 
 fn configured_in(repository: Option<&RepositoryId>, repositories: &[Repository]) -> String {

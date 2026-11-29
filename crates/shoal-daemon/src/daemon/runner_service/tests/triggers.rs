@@ -93,7 +93,7 @@ async fn a_scoped_run_follows_the_triggers_permission() {
         .run_trigger(&daemon, context(), "check", None, Some(&caller))
         .await
         .unwrap();
-    let Fired::Ran { run } = fired else {
+    let [Fired::Ran { run }] = &fired[..] else {
         panic!("{fired:?}");
     };
     assert_eq!(

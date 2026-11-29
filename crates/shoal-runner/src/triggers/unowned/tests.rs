@@ -5,7 +5,7 @@ use std::time::Duration;
 use shoal_forge::test_support::{Received, Server};
 use shoal_forge_types::{backends::ForgeKind, items::reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::triggers::RunOutcome;
+use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin, RunOutcome, WebhookRequest};
 
 use crate::{
     stand_in::Fixture,
@@ -245,4 +245,48 @@ async fn a_paused_trigger_counts_its_delay_from_its_resume() {
         outcomes(&runs(fixture, "fix-main").await),
         [RunOutcome::Started]
     );
+}
+
+#[tokio::test]
+async fn a_manual_run_fires_at_once_for_each_unowned_issue() {
+    let forge = Forge::new(FIX_MAIN).await;
+    let fixture = &forge.fixture;
+    let daemon = fixture.daemon();
+    let run = |request| {
+        let context = fixture.context();
+        (fixture.runner).run_trigger(&daemon, context, "fix-main", request, None)
+    };
+
+    let fired = run(None).await.unwrap();
+
+    let [Fired::Ran { run: ran }] = &fired[..] else {
+        panic!("{fired:?}");
+    };
+    assert_eq!(
+        (ran.outcome, ran.origin),
+        (RunOutcome::Started, RunOrigin::Manual)
+    );
+    assert_eq!(ran.issue.as_ref(), Some(&forge.issue()));
+    // A sample request is a webhook trigger's.
+    assert!(run(Some(WebhookRequest::default())).await.is_err());
+}
+
+#[tokio::test]
+async fn the_listing_shows_when_each_unowned_issue_fires() {
+    let forge = Forge::new(FIX_MAIN).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+
+    let daemon = fixture.daemon();
+    let listed = (fixture.runner.list_triggers(&*daemon, fixture.context()))
+        .await
+        .unwrap();
+
+    let pending = PendingIssue {
+        url: forge.issue(),
+        unowned_since: start,
+        due_at: start + 10 * MINUTE,
+    };
+    assert_eq!(listed[0].pending, [pending]);
 }

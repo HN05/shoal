@@ -1,5 +1,51 @@
 {
   "$defs": {
+    "Fired": {
+      "oneOf": [
+        {
+          "properties": {
+            "result": {
+              "const": "ran",
+              "type": "string"
+            },
+            "run": {
+              "$ref": "#/$defs/TriggerRun"
+            }
+          },
+          "required": [
+            "result",
+            "run"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "condition": {
+              "type": "string"
+            },
+            "issue": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ItemRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "result": {
+              "const": "dropped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "result",
+            "condition"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "ItemRef": {
       "type": "string"
     },
@@ -87,39 +133,9 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "oneOf": [
-    {
-      "properties": {
-        "result": {
-          "const": "ran",
-          "type": "string"
-        },
-        "run": {
-          "$ref": "#/$defs/TriggerRun"
-        }
-      },
-      "required": [
-        "result",
-        "run"
-      ],
-      "type": "object"
-    },
-    {
-      "properties": {
-        "condition": {
-          "type": "string"
-        },
-        "result": {
-          "const": "dropped",
-          "type": "string"
-        }
-      },
-      "required": [
-        "result",
-        "condition"
-      ],
-      "type": "object"
-    }
-  ],
-  "title": "Fired"
+  "items": {
+    "$ref": "#/$defs/Fired"
+  },
+  "title": "Array_of_Fired",
+  "type": "array"
 }

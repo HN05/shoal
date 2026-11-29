@@ -14,7 +14,7 @@ use shoal_forge_types::{
     items::{item::ItemState, link::ItemKind, reference::ItemRef},
 };
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::triggers::{Fired, RunOrigin};
+use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin};
 
 use super::{Configured, firing::Firing};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
@@ -59,6 +59,47 @@ impl Runner {
         }
     }
 
+    /// Fire `trigger` now for every issue it matches while unowned,
+    /// whatever its delay and holds, as `shoal trigger run` does.
+    pub(super) async fn fire_unowned_now(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        trigger: &Configured,
+        source: &UnownedIssue,
+        now: UnixTime,
+    ) -> Result<Vec<Fired>> {
+        let mut survey = Survey::read(&**daemon).await?;
+        let watching = self.watching(&**daemon, trigger, source).await?;
+        let mut fired = Vec::new();
+        for (candidate, tracked) in self.track(&watching, &mut survey, now).await? {
+            let origin = RunOrigin::Manual;
+            let firing = self.fire_issue(daemon, &watching, candidate, &tracked, origin, now);
+            fired.extend(firing.await?);
+        }
+        Ok(fired)
+    }
+
+    /// The issues `trigger` matched while unowned at its last pass, with
+    /// when it fires for each.
+    pub(super) async fn pending_issues(
+        &self,
+        trigger: &Configured,
+        source: &UnownedIssue,
+    ) -> Result<Vec<PendingIssue>> {
+        let (scope, name) = (trigger.scope(), trigger.name.clone());
+        let tracked = self
+            .store
+            .read(move |db| clock::tracked(db, &scope, &name))
+            .await?;
+        Ok((tracked.into_iter())
+            .map(|tracked| PendingIssue {
+                due_at: due_at(source, &tracked),
+                url: tracked.url,
+                unowned_since: tracked.unowned_since,
+            })
+            .collect())
+    }
+
     /// Fire `trigger`, unless it is paused, for each issue whose delay and
     /// hold ended, reading `survey` first when no trigger before it did.
     async fn fire_due_issues(
@@ -78,7 +119,7 @@ impl Runner {
         };
         let watching = self.watching(&**daemon, trigger, source).await?;
         for (candidate, tracked) in self.track(&watching, survey, now).await? {
-            if due_at(&watching, &tracked) <= now {
+            if due_at(source, &tracked) <= now {
                 let origin = RunOrigin::Source;
                 (self.fire_issue(daemon, &watching, candidate, &tracked, origin, now)).await?;
             }
@@ -206,10 +247,10 @@ impl Runner {
     }
 }
 
-/// When `watching`'s trigger fires for the issue `tracked` names: once it
-/// has been unowned for the delay, and no firing holds it.
-fn due_at(watching: &Watching<'_>, tracked: &Tracked) -> UnixTime {
-    let delayed = tracked.unowned_since + watching.source.delay.duration();
+/// When a trigger whose source is `source` fires for the issue `tracked`
+/// names: once it has been unowned for the delay, and no firing holds it.
+fn due_at(source: &UnownedIssue, tracked: &Tracked) -> UnixTime {
+    let delayed = tracked.unowned_since + source.delay.duration();
     tracked.held_until.map_or(delayed, |held| held.max(delayed))
 }
 

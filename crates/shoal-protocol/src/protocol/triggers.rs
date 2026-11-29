@@ -20,7 +20,8 @@ pub enum TriggerMethod {
         paused: bool,
     },
     /// Fire the trigger `name` now, a webhook trigger with `request` or
-    /// else an empty one. Answers with [`super::Body::TriggerFired`].
+    /// else an empty one, an `unowned_issue` trigger once for each issue it
+    /// matches while unowned. Answers with [`super::Body::TriggerFired`].
     RunTrigger {
         context: Option<ItemContext>,
         name: String,

@@ -3,6 +3,25 @@
     "ItemRef": {
       "type": "string"
     },
+    "PendingIssue": {
+      "properties": {
+        "due_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "unowned_since": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "unowned_since",
+        "due_at"
+      ],
+      "type": "object"
+    },
     "QueueEntryId": {
       "type": "string"
     },
@@ -124,6 +143,12 @@
     },
     "paused": {
       "type": "boolean"
+    },
+    "pending": {
+      "items": {
+        "$ref": "#/$defs/PendingIssue"
+      },
+      "type": "array"
     },
     "repository": {
       "anyOf": [

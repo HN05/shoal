@@ -18,6 +18,13 @@
     {
       "name": "laptop",
       "paused": false,
+      "pending": [
+        {
+          "due_at": 1795900600,
+          "unowned_since": 1795900000,
+          "url": "https://forge.example/team/app/issues/12"
+        }
+      ],
       "source": "unowned_issue"
     },
     {
