@@ -481,18 +481,18 @@ the machine was not at risk is silence, which starts no second copy.
 
 ## Packages on the hub
 
-An `intermittent` machine keeps the latest package of each of its spaces on
-the hub, so their work outlives the machine going away. It is the package
+An `intermittent` machine keeps the latest package of each of its spaces on the
+hub, so their work outlives the machine going away. It is the package
 `shoal move --keep` builds, but under the space's own ID, built without
 stopping its agents. The machine sends a space's package when it changed, at
-the times [packages on the hub](../reference/hub.md#packages-on-the-hub)
-gives, each over a stream of its own. It reports with each space since when it
-has changes the hub's package lacks. These times are fixed, not settings. As
-its link opens, and as it becomes `intermittent`, it asks the hub which of the
-spaces listed under it lack a package, since the hub may have dropped some
-meanwhile, as an `always_on` machine's below. A space another machine took
-over is listed under that machine, so the record that its retirement compares
-the copy with stays.
+the times [packages on the hub](../reference/hub.md#packages-on-the-hub) gives,
+each over a stream of its own. It reports with each space since when it has
+changes the hub's package lacks. These times are fixed, not settings. As its
+link opens, and after any change of its availability, it asks the hub which of
+the spaces listed under it lack a package, since the hub may have dropped some
+meanwhile, as an `always_on` machine's below. A space another machine took over
+is listed under that machine, so the record that its retirement compares the
+copy with stays.
 
 A machine [at risk](#at-risk) sends a changed space's package at once, without
 the spacing, so the hub's copy lags its work as little as it can. While it

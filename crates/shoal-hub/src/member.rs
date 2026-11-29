@@ -56,6 +56,8 @@ pub(super) struct Link {
     /// The availability the hub last told this machine it has, which
     /// stays while the link is down.
     availability: Mutex<Option<Classified>>,
+    /// Counts the changes of the availability the hub told this machine.
+    availability_changes: std::sync::atomic::AtomicU64,
     /// The hub's version this machine last followed.
     followed: follow::Followed,
     /// Whether the daemon restarts on a replaced binary, as a managed one
@@ -134,7 +136,16 @@ impl Link {
 
     /// Keep the availability the hub told this machine it has.
     pub(super) fn told(&self, availability: Classified) {
-        *self.availability.lock().unwrap() = Some(availability);
+        let before = self.availability.lock().unwrap().replace(availability);
+        if before.map(|before| before.availability) != Some(availability.availability) {
+            (self.availability_changes).fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// How often the availability the hub told this machine changed, so a
+    /// reader tells a change between its looks.
+    pub(super) fn availability_changes(&self) -> u64 {
+        (self.availability_changes).load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Keep the link's `calls` and its `problem`, which may quote what the

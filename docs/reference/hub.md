@@ -706,7 +706,7 @@ machine sends packages only as it announces one. The hub deletes them once it
 reports that it is not at risk, unless it went dark. A package a
 [hand-over](#hand-over) sent stays.
 
-Each time its link opens, and once it is `intermittent` again, the machine
+Each time its link opens, and after any change of its availability, the machine
 asks the hub which of the spaces it lists under this machine lack a package,
 and sends those again.
 

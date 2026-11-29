@@ -59,24 +59,29 @@ impl Hub {
     /// stays open: at once, then as [`Wakes`] wakes it. At risk, it sends a
     /// space that changed without waiting [`SEND_EVERY`]. While it announces
     /// a sleep or a shutdown, the announcement sends them instead. Its first
-    /// look on the link, and its first once it is intermittent again, first
-    /// [forgets](Self::forget_packages_the_hub_lacks) what it sent that the
-    /// hub no longer keeps.
+    /// look on the link, and its first after any change of its availability,
+    /// first [forgets](Self::forget_packages_the_hub_lacks) what it sent that
+    /// the hub no longer keeps.
     pub(crate) async fn keep_packaging(&self, daemon: &dyn Daemon, calls: &Calls) -> Infallible {
         let mut wakes = Wakes::new(daemon.signals().watch_agents(), self.risk.watch());
         let mut turns = HashMap::new();
-        let mut synced = false;
+        // The availability changes counted at its last forgetting, since the
+        // hub may drop packages while the machine is `always_on`.
+        let mut synced = None;
         loop {
             let woke = wakes.next().await;
+            let changes = self.member.availability_changes();
             let intermittent = self.member.has_availability(Availability::Intermittent);
-            synced &= intermittent;
             if self.risk.causes().going || !intermittent {
                 // Nothing is held back while no package is sent.
                 wakes.release();
                 continue;
             }
-            let resynced = !synced && self.forget_packages_the_hub_lacks(calls).await;
-            synced |= resynced;
+            let resynced =
+                synced != Some(changes) && self.forget_packages_the_hub_lacks(calls).await;
+            if resynced {
+                synced = Some(changes);
+            }
             let at_risk = self.at_risk();
             let every_space = wakes.every_space(woke, at_risk, Instant::now()) || resynced;
             let looked = (every_space, !at_risk);

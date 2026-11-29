@@ -117,3 +117,22 @@ async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_machine_counts_each_change_of_its_availability() {
+    use shoal_protocol::hub::availability::{AvailabilityReason, Classified};
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
+    let told = |availability| {
+        hub.member.told(Classified {
+            availability,
+            reason: AvailabilityReason::Set,
+        });
+        hub.member.availability_changes()
+    };
+    let first = told(Availability::Intermittent);
+    assert_eq!(told(Availability::Intermittent), first);
+    // Away and back between two looks still counts.
+    told(Availability::AlwaysOn);
+    assert_eq!(told(Availability::Intermittent), first + 2);
+}
