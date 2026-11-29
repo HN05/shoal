@@ -1,5 +1,6 @@
 //! Pins of a type's JSON shape: its schema and samples of its values,
-//! compared with golden files in the testing package's `tests/pins`.
+//! compared with golden files, by default in the testing package's
+//! `tests/pins`.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -33,6 +34,16 @@ pub fn pin<T: JsonSchema + Serialize + DeserializeOwned>(name: &str, samples: &[
     Pins::of_package()?.check(name, samples)
 }
 
+/// [`pin`] `T` as `name` with its golden files in `dir`, such as a
+/// directory of a package the testing one depends on.
+pub fn pin_in<T: JsonSchema + Serialize + DeserializeOwned>(
+    dir: &Path,
+    name: &str,
+    samples: &[T],
+) -> Result<()> {
+    Pins::in_dir(dir.to_owned()).check(name, samples)
+}
+
 /// Where golden files live, and whether they are written anew.
 struct Pins {
     dir: PathBuf,
@@ -44,10 +55,14 @@ impl Pins {
         // Read at run time: a test binary a workspace keeps from its seed
         // build was compiled in the seed's checkout.
         let package = std::env::var_os("CARGO_MANIFEST_DIR").context("no CARGO_MANIFEST_DIR")?;
-        Ok(Self {
-            dir: Path::new(&package).join("tests/pins"),
+        Ok(Self::in_dir(Path::new(&package).join("tests/pins")))
+    }
+
+    fn in_dir(dir: PathBuf) -> Self {
+        Self {
+            dir,
             write: std::env::var_os(WRITE_PINS).is_some(),
-        })
+        }
     }
 
     fn check<T: JsonSchema + Serialize + DeserializeOwned>(
