@@ -48,7 +48,7 @@ async fn a_number_selects_a_workspace_or_a_chat_and_a_command_takes_its_kind() {
         .workspace(&number(chat.number))
         .await
         .unwrap_err();
-    assert!(refused.to_string().contains("is a chat"), "{refused}");
+    assert!(refused.to_string().contains("has no worktree"), "{refused}");
     assert!(
         refused
             .to_string()

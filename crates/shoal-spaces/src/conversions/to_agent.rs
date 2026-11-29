@@ -42,7 +42,7 @@ impl Spaces {
             space.name
         );
         let mode = mode.or(space.mode.clone());
-        let mode = mode.unwrap_or_else(|| default_mode(space.kind()));
+        let mode = mode.unwrap_or_else(|| default_mode(&space));
         let settings = (daemon
             .settings()
             .space_settings_with_templates(&space, None))
@@ -228,9 +228,11 @@ pub(super) fn switching(
     taking(narrowing, place, agent, mode.clone(), change.clone()).map(Some)
 }
 
-fn default_mode(kind: SpaceKind) -> ModeName {
-    match kind {
-        SpaceKind::Workspace => ModeName::DEFAULT,
-        SpaceKind::Chat => crate::model::chat_mode(),
+/// The mode of `space`'s agent when it has none: a worker in a worktree,
+/// else a chat.
+fn default_mode(space: &Space) -> ModeName {
+    match space.worktree() {
+        Some(_) => ModeName::DEFAULT,
+        None => crate::model::chat_mode(),
     }
 }

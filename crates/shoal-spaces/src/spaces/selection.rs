@@ -8,11 +8,11 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    model::{Space, SpaceKind, Workspace},
+    model::{Space, Workspace},
     refusal::Refusal,
     {
         events::{self, EventDetails},
-        target_checks::other_kind,
+        target_checks::no_worktree,
     },
 };
 use shoal_protocol::{model::Located, space_names::SpaceSelector};
@@ -110,11 +110,11 @@ impl Spaces {
         }
     }
 
-    /// Never reads `id` as a name. Refuses a chat as [`Self::workspace`]
-    /// does, and a removed workspace as [`Self::space`] does.
+    /// Never reads `id` as a name. Refuses a space without a worktree as
+    /// [`Self::workspace`] does, and a removed workspace as [`Self::space`]
+    /// does.
     pub async fn workspace_by_id(&self, id: &SpaceId) -> Result<Workspace> {
-        (self.space_by_id(id).await?.into_workspace())
-            .map_err(|chat| other_kind(&chat, SpaceKind::Workspace))
+        (self.space_by_id(id).await?.into_workspace()).map_err(|chat| no_worktree(&chat))
     }
 
     pub async fn space_exists(&self, id: &SpaceId) -> Result<bool> {
@@ -124,10 +124,9 @@ impl Spaces {
             .await
     }
 
-    /// Refuses a chat.
+    /// Refuses a space without a worktree.
     pub async fn workspace(&self, selector: &SpaceSelector) -> Result<Workspace> {
-        (self.space(selector).await?.into_workspace())
-            .map_err(|chat| other_kind(&chat, SpaceKind::Workspace))
+        (self.space(selector).await?.into_workspace()).map_err(|chat| no_worktree(&chat))
     }
 }
 

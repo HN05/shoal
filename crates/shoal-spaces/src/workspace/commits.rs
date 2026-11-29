@@ -17,8 +17,8 @@ use super::super::workspace::{
 use crate::{
     git,
     model::{
-        Base, Checkout, Head, MadeFor, OpenedWorkspace, RemovedSpace, Repository, SpaceKind,
-        StartingCommit, Workspace,
+        Base, Checkout, Head, MadeFor, OpenedWorkspace, RemovedSpace, Repository, StartingCommit,
+        Workspace,
     },
     protocol::{CommitStart, CreationOptions, PullHead},
     scope::Caller,
@@ -127,7 +127,7 @@ impl Spaces {
             // Its last opener owns it, as a reopened branch's does. A
             // workspace's child stays its parent's.
             let workspace = match workspace.parent {
-                Some(parent) if parent.kind() == SpaceKind::Workspace => {
+                Some(parent) if parent.worktree.is_some() => {
                     self.workspace_by_id(&workspace.id).await?
                 }
                 _ => {

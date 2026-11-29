@@ -16,7 +16,6 @@ use shoal_protocol::space_names::SpaceName;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Announced<'a> {
-    pub kind: SpaceKind,
     pub id: &'a SpaceId,
     pub name: &'a SpaceName,
     /// Notices of a space without a worktree name its kind.
@@ -26,7 +25,6 @@ pub struct Announced<'a> {
 impl<'a> From<&'a Workspace> for Announced<'a> {
     fn from(workspace: &'a Workspace) -> Self {
         Self {
-            kind: SpaceKind::Workspace,
             id: &workspace.id,
             name: &workspace.name,
             worktree: true,
@@ -37,7 +35,6 @@ impl<'a> From<&'a Workspace> for Announced<'a> {
 impl<'a> From<&'a Space> for Announced<'a> {
     fn from(space: &'a Space) -> Self {
         Self {
-            kind: space.kind(),
             id: &space.id,
             name: &space.name,
             worktree: space.worktree().is_some(),
@@ -48,21 +45,25 @@ impl<'a> From<&'a Space> for Announced<'a> {
 impl<'a> From<&'a SpaceRef> for Announced<'a> {
     fn from(space: &'a SpaceRef) -> Self {
         Self {
-            kind: space.kind(),
             id: &space.id,
             name: &space.name,
-            worktree: space.kind().has_worktree(),
+            worktree: space.worktree.is_some(),
         }
     }
 }
 
 impl Announced<'_> {
+    /// The kind its notices name.
+    fn kind(&self) -> SpaceKind {
+        SpaceKind::of(self.worktree)
+    }
+
     /// Says how to restore the space, unless the cleanup forgot it without a
     /// removal record.
     pub fn removal_notice(self, cleanup: Cleanup<'_>) -> String {
         let removal = match self.worktree {
             true => cleanup.removal(),
-            false => format!("{} {}", self.kind, cleanup.removal()),
+            false => format!("{} {}", self.kind(), cleanup.removal()),
         };
         match cleanup {
             Cleanup::DeletedWorktree => removal,
@@ -155,7 +156,7 @@ impl Spaces {
         let space = space.into();
         let about = About::space(space.name, space.id);
         let Err(error) = removal else {
-            log!("{} removed {} {}", cleanup.name(), space.kind, space.name);
+            log!("{} removed {} {}", cleanup.name(), space.kind(), space.name);
             // A parent's removal, which may be the user's, names the spaces
             // below it.
             if !matches!(cleanup, Cleanup::Parent(_)) {
@@ -174,11 +175,15 @@ impl Spaces {
         log!(
             "{} retained {} {}: {error:#}",
             cleanup.name(),
-            space.kind,
+            space.kind(),
             space.name
         );
         let recorded = self.record_retention(daemon, space, cleanup, error).await;
-        let notice = format!("{} retained the {}: {error:#}", cleanup.name(), space.kind);
+        let notice = format!(
+            "{} retained the {}: {error:#}",
+            cleanup.name(),
+            space.kind()
+        );
         (daemon.coordination().notify_about(
             daemon.coordination_daemon(),
             about,

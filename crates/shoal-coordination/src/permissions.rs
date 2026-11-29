@@ -121,7 +121,7 @@ impl Coordination {
     /// the top down, which another machine resolves in the repository of
     /// each action; none for any other space.
     pub async fn chat_modes(&self, daemon: &dyn Daemon, space: &Space) -> Result<Vec<ChainedMode>> {
-        if space.repository_id.is_some() || space.kind() != SpaceKind::Chat {
+        if space.repository_id.is_some() || space.worktree().is_some() {
             return Ok(Vec::new());
         }
         // Above the top here, the chain goes on on another machine.

@@ -1,5 +1,4 @@
 use crate::model::EventCause;
-use crate::model::SpaceKind;
 use crate::notifications::AlertKind;
 use crate::spaces::removal_notices::*;
 use crate::stand_in::Fixture;
@@ -83,17 +82,16 @@ async fn a_retained_workspace_records_its_cleanup_as_the_cause() {
 #[test]
 fn every_removed_space_with_a_record_is_restorable() {
     let (id, name) = (SpaceId::from("id"), SpaceName::from("topic"));
-    let space = |kind: SpaceKind| Announced {
-        kind,
+    let space = |worktree| Announced {
         id: &id,
         name: &name,
-        worktree: kind.has_worktree(),
+        worktree,
     };
     let restorable =
-        |kind, cleanup| (space(kind).removal_notice(cleanup)).contains("shoal restore id");
-    assert!(restorable(SpaceKind::Workspace, Cleanup::Idle));
-    assert!(restorable(SpaceKind::Workspace, Cleanup::Parent("parent")));
-    assert!(!restorable(SpaceKind::Workspace, Cleanup::DeletedWorktree));
-    assert!(restorable(SpaceKind::Chat, Cleanup::Parent("parent")));
-    assert!(restorable(SpaceKind::Chat, Cleanup::Idle));
+        |worktree, cleanup| (space(worktree).removal_notice(cleanup)).contains("shoal restore id");
+    assert!(restorable(true, Cleanup::Idle));
+    assert!(restorable(true, Cleanup::Parent("parent")));
+    assert!(!restorable(true, Cleanup::DeletedWorktree));
+    assert!(restorable(false, Cleanup::Parent("parent")));
+    assert!(restorable(false, Cleanup::Idle));
 }

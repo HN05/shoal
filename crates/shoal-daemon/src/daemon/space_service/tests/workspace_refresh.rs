@@ -260,7 +260,7 @@ async fn a_chat_has_nothing_to_refresh() {
         .refresh_workspace(&*f.manager, &SpaceSelector::id(&chat.id), None)
         .await
         .unwrap_err();
-    assert!(refused.to_string().contains("a chat"), "{refused}");
+    assert!(refused.to_string().contains("has no worktree"), "{refused}");
 }
 
 #[tokio::test]

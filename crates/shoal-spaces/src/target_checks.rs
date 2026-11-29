@@ -7,7 +7,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    model::{Space, SpaceKind, Worktree},
+    model::{Space, Worktree},
     refusal::{Reason, Refusal},
     state::WorkspaceState,
 };
@@ -136,12 +136,12 @@ impl TargetCheck {
     }
 }
 
-/// A chat lacks the worktree and is refused as [`crate::Spaces::workspace`]
-/// refuses it.
+/// A space without a worktree lacks it and is refused as
+/// [`crate::Spaces::workspace`] refuses it.
 fn workspace(space: &Space, judged: impl FnOnce(&Worktree) -> Verdict) -> Verdict {
     match &space.worktree {
         Some(worktree) => judged(worktree),
-        None => Verdict::Lacking(Some(other_kind(space, SpaceKind::Workspace))),
+        None => Verdict::Lacking(Some(no_worktree(space))),
     }
 }
 
@@ -251,12 +251,10 @@ fn present(has: bool) -> Verdict {
     }
 }
 
-pub fn other_kind(space: &Space, needed: SpaceKind) -> anyhow::Error {
-    let message = format!(
-        "space {space} is a {}; this command needs a {}",
-        space.kind(),
-        needed.as_str()
-    );
+/// The refusal of `space`, which has no worktree, by a command that needs
+/// one.
+pub fn no_worktree(space: &Space) -> anyhow::Error {
+    let message = format!("space {space} has no worktree; this command needs one");
     Refusal::new(Reason::NotFound, message).into()
 }
 

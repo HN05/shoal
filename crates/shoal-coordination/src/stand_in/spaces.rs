@@ -3,7 +3,7 @@ use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{Located, Space, SpaceKind, SpaceTarget, Workspace};
+use shoal_protocol::model::{Located, Space, SpaceTarget, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::Recorded;
@@ -94,7 +94,7 @@ impl Spaces for Recorded {
 
     fn chat_home<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         let home = (self.find(id))
-            .filter(|space| space.kind() == SpaceKind::Chat)
+            .filter(|space| space.worktree().is_none())
             .and_then(|chat| Some(chat.workdir.workspace()?.id.clone()));
         Box::pin(async { Ok(home) })
     }
