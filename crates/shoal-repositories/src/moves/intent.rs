@@ -23,9 +23,16 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_store as store;
+use shoal_store::records::Json;
 
 use super::Running;
 use crate::{Repositories, daemon::Daemon, daemon::Records};
+
+shoal_store::stored_record! {
+    /// The state each workspace of a moving repository returns to.
+    MoveStates(BTreeMap<SpaceId, WorkspaceState>) in repository_moves.states;
+    samples = tests::states();
+}
 
 /// A recorded repository directory move.
 struct Intent {
@@ -97,7 +104,7 @@ impl Repositories {
                         destination,
                         source_id,
                         destination_id,
-                        serde_json::to_string(&states)?
+                        Json::<MoveStates>::new(states)
                     ],
                 )?;
                 records.spaces().reconcile_workspaces(tx, &id)
@@ -240,7 +247,7 @@ impl Repositories {
                                 row.get::<_, String>(1)?,
                                 row.get(2)?,
                                 row.get(3)?,
-                                row.get::<_, String>(4)?,
+                                row.get::<_, Json<MoveStates>>(4)?,
                                 row.get(5)?,
                             ))
                         },
@@ -254,7 +261,7 @@ impl Repositories {
                             destination: destination.into(),
                             source_id,
                             destination_id,
-                            states: serde_json::from_str(&states)?,
+                            states: states.into_inner(),
                             switched,
                         })
                     },
@@ -382,3 +389,6 @@ fn remove_recorded(path: &Path, identity: &str) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

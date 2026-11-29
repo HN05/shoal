@@ -15,6 +15,7 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_store as store;
+use shoal_store::records::Json;
 use tokio::sync::{MutexGuard, OwnedMutexGuard};
 
 use crate::{
@@ -24,6 +25,13 @@ use crate::{
 };
 
 mod files;
+
+shoal_store::stored_record! {
+    /// The paths of a removed repository's workspaces, which its removal
+    /// deletes.
+    pub(crate) WorkspacePaths(Vec<PathBuf>) in repository_removals.workspace_paths;
+    samples = tests::workspace_paths();
+}
 
 /// Persisted progress of an interrupted removal.
 struct Progress {
@@ -208,20 +216,10 @@ impl Repositories {
                         "SELECT directory_id,deleting_files,workspace_paths FROM repository_removals WHERE repository_id=?1",
                         [id],
                         |row| {
-                            let workspace_paths = row.get::<_, String>(2)?;
-                            let workspace_paths = serde_json::from_str(&workspace_paths).map_err(
-                                |error| {
-                                    rusqlite::Error::FromSqlConversionFailure(
-                                        2,
-                                        rusqlite::types::Type::Text,
-                                        Box::new(error),
-                                    )
-                                },
-                            )?;
                             Ok(Progress {
                                 directory_id: row.get(0)?,
                                 deleting_files: row.get(1)?,
-                                workspace_paths,
+                                workspace_paths: row.get::<_, Json<WorkspacePaths>>(2)?.into_inner(),
                             })
                         },
                     )
@@ -394,7 +392,7 @@ impl Repositories {
         let (id, recorded_identity, workspace_paths, records) = (
             id.clone(),
             identity.map(str::to_owned),
-            serde_json::to_string(workspace_paths)?,
+            Json::<WorkspacePaths>::new(workspace_paths.to_vec()),
             self.records.clone(),
         );
         self.store

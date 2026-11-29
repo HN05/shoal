@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use shoal_core::test_support::{git, repository};
 use shoal_daemon_base::ownership::paths::real_directory_identity;
 use std::fs;
+use std::path::PathBuf;
 
 use super::verify_directory;
 use crate::stand_in::{self, Fixture};
@@ -122,4 +123,12 @@ async fn removal_refuses_a_repository_inside_its_local_config_directory() {
             .is_err()
     );
     assert!(nested.exists());
+}
+
+/// The workspace paths removals record.
+pub(super) fn workspace_paths() -> Vec<Vec<PathBuf>> {
+    vec![
+        vec![PathBuf::from("/work/fix"), PathBuf::from("/work/docs")],
+        Vec::new(),
+    ]
 }

@@ -1,0 +1,17 @@
+[
+  {
+    "failed": "failed",
+    "preparing": "preparing",
+    "ready": "ready"
+  },
+  {
+    "reconciling": "reconciling",
+    "removing": "removing",
+    "stopping": "stopping"
+  },
+  {
+    "restoring": "restoring",
+    "updating": "updating"
+  },
+  {}
+]

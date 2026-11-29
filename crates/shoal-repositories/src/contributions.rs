@@ -12,8 +12,9 @@ use shoal_daemon_base::{
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Repository, time::UnixTime};
+use shoal_store::records::Json;
 
-use crate::{Repositories, daemon::Daemon};
+use crate::{Repositories, daemon::Daemon, removal::WorkspacePaths};
 
 pub mod holds;
 
@@ -105,8 +106,8 @@ impl Repositories {
                 }
                 tx.execute(
                     "INSERT INTO repository_removals(repository_id,directory_id,workspace_paths)
-                     VALUES (?1,?2,'[]') ON CONFLICT(repository_id) DO NOTHING",
-                    params![id, directory],
+                     VALUES (?1,?2,?3) ON CONFLICT(repository_id) DO NOTHING",
+                    params![id, directory, Json::<WorkspacePaths>::new(Vec::new())],
                 )?;
                 Ok(true)
             })

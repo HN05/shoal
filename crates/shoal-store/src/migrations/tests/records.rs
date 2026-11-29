@@ -50,8 +50,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("pr_cleanup", "record"),
     ("removed_spaces", "record"),
     ("repository_agent_environments", "environment"),
-    ("repository_moves", "states"),
-    ("repository_removals", "workspace_paths"),
     ("reviews", "model"),
     ("reviews", "posted"),
     ("reviews", "target"),
