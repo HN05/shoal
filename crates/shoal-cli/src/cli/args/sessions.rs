@@ -203,6 +203,14 @@ pub enum SessionsCommand {
         #[arg(long, value_name = "MACHINE")]
         machine: Option<String>,
     },
+    /// Put a keep_awake level in effect on this machine for a while, whatever the config says.
+    ///
+    /// The level holds until the time --for or --until gives, or else until the machine next
+    /// wakes from sleep; the config's keep_awake then holds again. A later shoal caffeinate
+    /// replaces it, and it lasts through daemon restarts. Without a level on a terminal, choose
+    /// one, with the level in effect marked. A closed lid still sleeps a Mac that is not in
+    /// closed-display mode.
+    Caffeinate(CaffeinateArgs),
     /// List the agent queue, or start or cancel an entry.
     ///
     /// The queue holds the agent launches and restores of every repository
@@ -262,6 +270,28 @@ pub enum SessionsCommand {
         #[command(subcommand)]
         command: TriggerCommand,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct CaffeinateArgs {
+    /// The keep_awake level to put in effect; omit it to choose one.
+    pub level: Option<shoal_protocol::keep_awake::KeepAwake>,
+    /// Caffeinate this joined machine instead, by its name or the ID shoal hub ls shows.
+    #[arg(long, value_name = "MACHINE")]
+    pub machine: Option<String>,
+    #[command(flatten)]
+    pub lasts: CaffeineArgs,
+}
+
+#[derive(Debug, Args)]
+#[group(id = "lasts", multiple = false)]
+pub struct CaffeineArgs {
+    /// Last this long, such as 2h or 1h30m.
+    #[arg(long = "for", value_name = "DURATION")]
+    pub after: Option<shoal_core::span::Span>,
+    /// Last until the local clock next shows this time, HH:MM.
+    #[arg(long, value_name = "HH:MM")]
+    pub until: Option<shoal_core::triggers::timer::ClockTime>,
 }
 
 #[derive(Debug, Subcommand)]

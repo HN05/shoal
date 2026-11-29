@@ -3,6 +3,7 @@ use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceNumber;
 
 use super::install::install;
+use crate::cli::commands::caffeinate::keep_awake_line;
 use crate::client::connection::ExitAnswer;
 use crate::client::output::daemon::{Kept, Running, Status};
 use crate::{
@@ -68,6 +69,7 @@ fn status_message(status: &crate::protocol::DaemonStatus) -> String {
     if let Some(role) = &status.hub {
         message.push_str(&format!("\n{}", crate::cli::commands::hub::role_line(role)));
     }
+    message.push_str(&format!("\n{}", keep_awake_line(&status.keep_awake)));
     message.push_str(&format!("\n{}", work_memory_line(&status.work_memory)));
     message
 }

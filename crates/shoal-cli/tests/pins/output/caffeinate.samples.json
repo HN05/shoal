@@ -1,0 +1,20 @@
+[
+  {
+    "level": "on",
+    "since": 1795900000
+  },
+  {
+    "level": "off",
+    "since": 1795900100,
+    "until": 1795907300
+  },
+  {
+    "level": "finish",
+    "since": 1795900200,
+    "until": 1795903800
+  },
+  {
+    "level": "handover",
+    "since": 1795900300
+  }
+]

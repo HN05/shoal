@@ -15,6 +15,7 @@ use crate::cli::{
     Cli,
     args::{
         approvals::{ApprovalsArgs, WithdrawArgs},
+        sessions::CaffeinateArgs,
         space::LogArgs,
     },
 };
@@ -42,6 +43,7 @@ macro_rules! pins {
 pins! {
     approvals: ApprovalsArgs => samples::approvals::shown(),
     approvals_withdraw: WithdrawArgs => samples::approvals::requests(),
+    caffeinate: CaffeinateArgs => samples::caffeinate::caffeines(),
     log: LogArgs => samples::log::entries(),
 }
 

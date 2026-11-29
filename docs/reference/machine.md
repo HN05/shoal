@@ -1,7 +1,7 @@
 # Machine power and pauses
 
 This file says how Shoal keeps the machine awake, what it does once the user
-walks away, and what `shoal pause` and `shoal unpause` do.
+walks away, and what `shoal caffeinate`, `shoal pause` and `shoal unpause` do.
 
 ## Walking away
 
@@ -37,6 +37,34 @@ An agent has work while its [turn](agents.md#agent-state) is working. An idle
 agent also has work while it receives the activity of a [watched](links.md#watch-items) PR
 not yet seen merged or closed, since that activity starts its next turn. The
 PR may be its own space's or a [child](create.md)'s without an agent.
+
+## Caffeinating a machine
+
+```sh
+shoal caffeinate                    # Choose a level, the one in effect marked
+shoal caffeinate on                 # Awake while agents have work, until it next wakes
+shoal caffeinate off --for 2h       # Or --until 07:00
+shoal caffeinate on --machine desk  # Another machine of the hub, by name or ID
+```
+
+`shoal caffeinate` puts a `keep_awake` level in effect for a while, whatever
+the config says. It takes the config's levels, and the machine acts as under
+that level. For example, `off` releases the [sleep inhibitor](#sleep-inhibitor),
+so a closed lid, idleness or a suspend command sleeps the machine. The command
+returns once the level applies. When the level has not applied within half a
+minute, it fails, and the level stays recorded.
+
+The level holds until the time `--for` or `--until` gives. Without either, it
+holds until the machine next wakes from sleep. The config's `keep_awake` then
+holds again. A later `shoal caffeinate` replaces the level. It lasts through
+daemon restarts.
+
+Without a level on a terminal, the command offers each level, and marks the
+one in effect and the config's. `shoal status` outside a space names the level
+in effect and what sets it.
+
+Only the user's own terminal caffeinates a machine. `--machine` caffeinates
+another machine of the hub through the hub.
 
 ## Sleep inhibitor
 

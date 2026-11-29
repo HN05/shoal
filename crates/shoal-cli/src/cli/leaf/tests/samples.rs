@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 pub(super) mod approvals;
+pub(super) mod caffeinate;
 pub(super) mod log;
 
 const SPACE: &str = "8399cf16-eaf4-4b70-8fa5-d29d48557f96";

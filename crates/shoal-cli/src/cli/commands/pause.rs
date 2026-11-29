@@ -18,7 +18,8 @@ pub(super) async fn unpause(ctx: &Context, machine: Option<String>) -> Result<i3
     Ok(0)
 }
 
-fn which(machine: Option<&str>) -> String {
+/// The machine a command acts on, as its message names it.
+pub(super) fn which(machine: Option<&str>) -> String {
     match machine {
         Some(machine) => format!("machine {machine}"),
         None => "this machine".into(),

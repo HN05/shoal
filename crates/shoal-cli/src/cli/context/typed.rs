@@ -53,7 +53,6 @@ impl<C: LeafCommand> CommandContext<C> {
     /// Style a human-facing outcome without changing its machine-readable
     /// value. It shadows [`Context::emit_styled`], as `emit` and `show` shadow
     /// theirs, so no untyped printing is reachable by method call.
-    #[expect(dead_code, reason = "no command moved so far prints a styled outcome")]
     pub fn emit_styled<T: Output>(&self, style: Style, message: &str, value: T) -> Result<()>
     where
         C: Prints<T::Owned>,

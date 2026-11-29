@@ -156,6 +156,8 @@ limit in effect.
   watched PR.
 
 See [keeping the machine awake](../../../../../../docs/reference/machine.md#keeping-the-machine-awake).
+[`shoal caffeinate`](../../../../../../docs/reference/machine.md#caffeinating-a-machine)
+puts one of these levels in effect for a while, whatever this says.
 
 `availability` tells the
 [hub](../../../../../../docs/reference/hub.md#availability) whether this

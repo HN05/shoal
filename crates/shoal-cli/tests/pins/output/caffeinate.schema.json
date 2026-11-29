@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "KeepAwake": {
+      "enum": [
+        "off",
+        "handover",
+        "finish",
+        "on"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "level": {
+      "$ref": "#/$defs/KeepAwake"
+    },
+    "since": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "until": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "since",
+    "level"
+  ],
+  "title": "Caffeine",
+  "type": "object"
+}

@@ -11,6 +11,7 @@ use crate::{
     state::Sleep,
     time::UnixTime,
 };
+use shoal_core::{span::Span, triggers::timer::ClockTime};
 use shoal_protocol::{
     sleep::{Slept, WakeTimer},
     space_names::SpaceSelector,
@@ -30,13 +31,23 @@ pub(super) async fn run(
 }
 
 pub(super) fn timer(args: &SleepTimerArgs, message: &[String], now: UnixTime) -> Option<WakeTimer> {
-    let at = match (args.after, args.until) {
-        (Some(after), _) => now + after.duration(),
-        (None, Some(until)) => until.next_local(now),
-        (None, None) => return None,
-    };
+    let at = deadline(args.after, args.until, now)?;
     let message = Some(message.join(" ")).filter(|message| !message.is_empty());
     Some(WakeTimer { at, message })
+}
+
+/// The time `after` from `now`, or else when the local clock next shows
+/// `until`.
+pub(super) fn deadline(
+    after: Option<Span>,
+    until: Option<ClockTime>,
+    now: UnixTime,
+) -> Option<UnixTime> {
+    match (after, until) {
+        (Some(after), _) => Some(now + after.duration()),
+        (None, Some(until)) => Some(until.next_local(now)),
+        (None, None) => None,
+    }
 }
 
 fn summary(slept: &Slept) -> String {

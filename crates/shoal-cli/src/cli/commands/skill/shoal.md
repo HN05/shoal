@@ -1235,6 +1235,10 @@ across restarts. Every agent stops with its session saved, and spaces with
 something to do continue on other machines of the hub. An alert names where
 each space went. Only the user's own terminal pauses or unpauses a machine.
 
+`shoal caffeinate <level>` puts a `keep_awake` level in effect, whatever the
+config says, until `--for` or `--until` gives, or else until the machine next
+wakes. Only the user's own terminal caffeinates a machine.
+
 ## Skill
 
 `shoal skill` prints this skill. `shoal skill install` installs it into every

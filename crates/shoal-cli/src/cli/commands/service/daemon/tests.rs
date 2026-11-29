@@ -1,4 +1,7 @@
-use shoal_protocol::{caffeine::KeepAwakeState, keep_awake::KeepAwake};
+use shoal_protocol::{
+    caffeine::{Caffeine, KeepAwakeState},
+    keep_awake::KeepAwake,
+};
 
 use super::*;
 
@@ -90,6 +93,30 @@ fn status_says_since_when_the_machine_is_paused() {
     let message = status_message(&status);
     let line = message.lines().nth(1).unwrap_or_default();
     assert!(line.contains(&since.local_minutes()), "{message}");
+}
+
+#[test]
+fn status_names_the_keep_awake_level_in_effect_and_what_sets_it() {
+    let configured = KeepAwakeState {
+        configured: KeepAwake::Finish,
+        caffeine: None,
+    };
+    let line = keep_awake_line(&configured);
+    assert!(line.contains("finish"), "{line}");
+    assert!(line.contains("config"), "{line}");
+    let until = crate::time::UnixTime::from_seconds(1_800_003_600);
+    let caffeinated = KeepAwakeState {
+        caffeine: Some(Caffeine {
+            since: crate::time::UnixTime::from_seconds(1_800_000_000),
+            level: KeepAwake::On,
+            until: Some(until),
+        }),
+        ..configured
+    };
+    let line = keep_awake_line(&caffeinated);
+    assert!(line.contains(": on until"), "{line}");
+    assert!(line.contains(&until.local_minutes()), "{line}");
+    assert!(line.contains("caffeinate"), "{line}");
 }
 
 const NO_LIMIT: WorkMemoryLimit = WorkMemoryLimit {

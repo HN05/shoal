@@ -11,6 +11,7 @@ mod authorization;
 mod base;
 mod branch_rename;
 mod branches;
+mod caffeinate;
 mod capabilities;
 mod catalog;
 mod cd;

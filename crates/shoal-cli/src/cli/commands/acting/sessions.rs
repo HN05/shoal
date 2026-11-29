@@ -28,8 +28,9 @@ pub(super) fn acting(command: &SessionsCommand) -> Option<Acting> {
                 | TriggerCommand::Resume { .. }
                 | TriggerCommand::Run { .. },
         }
-        // A pause acts on a machine, not a space.
+        // A pause and a caffeine act on a machine, not a space.
         | SessionsCommand::Pause { .. }
-        | SessionsCommand::Unpause { .. } => return None,
+        | SessionsCommand::Unpause { .. }
+        | SessionsCommand::Caffeinate(_) => return None,
     })
 }
