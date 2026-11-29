@@ -21,6 +21,7 @@ async fn keep_own(hub: &Hub, own: &MemberId, space: &SpaceId) {
         built_at: UnixTime::now(),
         arrived_at: UnixTime::now(),
         continuation: Continuation::default(),
+        handed_over: true,
     };
     let incoming_file = tempfile::TempPath::try_from_path(&file).unwrap();
     hub.place_package(sent, 4, incoming_file).await.unwrap();

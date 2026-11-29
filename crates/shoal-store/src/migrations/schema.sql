@@ -753,7 +753,8 @@ CREATE TABLE "hub_packages" (
     built_at INTEGER NOT NULL,
     size INTEGER NOT NULL,
     kept_at INTEGER NOT NULL
-, start TEXT CHECK (json_valid(start)), within TEXT);
+, start TEXT CHECK (json_valid(start)), within TEXT, handed_over INTEGER NOT NULL DEFAULT 0
+    CHECK(handed_over IN (0,1)));
 
 CREATE TABLE "hub_queue" (
     seq INTEGER PRIMARY KEY,

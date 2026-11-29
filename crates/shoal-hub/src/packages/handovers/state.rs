@@ -170,16 +170,6 @@ impl Handovers {
         self.placed.lock().unwrap().insert(id.clone(), placed);
     }
 
-    /// The spaces `from` handed over whose hand-over is under way, whose
-    /// packages the hub still continues them from.
-    pub(in crate::packages) fn under_way(&self, from: &MemberId) -> HashSet<SpaceId> {
-        let placed = self.placed.lock().unwrap();
-        (placed.iter())
-            .filter(|(_, placed)| &placed.from == from)
-            .map(|(id, _)| id.clone())
-            .collect()
-    }
-
     /// Forget where the hub sends the space `id`, whose machine never
     /// read it.
     pub(super) fn unplace(&self, id: &SpaceId) {

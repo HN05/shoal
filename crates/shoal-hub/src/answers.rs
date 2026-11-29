@@ -107,13 +107,13 @@ impl Hub {
             } => {
                 ensure_machine(member)?;
                 let report = report.on_hub_clock(arrived(sent_at));
-                let left_risk = self.capacities.leaves_risk(&member.id, capacity.as_ref());
+                let out_of_risk = capacity.as_ref().is_some_and(|capacity| !capacity.at_risk);
                 // A report from a link another replaced describes nothing.
                 if let Some(link) = self.links.serving(&member.id, calls) {
                     self.capacities
                         .keep((&member.id, Some(link)), &report, capacity, medians);
                 }
-                if left_risk {
+                if out_of_risk {
                     self.forget_packages_out_of_risk(&member.id).await;
                 }
                 let held = directory::Held { reserved, kept };
@@ -232,6 +232,7 @@ impl Hub {
                     built_at,
                     arrived_at: UnixTime::now(),
                     continuation: Continuation { start, within },
+                    handed_over: false,
                 };
                 let streams = (calls.streams(), stream);
                 self.keep_package(&**daemon, sent, streams).await?;
@@ -254,6 +255,7 @@ impl Hub {
                         start: Some(start),
                         within,
                     },
+                    handed_over: true,
                 };
                 let streams = (calls.streams(), stream);
                 self.take_handover(daemon, sent, streams).await?;

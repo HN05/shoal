@@ -44,14 +44,15 @@ pub(crate) struct Kept {
 }
 
 /// A package `member` sends of `space`, with what continues the space from
-/// it elsewhere. `built_at` is by the machine's clock, and `arrived_at`,
-/// when it began to arrive, by the hub's.
+/// it elsewhere, and whether it came with a hand-over. `built_at` is by the
+/// machine's clock, and `arrived_at`, when it began to arrive, by the hub's.
 pub(crate) struct Sent {
     pub member: MemberId,
     pub space: SpaceId,
     pub built_at: UnixTime,
     pub arrived_at: UnixTime,
     pub continuation: Continuation,
+    pub handed_over: bool,
 }
 
 /// What continues a space from its package elsewhere: the start its agent
@@ -189,13 +190,15 @@ impl Hub {
             built_at,
             arrived_at,
             continuation,
+            handed_over,
         } = sent;
         (incoming.persist(&path))
             .map_err(|error| error.error)
             .with_context(|| format!("write {}", path.display()))?;
         let recorded = (self.store)
             .write(move |tx| {
-                record(tx, (&member, &space), (built_at, size), &continuation)?;
+                let continued = (&continuation, handed_over);
+                record(tx, (&member, &space), (built_at, size), continued)?;
                 super::dark::caught_up(tx, &member, &space, arrived_at)
             })
             .await;
@@ -232,20 +235,20 @@ impl Hub {
         bail!("{message}")
     }
 
-    /// Forget the packages of `member` once it reported that it left risk,
-    /// when it is an `always_on` machine that is not dark: such a machine
-    /// keeps packages on the hub only while it is at risk. Those of the
-    /// spaces it handed over whose hand-over is under way stay.
+    /// Forget the packages of `member` once it reported that it is not at
+    /// risk, when it is an `always_on` machine that is not dark: such a
+    /// machine keeps packages on the hub only while it is at risk. Those
+    /// that came with a hand-over stay, which may continue a space later.
     pub(crate) async fn forget_packages_out_of_risk(&self, member: &MemberId) {
         let id = member.clone();
         let kept = self.store.read(move |tx| keeps_any(tx, &id)).await;
         if !kept.unwrap_or(false) {
             return;
         }
-        let (id, handed) = (member.clone(), self.handovers.under_way(member));
+        let id = member.clone();
         match self
             .store
-            .write(move |tx| forget_out_of_risk(tx, &id, &handed))
+            .write(move |tx| forget_out_of_risk(tx, &id))
             .await
         {
             Ok(0) => {}
@@ -285,12 +288,13 @@ fn lists_under(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool>
 
 /// Record `member`'s package of the space `id`, built at `built_at`, of
 /// `size` bytes, in place of the one before. It records what continues the
-/// space from it too, while the directory lists the space under `member`.
+/// space from it too, and whether it came with a hand-over, while the
+/// directory lists the space under `member`.
 fn record(
     tx: &Write<'_>,
     (member, id): (&MemberId, &SpaceId),
     (built_at, size): (UnixTime, u64),
-    continuation: &Continuation,
+    (continuation, handed_over): (&Continuation, bool),
 ) -> Result<()> {
     ensure!(
         lists_under(tx, id, member)?,
@@ -300,11 +304,12 @@ fn record(
         .map(crate::kept_messages::column)
         .transpose()?;
     tx.execute(
-        "INSERT INTO hub_packages(space_id, member_id, built_at, size, kept_at, start, within)
-         VALUES (?1,?2,?3,?4,?5,?6,?7)
+        "INSERT INTO hub_packages
+            (space_id, member_id, built_at, size, kept_at, start, within, handed_over)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
             built_at=excluded.built_at, size=excluded.size, kept_at=excluded.kept_at,
-            start=excluded.start, within=excluded.within",
+            start=excluded.start, within=excluded.within, handed_over=excluded.handed_over",
         params![
             id,
             member,
@@ -313,25 +318,21 @@ fn record(
             UnixTime::now(),
             start,
             continuation.within,
+            handed_over,
         ],
     )?;
     Ok(())
 }
 
-/// Whether the hub keeps any package `member` sent.
+/// Whether the hub keeps any package `member` sent but with a hand-over.
 fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
-    let kept = "SELECT EXISTS(SELECT 1 FROM hub_packages WHERE member_id=?1)";
+    let kept = "SELECT EXISTS(SELECT 1 FROM hub_packages WHERE member_id=?1 AND NOT handed_over)";
     Ok(tx.query_row(kept, [member], |row| row.get(0))?)
 }
 
-/// Forget every package `member` sent but those of the spaces `handed`
-/// over, when it is an `always_on` machine that is not dark, returning how
-/// many it forgot.
-fn forget_out_of_risk(
-    tx: &Write<'_>,
-    member: &MemberId,
-    handed: &HashSet<SpaceId>,
-) -> Result<usize> {
+/// Forget every package `member` sent but with a hand-over, when it is an
+/// `always_on` machine that is not dark, returning how many it forgot.
+fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     let availability = crate::availability::of_member(tx, member, UnixTime::now())?;
     let dark: Option<UnixTime> = tx.query_row(
         "SELECT dark_at FROM hub_members WHERE id=?1",
@@ -341,14 +342,10 @@ fn forget_out_of_risk(
     if availability.availability != Availability::AlwaysOn || dark.is_some() {
         return Ok(0);
     }
-    let mut statement = tx.prepare("SELECT space_id FROM hub_packages WHERE member_id=?1")?;
-    let kept: Vec<SpaceId> =
-        (statement.query_map([member], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
-    let mut forgot = 0;
-    for id in kept.iter().filter(|id| !handed.contains(*id)) {
-        forgot += tx.execute("DELETE FROM hub_packages WHERE space_id=?1", [id])?;
-    }
-    Ok(forgot)
+    Ok(tx.execute(
+        "DELETE FROM hub_packages WHERE member_id=?1 AND NOT handed_over",
+        [member],
+    )?)
 }
 
 /// Forget every package `member` sent, as once the hub revoked it.

@@ -36,7 +36,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 359;
+pub const SCHEMA_VERSION: i64 = 360;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -359,6 +359,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (359, include_str!("migrations/0359_hub_dark_busy.sql"), None),
+    (
+        360,
+        include_str!("migrations/0360_hub_package_hand_overs.sql"),
+        None,
+    ),
 ];
 
 /// The migrations that rebuild a table others reference, which run on their

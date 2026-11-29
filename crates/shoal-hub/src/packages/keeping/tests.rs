@@ -1,5 +1,5 @@
 use super::*;
-use crate::packages::tests::{hub, kept, report, send};
+use crate::packages::tests::{hub, kept, report, send, send_handed_over};
 
 #[tokio::test]
 async fn the_hub_keeps_the_latest_whole_package_of_a_space_its_machine_has() {
@@ -36,22 +36,14 @@ async fn a_package_goes_once_its_space_ends_on_its_machine() {
 
 #[tokio::test]
 async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_dark() {
-    use shoal_protocol::hub::{
-        availability::{AvailabilitySetting, Description},
-        packages::Destination,
-    };
+    use shoal_protocol::hub::availability::{AvailabilitySetting, Description};
 
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop", "desk", "server"]).await;
     report(&hub, "desk", &["desk", "paused"]).await;
-    send(&hub, "desk", "paused", b"paused").await.unwrap();
-    let (desk, paused) = (
-        MemberId::from("desk".to_owned()),
-        SpaceId::from("paused".to_owned()),
-    );
-    // A pause handed it over, and it waits at the hub for room elsewhere.
-    hub.handovers
-        .place(&paused, (&desk, None, None), Destination::Hub);
+    // A pause handed it over, and it may wait at the hub for room elsewhere.
+    let handed = send_handed_over(&hub, ("desk", "paused"), b"paused");
+    handed.await.unwrap();
     for (member, availability) in [
         ("laptop", AvailabilitySetting::Intermittent),
         ("desk", AvailabilitySetting::AlwaysOn),
@@ -70,7 +62,9 @@ async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_da
         hub.describe_member(&member, description).await.unwrap();
     }
     let server = MemberId::from("server".to_owned());
-    hub.hear_going_dark(&server, Default::default()).await.unwrap();
+    hub.hear_going_dark(&server, Default::default())
+        .await
+        .unwrap();
     for member in ["laptop", "desk", "server"] {
         let member = MemberId::from(member.to_owned());
         hub.forget_packages_out_of_risk(&member).await;

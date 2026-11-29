@@ -47,6 +47,7 @@ async fn hand_over(
             start: Some(start()),
             within: within.map(|id| SpaceId::from(id.to_owned())),
         },
+        handed_over: true,
     };
     let streams = (link.writer.streams(), answer.number());
     let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());

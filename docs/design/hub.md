@@ -493,17 +493,20 @@ A machine [at risk](#at-risk) sends a changed space's package at once, without
 the spacing, so the hub's copy lags its work as little as it can. While it
 announces a sleep or a shutdown, the announcement sends them, and the regular
 look stands aside so no package goes twice in the platform's short window. An
-`always_on` machine keeps packages on the hub only while it is at risk or
-dark, since it otherwise stays reachable. The hub forgets them as the machine
-leaves risk, so a pause, which never puts it at risk, keeps the packages its
-hand-over needs, and a hand-over under way keeps its own.
+`always_on` machine keeps packages on the hub only while it is at risk or dark,
+since it otherwise stays reachable. The hub forgets them once the machine
+reports it is out of risk, by what its store records, so a reconnect or a
+restart of the hub changes nothing. A package a hand-over sent stays, since a
+pause leaves the machine out of risk while the hub may still continue the space
+from it.
 
-The hub keeps one package per space, the latest, with the start its agent
-would make, which places a takeover. So frequent packages leave its disk as
-it was. It replaces a package only once the new one arrived whole. It keeps the
-package until the space ends on its machine or the machine is revoked, or for
-an `always_on` machine, until it is out of risk. It refuses new packages while its disk is below the overload
-warning threshold.
+The hub keeps one package per space, the latest, with the start its agent would
+make, which places a takeover. So frequent packages leave its disk as it was.
+It replaces a package only once the new one arrived whole. It keeps the package
+until the space ends on its machine or the machine is revoked, or for an
+`always_on` machine's package that no hand-over sent, until the machine is out
+of risk. It refuses new packages while its disk is below the overload warning
+threshold.
 
 The hub's own machine sends no packages, since it has nowhere else to keep
 them. It counts as connected, so no other machine takes its spaces over from

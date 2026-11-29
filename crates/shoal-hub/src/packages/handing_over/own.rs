@@ -78,6 +78,7 @@ impl Hub {
                 start: Some(start.clone()),
                 within: within.cloned(),
             },
+            handed_over: true,
         };
         let incoming_file = tempfile::TempPath::try_from_path(&file)?;
         self.place_package(sent, size, incoming_file).await?;

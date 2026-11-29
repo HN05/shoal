@@ -700,11 +700,11 @@ threads and queued work. It sends each space at most once every 5 minutes. A
 space that did not change sends nothing.
 
 While an `intermittent` machine is [at risk](#at-risk), it also looks at every
-space every minute and as it becomes at risk, and sends a space that changed
-at once. An announced sleep or shutdown sends its own packages. An `always_on`
+space every minute and as it becomes at risk, and sends a space that changed at
+once. An announced sleep or shutdown sends its own packages. An `always_on`
 machine sends packages only as it announces one. The hub deletes them once it
-reports that it left risk, unless it went dark, but those of the spaces a
-[hand-over](#hand-over) under way continues from.
+reports that it is not at risk, unless it went dark. A package a
+[hand-over](#hand-over) sent stays.
 
 The hub keeps one package per space in its state directory. It replaces a
 package only once the new one has arrived whole. It deletes the package once

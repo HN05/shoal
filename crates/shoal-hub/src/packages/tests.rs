@@ -78,15 +78,40 @@ pub(crate) async fn send_built(
     bytes: &[u8],
     built_at: UnixTime,
 ) -> Result<()> {
-    let link = linked();
-    let (mut answer, mut package): (Incoming, Outgoing) = link.opener.streams().open_duplex();
     let sent = Sent {
         member: MemberId::from(member.to_owned()),
         space: SpaceId::from(space.to_owned()),
         built_at,
         arrived_at: UnixTime::now(),
         continuation: Default::default(),
+        handed_over: false,
     };
+    send_sent(hub, sent, bytes).await
+}
+
+/// What the hub answers `member` sending `bytes` as the package of `space`
+/// it hands over, once the hub ends the stream.
+pub(crate) async fn send_handed_over(
+    hub: &Arc<Hub>,
+    (member, space): (&str, &str),
+    bytes: &[u8],
+) -> Result<()> {
+    let sent = Sent {
+        member: MemberId::from(member.to_owned()),
+        space: SpaceId::from(space.to_owned()),
+        built_at: UnixTime::now(),
+        arrived_at: UnixTime::now(),
+        continuation: Default::default(),
+        handed_over: true,
+    };
+    send_sent(hub, sent, bytes).await
+}
+
+/// What the hub answers the package `sent`, which holds `bytes`, once it
+/// ends the stream.
+async fn send_sent(hub: &Arc<Hub>, sent: Sent, bytes: &[u8]) -> Result<()> {
+    let link = linked();
+    let (mut answer, mut package): (Incoming, Outgoing) = link.opener.streams().open_duplex();
     let streams = (link.writer.streams(), answer.number());
     hub.keep_package(&StandIn::default(), sent, streams).await?;
     package.write(bytes).await.unwrap();
