@@ -104,18 +104,57 @@ async fn a_caffeine_the_loop_does_not_apply_in_time_fails() {
     assert_eq!(agents.keep_awake(), KeepAwake::Off);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_caffeine_waits_for_a_starting_loop_to_apply_it() {
     let fixture = Fixture::with_config("[machine]\nkeep_awake = 'on'\n").await;
     let agents = fixture.agents.clone();
+    // Hold the agents' lock, which the loop's first pass reads its work
+    // under, so that pass stays open until released.
+    let (held, holding) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = std::sync::Mutex::new(released);
+    let holder = tokio::spawn({
+        let agents = agents.clone();
+        async move {
+            (agents.executions)
+                .with_agents(|_| {
+                    held.send(()).unwrap();
+                    released.lock().unwrap().recv().ok();
+                })
+                .await
+        }
+    });
+    tokio::task::spawn_blocking(move || holding.recv())
+        .await
+        .unwrap()
+        .unwrap();
     let mut applied = agents.applied.0.subscribe();
     let daemon: Arc<dyn crate::daemon::Daemon> = fixture.daemon.clone();
     let looping = tokio::spawn(crate::keep_awake::run(agents.clone(), daemon));
     // The loop counts as running before its first pass ends.
-    applied.wait_for(Option::is_some).await.unwrap();
-    let caffeine = agents.caffeinate(KeepAwake::Off, None).await.unwrap();
-    let generation = agents.caffeine.standing.borrow().unwrap().generation;
-    assert_eq!(agents.caffeine(), Some(caffeine));
+    let started = applied.wait_for(Option::is_some);
+    tokio::time::timeout(Duration::from_secs(60), started)
+        .await
+        .expect("the loop did not mark itself running before its first pass")
+        .unwrap();
+    let mut standing = agents.caffeine.standing.subscribe();
+    let off = tokio::spawn({
+        let agents = agents.clone();
+        async move { agents.caffeinate(KeepAwake::Off, None).await }
+    });
+    let generation = standing
+        .wait_for(Option::is_some)
+        .await
+        .unwrap()
+        .unwrap()
+        .generation;
+    assert!(
+        !off.is_finished(),
+        "it answered while the first pass was open"
+    );
+    release.send(()).unwrap();
+    holder.await.unwrap();
+    off.await.unwrap().unwrap();
     let applying = *agents.applied.0.borrow();
     assert!(applying.is_some_and(|applying| applying.generation >= Some(generation)));
     looping.abort();
