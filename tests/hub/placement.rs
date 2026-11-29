@@ -155,7 +155,10 @@ fn created_on_server(machines: &Machines, name: &str) {
 fn a_light_start_goes_to_a_machine_without_heavy_agents_and_a_heavy_one_stays() {
     let machines = machines("machine.max_heavy_agents = 0\n");
     let heavy = placed(&machines, &["--branch", "child"]);
-    assert_eq!(heavy["reason"], "caller", "{heavy}");
+    // The intermittent hub takes it as overflow, since the server admits no
+    // heavy agent.
+    assert_eq!(heavy["machine"], hub_machine(&machines.hub), "{heavy}");
+    assert_eq!(heavy["reason"], "overflow", "{heavy}");
     let light = placed(&machines, &["--mode", "chat", "--name", "notes"]);
     assert_eq!(light["machine"], machines.server_id.as_str(), "{light}");
     assert_eq!(light["reason"], "no_heavy_agents", "{light}");
