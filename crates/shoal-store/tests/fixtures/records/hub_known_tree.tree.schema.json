@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
     "KnownMachine": {
       "properties": {
         "id": {
@@ -20,12 +23,36 @@
       "type": "object"
     },
     "KnownSpace": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RefWorktree",
+          "properties": {
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "chat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/SpaceId"
-        },
-        "kind": {
-          "$ref": "#/$defs/SpaceKind"
         },
         "machine": {
           "$ref": "#/$defs/MemberId"
@@ -71,7 +98,6 @@
         "id",
         "number",
         "name",
-        "kind",
         "repository",
         "parent",
         "machine",
@@ -112,6 +138,21 @@
       "minimum": 0,
       "type": "integer"
     },
+    "RefWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "RepositoryOrigin": {
       "properties": {
         "name": {
@@ -136,13 +177,6 @@
       "type": "object"
     },
     "SpaceId": {
-      "type": "string"
-    },
-    "SpaceKind": {
-      "enum": [
-        "workspace",
-        "chat"
-      ],
       "type": "string"
     },
     "SpaceName": {

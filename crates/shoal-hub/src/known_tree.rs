@@ -57,6 +57,7 @@ struct KnownSpace {
     number: SpaceNumber,
     name: SpaceName,
     #[serde(flatten, with = "ref_worktree")]
+    #[schemars(with = "ref_worktree::Tagged<RefWorktree>")]
     worktree: Option<RefWorktree>,
     repository: Option<RepositoryOrigin>,
     parent: Option<SpaceId>,
