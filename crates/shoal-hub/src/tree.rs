@@ -12,7 +12,7 @@ use shoal_protocol::{
         routing::ChainedMode,
     },
     list_status::ListStatus,
-    model::{RefWorktree, SpaceKind, SpaceRef},
+    model::SpaceRef,
     space_names::SpaceName,
 };
 
@@ -163,7 +163,7 @@ impl Hub {
             _ => None,
         };
         let (name, worktree) = match listed {
-            Some(listed) => (listed.space.name, worktree_of(listed.space.kind)),
+            Some(listed) => (listed.space.name, listed.space.worktree),
             None => (SpaceName::derive(parent.as_str(), "parent"), None),
         };
         Ok(Some(SpaceRef {
@@ -203,7 +203,7 @@ impl Hub {
             Some(id) => self.repository_origin(daemon, id).await?,
             None => None,
         };
-        let any_repository = summary.kind == SpaceKind::Chat && summary.repository.is_none();
+        let any_repository = summary.worktree.is_none() && summary.repository.is_none();
         let same = match (&summary.repository, &origin) {
             (Some(theirs), Some(ours)) => theirs.origin.as_ref() == Some(ours),
             _ => false,
@@ -456,11 +456,6 @@ pub(super) fn takes_children(status: ListStatus) -> bool {
             | ListStatus::Updating
             | ListStatus::Failed
     )
-}
-
-/// What a reference to a space of `kind` names of its worktree.
-fn worktree_of(kind: SpaceKind) -> Option<RefWorktree> {
-    kind.has_worktree().then_some(RefWorktree { branch: None })
 }
 
 #[cfg(test)]

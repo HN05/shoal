@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::Member,
-    model::{Located, SpaceKind},
+    model::Located,
     protocol::{Body, Operation, ThreadMethod},
     reviews::{ReviewId, Severity},
     space_names::SpaceSelector,
@@ -230,7 +230,7 @@ async fn comment_elsewhere(
     let Located::Elsewhere { space, machine } = located else {
         return Ok(None);
     };
-    if space.space.kind != SpaceKind::Workspace {
+    if space.space.worktree.is_none() {
         return Ok(None);
     }
     let opened = ask_comment(daemon, caller, machine, &space.space.id, opening);

@@ -72,7 +72,7 @@ fn kept_elsewhere<'a>(
 ) -> Vec<&'a Listed> {
     let spaces = view.into_iter().flat_map(|view| &view.directory.spaces);
     spaces
-        .filter(|remote| !chats || remote.space.kind == SpaceKind::Chat)
+        .filter(|remote| !chats || remote.space.kind() == SpaceKind::Chat)
         .filter(|remote| filter.keeps_remote(remote))
         .collect()
 }

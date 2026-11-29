@@ -10,8 +10,15 @@ use shoal_ids::{
 
 use super::Member;
 use crate::{
-    approvals::ApprovalRequest, config::modes::ModeName, list_status::ListStatus, model::SpaceKind,
-    progress::Progress, space_names::SpaceName, state::AgentState, threads::Thread, time::UnixTime,
+    approvals::ApprovalRequest,
+    config::modes::ModeName,
+    list_status::ListStatus,
+    model::{RefWorktree, SpaceKind},
+    progress::Progress,
+    space_names::SpaceName,
+    state::AgentState,
+    threads::Thread,
+    time::UnixTime,
 };
 
 mod selection;
@@ -25,7 +32,10 @@ pub struct SpaceSummary {
     /// Its number, from the hub's one sequence across its machines.
     pub number: SpaceNumber,
     pub name: SpaceName,
-    pub kind: SpaceKind,
+    /// What it has of a worktree; none for a chat.
+    #[serde(flatten, with = "crate::model::ref_worktree")]
+    #[schemars(with = "crate::model::ref_worktree::Tagged<RefWorktree>")]
+    pub worktree: Option<RefWorktree>,
     /// Its repository; none for a chat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
@@ -77,6 +87,13 @@ pub struct SpaceSummary {
     /// while that package is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsent_since: Option<UnixTime>,
+}
+
+impl SpaceSummary {
+    /// The kind people read: whether it has a worktree.
+    pub fn kind(&self) -> SpaceKind {
+        SpaceKind::of(self.worktree.is_some())
+    }
 }
 
 /// A repository as every machine tells it: by its origin, never by the ID
@@ -256,7 +273,7 @@ impl Listed {
                 id: space.id.clone(),
                 number: space.number,
                 name: space.name.clone(),
-                kind: space.kind,
+                worktree: space.worktree.clone(),
                 repository: space.repository.clone(),
                 parent: space.parent.clone(),
                 mode: space.mode.clone(),

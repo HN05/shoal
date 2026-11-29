@@ -8,7 +8,7 @@ use shoal_protocol::{
         link::Reply,
         routing::{Delivery, Forwarded, Vouched},
     },
-    model::{EventCause, RefWorktree, SpaceRef},
+    model::{EventCause, SpaceRef},
     protocol::{Body, Operation, RemovalMethod, Response},
     removal::UnsavedWork,
     space_names::{SpaceName, SpaceSelector},
@@ -174,10 +174,9 @@ impl Hub {
 
 /// How a removal names `listed`, a space on another machine.
 fn space_ref(listed: &Listed) -> SpaceRef {
-    let worktree = (listed.space.kind.has_worktree()).then_some(RefWorktree { branch: None });
     SpaceRef {
         id: listed.space.id.clone(),
         name: listed.space.name.clone(),
-        worktree,
+        worktree: listed.space.worktree.clone(),
     }
 }

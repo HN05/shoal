@@ -500,7 +500,7 @@ impl ItemExt for Item {
             | Self::ChatReady { chat, .. }
             | Self::ChatDone { chat } => ui::chat_mode_cell(chat),
             Self::Elsewhere { space, .. } => {
-                ui::space_mode_cell(space.space.kind, space.space.mode.as_ref())
+                ui::space_mode_cell(space.space.kind(), space.space.mode.as_ref())
             }
             _ => (String::new(), None),
         }

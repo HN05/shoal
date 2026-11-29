@@ -17,7 +17,7 @@ use shoal_protocol::{
         directory::{Directory, Listed, RepositoryOrigin, SpaceSummary},
     },
     list_status::ListStatus,
-    model::SpaceKind,
+    model::{RefWorktree, ref_worktree},
     space_names::SpaceName,
 };
 use shoal_store::Write;
@@ -47,7 +47,8 @@ struct KnownSpace {
     id: SpaceId,
     number: SpaceNumber,
     name: SpaceName,
-    kind: SpaceKind,
+    #[serde(flatten, with = "ref_worktree")]
+    worktree: Option<RefWorktree>,
     repository: Option<RepositoryOrigin>,
     parent: Option<SpaceId>,
     machine: MemberId,
@@ -73,7 +74,7 @@ impl Known {
                     id: listed.space.id.clone(),
                     number: listed.space.number,
                     name: listed.space.name.clone(),
-                    kind: listed.space.kind,
+                    worktree: listed.space.worktree.clone(),
                     repository: listed.space.repository.clone(),
                     parent: listed.space.parent.clone(),
                     machine: listed.machine.clone(),
@@ -122,7 +123,7 @@ fn listed(space: KnownSpace) -> Listed {
             id: space.id,
             number: space.number,
             name: space.name,
-            kind: space.kind,
+            worktree: space.worktree,
             repository: space.repository,
             parent: space.parent,
             mode: None,

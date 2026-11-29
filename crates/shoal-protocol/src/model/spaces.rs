@@ -135,7 +135,7 @@ pub struct RefWorktree {
 
 /// A reference's worktree in its JSON: `kind`, with the worktree's branch
 /// for a workspace.
-pub(crate) mod ref_worktree {
+pub mod ref_worktree {
     use super::RefWorktree;
     use schemars::JsonSchema;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -143,7 +143,7 @@ pub(crate) mod ref_worktree {
     /// The schema of a reference's worktree beside its other fields.
     #[derive(Serialize, Deserialize, JsonSchema)]
     #[serde(tag = "kind", rename_all = "snake_case")]
-    pub(crate) enum Tagged<T> {
+    pub enum Tagged<T> {
         Workspace(T),
         Chat,
     }

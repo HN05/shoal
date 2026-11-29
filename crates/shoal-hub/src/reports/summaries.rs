@@ -193,7 +193,7 @@ fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
 
 /// The summary of `space`, of `repository`, with what `around` holds of it.
 fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) -> SpaceSummary {
-    let kind = space.kind();
+    let worktree = space.space_ref().worktree;
     let (id, number, name) = (space.id.clone(), space.number, space.name.clone());
     let parent = around.parents.get(&space.id).cloned();
     let agent = around.agents.contains(&space.id);
@@ -220,7 +220,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         id,
         number,
         name,
-        kind,
+        worktree,
         repository,
         parent,
         mode,

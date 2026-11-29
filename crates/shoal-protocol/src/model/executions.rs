@@ -74,8 +74,8 @@ pub struct ExecutionSpace {
     pub number: SpaceNumber,
     /// The worktree it owns, which gives its processes a worktree's
     /// identity; none for a chat.
-    #[serde(flatten, with = "super::spaces::ref_worktree")]
-    #[schemars(with = "super::spaces::ref_worktree::Tagged<super::RefWorktree>")]
+    #[serde(flatten, with = "super::ref_worktree")]
+    #[schemars(with = "super::ref_worktree::Tagged<super::RefWorktree>")]
     pub worktree: Option<super::RefWorktree>,
     /// The directory its commands run in.
     pub path: PathBuf,

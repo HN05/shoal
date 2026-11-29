@@ -2906,6 +2906,33 @@
       "type": "string"
     },
     "Listed": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RefWorktree",
+          "properties": {
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "chat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
       "properties": {
         "agent": {
           "type": "boolean"
@@ -2934,9 +2961,6 @@
         },
         "id": {
           "$ref": "#/$defs/SpaceId"
-        },
-        "kind": {
-          "$ref": "#/$defs/SpaceKind"
         },
         "machine": {
           "$ref": "#/$defs/MemberId"
@@ -3048,7 +3072,6 @@
         "id",
         "number",
         "name",
-        "kind",
         "status",
         "reported_at"
       ],
@@ -6037,13 +6060,6 @@
       "type": "object"
     },
     "SpaceId": {
-      "type": "string"
-    },
-    "SpaceKind": {
-      "enum": [
-        "workspace",
-        "chat"
-      ],
       "type": "string"
     },
     "SpaceLinks": {

@@ -25,7 +25,7 @@ fn render(reported: &ReportedStatus, palette: Palette) {
     );
     outln!("Machine:       {}", reported.machine.label());
     outln!("Number:        {}", space.number);
-    outln!("Kind:          {}", space.kind);
+    outln!("Kind:          {}", space.kind());
     if let Some(repository) = &space.repository {
         outln!("Repository:    {}", repository.name);
     }

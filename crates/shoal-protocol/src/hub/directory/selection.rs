@@ -4,7 +4,7 @@
 use shoal_ids::space_ids::SpaceId;
 
 use super::{HubView, Listed, SpaceSummary};
-use crate::{list_status::ListStatus, model::SpaceKind, space_names::SpaceSelector};
+use crate::{list_status::ListStatus, space_names::SpaceSelector};
 
 /// Which of the other machines' spaces a picker offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,11 +22,12 @@ pub enum Offered {
 impl Offered {
     /// Whether a picker of these offers `space`.
     pub fn offers(self, space: &SpaceSummary) -> bool {
-        match (self, space.kind) {
-            (Self::Resumable, _) => space.resumable.is_some(),
-            (_, SpaceKind::Workspace) | (Self::Spaces, SpaceKind::Chat) => true,
-            (Self::RunningChats, SpaceKind::Chat) => space.agent_runs_or_sleeps(),
-            (Self::Workspaces, SpaceKind::Chat) => false,
+        match self {
+            Self::Resumable => space.resumable.is_some(),
+            _ if space.worktree.is_some() => true,
+            Self::Spaces => true,
+            Self::RunningChats => space.agent_runs_or_sleeps(),
+            Self::Workspaces => false,
         }
     }
 }
@@ -59,9 +60,7 @@ impl HubView {
     /// no session left.
     pub fn attachable(&self) -> Vec<SpaceId> {
         (self.directory.spaces.iter())
-            .filter(|listed| {
-                listed.space.kind.has_worktree() || listed.space.agent_runs_or_sleeps()
-            })
+            .filter(|listed| listed.space.worktree.is_some() || listed.space.agent_runs_or_sleeps())
             .map(|listed| listed.space.id.clone())
             .collect()
     }
