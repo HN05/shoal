@@ -17,7 +17,6 @@ use crate::test_support::records::{Column, marked_columns, records_dir};
 const UNPINNED: &[(&str, &str)] = &[
     ("changed_on_both_sides", "files"),
     ("chat_marks", "alert"),
-    ("checkpoints", "record"),
     ("pending_moves", "move_order"),
     ("removed_spaces", "record"),
     ("space_completion", "record"),

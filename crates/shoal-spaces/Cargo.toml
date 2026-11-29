@@ -20,6 +20,7 @@ fs2 = "0.4"
 futures-util.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 serde.workspace = true
+schemars.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 shoal-coordination.workspace = true

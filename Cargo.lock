@@ -3348,6 +3348,7 @@ dependencies = [
  "futures-util",
  "libc",
  "rusqlite",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",
