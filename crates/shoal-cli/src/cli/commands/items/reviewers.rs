@@ -1,13 +1,17 @@
 //! `shoal pr reviewers`.
+use crate::cli::{args::changes::PrReviewersArgs, context::CommandContext};
 use anyhow::Result;
 
 use super::item_target;
 use crate::{
-    cli::{args::changes::ItemSelector, client, context::Context},
+    cli::{args::changes::ItemSelector, client},
     forge::items::review::reviewers::Reviewer,
 };
 
-pub(super) async fn reviewers(ctx: &Context, selector: &ItemSelector) -> Result<i32> {
+pub(super) async fn reviewers(
+    ctx: &CommandContext<PrReviewersArgs>,
+    selector: &ItemSelector,
+) -> Result<i32> {
     let reading = {
         let item = selector.item.clone();
         super::in_context(move |target| client::reviewers(target, item.clone()))
@@ -15,7 +19,7 @@ pub(super) async fn reviewers(ctx: &Context, selector: &ItemSelector) -> Result<
     let target = item_target(ctx, selector, &reading).await?;
     let read = client::reviewers(target, selector.item.clone()).send(&ctx.paths);
     let reviewers = ctx.progress("Reading reviewers", read).await?;
-    ctx.show(&reviewers, |reviewers| render(reviewers))?;
+    ctx.show(reviewers, |reviewers| render(reviewers))?;
     Ok(0)
 }
 

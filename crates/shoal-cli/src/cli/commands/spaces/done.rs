@@ -1,4 +1,7 @@
 //! `shoal done` and `shoal done --undo`.
+use crate::cli::args::coordination::DoneArgs;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::client::output::spaces::Done as Finished;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::assignments::Done;
@@ -30,8 +33,13 @@ enum Selected {
     Workspace(SpaceSelector),
 }
 
+impl LeafCommand for DoneArgs {
+    const PATH: &'static [&'static str] = &["done"];
+    type Output = Finished;
+}
+
 pub(in crate::cli::commands) async fn undone(
-    ctx: &Context,
+    ctx: &CommandContext<DoneArgs>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
     let undoing = undoing();
@@ -47,7 +55,7 @@ pub(in crate::cli::commands) async fn undone(
 }
 
 pub(in crate::cli::commands) async fn done(
-    ctx: &Context,
+    ctx: &CommandContext<DoneArgs>,
     space: Option<SpaceSelector>,
     done: Done,
 ) -> Result<i32> {
@@ -65,7 +73,7 @@ pub(in crate::cli::commands) async fn done(
         Selected::Chat(_) => "Chat marked done; no cleanup requested.".to_owned(),
         Selected::Workspace(_) => spaces::workspace_done(&completion),
     };
-    ctx.emit(&message, &completion)?;
+    ctx.emit(&message, completion)?;
     Ok(0)
 }
 

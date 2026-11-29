@@ -22,118 +22,139 @@ pub enum ThreadCommand {
     /// with --space to a space below it; the user opens one with a space.
     /// Nobody hears of an empty thread until its first post; --body or
     /// --code opens it with one.
-    Open {
-        /// A free-text name, such as "Which database should the cache use?"
-        name: String,
-        /// What the thread is for, which decides how it can end; without
-        /// it, a comment of your pending review of the space, else a
-        /// question.
-        #[arg(long)]
-        kind: Option<ThreadKind>,
-        /// Space, a workspace or chat, that holds the thread.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        /// A file, or its lines as PATH:FIRST-LAST, in a worktree your
-        /// scope reaches that the thread is about; repeat for more. The
-        /// thread's opening post, its body or else its name, carries them at
-        /// once.
-        #[arg(long, value_name = "PATH[:FIRST-LAST]")]
-        code: Vec<CodeArg>,
-        /// How much a comment of your pending review matters, which the
-        /// review's tallies count.
-        #[arg(long)]
-        severity: Option<Severity>,
-        #[command(flatten)]
-        body: BodyArgs,
-    },
+    Open(ThreadOpenArgs),
     /// Give your role in a thread, as its opener or holder, to a space
     /// below you, or up to your coordinator or the user; the new party
     /// receives its posts from then on, and so do you unless --unlink.
-    Forward {
-        /// Thread number, such as 3.2, or 2 for one of your own space.
-        thread: ThreadNumber,
-        /// Space, a workspace or chat, to give it to; omit to pass it up.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        /// A note for the new opener or holder, such as why it should take
-        /// the thread on.
-        #[arg(long)]
-        note: Option<String>,
-        /// Receive none of its later posts, which a forwarder otherwise
-        /// does.
-        #[arg(long)]
-        unlink: bool,
-    },
+    Forward(ThreadForwardArgs),
     /// Settle a thread with an outcome, or reopen it with --undo; its
     /// opener resolves it, or its holder one Shoal opened, such as a
     /// review's finding.
-    Resolve {
-        /// Thread number, such as 3.2, or 2 for one of your own space.
-        thread: ThreadNumber,
-        /// answered (a question), done (a request), fixed, false-positive,
-        /// wont-fix or deferred (a review's finding), duplicate or
-        /// withdrawn.
-        #[arg(required_unless_present = "undo")]
-        outcome: Option<OutcomeKind>,
-        #[command(flatten)]
-        data: OutcomeData,
-        /// Reopen a resolved thread.
-        #[arg(long, conflicts_with_all = ["outcome", "of", "reason", "issue"])]
-        undo: bool,
-    },
+    Resolve(ThreadResolveArgs),
     /// Say which thread your changes from now on are for, until the next
     /// switch or the thread is resolved; without a thread, show the one
     /// they are for, or pick one on a terminal.
-    Switch {
-        /// Thread number, such as 3.4, or 4 for one of your own space: an
-        /// open thread your space takes part in.
-        #[arg(conflicts_with = "none")]
-        thread: Option<ThreadNumber>,
-        /// Your changes from now on are for no thread.
-        #[arg(long)]
-        none: bool,
-        /// Space, a workspace or chat, whose agent's changes to switch;
-        /// defaults to your own.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-    },
+    Switch(ThreadSwitchArgs),
     /// Put changes into a thread, out of any other.
-    Add {
-        /// Thread number, such as 3.4, or 4 for one of your own space.
-        thread: ThreadNumber,
-        /// Change numbers, as shoal changes lists them, such as 12, or 3.12
-        /// for change 12 of space 3.
-        #[arg(required = true)]
-        changes: Vec<ChangeNumber>,
-        /// Space whose changes bare numbers name; defaults to your own.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-    },
+    Add(ThreadAddArgs),
     /// Take changes out of a thread.
-    Remove {
-        /// Thread number, such as 3.4, or 4 for one of your own space.
-        thread: ThreadNumber,
-        /// Change numbers, as shoal changes lists them.
-        #[arg(required = true)]
-        changes: Vec<ChangeNumber>,
-        /// Space whose changes bare numbers name; defaults to your own.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-    },
+    Remove(ThreadRemoveArgs),
     /// Choose a thread to read and reply to on a terminal, else list them.
-    List {
-        /// Space, a workspace or chat, whose threads to list: those it opened,
-        /// holds, held or linked. Defaults to your own space, or every thread
-        /// from the user's terminal.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        /// Which threads to list.
-        #[arg(long, default_value = "open")]
-        state: ThreadState,
-        /// Print the list instead of opening the picker on a terminal.
-        #[arg(short = 'p', long)]
-        print: bool,
-    },
+    List(ThreadListArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadOpenArgs {
+    /// A free-text name, such as "Which database should the cache use?"
+    pub name: String,
+    /// What the thread is for, which decides how it can end; without
+    /// it, a comment of your pending review of the space, else a
+    /// question.
+    #[arg(long)]
+    pub kind: Option<ThreadKind>,
+    /// Space, a workspace or chat, that holds the thread.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// A file, or its lines as PATH:FIRST-LAST, in a worktree your
+    /// scope reaches that the thread is about; repeat for more. The
+    /// thread's opening post, its body or else its name, carries them at
+    /// once.
+    #[arg(long, value_name = "PATH[:FIRST-LAST]")]
+    pub code: Vec<CodeArg>,
+    /// How much a comment of your pending review matters, which the
+    /// review's tallies count.
+    #[arg(long)]
+    pub severity: Option<Severity>,
+    #[command(flatten)]
+    pub body: BodyArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadForwardArgs {
+    /// Thread number, such as 3.2, or 2 for one of your own space.
+    pub thread: ThreadNumber,
+    /// Space, a workspace or chat, to give it to; omit to pass it up.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// A note for the new opener or holder, such as why it should take
+    /// the thread on.
+    #[arg(long)]
+    pub note: Option<String>,
+    /// Receive none of its later posts, which a forwarder otherwise
+    /// does.
+    #[arg(long)]
+    pub unlink: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadResolveArgs {
+    /// Thread number, such as 3.2, or 2 for one of your own space.
+    pub thread: ThreadNumber,
+    /// answered (a question), done (a request), fixed, false-positive,
+    /// wont-fix or deferred (a review's finding), duplicate or
+    /// withdrawn.
+    #[arg(required_unless_present = "undo")]
+    pub outcome: Option<OutcomeKind>,
+    #[command(flatten)]
+    pub data: OutcomeData,
+    /// Reopen a resolved thread.
+    #[arg(long, conflicts_with_all = ["outcome", "of", "reason", "issue"])]
+    pub undo: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadSwitchArgs {
+    /// Thread number, such as 3.4, or 4 for one of your own space: an
+    /// open thread your space takes part in.
+    #[arg(conflicts_with = "none")]
+    pub thread: Option<ThreadNumber>,
+    /// Your changes from now on are for no thread.
+    #[arg(long)]
+    pub none: bool,
+    /// Space, a workspace or chat, whose agent's changes to switch;
+    /// defaults to your own.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadAddArgs {
+    /// Thread number, such as 3.4, or 4 for one of your own space.
+    pub thread: ThreadNumber,
+    /// Change numbers, as shoal changes lists them, such as 12, or 3.12
+    /// for change 12 of space 3.
+    #[arg(required = true)]
+    pub changes: Vec<ChangeNumber>,
+    /// Space whose changes bare numbers name; defaults to your own.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadRemoveArgs {
+    /// Thread number, such as 3.4, or 4 for one of your own space.
+    pub thread: ThreadNumber,
+    /// Change numbers, as shoal changes lists them.
+    #[arg(required = true)]
+    pub changes: Vec<ChangeNumber>,
+    /// Space whose changes bare numbers name; defaults to your own.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct ThreadListArgs {
+    /// Space, a workspace or chat, whose threads to list: those it opened,
+    /// holds, held or linked. Defaults to your own space, or every thread
+    /// from the user's terminal.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// Which threads to list.
+    #[arg(long, default_value = "open")]
+    pub state: ThreadState,
+    /// Print the list instead of opening the picker on a terminal.
+    #[arg(short = 'p', long)]
+    pub print: bool,
 }
 
 #[derive(Debug, Args)]

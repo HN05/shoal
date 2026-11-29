@@ -1,10 +1,11 @@
 //! `shoal pr ls` and `shoal issue ls`.
+use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
 
 use super::context::select_repo_context;
 
 use crate::{
-    cli::{args::changes::ListArgs, context::Context},
+    cli::args::changes::ListArgs,
     forge::items::{
         item::{Item, ItemState},
         link::ItemKind,
@@ -12,7 +13,11 @@ use crate::{
     },
 };
 
-pub(super) async fn list(ctx: &Context, kind: ItemKind, args: ListArgs) -> Result<i32> {
+pub(super) async fn list<C: Prints<Vec<Item>>>(
+    ctx: &CommandContext<C>,
+    kind: ItemKind,
+    args: ListArgs,
+) -> Result<i32> {
     let query = args.query.join(" ");
     let search = Search {
         state: args.state,
@@ -27,7 +32,7 @@ pub(super) async fn list(ctx: &Context, kind: ItemKind, args: ListArgs) -> Resul
     let target = select_repo_context(ctx, args.repo).await?;
     let listed = crate::client::forge_reads::list_items(&ctx.paths, target, kind, search);
     let items = ctx.progress("Searching", listed).await?;
-    ctx.show(&items, |items| render_list(kind, items))?;
+    ctx.show(items, |items| render_list(kind, items))?;
     Ok(0)
 }
 

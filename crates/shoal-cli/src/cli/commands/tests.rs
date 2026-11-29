@@ -1,6 +1,7 @@
 use super::*;
+use crate::cli::args::items::WatchArgs;
 use crate::cli::args::{
-    coordination::CoordinationCommand,
+    coordination::{CoordinationCommand, SendArgs},
     internal::{InternalCommand, WakeArgs},
     items::ItemsCommand,
 };
@@ -164,12 +165,12 @@ fn a_resumed_watch_names_its_space_or_an_earlier_releases_workspace() {
         let cli = <Cli as clap::Parser>::try_parse_from(
             ["shoal", "watch", "pr"].iter().chain(arguments),
         )?;
-        let Command::Items(ItemsCommand::Watch {
+        let Command::Items(ItemsCommand::Watch(WatchArgs {
             resume,
             items,
             handed_over,
             ..
-        }) = cli.command.unwrap()
+        })) = cli.command.unwrap()
         else {
             panic!("expected watch command");
         };
@@ -200,12 +201,12 @@ fn an_earlier_releases_review_watch_hands_over_its_workspace_unchanged() {
         "5",
     ])
     .unwrap();
-    let Some(Command::Items(ItemsCommand::Watch {
+    let Some(Command::Items(ItemsCommand::Watch(WatchArgs {
         items,
         handed_over,
         resume,
         ..
-    })) = cli.command
+    }))) = cli.command
     else {
         panic!("expected watch command");
     };
@@ -219,7 +220,8 @@ fn an_answer_names_an_action_and_values_that_start_with_a_hyphen() {
         "shoal", "send", "2", "--action", "-confirm", "--value", "-key=-1",
     ];
     let cli = <Cli as clap::Parser>::try_parse_from(arguments).unwrap();
-    let Some(Command::Coordination(CoordinationCommand::Send { post, .. })) = cli.command else {
+    let Some(Command::Coordination(CoordinationCommand::Send(SendArgs { post, .. }))) = cli.command
+    else {
         panic!("expected send");
     };
     assert_eq!(post.action.as_deref(), Some("-confirm"));
@@ -232,7 +234,7 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
     let parse = |arguments: &[&str]| {
         let arguments = ["shoal", "send"].iter().chain(arguments);
         let cli = <Cli as clap::Parser>::try_parse_from(arguments).unwrap();
-        let Some(Command::Coordination(CoordinationCommand::Send {
+        let Some(Command::Coordination(CoordinationCommand::Send(SendArgs {
             args,
             body_file,
             in_chat,
@@ -241,7 +243,7 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
             space,
             all,
             repository,
-        })) = cli.command
+        }))) = cli.command
         else {
             panic!("expected send");
         };

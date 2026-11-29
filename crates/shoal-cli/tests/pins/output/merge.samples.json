@@ -1,0 +1,93 @@
+[
+  {
+    "assignees": [],
+    "kind": "issue",
+    "labels": [],
+    "milestone": "milestone 0",
+    "number": 3,
+    "pr": {
+      "base": "base 0",
+      "draft": true,
+      "head": "4083579493ce993013b9bfcee66789b25d020efb"
+    },
+    "state": "open",
+    "title": "title 0",
+    "url": "https://git.example.com/owner/repo/issues/12"
+  },
+  {
+    "branch": "main",
+    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+    "default_branch": "default_branch 1",
+    "default_refresh": {
+      "branch": "main",
+      "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "previous_commit": "previous_commit 1",
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "updated": false
+    },
+    "fast_forward": false,
+    "method": "merge",
+    "previous_commit": "previous_commit 1",
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "updated": false,
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+  },
+  {
+    "assignees": [],
+    "kind": "pr",
+    "labels": [],
+    "milestone": "milestone 2",
+    "number": 5,
+    "state": "closed",
+    "title": "title 2",
+    "url": "https://git.example.com/owner/repo/pulls/14"
+  },
+  {
+    "branch": "main",
+    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+    "default_branch": "default_branch 3",
+    "default_refresh": {
+      "branch": "main",
+      "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "previous_commit": "previous_commit 3",
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "skipped": "skipped 3",
+      "updated": false
+    },
+    "fast_forward": false,
+    "method": "rebase",
+    "previous_commit": "previous_commit 3",
+    "pushed_to": "pushed_to 3",
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+    "updated": false,
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+  },
+  {
+    "assignees": [],
+    "kind": "issue",
+    "labels": [],
+    "milestone": "milestone 4",
+    "number": 7,
+    "state": "merged",
+    "title": "title 4",
+    "url": "https://git.example.com/owner/repo/issues/16"
+  },
+  {
+    "branch": "main",
+    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+    "default_branch": "default_branch 5",
+    "default_refresh": {
+      "branch": "main",
+      "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "previous_commit": "previous_commit 5",
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "updated": false
+    },
+    "fast_forward": false,
+    "method": "squash",
+    "previous_commit": "previous_commit 5",
+    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+    "updated": false,
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+  }
+]

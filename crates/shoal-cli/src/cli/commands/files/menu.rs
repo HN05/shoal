@@ -1,5 +1,6 @@
 //! The picker `shoal files` opens on a terminal.
 
+use crate::cli::{args::coordination::FilesArgs, context::CommandContext};
 use std::{
     io::Write as _,
     path::{Path, PathBuf},
@@ -39,7 +40,7 @@ const BINDINGS: &[(Key, &str, FileAction)] = &[
 ];
 
 pub(super) async fn choose(
-    ctx: &Context,
+    ctx: &CommandContext<FilesArgs>,
     space: SpaceSelector,
     files: &[AttachedFile],
 ) -> Result<i32> {

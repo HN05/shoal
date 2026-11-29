@@ -1,10 +1,10 @@
 //! The picker `shoal alert list` opens on a terminal.
+use crate::cli::{args::coordination::AlertListArgs, context::CommandContext};
 use anyhow::{Context as _, Result};
 
 use super::{cells, withdraw};
 use crate::{
     cli::{
-        context::Context,
         output::Palette,
         ui::{self, Key, KeyBindings, WidthLimit},
     },
@@ -26,7 +26,7 @@ const BINDINGS: &[(Key, &str, AlertAction)] = &[
     (Key::Ctrl('w'), "withdraw", AlertAction::Withdraw),
 ];
 
-pub(super) async fn choose(ctx: &Context, alerts: &[Alert]) -> Result<i32> {
+pub(super) async fn choose(ctx: &CommandContext<AlertListArgs>, alerts: &[Alert]) -> Result<i32> {
     if alerts.is_empty() {
         outln!("No alerts");
         return Ok(0);

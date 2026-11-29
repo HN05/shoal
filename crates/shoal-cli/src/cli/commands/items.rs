@@ -1,10 +1,18 @@
 //! `shoal pr` and `shoal issue`.
 use anyhow::Result;
 
+use crate::client::output::items::{ItemOpened, Reverted};
 use crate::{
     cli::{
-        args::changes::{IssueCommand, ItemSelector, PrCommand},
-        context::Context,
+        args::changes::{
+            IssueCloseArgs, IssueCommand, IssueCommentArgs, IssueEditArgs, IssueLsArgs,
+            IssueOpenArgs, IssueReactArgs, IssueReopenArgs, ItemSelector, PrCloseArgs, PrCommand,
+            PrCommentArgs, PrEditArgs, PrLsArgs, PrOpenArgs, PrReactArgs, PrReopenArgs,
+            PrReplyArgs, PrResolveArgs, PrRevertArgs, PrReviewArgs, PrReviewersArgs,
+            PrUnresolveArgs, PrUpdateArgs,
+        },
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
     },
     forge::items::{
         action::Action, create::NewIssue, item::Item, link::ItemKind, reference::ItemInput,
@@ -36,109 +44,244 @@ pub(super) use context::{
 pub(super) use open::{opening_issue, opening_pull};
 pub(super) use revert::reverting;
 
-pub(super) async fn pr(ctx: &Context, command: PrCommand) -> Result<i32> {
-    let (item, action, outcome) = match command {
-        PrCommand::Ls(args) => return list(ctx, ItemKind::Pr, args).await,
-        PrCommand::Open { workspace, pull } => {
-            return open_pr(ctx, workspace, pull_options(pull)?).await;
-        }
-        PrCommand::Revert { item, revert } => return revert::revert(ctx, item, revert).await,
-        PrCommand::Edit { item, edit } => (item, Action::edit(pr_edit(edit)?), "PR updated"),
-        PrCommand::Reviewers { item } => return reviewers::reviewers(ctx, &item).await,
-        PrCommand::Comment {
-            item,
-            body,
-            files,
-            edit,
-        } => {
-            let (action, outcome) = comment(body, files, edit, "Commented on PR")?;
-            (item, action, outcome)
-        }
-        PrCommand::Review { item, review } => {
-            let (action, outcome) = review::review(review)?;
-            (item, action, outcome)
-        }
-        PrCommand::React { reaction, item } => {
-            let (action, outcome) = react(reaction);
-            (item, action, outcome)
-        }
-        PrCommand::Reply {
-            comment,
-            item,
-            body,
-        } => (item, reply(comment, body)?, "Replied in thread"),
-        PrCommand::Resolve {
-            comment,
-            item,
-            body,
-            confirmation,
-        } => {
-            let action = resolve(ctx, &item, comment, body, confirmation.yes).await?;
-            (item, action, "Thread resolved")
-        }
-        PrCommand::Unresolve { comment, item } => (
-            item,
-            thread(comment, None, Some(false)),
-            "Thread unresolved",
-        ),
-        PrCommand::Close { item } => (item, Action::Close, "PR closed"),
-        PrCommand::Reopen { item } => (item, Action::Reopen, "PR reopened"),
-        PrCommand::Update { item, method } => {
-            (item, Action::Update { method }, "PR branch updated")
-        }
-    };
-    act(ctx, item, ItemKind::Pr, action, outcome).await
+impl LeafCommand for PrLsArgs {
+    const PATH: &'static [&'static str] = &["pr", "ls"];
+    type Output = Vec<Item>;
 }
 
-pub(super) async fn issue(ctx: &Context, command: IssueCommand) -> Result<i32> {
-    let (item, action, outcome) = match command {
-        IssueCommand::Ls(args) => return list(ctx, ItemKind::Issue, args).await,
-        IssueCommand::Open {
-            space,
-            repo,
-            title,
-            body,
-            files,
-            labels,
-            assignees,
-            milestone,
-            link,
-        } => {
-            let (body, attachments) = read_content(body, files)?;
-            let issue = NewIssue {
-                title,
+impl LeafCommand for PrOpenArgs {
+    const PATH: &'static [&'static str] = &["pr", "open"];
+    type Output = ItemOpened;
+}
+
+impl LeafCommand for PrRevertArgs {
+    const PATH: &'static [&'static str] = &["pr", "revert"];
+    type Output = Reverted;
+}
+
+impl LeafCommand for PrEditArgs {
+    const PATH: &'static [&'static str] = &["pr", "edit"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrReviewersArgs {
+    const PATH: &'static [&'static str] = &["pr", "reviewers"];
+    type Output = Vec<crate::forge::items::review::reviewers::Reviewer>;
+}
+
+impl LeafCommand for PrCommentArgs {
+    const PATH: &'static [&'static str] = &["pr", "comment"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrReviewArgs {
+    const PATH: &'static [&'static str] = &["pr", "review"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrReactArgs {
+    const PATH: &'static [&'static str] = &["pr", "react"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrReplyArgs {
+    const PATH: &'static [&'static str] = &["pr", "reply"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrResolveArgs {
+    const PATH: &'static [&'static str] = &["pr", "resolve"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrUnresolveArgs {
+    const PATH: &'static [&'static str] = &["pr", "unresolve"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrCloseArgs {
+    const PATH: &'static [&'static str] = &["pr", "close"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrReopenArgs {
+    const PATH: &'static [&'static str] = &["pr", "reopen"];
+    type Output = Item;
+}
+
+impl LeafCommand for PrUpdateArgs {
+    const PATH: &'static [&'static str] = &["pr", "update"];
+    type Output = Item;
+}
+
+impl LeafCommand for IssueLsArgs {
+    const PATH: &'static [&'static str] = &["issue", "ls"];
+    type Output = Vec<Item>;
+}
+
+impl LeafCommand for IssueOpenArgs {
+    const PATH: &'static [&'static str] = &["issue", "open"];
+    type Output = ItemOpened;
+}
+
+impl LeafCommand for IssueEditArgs {
+    const PATH: &'static [&'static str] = &["issue", "edit"];
+    type Output = Item;
+}
+
+impl LeafCommand for IssueCommentArgs {
+    const PATH: &'static [&'static str] = &["issue", "comment"];
+    type Output = Item;
+}
+
+impl LeafCommand for IssueReactArgs {
+    const PATH: &'static [&'static str] = &["issue", "react"];
+    type Output = Item;
+}
+
+impl LeafCommand for IssueCloseArgs {
+    const PATH: &'static [&'static str] = &["issue", "close"];
+    type Output = Item;
+}
+
+impl LeafCommand for IssueReopenArgs {
+    const PATH: &'static [&'static str] = &["issue", "reopen"];
+    type Output = Item;
+}
+
+pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
+    let pr = ItemKind::Pr;
+    match command {
+        PrCommand::Ls(args) => list(&ctx.typed(&args), pr, args.list).await,
+        PrCommand::Open(args) => {
+            let ctx = ctx.typed(&args);
+            open_pr(&ctx, args.workspace, pull_options(args.pull)?).await
+        }
+        PrCommand::Revert(args) => revert::revert(&ctx.typed(&args), args.item, args.revert).await,
+        PrCommand::Edit(args) => {
+            let ctx = ctx.typed(&args);
+            act(
+                &ctx,
+                args.item,
+                pr,
+                Action::edit(pr_edit(args.edit)?),
+                "PR updated",
+            )
+            .await
+        }
+        PrCommand::Reviewers(args) => reviewers::reviewers(&ctx.typed(&args), &args.item).await,
+        PrCommand::Comment(args) => {
+            let ctx = ctx.typed(&args);
+            let (action, outcome) = comment(args.body, args.files, args.edit, "Commented on PR")?;
+            act(&ctx, args.item, pr, action, outcome).await
+        }
+        PrCommand::Review(args) => {
+            let ctx = ctx.typed(&args);
+            let (action, outcome) = review::review(args.review)?;
+            act(&ctx, args.item, pr, action, outcome).await
+        }
+        PrCommand::React(args) => {
+            let ctx = ctx.typed(&args);
+            let (action, outcome) = react(args.reaction);
+            act(&ctx, args.item, pr, action, outcome).await
+        }
+        PrCommand::Reply(args) => {
+            let ctx = ctx.typed(&args);
+            let action = reply(args.comment, args.body)?;
+            act(&ctx, args.item, pr, action, "Replied in thread").await
+        }
+        PrCommand::Resolve(args) => {
+            let ctx = ctx.typed(&args);
+            let yes = args.confirmation.yes;
+            let action = resolve(&ctx, &args.item, args.comment, args.body, yes).await?;
+            act(&ctx, args.item, pr, action, "Thread resolved").await
+        }
+        PrCommand::Unresolve(args) => {
+            let ctx = ctx.typed(&args);
+            let action = thread(args.comment, None, Some(false));
+            act(&ctx, args.item, pr, action, "Thread unresolved").await
+        }
+        PrCommand::Close(args) => {
+            act(&ctx.typed(&args), args.item, pr, Action::Close, "PR closed").await
+        }
+        PrCommand::Reopen(args) => {
+            act(
+                &ctx.typed(&args),
+                args.item,
+                pr,
+                Action::Reopen,
+                "PR reopened",
+            )
+            .await
+        }
+        PrCommand::Update(args) => {
+            let ctx = ctx.typed(&args);
+            let action = Action::Update {
+                method: args.method,
+            };
+            act(&ctx, args.item, pr, action, "PR branch updated").await
+        }
+    }
+}
+
+pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
+    let issue = ItemKind::Issue;
+    match command {
+        IssueCommand::Ls(args) => list(&ctx.typed(&args), issue, args.list).await,
+        IssueCommand::Open(args) => {
+            let ctx = ctx.typed(&args);
+            let (body, attachments) = read_content(args.body, args.files)?;
+            let new = NewIssue {
+                title: args.title,
                 body: body.unwrap_or_default(),
-                labels,
-                assignees,
-                milestone,
+                labels: args.labels,
+                assignees: args.assignees,
+                milestone: args.milestone,
                 attachments,
             };
-            return open_issue(ctx, space, issue, repo, link).await;
+            open_issue(&ctx, args.space, new, args.repo, args.link).await
         }
-        IssueCommand::Edit { item, edit } => {
-            (item, Action::edit(edit_fields(edit)?), "Issue updated")
+        IssueCommand::Edit(args) => {
+            let ctx = ctx.typed(&args);
+            let action = Action::edit(edit_fields(args.edit)?);
+            act(&ctx, args.item, issue, action, "Issue updated").await
         }
-        IssueCommand::Comment {
-            item,
-            body,
-            files,
-            edit,
-        } => {
-            let (action, outcome) = comment(body, files, edit, "Commented on issue")?;
-            (item, action, outcome)
+        IssueCommand::Comment(args) => {
+            let ctx = ctx.typed(&args);
+            let commented = "Commented on issue";
+            let (action, outcome) = comment(args.body, args.files, args.edit, commented)?;
+            act(&ctx, args.item, issue, action, outcome).await
         }
-        IssueCommand::React { reaction, item } => {
-            let (action, outcome) = react(reaction);
-            (item, action, outcome)
+        IssueCommand::React(args) => {
+            let ctx = ctx.typed(&args);
+            let (action, outcome) = react(args.reaction);
+            act(&ctx, args.item, issue, action, outcome).await
         }
-        IssueCommand::Close { item } => (item, Action::Close, "Issue closed"),
-        IssueCommand::Reopen { item } => (item, Action::Reopen, "Issue reopened"),
-    };
-    act(ctx, item, ItemKind::Issue, action, outcome).await
+        IssueCommand::Close(args) => {
+            act(
+                &ctx.typed(&args),
+                args.item,
+                issue,
+                Action::Close,
+                "Issue closed",
+            )
+            .await
+        }
+        IssueCommand::Reopen(args) => {
+            act(
+                &ctx.typed(&args),
+                args.item,
+                issue,
+                Action::Reopen,
+                "Issue reopened",
+            )
+            .await
+        }
+    }
 }
 
-async fn act(
-    ctx: &Context,
+async fn act<C: Prints<Item>>(
+    ctx: &CommandContext<C>,
     selector: ItemSelector,
     kind: ItemKind,
     action: Action,
@@ -167,8 +310,8 @@ async fn item_target(
 /// Carry out `action`, which the caller validated, on `item` in the
 /// `target` repository, or on the space's linked item of `kind`, and report
 /// `outcome`.
-pub(super) async fn act_in(
-    ctx: &Context,
+pub(super) async fn act_in<C: Prints<Item>>(
+    ctx: &CommandContext<C>,
     target: RepoTarget,
     item: Option<ItemInput>,
     kind: ItemKind,
@@ -178,10 +321,14 @@ pub(super) async fn act_in(
     let item = (crate::client::items::act(target, kind, item, action))
         .send(&ctx.paths)
         .await?;
-    report(ctx, &item, outcome)
+    report(ctx, item, outcome)
 }
 
-pub(super) fn report(ctx: &Context, item: &Item, outcome: &str) -> Result<i32> {
+pub(super) fn report<C: Prints<Item>>(
+    ctx: &CommandContext<C>,
+    item: Item,
+    outcome: &str,
+) -> Result<i32> {
     ctx.emit(&format!("{outcome}: {}", item.url), item)?;
     Ok(0)
 }

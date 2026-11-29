@@ -1,0 +1,58 @@
+{
+  "$defs": {
+    "CiActed": {
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/CiAction"
+        },
+        "checks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "action",
+        "checks"
+      ],
+      "type": "object"
+    },
+    "CiAction": {
+      "enum": [
+        "rerun",
+        "cancel"
+      ],
+      "type": "string"
+    },
+    "RunActed": {
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/CiAction"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "action"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/CiActed"
+    },
+    {
+      "$ref": "#/$defs/RunActed"
+    }
+  ],
+  "title": "CiActOutcome"
+}

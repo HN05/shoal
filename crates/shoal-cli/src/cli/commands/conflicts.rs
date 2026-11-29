@@ -1,14 +1,18 @@
 //! `shoal conflicts`: a workspace's conflicts with its base.
+use crate::cli::args::changes::ConflictsArgs;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 
-use crate::cli::{
-    context::Context,
-    ui::{self, Acting, Fallback},
-};
+use crate::cli::ui::{self, Acting, Fallback};
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for ConflictsArgs {
+    const PATH: &'static [&'static str] = &["conflicts"];
+    type Output = shoal_protocol::model::ConflictCheck;
+}
+
 pub(in crate::cli::commands) async fn conflicts(
-    ctx: &Context,
+    ctx: &CommandContext<ConflictsArgs>,
     workspace: Option<SpaceSelector>,
     target: Option<String>,
 ) -> Result<i32> {
@@ -18,7 +22,8 @@ pub(in crate::cli::commands) async fn conflicts(
     let check = (crate::client::diffs::conflicts(workspace.clone(), target))
         .send(&ctx.paths)
         .await?;
-    ctx.show(&check, |check| {
+    let clean = check.clean();
+    ctx.show(check, |check| {
         if check.clean() {
             outln!("No conflicts with {}", check.target);
         }
@@ -28,7 +33,7 @@ pub(in crate::cli::commands) async fn conflicts(
             &check.changed_on_both_sides,
         );
     })?;
-    Ok(i32::from(!check.clean()))
+    Ok(i32::from(!clean))
 }
 
 fn show_files(heading: &str, files: &[String]) {

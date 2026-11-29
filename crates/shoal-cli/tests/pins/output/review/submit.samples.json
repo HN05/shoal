@@ -1,0 +1,692 @@
+[
+  {
+    "author": {
+      "agent": "agent 0",
+      "by": "shoal",
+      "model": {
+        "effort": "effort 0"
+      }
+    },
+    "base": "base 0",
+    "created_at": 1795900000,
+    "ended_at": 1795900000,
+    "failure": "usage-limit",
+    "head": "4083579493ce993013b9bfcee66789b25d020efb",
+    "id": 3,
+    "posted": {
+      "posted": "posted",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "reopened": [
+      {
+        "changes": [
+          {
+            "at": 1795900000,
+            "execution": "execution 0",
+            "files": [
+              {
+                "added": 3,
+                "kind": "text",
+                "path": "/home/user/src/repo-0/path",
+                "removed": 3
+              },
+              {
+                "added": 4,
+                "kind": "generated",
+                "path": "/home/user/src/repo-1/path",
+                "removed": 4
+              },
+              {
+                "added": 5,
+                "kind": "binary",
+                "path": "/home/user/src/repo-2/path",
+                "removed": 5
+              },
+              {
+                "added": 6,
+                "kind": "large",
+                "path": "/home/user/src/repo-3/path",
+                "removed": 6
+              }
+            ],
+            "more": {
+              "added": 3,
+              "files": 3,
+              "removed": 3
+            },
+            "numbers": [],
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+              "name": "fix-login",
+              "number": 3
+            }
+          },
+          {
+            "at": 1795900060,
+            "numbers": [],
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+            },
+            "turn": 4
+          }
+        ],
+        "created_at": 1795900000,
+        "finding": {
+          "review": 3,
+          "severity": "blocker"
+        },
+        "holder": {
+          "kind": "user"
+        },
+        "id": 3,
+        "item": 3,
+        "kind": "question",
+        "name": "fix-login",
+        "number": "3.3",
+        "opener": "user",
+        "opener_space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        },
+        "posts": [
+          {
+            "answer": {
+              "action": "action 0"
+            },
+            "changes": [
+              {
+                "added": 3,
+                "author": "agent",
+                "before": 3,
+                "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                "execution": "execution 0",
+                "kind": "text",
+                "latest": {
+                  "lines": {
+                    "end": 3,
+                    "start": 3
+                  },
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "made_at": 1795900000,
+                "number": 3,
+                "original": {
+                  "blob": "blob 0",
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "removed": 3,
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                },
+                "state": "unchanged",
+                "thread": {
+                  "item": 3,
+                  "number": "3.3",
+                  "space_number": 3
+                }
+              },
+              {
+                "added": 4,
+                "added_lines": [
+                  "added_lines 1"
+                ],
+                "author": "mixed",
+                "before": 4,
+                "cut": true,
+                "kind": "generated",
+                "latest": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "made_at": 1795900060,
+                "number": 4,
+                "original": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "removed": 4,
+                "removed_lines": [
+                  "removed_lines 1"
+                ],
+                "size": 4,
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                },
+                "state": "changed",
+                "turn": 4
+              },
+              {
+                "added": 5,
+                "author": "others",
+                "before": 5,
+                "kind": "binary",
+                "latest": {
+                  "path": "/home/user/src/repo-2/path"
+                },
+                "made_at": 1795900120,
+                "number": 5,
+                "original": {
+                  "path": "/home/user/src/repo-2/path"
+                },
+                "removed": 5,
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+                },
+                "state": "outdated"
+              }
+            ],
+            "code": [
+              {
+                "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                "id": 3,
+                "latest": {
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "original": {
+                  "path": "/home/user/src/repo-0/path"
+                },
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                },
+                "state": "unchanged"
+              },
+              {
+                "id": 4,
+                "latest": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "original": {
+                  "path": "/home/user/src/repo-1/path"
+                },
+                "snippet": "snippet 1",
+                "space": {
+                  "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                },
+                "state": "changed"
+              }
+            ],
+            "created_at": 1795900000,
+            "files": [
+              {
+                "id": 3,
+                "name": "fix-login",
+                "path": "/home/user/src/repo-0/path",
+                "space": "fix-login"
+              },
+              {
+                "id": 4,
+                "machine": "laptop",
+                "name": "laptop",
+                "space": "laptop",
+                "title": "title 1"
+              }
+            ],
+            "forwarded_to": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+              "kind": "space"
+            },
+            "id": 3,
+            "sender": "space",
+            "side": "opener",
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+            },
+            "text": "text 0",
+            "ui": {}
+          },
+          {
+            "alert_id": 4,
+            "created_at": 1795900060,
+            "id": 4,
+            "in_chat": true,
+            "sender": "shoal",
+            "text": "text 1"
+          },
+          {
+            "answer": {
+              "action": "action 2",
+              "post": 5,
+              "values": {
+                "key2": "value 2"
+              }
+            },
+            "created_at": 1795900120,
+            "id": 5,
+            "sender": "shoal",
+            "side": "holder",
+            "text": "text 2"
+          }
+        ],
+        "resolution": {
+          "by": "user",
+          "by_space": "by_space 0",
+          "outcome": "withdrawn",
+          "resolved_at": 1795900000
+        },
+        "space": "fix-login",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "space_number": 3
+      },
+      {
+        "created_at": 1795900060,
+        "held": true,
+        "holder": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "kind": "space"
+        },
+        "id": 4,
+        "item": 4,
+        "kind": "request",
+        "name": "laptop",
+        "number": "4.4",
+        "opener": "space",
+        "space": "laptop",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "space_number": 4,
+        "working": true
+      },
+      {
+        "created_at": 1795900120,
+        "finding": {
+          "review": 5
+        },
+        "holder": {
+          "kind": "user"
+        },
+        "id": 5,
+        "item": 5,
+        "kind": "review",
+        "name": "Plan",
+        "number": "5.5",
+        "opener": "shoal",
+        "resolution": {
+          "by": "shoal",
+          "cause": "completion",
+          "outcome": "closed",
+          "resolved_at": 1795900120
+        },
+        "space": "Plan",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "space_number": 5
+      },
+      {
+        "created_at": 1795900180,
+        "finding": {
+          "severity": "should-fix"
+        },
+        "holder": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "kind": "space"
+        },
+        "id": 6,
+        "item": 6,
+        "kind": "question",
+        "name": "fix-login",
+        "number": "6.6",
+        "opener": "user",
+        "resolution": {
+          "by": "user",
+          "outcome": "false-positive",
+          "reason": "reason 3",
+          "resolved_at": 1795900180
+        },
+        "space": "fix-login",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "space_number": 6
+      },
+      {
+        "created_at": 1795900240,
+        "finding": {
+          "severity": "nit"
+        },
+        "holder": {
+          "kind": "user"
+        },
+        "id": 7,
+        "item": 7,
+        "kind": "request",
+        "name": "laptop",
+        "number": "7.7",
+        "opener": "space",
+        "resolution": {
+          "by": "space",
+          "outcome": "wont-fix",
+          "reason": "reason 4",
+          "resolved_at": 1795900240
+        },
+        "space": "laptop",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "space_number": 7
+      },
+      {
+        "created_at": 1795900300,
+        "holder": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+          "kind": "space"
+        },
+        "id": 8,
+        "item": 8,
+        "kind": "review",
+        "name": "Plan",
+        "number": "8.8",
+        "opener": "shoal",
+        "resolution": {
+          "by": "shoal",
+          "issue": "issue 5",
+          "outcome": "deferred",
+          "resolved_at": 1795900300
+        },
+        "space": "Plan",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "space_number": 8
+      },
+      {
+        "created_at": 1795900360,
+        "holder": {
+          "kind": "user"
+        },
+        "id": 9,
+        "item": 9,
+        "kind": "question",
+        "name": "fix-login",
+        "number": "9.9",
+        "opener": "user",
+        "resolution": {
+          "by": "user",
+          "of": {
+            "item": 9,
+            "number": "9.9",
+            "space_number": 9
+          },
+          "outcome": "duplicate",
+          "resolved_at": 1795900360
+        },
+        "space": "fix-login",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+        "space_number": 9
+      },
+      {
+        "created_at": 1795900420,
+        "holder": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+          "kind": "space"
+        },
+        "id": 10,
+        "item": 10,
+        "kind": "request",
+        "name": "laptop",
+        "number": "10.10",
+        "opener": "space",
+        "resolution": {
+          "by": "space",
+          "outcome": "answered",
+          "resolved_at": 1795900420
+        },
+        "space": "laptop",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+        "space_number": 10
+      }
+    ],
+    "reviewer": "reviewer 0",
+    "started_at": 1795900000,
+    "state": "queued",
+    "target": {
+      "kind": "workspace"
+    },
+    "threads": [
+      {
+        "created_at": 1795900000,
+        "holder": {
+          "kind": "user"
+        },
+        "id": 3,
+        "item": 3,
+        "kind": "question",
+        "name": "fix-login",
+        "number": "3.3",
+        "opener": "user",
+        "resolution": {
+          "by": "user",
+          "outcome": "done",
+          "resolved_at": 1795900000
+        },
+        "space": "fix-login",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "space_number": 3
+      },
+      {
+        "created_at": 1795900060,
+        "holder": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "kind": "space"
+        },
+        "id": 4,
+        "item": 4,
+        "kind": "request",
+        "name": "laptop",
+        "number": "4.4",
+        "opener": "space",
+        "resolution": {
+          "by": "space",
+          "outcome": "fixed",
+          "resolved_at": 1795900060
+        },
+        "space": "laptop",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "space_number": 4
+      },
+      {
+        "created_at": 1795900120,
+        "holder": {
+          "kind": "user"
+        },
+        "id": 5,
+        "item": 5,
+        "kind": "review",
+        "name": "Plan",
+        "number": "5.5",
+        "opener": "shoal",
+        "resolution": {
+          "by": "shoal",
+          "outcome": "withdrawn",
+          "reason": "reason 2",
+          "resolved_at": 1795900120
+        },
+        "space": "Plan",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "space_number": 5
+      },
+      {
+        "created_at": 1795900180,
+        "holder": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "kind": "space"
+        },
+        "id": 6,
+        "item": 6,
+        "kind": "question",
+        "name": "fix-login",
+        "number": "6.6",
+        "opener": "user",
+        "resolution": {
+          "by": "user",
+          "cause": "removal",
+          "outcome": "closed",
+          "resolved_at": 1795900180
+        },
+        "space": "fix-login",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "space_number": 6
+      }
+    ],
+    "verdict": "approve",
+    "workspace": "workspace 0",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+  },
+  {
+    "author": {
+      "by": "user"
+    },
+    "created_at": 1795900060,
+    "id": 4,
+    "outdated": true,
+    "state": "running",
+    "summary": "summary 1",
+    "target": {
+      "base": "base 1",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "kind": "pr",
+      "post": false,
+      "url": "https://git.example.com/owner/repo/pulls/13"
+    },
+    "workspace": "workspace 1",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+  },
+  {
+    "author": {
+      "by": "space",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+      }
+    },
+    "created_at": 1795900120,
+    "failure": "quota-exhausted",
+    "id": 5,
+    "posted": {
+      "error": "error 2",
+      "posted": "failed"
+    },
+    "state": "pending",
+    "target": {
+      "kind": "workspace"
+    },
+    "verdict": "comment",
+    "workspace": "workspace 2",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+  },
+  {
+    "author": {
+      "agent": "agent 3",
+      "by": "shoal"
+    },
+    "created_at": 1795900180,
+    "failure": "rate-limit",
+    "id": 6,
+    "state": "finished",
+    "target": {
+      "base": "base 3",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "kind": "pr",
+      "post": false,
+      "url": "https://git.example.com/owner/repo/pulls/15"
+    },
+    "verdict": "request_changes",
+    "workspace": "workspace 3",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+  },
+  {
+    "author": {
+      "agent": "agent 4",
+      "by": "shoal",
+      "model": {
+        "model": "model 4"
+      }
+    },
+    "created_at": 1795900240,
+    "failure": "authentication-failed",
+    "id": 7,
+    "state": "failed",
+    "target": {
+      "kind": "workspace"
+    },
+    "workspace": "workspace 4",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+  },
+  {
+    "author": {
+      "by": "space",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+      }
+    },
+    "created_at": 1795900300,
+    "failure": "execution-failed",
+    "id": 8,
+    "state": "cancelled",
+    "target": {
+      "base": "base 5",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "kind": "pr",
+      "post": false,
+      "url": "https://git.example.com/owner/repo/pulls/17"
+    },
+    "workspace": "workspace 5",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+  },
+  {
+    "author": {
+      "agent": "agent 6",
+      "by": "shoal"
+    },
+    "created_at": 1795900360,
+    "failure": "invalid-output",
+    "id": 9,
+    "state": "queued",
+    "target": {
+      "kind": "workspace"
+    },
+    "workspace": "workspace 6",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c"
+  },
+  {
+    "author": {
+      "by": "user"
+    },
+    "created_at": 1795900420,
+    "failure": "not-submitted",
+    "id": 10,
+    "state": "running",
+    "target": {
+      "base": "base 7",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "kind": "pr",
+      "post": false,
+      "url": "https://git.example.com/owner/repo/pulls/19"
+    },
+    "workspace": "workspace 7",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d"
+  },
+  {
+    "author": {
+      "by": "space",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
+      }
+    },
+    "created_at": 1795900480,
+    "failure": "timed-out",
+    "id": 11,
+    "state": "pending",
+    "target": {
+      "kind": "workspace"
+    },
+    "workspace": "workspace 8",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e"
+  },
+  {
+    "author": {
+      "agent": "agent 9",
+      "by": "shoal"
+    },
+    "created_at": 1795900540,
+    "failure": "invalid-false-positives",
+    "id": 12,
+    "state": "finished",
+    "target": {
+      "base": "base 9",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "kind": "pr",
+      "post": false,
+      "url": "https://git.example.com/owner/repo/pulls/21"
+    },
+    "workspace": "workspace 9",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f"
+  }
+]

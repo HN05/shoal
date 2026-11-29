@@ -1,5 +1,8 @@
 //! `shoal send`: an alert, or with a thread's number a post in that thread (see
 //! [`super::threads`]).
+use crate::cli::args::coordination::SendArgs;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::client::output::alerts::Delivered;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -90,8 +93,13 @@ pub(super) enum Recipients {
     Repository(Option<String>),
 }
 
+impl LeafCommand for SendArgs {
+    const PATH: &'static [&'static str] = &["send"];
+    type Output = Delivered;
+}
+
 pub(super) async fn send(
-    ctx: &Context,
+    ctx: &CommandContext<SendArgs>,
     recipients: Recipients,
     message: Option<String>,
     body_file: Option<PathBuf>,
@@ -104,12 +112,12 @@ pub(super) async fn send(
     let sent = (alerts::send(to, from, message, attachments))
         .send(&ctx.paths)
         .await?;
-    show_sent(ctx, &sent)
+    show_sent(ctx, sent)
 }
 
 /// The files are checked now and copied once the turn ends.
 pub(super) async fn send_in_chat(
-    ctx: &Context,
+    ctx: &CommandContext<SendArgs>,
     recipients: Recipients,
     attach: Vec<String>,
 ) -> Result<i32> {
@@ -126,7 +134,7 @@ pub(super) async fn send_in_chat(
     let marked = (alerts::send_in_chat(to, attachments))
         .send(&ctx.paths)
         .await?;
-    in_chat::show(ctx, &marked)
+    in_chat::show(ctx, marked)
 }
 
 /// Where `recipients` sends: a process in a space of its own sends up
@@ -145,7 +153,8 @@ async fn target(ctx: &Context, recipients: Recipients, acting: &Acting) -> Resul
     })
 }
 
-fn show_sent(ctx: &Context, sent: &Sent) -> Result<i32> {
+fn show_sent(ctx: &CommandContext<SendArgs>, sent: Sent) -> Result<i32> {
+    let refused = !sent.reached.refused.is_empty();
     ctx.show(sent, |sent| {
         let reached = &sent.reached;
         if let [id] = sent.alerts.as_slice() {
@@ -165,11 +174,7 @@ fn show_sent(ctx: &Context, sent: &Sent) -> Result<i32> {
         show_reached("Queued until an agent starts in:", &reached.without_agent);
         show_refused(&reached.refused);
     })?;
-    Ok(if sent.reached.refused.is_empty() {
-        0
-    } else {
-        1
-    })
+    Ok(i32::from(refused))
 }
 
 fn show_reached(heading: &str, spaces: &[ReachedSpace]) {

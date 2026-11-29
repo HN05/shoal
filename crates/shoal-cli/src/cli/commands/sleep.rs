@@ -1,10 +1,11 @@
 //! `shoal sleep`.
+use crate::cli::args::coordination::SleepArgs;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 
 use crate::{
     cli::{
         args::coordination::SleepTimerArgs,
-        context::Context,
         ui::{self, Acting, Fallback},
     },
     client::sleep,
@@ -17,8 +18,13 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+impl LeafCommand for SleepArgs {
+    const PATH: &'static [&'static str] = &["sleep"];
+    type Output = shoal_protocol::sleep::Slept;
+}
+
 pub(super) async fn run(
-    ctx: &Context,
+    ctx: &CommandContext<SleepArgs>,
     space: Option<SpaceSelector>,
     sleep: Option<Sleep>,
     timer: Option<WakeTimer>,
@@ -26,7 +32,7 @@ pub(super) async fn run(
     let sleeping = sleeping();
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&sleeping)).await?;
     let slept = sleep::set(space, sleep, timer).send(&ctx.paths).await?;
-    ctx.show(&slept, |slept| outln!("{}", summary(slept)))?;
+    ctx.show(slept, |slept| outln!("{}", summary(slept)))?;
     Ok(0)
 }
 

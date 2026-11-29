@@ -22,21 +22,27 @@ use crate::{
 use shoal_forge::capability::CapabilityRequests;
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn run(ctx: &Context, command: CiCommand) -> Result<i32> {
+pub(super) async fn run(ctx: Context, command: CiCommand) -> Result<i32> {
     match command {
         CiCommand::Ls(args) => {
+            let ctx = ctx.typed(&args);
             let filter = RunFilter {
                 branch: args.branch,
                 workflow: args.workflow,
                 commit: None,
                 limit: args.limit,
             };
-            read::list(ctx, args.space, args.repo.name, args.pr, filter).await
+            read::list(&ctx, args.space, args.repo.name, args.pr, filter).await
         }
-        CiCommand::Run(args) => act::start(ctx, args).await,
-        CiCommand::Rerun { target, failed } => act::act(ctx, target, CiAction::Rerun, failed).await,
-        CiCommand::Cancel { target } => act::act(ctx, target, CiAction::Cancel, false).await,
-        CiCommand::Approve { subject } => act::approve(ctx, subject).await,
+        CiCommand::Run(args) => act::start(&ctx.typed(&args), args).await,
+        CiCommand::Rerun(args) => {
+            let ctx = ctx.typed(&args);
+            act::act(&ctx, args.target, CiAction::Rerun, args.failed).await
+        }
+        CiCommand::Cancel(args) => {
+            act::act(&ctx.typed(&args), args.target, CiAction::Cancel, false).await
+        }
+        CiCommand::Approve(args) => act::approve(&ctx.typed(&args), args.subject).await,
     }
 }
 

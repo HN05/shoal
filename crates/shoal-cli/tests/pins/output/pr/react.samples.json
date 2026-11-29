@@ -1,0 +1,37 @@
+[
+  {
+    "assignees": [],
+    "kind": "issue",
+    "labels": [],
+    "milestone": "milestone 0",
+    "number": 3,
+    "pr": {
+      "base": "base 0",
+      "draft": true,
+      "head": "4083579493ce993013b9bfcee66789b25d020efb"
+    },
+    "state": "open",
+    "title": "title 0",
+    "url": "https://git.example.com/owner/repo/issues/12"
+  },
+  {
+    "assignees": [],
+    "kind": "pr",
+    "labels": [],
+    "milestone": "milestone 1",
+    "number": 4,
+    "state": "closed",
+    "title": "title 1",
+    "url": "https://git.example.com/owner/repo/pulls/13"
+  },
+  {
+    "assignees": [],
+    "kind": "issue",
+    "labels": [],
+    "milestone": "milestone 2",
+    "number": 5,
+    "state": "merged",
+    "title": "title 2",
+    "url": "https://git.example.com/owner/repo/issues/14"
+  }
+]

@@ -1,4 +1,6 @@
 //! `shoal send <thread>`.
+use crate::cli::{context::CommandContext, leaf::Prints};
+use shoal_protocol::chat_marks::ChatMarked;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
@@ -12,7 +14,6 @@ use shoal_protocol::{
 use crate::{
     cli::{
         args::threads::PostArgs,
-        context::Context,
         ui::{self, Fallback},
     },
     client::threads,
@@ -31,7 +32,10 @@ pub(in crate::cli) struct Posting {
     pub(in crate::cli) options: PostArgs,
 }
 
-pub(in crate::cli) async fn post(ctx: &Context, mut posting: Posting) -> Result<i32> {
+pub(in crate::cli) async fn post<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    mut posting: Posting,
+) -> Result<i32> {
     let from = super::acting_space(ctx).await?;
     if let Some(after) = posting.options.resume {
         return resume(ctx, posting.thread, after).await;
@@ -60,7 +64,7 @@ pub(in crate::cli) async fn post(ctx: &Context, mut posting: Posting) -> Result<
                 posted.party(Side::Holder)
             ),
         };
-        ctx.emit(&message, &posted)?;
+        ctx.emit(&message, posted.clone())?;
         return Ok(0);
     }
     let after = mine.id;
@@ -126,14 +130,21 @@ fn answering(action: String, values: Vec<(String, String)>) -> Answer {
     }
 }
 
-pub(in crate::cli) async fn post_in_chat(ctx: &Context, number: ThreadNumber) -> Result<i32> {
+pub(in crate::cli) async fn post_in_chat<C: Prints<ChatMarked> + Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    number: ThreadNumber,
+) -> Result<i32> {
     super::refuse_workspace_processes(ctx)?;
     let space = ui::select_space(ctx, None, Fallback::OwnSpace).await?;
     let marked = threads::post_in_chat(&ctx.paths, space, number).await?;
-    crate::cli::commands::send::in_chat::show(ctx, &marked)
+    crate::cli::commands::send::in_chat::show(ctx, marked)
 }
 
-async fn resume(ctx: &Context, number: ThreadNumber, after: i64) -> Result<i32> {
+async fn resume<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    number: ThreadNumber,
+    after: i64,
+) -> Result<i32> {
     let thread = threads::show(&ctx.paths, number).await?;
     let replied = await_reply(ctx, &thread, after, true).await?;
     print_reply(ctx, &replied, after).await
@@ -141,8 +152,8 @@ async fn resume(ctx: &Context, number: ThreadNumber, after: i64) -> Result<i32> 
 
 /// Waits across daemon restarts; after an upgrade, the installed release
 /// resumes the wait.
-async fn await_reply(
-    ctx: &Context,
+async fn await_reply<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
     thread: &Thread,
     after: i64,
     restarted: bool,
@@ -160,7 +171,11 @@ fn resume_arguments(after: i64) -> Vec<std::ffi::OsString> {
 }
 
 /// Printed here, their alerts need not reach the agent again.
-async fn print_reply(ctx: &Context, thread: &Thread, after: i64) -> Result<i32> {
+async fn print_reply<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    thread: &Thread,
+    after: i64,
+) -> Result<i32> {
     let replies: Vec<&Post> = (thread.replies_to(after).into_iter().flatten()).collect();
     let text = match (&replies[..], &thread.resolution) {
         ([], Some(resolution)) => format!(
@@ -173,7 +188,7 @@ async fn print_reply(ctx: &Context, thread: &Thread, after: i64) -> Result<i32> 
             .collect::<Vec<_>>()
             .join("\n"),
     };
-    ctx.emit(&text, thread)?;
+    ctx.emit(&text, thread.clone())?;
     crate::stdout::flush()?;
     let read: Vec<MarkedAlert> = replies.iter().filter_map(|post| post.alert).collect();
     if !read.is_empty() {

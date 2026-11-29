@@ -1,0 +1,626 @@
+[
+  {
+    "now": {
+      "chats": [],
+      "workspaces": []
+    },
+    "on_start": {
+      "chats": [],
+      "workspaces": []
+    }
+  },
+  {
+    "mark": {
+      "kind": "alert",
+      "to": {
+        "kind": "space",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "laptop",
+          "number": 4
+        }
+      }
+    },
+    "replaced": {
+      "kind": "post",
+      "thread": {
+        "item": 4,
+        "number": "4.4",
+        "space_number": 4
+      }
+    }
+  },
+  {
+    "changes": [
+      {
+        "at": 1795900120,
+        "execution": "execution 2",
+        "files": [
+          {
+            "added": 5,
+            "kind": "text",
+            "path": "/home/user/src/repo-2/path",
+            "removed": 5
+          },
+          {
+            "added": 6,
+            "kind": "generated",
+            "path": "/home/user/src/repo-3/path",
+            "removed": 6
+          },
+          {
+            "added": 7,
+            "kind": "binary",
+            "path": "/home/user/src/repo-4/path",
+            "removed": 7
+          },
+          {
+            "added": 8,
+            "kind": "large",
+            "path": "/home/user/src/repo-5/path",
+            "removed": 8
+          }
+        ],
+        "more": {
+          "added": 5,
+          "files": 5,
+          "removed": 5
+        },
+        "numbers": [],
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "name": "Plan",
+          "number": 5
+        }
+      },
+      {
+        "at": 1795900180,
+        "numbers": [],
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+        },
+        "turn": 6
+      }
+    ],
+    "created_at": 1795900120,
+    "finding": {
+      "review": 5,
+      "severity": "blocker"
+    },
+    "holder": {
+      "kind": "user"
+    },
+    "id": 5,
+    "item": 5,
+    "kind": "question",
+    "name": "Plan",
+    "number": "5.5",
+    "opener": "user",
+    "opener_space": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+    },
+    "posts": [
+      {
+        "answer": {
+          "action": "action 2"
+        },
+        "changes": [
+          {
+            "added": 5,
+            "author": "agent",
+            "before": 5,
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "execution": "execution 2",
+            "kind": "binary",
+            "latest": {
+              "lines": {
+                "end": 5,
+                "start": 5
+              },
+              "path": "/home/user/src/repo-2/path"
+            },
+            "made_at": 1795900120,
+            "number": 5,
+            "original": {
+              "blob": "blob 2",
+              "path": "/home/user/src/repo-2/path"
+            },
+            "removed": 5,
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+            },
+            "state": "unchanged",
+            "thread": {
+              "item": 5,
+              "number": "5.5",
+              "space_number": 5
+            }
+          },
+          {
+            "added": 6,
+            "added_lines": [
+              "added_lines 3"
+            ],
+            "author": "mixed",
+            "before": 6,
+            "cut": true,
+            "kind": "large",
+            "latest": {
+              "path": "/home/user/src/repo-3/path"
+            },
+            "made_at": 1795900180,
+            "number": 6,
+            "original": {
+              "path": "/home/user/src/repo-3/path"
+            },
+            "removed": 6,
+            "removed_lines": [
+              "removed_lines 3"
+            ],
+            "size": 6,
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+            },
+            "state": "changed",
+            "turn": 6
+          },
+          {
+            "added": 7,
+            "author": "others",
+            "before": 7,
+            "kind": "text",
+            "latest": {
+              "path": "/home/user/src/repo-4/path"
+            },
+            "made_at": 1795900240,
+            "number": 7,
+            "original": {
+              "path": "/home/user/src/repo-4/path"
+            },
+            "removed": 7,
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+            },
+            "state": "outdated"
+          }
+        ],
+        "code": [
+          {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "id": 5,
+            "latest": {
+              "path": "/home/user/src/repo-2/path"
+            },
+            "original": {
+              "path": "/home/user/src/repo-2/path"
+            },
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+            },
+            "state": "outdated"
+          },
+          {
+            "id": 6,
+            "latest": {
+              "path": "/home/user/src/repo-3/path"
+            },
+            "original": {
+              "path": "/home/user/src/repo-3/path"
+            },
+            "snippet": "snippet 3",
+            "space": {
+              "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+            },
+            "state": "unchanged"
+          }
+        ],
+        "created_at": 1795900120,
+        "files": [
+          {
+            "id": 5,
+            "name": "Plan",
+            "path": "/home/user/src/repo-2/path",
+            "space": "Plan"
+          },
+          {
+            "id": 6,
+            "machine": "fix-login",
+            "name": "fix-login",
+            "space": "fix-login",
+            "title": "title 3"
+          }
+        ],
+        "forwarded_to": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "kind": "space"
+        },
+        "id": 5,
+        "sender": "space",
+        "side": "opener",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+        },
+        "text": "text 2",
+        "ui": {}
+      },
+      {
+        "alert_id": 6,
+        "created_at": 1795900180,
+        "id": 6,
+        "in_chat": true,
+        "sender": "shoal",
+        "text": "text 3"
+      },
+      {
+        "answer": {
+          "action": "action 4",
+          "post": 7,
+          "values": {
+            "key4": "value 4"
+          }
+        },
+        "created_at": 1795900240,
+        "id": 7,
+        "sender": "space",
+        "side": "holder",
+        "text": "text 4"
+      }
+    ],
+    "resolution": {
+      "by": "shoal",
+      "by_space": "by_space 2",
+      "outcome": "withdrawn",
+      "resolved_at": 1795900120
+    },
+    "space": "Plan",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+    "space_number": 5
+  },
+  {
+    "alerts": [
+      6
+    ],
+    "now": {
+      "chats": [],
+      "workspaces": []
+    },
+    "on_start": {
+      "chats": [],
+      "workspaces": []
+    },
+    "passed_up": true,
+    "refused": {
+      "chats": [
+        {
+          "error": "error 3",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login",
+          "number": 6
+        }
+      ],
+      "workspaces": [
+        {
+          "error": "error 3",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login",
+          "number": 6
+        }
+      ]
+    },
+    "user": true,
+    "without_agent": {
+      "chats": [
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login",
+          "number": 6
+        }
+      ],
+      "workspaces": [
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login",
+          "number": 6
+        }
+      ]
+    }
+  },
+  {
+    "mark": {
+      "kind": "alert",
+      "to": {
+        "kind": "all"
+      }
+    }
+  },
+  {
+    "created_at": 1795900300,
+    "held": true,
+    "holder": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "space"
+    },
+    "id": 8,
+    "item": 8,
+    "kind": "request",
+    "name": "Plan",
+    "number": "8.8",
+    "opener": "shoal",
+    "space": "Plan",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+    "space_number": 8,
+    "working": true
+  },
+  {
+    "mark": {
+      "kind": "alert",
+      "to": {
+        "kind": "coordinator",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "name": "fix-login",
+          "number": 9
+        }
+      }
+    },
+    "replaced": {
+      "kind": "alert",
+      "to": {
+        "kind": "above"
+      }
+    }
+  },
+  {
+    "mark": {
+      "kind": "alert",
+      "to": {
+        "kind": "user"
+      }
+    },
+    "replaced": {
+      "kind": "alert",
+      "to": {
+        "kind": "space",
+        "machine": "laptop",
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+          "name": "laptop",
+          "number": 10
+        }
+      }
+    }
+  },
+  {
+    "created_at": 1795900480,
+    "finding": {
+      "review": 11
+    },
+    "holder": {
+      "kind": "user"
+    },
+    "id": 11,
+    "item": 11,
+    "kind": "review",
+    "name": "Plan",
+    "number": "11.11",
+    "opener": "shoal",
+    "resolution": {
+      "by": "shoal",
+      "cause": "completion",
+      "outcome": "closed",
+      "resolved_at": 1795900480
+    },
+    "space": "Plan",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+    "space_number": 11
+  },
+  {
+    "mark": {
+      "kind": "alert",
+      "to": {
+        "kind": "all",
+        "repository": "repository 9"
+      }
+    }
+  },
+  {
+    "created_at": 1795900600,
+    "finding": {
+      "severity": "should-fix"
+    },
+    "holder": {
+      "kind": "user"
+    },
+    "id": 13,
+    "item": 13,
+    "kind": "request",
+    "name": "laptop",
+    "number": "13.13",
+    "opener": "space",
+    "resolution": {
+      "by": "space",
+      "outcome": "done",
+      "resolved_at": 1795900600
+    },
+    "space": "laptop",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+    "space_number": 13
+  },
+  {
+    "created_at": 1795900660,
+    "finding": {
+      "severity": "nit"
+    },
+    "holder": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
+      "kind": "space"
+    },
+    "id": 14,
+    "item": 14,
+    "kind": "review",
+    "name": "Plan",
+    "number": "14.14",
+    "opener": "shoal",
+    "resolution": {
+      "by": "shoal",
+      "outcome": "fixed",
+      "resolved_at": 1795900660
+    },
+    "space": "Plan",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
+    "space_number": 14
+  },
+  {
+    "created_at": 1795900720,
+    "holder": {
+      "kind": "user"
+    },
+    "id": 15,
+    "item": 15,
+    "kind": "question",
+    "name": "fix-login",
+    "number": "15.15",
+    "opener": "user",
+    "resolution": {
+      "by": "user",
+      "outcome": "false-positive",
+      "reason": "reason 12",
+      "resolved_at": 1795900720
+    },
+    "space": "fix-login",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
+    "space_number": 15
+  },
+  {
+    "created_at": 1795900780,
+    "holder": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+      "kind": "space"
+    },
+    "id": 16,
+    "item": 16,
+    "kind": "request",
+    "name": "laptop",
+    "number": "16.16",
+    "opener": "space",
+    "resolution": {
+      "by": "space",
+      "outcome": "wont-fix",
+      "reason": "reason 13",
+      "resolved_at": 1795900780
+    },
+    "space": "laptop",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+    "space_number": 16
+  },
+  {
+    "created_at": 1795900840,
+    "holder": {
+      "kind": "user"
+    },
+    "id": 17,
+    "item": 17,
+    "kind": "review",
+    "name": "Plan",
+    "number": "17.17",
+    "opener": "shoal",
+    "resolution": {
+      "by": "shoal",
+      "issue": "issue 14",
+      "outcome": "deferred",
+      "resolved_at": 1795900840
+    },
+    "space": "Plan",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+    "space_number": 17
+  },
+  {
+    "created_at": 1795900900,
+    "holder": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
+      "kind": "space"
+    },
+    "id": 18,
+    "item": 18,
+    "kind": "question",
+    "name": "fix-login",
+    "number": "18.18",
+    "opener": "user",
+    "resolution": {
+      "by": "user",
+      "of": {
+        "item": 18,
+        "number": "18.18",
+        "space_number": 18
+      },
+      "outcome": "duplicate",
+      "resolved_at": 1795900900
+    },
+    "space": "fix-login",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
+    "space_number": 18
+  },
+  {
+    "created_at": 1795900960,
+    "holder": {
+      "kind": "user"
+    },
+    "id": 19,
+    "item": 19,
+    "kind": "request",
+    "name": "laptop",
+    "number": "19.19",
+    "opener": "space",
+    "resolution": {
+      "by": "space",
+      "outcome": "answered",
+      "resolved_at": 1795900960
+    },
+    "space": "laptop",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa6",
+    "space_number": 19
+  },
+  {
+    "created_at": 1795901020,
+    "holder": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa7",
+      "kind": "space"
+    },
+    "id": 20,
+    "item": 20,
+    "kind": "review",
+    "name": "Plan",
+    "number": "20.20",
+    "opener": "shoal",
+    "resolution": {
+      "by": "shoal",
+      "cause": "removal",
+      "outcome": "closed",
+      "resolved_at": 1795901020
+    },
+    "space": "Plan",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa7",
+    "space_number": 20
+  },
+  {
+    "created_at": 1795901080,
+    "holder": {
+      "kind": "user"
+    },
+    "id": 21,
+    "item": 21,
+    "kind": "question",
+    "name": "fix-login",
+    "number": "21.21",
+    "opener": "user",
+    "resolution": {
+      "by": "user",
+      "outcome": "withdrawn",
+      "reason": "reason 18",
+      "resolved_at": 1795901080
+    },
+    "space": "fix-login",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa8",
+    "space_number": 21
+  }
+]

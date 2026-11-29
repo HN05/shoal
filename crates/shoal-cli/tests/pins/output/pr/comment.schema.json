@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "ItemKind": {
+      "enum": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "ItemState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "PrSummary": {
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/BranchName"
+        }
+      },
+      "required": [
+        "head",
+        "base",
+        "draft"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "assignees": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/ItemKind"
+    },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "milestone": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "number": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pr": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PrSummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/ItemState"
+    },
+    "title": {
+      "type": "string"
+    },
+    "url": {
+      "$ref": "#/$defs/ItemRef"
+    }
+  },
+  "required": [
+    "kind",
+    "number",
+    "url",
+    "title",
+    "state",
+    "labels",
+    "assignees",
+    "milestone"
+  ],
+  "title": "Item",
+  "type": "object"
+}

@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    },
+    "Completion": {
+      "properties": {
+        "cleanup": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "integrated": {
+          "default": false,
+          "type": "boolean"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/HandedBack"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "head",
+        "cleanup",
+        "integrated",
+        "error"
+      ],
+      "type": "object"
+    },
+    "HandedBack": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Withdrawn": {
+      "properties": {
+        "withdrawn": {
+          "$ref": "#/$defs/Completion"
+        }
+      },
+      "required": [
+        "withdrawn"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Withdrawn"
+    },
+    {
+      "$ref": "#/$defs/Completion"
+    }
+  ],
+  "title": "Done"
+}

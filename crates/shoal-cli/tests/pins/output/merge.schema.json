@@ -1,0 +1,219 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "Item": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ItemState"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "kind",
+        "number",
+        "url",
+        "title",
+        "state",
+        "labels",
+        "assignees",
+        "milestone"
+      ],
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "ItemState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "MergeMethod": {
+      "enum": [
+        "merge",
+        "rebase",
+        "squash"
+      ],
+      "type": "string"
+    },
+    "MergedBranch": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "default_branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "default_refresh": {
+          "$ref": "#/$defs/PulledBranch"
+        },
+        "fast_forward": {
+          "type": "boolean"
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "previous_commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "pushed_to": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "updated": {
+          "type": "boolean"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "repository_id",
+        "branch",
+        "default_branch",
+        "previous_commit",
+        "commit",
+        "method",
+        "updated",
+        "fast_forward",
+        "default_refresh"
+      ],
+      "type": "object"
+    },
+    "PrSummary": {
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/BranchName"
+        }
+      },
+      "required": [
+        "head",
+        "base",
+        "draft"
+      ],
+      "type": "object"
+    },
+    "PulledBranch": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "previous_commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "skipped": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "branch",
+        "repository_id",
+        "previous_commit",
+        "commit",
+        "updated"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Item"
+    },
+    {
+      "$ref": "#/$defs/MergedBranch"
+    }
+  ],
+  "title": "Merged"
+}

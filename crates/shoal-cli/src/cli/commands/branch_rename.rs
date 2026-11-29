@@ -1,14 +1,18 @@
 //! Renaming a workspace's branch.
+use crate::cli::args::changes::BranchRenameArgs;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 
-use crate::cli::{
-    context::Context,
-    ui::{self, Acting, Fallback},
-};
+use crate::cli::ui::{self, Acting, Fallback};
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for BranchRenameArgs {
+    const PATH: &'static [&'static str] = &["branch", "rename"];
+    type Output = shoal_protocol::model::Workspace;
+}
+
 pub(in crate::cli::commands) async fn rename_branch(
-    ctx: &Context,
+    ctx: &CommandContext<BranchRenameArgs>,
     workspace: Option<SpaceSelector>,
     branch: String,
 ) -> Result<i32> {
@@ -18,7 +22,7 @@ pub(in crate::cli::commands) async fn rename_branch(
     let renamed = (crate::client::workspaces::rename_branch(workspace.clone(), branch))
         .send(&ctx.paths)
         .await?;
-    ctx.show(&renamed, |workspace| {
+    ctx.show(renamed, |workspace| {
         outln!(
             "Renamed the branch of {} to {}",
             workspace.label(),

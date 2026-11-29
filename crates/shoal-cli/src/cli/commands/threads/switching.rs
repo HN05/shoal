@@ -1,4 +1,6 @@
 //! `shoal thread switch`, `add` and `remove`.
+use crate::cli::args::threads::{ThreadAddArgs, ThreadRemoveArgs, ThreadSwitchArgs};
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 use shoal_protocol::{
     changes::ChangeNumber,
@@ -20,8 +22,23 @@ pub(in crate::cli::commands) enum Switch {
     Show,
 }
 
+impl LeafCommand for ThreadSwitchArgs {
+    const PATH: &'static [&'static str] = &["thread", "switch"];
+    type Output = Option<Thread>;
+}
+
+impl LeafCommand for ThreadAddArgs {
+    const PATH: &'static [&'static str] = &["thread", "add"];
+    type Output = Vec<shoal_protocol::changes::Change>;
+}
+
+impl LeafCommand for ThreadRemoveArgs {
+    const PATH: &'static [&'static str] = &["thread", "remove"];
+    type Output = Vec<shoal_protocol::changes::Change>;
+}
+
 pub(in crate::cli::commands) async fn switch(
-    ctx: &Context,
+    ctx: &CommandContext<ThreadSwitchArgs>,
     switch: Switch,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
@@ -34,7 +51,7 @@ pub(in crate::cli::commands) async fn switch(
         let current = threads::current(&ctx.paths, space).await?;
         ctx.emit(
             &format!("Your changes are for {}.", described(current.as_ref())),
-            &current,
+            current,
         )?;
         return Ok(0);
     };
@@ -43,7 +60,7 @@ pub(in crate::cli::commands) async fn switch(
         "Your changes from now on are for {}.",
         described(switched.as_ref())
     );
-    ctx.emit(&message, &switched)?;
+    ctx.emit(&message, switched)?;
     Ok(0)
 }
 
@@ -69,7 +86,7 @@ fn described(thread: Option<&Thread>) -> String {
 }
 
 pub(in crate::cli::commands) async fn add(
-    ctx: &Context,
+    ctx: &CommandContext<ThreadAddArgs>,
     thread: ThreadNumber,
     numbers: Vec<ChangeNumber>,
     space: Option<SpaceSelector>,
@@ -77,12 +94,12 @@ pub(in crate::cli::commands) async fn add(
     let space = changes::own_space(ctx, space, &numbers).await?;
     let added = threads::add_changes(&ctx.paths, thread, space, numbers).await?;
     let message = format!("Put {} into thread {thread}.", changes::labels(&added));
-    ctx.emit(&message, &added)?;
+    ctx.emit(&message, added)?;
     Ok(0)
 }
 
 pub(in crate::cli::commands) async fn remove(
-    ctx: &Context,
+    ctx: &CommandContext<ThreadRemoveArgs>,
     thread: ThreadNumber,
     numbers: Vec<ChangeNumber>,
     space: Option<SpaceSelector>,
@@ -90,6 +107,6 @@ pub(in crate::cli::commands) async fn remove(
     let space = changes::own_space(ctx, space, &numbers).await?;
     let removed = threads::remove_changes(&ctx.paths, thread, space, numbers).await?;
     let message = format!("Took {} out of thread {thread}.", changes::labels(&removed));
-    ctx.emit(&message, &removed)?;
+    ctx.emit(&message, removed)?;
     Ok(0)
 }

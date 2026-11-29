@@ -1,0 +1,17 @@
+[
+  [
+    {
+      "created_at": 1795900000,
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/issues/12"
+    },
+    {
+      "created_at": 1795900060,
+      "kind": "pr",
+      "url": null,
+      "warnings": [
+        "warnings 1"
+      ]
+    }
+  ]
+]

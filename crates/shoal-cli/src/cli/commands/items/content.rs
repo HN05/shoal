@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, ensure};
 use crate::{
     cli::args::{
         BodyArgs,
-        changes::{AttachArgs, EditArgs, PrEditArgs},
+        changes::{AttachArgs, EditArgs, PrChanges},
     },
     forge::{
         items::{
@@ -20,7 +20,7 @@ use crate::{
 };
 use shoal_forge::items::attach;
 
-pub(super) fn pr_edit(edit: PrEditArgs) -> Result<Edit> {
+pub(super) fn pr_edit(edit: PrChanges) -> Result<Edit> {
     Ok(Edit {
         base: edit.base,
         add_reviewers: edit.add_reviewers,

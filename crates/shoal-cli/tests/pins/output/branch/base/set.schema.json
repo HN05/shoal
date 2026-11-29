@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "WorkspaceRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "branch"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "base_workspace": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkspaceRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stacked_workspaces": {
+      "items": {
+        "$ref": "#/$defs/WorkspaceRef"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "base_workspace",
+    "stacked_workspaces"
+  ],
+  "title": "Bases",
+  "type": "object"
+}

@@ -1,5 +1,6 @@
 //! `shoal pr revert`.
 use crate::cli::ui::Acting;
+use crate::cli::{args::changes::PrRevertArgs, context::CommandContext};
 use anyhow::{Context as _, Result};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -34,7 +35,11 @@ use shoal_forge::items::revert::revert_options;
 use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn revert(ctx: &Context, selector: RevertedPr, args: RevertArgs) -> Result<i32> {
+pub(super) async fn revert(
+    ctx: &CommandContext<PrRevertArgs>,
+    selector: RevertedPr,
+    args: RevertArgs,
+) -> Result<i32> {
     let options = revert_args(args)?;
     let reverting = reverting();
     let space = ui::select_space(
@@ -238,7 +243,11 @@ async fn finish(ctx: &Context, workspace: &Workspace) -> Result<()> {
         .map(drop)
 }
 
-fn report(ctx: &Context, outcome: OpenOutcome, workspace: Option<&Workspace>) -> Result<i32> {
+fn report(
+    ctx: &CommandContext<PrRevertArgs>,
+    outcome: OpenOutcome,
+    workspace: Option<&Workspace>,
+) -> Result<i32> {
     let opened = match outcome {
         OpenOutcome::Opened(opened) => *opened,
         OpenOutcome::Proposed(proposed) => return report_proposed(ctx, "Revert", &proposed),

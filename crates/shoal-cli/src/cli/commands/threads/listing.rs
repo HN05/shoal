@@ -1,4 +1,10 @@
 //! `shoal thread list` and `shoal view thread`.
+use crate::cli::args::threads::ThreadListArgs;
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
+use crate::client::output::threads::ThreadListing;
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
     item_numbers::ItemNumber,
@@ -17,8 +23,13 @@ use crate::{
     client::threads,
 };
 
+impl LeafCommand for ThreadListArgs {
+    const PATH: &'static [&'static str] = &["thread", "list"];
+    type Output = ThreadListing;
+}
+
 pub(in crate::cli::commands) async fn list(
-    ctx: &Context,
+    ctx: &CommandContext<ThreadListArgs>,
     space: Option<SpaceSelector>,
     state: ThreadState,
     print: bool,
@@ -28,7 +39,7 @@ pub(in crate::cli::commands) async fn list(
         let thread = pick(ctx, listing.threads)?;
         return read(ctx, thread).await;
     }
-    ctx.show(&listing, |listing| {
+    ctx.show(listing, |listing| {
         let palette = Palette::stdout(ctx.json);
         for thread in &listing.threads {
             outln!("{}", render::row(thread, palette));
@@ -42,16 +53,22 @@ pub(in crate::cli::commands) async fn list(
     Ok(0)
 }
 
-pub(in crate::cli::commands) async fn view(ctx: &Context, number: ThreadNumber) -> Result<i32> {
+pub(in crate::cli::commands) async fn view<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    number: ThreadNumber,
+) -> Result<i32> {
     let thread = threads::show(&ctx.paths, number).await?;
     read(ctx, thread).await
 }
 
-pub(in crate::cli::commands) async fn read(ctx: &Context, thread: Thread) -> Result<i32> {
+pub(in crate::cli::commands) async fn read<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    thread: Thread,
+) -> Result<i32> {
     if ctx.interactive_output() && thread.waits_for_user() && !crate::env::is_scoped() {
         return reply(ctx, thread).await;
     }
-    ctx.show(&thread, |thread| {
+    ctx.show(thread, |thread| {
         outln!("{}", render::details(thread, Palette::stdout(ctx.json)))
     })?;
     Ok(0)
@@ -87,7 +104,7 @@ fn picker_rows(threads: &[Thread]) -> Entries {
 }
 
 /// Ctrl-C or end of input cancels.
-async fn reply(ctx: &Context, thread: Thread) -> Result<i32> {
+async fn reply<C: Prints<Thread>>(ctx: &CommandContext<C>, thread: Thread) -> Result<i32> {
     eprintln!("{}", render::details(&thread, Palette::stderr(ctx.json)));
     let number = ThreadNumber::Full(thread.number);
     let posted = match answerable(&thread) {
@@ -107,7 +124,7 @@ async fn reply(ctx: &Context, thread: Thread) -> Result<i32> {
             post_words(ctx, number, text).await?
         }
     };
-    ctx.emit(&format!("Replied in thread {}.", posted.number), &posted)?;
+    ctx.emit(&format!("Replied in thread {}.", posted.number), posted)?;
     Ok(0)
 }
 

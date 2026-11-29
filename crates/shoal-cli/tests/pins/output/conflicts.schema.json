@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "changed_on_both_sides": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "conflicts": {
+      "type": "boolean"
+    },
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "target": {
+      "type": "string"
+    },
+    "target_commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "workspace_id",
+    "target",
+    "target_commit",
+    "head",
+    "conflicts",
+    "files",
+    "changed_on_both_sides"
+  ],
+  "title": "ConflictCheck",
+  "type": "object"
+}

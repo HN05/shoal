@@ -1,0 +1,14 @@
+[
+  {
+    "branch": "fix-login"
+  },
+  {
+    "branch": "main",
+    "linked": true,
+    "url": "https://git.example.com/owner/repo/pulls/15",
+    "warnings": [
+      "warnings 1"
+    ],
+    "workflow": "workflow 1"
+  }
+]

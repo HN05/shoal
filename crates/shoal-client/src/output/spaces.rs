@@ -91,4 +91,13 @@ crate::output::one_of! {
     }
 }
 
+crate::output::one_of! {
+    /// What `shoal done` prints: the completion it recorded, or the one it
+    /// withdrew.
+    pub enum Done {
+        Withdrawn(Withdrawn),
+        Recorded(Completion),
+    }
+}
+
 outputs!(ListedSpace, Withdrawn, Revoked, Environment, StartedBeside);

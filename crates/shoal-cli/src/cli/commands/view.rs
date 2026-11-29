@@ -1,4 +1,9 @@
 //! `shoal view`.
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
+use crate::client::output::items::Viewed;
 use anyhow::{Result, ensure};
 
 use super::{ci, links};
@@ -21,7 +26,12 @@ use crate::{
     protocol::{ItemContext, RepoTarget},
 };
 
-pub(super) async fn show(ctx: &Context, args: ViewArgs) -> Result<i32> {
+impl LeafCommand for ViewArgs {
+    const PATH: &'static [&'static str] = &["view"];
+    type Output = Viewed;
+}
+
+pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
     let job = args.job.map(JobRef::Name);
     if args.items.selects_ci() && (args.items.item.is_some() || job.is_some()) {
         ensure!(
@@ -44,7 +54,7 @@ pub(super) async fn show(ctx: &Context, args: ViewArgs) -> Result<i32> {
 
 /// Exits 1 when an item could not be read; its error is in the output.
 async fn view(
-    ctx: &Context,
+    ctx: &CommandContext<ViewArgs>,
     items: ItemArgs,
     repo: Option<String>,
     no_comments: bool,
@@ -73,8 +83,9 @@ async fn view(
             })
         }));
     }
-    ctx.show(&views, |views| render_views(views, ctx.json))?;
-    Ok(i32::from(views.iter().any(Shown::failed)))
+    let failed = views.iter().any(Shown::failed);
+    ctx.show(views, |views| render_views(views, ctx.json))?;
+    Ok(i32::from(failed))
 }
 
 /// Operations on the client type [`Shown`] that only the `shoal` command uses.
@@ -124,7 +135,11 @@ fn render_views(views: &[Shown], json: bool) {
 
 /// Each URL is printed too, also when the opener fails, for a terminal
 /// elsewhere. Workspace processes cannot.
-async fn open(ctx: &Context, items: ItemArgs, repo: Option<String>) -> Result<i32> {
+async fn open(
+    ctx: &CommandContext<ViewArgs>,
+    items: ItemArgs,
+    repo: Option<String>,
+) -> Result<i32> {
     may_open_browser(ctx)?;
     let (target, selection) = links::select_in_context(ctx, items, repo).await?;
     let selected = client::select_items(&ctx.paths, target, selection, true).await?;
@@ -136,9 +151,12 @@ async fn open(ctx: &Context, items: ItemArgs, repo: Option<String>) -> Result<i3
     )
 }
 
-pub(super) fn open_urls(ctx: &Context, urls: Vec<String>) -> Result<i32> {
+pub(super) fn open_urls<C: Prints<Vec<String>>>(
+    ctx: &CommandContext<C>,
+    urls: Vec<String>,
+) -> Result<i32> {
     let failed = urls.iter().find_map(|url| desktop::open(url).err());
-    ctx.show(&urls, |urls| {
+    ctx.show(urls, |urls| {
         for url in urls {
             outln!("{url}");
         }
@@ -156,7 +174,7 @@ pub(super) fn may_open_browser(ctx: &Context) -> Result<()> {
 }
 
 async fn show_log(
-    ctx: &Context,
+    ctx: &CommandContext<ViewArgs>,
     target: RepoTarget,
     selection: Selection,
     check: String,
@@ -167,7 +185,7 @@ async fn show_log(
             crate::client::ci::check_log(&ctx.paths, target, selection, check),
         )
         .await?;
-    ctx.show(&log, render_log)?;
+    ctx.show(log, render_log)?;
     Ok(0)
 }
 

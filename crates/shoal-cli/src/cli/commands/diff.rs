@@ -1,6 +1,7 @@
 //! `shoal diff`.
 mod elsewhere;
 
+use crate::cli::{args::changes::DiffArgs, leaf::LeafCommand};
 use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result};
@@ -13,6 +14,12 @@ use crate::{
     execution, git,
 };
 use shoal_protocol::space_names::SpaceSelector;
+
+/// A thread's changes print as JSON; a workspace's diff passes Git's through.
+impl LeafCommand for DiffArgs {
+    const PATH: &'static [&'static str] = &["diff"];
+    type Output = Vec<shoal_protocol::changes::ChangeDiff>;
+}
 
 pub(in crate::cli::commands) async fn diff(
     ctx: &Context,

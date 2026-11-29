@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "Sleep": {
+      "enum": [
+        "turn",
+        "permanent"
+      ],
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "idle_wake_minutes": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "sleep": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sleep"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceName"
+    },
+    "wake_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "space",
+    "sleep",
+    "idle_wake_minutes"
+  ],
+  "title": "Slept",
+  "type": "object"
+}

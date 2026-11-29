@@ -1,4 +1,5 @@
 //! A local merge of a workspace's branch into the default branch.
+use crate::cli::{args::merge::MergeArgs as Merging, context::CommandContext};
 use anyhow::Result;
 
 use crate::{
@@ -10,7 +11,7 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn merge(
-    ctx: &Context,
+    ctx: &CommandContext<Merging>,
     workspace: SpaceSelector,
     args: &MergeArgs,
 ) -> Result<i32> {
@@ -28,7 +29,7 @@ pub(super) async fn merge(
         options,
     };
     let merged = operations::run(ctx, spec).await?;
-    show_merged(ctx, &merged)?;
+    show_merged(ctx, merged)?;
     Ok(0)
 }
 
@@ -52,7 +53,7 @@ async fn confirm_merge(
     Ok(Some(preview.confirmation()))
 }
 
-fn show_merged(ctx: &Context, merged: &MergedBranch) -> Result<()> {
+fn show_merged(ctx: &CommandContext<Merging>, merged: MergedBranch) -> Result<()> {
     ctx.show(merged, |merged| {
         let refresh = &merged.default_refresh;
         if refresh.updated {

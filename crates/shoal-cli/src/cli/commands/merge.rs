@@ -1,12 +1,13 @@
 //! `shoal merge`.
 use crate::cli::ui::Acting;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::client::output::items::Merged as MergeOutcome;
 use anyhow::Result;
 
 use crate::{
     cli::{
         args::merge::{MergeArgs, Merged},
         commands::items::select_item_target,
-        context::Context,
         ui::{self, Fallback},
     },
     forge::items::{link::ItemKind, reference::ItemInput},
@@ -17,7 +18,12 @@ use crate::{
 mod local;
 mod pull;
 
-pub(super) async fn run(ctx: &Context, args: MergeArgs) -> Result<i32> {
+impl LeafCommand for MergeArgs {
+    const PATH: &'static [&'static str] = &["merge"];
+    type Output = MergeOutcome;
+}
+
+pub(super) async fn run(ctx: &CommandContext<MergeArgs>, args: MergeArgs) -> Result<i32> {
     match args.merged()? {
         Merged::Pr(item) => merge_named(ctx, &args, item).await,
         Merged::Work => merge_work(ctx, &args).await,
@@ -52,7 +58,11 @@ fn merging_work() -> Acting {
     })
 }
 
-async fn merge_named(ctx: &Context, args: &MergeArgs, item: Option<ItemInput>) -> Result<i32> {
+async fn merge_named(
+    ctx: &CommandContext<MergeArgs>,
+    args: &MergeArgs,
+    item: Option<ItemInput>,
+) -> Result<i32> {
     let named = match &item {
         Some(item) => format!("PR {item}"),
         None => "the space's linked PR".to_owned(),
@@ -64,7 +74,7 @@ async fn merge_named(ctx: &Context, args: &MergeArgs, item: Option<ItemInput>) -
     pull::merge(ctx, target, item, args).await
 }
 
-async fn merge_work(ctx: &Context, args: &MergeArgs) -> Result<i32> {
+async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result<i32> {
     let merging = merging_work();
     let space = ui::select_space(
         ctx,

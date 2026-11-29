@@ -1,5 +1,8 @@
 //! Selecting a space's issues, PRs and CI runs, linking, unlinking and watching
 //! them, and marking them ready.
+use crate::cli::args::items::{LinkArgs, ReadyArgs, UnlinkArgs, WatchArgs};
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
+use crate::client::output::items::Linked;
 use anyhow::{Result, bail, ensure};
 
 use super::{claims, spaces};
@@ -96,8 +99,32 @@ async fn resolve_kind(
     })
 }
 
+impl LeafCommand for LinkArgs {
+    const PATH: &'static [&'static str] = &["link"];
+    type Output = Linked;
+}
+
+impl LeafCommand for UnlinkArgs {
+    const PATH: &'static [&'static str] = &["unlink"];
+    type Output = Linked;
+}
+
+impl LeafCommand for WatchArgs {
+    const PATH: &'static [&'static str] = &["watch"];
+    type Output = crate::client::output::items::Watched;
+}
+
+impl LeafCommand for ReadyArgs {
+    const PATH: &'static [&'static str] = &["ready"];
+    type Output = Vec<shoal_protocol::model::ReviewMark>;
+}
+
 /// An issue it assigns while other spaces work it asks first, unless `yes`.
-pub(super) async fn link(ctx: &Context, items: RelationArgs, yes: bool) -> Result<i32> {
+pub(super) async fn link(
+    ctx: &CommandContext<LinkArgs>,
+    items: RelationArgs,
+    yes: bool,
+) -> Result<i32> {
     let (items, relation) = items.split()?;
     let selected = items.selection()?;
     ensure!(
@@ -183,7 +210,7 @@ async fn pick_open_item(
     Ok((kind.into(), ItemInput::Number(number)))
 }
 
-pub(super) async fn unlink(ctx: &Context, items: RelationArgs) -> Result<i32> {
+pub(super) async fn unlink(ctx: &CommandContext<UnlinkArgs>, items: RelationArgs) -> Result<i32> {
     let (items, relation) = items.split()?;
     let (space, selected) = select(ctx, items, &unlinking(relation)).await?;
     let unlinked =
@@ -208,7 +235,7 @@ pub(super) fn print_warnings(warnings: &[String]) {
 /// Wait for the activity of the items selected in a space, an item of the
 /// registered repository `repo` names for a chat without a repository.
 pub(super) async fn watch(
-    ctx: &Context,
+    ctx: &CommandContext<WatchArgs>,
     items: ItemArgs,
     repo: Option<String>,
     timeout: Option<u64>,
@@ -239,7 +266,7 @@ async fn watch_context(
     Ok((context, repository))
 }
 
-pub(super) async fn ready(ctx: &Context, items: ItemArgs) -> Result<i32> {
+pub(super) async fn ready(ctx: &CommandContext<ReadyArgs>, items: ItemArgs) -> Result<i32> {
     let (space, selection) = select(ctx, items, &marking()).await?;
     let itself = space_kind(ctx, &space).await?;
     let outcomes = (assignments::mark_ready(space.clone(), selection))
@@ -254,13 +281,17 @@ pub(super) async fn ready(ctx: &Context, items: ItemArgs) -> Result<i32> {
     }
     ctx.emit(
         &format!("Ready for review:\n{}", review_lines(&marks, itself)),
-        &marks,
+        marks,
     )?;
     Ok(0)
 }
 
 /// `draft` overrides `[pr] draft_on_unready` when given.
-pub(super) async fn unready(ctx: &Context, items: ItemArgs, draft: Option<bool>) -> Result<i32> {
+pub(super) async fn unready(
+    ctx: &CommandContext<ReadyArgs>,
+    items: ItemArgs,
+    draft: Option<bool>,
+) -> Result<i32> {
     let (space, selection) = select(ctx, items, &clearing()).await?;
     let itself = space_kind(ctx, &space).await?;
     let marks = (assignments::clear_ready(space.clone(), selection, draft))
@@ -270,7 +301,7 @@ pub(super) async fn unready(ctx: &Context, items: ItemArgs, draft: Option<bool>)
         "Ready-for-review marks cleared:\n{}",
         review_lines(&marks, itself)
     );
-    ctx.emit(&message, &marks)?;
+    ctx.emit(&message, marks)?;
     Ok(0)
 }
 

@@ -1,3 +1,5 @@
+use crate::cli::args::changes::BranchBaseArgs;
+use crate::cli::args::changes::DiffArgs;
 use crate::cli::{
     args::{
         changes::{BranchCommand, ChangesCommand, IssueCommand, PrCommand},
@@ -10,46 +12,46 @@ use crate::cli::{
 pub(super) fn acting(command: &ChangesCommand) -> Option<Acting> {
     match command {
         ChangesCommand::Branch { command } => branch(command),
-        ChangesCommand::Diff {
+        ChangesCommand::Diff(DiffArgs {
             thread: Some(_), ..
-        } => None,
-        ChangesCommand::Diff { .. } => Some(diff::reading()),
-        ChangesCommand::Conflicts { .. } => Some(conflicts::checking()),
+        }) => None,
+        ChangesCommand::Diff(_) => Some(diff::reading()),
+        ChangesCommand::Conflicts(_) => Some(conflicts::checking()),
         ChangesCommand::Review { command } => Some(review::acting(command)),
         ChangesCommand::Pr { command } => pr(command),
         ChangesCommand::Issue { command } => issue(command),
         ChangesCommand::Ci { command } => ci(command),
         ChangesCommand::Merge(args) => merge::acting(args),
-        ChangesCommand::Unmerge { .. } => Some(unmerge::unmerging()),
+        ChangesCommand::Unmerge(_) => Some(unmerge::unmerging()),
     }
 }
 
 fn branch(command: &BranchCommand) -> Option<Acting> {
     match command {
-        BranchCommand::Rename { .. } => Some(branch_rename::renaming()),
-        BranchCommand::Base { command, .. } => Some(base::basing(command.as_ref())),
+        BranchCommand::Rename(_) => Some(branch_rename::renaming()),
+        BranchCommand::Base(BranchBaseArgs { command, .. }) => Some(base::basing(command.as_ref())),
         // The forge's branches are listed and deleted in a space's context.
-        BranchCommand::Ls { .. } | BranchCommand::Delete { .. } => None,
+        BranchCommand::Ls(_) | BranchCommand::Delete(_) => None,
     }
 }
 
 /// A command that acts on a PR reads it in the context of the space it names.
 fn pr(command: &PrCommand) -> Option<Acting> {
     match command {
-        PrCommand::Open { .. } => Some(items::opening_pull()),
-        PrCommand::Revert { .. } => Some(items::reverting()),
+        PrCommand::Open(_) => Some(items::opening_pull()),
+        PrCommand::Revert(_) => Some(items::reverting()),
         PrCommand::Ls(_)
-        | PrCommand::Edit { .. }
-        | PrCommand::Reviewers { .. }
-        | PrCommand::Comment { .. }
-        | PrCommand::Review { .. }
-        | PrCommand::React { .. }
-        | PrCommand::Reply { .. }
-        | PrCommand::Resolve { .. }
-        | PrCommand::Unresolve { .. }
-        | PrCommand::Close { .. }
-        | PrCommand::Reopen { .. }
-        | PrCommand::Update { .. } => None,
+        | PrCommand::Edit(_)
+        | PrCommand::Reviewers(_)
+        | PrCommand::Comment(_)
+        | PrCommand::Review(_)
+        | PrCommand::React(_)
+        | PrCommand::Reply(_)
+        | PrCommand::Resolve(_)
+        | PrCommand::Unresolve(_)
+        | PrCommand::Close(_)
+        | PrCommand::Reopen(_)
+        | PrCommand::Update(_) => None,
     }
 }
 
@@ -57,13 +59,13 @@ fn pr(command: &PrCommand) -> Option<Acting> {
 /// names.
 fn issue(command: &IssueCommand) -> Option<Acting> {
     match command {
-        IssueCommand::Open { .. } => Some(items::opening_issue()),
+        IssueCommand::Open(_) => Some(items::opening_issue()),
         IssueCommand::Ls(_)
-        | IssueCommand::Edit { .. }
-        | IssueCommand::Comment { .. }
-        | IssueCommand::React { .. }
-        | IssueCommand::Close { .. }
-        | IssueCommand::Reopen { .. } => None,
+        | IssueCommand::Edit(_)
+        | IssueCommand::Comment(_)
+        | IssueCommand::React(_)
+        | IssueCommand::Close(_)
+        | IssueCommand::Reopen(_) => None,
     }
 }
 
@@ -71,8 +73,8 @@ fn ci(command: &CiCommand) -> Option<Acting> {
     match command {
         CiCommand::Ls(_)
         | CiCommand::Run(_)
-        | CiCommand::Rerun { .. }
-        | CiCommand::Cancel { .. }
-        | CiCommand::Approve { .. } => None,
+        | CiCommand::Rerun(_)
+        | CiCommand::Cancel(_)
+        | CiCommand::Approve(_) => None,
     }
 }

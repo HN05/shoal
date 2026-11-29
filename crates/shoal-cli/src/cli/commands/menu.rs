@@ -29,12 +29,12 @@ use shoal_protocol::space_names::SpaceSelector;
 /// Open the picker on `start`, or bare on the inbox unless nothing needs
 /// the user, searching for the current workspace's items when it has any.
 /// The bare `shoal` picker, which runs the command picked; on its own it
-/// prints only Shoal's status, for its cleanup row.
+/// prints Shoal's status for its cleanup row and a thread it opens.
 pub(super) struct Menu;
 
 impl crate::cli::leaf::LeafCommand for Menu {
     const PATH: &'static [&'static str] = &[];
-    type Output = crate::client::output::daemon::Status;
+    type Output = crate::client::output::menu::Picked;
 }
 
 pub(super) async fn choose(ctx: &Context, start: Option<View>) -> Result<Choice> {

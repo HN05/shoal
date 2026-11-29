@@ -1,4 +1,6 @@
 use super::*;
+use crate::cli::args::items::LinkArgs;
+use crate::cli::args::items::UnlinkArgs;
 use crate::{
     agent::Agent,
     cli::args::{create::CreateCommand, items::ItemsCommand},
@@ -100,7 +102,8 @@ fn link_arguments_end_with_a_relation_and_accept_hash_numbers() {
     use crate::forge::items::link::LinkKind;
     let split = |args: &[&str]| {
         let parsed = Cli::try_parse_from(args).unwrap();
-        let Some(Command::Items(ItemsCommand::Link { items, .. })) = parsed.command else {
+        let Some(Command::Items(ItemsCommand::Link(LinkArgs { items, .. }))) = parsed.command
+        else {
             panic!("wrong command")
         };
         items.split()
@@ -133,7 +136,7 @@ fn link_arguments_end_with_a_relation_and_accept_hash_numbers() {
     }
     assert!(Cli::try_parse_from(["shoal", "link"]).is_err());
     assert!(Cli::try_parse_from(["shoal", "link", "pr", "1", "2", "assigned"]).is_err());
-    let Some(Command::Items(ItemsCommand::Unlink { items })) =
+    let Some(Command::Items(ItemsCommand::Unlink(UnlinkArgs { items }))) =
         Cli::try_parse_from(["shoal", "unlink", "42"])
             .unwrap()
             .command

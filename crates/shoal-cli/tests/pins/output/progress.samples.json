@@ -1,0 +1,70 @@
+[
+  {
+    "blockers": [
+      {
+        "kind": "space",
+        "name": "fix-login",
+        "reason": "reason 0",
+        "target": "target 0"
+      },
+      {
+        "kind": "launch",
+        "lookup_failed": "lookup_failed 1",
+        "name": "laptop",
+        "reason": "reason 1",
+        "target": "target 1"
+      },
+      {
+        "kind": "issue",
+        "name": "Plan",
+        "reason": "reason 2",
+        "target": "target 2"
+      },
+      {
+        "kind": "pr",
+        "name": "fix-login",
+        "reason": "reason 3",
+        "target": "target 3"
+      },
+      {
+        "kind": "ci_run",
+        "name": "laptop",
+        "reason": "reason 4",
+        "target": "target 4"
+      },
+      {
+        "kind": "setup",
+        "name": "Plan",
+        "reason": "reason 5",
+        "target": "target 5"
+      }
+    ],
+    "current": 3,
+    "status": "status 0",
+    "steps": [
+      {
+        "done": true,
+        "name": "fix-login"
+      },
+      {
+        "blockers": [
+          {
+            "kind": "launch",
+            "name": "laptop",
+            "reason": "reason 1",
+            "target": "target 1"
+          }
+        ],
+        "done": false,
+        "name": "laptop"
+      }
+    ],
+    "updated_at": 1795900000
+  },
+  {
+    "current": 4,
+    "status": "status 1",
+    "steps": [],
+    "updated_at": 1795900060
+  }
+]

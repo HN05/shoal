@@ -1,5 +1,10 @@
 //! `shoal pr open` and `shoal issue open`.
 use crate::cli::ui::Acting;
+use crate::cli::{
+    args::changes::{IssueOpenArgs, PrOpenArgs},
+    context::CommandContext,
+    leaf::Prints,
+};
 use anyhow::Result;
 
 use super::{content::read_content, context::select_open_context};
@@ -18,7 +23,7 @@ use shoal_protocol::{
 };
 
 pub(super) async fn open_pr(
-    ctx: &Context,
+    ctx: &CommandContext<PrOpenArgs>,
     workspace: Option<SpaceSelector>,
     options: PullOptions,
 ) -> Result<i32> {
@@ -46,7 +51,7 @@ pub(super) async fn open_pr(
     } else {
         format!("{outcome}: {}", opened.item.url)
     };
-    ctx.emit(&message, &opened)?;
+    ctx.emit(&message, opened)?;
     Ok(0)
 }
 
@@ -66,7 +71,7 @@ pub(super) async fn publish(
 }
 
 pub(super) async fn open_issue(
-    ctx: &Context,
+    ctx: &CommandContext<IssueOpenArgs>,
     space: Option<SpaceSelector>,
     issue: NewIssue,
     repository: Option<String>,
@@ -84,14 +89,18 @@ pub(super) async fn open_issue(
     let linked = if opened.linked { " and linked" } else { "" };
     ctx.emit(
         &format!("Issue opened{linked}: {}", opened.item.url),
-        &opened,
+        opened,
     )?;
     Ok(0)
 }
 
 /// The repository requires approval of the `item` or of its push: the
 /// agent continues its work and hears the decision as a message.
-pub(super) fn report_proposed(ctx: &Context, item: &str, proposed: &Proposed) -> Result<i32> {
+pub(super) fn report_proposed<C: Prints<Proposed>>(
+    ctx: &CommandContext<C>,
+    item: &str,
+    proposed: &Proposed,
+) -> Result<i32> {
     let request = &proposed.proposed;
     let (kind, decides) = match (&request.target, request.pending_push()) {
         (Target::Push, _) => ("Push", "pushes it"),
@@ -103,7 +112,7 @@ pub(super) fn report_proposed(ctx: &Context, item: &str, proposed: &Proposed) ->
             "{kind} proposed for approval {}: the user decides whether Shoal {decides}, and the decision arrives as a message.",
             request.number
         ),
-        proposed,
+        proposed.clone(),
     )?;
     Ok(0)
 }

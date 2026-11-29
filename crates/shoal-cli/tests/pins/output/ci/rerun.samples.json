@@ -1,0 +1,13 @@
+[
+  {
+    "action": "rerun",
+    "checks": [
+      "ci / rust"
+    ],
+    "url": "https://git.example.com/owner/repo/pulls/14"
+  },
+  {
+    "action": "cancel",
+    "url": "https://git.example.com/owner/repo/actions/runs/2766"
+  }
+]

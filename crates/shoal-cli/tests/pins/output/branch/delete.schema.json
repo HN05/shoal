@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "DeletedBranch": {
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "name": {
+          "$ref": "#/$defs/BranchName"
+        }
+      },
+      "required": [
+        "name",
+        "head"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/DeletedBranch"
+  },
+  "title": "Array_of_DeletedBranch",
+  "type": "array"
+}

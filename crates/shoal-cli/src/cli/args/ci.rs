@@ -18,28 +18,37 @@ pub enum CiCommand {
     Run(RunArgs),
     /// Rerun a run, or the failed checks on a PR's head; GitLab retries only
     /// a run's failed jobs.
-    Rerun {
-        #[command(flatten)]
-        target: Target,
-        /// Rerun only the run's failed jobs.
-        #[arg(long, requires = "run")]
-        failed: bool,
-    },
+    Rerun(CiRerunArgs),
     /// Cancel a running run, or the running checks on a PR's head.
-    Cancel {
-        #[command(flatten)]
-        target: Target,
-    },
+    Cancel(CiCancelArgs),
     /// Approve a run that waits for approval, or every waiting run on a PR's
     /// head, with your own login; a workspace process approves as the agent
     /// account, as its `ci_approve` permission allows.
     ///
     /// Forges hold the runs of PRs from forks and first-time contributors
     /// until a maintainer approves them.
-    Approve {
-        #[command(flatten)]
-        subject: Subject,
-    },
+    Approve(CiApproveArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CiRerunArgs {
+    #[command(flatten)]
+    pub target: Target,
+    /// Rerun only the run's failed jobs.
+    #[arg(long, requires = "run")]
+    pub failed: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CiCancelArgs {
+    #[command(flatten)]
+    pub target: Target,
+}
+
+#[derive(Debug, Args)]
+pub struct CiApproveArgs {
+    #[command(flatten)]
+    pub subject: Subject,
 }
 
 #[derive(Debug, Args)]

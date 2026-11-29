@@ -1,4 +1,5 @@
 //! What each key of the picker does.
+use crate::cli::args::changes::DiffArgs;
 use anyhow::{Context as _, Result, ensure};
 
 use super::{Choice, View, execute::execute_command, linked::view_command, rows::Row};
@@ -165,9 +166,9 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
     Ok(Choice::Run(Box::new(match row {
         Row::Thread { number, .. } => {
             let thread = shoal_protocol::threads::ThreadNumber::Full(number);
-            return Ok(Choice::Done(
-                crate::cli::commands::threads::view(ctx, thread).await?,
-            ));
+            let ctx = ctx.reporting().typed(&super::Menu);
+            let viewed = crate::cli::commands::threads::view(&ctx, thread).await?;
+            return Ok(Choice::Done(viewed));
         }
         Row::Approval {
             number, created_at, ..
@@ -292,11 +293,11 @@ async fn workspace_command(
             target: workspace,
             session: None,
         })),
-        Action::Diff => Command::Changes(ChangesCommand::Diff {
+        Action::Diff => Command::Changes(ChangesCommand::Diff(DiffArgs {
             workspace,
             thread: None,
             since: None,
-        }),
+        })),
         Action::View => view_command(ctx, workspace).await?,
         Action::Execute => execute_command(ctx, workspace).await?,
         Action::Add => add(),

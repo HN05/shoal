@@ -1,15 +1,16 @@
 //! `shoal watch`, which waits across daemon restarts.
+use crate::cli::{args::items::WatchArgs, context::CommandContext};
 use std::{ffi::OsString, time::Duration};
 
 use anyhow::Result;
 use tokio::time::Instant;
 
 use crate::client::items;
-use crate::{cli::context::Context, client::output::alerts};
+use crate::client::output::alerts;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(in crate::cli::commands) async fn watch_items(
-    ctx: &Context,
+    ctx: &CommandContext<WatchArgs>,
     workspace: SpaceSelector,
     selection: crate::forge::items::link::Selection,
     repository: Option<shoal_ids::repository_ids::RepositoryId>,
@@ -26,7 +27,14 @@ pub(in crate::cli::commands) async fn watch_items(
     .map_err(|error| {
         executable.resume_or(error, || resume_watch_arguments(&workspace, deadline))
     })?;
-    ctx.show(&updates, |updates| {
+    let empty = updates.updates.is_empty() && updates.alerts.is_empty();
+    let deliveries: Vec<_> = (updates.updates.iter())
+        .map(|update| update.delivery.clone())
+        .collect();
+    let messages: Vec<_> = (updates.alerts.iter())
+        .map(shoal_protocol::alerts::MarkedAlert::of)
+        .collect();
+    ctx.show(updates, |updates| {
         for alert in &updates.alerts {
             outln!(
                 "Alert: {}",
@@ -44,15 +52,9 @@ pub(in crate::cli::commands) async fn watch_items(
         }
     })?;
     crate::stdout::flush()?;
-    if updates.updates.is_empty() && updates.alerts.is_empty() {
+    if empty {
         return Ok(0);
     }
-    let deliveries = (updates.updates.iter())
-        .map(|update| update.delivery.clone())
-        .collect();
-    let messages = (updates.alerts.iter())
-        .map(shoal_protocol::alerts::MarkedAlert::of)
-        .collect();
     crate::client::agent_updates::acknowledge(
         &ctx.paths,
         workspace.clone(),

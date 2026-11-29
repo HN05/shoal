@@ -1,4 +1,11 @@
 //! `shoal ci run`, `rerun`, `cancel` and `approve`.
+use crate::cli::args::ci::{CiApproveArgs, CiCancelArgs, CiRerunArgs, RunArgs as CiRunArgs};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
+use crate::client::output::forge::CiActOutcome;
+use crate::forge::ci::{CiActed, run_action::RunActed};
 use anyhow::Result;
 use std::collections::BTreeMap;
 
@@ -18,7 +25,27 @@ use crate::{
 };
 use shoal_forge::ci::{run::validate_run, workflow::is_workflow_url};
 
-pub(super) async fn start(ctx: &Context, args: RunArgs) -> Result<i32> {
+impl LeafCommand for CiRunArgs {
+    const PATH: &'static [&'static str] = &["ci", "run"];
+    type Output = crate::forge::ci::run::StartedRun;
+}
+
+impl LeafCommand for CiRerunArgs {
+    const PATH: &'static [&'static str] = &["ci", "rerun"];
+    type Output = CiActOutcome;
+}
+
+impl LeafCommand for CiCancelArgs {
+    const PATH: &'static [&'static str] = &["ci", "cancel"];
+    type Output = CiActOutcome;
+}
+
+impl LeafCommand for CiApproveArgs {
+    const PATH: &'static [&'static str] = &["ci", "approve"];
+    type Output = crate::forge::ci::approval::RunsApproved;
+}
+
+pub(super) async fn start(ctx: &CommandContext<CiRunArgs>, args: RunArgs) -> Result<i32> {
     // Refuse bad arguments before the workspace picker asks for anything.
     validate_run(args.workflow.as_deref(), args.branch.as_deref())?;
     let url = args.workflow.as_deref().is_some_and(is_workflow_url);
@@ -38,12 +65,12 @@ pub(super) async fn start(ctx: &Context, args: RunArgs) -> Result<i32> {
     for warning in &started.warnings {
         eprintln!("{warning}");
     }
-    ctx.emit(&started_text(&started, follow), &started)?;
+    ctx.emit(&started_text(&started, follow), started)?;
     Ok(0)
 }
 
-pub(super) async fn act(
-    ctx: &Context,
+pub(super) async fn act<C: Prints<RunActed> + Prints<CiActed>>(
+    ctx: &CommandContext<C>,
     target: Target,
     action: CiAction,
     failed: bool,
@@ -72,7 +99,7 @@ pub(super) async fn act(
     }
 }
 
-pub(super) async fn approve(ctx: &Context, subject: Subject) -> Result<i32> {
+pub(super) async fn approve(ctx: &CommandContext<CiApproveArgs>, subject: Subject) -> Result<i32> {
     let approving = {
         let (run, pr) = (subject.run.clone(), subject.pr.clone());
         in_context(move |target| ci::approve(target, run.clone(), pr.clone()))
@@ -81,7 +108,7 @@ pub(super) async fn approve(ctx: &Context, subject: Subject) -> Result<i32> {
     let approved = (ci::approve(target, subject.run, subject.pr))
         .send(&ctx.paths)
         .await?;
-    ctx.emit(&approved_text(&approved), &approved)?;
+    ctx.emit(&approved_text(&approved), approved)?;
     Ok(0)
 }
 
@@ -102,8 +129,8 @@ fn approved_text(approved: &RunsApproved) -> String {
         .join("\n")
 }
 
-async fn act_on_run(
-    ctx: &Context,
+async fn act_on_run<C: Prints<RunActed>>(
+    ctx: &CommandContext<C>,
     target: RepoTarget,
     run: ItemInput,
     action: CiAction,
@@ -112,12 +139,12 @@ async fn act_on_run(
     let acted = (ci::act_on_run(target, run, action, failed))
         .send(&ctx.paths)
         .await?;
-    ctx.emit(&format!("{}: {}", outcome(action), acted.url), &acted)?;
+    ctx.emit(&format!("{}: {}", outcome(action), acted.url), acted)?;
     Ok(0)
 }
 
-async fn act_on_checks(
-    ctx: &Context,
+async fn act_on_checks<C: Prints<CiActed>>(
+    ctx: &CommandContext<C>,
     target: RepoTarget,
     item: Option<ItemInput>,
     action: CiAction,
@@ -133,7 +160,7 @@ async fn act_on_checks(
             acted.checks.join(", "),
             acted.url
         ),
-        &acted,
+        acted,
     )?;
     Ok(0)
 }

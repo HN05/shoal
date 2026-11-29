@@ -1,5 +1,10 @@
 //! `shoal files`.
+use crate::cli::args::coordination::{FilesAddArgs, FilesArgs, FilesRmArgs};
 use crate::cli::ui::Acting;
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
 use anyhow::{Result, ensure};
 
 use crate::cli::{
@@ -23,8 +28,23 @@ pub(super) enum Listing {
     Paths,
 }
 
+impl LeafCommand for FilesArgs {
+    const PATH: &'static [&'static str] = &["files"];
+    type Output = Vec<AttachedFile>;
+}
+
+impl LeafCommand for FilesAddArgs {
+    const PATH: &'static [&'static str] = &["files", "add"];
+    type Output = Vec<AttachedFile>;
+}
+
+impl LeafCommand for FilesRmArgs {
+    const PATH: &'static [&'static str] = &["files", "rm"];
+    type Output = Vec<AttachedFile>;
+}
+
 pub(super) async fn list(
-    ctx: &Context,
+    ctx: &CommandContext<FilesArgs>,
     space: Option<SpaceSelector>,
     listing: Listing,
 ) -> Result<i32> {
@@ -38,7 +58,7 @@ pub(super) async fn list(
         return menu::choose(ctx, space.clone(), &files).await;
     }
     let paths = listing == Listing::Paths;
-    ctx.show(&files, |files| {
+    ctx.show(files, |files| {
         if paths {
             for path in files.iter().filter_map(AttachedFile::path) {
                 outln!("{}", path.display());
@@ -58,8 +78,8 @@ pub(super) async fn list(
 }
 
 /// Each file is checked before a workspace is picked.
-pub(super) async fn add(
-    ctx: &Context,
+pub(super) async fn add<C: Prints<Vec<AttachedFile>>>(
+    ctx: &CommandContext<C>,
     space: Option<SpaceSelector>,
     files: Vec<String>,
 ) -> Result<i32> {
@@ -69,7 +89,7 @@ pub(super) async fn add(
     let added = crate::client::files::add(space.clone(), files)
         .send(&ctx.paths)
         .await?;
-    ctx.show(&added, |added| {
+    ctx.show(added, |added| {
         let now = crate::time::UnixTime::now();
         let rows = added.iter().map(|file| cells(file, now)).collect();
         for line in ui::aligned(rows, Palette::stdout(ctx.json)) {
@@ -81,8 +101,8 @@ pub(super) async fn add(
 
 /// Asks first for every workspace, or for one where an agent or command runs,
 /// unless `yes`.
-pub(super) async fn remove(
-    ctx: &Context,
+pub(super) async fn remove<C: Prints<Vec<AttachedFile>>>(
+    ctx: &CommandContext<C>,
     filter: SpaceFilter,
     names: Vec<String>,
     ids: Vec<i64>,
@@ -111,7 +131,7 @@ pub(super) async fn remove(
         1 => "Deleted 1 file".to_owned(),
         n => format!("Deleted {n} files"),
     };
-    ctx.emit(&text, &deleted)?;
+    ctx.emit(&text, deleted)?;
     Ok(0)
 }
 

@@ -1,4 +1,5 @@
 //! `shoal review`.
+use crate::cli::args::changes::ReviewRunArgs;
 use crate::cli::ui::Acting;
 use anyhow::Result;
 
@@ -18,52 +19,40 @@ pub(super) mod show;
 mod start;
 mod writing;
 
-pub(super) async fn run(ctx: &Context, command: ReviewCommand) -> Result<i32> {
+pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
     match command {
-        ReviewCommand::Run {
-            space,
-            pr,
-            repository,
-            post,
-            no_post,
-            manual,
-            agent,
-            model,
-            args,
-        } => {
-            let post = (post || no_post).then_some(post);
-            let target = start::Target::new(space, pr, repository, post)?;
-            let model = model.into();
-            let reviewer = start::Reviewer::new(manual, agent, &model);
-            start::start(ctx, target, reviewer, model, args).await
+        ReviewCommand::Run(args) => {
+            let ctx = ctx.typed(&args);
+            let post = (args.post || args.no_post).then_some(args.post);
+            let target = start::Target::new(args.space, args.pr, args.repository, post)?;
+            let model = args.model.into();
+            let reviewer = start::Reviewer::new(args.manual, args.agent, &model);
+            start::start(&ctx, target, reviewer, model, args.args).await
         }
-        ReviewCommand::Start { space } => writing::start(ctx, space).await,
-        ReviewCommand::Submit {
-            space,
-            approve,
-            body,
-        } => writing::submit(ctx, space, approve, body).await,
-        ReviewCommand::Ls { space, repository } => show::list(ctx, space, repository).await,
-        ReviewCommand::Cancel { id, space } => cancel::cancel(ctx, id, space).await,
+        ReviewCommand::Start(args) => writing::start(&ctx.typed(&args), args.space).await,
+        ReviewCommand::Submit(args) => {
+            let ctx = ctx.typed(&args);
+            writing::submit(&ctx, args.space, args.approve, args.body).await
+        }
+        ReviewCommand::Ls(args) => show::list(&ctx.typed(&args), args.space, args.repository).await,
+        ReviewCommand::Cancel(args) => cancel::cancel(&ctx.typed(&args), args.id, args.space).await,
     }
 }
 
 pub(super) fn acting(command: &ReviewCommand) -> Acting {
     match command {
-        ReviewCommand::Run {
+        ReviewCommand::Run(ReviewRunArgs {
             manual,
             agent,
             model,
             ..
-        } => start::reviewing(&start::Reviewer::new(
+        }) => start::reviewing(&start::Reviewer::new(
             *manual,
             agent.clone(),
             &model.clone().into(),
         )),
-        ReviewCommand::Start { .. } => writing::starting(),
-        ReviewCommand::Submit { .. } | ReviewCommand::Ls { .. } | ReviewCommand::Cancel { .. } => {
-            showing()
-        }
+        ReviewCommand::Start(_) => writing::starting(),
+        ReviewCommand::Submit(_) | ReviewCommand::Ls(_) | ReviewCommand::Cancel(_) => showing(),
     }
 }
 

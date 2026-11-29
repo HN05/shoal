@@ -1,0 +1,13 @@
+[
+  {
+    "idle_wake_minutes": 3,
+    "sleep": "turn",
+    "space": "fix-login",
+    "wake_at": 1795900000
+  },
+  {
+    "idle_wake_minutes": 4,
+    "sleep": "permanent",
+    "space": "laptop"
+  }
+]

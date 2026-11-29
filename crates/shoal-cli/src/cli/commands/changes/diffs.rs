@@ -1,17 +1,15 @@
 //! `shoal diff --thread`.
+use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
 use shoal_protocol::{changes::ChangeDiff, protocol::ChangeFilter, threads::ThreadNumber};
 
 use crate::{
-    cli::{
-        context::Context,
-        output::{Palette, Style},
-    },
+    cli::output::{Palette, Style},
     client::changes,
 };
 
-pub(in crate::cli::commands) async fn thread(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn thread<C: Prints<Vec<ChangeDiff>>>(
+    ctx: &CommandContext<C>,
     thread: ThreadNumber,
     since: Option<u32>,
 ) -> Result<i32> {
@@ -21,7 +19,7 @@ pub(in crate::cli::commands) async fn thread(
         since,
     };
     let diffs = changes::diffs(&ctx.paths, filter).await?;
-    ctx.show(&diffs, |diffs| {
+    ctx.show(diffs, |diffs| {
         let palette = Palette::stdout(ctx.json);
         for line in lines(diffs, palette) {
             outln!("{line}");

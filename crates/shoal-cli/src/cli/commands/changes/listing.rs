@@ -1,4 +1,6 @@
 //! `shoal changes`, `claim` and `unclaim`.
+use crate::cli::args::coordination::{ChangesArgs, ChangesClaimArgs, ChangesUnclaimArgs};
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
@@ -17,8 +19,23 @@ use crate::{
     client::changes,
 };
 
+impl LeafCommand for ChangesArgs {
+    const PATH: &'static [&'static str] = &["changes"];
+    type Output = Vec<Change>;
+}
+
+impl LeafCommand for ChangesClaimArgs {
+    const PATH: &'static [&'static str] = &["changes", "claim"];
+    type Output = Vec<Change>;
+}
+
+impl LeafCommand for ChangesUnclaimArgs {
+    const PATH: &'static [&'static str] = &["changes", "unclaim"];
+    type Output = Vec<Change>;
+}
+
 pub(in crate::cli::commands) async fn list(
-    ctx: &Context,
+    ctx: &CommandContext<ChangesArgs>,
     thread: Option<ThreadNumber>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
@@ -32,7 +49,7 @@ pub(in crate::cli::commands) async fn list(
         since: None,
     };
     let changes = changes::list(&ctx.paths, filter).await?;
-    ctx.show(&changes, |changes| {
+    ctx.show(changes, |changes| {
         for line in rows(changes, Palette::stdout(ctx.json)) {
             outln!("{line}");
         }
@@ -44,7 +61,7 @@ pub(in crate::cli::commands) async fn list(
 }
 
 pub(in crate::cli::commands) async fn claim(
-    ctx: &Context,
+    ctx: &CommandContext<ChangesClaimArgs>,
     numbers: Vec<ChangeNumber>,
     thread: Option<ThreadNumber>,
     space: Option<SpaceSelector>,
@@ -55,18 +72,18 @@ pub(in crate::cli::commands) async fn claim(
         Some(thread) => format!("Claimed {} for thread {thread}.", labels(&claimed)),
         None => format!("Claimed {}.", labels(&claimed)),
     };
-    ctx.emit(&message, &claimed)?;
+    ctx.emit(&message, claimed)?;
     Ok(0)
 }
 
 pub(in crate::cli::commands) async fn unclaim(
-    ctx: &Context,
+    ctx: &CommandContext<ChangesUnclaimArgs>,
     numbers: Vec<ChangeNumber>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
     let space = own_space(ctx, space, &numbers).await?;
     let unclaimed = changes::unclaim(&ctx.paths, space, numbers).await?;
-    ctx.emit(&format!("Unclaimed {}.", labels(&unclaimed)), &unclaimed)?;
+    ctx.emit(&format!("Unclaimed {}.", labels(&unclaimed)), unclaimed)?;
     Ok(0)
 }
 

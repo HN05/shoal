@@ -1,4 +1,6 @@
 //! `shoal review start` and `submit`.
+use crate::cli::args::changes::{ReviewStartArgs, ReviewSubmitArgs};
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::{Result, bail};
 
 use super::super::items::content::read_body;
@@ -8,7 +10,20 @@ use crate::client::reviews;
 use crate::{cli::context::Context, reviews::Review};
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn start(ctx: &Context, space: Option<SpaceSelector>) -> Result<i32> {
+impl LeafCommand for ReviewStartArgs {
+    const PATH: &'static [&'static str] = &["review", "start"];
+    type Output = shoal_protocol::reviews::Review;
+}
+
+impl LeafCommand for ReviewSubmitArgs {
+    const PATH: &'static [&'static str] = &["review", "submit"];
+    type Output = shoal_protocol::reviews::Review;
+}
+
+pub(super) async fn start(
+    ctx: &CommandContext<ReviewStartArgs>,
+    space: Option<SpaceSelector>,
+) -> Result<i32> {
     let starting = starting();
     let workspace = ui::select_workspace(ctx, space, Fallback::CurrentDirectory(&starting));
     let review = reviews::start(workspace.await?).send(&ctx.paths).await?;
@@ -19,7 +34,7 @@ pub(super) async fn start(ctx: &Context, space: Option<SpaceSelector>) -> Result
         id = review.id,
         workspace = review.workspace,
     );
-    ctx.emit(&message, &review)?;
+    ctx.emit(&message, review)?;
     Ok(0)
 }
 
@@ -28,7 +43,7 @@ pub(super) fn starting() -> Acting {
 }
 
 pub(super) async fn submit(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewSubmitArgs>,
     space: Option<SpaceSelector>,
     approve: bool,
     body: BodyArgs,
@@ -47,7 +62,7 @@ pub(super) async fn submit(
         review.workspace,
         review.status()
     );
-    ctx.emit(&message, &review)?;
+    ctx.emit(&message, review)?;
     Ok(0)
 }
 

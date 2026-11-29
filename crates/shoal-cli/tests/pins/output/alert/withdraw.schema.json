@@ -1,0 +1,281 @@
+{
+  "$defs": {
+    "AlertKind": {
+      "enum": [
+        "approval_requested",
+        "approval_withdrawn",
+        "push_failed",
+        "thread_posted",
+        "thread_forwarded",
+        "thread_resolved",
+        "resource_busy",
+        "port_conflict",
+        "agent_exited",
+        "agent_stopped",
+        "agent_resumed",
+        "recovery_blocked",
+        "move_finished",
+        "space_moved",
+        "workspace_removed",
+        "workspace_done",
+        "space_blocked",
+        "cleanup_failed",
+        "removal_failed",
+        "stop_failed",
+        "hook_failed",
+        "gate_unavailable",
+        "message",
+        "approval_decided",
+        "review_finished",
+        "ready_marked",
+        "gate_decided",
+        "idle_wake",
+        "wake_timer",
+        "turn_retried",
+        "chat_message_unsent",
+        "load_warning",
+        "blockers_changed",
+        "space_absorbed",
+        "base_changed",
+        "item_activity",
+        "queue_started",
+        "queue_failed",
+        "start_warned",
+        "start_failed",
+        "preparation_failed",
+        "seed_failed",
+        "caches_emptied",
+        "results_deleted",
+        "forge_limited",
+        "system_shutdown",
+        "daemon_stopped",
+        "handed_over",
+        "keep_awake_failed",
+        "repository_removed",
+        "trust_left",
+        "turn_failed",
+        "state_report_failed",
+        "environment_problem",
+        "sync_failed",
+        "access_stalled",
+        "runner_failed",
+        "jobs_rerun",
+        "config_ignored",
+        "unassign_failed",
+        "release_failed",
+        "lease_taken",
+        "hub_refused",
+        "space_conflict",
+        "space_renumbered",
+        "alert_renumbered",
+        "hub_expired",
+        "hub_package_refused",
+        "space_diverged",
+        "machine_unreachable",
+        "handover_failed",
+        "spaces_taken_over",
+        "shared_file_kept",
+        "shared_repository_failed"
+      ],
+      "type": "string"
+    },
+    "Machine": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "Recipient": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "number",
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Sender": {
+      "enum": [
+        "user",
+        "space",
+        "shoal"
+      ],
+      "type": "string"
+    },
+    "SentFile": {
+      "anyOf": [
+        {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "machine": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "machine"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "space",
+        "name"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/SentFile"
+      },
+      "type": "array"
+    },
+    "id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "kind": {
+      "$ref": "#/$defs/AlertKind"
+    },
+    "machine": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Machine"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "read": {
+      "type": "boolean"
+    },
+    "recipient": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Recipient"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sender": {
+      "$ref": "#/$defs/Sender"
+    },
+    "space": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "created_at",
+    "kind",
+    "sender",
+    "message",
+    "read"
+  ],
+  "title": "Alert",
+  "type": "object"
+}

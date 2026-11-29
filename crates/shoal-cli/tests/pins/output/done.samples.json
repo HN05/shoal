@@ -1,0 +1,23 @@
+[
+  {
+    "withdrawn": {
+      "cleanup": true,
+      "error": "error 0",
+      "head": "4083579493ce993013b9bfcee66789b25d020efb",
+      "integrated": true
+    }
+  },
+  {
+    "cleanup": false,
+    "error": "error 1",
+    "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+    "integrated": false,
+    "results": [
+      {
+        "id": 4,
+        "name": "laptop"
+      }
+    ],
+    "summary": "summary 1"
+  }
+]

@@ -1,4 +1,9 @@
 //! `shoal branch base`.
+use crate::cli::{
+    args::changes::{BaseClearArgs, BaseSetArgs, BranchBaseArgs},
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
 use anyhow::{Result, bail, ensure};
 
 use crate::client::output::workspaces::Bases;
@@ -13,17 +18,44 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn run(
-    ctx: &Context,
-    command: Option<BaseCommand>,
-    workspace: Option<SpaceSelector>,
-) -> Result<i32> {
+impl LeafCommand for BranchBaseArgs {
+    const PATH: &'static [&'static str] = &["branch", "base"];
+    type Output = Bases;
+}
+
+impl LeafCommand for BaseSetArgs {
+    const PATH: &'static [&'static str] = &["branch", "base", "set"];
+    type Output = Bases;
+}
+
+impl LeafCommand for BaseClearArgs {
+    const PATH: &'static [&'static str] = &["branch", "base", "clear"];
+    type Output = Bases;
+}
+
+pub(super) async fn run(ctx: Context, mut args: BranchBaseArgs) -> Result<i32> {
+    let command = args.command.take();
     let acting = basing(command.as_ref());
-    let (workspace, change) = match command {
-        Some(BaseCommand::Set { base, workspace }) => (workspace, Some(Change::Set(base))),
-        Some(BaseCommand::Clear { workspace }) => (workspace, Some(Change::Clear)),
-        None => (workspace, None),
-    };
+    match command {
+        Some(BaseCommand::Set(set)) => {
+            let ctx = ctx.typed(&set);
+            show(&ctx, set.workspace, Some(Change::Set(set.base)), acting).await
+        }
+        Some(BaseCommand::Clear(clear)) => {
+            let ctx = ctx.typed(&clear);
+            show(&ctx, clear.workspace, Some(Change::Clear), acting).await
+        }
+        None => show(&ctx.typed(&args), args.workspace, None, acting).await,
+    }
+}
+
+/// Make `change` to the base of `workspace`, if any, and show its base.
+async fn show<C: Prints<Bases>>(
+    ctx: &CommandContext<C>,
+    workspace: Option<SpaceSelector>,
+    change: Option<Change>,
+    acting: Acting,
+) -> Result<i32> {
     let workspace = ui::select_workspace(ctx, workspace, Fallback::CurrentDirectory(&acting));
     let workspace = workspace.await?;
     let workspace = match change {
@@ -49,7 +81,7 @@ pub(super) async fn run(
         base_workspace: workspace.base_workspace.clone(),
         stacked_workspaces: workspace.stacked_workspaces.clone(),
     };
-    ctx.show(&value, |_| {
+    ctx.show(value, |_| {
         if workspace.base_workspace.is_none() {
             outln!("No base workspace");
         }
@@ -141,10 +173,10 @@ pub(super) fn describe(workspace: &WorkspaceRef) -> String {
 /// A base to record or clear, or without one a read of it.
 pub(super) fn basing(command: Option<&BaseCommand>) -> Acting {
     match command {
-        Some(BaseCommand::Set { .. }) => {
+        Some(BaseCommand::Set(_)) => {
             Acting::request(|space| crate::client::workspaces::set_base(space, Some(String::new())))
         }
-        Some(BaseCommand::Clear { .. }) => {
+        Some(BaseCommand::Clear(_)) => {
             Acting::request(|space| crate::client::workspaces::set_base(space, None))
         }
         None => Acting::request(crate::client::workspaces::inspect),

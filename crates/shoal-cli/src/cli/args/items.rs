@@ -23,41 +23,13 @@ pub enum ItemsCommand {
     /// are recorded only. A CI run is opened or related, and watches report
     /// each time it finishes until the space is done. A thread you read is related, and its new posts
     /// reach the space: `link thread 3.2 related`.
-    Link {
-        #[command(flatten)]
-        items: RelationArgs,
-        /// Assign the issue even while another space works it.
-        #[arg(short = 'y', long)]
-        yes: bool,
-    },
+    Link(LinkArgs),
     /// Unlink a relation's items, one kind, or a selected item:
     /// `unlink assigned`, `unlink pr 43 related`, `unlink thread 3.2`.
-    Unlink {
-        #[command(flatten)]
-        items: RelationArgs,
-    },
+    Unlink(UnlinkArgs),
     /// Wait for activity on linked items, one kind, or an explicit item; `watch review` waits for a local review to end.
     #[command(group(clap::ArgGroup::new("watching_space").args(["space", "handed_over"])))]
-    Watch {
-        #[command(flatten)]
-        items: ItemArgs,
-        /// The registered repository of the item number a chat without a
-        /// repository watches, by name, ID, path or remote URL.
-        #[arg(short = 'r', long, value_name = "REPOSITORY")]
-        repo: Option<String>,
-        /// Return no updates when the wait expires (1–3600 seconds); omitted means unbounded.
-        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=3600))]
-        timeout: Option<u64>,
-        /// The workspace the wait of an earlier release names when an upgrade
-        /// hands it over to this one: an item watch with `--resume`, a
-        /// review watch with its arguments unchanged.
-        #[arg(long = "workspace", hide = true, conflicts_with = "space")]
-        handed_over: Option<SpaceSelector>,
-        /// Continue a wait across a daemon restart, as the installed release
-        /// does after an upgrade restarted the daemon.
-        #[arg(long, hide = true, requires = "watching_space")]
-        resume: bool,
-    },
+    Watch(WatchArgs),
     /// Show linked items, one kind, or a selected issue, PR, CI run, review or thread: `view ci 2765`.
     ///
     /// Issues and PRs show their status and discussion, CI runs their jobs,
@@ -65,19 +37,59 @@ pub enum ItemsCommand {
     /// and `view thread 3.2` a thread's posts.
     View(ViewArgs),
     /// Mark linked items, or the space when none are linked, ready for review.
-    Ready {
-        #[command(flatten)]
-        items: ItemArgs,
-        /// Withdraw ready-for-review marks from the selected items.
-        #[arg(long)]
-        undo: bool,
-        /// Return the PRs whose marks are withdrawn to draft, overriding [pr] draft_on_unready.
-        #[arg(long, requires = "undo", overrides_with = "no_draft")]
-        draft: bool,
-        /// Leave the PRs' draft state unchanged, overriding [pr] draft_on_unready.
-        #[arg(long, requires = "undo", overrides_with = "draft")]
-        no_draft: bool,
-    },
+    Ready(ReadyArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct LinkArgs {
+    #[command(flatten)]
+    pub items: RelationArgs,
+    /// Assign the issue even while another space works it.
+    #[arg(short = 'y', long)]
+    pub yes: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct UnlinkArgs {
+    #[command(flatten)]
+    pub items: RelationArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct WatchArgs {
+    #[command(flatten)]
+    pub items: ItemArgs,
+    /// The registered repository of the item number a chat without a
+    /// repository watches, by name, ID, path or remote URL.
+    #[arg(short = 'r', long, value_name = "REPOSITORY")]
+    pub repo: Option<String>,
+    /// Return no updates when the wait expires (1–3600 seconds); omitted means unbounded.
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=3600))]
+    pub timeout: Option<u64>,
+    /// The workspace the wait of an earlier release names when an upgrade
+    /// hands it over to this one: an item watch with `--resume`, a
+    /// review watch with its arguments unchanged.
+    #[arg(long = "workspace", hide = true, conflicts_with = "space")]
+    pub handed_over: Option<SpaceSelector>,
+    /// Continue a wait across a daemon restart, as the installed release
+    /// does after an upgrade restarted the daemon.
+    #[arg(long, hide = true, requires = "watching_space")]
+    pub resume: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ReadyArgs {
+    #[command(flatten)]
+    pub items: ItemArgs,
+    /// Withdraw ready-for-review marks from the selected items.
+    #[arg(long)]
+    pub undo: bool,
+    /// Return the PRs whose marks are withdrawn to draft, overriding [pr] draft_on_unready.
+    #[arg(long, requires = "undo", overrides_with = "no_draft")]
+    pub draft: bool,
+    /// Leave the PRs' draft state unchanged, overriding [pr] draft_on_unready.
+    #[arg(long, requires = "undo", overrides_with = "draft")]
+    pub no_draft: bool,
 }
 
 #[derive(Debug, Args)]

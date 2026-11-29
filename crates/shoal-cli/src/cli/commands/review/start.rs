@@ -1,5 +1,7 @@
 //! `shoal review run`.
+use crate::cli::args::changes::ReviewRunArgs;
 use crate::cli::ui::Acting;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 use std::{ffi::OsString, path::Path};
@@ -11,7 +13,6 @@ use crate::{
     agent::{Agent, ModelChoice},
     cli::{
         client,
-        context::Context,
         ui::{self, Fallback},
     },
     config::Effective,
@@ -107,8 +108,13 @@ enum Subject {
     },
 }
 
+impl LeafCommand for ReviewRunArgs {
+    const PATH: &'static [&'static str] = &["review", "run"];
+    type Output = shoal_protocol::reviews::Review;
+}
+
 pub(super) async fn start(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewRunArgs>,
     target: Target,
     reviewer: Reviewer,
     model: ModelChoice,
@@ -159,7 +165,10 @@ pub(super) async fn start(
     }
 }
 
-async fn chat_pull(ctx: &Context, chat: &Space) -> Result<(Repository, ItemInput)> {
+async fn chat_pull(
+    ctx: &CommandContext<ReviewRunArgs>,
+    chat: &Space,
+) -> Result<(Repository, ItemInput)> {
     let url = match chat.links.prs.as_slice() {
         [pr] => pr.url.clone(),
         [] => bail!("{} links no PR; pass --pr or a PR URL", chat.name),
@@ -178,7 +187,7 @@ async fn chat_pull(ctx: &Context, chat: &Space) -> Result<(Repository, ItemInput
 /// without its review command or the templates `model` needs. Choosing
 /// whether to post, or having no manual review command, chooses an agent.
 async fn check_reviewer(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewRunArgs>,
     repo: &Repository,
     reviewer: &Reviewer,
     post: Option<bool>,
@@ -226,7 +235,11 @@ impl Reviewer {
 
 /// The PR `input` names in the repository of `context`, before a
 /// workspace is opened or updated for it.
-async fn read_pull(ctx: &Context, context: ItemContext, input: ItemInput) -> Result<PullRequest> {
+async fn read_pull(
+    ctx: &CommandContext<ReviewRunArgs>,
+    context: ItemContext,
+    input: ItemInput,
+) -> Result<PullRequest> {
     let read = client::pull_request(&ctx.paths, context, input);
     ctx.progress("Reading PR", read).await
 }
@@ -234,7 +247,7 @@ async fn read_pull(ctx: &Context, context: ItemContext, input: ItemInput) -> Res
 /// Review `pull` in the workspace that owns its head branch, opening one
 /// from origin that is compared against the PR's base when none does.
 async fn pull_request(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewRunArgs>,
     repo: &Repository,
     pull: PullRequest,
     reviewer: Reviewer,
@@ -325,7 +338,7 @@ async fn pull_request(
 /// A new workspace at a commit needs no setup, since the reviewer only reads a
 /// checkout.
 async fn fork_pull_workspace(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewRunArgs>,
     repo: &Repository,
     pull: &PullRequest,
 ) -> Result<SpaceId> {
@@ -361,7 +374,7 @@ async fn fork_pull_workspace(
 /// The review must see the author's latest commits; local commits ahead of the
 /// head stay as they are.
 async fn update_to_head(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewRunArgs>,
     repo: &Path,
     workspace: &Workspace,
     head: &BranchName,
@@ -380,7 +393,7 @@ async fn update_to_head(
 }
 
 async fn run(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewRunArgs>,
     workspace: Option<SpaceSelector>,
     reviewer: Reviewer,
     subject: Subject,
@@ -432,7 +445,10 @@ async fn run(
 
 /// The review command reads the checkout, so a HEAD that moved past the PR head
 /// would review commits the PR does not have.
-async fn ensure_at_pull_head(ctx: &Context, workspace: &SpaceSelector) -> Result<()> {
+async fn ensure_at_pull_head(
+    ctx: &CommandContext<ReviewRunArgs>,
+    workspace: &SpaceSelector,
+) -> Result<()> {
     let workspace = crate::client::workspaces::inspect(workspace.clone())
         .send(&ctx.paths)
         .await?
@@ -458,7 +474,7 @@ fn configured_reviewer(settings: &Effective) -> Option<Agent> {
 }
 
 async fn queue(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewRunArgs>,
     workspace: SpaceSelector,
     settings: &Effective,
     agent: Option<Agent>,
@@ -485,7 +501,7 @@ async fn queue(
         review.author.label(),
         id = review.id,
     );
-    ctx.emit(&message, &review)?;
+    ctx.emit(&message, review)?;
     Ok(0)
 }
 

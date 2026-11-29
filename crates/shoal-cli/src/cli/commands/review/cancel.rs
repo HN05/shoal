@@ -1,4 +1,6 @@
 //! `shoal review cancel`.
+use crate::cli::args::changes::ReviewCancelArgs;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::{Context as _, Result};
 
 use crate::client::reviews::{self, PreparedReview};
@@ -13,8 +15,13 @@ use shoal_protocol::space_names::SpaceSelector;
 /// or this runs in, or its queued or running one, a chat's that of one of
 /// its linked PRs; in the space this runs in with nothing to cancel, or
 /// outside every space, the caller's only pending review.
+impl LeafCommand for ReviewCancelArgs {
+    const PATH: &'static [&'static str] = &["review", "cancel"];
+    type Output = shoal_protocol::reviews::Review;
+}
+
 pub(super) async fn cancel(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewCancelArgs>,
     id: Option<ReviewId>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
@@ -30,7 +37,7 @@ pub(super) async fn cancel(
         },
     };
     let review = cancelling.send(&ctx.paths).await?;
-    ctx.emit(&format!("Review {} cancelled.", review.id), &review)?;
+    ctx.emit(&format!("Review {} cancelled.", review.id), review)?;
     Ok(0)
 }
 

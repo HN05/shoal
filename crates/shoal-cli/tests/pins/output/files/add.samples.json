@@ -1,0 +1,130 @@
+[
+  [
+    {
+      "attached_by": {
+        "agent": "agent 0",
+        "execution": "execution 0",
+        "kind": "agent",
+        "session": "session 0"
+      },
+      "bytes": 3,
+      "created_at": 1795900000,
+      "expires_at": 1795900000,
+      "id": 3,
+      "name": "fix-login",
+      "path": "/home/user/src/repo-0/path",
+      "session": {
+        "agent": "agent 0",
+        "file": "/home/user/src/repo-0/file",
+        "integration": "claude",
+        "session": "session 0"
+      },
+      "source": "message",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "fix-login"
+      }
+    },
+    {
+      "attached_by": {
+        "kind": "user"
+      },
+      "bytes": 4,
+      "created_at": 1795900060,
+      "id": 4,
+      "machine": "laptop",
+      "name": "laptop",
+      "source": "added",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "kind": "chat",
+        "name": "laptop"
+      },
+      "title": "title 1"
+    },
+    {
+      "attached_by": {
+        "agent": "agent 2",
+        "execution": "execution 2",
+        "kind": "agent"
+      },
+      "bytes": 5,
+      "created_at": 1795900120,
+      "id": 5,
+      "name": "Plan",
+      "path": "/home/user/src/repo-2/path",
+      "session": {
+        "agent": "agent 2",
+        "file": "/home/user/src/repo-2/file",
+        "integration": "codex",
+        "session": "session 2",
+        "transcript": true
+      },
+      "source": "result",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "kind": "workspace",
+        "name": "Plan"
+      }
+    },
+    {
+      "attached_by": {
+        "agent": "agent 3",
+        "execution": "execution 3",
+        "kind": "agent"
+      },
+      "bytes": 6,
+      "created_at": 1795900180,
+      "id": 6,
+      "machine": "fix-login",
+      "name": "fix-login",
+      "session": {
+        "agent": "agent 3",
+        "file": "/home/user/src/repo-3/file",
+        "integration": "none",
+        "session": "session 3"
+      },
+      "source": "alert",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "kind": "chat",
+        "name": "fix-login"
+      }
+    },
+    {
+      "attached_by": {
+        "kind": "user"
+      },
+      "bytes": 7,
+      "created_at": 1795900240,
+      "id": 7,
+      "name": "laptop",
+      "path": "/home/user/src/repo-4/path",
+      "source": "thread",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "kind": "workspace",
+        "name": "laptop"
+      }
+    },
+    {
+      "attached_by": {
+        "agent": "agent 5",
+        "execution": "execution 5",
+        "kind": "agent"
+      },
+      "bytes": 8,
+      "created_at": 1795900300,
+      "id": 8,
+      "machine": "Plan",
+      "name": "Plan",
+      "source": "handoff",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "kind": "chat",
+        "name": "Plan"
+      }
+    }
+  ]
+]

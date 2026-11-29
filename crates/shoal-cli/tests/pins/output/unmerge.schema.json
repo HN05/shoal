@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "$ref": "#/$defs/BranchName"
+    },
+    "branch_recreated": {
+      "type": "boolean"
+    },
+    "commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "default_branch": {
+      "$ref": "#/$defs/BranchName"
+    },
+    "previous_commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "replayed": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "source": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "workspace_id",
+    "repository_id",
+    "branch",
+    "default_branch",
+    "source",
+    "previous_commit",
+    "commit",
+    "replayed"
+  ],
+  "title": "Unmerged",
+  "type": "object"
+}

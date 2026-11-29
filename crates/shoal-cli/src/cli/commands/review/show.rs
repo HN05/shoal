@@ -1,5 +1,10 @@
 //! `review ls`, `view review`, `watch review`, and the latest review `shoal
 //! view` shows.
+use crate::cli::args::changes::ReviewLsArgs;
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
 use anyhow::Result;
 
 use crate::client::reviews;
@@ -16,8 +21,13 @@ use shoal_protocol::{space_names::SpaceSelector, threads::Thread};
 
 /// List the reviews of the space, a chat's those of its linked PRs, else
 /// the repository's, else every one, newest first.
+impl LeafCommand for ReviewLsArgs {
+    const PATH: &'static [&'static str] = &["review", "ls"];
+    type Output = Vec<Review>;
+}
+
 pub(in crate::cli::commands) async fn list(
-    ctx: &Context,
+    ctx: &CommandContext<ReviewLsArgs>,
     workspace: Option<SpaceSelector>,
     repository: Option<String>,
 ) -> Result<i32> {
@@ -25,7 +35,7 @@ pub(in crate::cli::commands) async fn list(
         && let Some(chat) = super::chat(ctx, workspace.as_ref()).await?
     {
         let reviews = super::chat_reviews(ctx, &chat).await?;
-        ctx.show(&reviews, |reviews| render_list(reviews, ctx.json))?;
+        ctx.show(reviews, |reviews| render_list(reviews, ctx.json))?;
         return Ok(0);
     }
     let workspace = match (workspace, &repository) {
@@ -42,25 +52,25 @@ pub(in crate::cli::commands) async fn list(
     let reviews = reviews::list(workspace, repository)
         .send(&ctx.paths)
         .await?;
-    ctx.show(&reviews, |reviews| render_list(reviews, ctx.json))?;
+    ctx.show(reviews, |reviews| render_list(reviews, ctx.json))?;
     Ok(0)
 }
 
-pub(in crate::cli::commands) async fn view(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn view<C: Prints<Review>>(
+    ctx: &CommandContext<C>,
     id: Option<ReviewId>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace = selected(ctx, id, workspace).await?;
     let review = reviews::show(workspace, id).send(&ctx.paths).await?;
-    ctx.show(&review, |review| render(review, Palette::stdout(ctx.json)))?;
+    ctx.show(review, |review| render(review, Palette::stdout(ctx.json)))?;
     Ok(0)
 }
 
 /// The wait outlasts a daemon restart, and an upgrade's protocol change
 /// continues it from the installed binary.
-pub(in crate::cli::commands) async fn watch(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn watch<C: Prints<Review>>(
+    ctx: &CommandContext<C>,
     id: Option<ReviewId>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
@@ -70,7 +80,7 @@ pub(in crate::cli::commands) async fn watch(
         .await
         .map_err(|error| executable.resume_or(error, arguments))?;
     let review = reviews::show(None, Some(id)).send(&ctx.paths).await?;
-    ctx.show(&review, |review| render(review, Palette::stdout(ctx.json)))?;
+    ctx.show(review, |review| render(review, Palette::stdout(ctx.json)))?;
     Ok(0)
 }
 

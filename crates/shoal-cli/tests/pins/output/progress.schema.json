@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "BlockerKind": {
+      "enum": [
+        "space",
+        "launch",
+        "issue",
+        "pr",
+        "ci_run",
+        "setup"
+      ],
+      "type": "string"
+    },
+    "Progress": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
+        "current": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "status",
+        "steps",
+        "current",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "RecordedBlocker": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BlockerKind"
+        },
+        "lookup_failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "name",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "done"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Progress"
+    },
+    {
+      "type": "null"
+    }
+  ],
+  "title": "Nullable_Progress"
+}

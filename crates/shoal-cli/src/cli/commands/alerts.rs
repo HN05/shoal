@@ -1,4 +1,10 @@
 //! `shoal alert`: listing, following, withdrawing and clearing alerts.
+use crate::cli::args::coordination::{AlertClearArgs, AlertWithdrawArgs};
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
+use crate::client::output::alerts::AlertListing;
 use std::io::{IsTerminal, Write};
 
 use anyhow::{Result, ensure};
@@ -29,7 +35,22 @@ struct Listing {
     marks_read: bool,
 }
 
-pub(super) async fn list(ctx: &Context, args: AlertListArgs) -> Result<i32> {
+impl LeafCommand for AlertListArgs {
+    const PATH: &'static [&'static str] = &["alert", "list"];
+    type Output = AlertListing;
+}
+
+impl LeafCommand for AlertClearArgs {
+    const PATH: &'static [&'static str] = &["alert", "clear"];
+    type Output = shoal_protocol::alerts::Cleared;
+}
+
+impl LeafCommand for AlertWithdrawArgs {
+    const PATH: &'static [&'static str] = &["alert", "withdraw"];
+    type Output = shoal_protocol::alerts::Alert;
+}
+
+pub(super) async fn list(ctx: &CommandContext<AlertListArgs>, args: AlertListArgs) -> Result<i32> {
     if args.follow {
         return follow(ctx, args.keep_unread, args.resume.unwrap_or_default()).await;
     }
@@ -115,8 +136,8 @@ pub(super) async fn sending_space(ctx: &Context) -> Result<Option<SpaceSelector>
     }
 }
 
-fn print(ctx: &Context, shown: &[Alert], unread: bool) -> Result<()> {
-    ctx.show(&shown.to_vec(), |shown| {
+fn print(ctx: &CommandContext<AlertListArgs>, shown: &[Alert], unread: bool) -> Result<()> {
+    ctx.show(shown.to_vec(), |shown| {
         let now = crate::time::UnixTime::now();
         let rows = shown.iter().map(|alert| cells(alert, now)).collect();
         let lines = ui::aligned(rows, Palette::stdout(ctx.json));
@@ -147,10 +168,10 @@ async fn remaining(ctx: &Context, shown: &[Alert], keep_unread: bool) -> Result<
     Ok(())
 }
 
-pub(super) async fn clear(ctx: &Context) -> Result<i32> {
+pub(super) async fn clear(ctx: &CommandContext<AlertClearArgs>) -> Result<i32> {
     refuse_workspace_processes(ctx)?;
     let cleared = alerts::clear(&ctx.paths).await?;
-    ctx.show(&cleared, |cleared| match cleared.cleared {
+    ctx.show(cleared, |cleared| match cleared.cleared {
         0 => outln!("No alerts"),
         n => outln!("Cleared {n} alert{}", if n == 1 { "" } else { "s" }),
     })?;
@@ -170,8 +191,8 @@ pub(super) fn refuse_workspace_processes(ctx: &Context) -> Result<()> {
 
 /// Withdraw the alert `id`, or the one a list `shown` it as, which a hub may
 /// since have given a newer alert's number.
-pub(super) async fn withdraw(
-    ctx: &Context,
+pub(super) async fn withdraw<C: Prints<Alert>>(
+    ctx: &CommandContext<C>,
     id: i64,
     shown: Option<ShownAlert>,
     space: Option<SpaceSelector>,
@@ -180,7 +201,7 @@ pub(super) async fn withdraw(
     let withdrawn = alerts::withdraw(&ctx.paths, id, shown, space, from).await?;
     ctx.emit(
         &format!("Withdrew alert {id}: {}", withdrawn.message),
-        &withdrawn,
+        withdrawn,
     )?;
     Ok(0)
 }
@@ -188,7 +209,11 @@ pub(super) async fn withdraw(
 /// The daemon marks each alert read as it delivers it unless `keep_unread`. On
 /// a terminal, each alert is also raised as a terminal notification, so the
 /// emulator can show it while another window has focus.
-async fn follow(ctx: &Context, keep_unread: bool, after: AlertCursor) -> Result<i32> {
+async fn follow(
+    ctx: &CommandContext<AlertListArgs>,
+    keep_unread: bool,
+    after: AlertCursor,
+) -> Result<i32> {
     refuse_workspace_processes(ctx)?;
     let executable = Executable::current();
     let mut watch = Watch::start(&ctx.paths, keep_unread, after).await?;
@@ -199,7 +224,7 @@ async fn follow(ctx: &Context, keep_unread: bool, after: AlertCursor) -> Result<
             let delivered = watch.delivered().to_string();
             executable.resume_or(error, || arguments_with("--resume", Some(delivered)))
         })?;
-        ctx.show(&alert, |alert| {
+        ctx.show(alert.clone(), |alert| {
             outln!("{}", render(alert, palette, crate::time::UnixTime::now()));
         })?;
         if raise {

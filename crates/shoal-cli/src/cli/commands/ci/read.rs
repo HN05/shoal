@@ -1,11 +1,15 @@
 //! `shoal view ci` and `shoal ci ls`.
+use crate::cli::args::ci::ListArgs as CiListArgs;
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
 use anyhow::{Context as _, Result};
 
 use crate::{
     cli::{
         args::items::ItemArgs,
         commands::{items::select_item_target, view as items_view},
-        context::Context,
     },
     client::views,
     forge::{
@@ -24,13 +28,21 @@ use shoal_forge::ci::run_view::validate_filter;
 use shoal_protocol::protocol::RunsOf;
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(in crate::cli::commands) async fn view(
-    ctx: &Context,
+impl LeafCommand for CiListArgs {
+    const PATH: &'static [&'static str] = &["ci", "ls"];
+    type Output = Vec<Run>;
+}
+
+pub(in crate::cli::commands) async fn view<C>(
+    ctx: &CommandContext<C>,
     items: ItemArgs,
     repo: Option<String>,
     job: Option<JobRef>,
     web: bool,
-) -> Result<i32> {
+) -> Result<i32>
+where
+    C: Prints<crate::forge::ci::checks::CheckLog> + Prints<RunView> + Prints<Vec<String>>,
+{
     let run = (items.selection()?.input).context("view ci needs a run's number or URL")?;
     let reading = {
         let run = run.clone();
@@ -45,24 +57,28 @@ pub(in crate::cli::commands) async fn view(
     let target = &target;
     if let Some(job) = job {
         let log = views::job_log(&ctx.paths, target, &run, job).await?;
-        ctx.show(&log, items_view::render_log)?;
+        ctx.show(log, items_view::render_log)?;
         return Ok(0);
     }
     let view = ctx
         .progress("Reading run", views::read_run(&ctx.paths, target, &run))
         .await?;
-    ctx.show(&view, |view| render_run(view, &[]))?;
+    ctx.show(view, |view| render_run(view, &[]))?;
     Ok(0)
 }
 
-async fn open(ctx: &Context, target: RepoTarget, run: ItemInput) -> Result<i32> {
+async fn open<C: Prints<Vec<String>>>(
+    ctx: &CommandContext<C>,
+    target: RepoTarget,
+    run: ItemInput,
+) -> Result<i32> {
     items_view::may_open_browser(ctx)?;
     let run = crate::client::ci::run(target, run).send(&ctx.paths).await?;
     items_view::open_urls(ctx, vec![run.url])
 }
 
 pub(super) async fn list(
-    ctx: &Context,
+    ctx: &CommandContext<CiListArgs>,
     space: Option<SpaceSelector>,
     repo: Option<String>,
     pr: Option<ItemInput>,
@@ -80,7 +96,7 @@ pub(super) async fn list(
     let runs = crate::client::ci::runs(target, of, filter)
         .send(&ctx.paths)
         .await?;
-    ctx.show(&runs, render_runs)?;
+    ctx.show(runs, render_runs)?;
     Ok(0)
 }
 

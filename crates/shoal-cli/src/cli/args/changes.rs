@@ -18,72 +18,90 @@ pub enum BranchCommand {
     /// Rename a workspace's Git branch; the workspace keeps its name and
     /// worktree directory.
     #[command(allow_missing_positional = true)]
-    Rename {
-        workspace: Option<SpaceSelector>,
-        /// New literal Git branch name.
-        branch: String,
-    },
+    Rename(BranchRenameArgs),
     /// Show, set or clear the workspace a stacked workspace builds on.
     #[command(args_conflicts_with_subcommands = true)]
-    Base {
-        #[command(subcommand)]
-        command: Option<BaseCommand>,
-        workspace: Option<SpaceSelector>,
-    },
+    Base(BranchBaseArgs),
     /// List the branches on the forge of the space's repository, or another
     /// one, with what decides whether each can go: whether the default
     /// branch has its changes, the open PRs it is the head of and the space
     /// whose branch it is. Local branches are Git's.
-    Ls {
-        /// Space, a workspace or chat, whose repository to list; defaults to
-        /// the current workspace or chat, or a picker.
-        #[arg(short = 's', long, conflicts_with = "repo")]
-        space: Option<SpaceSelector>,
-        #[command(flatten)]
-        repo: TargetRepo,
-        /// List only the branches whose changes the default branch has.
-        #[arg(long, conflicts_with = "unmerged")]
-        merged: bool,
-        /// List only the branches whose changes the default branch lacks.
-        #[arg(long)]
-        unmerged: bool,
-    },
+    Ls(BranchLsArgs),
     /// Delete branches on the forge of the space's repository, or another
     /// one, each at the commit it points to; one that cannot go keeps them
     /// all. A workspace process deletes them as its `push` permission allows,
     /// and keeps its local branch.
-    Delete {
-        /// Branches to delete, as `shoal branch ls` names them.
-        #[arg(required = true, value_name = "BRANCH")]
-        branches: Vec<String>,
-        /// Space, a workspace or chat, whose repository to delete them in;
-        /// defaults to the current workspace or chat, or a picker.
-        #[arg(short = 's', long, conflicts_with = "repo")]
-        space: Option<SpaceSelector>,
-        #[command(flatten)]
-        repo: TargetRepo,
-        /// Delete them even where the default branch lacks their changes.
-        #[arg(long)]
-        force: bool,
-    },
+    Delete(BranchDeleteArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct BranchRenameArgs {
+    pub workspace: Option<SpaceSelector>,
+    /// New literal Git branch name.
+    pub branch: String,
+}
+
+#[derive(Debug, Args)]
+pub struct BranchBaseArgs {
+    #[command(subcommand)]
+    pub command: Option<BaseCommand>,
+    pub workspace: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct BranchLsArgs {
+    /// Space, a workspace or chat, whose repository to list; defaults to
+    /// the current workspace or chat, or a picker.
+    #[arg(short = 's', long, conflicts_with = "repo")]
+    pub space: Option<SpaceSelector>,
+    #[command(flatten)]
+    pub repo: TargetRepo,
+    /// List only the branches whose changes the default branch has.
+    #[arg(long, conflicts_with = "unmerged")]
+    pub merged: bool,
+    /// List only the branches whose changes the default branch lacks.
+    #[arg(long)]
+    pub unmerged: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct BranchDeleteArgs {
+    /// Branches to delete, as `shoal branch ls` names them.
+    #[arg(required = true, value_name = "BRANCH")]
+    pub branches: Vec<String>,
+    /// Space, a workspace or chat, whose repository to delete them in;
+    /// defaults to the current workspace or chat, or a picker.
+    #[arg(short = 's', long, conflicts_with = "repo")]
+    pub space: Option<SpaceSelector>,
+    #[command(flatten)]
+    pub repo: TargetRepo,
+    /// Delete them even where the default branch lacks their changes.
+    #[arg(long)]
+    pub force: bool,
 }
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum BaseCommand {
     /// Record the workspace whose branch this workspace builds on.
-    Set {
-        /// Workspace number or ID, or a branch, in the same repository;
-        /// omit to choose one.
-        base: Option<String>,
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Set(BaseSetArgs),
     /// Remove the recorded base workspace.
-    Clear {
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Clear(BaseClearArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct BaseSetArgs {
+    /// Workspace number or ID, or a branch, in the same repository;
+    /// omit to choose one.
+    pub base: Option<String>,
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct BaseClearArgs {
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -96,27 +114,12 @@ pub enum ChangesCommand {
     },
     /// Show changes since the branch's fork point, or with --thread the
     /// changes agents made for a thread.
-    Diff {
-        workspace: Option<SpaceSelector>,
-        /// Show the changes made for this thread instead, such as 3.4.
-        #[arg(long, conflicts_with = "workspace")]
-        thread: Option<shoal_protocol::threads::ThreadNumber>,
-        /// Only those made since this post of the thread, numbered as shoal
-        /// view thread shows them.
-        #[arg(long, value_name = "POST", requires = "thread")]
-        since: Option<u32>,
-    },
+    Diff(DiffArgs),
     /// Check whether the branch merges cleanly into another branch.
     ///
     /// Compares committed HEAD with the target: by default the base workspace's
     /// branch, otherwise the default branch. Exits 1 on conflicts.
-    Conflicts {
-        /// Branch or commit to merge into.
-        target: Option<String>,
-        /// Workspace to check; defaults to the current workspace or picker.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Conflicts(ConflictsArgs),
     /// Review a workspace's committed changes or a PR; each finding is a thread.
     Review {
         #[command(subcommand)]
@@ -145,11 +148,35 @@ pub enum ChangesCommand {
     /// local merge as its `push` permission allows.
     Merge(crate::cli::args::merge::MergeArgs),
     /// Undo a workspace's latest local merge into the default branch while it is unpushed.
-    Unmerge {
-        /// Workspace whose merge to undo; defaults to the current workspace or a picker.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-    },
+    Unmerge(UnmergeArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DiffArgs {
+    pub workspace: Option<SpaceSelector>,
+    /// Show the changes made for this thread instead, such as 3.4.
+    #[arg(long, conflicts_with = "workspace")]
+    pub thread: Option<shoal_protocol::threads::ThreadNumber>,
+    /// Only those made since this post of the thread, numbered as shoal
+    /// view thread shows them.
+    #[arg(long, value_name = "POST", requires = "thread")]
+    pub since: Option<u32>,
+}
+
+#[derive(Debug, Args)]
+pub struct ConflictsArgs {
+    /// Branch or commit to merge into.
+    pub target: Option<String>,
+    /// Workspace to check; defaults to the current workspace or picker.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct UnmergeArgs {
+    /// Workspace whose merge to undo; defaults to the current workspace or a picker.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -159,265 +186,337 @@ pub enum ReviewCommand {
     ///
     /// The reviewer runs once in the background, read-only, and its findings
     /// arrive as a message.
-    Run {
-        /// Space to review, a workspace's changes or a chat's linked PR, by
-        /// number or ID, or a PR URL.
-        space: Option<String>,
-        /// Review this PR in the workspace that owns its head branch, opening one when none does.
-        #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "space", value_parser = pull_input)]
-        pr: Option<crate::forge::items::reference::ItemInput>,
-        /// Registered repository of the PR; defaults to the URL's repository or the current checkout/workspace.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-        /// Post the review on the PR, overriding [review] post.
-        #[arg(long, overrides_with = "no_post", conflicts_with = "manual")]
-        post: bool,
-        /// Keep the PR review local, overriding [review] post.
-        #[arg(long, overrides_with = "post", conflicts_with = "manual")]
-        no_post: bool,
-        /// Run the configured `review` command without asking.
-        #[arg(long, conflicts_with_all = ["agent", "model", "effort"])]
-        manual: bool,
-        /// Review with this agent, overriding [review] agent.
-        #[arg(short = 'a', long, value_parser = AgentParser)]
-        agent: Option<Agent>,
-        #[command(flatten)]
-        model: ModelArgs,
-        /// Arguments forwarded to the configured review command.
-        #[arg(last = true)]
-        args: Vec<OsString>,
-    },
+    Run(ReviewRunArgs),
     /// Start your own review of a workspace's work.
     ///
     /// Threads you open towards it without --kind are its comments, which
     /// reach its agent together when you submit it with shoal review
     /// submit.
-    Start {
-        /// Workspace to review, by number or ID; defaults to the current
-        /// workspace or a picker.
-        space: Option<SpaceSelector>,
-    },
+    Start(ReviewStartArgs),
     /// Submit your pending review: its comments reach the workspace's agent
     /// together, and the review gates count it at the workspace's HEAD.
-    Submit {
-        /// Workspace whose pending review to submit; defaults to the one
-        /// this runs in, else your only one.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        /// Approve the work, which a review without comments needs to
-        /// count for the review gates.
-        #[arg(long)]
-        approve: bool,
-        /// The review's summary.
-        #[command(flatten)]
-        body: crate::cli::args::BodyArgs,
-    },
+    Submit(ReviewSubmitArgs),
     /// List reviews with their state and unresolved findings, newest first.
-    Ls {
-        /// Space whose reviews to list, a workspace or a chat, whose reviews
-        /// are those of its linked PRs; defaults to the current workspace or
-        /// chat, else every review.
-        space: Option<SpaceSelector>,
-        /// List the reviews of this registered repository's workspaces.
-        #[arg(short = 'r', long = "repo", conflicts_with = "space")]
-        repository: Option<String>,
-    },
+    Ls(ReviewLsArgs),
     /// Cancel a queued or running review, or drop a pending one with its
     /// comments; defaults to the space's, else your only pending review.
-    Cancel {
-        /// Review ID.
-        id: Option<ReviewId>,
-        /// Space, a workspace or chat, whose review to cancel; defaults to
-        /// the current workspace or chat, or a picker.
-        #[arg(short = 's', long, conflicts_with = "id")]
-        space: Option<SpaceSelector>,
-    },
+    Cancel(ReviewCancelArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewRunArgs {
+    /// Space to review, a workspace's changes or a chat's linked PR, by
+    /// number or ID, or a PR URL.
+    pub space: Option<String>,
+    /// Review this PR in the workspace that owns its head branch, opening one when none does.
+    #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "space", value_parser = pull_input)]
+    pub pr: Option<crate::forge::items::reference::ItemInput>,
+    /// Registered repository of the PR; defaults to the URL's repository or the current checkout/workspace.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+    /// Post the review on the PR, overriding [review] post.
+    #[arg(long, overrides_with = "no_post", conflicts_with = "manual")]
+    pub post: bool,
+    /// Keep the PR review local, overriding [review] post.
+    #[arg(long, overrides_with = "post", conflicts_with = "manual")]
+    pub no_post: bool,
+    /// Run the configured `review` command without asking.
+    #[arg(long, conflicts_with_all = ["agent", "model", "effort"])]
+    pub manual: bool,
+    /// Review with this agent, overriding [review] agent.
+    #[arg(short = 'a', long, value_parser = AgentParser)]
+    pub agent: Option<Agent>,
+    #[command(flatten)]
+    pub model: ModelArgs,
+    /// Arguments forwarded to the configured review command.
+    #[arg(last = true)]
+    pub args: Vec<OsString>,
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewStartArgs {
+    /// Workspace to review, by number or ID; defaults to the current
+    /// workspace or a picker.
+    pub space: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewSubmitArgs {
+    /// Workspace whose pending review to submit; defaults to the one
+    /// this runs in, else your only one.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// Approve the work, which a review without comments needs to
+    /// count for the review gates.
+    #[arg(long)]
+    pub approve: bool,
+    /// The review's summary.
+    #[command(flatten)]
+    pub body: crate::cli::args::BodyArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewLsArgs {
+    /// Space whose reviews to list, a workspace or a chat, whose reviews
+    /// are those of its linked PRs; defaults to the current workspace or
+    /// chat, else every review.
+    pub space: Option<SpaceSelector>,
+    /// List the reviews of this registered repository's workspaces.
+    #[arg(short = 'r', long = "repo", conflicts_with = "space")]
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewCancelArgs {
+    /// Review ID.
+    pub id: Option<ReviewId>,
+    /// Space, a workspace or chat, whose review to cancel; defaults to
+    /// the current workspace or chat, or a picker.
+    #[arg(short = 's', long, conflicts_with = "id")]
+    pub space: Option<SpaceSelector>,
 }
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum PrCommand {
     /// List or search the PRs of the workspace's repository or another one, newest first.
-    Ls(ListArgs),
+    Ls(PrLsArgs),
     /// Push the workspace branch, open a PR for it or find its open PR, and link it.
-    Open {
-        /// Workspace to use; defaults to the current workspace or picker.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-        #[command(flatten)]
-        pull: OpenPullArgs,
-    },
+    Open(PrOpenArgs),
     /// Open a PR that reverts a merged PR.
     ///
     /// The forge opens it where it reverts PRs, as shoal forge capabilities
     /// shows; otherwise Shoal reverts the merge with git revert on a new
     /// branch in a new workspace, which goes once the revert merges.
-    Revert {
-        #[command(flatten)]
-        item: RevertedPr,
-        #[command(flatten)]
-        revert: RevertArgs,
-    },
+    Revert(PrRevertArgs),
     /// Change a PR's title, description, base, labels, reviewers, assignees, milestone or draft state.
-    Edit {
-        #[command(flatten)]
-        item: ItemSelector,
-        #[command(flatten)]
-        edit: PrEditArgs,
-    },
+    Edit(PrEditArgs),
     /// List the users and teams who can review a PR, named as --add-reviewer takes them.
-    Reviewers {
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    Reviewers(PrReviewersArgs),
     /// Comment on a PR, or edit a comment you wrote.
-    Comment {
-        #[command(flatten)]
-        item: ItemSelector,
-        #[command(flatten)]
-        body: BodyArgs,
-        #[command(flatten)]
-        files: AttachArgs,
-        /// Replace the body of this comment or inline comment instead, by its ID as `shoal view` shows it.
-        #[arg(long, value_name = "ID")]
-        edit: Option<CommentId>,
-    },
+    Comment(PrCommentArgs),
     /// Review a PR: a body, comments on lines of its diff and a verdict.
     ///
     /// Approving and requesting changes use your own login; a workspace
     /// process gives them as the host's `review_token`, as its `pr_review`
     /// permission allows.
-    Review {
-        #[command(flatten)]
-        item: ItemSelector,
-        #[command(flatten)]
-        review: ReviewArgs,
-    },
+    Review(PrReviewArgs),
     /// Add a reaction to a PR or one of its comments, or remove it.
-    React {
-        #[command(flatten)]
-        reaction: ReactArgs,
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    React(PrReactArgs),
     /// Reply in the thread of a review comment.
-    Reply {
-        /// ID of any comment in the thread, as `shoal view` shows it.
-        comment: CommentId,
-        #[command(flatten)]
-        item: ItemSelector,
-        #[command(flatten)]
-        body: BodyArgs,
-    },
+    Reply(PrReplyArgs),
     /// Resolve the thread of a review comment, after replying with the body given.
-    Resolve {
-        /// ID of any comment in the thread, as `shoal view` shows it.
-        comment: CommentId,
-        #[command(flatten)]
-        item: ItemSelector,
-        #[command(flatten)]
-        body: BodyArgs,
-        #[command(flatten)]
-        confirmation: ConfirmationArgs,
-    },
+    Resolve(PrResolveArgs),
     /// Unresolve the thread of a review comment.
-    Unresolve {
-        /// ID of any comment in the thread, as `shoal view` shows it.
-        comment: CommentId,
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    Unresolve(PrUnresolveArgs),
     /// Close a PR without merging it.
-    Close {
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    Close(PrCloseArgs),
     /// Reopen a closed PR.
-    Reopen {
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    Reopen(PrReopenArgs),
     /// Update a PR's branch from its base on the forge.
-    Update {
-        #[command(flatten)]
-        item: ItemSelector,
-        /// How to take in the base's commits.
-        #[arg(short = 'X', long, value_enum, default_value = "merge")]
-        method: crate::forge::items::action::UpdateMethod,
-    },
+    Update(PrUpdateArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct PrOpenArgs {
+    /// Workspace to use; defaults to the current workspace or picker.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
+    #[command(flatten)]
+    pub pull: OpenPullArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct PrRevertArgs {
+    #[command(flatten)]
+    pub item: RevertedPr,
+    #[command(flatten)]
+    pub revert: RevertArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct PrEditArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+    #[command(flatten)]
+    pub edit: PrChanges,
+}
+
+#[derive(Debug, Args)]
+pub struct PrReviewersArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+}
+
+#[derive(Debug, Args)]
+pub struct PrCommentArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+    #[command(flatten)]
+    pub body: BodyArgs,
+    #[command(flatten)]
+    pub files: AttachArgs,
+    /// Replace the body of this comment or inline comment instead, by its ID as `shoal view` shows it.
+    #[arg(long, value_name = "ID")]
+    pub edit: Option<CommentId>,
+}
+
+#[derive(Debug, Args)]
+pub struct PrReviewArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+    #[command(flatten)]
+    pub review: ReviewArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct PrReactArgs {
+    #[command(flatten)]
+    pub reaction: ReactArgs,
+    #[command(flatten)]
+    pub item: ItemSelector,
+}
+
+#[derive(Debug, Args)]
+pub struct PrReplyArgs {
+    /// ID of any comment in the thread, as `shoal view` shows it.
+    pub comment: CommentId,
+    #[command(flatten)]
+    pub item: ItemSelector,
+    #[command(flatten)]
+    pub body: BodyArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct PrResolveArgs {
+    /// ID of any comment in the thread, as `shoal view` shows it.
+    pub comment: CommentId,
+    #[command(flatten)]
+    pub item: ItemSelector,
+    #[command(flatten)]
+    pub body: BodyArgs,
+    #[command(flatten)]
+    pub confirmation: ConfirmationArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct PrUnresolveArgs {
+    /// ID of any comment in the thread, as `shoal view` shows it.
+    pub comment: CommentId,
+    #[command(flatten)]
+    pub item: ItemSelector,
+}
+
+#[derive(Debug, Args)]
+pub struct PrCloseArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+}
+
+#[derive(Debug, Args)]
+pub struct PrReopenArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+}
+
+#[derive(Debug, Args)]
+pub struct PrUpdateArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+    /// How to take in the base's commits.
+    #[arg(short = 'X', long, value_enum, default_value = "merge")]
+    pub method: crate::forge::items::action::UpdateMethod,
 }
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum IssueCommand {
     /// List or search the issues of the workspace's repository or another one, newest first.
-    Ls(ListArgs),
+    Ls(IssueLsArgs),
     /// Open an issue in the space's repository or another one.
-    Open {
-        /// Space, a workspace or chat, that opens it; defaults to the current
-        /// workspace or chat, or a picker.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        /// Open it in another repository: OWNER/NAME on the space's forge, or
-        /// a repository URL on any forge.
-        #[arg(short = 'r', long, value_name = "REPOSITORY")]
-        repo: Option<String>,
-        /// Issue title.
-        #[arg(long)]
-        title: String,
-        #[command(flatten)]
-        body: BodyArgs,
-        #[command(flatten)]
-        files: AttachArgs,
-        /// Add a label; repeat for more.
-        #[arg(long = "label", value_name = "LABEL")]
-        labels: Vec<String>,
-        /// Assign a user; repeat for more.
-        #[arg(long = "assignee", value_name = "LOGIN")]
-        assignees: Vec<String>,
-        /// Set the milestone, by its title.
-        #[arg(long, value_name = "TITLE")]
-        milestone: Option<String>,
-        /// Assign the new issue to the space.
-        #[arg(long)]
-        link: bool,
-    },
+    Open(IssueOpenArgs),
     /// Change an issue's title, description, labels, assignees or milestone.
-    Edit {
-        #[command(flatten)]
-        item: ItemSelector,
-        #[command(flatten)]
-        edit: EditArgs,
-    },
+    Edit(IssueEditArgs),
     /// Comment on an issue, or edit a comment you wrote.
-    Comment {
-        #[command(flatten)]
-        item: ItemSelector,
-        #[command(flatten)]
-        body: BodyArgs,
-        #[command(flatten)]
-        files: AttachArgs,
-        /// Replace the body of this comment instead, by its ID as `shoal view` shows it.
-        #[arg(long, value_name = "ID")]
-        edit: Option<CommentId>,
-    },
+    Comment(IssueCommentArgs),
     /// Add a reaction to an issue or one of its comments, or remove it.
-    React {
-        #[command(flatten)]
-        reaction: ReactArgs,
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    React(IssueReactArgs),
     /// Close an issue.
-    Close {
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    Close(IssueCloseArgs),
     /// Reopen a closed issue.
-    Reopen {
-        #[command(flatten)]
-        item: ItemSelector,
-    },
+    Reopen(IssueReopenArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct IssueOpenArgs {
+    /// Space, a workspace or chat, that opens it; defaults to the current
+    /// workspace or chat, or a picker.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// Open it in another repository: OWNER/NAME on the space's forge, or
+    /// a repository URL on any forge.
+    #[arg(short = 'r', long, value_name = "REPOSITORY")]
+    pub repo: Option<String>,
+    /// Issue title.
+    #[arg(long)]
+    pub title: String,
+    #[command(flatten)]
+    pub body: BodyArgs,
+    #[command(flatten)]
+    pub files: AttachArgs,
+    /// Add a label; repeat for more.
+    #[arg(long = "label", value_name = "LABEL")]
+    pub labels: Vec<String>,
+    /// Assign a user; repeat for more.
+    #[arg(long = "assignee", value_name = "LOGIN")]
+    pub assignees: Vec<String>,
+    /// Set the milestone, by its title.
+    #[arg(long, value_name = "TITLE")]
+    pub milestone: Option<String>,
+    /// Assign the new issue to the space.
+    #[arg(long)]
+    pub link: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct IssueEditArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+    #[command(flatten)]
+    pub edit: EditArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct IssueCommentArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+    #[command(flatten)]
+    pub body: BodyArgs,
+    #[command(flatten)]
+    pub files: AttachArgs,
+    /// Replace the body of this comment instead, by its ID as `shoal view` shows it.
+    #[arg(long, value_name = "ID")]
+    pub edit: Option<CommentId>,
+}
+
+#[derive(Debug, Args)]
+pub struct IssueReactArgs {
+    #[command(flatten)]
+    pub reaction: ReactArgs,
+    #[command(flatten)]
+    pub item: ItemSelector,
+}
+
+#[derive(Debug, Args)]
+pub struct IssueCloseArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
+}
+
+#[derive(Debug, Args)]
+pub struct IssueReopenArgs {
+    #[command(flatten)]
+    pub item: ItemSelector,
 }
 
 #[derive(Debug, Args)]
@@ -554,7 +653,7 @@ pub struct RevertArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct PrEditArgs {
+pub struct PrChanges {
     #[command(flatten)]
     pub edit: EditArgs,
     /// New base branch.
@@ -642,4 +741,16 @@ pub struct AttachArgs {
     /// file or working directory, and otherwise follows the body.
     #[arg(long = "attach", value_name = "FILE")]
     pub attach: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct PrLsArgs {
+    #[command(flatten)]
+    pub list: ListArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct IssueLsArgs {
+    #[command(flatten)]
+    pub list: ListArgs,
 }

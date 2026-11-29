@@ -1,9 +1,9 @@
 //! `shoal branch ls` and `shoal branch delete`.
+use crate::cli::args::changes::{BranchDeleteArgs, BranchLsArgs};
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 
-use crate::cli::{
-    args::changes::TargetRepo, commands::items::select_item_target, context::Context,
-};
+use crate::cli::{args::changes::TargetRepo, commands::items::select_item_target};
 use shoal_protocol::{branches::ListedBranch, space_names::SpaceSelector};
 
 /// Which branches `shoal branch ls` lists, by whether the default branch
@@ -24,8 +24,18 @@ impl MergedFilter {
     }
 }
 
+impl LeafCommand for BranchLsArgs {
+    const PATH: &'static [&'static str] = &["branch", "ls"];
+    type Output = Vec<shoal_protocol::branches::ListedBranch>;
+}
+
+impl LeafCommand for BranchDeleteArgs {
+    const PATH: &'static [&'static str] = &["branch", "delete"];
+    type Output = Vec<shoal_protocol::branches::DeletedBranch>;
+}
+
 pub(super) async fn list(
-    ctx: &Context,
+    ctx: &CommandContext<BranchLsArgs>,
     space: Option<SpaceSelector>,
     repo: TargetRepo,
     filter: MergedFilter,
@@ -36,12 +46,12 @@ pub(super) async fn list(
     let target = select_item_target(ctx, space, repo.name, None, &listing).await?;
     let listing = crate::client::branches::list(target, filter.state()).send(&ctx.paths);
     let listed = ctx.progress("Reading branches", listing).await?;
-    ctx.show(&listed, |listed| render(listed))?;
+    ctx.show(listed, |listed| render(listed))?;
     Ok(0)
 }
 
 pub(super) async fn delete(
-    ctx: &Context,
+    ctx: &CommandContext<BranchDeleteArgs>,
     space: Option<SpaceSelector>,
     repo: TargetRepo,
     branches: Vec<String>,
@@ -53,7 +63,7 @@ pub(super) async fn delete(
     let target = select_item_target(ctx, space, repo.name, None, &listing).await?;
     let deletion = crate::client::branches::delete(&ctx.paths, target, branches, force);
     let deleted = ctx.progress("Deleting branches", deletion).await?;
-    ctx.show(&deleted, |deleted| {
+    ctx.show(deleted, |deleted| {
         for branch in deleted {
             outln!("Deleted branch {} at {}", branch.name, branch.head.short());
         }

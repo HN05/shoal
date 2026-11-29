@@ -1,18 +1,18 @@
 //! Merging a PR on the forge.
+use crate::cli::context::CommandContext;
 use anyhow::Result;
 
 use crate::{
     cli::{
         args::merge::MergeArgs,
         commands::{items, merge_warning},
-        context::Context,
     },
     forge::items::{action::Action, item::ItemState, link::ItemKind, reference::ItemInput},
     protocol::RepoTarget,
 };
 
 pub(super) async fn merge(
-    ctx: &Context,
+    ctx: &CommandContext<MergeArgs>,
     target: RepoTarget,
     item: Option<ItemInput>,
     args: &MergeArgs,
@@ -32,7 +32,7 @@ pub(super) async fn merge(
         true => "PR merged",
         false => outcome,
     };
-    items::report(ctx, &item, outcome)
+    items::report(ctx, item, outcome)
 }
 
 pub(super) fn action(args: &MergeArgs) -> (Action, &'static str) {

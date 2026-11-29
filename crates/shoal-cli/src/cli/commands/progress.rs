@@ -1,4 +1,6 @@
 //! `shoal progress`.
+use crate::cli::args::coordination::ProgressArgs;
+use crate::cli::{context::CommandContext, leaf::LeafCommand};
 use std::io::Read;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -24,8 +26,13 @@ pub(super) struct BlockerFlags {
     pub step: Option<usize>,
 }
 
+impl LeafCommand for ProgressArgs {
+    const PATH: &'static [&'static str] = &["progress"];
+    type Output = Option<Progress>;
+}
+
 pub(super) async fn run(
-    ctx: &Context,
+    ctx: &CommandContext<ProgressArgs>,
     space: Option<SpaceSelector>,
     status: Option<String>,
     steps: bool,
@@ -40,7 +47,7 @@ pub(super) async fn run(
         true => progress::get(space).send(&ctx.paths).await?,
         false => apply(ctx, space, changes).await?,
     };
-    ctx.show(&progress, |progress| {
+    ctx.show(progress, |progress| {
         render(progress.as_ref(), Palette::stdout(ctx.json))
     })?;
     Ok(0)

@@ -1,0 +1,116 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "BranchSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "state": {
+          "$ref": "#/$defs/SpaceWork"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "ListedBranch": {
+      "properties": {
+        "committed_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "merged": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "open_prs": {
+          "items": {
+            "$ref": "#/$defs/PullNumber"
+          },
+          "type": "array"
+        },
+        "protected": {
+          "type": "boolean"
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "head",
+        "protected",
+        "default",
+        "merged",
+        "open_prs"
+      ],
+      "type": "object"
+    },
+    "PullNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceWork": {
+      "enum": [
+        "active",
+        "done",
+        "merged"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/ListedBranch"
+  },
+  "title": "Array_of_ListedBranch",
+  "type": "array"
+}

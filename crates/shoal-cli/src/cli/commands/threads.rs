@@ -1,6 +1,12 @@
 //! `shoal thread`.
+use crate::cli::args::threads::{ThreadForwardArgs, ThreadOpenArgs, ThreadResolveArgs};
 use crate::cli::ui::Acting;
+use crate::cli::{
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
+};
 use anyhow::{Context as _, Result, bail, ensure};
+use shoal_protocol::threads::Thread;
 
 use crate::{
     cli::{
@@ -70,8 +76,23 @@ impl Opening {
 }
 
 /// Without a kind, it joins the caller's pending review of that space.
+impl LeafCommand for ThreadOpenArgs {
+    const PATH: &'static [&'static str] = &["thread", "open"];
+    type Output = Thread;
+}
+
+impl LeafCommand for ThreadForwardArgs {
+    const PATH: &'static [&'static str] = &["thread", "forward"];
+    type Output = Thread;
+}
+
+impl LeafCommand for ThreadResolveArgs {
+    const PATH: &'static [&'static str] = &["thread", "resolve"];
+    type Output = Thread;
+}
+
 pub(super) async fn open(
-    ctx: &Context,
+    ctx: &CommandContext<ThreadOpenArgs>,
     given: Opening,
     kind: Option<ThreadKind>,
     space: Option<SpaceSelector>,
@@ -101,7 +122,7 @@ pub(super) async fn open(
         ),
         (None, false) => format!("Thread {number} opened with {holder}, with its opening post."),
     };
-    ctx.emit(&message, &thread)?;
+    ctx.emit(&message, *thread)?;
     Ok(0)
 }
 
@@ -117,7 +138,7 @@ fn code_refs(code: Vec<CodeArg>) -> Result<Vec<NewCodeRef>> {
 }
 
 pub(super) async fn forward(
-    ctx: &Context,
+    ctx: &CommandContext<ThreadForwardArgs>,
     number: ThreadNumber,
     space: Option<SpaceSelector>,
     note: Option<String>,
@@ -137,13 +158,13 @@ pub(super) async fn forward(
                 Side::Holder => "holds",
             }
         ),
-        &thread,
+        thread.clone(),
     )?;
     Ok(0)
 }
 
 pub(super) async fn resolve(
-    ctx: &Context,
+    ctx: &CommandContext<ThreadResolveArgs>,
     number: ThreadNumber,
     resolving: Resolving,
 ) -> Result<i32> {
@@ -153,7 +174,7 @@ pub(super) async fn resolve(
         Some(resolution) => resolution.outcome.describe(),
         None => "reopened".into(),
     };
-    ctx.emit(&format!("Thread {} {settled}.", thread.number), &thread)?;
+    ctx.emit(&format!("Thread {} {settled}.", thread.number), thread)?;
     Ok(0)
 }
 
@@ -180,7 +201,11 @@ pub(super) fn selects_thread(items: &RelationArgs) -> bool {
     items.args.first().is_some_and(|word| word == "thread")
 }
 
-pub(super) async fn link(ctx: &Context, items: RelationArgs, linked: bool) -> Result<i32> {
+pub(super) async fn link<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    items: RelationArgs,
+    linked: bool,
+) -> Result<i32> {
     refuse_workspace_processes(ctx)?;
     let number = linked_thread(&items.args, linked)?;
     let space = ui::select_space(ctx, items.space, Fallback::OwnSpace).await?;
@@ -192,7 +217,7 @@ pub(super) async fn link(ctx: &Context, items: RelationArgs, linked: bool) -> Re
         true => format!("Linked thread {number}; its new posts reach this space."),
         false => format!("Unlinked thread {number}."),
     };
-    ctx.emit(&message, &thread)?;
+    ctx.emit(&message, thread)?;
     Ok(0)
 }
 

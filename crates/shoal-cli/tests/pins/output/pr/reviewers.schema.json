@@ -1,0 +1,29 @@
+{
+  "$defs": {
+    "Reviewer": {
+      "properties": {
+        "display_name": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "team": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "display_name",
+        "team"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/Reviewer"
+  },
+  "title": "Array_of_Reviewer",
+  "type": "array"
+}

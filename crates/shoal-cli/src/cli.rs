@@ -205,7 +205,7 @@ impl Command {
             Command::Sessions(SessionsCommand::Demo(_)) => "demo".into(),
             Command::Workspace(WorkspaceCommand::Edit(_)) => "edit".into(),
             Command::Space(SpaceCommand::Open(_)) => "open".into(),
-            Command::Changes(ChangesCommand::Diff { .. }) => "diff".into(),
+            Command::Changes(ChangesCommand::Diff(_)) => "diff".into(),
             Command::Space(SpaceCommand::Status(_)) => "status".into(),
             Command::Run(args::run::RunArgs {
                 name: None, args, ..
