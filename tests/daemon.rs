@@ -435,6 +435,7 @@ impl IncompatibleDaemon {
                         "type": "status",
                         "data": {"pid": 123, "version": "0.0.0", "uptime_secs": 1,
                                  "managed": false, "unread_notifications": 0,
+                                 "keep_awake": {"configured": "off"},
                                  "work_memory": {"source": "load"}}
                     });
                     support::fake_daemon::write_reply(&stream, &request, response);
@@ -1081,6 +1082,7 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
                         "managed": false,
                         "unread_notifications": 0,
                         "cleanup_error": "Automatic cleanup failed",
+                        "keep_awake": {"configured": "off"},
                         "work_memory": {"source": "load"},
                     });
                     let reply = json!({"type": "status", "data": status});
