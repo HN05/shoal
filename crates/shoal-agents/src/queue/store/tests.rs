@@ -86,3 +86,35 @@ async fn a_waiting_job_queues_in_its_repository_without_holding_work_there() {
     assert_eq!(waiting, [(true, false), (false, false)]);
     assert_eq!(admitted, (true, true));
 }
+
+#[tokio::test]
+async fn a_launch_in_a_space_removed_before_it_records_is_refused() {
+    let fixture = Fixture::new().await;
+    let request = crate::queue::tests::request(&fixture, "worker", false).await;
+    let launch = Launch {
+        id: QueueEntryId::generate(),
+        repository: None,
+        request: request.into(),
+        state: QueueState::Queued,
+        space: Some("gone".into()),
+        scope: None,
+        awaits: Awaits::FailedSetup,
+    };
+    let (records, removals) = (
+        fixture.agents.records.clone(),
+        fixture.agents.removals.clone(),
+    );
+    let recorded = (fixture.agents.store)
+        .write(move |tx| {
+            let refused = insert_launch(tx, &*records, &*removals, &launch);
+            Ok((
+                refused.map_err(|error| error.to_string()),
+                queues_launch_in(tx, &"gone".into())?,
+            ))
+        })
+        .await
+        .unwrap();
+    let (refused, queued) = recorded;
+    assert!(refused.unwrap_err().contains("was removed"));
+    assert!(!queued);
+}

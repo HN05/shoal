@@ -105,12 +105,9 @@ pub struct Launch {
     pub repository: Option<RepositoryId>,
     pub request: LaunchRequest,
     pub state: QueueState,
-    /// The workspace a workspace's launch starts its agent in; none for a
-    /// chat's.
-    pub opens: Option<SpaceId>,
-    /// The recorded chat a chat's launch starts its agent in; none for a
-    /// workspace's, or a chat's its caller records once admitted.
-    pub chat: Option<SpaceId>,
+    /// The recorded space the launch starts its agent in; none for a chat's
+    /// its caller records once admitted.
+    pub space: Option<SpaceId>,
     /// The space whose scoped process queued a chat's launch, in whose
     /// scope the launch records the chat.
     pub scope: Option<SpaceId>,
@@ -156,8 +153,7 @@ impl From<QueueRequest> for LaunchRequest {
 /// end them. The launch left waiting for its setup takes their place.
 fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
     tx.execute(
-        "DELETE FROM agent_queue WHERE ?1 IN (space_id,opens_workspace_id)
-         AND kind=?2 AND state=?3",
+        "DELETE FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3",
         params![workspace, QueueKind::Launch, QueueState::Starting],
     )?;
     Ok(())
@@ -170,7 +166,7 @@ fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
 pub fn queues_agent_in(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
     shoal_store::exists(
         tx,
-        "SELECT 1 FROM agent_queue WHERE ?1 IN (space_id,opens_workspace_id)
+        "SELECT 1 FROM agent_queue WHERE space_id=?1
          AND kind IN (?2,?3) AND NOT (?5 AND kind=?2 AND state=?4)
          AND NOT (kind=?3 AND automatic AND state=?6)",
         params![
@@ -203,7 +199,7 @@ pub fn asleep_restores(tx: &Connection, workspace: &SpaceId) -> Result<Vec<Queue
 pub fn queues_launch_in(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
     shoal_store::exists(
         tx,
-        "SELECT 1 FROM agent_queue WHERE ?1 IN (space_id,opens_workspace_id) AND kind=?2",
+        "SELECT 1 FROM agent_queue WHERE space_id=?1 AND kind=?2",
         params![workspace, QueueKind::Launch],
     )
 }
@@ -213,7 +209,7 @@ pub fn queues_launch_in(tx: &Connection, workspace: &SpaceId) -> Result<bool> {
 pub fn queues_agent_of(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
     shoal_store::exists(
         db,
-        "SELECT 1 FROM agent_queue WHERE kind IN (?2,?3) AND ?1 IN (space_id,opens_workspace_id)",
+        "SELECT 1 FROM agent_queue WHERE kind IN (?2,?3) AND space_id=?1",
         params![id, QueueKind::Launch, QueueKind::Restore],
     )
 }
@@ -237,11 +233,11 @@ pub fn queues_work_in(db: &rusqlite::Connection, repository: &RepositoryId) -> R
     )
 }
 
-/// Whether a queued launch waits to open `workspace`.
+/// Whether a queued launch waits to start its agent in `workspace`.
 pub fn launch_waits_to_open(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<bool> {
     shoal_store::exists(
         db,
-        "SELECT 1 FROM agent_queue WHERE opens_workspace_id=?1 AND kind=?2 AND state=?3",
+        "SELECT 1 FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3",
         params![workspace, QueueKind::Launch, QueueState::Queued],
     )
 }
@@ -287,21 +283,22 @@ pub fn insert_launch(
     launch: &Launch,
 ) -> Result<()> {
     let waits_for_setup = ensure_recordable(tx, removals, launch)?;
-    if let (Some(workspace), Awaits::FailedSetup) = (&launch.opens, launch.awaits)
+    let workspace = launch_workspace(tx, launch)?;
+    if let (Some(workspace), Awaits::FailedSetup) = (workspace, launch.awaits)
         && waits_for_setup
     {
         end_failed_starts(tx, workspace)?;
     }
     let at_once = matches!(launch.awaits, Awaits::Preparation { at_once: true });
-    for space in [&launch.opens, &launch.chat].into_iter().flatten() {
+    if let Some(space) = &launch.space {
         super::failures::replace(tx, space)?;
     }
     let request = &launch.request;
     let planned = PlannedColumns::of(&request.start)?;
     let now = UnixTime::now();
     tx.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,name,agent,issue_title,plan,env,state,created_at,seen_at,opens_workspace_id,mode,narrowing,scope_space_id,priority,issue_labels,source,starts_at_once,space_id)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
+        "INSERT INTO agent_queue(id,kind,repository_id,name,agent,issue_title,plan,env,state,created_at,seen_at,space_id,mode,narrowing,scope_space_id,priority,issue_labels,source,starts_at_once)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
         params![
             launch.id,
             QueueKind::Launch,
@@ -314,7 +311,7 @@ pub fn insert_launch(
             launch.state,
             now,
             (launch.state == QueueState::Starting).then_some(now),
-            launch.opens,
+            launch.space,
             planned.mode,
             planned.narrowing,
             launch.scope,
@@ -322,12 +319,11 @@ pub fn insert_launch(
             planned.issue_labels,
             planned.source,
             at_once,
-            launch.chat,
         ],
     )?;
     let repository = launch.repository.as_ref();
     blockers::record(tx, records, &launch.id, repository, &request.blockers)?;
-    if let Some(workspace) = &launch.opens
+    if let Some(workspace) = workspace
         && waits_for_setup
     {
         blockers::wait_for_setup(tx, &launch.id, workspace)?;
@@ -335,9 +331,21 @@ pub fn insert_launch(
     Ok(())
 }
 
+/// The space `launch` starts its agent in when that space has a worktree,
+/// whose setup the launch may wait for.
+fn launch_workspace<'a>(
+    db: &rusqlite::Connection,
+    launch: &'a Launch,
+) -> Result<Option<&'a SpaceId>> {
+    Ok(match &launch.space {
+        Some(space) if shoal_store::spaces::is_workspace(db, space)? => Some(space),
+        _ => None,
+    })
+}
+
 /// Refuse `launch` while its repository queues another launch in the same
-/// workspace or is being removed. Names repeat, so they tell no two launches
-/// apart. A launch in a workspace needs it ready in the same transaction, or
+/// workspace or is being removed, and once the space it names is gone.
+/// Names repeat, so they tell no two launches apart. A launch in a workspace needs it ready in the same transaction, or
 /// failed in its setup for one that waits its turn. A launch a space queued
 /// needs that space present and not being removed: removal reserves the space
 /// before its final checks, so the launch either precedes them, which keeps the
@@ -354,14 +362,21 @@ pub fn ensure_recordable(
             "the repository is being removed"
         );
     }
-    let waits_for_setup = match (&launch.opens, launch.awaits) {
+    if let Some(space) = &launch.space {
+        ensure!(
+            shoal_store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [space])?,
+            "space {space} was removed"
+        );
+    }
+    let workspace = launch_workspace(tx, launch)?;
+    let waits_for_setup = match (workspace, launch.awaits) {
         (Some(_), Awaits::Preparation { .. }) => true,
         (Some(workspace), Awaits::FailedSetup) => {
             !launch.request.start.launch.now && setup_failed(tx, workspace)?
         }
         (None, _) => false,
     };
-    if let (Some(workspace), Awaits::FailedSetup) = (&launch.opens, launch.awaits)
+    if let (Some(workspace), Awaits::FailedSetup) = (workspace, launch.awaits)
         && !waits_for_setup
     {
         shoal_store::require_ready(tx, workspace).context("start agents in a ready workspace")?;
@@ -370,7 +385,7 @@ pub fn ensure_recordable(
         (removals.require_taking_work(tx, space))
             .context("the space that queued the launch is being removed")?;
     }
-    if let Some(chat) = &launch.chat {
+    if let Some(chat) = launch.space.as_ref().filter(|_| workspace.is_none()) {
         ensure!(
             !queues_launch_in(tx, chat)?,
             "chat {chat} has an agent waiting in the agent queue"
@@ -382,11 +397,11 @@ pub fn ensure_recordable(
         !shoal_store::exists(
             tx,
             "SELECT 1 FROM agent_queue WHERE repository_id=?1 AND kind=?2
-                AND opens_workspace_id=?3 AND NOT (?4 AND state=?5)",
+                AND space_id=?3 AND NOT (?4 AND state=?5)",
             params![
                 launch.repository,
                 QueueKind::Launch,
-                launch.opens,
+                workspace,
                 replaces_failed_starts,
                 QueueState::Starting
             ],
@@ -406,7 +421,7 @@ pub fn copy_launch_waiting(
     workspace: &SpaceId,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,name,agent,issue_title,plan,env,state,created_at,opens_workspace_id,mode,narrowing,scope_space_id,priority,issue_labels,source)
+        "INSERT INTO agent_queue(id,kind,repository_id,name,agent,issue_title,plan,env,state,created_at,space_id,mode,narrowing,scope_space_id,priority,issue_labels,source)
          SELECT ?2,kind,repository_id,name,agent,issue_title,plan,env,?3,created_at,?4,mode,narrowing,scope_space_id,priority,issue_labels,source
          FROM agent_queue WHERE id=?1",
         params![from, id, QueueState::Queued, workspace],
@@ -473,7 +488,7 @@ pub fn last_seq(db: &rusqlite::Connection) -> Result<i64> {
     Ok(seq.unwrap_or(0))
 }
 
-pub const ENTRY_COLUMNS: &str = "id,kind,repository_id,name,agent,mode,narrowing,issue_title,state,created_at,space_id,execution_id,opens_workspace_id,base_branch,job,handle,scope_space_id";
+pub const ENTRY_COLUMNS: &str = "id,kind,repository_id,name,agent,mode,narrowing,issue_title,state,created_at,space_id,execution_id,base_branch,job,handle,scope_space_id";
 
 pub fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueueEntry> {
     Ok(QueueEntry {
@@ -490,7 +505,6 @@ pub fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueueEntry> {
         created_at: row.get("created_at")?,
         space_id: row.get("space_id")?,
         execution: row.get("execution_id")?,
-        opens: row.get("opens_workspace_id")?,
         queued_by: row.get("scope_space_id")?,
         blockers: Vec::new(),
         waits_for_update: false,

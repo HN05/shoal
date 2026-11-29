@@ -39,14 +39,12 @@ pub struct QueueEntry {
     /// The 1-based place among waiting entries; `None` once starting.
     pub position: Option<usize>,
     pub created_at: crate::time::UnixTime,
-    /// The space a starting launch opened, or a restore's own.
+    /// The space a launch starts its agent in, or a restore's own; none for
+    /// a chat's launch its caller records once admitted, and a CI job's.
     pub space_id: Option<SpaceId>,
     /// The stopped execution a restore restores.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution: Option<ExecutionId>,
-    /// The existing workspace a launch in it opens, known when it is queued.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opens: Option<SpaceId>,
     /// The space whose agent queued a launch of a new workspace, which the
     /// launch opens in that space's scope.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,7 +141,7 @@ impl QueueEntry {
 
     /// The space the entry starts its agent in, once known.
     pub fn space(&self) -> Option<&SpaceId> {
-        self.opens.as_ref().or(self.space_id.as_ref())
+        self.space_id.as_ref()
     }
 }
 

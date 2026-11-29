@@ -120,7 +120,7 @@ fn entry(name: &str, position: Option<usize>, workspace: Option<&SpaceId>) -> Qu
         "id": name, "number": 1, "kind": "launch", "repository_id": "a", "name": name,
         "agent": "claude", "issue_title": "Add onboarding",
         "state": if position.is_some() { "queued" } else { "starting" },
-        "position": position, "created_at": 0, "opens": workspace,
+        "position": position, "created_at": 0, "space_id": workspace,
     }))
     .expect("a queue entry")
 }

@@ -493,6 +493,8 @@ without attaching to the agent it starts, or cancels it.
 `shoal queue --json` gives each entry with:
 
 - `kind`: `launch`, `restore`, `job`, `command` or `seed_build`;
+- `space_id`, the space it starts its agent in, a workspace or a chat, once
+  that space is recorded;
 - for a restore, its stopped `execution`; for a job, its `job` with its run;
   for a command, its `command`;
 - `blockers` while any remain, among them the setup of the workspace it opens;

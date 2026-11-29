@@ -431,7 +431,7 @@ fn a_failed_launch_restores_beside_a_stopped_space() {
     let restored = fixture.ok(&["resume", &fixture.id("stopped"), failed]);
 
     let queued: Vec<_> = (restored["queued"].as_array().unwrap().iter())
-        .filter_map(|entry| entry["opens"].as_str())
+        .filter_map(|entry| entry["space_id"].as_str())
         .collect();
     assert!(queued.contains(&failed), "{restored}");
 }

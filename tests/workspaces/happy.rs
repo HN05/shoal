@@ -1027,7 +1027,7 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
     // It waits as a launch in the workspace it set up, which it keeps.
     let status = fixture.ok(&["status", &fixture.id("happy")]);
     assert_eq!(
-        fixture.ok(&["queue"])[0]["opens"],
+        fixture.ok(&["queue"])[0]["space_id"],
         status["workspace"]["id"]
     );
     assert_eq!(

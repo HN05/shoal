@@ -777,7 +777,7 @@ async fn a_launch_in_an_existing_workspace_its_caller_starts_is_left_to_it() {
     let admission = admission.unwrap();
     let entry = admission.entry.unwrap();
     assert!(admission.start);
-    assert_eq!(entry.opens.as_ref(), Some(&workspace.id));
+    assert_eq!(entry.space_id.as_ref(), Some(&workspace.id));
     assert!(!started(&entry.id));
 }
 

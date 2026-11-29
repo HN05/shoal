@@ -24,7 +24,6 @@ use crate::model::QueueAdmission;
 use crate::model::QueueEntry;
 use crate::model::QueueRequest;
 use crate::model::QueuedPlan;
-use crate::model::SpaceKind;
 use crate::model::Workspace;
 use crate::state::QueueKind;
 use crate::state::QueueState;
@@ -80,11 +79,6 @@ impl Agents {
             name: request.name.clone(),
             env: request.env.clone(),
         };
-        // The queue's row names a workspace as the one the launch opens.
-        let (opens, chat) = match space.kind() {
-            SpaceKind::Workspace => (Some(space.id.clone()), None),
-            SpaceKind::Chat => (None, Some(space.id.clone())),
-        };
         let launch = Launch {
             id: id.clone(),
             repository,
@@ -93,8 +87,7 @@ impl Agents {
                 ..request.into()
             },
             state,
-            chat,
-            opens,
+            space: Some(space.id.clone()),
             scope: None,
             awaits,
         };
@@ -427,8 +420,7 @@ impl Agents {
             .write(move |tx| {
                 let started = tx.execute(
                     "UPDATE agent_queue SET space_id=?2
-                     WHERE id=?1 AND state=?3 AND opens_workspace_id=?2
-                     AND (space_id IS NULL OR space_id=?2)",
+                     WHERE id=?1 AND state=?3 AND space_id=?2",
                     params![id, workspace.id, QueueState::Starting],
                 )?;
                 if started == 1 {
@@ -453,7 +445,7 @@ impl Agents {
             .read(move |db| {
                 shoal_store::exists(
                     db,
-                    "SELECT 1 FROM agent_queue WHERE kind=?2 AND (space_id=?1 OR opens_workspace_id=?1
+                    "SELECT 1 FROM agent_queue WHERE kind=?2 AND (space_id=?1
                         OR (scope_space_id=?1 AND space_id IS NULL))",
                     params![space_id, QueueKind::Launch],
                 )
@@ -468,9 +460,9 @@ impl Agents {
             .read(|db| {
                 Ok(db
                     .prepare(
-                        "SELECT DISTINCT COALESCE(space_id,opens_workspace_id) FROM agent_queue
+                        "SELECT DISTINCT space_id FROM agent_queue
                          WHERE kind IN (?1,?2)
-                            AND COALESCE(space_id,opens_workspace_id) IS NOT NULL",
+                            AND space_id IS NOT NULL",
                     )?
                     .query_map(params![QueueKind::Launch, QueueKind::Restore], |row| {
                         row.get(0)
@@ -645,7 +637,6 @@ fn waiting_commands(
             created_at: oneshot.requested_at,
             space_id: space,
             execution: None,
-            opens: None,
             queued_by: None,
             blockers: Vec::new(),
             waits_for_update: false,

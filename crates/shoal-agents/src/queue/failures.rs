@@ -1,7 +1,7 @@
 //! Launches whose start failed. Each stays on its space as a failed entry until
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
 use shoal_store::Write;
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
 use rusqlite::{OptionalExtension, params};
@@ -14,7 +14,6 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
 use crate::model::QueueEntry;
-use crate::model::SpaceKind;
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::time::UnixTime;
@@ -36,7 +35,7 @@ pub struct Failed {
 pub fn end_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<Option<Failed>> {
     let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
         .query_row(
-            "SELECT name,state,COALESCE(space_id,opens_workspace_id) FROM agent_queue WHERE id=?1",
+            "SELECT name,state,space_id FROM agent_queue WHERE id=?1",
             [id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
@@ -93,20 +92,18 @@ pub fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
 }
 
 /// The columns of a failed launch as [`entry`] reads an entry's, naming
-/// its space as the entry's own, which [`entries`] makes a workspace's
-/// the workspace it opens.
+/// its space as the entry's own.
 const FAILED_COLUMNS: &str = "f.id,'launch' AS kind,f.repository_id,f.name,f.agent,f.mode,
     f.narrowing,f.issue_title,'failed' AS state,f.created_at,
     f.space_id AS space_id,NULL AS execution_id,
-    NULL AS opens_workspace_id,NULL AS base_branch,
+    NULL AS base_branch,
     NULL AS job,NULL AS handle,f.scope_space_id,f.error";
 
 /// Every failed launch of a recorded space as a failed entry with its
-/// error, the oldest failure first: a workspace's opens it, a chat's
-/// names it as its space.
+/// error, the oldest failure first.
 pub fn entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
-    let kinds: HashMap<SpaceId, SpaceKind> = (shoal_store::spaces::all_facts(db)?.into_iter())
-        .map(|space| (space.id, space.kind))
+    let recorded: HashSet<SpaceId> = (shoal_store::spaces::all_facts(db)?.into_iter())
+        .map(|space| space.id)
         .collect();
     let failed = db
         .prepare(&format!(
@@ -120,13 +117,7 @@ pub fn entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok((failed.into_iter())
-        .filter_map(|mut entry| {
-            let kind = kinds.get(entry.space_id.as_ref()?)?;
-            if *kind == SpaceKind::Workspace {
-                entry.opens = entry.space_id.take();
-            }
-            Some(entry)
-        })
+        .filter(|entry| (entry.space_id.as_ref()).is_some_and(|space| recorded.contains(space)))
         .collect())
 }
 
@@ -146,23 +137,19 @@ fn requeue(
         )
         .optional()?
         .context("the launch no longer waits to be restored")?;
-    let kind = (shoal_store::spaces::facts(tx, &space)?)
-        .context("the launch no longer waits to be restored")?
-        .kind;
-    let launch = tx.query_row("SELECT * FROM failed_launches WHERE id=?1", [id], |row| {
-        failed_launch(row, kind)
-    })?;
+    (shoal_store::spaces::facts(tx, &space)?)
+        .context("the launch no longer waits to be restored")?;
+    let launch = tx.query_row(
+        "SELECT * FROM failed_launches WHERE id=?1",
+        [id],
+        failed_launch,
+    )?;
     insert_launch(tx, records, removals, &launch)?;
     Ok(space)
 }
 
 /// The launch the failed launch `row` keeps, waiting in the queue again.
-fn failed_launch(row: &rusqlite::Row<'_>, kind: SpaceKind) -> rusqlite::Result<Launch> {
-    let space: SpaceId = row.get("space_id")?;
-    let (workspace, chat) = match kind {
-        SpaceKind::Workspace => (Some(space), None),
-        SpaceKind::Chat => (None, Some(space)),
-    };
+fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
     let request = LaunchRequest {
         name: row.get("name")?,
         start: planned_start(row)?,
@@ -175,8 +162,7 @@ fn failed_launch(row: &rusqlite::Row<'_>, kind: SpaceKind) -> rusqlite::Result<L
         repository: row.get("repository_id")?,
         request,
         state: QueueState::Queued,
-        opens: workspace,
-        chat,
+        space: Some(row.get("space_id")?),
         scope: row.get("scope_space_id")?,
         awaits: Awaits::FailedSetup,
     })

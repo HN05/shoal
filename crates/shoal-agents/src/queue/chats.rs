@@ -32,7 +32,7 @@ impl Agents {
                 );
                 let attached = tx.execute(
                     "UPDATE agent_queue SET space_id=?2 WHERE id=?1 AND kind=?3
-                     AND state IN (?4,?5) AND space_id IS NULL AND opens_workspace_id IS NULL",
+                     AND state IN (?4,?5) AND space_id IS NULL",
                     params![
                         id,
                         chat,

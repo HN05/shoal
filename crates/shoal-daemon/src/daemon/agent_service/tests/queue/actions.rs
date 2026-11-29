@@ -71,7 +71,9 @@ async fn a_stop_cancels_the_launches_waiting_to_open_its_workspace() {
     assert_eq!(cancelling.len(), 2, "{cancelling:?}");
     assert!(
         cancelling.contains(&child.id)
-            && later.opens.is_some_and(|later| cancelling.contains(&later))
+            && later
+                .space_id
+                .is_some_and(|later| cancelling.contains(&later))
     );
     assert!(targets(QueuedLaunches::Keep).await.is_empty());
 

@@ -298,8 +298,8 @@ impl Agents {
             .read(|db| {
                 Ok(db
                     .prepare(
-                        "SELECT DISTINCT opens_workspace_id FROM agent_queue
-                         WHERE opens_workspace_id IS NOT NULL AND kind=?1 AND state=?2",
+                        "SELECT DISTINCT space_id FROM agent_queue
+                         WHERE space_id IN (SELECT id FROM workspaces) AND kind=?1 AND state=?2",
                     )?
                     .query_map(params![QueueKind::Launch, QueueState::Queued], |row| {
                         row.get(0)
@@ -352,12 +352,12 @@ impl Agents {
 pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) -> Result<bool> {
     let opens: Option<SpaceId> = db
         .query_row(
-            "SELECT opens_workspace_id FROM agent_queue WHERE id=?1 AND state=?2",
+            "SELECT q.space_id FROM agent_queue q JOIN workspaces w ON w.id=q.space_id
+                WHERE q.id=?1 AND q.state=?2",
             params![id, QueueState::Queued],
             |row| row.get(0),
         )
-        .optional()?
-        .flatten();
+        .optional()?;
     let deleted = db.execute(
         "DELETE FROM agent_queue WHERE id=?1 AND state=?2",
         params![id, QueueState::Queued],
@@ -371,7 +371,7 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
 /// Delete the launches waiting to open `workspace_id`, returning them in
 /// queue order.
 fn delete_waiting_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<QueueEntry>> {
-    const WAITING: &str = "FROM agent_queue WHERE opens_workspace_id=?1 AND kind=?2 AND state=?3";
+    const WAITING: &str = "FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3";
     let selection = params![workspace_id, QueueKind::Launch, QueueState::Queued];
     let launches = tx
         .prepare(&format!("SELECT {ENTRY_COLUMNS} {WAITING} ORDER BY seq"))?

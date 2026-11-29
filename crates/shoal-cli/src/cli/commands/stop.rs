@@ -38,7 +38,7 @@ pub(super) async fn run(ctx: &Context, args: StopArgs) -> Result<i32> {
     }
     // A number always names a space, never a queued launch.
     if let [SpaceSelector::Id(selector)] = targets.space.as_slice()
-        && let Some(code) = queued_agents::remove_new(ctx, selector.as_str()).await?
+        && let Some(code) = queued_agents::remove(ctx, selector.as_str()).await?
     {
         return Ok(code);
     }

@@ -95,7 +95,7 @@ async fn a_start_whose_setup_failed_waits_for_a_retried_setup_without_its_slot()
     };
     assert_ne!(waiting.id, starting.id);
     assert_eq!(waiting.state, QueueState::Queued);
-    assert_eq!(waiting.opens.as_ref(), Some(&child.id));
+    assert_eq!(waiting.space_id.as_ref(), Some(&child.id));
     assert_eq!(waiting.blockers, ["setup of child"]);
     let plan = plan(&fixture, waiting).await;
     assert_eq!(plan.launch.prompt.as_deref(), Some("Fix the login"));

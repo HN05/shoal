@@ -49,28 +49,11 @@ pub(super) async fn rows(ctx: &Context, entries: &[QueueEntry]) -> Result<Vec<St
 }
 
 /// Remove `selector` from the queue when it is a waiting launch's ID; `None`
-/// leaves it to workspace removal, which a starting entry belongs to.
+/// leaves it to the space's removal or stop, which a starting entry belongs
+/// to.
 pub(super) async fn remove(ctx: &Context, selector: &str) -> Result<Option<i32>> {
-    remove_waiting(ctx, selector, |_| true).await
-}
-
-/// Remove `selector` from the queue as [`remove`] does when it names a
-/// waiting launch of a new workspace; `None` leaves it to `shoal stop` of a
-/// workspace, which cancels the launches waiting to open it.
-pub(super) async fn remove_new(ctx: &Context, selector: &str) -> Result<Option<i32>> {
-    remove_waiting(ctx, selector, |entry| entry.opens.is_none()).await
-}
-
-async fn remove_waiting(
-    ctx: &Context,
-    selector: &str,
-    takes: impl Fn(&QueueEntry) -> bool,
-) -> Result<Option<i32>> {
     let found = entries(ctx).await?.into_iter().any(|entry| {
-        entry.kind == QueueKind::Launch
-            && entry.state == QueueState::Queued
-            && entry.id == selector
-            && takes(&entry)
+        entry.kind == QueueKind::Launch && entry.state == QueueState::Queued && entry.id == selector
     });
     if !found {
         return Ok(None);

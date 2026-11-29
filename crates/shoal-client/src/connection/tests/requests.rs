@@ -628,7 +628,7 @@ async fn a_scoped_start_takes_no_queue_entry_of_another_launch() {
         .await
         .unwrap();
     let entry = entries.iter().find(|entry| entry.id == theirs.id).unwrap();
-    assert_eq!(entry.space_id, None, "{entry:?}");
+    assert_eq!(entry.space_id.as_ref(), Some(&child.id), "{entry:?}");
 }
 
 #[tokio::test]

@@ -184,7 +184,7 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
         edge(space(&stacked), space(&asking), Dependency::Parent),
         edge(space(&asking), space(&stacked), Dependency::Thread),
         edge(
-            Node::Space(blocked.opens.unwrap()),
+            Node::Space(blocked.space_id.unwrap()),
             space(&holder),
             Dependency::Blocked,
         ),

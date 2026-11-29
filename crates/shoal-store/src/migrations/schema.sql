@@ -604,45 +604,6 @@ CREATE TABLE "agent_handoffs" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "agent_queue" (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    issue_title TEXT,
-    plan TEXT CHECK (json_valid(plan)),
-    env TEXT CHECK (json_valid(env)),
-    execution_id TEXT UNIQUE,
-    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
-    created_at INTEGER NOT NULL,
-    seen_at INTEGER,
-    space_id TEXT,
-    opens_workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
-    base_branch TEXT,
-    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
-    job TEXT CHECK (json_valid(job)),
-    handle TEXT,
-    mode TEXT,
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    scope_space_id TEXT,
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    stop_reason TEXT,
-    wakes_when TEXT,
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    source TEXT CHECK (json_valid(source)),
-    starts_at_once INTEGER NOT NULL DEFAULT 0,
-    CHECK(CASE kind
-        WHEN 'launch' THEN plan IS NOT NULL AND env IS NOT NULL AND execution_id IS NULL
-            AND job IS NULL AND handle IS NULL
-        WHEN 'restore' THEN plan IS NULL AND execution_id IS NOT NULL AND space_id IS NOT NULL
-            AND job IS NULL AND handle IS NULL
-        ELSE plan IS NULL AND env IS NULL AND execution_id IS NULL AND job IS NOT NULL
-            AND handle IS NOT NULL
-    END)
-);
-
 CREATE TABLE "agent_restarts" (
     space_id TEXT PRIMARY KEY,
     restart TEXT NOT NULL CHECK (json_valid(restart)),
@@ -1219,6 +1180,44 @@ CREATE TABLE "spaces" (
     CHECK(within_id IS NULL OR root_dir IS NULL)
 );
 
+CREATE TABLE "agent_queue" (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    issue_title TEXT,
+    plan TEXT CHECK (json_valid(plan)),
+    env TEXT CHECK (json_valid(env)),
+    execution_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
+    created_at INTEGER NOT NULL,
+    seen_at INTEGER,
+    space_id TEXT,
+    base_branch TEXT,
+    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
+    job TEXT CHECK (json_valid(job)),
+    handle TEXT,
+    mode TEXT,
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    scope_space_id TEXT,
+    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
+    stop_reason TEXT,
+    wakes_when TEXT,
+    issue_labels TEXT CHECK (json_valid(issue_labels)),
+    source TEXT CHECK (json_valid(source)),
+    starts_at_once INTEGER NOT NULL DEFAULT 0,
+    CHECK(CASE kind
+        WHEN 'launch' THEN plan IS NOT NULL AND env IS NOT NULL AND execution_id IS NULL
+            AND job IS NULL AND handle IS NULL
+        WHEN 'restore' THEN plan IS NULL AND execution_id IS NOT NULL AND space_id IS NOT NULL
+            AND job IS NULL AND handle IS NULL
+        ELSE plan IS NULL AND env IS NULL AND execution_id IS NULL AND job IS NOT NULL
+            AND handle IS NOT NULL
+    END)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1281,15 +1280,6 @@ CREATE INDEX access_request_proposer ON access_requests(proposer_id)
     WHERE proposer_id IS NOT NULL;
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
-
-CREATE INDEX agent_queue_opens ON agent_queue(opens_workspace_id);
-
-CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
-    WHERE kind = 'job';
-
-CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
-
-CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
 
@@ -1355,6 +1345,13 @@ CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
 CREATE INDEX spaces_repository ON spaces(repository_id);
 
 CREATE INDEX spaces_within ON spaces(within_id);
+
+CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
+    WHERE kind = 'job';
+
+CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
+
+CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -1445,12 +1442,6 @@ CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
     SELECT journal_append('converted', NEW.space_id,
         json_object('record', json(NEW.record), 'session', NEW.session));
-END;
-
-CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
-WHEN OLD.execution_id IS NOT NULL BEGIN
-    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
-        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
 END;
 
 CREATE TRIGGER demo_started AFTER UPDATE OF has_run ON demos
@@ -1750,4 +1741,10 @@ END;
 
 CREATE TRIGGER space_oom_kills_removed AFTER DELETE ON spaces BEGIN
     DELETE FROM agent_oom_kills WHERE space_id=OLD.id;
+END;
+
+CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
+WHEN OLD.execution_id IS NOT NULL BEGIN
+    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
+        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
 END;

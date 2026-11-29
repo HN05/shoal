@@ -127,7 +127,7 @@ fn space(
     }
     let launch: Option<(String, Option<String>)> = db
         .query_row(
-            "SELECT id,COALESCE(space_id,opens_workspace_id) FROM agent_queue
+            "SELECT id,space_id FROM agent_queue
              WHERE (?1 IS NULL OR repository_id=?1) AND kind=?3 AND id=?2 AND id IS NOT ?4",
             params![repository, selector, QueueKind::Launch, entry],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -458,7 +458,7 @@ pub struct WaitingBlocker {
 pub fn waiting_on(db: &Connection) -> Result<Vec<WaitingBlocker>> {
     Ok(db
         .prepare(
-            "SELECT b.entry_id,COALESCE(q.space_id,q.opens_workspace_id),b.kind,b.target
+            "SELECT b.entry_id,q.space_id,b.kind,b.target
              FROM agent_queue_blockers b JOIN agent_queue q ON q.id=b.entry_id
              WHERE q.state=?1 ORDER BY q.seq,b.rowid",
         )?
@@ -479,7 +479,7 @@ fn opening_blockers(db: &Connection, workspace: &SpaceId) -> Result<Option<Vec<R
     let launch: Option<(QueueEntryId, RepositoryId)> = db
         .query_row(
             "SELECT id,repository_id FROM agent_queue
-             WHERE opens_workspace_id=?1 AND kind=?2 AND state=?3",
+             WHERE space_id=?1 AND kind=?2 AND state=?3",
             params![workspace, QueueKind::Launch, QueueState::Queued],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )

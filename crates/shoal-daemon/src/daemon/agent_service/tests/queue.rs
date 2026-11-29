@@ -314,8 +314,7 @@ async fn launches_in_an_existing_workspace_start_from_the_daemon() {
         .unwrap();
     let entry = admission.entry.unwrap();
     assert!(!admission.start);
-    assert_eq!(entry.opens.as_ref(), Some(&child.id));
-    assert_eq!(entry.space_id, None);
+    assert_eq!(entry.space_id.as_ref(), Some(&child.id));
     assert_eq!(entry.state, QueueState::Starting);
     assert!(started(&entry.id));
     // A launch that has yet to start keeps its workspace from cleanup.

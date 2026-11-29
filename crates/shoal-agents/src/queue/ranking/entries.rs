@@ -49,7 +49,7 @@ fn queued(
 ) -> Result<Vec<(Arrived, Entry)>> {
     let rows = db
         .prepare(
-            "SELECT seq,id,kind,name,created_at,COALESCE(space_id,opens_workspace_id),job,
+            "SELECT seq,id,kind,name,created_at,space_id,job,
                 priority,(SELECT prompt_cache_expires_at FROM space_agent_state s
                     WHERE s.execution_id=q.execution_id),repository_id,handle
              FROM agent_queue q WHERE state=?1 ORDER BY seq",

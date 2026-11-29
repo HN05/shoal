@@ -3625,7 +3625,7 @@ fn queue_start_attaches_to_the_started_agents_session() {
     let queued = &fixture.ok(&["queue"])[0];
     assert_eq!(queued["name"], "second");
     // A session the workspace already has, such as a shell, is not the agent's.
-    let workspace = queued["opens"].as_str().unwrap();
+    let workspace = queued["space_id"].as_str().unwrap();
     let recorded = fixture.request(serde_json::json!({"record_owned_place": {
         "workspace": workspace,
         "origin": {"host": "zmx", "place": "second-shell"},

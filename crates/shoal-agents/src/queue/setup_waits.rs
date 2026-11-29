@@ -19,10 +19,9 @@ use crate::state::QueueState;
 use crate::state::WorkspaceState;
 use shoal_store;
 
-/// The waiting launches that open the workspace `?1`, which wait for its
-/// failed setup, as `shoal resume` finds them among the queue's entries.
-const AWAITING_SETUP: &str =
-    "FROM agent_queue WHERE kind=?2 AND state=?3 AND opens_workspace_id=?1";
+/// The waiting launches in the workspace `?1`, which wait for its failed
+/// setup, as `shoal resume` finds them among the queue's entries.
+const AWAITING_SETUP: &str = "FROM agent_queue WHERE kind=?2 AND state=?3 AND space_id=?1";
 
 /// A starting launch in a workspace whose setup failed.
 struct FailedStart {
@@ -103,7 +102,7 @@ impl Agents {
                 for (id, column) in waiting {
                     let updated = tx.execute(
                         "UPDATE agent_queue SET narrowing=?2
-                         WHERE id=?1 AND state=?3 AND opens_workspace_id IS NOT NULL",
+                         WHERE id=?1 AND state=?3 AND space_id IN (SELECT id FROM workspaces)",
                         params![id, column, QueueState::Queued],
                     )?;
                     ensure!(updated == 1, "{id} no longer waits to open its workspace");
@@ -164,7 +163,7 @@ fn failed_starts(tx: &Connection) -> Result<Vec<FailedStart>> {
         .collect();
     let starting = tx
         .prepare(
-            "SELECT id,COALESCE(space_id,opens_workspace_id) FROM agent_queue
+            "SELECT id,space_id FROM agent_queue
              WHERE kind=?1 AND state=?2",
         )?
         .query_map(params![QueueKind::Launch, QueueState::Starting], |row| {

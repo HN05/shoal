@@ -1507,7 +1507,7 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
         .unwrap_or_else(|| panic!("{queue}"));
     let chat = &fixture.ok(&["list", "--chats"])[0];
     let workspace = fixture.ok(&["status", &fixture.id("later")]);
-    assert_eq!(later["opens"], workspace["workspace"]["id"], "{later}");
+    assert_eq!(later["space_id"], workspace["workspace"]["id"], "{later}");
     assert_eq!(
         workspace["workspace"]["parent"]["id"], chat["id"],
         "{workspace} {chat}"
