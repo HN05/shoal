@@ -30,8 +30,16 @@ impl Handovers for Manager {
         })
     }
 
-    fn announce_shutdown(&self, deadline: Instant, gone: HashSet<SpaceId>) -> BoxFuture<'_, ()> {
-        Box::pin(async move { self.hub.announce_shutdown(self, deadline, &gone).await })
+    fn announce_shutdown(
+        &self,
+        deadline: Instant,
+        gone: HashSet<SpaceId>,
+        busy: HashSet<SpaceId>,
+    ) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let spaces = (&gone, &busy);
+            self.hub.announce_shutdown(self, deadline, spaces).await
+        })
     }
 
     fn stay(&self) -> BoxFuture<'_, ()> {

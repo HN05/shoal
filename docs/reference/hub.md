@@ -797,7 +797,9 @@ no hub tell nothing.
 
 The [stop before the shutdown](load.md) saves the agents first. The machine
 then sends the notice a [sleep](#sleep-announcement) sends, and the packages a
-sleep sends, but those of the spaces a hand-over sent. It sends until a second
+sleep sends, but those of the spaces a hand-over sent. An `always_on` machine
+counts a space whose agent worked or waited to be restored before the stop
+among those with an agent working. It sends until a second
 before logind's `InhibitDelayMaxSec` ends. For a signal, it sends for 15
 seconds, which the service definition's stop timeout adds to the daemon's own.
 

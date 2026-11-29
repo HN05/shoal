@@ -86,8 +86,9 @@ pub(crate) struct StandIn {
     pub(crate) handings: Mutex<Vec<shoal_protocol::hub::packages::Handing>>,
     /// Why the machine left at each hand-over.
     pub(crate) leavings: Mutex<Vec<shoal_protocol::hub::packages::Leaving>>,
-    /// The spaces each shutdown's announcement to the hub left out.
-    pub(crate) shutdowns: Mutex<Vec<HashSet<SpaceId>>>,
+    /// The spaces each shutdown's announcement to the hub left out, and
+    /// those it named as having something to do.
+    pub(crate) shutdowns: Mutex<Vec<(HashSet<SpaceId>, HashSet<SpaceId>)>>,
     /// What each stop of every CI job, to rerun, was for.
     pub(crate) job_stops: Mutex<Vec<String>>,
     /// Where the next hand-over says the spaces went.
@@ -910,8 +911,9 @@ impl crate::daemon::Handovers for StandIn {
         &self,
         _: tokio::time::Instant,
         gone: HashSet<SpaceId>,
+        busy: HashSet<SpaceId>,
     ) -> BoxFuture<'_, ()> {
-        self.shutdowns.lock().unwrap().push(gone);
+        self.shutdowns.lock().unwrap().push((gone, busy));
         self.handing_started.notify_one();
         Box::pin(async move {
             let _gate = self.handing_gate.read().await;

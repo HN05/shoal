@@ -179,10 +179,9 @@ impl Agents {
         }
         // A CI job's runner stops with its job, which ends apart.
         let left = daemon.job_workspaces().await;
-        let handing = self.handing(daemon, shutdown).await;
+        let leave = self.plan_leaving(daemon, shutdown).await;
         let stops = |space: &Space| {
-            let handed = (handing.as_ref()).is_some_and(|(handing, _)| handing.takes(space));
-            !left.contains(&space.id) && (shutdown.stops_every_space() || handed)
+            !left.contains(&space.id) && (shutdown.stops_every_space() || leave.hands_over(space))
         };
         let spaces = self.stop_every_target(daemon, shutdown.moment(), stops, |space| async move {
             self.stop_keeping_restores(daemon, &SpaceSelector::id(&space), shutdown.request())
@@ -199,7 +198,7 @@ impl Agents {
         // spaces under way.
         let latch = shutdown.ends_work().then_some(finished);
         let deadline = window.deadline(started);
-        let handed = self.leave(daemon, deadline, handing).await;
+        let handed = self.leave(daemon, deadline, leave).await;
         (self.notify_shutdown_stop(daemon, shutdown, &stopped.spaces, &handed)).await;
         if let Some(mut finished) = latch {
             *finished = true;
@@ -207,41 +206,45 @@ impl Agents {
         stopped
     }
 
-    /// The spaces a stop before `shutdown` hands over, with why the machine
-    /// leaves: once the user walked away or paused the machine, or before
-    /// it sleeps, those with something to do but those an earlier hand-over
-    /// sent, none when they cannot be read. A shutdown hands none over.
-    async fn handing(&self, daemon: &dyn Daemon, shutdown: Shutdown) -> Option<(Handing, Leaving)> {
-        let leaving = shutdown.leaving()?;
-        let gone = self.presences.gone();
-        let spaces = self
+    /// What a stop before `shutdown` does once the work stopped, read
+    /// before the stop leaves no agent working. Once the user walked away or
+    /// paused the machine, or before it sleeps, it hands the spaces with
+    /// something to do over but those an earlier hand-over sent. As the
+    /// machine shuts down, it names them to the hub. None have something to
+    /// do when they cannot be read.
+    async fn plan_leaving(&self, daemon: &dyn Daemon, shutdown: Shutdown) -> Leave {
+        let busy = self
             .spaces_to_hand_over(daemon)
             .await
             .unwrap_or_else(|error| {
                 log!("hand-over: the spaces with something to do are unreadable: {error:#}");
                 HashSet::new()
             });
-        Some((
-            Handing(spaces.difference(&gone).cloned().collect()),
-            leaving,
-        ))
+        match shutdown.leaving() {
+            Some(leaving) => {
+                let gone = self.presences.gone();
+                Leave::HandOver(Handing(busy.difference(&gone).cloned().collect()), leaving)
+            }
+            None => Leave::ShutDown { busy },
+        }
     }
 
-    /// Hand the spaces `handing` takes over through the hub by `deadline`,
-    /// and where each went. As the machine shuts down, with none, tell the
-    /// hub so instead, sending it the spaces but those a hand-over sent.
+    /// Do what `leave` says by `deadline`: hand spaces over, returning
+    /// where each went, or tell the hub the machine shuts down, sending it
+    /// the spaces but those a hand-over sent.
     async fn leave(
         &self,
         daemon: &dyn Daemon,
         deadline: Instant,
-        handing: Option<(Handing, Leaving)>,
+        leave: Leave,
     ) -> Vec<(Space, Handed)> {
-        match handing {
-            Some((handing, leaving)) => (self.hand_over(daemon, deadline, handing, leaving)).await,
-            None => {
-                daemon
-                    .announce_shutdown(deadline, self.presences.gone())
-                    .await;
+        match leave {
+            Leave::HandOver(handing, leaving) => {
+                (self.hand_over(daemon, deadline, handing, leaving)).await
+            }
+            Leave::ShutDown { busy } => {
+                let gone = self.presences.gone();
+                daemon.announce_shutdown(deadline, gone, busy).await;
                 Vec::new()
             }
         }
@@ -455,6 +458,22 @@ pub fn waits_for_resume(
     Ok(!saved.commands.is_empty()
         || (saved.agents.iter().chain(&saved.sessions))
             .any(|agent| !requested.contains(&agent.id) && !queued.contains(&agent.id)))
+}
+
+/// What a stop does once the work it stopped is saved.
+enum Leave {
+    /// Hand these spaces over, as the machine leaves this way.
+    HandOver(Handing, Leaving),
+    /// Tell the hub the machine shuts down, naming the spaces that had
+    /// something to do before the stop.
+    ShutDown { busy: HashSet<SpaceId> },
+}
+
+impl Leave {
+    /// Whether it hands `space` over.
+    fn hands_over(&self, space: &Space) -> bool {
+        matches!(self, Self::HandOver(handing, _) if handing.takes(space))
+    }
 }
 
 /// How long the hand-over after a stop before a shutdown may send.

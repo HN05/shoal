@@ -640,12 +640,14 @@ pub trait Handovers: Send + Sync {
 
     /// Tell the hub this machine shuts down, and send it the final packages
     /// of its spaces but those `gone`, which a hand-over sends or sent, by
-    /// `deadline`. The hub waits for it to come back before it takes them
-    /// over. A machine in no hub, and the hub's own, do nothing.
+    /// `deadline`. The `busy` spaces had something to do before the stop.
+    /// The hub waits for it to come back before it takes them over. A
+    /// machine in no hub, and the hub's own, do nothing.
     fn announce_shutdown(
         &self,
         deadline: tokio::time::Instant,
         gone: HashSet<SpaceId>,
+        busy: HashSet<SpaceId>,
     ) -> BoxFuture<'_, ()>;
 
     /// Tell the hub this machine stays after all, as once its shutdown was

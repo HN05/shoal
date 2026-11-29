@@ -56,7 +56,8 @@ fn handings(fixture: &Fixture) -> Vec<Handing> {
 
 /// The spaces each shutdown's announcement to the hub left out.
 fn shutdowns(fixture: &Fixture) -> Vec<HashSet<SpaceId>> {
-    fixture.daemon.shutdowns.lock().unwrap().clone()
+    let shutdowns = fixture.daemon.shutdowns.lock().unwrap();
+    shutdowns.iter().map(|(gone, _)| gone.clone()).collect()
 }
 
 #[tokio::test]
@@ -124,6 +125,15 @@ async fn a_shutdown_after_walking_away_sends_the_hub_every_space_but_those_that_
     // The shutdown hands nothing over; the hub waits for the machine.
     assert_eq!(handings(&fixture).len(), 1);
     assert_eq!(shutdowns(&fixture), [[working.id.clone()].into()]);
+}
+
+#[tokio::test]
+async fn a_shutdown_names_the_spaces_with_work_before_its_stop() {
+    let (fixture, working, _) = handing_over().await;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
+    (agents.stop_for_system_shutdown(daemon, Duration::from_secs(60))).await;
+    let shutdowns = fixture.daemon.shutdowns.lock().unwrap();
+    assert_eq!(shutdowns[0].1, [working.id.clone()].into());
 }
 
 #[tokio::test]
