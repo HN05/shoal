@@ -159,6 +159,14 @@ fn record_unless_dark(
     }
 }
 
+/// The spaces of `member` that its shutdown's notice named as having had
+/// something to do before the stop, while it is dark.
+pub(super) fn busy_of(tx: &Connection, member: &MemberId) -> Result<HashSet<SpaceId>> {
+    let mut statement = tx.prepare("SELECT space_id FROM hub_dark_busy WHERE member_id=?1")?;
+    let ids = statement.query_map([member], |row| row.get(0))?;
+    Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
 pub(super) fn dark_members(tx: &Connection) -> Result<HashSet<MemberId>> {
     let mut statement = tx.prepare("SELECT id FROM hub_members WHERE dark_at IS NOT NULL")?;
     let ids = statement.query_map([], |row| row.get(0))?;

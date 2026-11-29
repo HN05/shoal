@@ -124,7 +124,8 @@ fn dropped<'a>(
         .collect()
 }
 
-/// What the hub holds for `member` since `since`.
+/// What the hub holds for `member` since `since`, counting among the spaces
+/// with an event those its shutdown's notice named as having had work.
 pub(super) fn held(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Held> {
     let mut held = Held::default();
     for call in queue::held_since(tx, member, since)? {
@@ -133,6 +134,7 @@ pub(super) fn held(tx: &Connection, member: &MemberId, since: UnixTime) -> Resul
             None => held.others += 1,
         }
     }
+    held.spaces.extend(super::dark::busy_of(tx, member)?);
     Ok(held)
 }
 

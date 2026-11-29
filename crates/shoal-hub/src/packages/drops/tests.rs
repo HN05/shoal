@@ -120,3 +120,19 @@ async fn each_drop_alerts_once() {
     ];
     assert_eq!(taken, [true, false, true]);
 }
+
+#[tokio::test]
+async fn a_space_busy_before_a_shutdown_counts_as_having_something_to_do() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    let laptop = MemberId::from("laptop".to_owned());
+    let talk = SpaceId::from("talk".to_owned());
+    let notice = (Vec::new(), vec![talk.clone()]);
+    hub.hear_going_dark(&laptop, notice).await.unwrap();
+    let since = UnixTime::from_seconds(0);
+    let held = (hub.store)
+        .read(move |tx| held(tx, &laptop, since))
+        .await
+        .unwrap();
+    assert_eq!(held.spaces, HashSet::from([talk]));
+}

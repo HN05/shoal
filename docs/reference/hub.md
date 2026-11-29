@@ -878,8 +878,8 @@ the hub keeps working.
 Once an `intermittent` machine, or one that went dark, has been unreachable for
 30 minutes, the hub records one `machine_unreachable` alert
 for that drop. The alert names the machine's spaces that had something to do:
-an agent working when its link dropped, a queued agent, or an event the hub
-holds for one since. For each space, it says how far behind the hub's package
+an agent working when its link dropped, a queued agent, one its shutdown's
+notice named, or an event the hub holds for one since. For each space, it says how far behind the hub's package
 is, and gives the `shoal restore` that takes it over.
 
 ## Path forwarding
