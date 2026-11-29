@@ -2,12 +2,13 @@
 //! which tell that work as soon as it collides. See `docs/design/git.md`
 //! (Conflicts between spaces).
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use anyhow::Result;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_refs::CommitId;
 
-use crate::{Spaces, daemon::Daemon, log, model::Repository, repository::Selector};
+use crate::{Spaces, daemon::Daemon, git, log, repository::Selector};
 
 mod files;
 mod report;
@@ -145,8 +146,11 @@ impl Spaces {
             return Ok(Vec::new());
         }
         let repository = daemon.repositories().repository(Selector::from(id)).await?;
+        // No worktree's attributes or merge drivers apply in the common
+        // directory, so the merges write nothing into a worktree (#2277).
+        let git_dir = git::common_dir(&repository.path).await?;
         let elsewhere = pass.elsewhere(daemon).await;
-        let (default, sides) = sides::with_heads(&repository, own, elsewhere).await?;
+        let (default, sides) = sides::with_heads(&repository, &git_dir, own, elsewhere).await?;
         let sensitive = &settings.conflicts.sensitive;
         let mut merges = Merges::new();
         let mut checked = Vec::new();
@@ -154,7 +158,7 @@ impl Spaces {
             let outcome = match pass.covers(&pair) {
                 true => Outcome::Unchanged,
                 false => {
-                    let merge = (self.merge(&repository, &pair, sensitive, &mut merges)).await?;
+                    let merge = (self.merge(&git_dir, &pair, sensitive, &mut merges)).await?;
                     self.settle_pair(daemon, &pair, merge).await?
                 }
             };
@@ -173,7 +177,7 @@ impl Spaces {
     /// pair of this machine's workspaces, which each side asks for.
     async fn merge(
         &self,
-        repository: &Repository,
+        git_dir: &Path,
         pair: &Pair<'_>,
         sensitive: &[String],
         merges: &mut Merges,
@@ -182,7 +186,7 @@ impl Spaces {
         if let Some(merge) = merges.get(&key) {
             return Ok(merge.clone());
         }
-        let merge = self.trial_merge(repository, pair, sensitive).await?;
+        let merge = self.trial_merge(git_dir, pair, sensitive).await?;
         merges.insert(key, merge.clone());
         Ok(merge)
     }
@@ -215,11 +219,10 @@ impl Spaces {
     /// merge leaves conflicted and the `sensitive` files both changed.
     async fn trial_merge(
         &self,
-        repository: &Repository,
+        path: &Path,
         pair: &Pair<'_>,
         sensitive: &[String],
     ) -> Result<Merge> {
-        let path = &repository.path;
         if sides::built_on_each_other(path, pair).await? {
             return Ok(Merge::Stacked);
         }
@@ -227,9 +230,9 @@ impl Spaces {
             return Ok(Merge::Disjoint);
         }
         let (head, other) = (pair.side.head.as_str(), pair.other.head.as_str());
-        let files = crate::git::conflicts::merge_conflicts(path, head, other).await?;
+        let files = git::conflicts::merge_conflicts(path, head, other).await?;
         let changed_on_both_sides =
-            crate::git::conflicts::changed_on_both_sides(path, head, other, sensitive).await?;
+            git::conflicts::changed_on_both_sides(path, head, other, sensitive).await?;
         Ok(Merge::Tried(Found {
             files,
             changed_on_both_sides,

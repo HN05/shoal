@@ -253,8 +253,11 @@ its last check, in two stages that keep it cheap:
    since the other's fork point, which Shoal lists once per pair of fork
    points. Two branches that collide nowhere get no merge.
 2. The others get the trial merge of [Conflicts](#conflicts), with the
-   [files changed on both sides](#files-changed-on-both-sides). Both run in the
-   repository's common directory, never in a worktree.
+   [files changed on both sides](#files-changed-on-both-sides).
+
+Every Git read of the check runs in the repository's common directory, never
+in a worktree. No worktree's attributes or merge drivers apply there, so a
+background check writes nothing into a workspace.
 
 The store keeps the heads of each pair's last check, by this machine's
 workspace and the other. A pair is therefore checked, and reported, once per

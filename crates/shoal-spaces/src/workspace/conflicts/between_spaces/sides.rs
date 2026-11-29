@@ -97,16 +97,16 @@ pub(super) fn listed(view: Option<HubView>) -> Vec<Listed> {
 /// The default branch's head in `repository`, and the sides of `own` and
 /// of those of `elsewhere` in the same repository whose branch has commits
 /// the default branch lacks. Another machine's side needs its branch
-/// pushed, and this machine's its local branch.
+/// pushed, and this machine's its local branch. Each read runs in `path`,
+/// the repository's common Git directory.
 pub(super) async fn with_heads(
     repository: &Repository,
+    path: &Path,
     own: Vec<Own>,
     elsewhere: &[Listed],
 ) -> Result<(CommitId, Vec<Side>)> {
-    let path = &repository.path;
-    let default =
-        git::default_branch::resolve(path, git::default_branch::DefaultBranchLookup::Cached)
-            .await?;
+    let lookup = git::default_branch::DefaultBranchLookup::Cached;
+    let default = git::default_branch::resolve(&repository.path, lookup).await?;
     let default = git::resolve_commit(path, &git::local_ref(&default), git::run_isolated).await?;
     let origin = match elsewhere.is_empty() {
         true => None,
