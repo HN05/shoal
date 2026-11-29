@@ -359,6 +359,7 @@ impl Config {
         for layer in layers {
             layer.validate()?;
         }
+        crate::triggers::validate_global(&self.triggers())?;
         agents::validate_skill_dirs(&machine.agents, &paths.home)?;
         crate::config::proxies::validate(&machine.proxies)?;
         crate::config::proxies::validate_references(&machine.agents, &machine.proxies)?;
