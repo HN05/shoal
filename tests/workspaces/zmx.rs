@@ -25,9 +25,25 @@ pub(crate) fn wait_zmx_sessions_ended(home: &Path) {
         })
         .collect();
     panic!(
-        "timed out waiting for zmx sessions ended\n{}",
-        printed.join("\n")
+        "timed out waiting for zmx sessions ended\n{}\nits processes:\n{}",
+        printed.join("\n"),
+        processes_under(home)
     );
+}
+
+/// The processes whose command line names `home`, with their parents and
+/// states, one per line.
+fn processes_under(home: &Path) -> String {
+    let listed = std::process::Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid=,stat=,args="])
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default();
+    let home = home.to_string_lossy();
+    (listed.lines())
+        .filter(|line| line.contains(&*home) || line.contains("resume"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The `zmx list` line of session `name`, one Shoal created for `workspace`
