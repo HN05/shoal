@@ -2,8 +2,11 @@
 //! for the blockers of the launch waiting to open the workspace, and for
 //! disk space while protection holds back new starts. See
 //! `docs/design/spaces.md`.
+pub(crate) mod records;
+
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
+use records::{EnvRecord, StepsRecord, WaitRecord};
 use shoal_store::Write;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -12,6 +15,8 @@ use rusqlite::{OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
+
+use shoal_store::records::Json;
 
 use crate::{
     model::{PreparationWait, Workspace},
@@ -227,11 +232,9 @@ impl Spaces {
         waits: &PreparationWait,
     ) -> Result<()> {
         let (id, for_agent) = (id.clone(), start.for_agent);
-        let steps = serde_json::to_string(&start.steps)?;
-        let env = (start.env.as_ref())
-            .map(serde_json::to_string)
-            .transpose()?;
-        let waits = serde_json::to_string(waits)?;
+        let steps = Json::<StepsRecord>::new(start.steps.clone().into());
+        let env = (start.env.clone()).map(Json::<EnvRecord>::new);
+        let waits = wait(waits);
         self.store
             .write(move |db| {
                 db.execute(
@@ -252,7 +255,7 @@ impl Spaces {
         (was, now): (&PreparationWait, &PreparationWait),
     ) -> Result<()> {
         let id = id.clone();
-        let (was, now) = (serde_json::to_string(was)?, serde_json::to_string(now)?);
+        let (was, now) = (wait(was), wait(now));
         self.store
             .write(move |db| {
                 db.execute(
@@ -270,13 +273,14 @@ impl Spaces {
 pub fn note_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "UPDATE waiting_preparations SET waits=?2 WHERE workspace_id=?1",
-        params![id, stopped()?],
+        params![id, wait(&PreparationWait::Stopped)],
     )?;
     Ok(())
 }
 
-fn stopped() -> Result<String> {
-    Ok(serde_json::to_string(&PreparationWait::Stopped)?)
+/// The column value of what a preparation `waits` for.
+fn wait(waits: &PreparationWait) -> Json<WaitRecord> {
+    Json::new(waits.clone().into())
 }
 
 fn waiting_preparations(db: &rusqlite::Connection) -> Result<Vec<Waiting>> {
@@ -286,19 +290,17 @@ fn waiting_preparations(db: &rusqlite::Connection) -> Result<Vec<Waiting>> {
             Ok((
                 row.get::<_, SpaceId>(0)?,
                 row.get(1)?,
-                row.get::<_, String>(2)?,
+                row.get::<_, Json<WaitRecord>>(2)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    rows.into_iter()
-        .map(|(workspace, for_agent, waits)| {
-            Ok(Waiting {
-                workspace,
-                for_agent,
-                waits: serde_json::from_str(&waits)?,
-            })
+    Ok((rows.into_iter())
+        .map(|(workspace, for_agent, waits)| Waiting {
+            workspace,
+            for_agent,
+            waits: waits.into_inner().into(),
         })
-        .collect()
+        .collect())
 }
 
 /// For one that starts another way.
@@ -315,21 +317,19 @@ fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// gate was read keeps it waiting.
 fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<Claimed>> {
     let launch_waits = records.queue().launch_waits_to_open(db, id)?;
-    let claimed: Option<(String, Option<String>, Option<SpaceId>)> = db
+    Ok(db
         .query_row(
             "DELETE FROM waiting_preparations WHERE workspace_id=?1 AND waits IS NOT ?2
                 AND (NOT for_agent OR ?3)
              RETURNING steps,env,scope_space_id",
-            params![id, stopped()?, launch_waits],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            params![id, wait(&PreparationWait::Stopped), launch_waits],
+            |row| {
+                Ok(Claimed {
+                    steps: row.get::<_, Json<StepsRecord>>(0)?.into_inner().into(),
+                    env: (row.get::<_, Option<Json<EnvRecord>>>(1)?).map(Json::into_inner),
+                    scope: row.get(2)?,
+                })
+            },
         )
-        .optional()?;
-    let Some((steps, env, scope)) = claimed else {
-        return Ok(None);
-    };
-    Ok(Some(Claimed {
-        steps: serde_json::from_str(&steps)?,
-        env: env.map(|env| serde_json::from_str(&env)).transpose()?,
-        scope,
-    }))
+        .optional()?)
 }

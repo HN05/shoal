@@ -25,11 +25,13 @@ pub mod xcode;
 
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
+use crate::starts::waiting::records::WaitRecord;
 pub use branches::NewWorktreeOptions;
 pub use copies::CopyPlace;
 pub use creation::{NewWorkspace, build_pending_in, pending_revisions};
 pub use merge::squash_message;
 pub use ownership::VerifiedWorktree;
+use shoal_store::records::Json;
 pub use stack::record_base_changed;
 
 use crate::{
@@ -246,13 +248,11 @@ pub fn preparation_waits(
     db: &rusqlite::Connection,
     id: &SpaceId,
 ) -> Result<Option<crate::model::PreparationWait>> {
-    let waits: Option<String> = db
+    let waits: Option<Json<WaitRecord>> = db
         .prepare_cached("SELECT waits FROM waiting_preparations WHERE workspace_id=?1")?
         .query_row([id], |row| row.get(0))
         .optional()?;
-    Ok(waits
-        .map(|waits| serde_json::from_str(&waits))
-        .transpose()?)
+    Ok(waits.map(|waits| waits.into_inner().into()))
 }
 
 /// The temporary directory of `workspace`, in the directory of its

@@ -16,9 +16,6 @@ use crate::test_support::records::{Column, marked_columns, records_dir};
 /// which the crates that write them pin.
 const UNPINNED: &[(&str, &str)] = &[
     ("space_conversions", "record"),
-    ("waiting_preparations", "env"),
-    ("waiting_preparations", "steps"),
-    ("waiting_preparations", "waits"),
 ];
 
 /// What the records directory holds of a column.
