@@ -92,7 +92,9 @@ async fn a_space_has_something_to_do_while_its_agent_works_or_waits_to_be_restor
         })
         .await
         .unwrap();
-    let spaces = fixture.agents.spaces_with_work().await.unwrap();
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
     assert_eq!(spaces, [working.id, idle.id].into());
 }
 

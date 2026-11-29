@@ -174,12 +174,13 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashSet<SpaceId>> {
-        // The queue enters a requested restore before it deletes the
-        // request, so a request read first is in one of the two reads.
+        // An agent's work goes from a working turn to a restore request to a
+        // queued restore, each written before the one before goes. Read in
+        // that order, work that moves meanwhile is in a later read.
+        let mut spaces = self.working_spaces().await?;
         let present = daemon.present_spaces().await?;
-        let requested = self.restores_requested(&present);
-        let mut spaces = self.spaces_with_work().await?;
-        spaces.extend(requested);
+        spaces.extend(self.restores_requested(&present));
+        spaces.extend(self.queued_restores().await?);
         let worktrees: Vec<SpaceId> = (present.iter())
             .filter(|space| spaces.contains(&space.id))
             .filter_map(|space| space.within().cloned())
@@ -202,19 +203,28 @@ impl Agents {
             .collect()
     }
 
-    /// The spaces with something to do: an agent working on a turn, or
-    /// waiting in the queue to be restored. A queued launch, whose agent
-    /// never ran, has nothing a package carries, so it waits here.
-    pub(crate) async fn spaces_with_work(&self) -> Result<HashSet<SpaceId>> {
+    /// The spaces whose agent works on a turn.
+    async fn working_spaces(&self) -> Result<HashSet<SpaceId>> {
         self.store
             .read(|tx| {
                 let working = (turn_state::all(tx)?.into_iter())
                     .filter(|(_, state)| *state == AgentState::Working)
                     .map(|(id, _)| id);
+                Ok(working.collect())
+            })
+            .await
+    }
+
+    /// The spaces whose agent waits in the queue to be restored. A queued
+    /// launch, whose agent never ran, has nothing a package carries, so it
+    /// waits here.
+    async fn queued_restores(&self) -> Result<Vec<SpaceId>> {
+        self.store
+            .read(|tx| {
                 let queued = (queued_rows(tx)?.into_iter())
                     .filter(|row| row.kind == QueueKind::Restore)
                     .filter_map(|row| row.workspace);
-                Ok(working.chain(queued).collect())
+                Ok(queued.collect())
             })
             .await
     }
