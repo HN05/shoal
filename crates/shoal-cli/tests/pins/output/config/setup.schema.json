@@ -317,6 +317,18 @@
         {
           "properties": {
             "reason": {
+              "const": "overflow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "caller_has_room",
               "type": "string"
             }
@@ -450,6 +462,12 @@
         }
       ],
       "properties": {
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "machine": {
           "$ref": "#/$defs/MemberId"
         },
@@ -1394,16 +1412,6 @@
         "narrowing": {
           "$ref": "#/$defs/PermissionsConfig"
         },
-        "opens": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "position": {
           "format": "uint",
           "minimum": 0,
@@ -1588,6 +1596,21 @@
       ],
       "type": "object"
     },
+    "RefWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -1733,192 +1756,44 @@
       "type": "string"
     },
     "Space": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/workspace"
-        },
-        {
-          "$ref": "#/$defs/chat"
-        }
-      ],
-      "properties": {
-        "agent_state": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentStatus"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "asleep": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Asleep"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "children": {
-          "items": {
-            "$ref": "#/$defs/SpaceRef"
-          },
-          "type": "array"
-        },
-        "holds": {
-          "items": {
-            "$ref": "#/$defs/SpaceHold"
-          },
-          "type": "array"
-        },
-        "id": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "links": {
-          "$ref": "#/$defs/SpaceLinks",
-          "default": {
-            "issues": [],
-            "opened": [],
-            "prs": [],
-            "related": []
-          }
-        },
-        "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ModeName"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "name": {
-          "$ref": "#/$defs/SpaceName"
-        },
-        "narrowing": {
-          "$ref": "#/$defs/PermissionsConfig"
-        },
-        "number": {
-          "$ref": "#/$defs/SpaceNumber",
-          "default": 0
-        },
-        "parent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceRef"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "progress": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Progress"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "repository_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RepositoryId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "restart": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentRestart"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "review": {
-          "items": {
-            "$ref": "#/$defs/ReviewMark"
-          },
-          "type": "array"
-        },
-        "running": {
-          "default": false,
-          "type": "boolean"
-        },
-        "sleep": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Sleep"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "wake_at": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/UnixTime"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "workdir": {
-          "$ref": "#/$defs/Workdir"
-        }
-      },
-      "required": [
-        "id",
-        "number",
-        "name",
-        "repository_id",
-        "running",
-        "links",
-        "parent",
-        "workdir"
-      ],
-      "type": "object"
-    },
-    "Space2": {
       "oneOf": [
         {
+          "$ref": "#/$defs/Worktree",
           "properties": {
-            "branch": {
-              "$ref": "#/$defs/BranchName"
+            "kind": {
+              "const": "workspace",
+              "type": "string"
             }
           },
           "required": [
-            "branch"
+            "kind"
           ],
           "type": "object"
         },
         {
           "properties": {
-            "at": {
-              "$ref": "#/$defs/StartingCommit"
+            "kind": {
+              "const": "chat",
+              "type": "string"
             }
           },
           "required": [
-            "at"
+            "kind"
           ],
           "type": "object"
         }
       ],
       "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "agent_state": {
           "anyOf": [
             {
@@ -1939,25 +1814,21 @@
             }
           ]
         },
-        "base_workspace": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WorkspaceRef"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "checkout": {
-          "$ref": "#/$defs/Checkout"
-        },
         "children": {
           "items": {
             "$ref": "#/$defs/SpaceRef"
           },
           "type": "array"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Completion"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "coordinator_state": {
           "anyOf": [
@@ -1969,30 +1840,6 @@
             }
           ]
         },
-        "copied_from": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CopiedFrom"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "disposable": {
-          "default": false,
-          "type": "boolean"
-        },
-        "done": {
-          "default": false,
-          "type": "boolean"
-        },
-        "error": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "holds": {
           "items": {
             "$ref": "#/$defs/SpaceHold"
@@ -2001,26 +1848,6 @@
         },
         "id": {
           "$ref": "#/$defs/SpaceId"
-        },
-        "job": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/QueuedJob"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "latest_review": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReviewStatus"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "links": {
           "$ref": "#/$defs/SpaceLinks",
@@ -2062,19 +1889,6 @@
           ],
           "default": null
         },
-        "path": {
-          "type": "string"
-        },
-        "preparation_waits": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PreparationWait"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "progress": {
           "anyOf": [
             {
@@ -2115,10 +1929,6 @@
           "default": false,
           "type": "boolean"
         },
-        "setup_skipped": {
-          "default": false,
-          "type": "boolean"
-        },
         "sleep": {
           "anyOf": [
             {
@@ -2129,23 +1939,13 @@
             }
           ]
         },
-        "stacked_workspaces": {
-          "items": {
-            "$ref": "#/$defs/WorkspaceRef"
-          },
-          "type": "array"
+        "started_at": {
+          "$ref": "#/$defs/UnixTime"
         },
-        "state": {
-          "$ref": "#/$defs/WorkspaceState"
-        },
-        "usage": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WorkspaceUsage"
-            },
-            {
-              "type": "null"
-            }
+        "tmp_dir": {
+          "type": [
+            "string",
+            "null"
           ]
         },
         "wake_at": {
@@ -2169,16 +1969,9 @@
         "repository_id",
         "running",
         "links",
+        "started_at",
         "parent",
-        "workdir",
-        "path",
-        "state",
-        "error",
-        "checkout",
-        "done",
-        "setup_skipped",
-        "disposable",
-        "base_workspace"
+        "workdir"
       ],
       "type": "object"
     },
@@ -2268,17 +2061,8 @@
     "SpaceRef": {
       "oneOf": [
         {
+          "$ref": "#/$defs/RefWorktree",
           "properties": {
-            "branch": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/BranchName"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "kind": {
               "const": "workspace",
               "type": "string"
@@ -2665,44 +2449,7 @@
       ],
       "type": "object"
     },
-    "chat": {
-      "properties": {
-        "agent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Agent"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "completion": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Completion"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "started_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "tmp_dir": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "started_at"
-      ],
-      "type": "object"
-    },
-    "workspace": {
+    "Worktree": {
       "oneOf": [
         {
           "properties": {
@@ -2742,16 +2489,6 @@
         "checkout": {
           "$ref": "#/$defs/Checkout"
         },
-        "coordinator_state": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentState"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "copied_from": {
           "anyOf": [
             {
@@ -2763,10 +2500,6 @@
           ]
         },
         "disposable": {
-          "default": false,
-          "type": "boolean"
-        },
-        "done": {
           "default": false,
           "type": "boolean"
         },
@@ -2838,7 +2571,6 @@
         "state",
         "error",
         "checkout",
-        "done",
         "setup_skipped",
         "disposable",
         "base_workspace"
@@ -2859,9 +2591,6 @@
     },
     {
       "$ref": "#/$defs/Space"
-    },
-    {
-      "$ref": "#/$defs/Space2"
     },
     {
       "$ref": "#/$defs/Decision"

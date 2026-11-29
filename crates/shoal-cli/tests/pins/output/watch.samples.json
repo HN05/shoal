@@ -33,6 +33,7 @@
           "number": 3
         },
         "sender": "user",
+        "seq": 1003,
         "space": "fix-login",
         "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
       },
@@ -42,7 +43,8 @@
         "kind": "approval_withdrawn",
         "message": "message 1",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1004
       },
       {
         "created_at": 1795900120,
@@ -50,7 +52,8 @@
         "kind": "push_failed",
         "message": "message 2",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1005
       },
       {
         "created_at": 1795900180,
@@ -58,7 +61,8 @@
         "kind": "thread_posted",
         "message": "message 3",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1006
       },
       {
         "created_at": 1795900240,
@@ -66,7 +70,8 @@
         "kind": "thread_forwarded",
         "message": "message 4",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1007
       },
       {
         "created_at": 1795900300,
@@ -74,7 +79,8 @@
         "kind": "thread_resolved",
         "message": "message 5",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1008
       },
       {
         "created_at": 1795900360,
@@ -82,7 +88,8 @@
         "kind": "resource_busy",
         "message": "message 6",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1009
       },
       {
         "created_at": 1795900420,
@@ -90,7 +97,8 @@
         "kind": "port_conflict",
         "message": "message 7",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1010
       }
     ],
     "leftovers": [
@@ -271,6 +279,10 @@
         },
         "posts": [
           {
+            "alert": {
+              "id": 11,
+              "seq": 74
+            },
             "answer": {
               "action": "action 1"
             },
@@ -398,7 +410,6 @@
             "ui": {}
           },
           {
-            "alert_id": 5,
             "created_at": 1795900120,
             "files": [
               {
@@ -803,7 +814,8 @@
         "kind": "agent_exited",
         "message": "message 4",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1007
       },
       {
         "created_at": 1795900300,
@@ -811,7 +823,8 @@
         "kind": "agent_stopped",
         "message": "message 5",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1008
       },
       {
         "created_at": 1795900360,
@@ -819,7 +832,8 @@
         "kind": "agent_resumed",
         "message": "message 6",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1009
       },
       {
         "created_at": 1795900420,
@@ -827,7 +841,8 @@
         "kind": "recovery_blocked",
         "message": "message 7",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1010
       },
       {
         "created_at": 1795900480,
@@ -835,7 +850,8 @@
         "kind": "move_finished",
         "message": "message 8",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1011
       },
       {
         "created_at": 1795900540,
@@ -843,7 +859,8 @@
         "kind": "space_moved",
         "message": "message 9",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1012
       },
       {
         "created_at": 1795900600,
@@ -851,7 +868,8 @@
         "kind": "workspace_removed",
         "message": "message 10",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1013
       },
       {
         "created_at": 1795900660,
@@ -859,7 +877,8 @@
         "kind": "workspace_done",
         "message": "message 11",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1014
       }
     ],
     "superseded": true,
@@ -925,7 +944,8 @@
         "kind": "space_blocked",
         "message": "message 6",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1009
       },
       {
         "created_at": 1795900420,
@@ -933,7 +953,8 @@
         "kind": "cleanup_failed",
         "message": "message 7",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1010
       },
       {
         "created_at": 1795900480,
@@ -941,7 +962,8 @@
         "kind": "removal_failed",
         "message": "message 8",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1011
       },
       {
         "created_at": 1795900540,
@@ -949,7 +971,8 @@
         "kind": "stop_failed",
         "message": "message 9",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1012
       },
       {
         "created_at": 1795900600,
@@ -957,7 +980,8 @@
         "kind": "hook_failed",
         "message": "message 10",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1013
       },
       {
         "created_at": 1795900660,
@@ -965,7 +989,8 @@
         "kind": "gate_unavailable",
         "message": "message 11",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1014
       },
       {
         "created_at": 1795900720,
@@ -973,7 +998,8 @@
         "kind": "message",
         "message": "message 12",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1015
       },
       {
         "created_at": 1795900780,
@@ -981,7 +1007,8 @@
         "kind": "approval_decided",
         "message": "message 13",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1016
       }
     ],
     "superseded": true,
@@ -1016,7 +1043,8 @@
         "kind": "review_finished",
         "message": "message 8",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1011
       },
       {
         "created_at": 1795900540,
@@ -1024,7 +1052,8 @@
         "kind": "ready_marked",
         "message": "message 9",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1012
       },
       {
         "created_at": 1795900600,
@@ -1032,7 +1061,8 @@
         "kind": "gate_decided",
         "message": "message 10",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1013
       },
       {
         "created_at": 1795900660,
@@ -1040,7 +1070,8 @@
         "kind": "idle_wake",
         "message": "message 11",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1014
       },
       {
         "created_at": 1795900720,
@@ -1048,7 +1079,8 @@
         "kind": "wake_timer",
         "message": "message 12",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1015
       },
       {
         "created_at": 1795900780,
@@ -1056,7 +1088,8 @@
         "kind": "turn_retried",
         "message": "message 13",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1016
       },
       {
         "created_at": 1795900840,
@@ -1064,7 +1097,8 @@
         "kind": "chat_message_unsent",
         "message": "message 14",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1017
       },
       {
         "created_at": 1795900900,
@@ -1072,7 +1106,8 @@
         "kind": "load_warning",
         "message": "message 15",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1018
       }
     ],
     "superseded": true,
@@ -1109,7 +1144,8 @@
         "kind": "blockers_changed",
         "message": "message 10",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1013
       },
       {
         "created_at": 1795900660,
@@ -1117,7 +1153,8 @@
         "kind": "space_absorbed",
         "message": "message 11",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1014
       },
       {
         "created_at": 1795900720,
@@ -1125,7 +1162,8 @@
         "kind": "base_changed",
         "message": "message 12",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1015
       },
       {
         "created_at": 1795900780,
@@ -1133,7 +1171,8 @@
         "kind": "item_activity",
         "message": "message 13",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1016
       },
       {
         "created_at": 1795900840,
@@ -1141,7 +1180,8 @@
         "kind": "queue_started",
         "message": "message 14",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1017
       },
       {
         "created_at": 1795900900,
@@ -1149,7 +1189,8 @@
         "kind": "queue_failed",
         "message": "message 15",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1018
       },
       {
         "created_at": 1795900960,
@@ -1157,7 +1198,8 @@
         "kind": "start_warned",
         "message": "message 16",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1019
       },
       {
         "created_at": 1795901020,
@@ -1165,7 +1207,8 @@
         "kind": "start_failed",
         "message": "message 17",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1020
       }
     ],
     "superseded": true,
@@ -1201,7 +1244,8 @@
         "kind": "preparation_failed",
         "message": "message 12",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1015
       },
       {
         "created_at": 1795900780,
@@ -1209,7 +1253,8 @@
         "kind": "seed_failed",
         "message": "message 13",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1016
       },
       {
         "created_at": 1795900840,
@@ -1217,7 +1262,8 @@
         "kind": "caches_emptied",
         "message": "message 14",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1017
       },
       {
         "created_at": 1795900900,
@@ -1225,7 +1271,8 @@
         "kind": "results_deleted",
         "message": "message 15",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1018
       },
       {
         "created_at": 1795900960,
@@ -1233,7 +1280,8 @@
         "kind": "forge_limited",
         "message": "message 16",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1019
       },
       {
         "created_at": 1795901020,
@@ -1241,7 +1289,8 @@
         "kind": "system_shutdown",
         "message": "message 17",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1020
       },
       {
         "created_at": 1795901080,
@@ -1249,7 +1298,8 @@
         "kind": "daemon_stopped",
         "message": "message 18",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1021
       },
       {
         "created_at": 1795901140,
@@ -1257,7 +1307,8 @@
         "kind": "handed_over",
         "message": "message 19",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1022
       }
     ],
     "superseded": true,
@@ -1290,7 +1341,8 @@
         "kind": "keep_awake_failed",
         "message": "message 14",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1017
       },
       {
         "created_at": 1795900900,
@@ -1298,7 +1350,8 @@
         "kind": "repository_removed",
         "message": "message 15",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1018
       },
       {
         "created_at": 1795900960,
@@ -1306,7 +1359,8 @@
         "kind": "trust_left",
         "message": "message 16",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1019
       },
       {
         "created_at": 1795901020,
@@ -1314,7 +1368,8 @@
         "kind": "turn_failed",
         "message": "message 17",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1020
       },
       {
         "created_at": 1795901080,
@@ -1322,7 +1377,8 @@
         "kind": "state_report_failed",
         "message": "message 18",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1021
       },
       {
         "created_at": 1795901140,
@@ -1330,7 +1386,8 @@
         "kind": "environment_problem",
         "message": "message 19",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1022
       },
       {
         "created_at": 1795901200,
@@ -1338,7 +1395,8 @@
         "kind": "sync_failed",
         "message": "message 20",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1023
       },
       {
         "created_at": 1795901260,
@@ -1346,7 +1404,8 @@
         "kind": "access_stalled",
         "message": "message 21",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1024
       }
     ],
     "superseded": true,
@@ -1380,7 +1439,8 @@
         "kind": "runner_failed",
         "message": "message 16",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1019
       },
       {
         "created_at": 1795901020,
@@ -1388,7 +1448,8 @@
         "kind": "jobs_rerun",
         "message": "message 17",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1020
       },
       {
         "created_at": 1795901080,
@@ -1396,7 +1457,8 @@
         "kind": "config_ignored",
         "message": "message 18",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1021
       },
       {
         "created_at": 1795901140,
@@ -1404,7 +1466,8 @@
         "kind": "unassign_failed",
         "message": "message 19",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1022
       },
       {
         "created_at": 1795901200,
@@ -1412,7 +1475,8 @@
         "kind": "release_failed",
         "message": "message 20",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1023
       },
       {
         "created_at": 1795901260,
@@ -1420,7 +1484,8 @@
         "kind": "lease_taken",
         "message": "message 21",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1024
       },
       {
         "created_at": 1795901320,
@@ -1428,7 +1493,8 @@
         "kind": "hub_refused",
         "message": "message 22",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1025
       },
       {
         "created_at": 1795901380,
@@ -1436,7 +1502,8 @@
         "kind": "space_conflict",
         "message": "message 23",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1026
       }
     ],
     "superseded": true,
@@ -1472,7 +1539,8 @@
         "kind": "space_renumbered",
         "message": "message 18",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1021
       },
       {
         "created_at": 1795901140,
@@ -1480,7 +1548,8 @@
         "kind": "alert_renumbered",
         "message": "message 19",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1022
       },
       {
         "created_at": 1795901200,
@@ -1488,7 +1557,8 @@
         "kind": "hub_expired",
         "message": "message 20",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1023
       },
       {
         "created_at": 1795901260,
@@ -1496,7 +1566,8 @@
         "kind": "hub_package_refused",
         "message": "message 21",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1024
       },
       {
         "created_at": 1795901320,
@@ -1504,7 +1575,8 @@
         "kind": "space_diverged",
         "message": "message 22",
         "read": true,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1025
       },
       {
         "created_at": 1795901380,
@@ -1512,7 +1584,8 @@
         "kind": "machine_unreachable",
         "message": "message 23",
         "read": false,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1026
       },
       {
         "created_at": 1795901440,
@@ -1520,7 +1593,8 @@
         "kind": "handover_failed",
         "message": "message 24",
         "read": true,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1027
       },
       {
         "created_at": 1795901500,
@@ -1528,7 +1602,8 @@
         "kind": "spaces_taken_over",
         "message": "message 25",
         "read": false,
-        "sender": "space"
+        "sender": "space",
+        "seq": 1028
       }
     ],
     "superseded": true,
@@ -1561,7 +1636,8 @@
         "kind": "shared_file_kept",
         "message": "message 20",
         "read": true,
-        "sender": "shoal"
+        "sender": "shoal",
+        "seq": 1023
       },
       {
         "created_at": 1795901260,
@@ -1569,11 +1645,202 @@
         "kind": "shared_repository_failed",
         "message": "message 21",
         "read": false,
-        "sender": "user"
+        "sender": "user",
+        "seq": 1024
       }
     ],
     "superseded": true,
     "timed_out": true,
     "updates": []
+  },
+  {
+    "alerts": [
+      {
+        "created_at": 1795900000,
+        "files": [
+          {
+            "id": 3,
+            "name": "fix-login",
+            "path": "/home/user/src/repo-0/path",
+            "space": "fix-login"
+          },
+          {
+            "id": 4,
+            "machine": "laptop",
+            "name": "laptop",
+            "space": "laptop",
+            "title": "title 1"
+          }
+        ],
+        "id": 3,
+        "kind": "issue_shared",
+        "machine": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "name": "fix-login"
+        },
+        "message": "message 0",
+        "number": 3,
+        "read": true,
+        "recipient": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "name": "fix-login",
+          "number": 3
+        },
+        "sender": "user",
+        "seq": 1003,
+        "space": "fix-login",
+        "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+      },
+      {
+        "created_at": 1795900060,
+        "id": 4,
+        "kind": "approval_withdrawn",
+        "message": "message 1",
+        "read": false,
+        "sender": "space",
+        "seq": 1004
+      },
+      {
+        "created_at": 1795900120,
+        "id": 5,
+        "kind": "push_failed",
+        "message": "message 2",
+        "read": true,
+        "sender": "shoal",
+        "seq": 1005
+      },
+      {
+        "created_at": 1795900180,
+        "id": 6,
+        "kind": "thread_posted",
+        "message": "message 3",
+        "read": false,
+        "sender": "user",
+        "seq": 1006
+      },
+      {
+        "created_at": 1795900240,
+        "id": 7,
+        "kind": "thread_forwarded",
+        "message": "message 4",
+        "read": true,
+        "sender": "space",
+        "seq": 1007
+      },
+      {
+        "created_at": 1795900300,
+        "id": 8,
+        "kind": "thread_resolved",
+        "message": "message 5",
+        "read": false,
+        "sender": "shoal",
+        "seq": 1008
+      },
+      {
+        "created_at": 1795900360,
+        "id": 9,
+        "kind": "resource_busy",
+        "message": "message 6",
+        "read": true,
+        "sender": "user",
+        "seq": 1009
+      },
+      {
+        "created_at": 1795900420,
+        "id": 10,
+        "kind": "port_conflict",
+        "message": "message 7",
+        "read": false,
+        "sender": "space",
+        "seq": 1010
+      }
+    ],
+    "leftovers": [
+      {
+        "command": "command 0",
+        "pid": 3,
+        "started_at": 1795900000
+      },
+      {
+        "command": "command 1",
+        "directory": "/home/user/src/repo-1/directory",
+        "pid": 4,
+        "started_at": 1795900060
+      }
+    ],
+    "superseded": true,
+    "timed_out": true,
+    "updates": [
+      {
+        "check": {
+          "name": "fix-login",
+          "result": "pending"
+        },
+        "kind": "comment",
+        "message": "message 0",
+        "url": "https://git.example.com/owner/repo/pulls/14"
+      },
+      {
+        "delivery": "delivery 1",
+        "kind": "ci_completed",
+        "message": "message 1",
+        "url": "https://git.example.com/owner/repo/pulls/15",
+        "workspace": "workspace 1"
+      },
+      {
+        "check": {
+          "name": "Plan",
+          "result": "queued"
+        },
+        "kind": "merge_conflict",
+        "message": "message 2",
+        "url": "https://git.example.com/owner/repo/pulls/16"
+      },
+      {
+        "check": {
+          "name": "fix-login",
+          "result": "in_progress"
+        },
+        "kind": "closed",
+        "message": "message 3",
+        "url": "https://git.example.com/owner/repo/pulls/17"
+      },
+      {
+        "check": {
+          "name": "laptop",
+          "result": "waiting"
+        },
+        "kind": "merged",
+        "message": "message 4",
+        "url": "https://git.example.com/owner/repo/pulls/18"
+      },
+      {
+        "check": {
+          "name": "Plan",
+          "result": "requested"
+        },
+        "kind": "reopened",
+        "message": "message 5",
+        "url": "https://git.example.com/owner/repo/pulls/19"
+      },
+      {
+        "check": {
+          "name": "fix-login",
+          "result": "expected"
+        },
+        "kind": "edited",
+        "message": "message 6",
+        "url": "https://git.example.com/owner/repo/pulls/20"
+      },
+      {
+        "check": {
+          "name": "laptop",
+          "result": "completed"
+        },
+        "kind": "lookup_failed",
+        "message": "message 7",
+        "url": "https://git.example.com/owner/repo/pulls/21"
+      }
+    ]
   }
 ]

@@ -154,7 +154,7 @@ fn report_worker<C: Prints<starts::Started>>(
     let StartedWorkspace {
         workspace, entry, ..
     } = started;
-    ctx.show(starts::Started::Workspace((*workspace).clone()), |_| ())?;
+    ctx.show(starts::Started::from((*workspace).clone()), |_| ())?;
     match entry {
         Some(entry) => start::report_queued_in(ctx, &workspace.name, &entry),
         None => Ok(0),
@@ -179,7 +179,7 @@ pub(super) fn report_workspace<C: Prints<starts::Started>>(
         location_phrase(&workspace),
         workspace.number,
     );
-    ctx.emit(&text, starts::Started::Workspace((*workspace).clone()))?;
+    ctx.emit(&text, starts::Started::from((*workspace).clone()))?;
     match entry {
         Some(entry) => start::report_queued_in(ctx, &workspace.name, &entry),
         None => Ok(0),

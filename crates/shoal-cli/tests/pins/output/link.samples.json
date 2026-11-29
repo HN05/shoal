@@ -75,6 +75,10 @@
     },
     "posts": [
       {
+        "alert": {
+          "id": 11,
+          "seq": 74
+        },
         "answer": {
           "action": "action 1"
         },
@@ -217,7 +221,6 @@
         "ui": {}
       },
       {
-        "alert_id": 5,
         "created_at": 1795900120,
         "id": 5,
         "in_chat": true,

@@ -572,16 +572,6 @@
         "narrowing": {
           "$ref": "#/$defs/PermissionsConfig"
         },
-        "opens": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "position": {
           "format": "uint",
           "minimum": 0,

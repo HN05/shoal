@@ -6,6 +6,7 @@
     "to": "to 0",
     "up_to_date": true,
     "workspace": {
+      "agent": "claude",
       "agent_state": {
         "prompt_cache_expires_at": 1795900000,
         "since": 1795900000,
@@ -68,6 +69,19 @@
           "name": "Plan"
         }
       ],
+      "completion": {
+        "cleanup": false,
+        "error": "error 9",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false,
+        "results": [
+          {
+            "id": 8,
+            "name": "Plan"
+          }
+        ],
+        "summary": "summary 9"
+      },
       "coordinator_state": "waiting",
       "copied_from": {
         "checkpoint": 3,
@@ -82,7 +96,6 @@
         }
       },
       "disposable": true,
-      "done": true,
       "error": "error 0",
       "holds": [
         {
@@ -283,7 +296,9 @@
       "running": true,
       "setup_skipped": true,
       "sleep": "turn",
+      "started_at": 1795900000,
       "state": "preparing",
+      "tmp_dir": "/tmp/shoal-space",
       "usage": {
         "memory_bytes": 3,
         "processes": 3
@@ -369,6 +384,12 @@
           "name": "Plan"
         }
       ],
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
       "coordinator_state": "waiting",
       "copied_from": {
         "checkpoint": 3,
@@ -383,7 +404,6 @@
         }
       },
       "disposable": true,
-      "done": true,
       "error": "error 0",
       "holds": [
         {
@@ -577,6 +597,7 @@
       "running": true,
       "setup_skipped": true,
       "sleep": "turn",
+      "started_at": 1795900060,
       "state": "preparing",
       "usage": {
         "memory_bytes": 3,
@@ -612,7 +633,6 @@
         "state": "created"
       },
       "disposable": false,
-      "done": false,
       "error": "error 1",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
       "kind": "workspace",
@@ -636,6 +656,7 @@
           "name": "laptop"
         }
       ],
+      "started_at": 1795900120,
       "state": "ready",
       "workdir": {
         "kind": "checkout",
@@ -650,6 +671,7 @@
     "to": "to 2",
     "up_to_date": true,
     "workspace": {
+      "agent": "claude",
       "agent_state": {
         "since": 1795900120,
         "state": "idle"
@@ -666,6 +688,20 @@
         "git_dir": "/home/user/src/repo-2/git_dir",
         "state": "pending"
       },
+      "completion": {
+        "cleanup": false,
+        "error": "error 9",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false,
+        "results": [
+          {
+            "id": 8,
+            "name": "Plan"
+          }
+        ],
+        "summary": "summary 9"
+      },
+      "coordinator_state": "working",
       "copied_from": {
         "commit": "4083579493ce993013b9bfcee66789b25d020efb",
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -674,7 +710,6 @@
         "workspace": null
       },
       "disposable": true,
-      "done": true,
       "error": "error 2",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
       "job": {
@@ -736,7 +771,9 @@
       "running": true,
       "setup_skipped": true,
       "sleep": "permanent",
+      "started_at": 1795900180,
       "state": "stopping",
+      "tmp_dir": "/tmp/shoal-space",
       "usage": {
         "command_memory_bytes": 5,
         "cpu_percent": 3.5,
@@ -777,8 +814,13 @@
         "git_dir": "/home/user/src/repo-3/git_dir",
         "state": "created"
       },
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
       "disposable": false,
-      "done": false,
       "error": "error 3",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
       "job": {
@@ -837,6 +879,7 @@
       },
       "running": false,
       "setup_skipped": false,
+      "started_at": 1795900240,
       "state": "removing",
       "workdir": {
         "kind": "worktree",
@@ -869,7 +912,6 @@
         "state": "pending"
       },
       "disposable": true,
-      "done": true,
       "error": "error 4",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
       "kind": "workspace",
@@ -896,6 +938,7 @@
       "repository_id": null,
       "running": true,
       "setup_skipped": true,
+      "started_at": 1795900300,
       "state": "reconciling",
       "workdir": {
         "kind": "checkout",
@@ -910,6 +953,7 @@
     "to": "to 5",
     "up_to_date": false,
     "workspace": {
+      "agent": "claude",
       "asleep": {
         "held_by": {
           "reason": "repository_limit"
@@ -928,8 +972,21 @@
         "git_dir": "/home/user/src/repo-5/git_dir",
         "state": "created"
       },
+      "completion": {
+        "cleanup": false,
+        "error": "error 9",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false,
+        "results": [
+          {
+            "id": 8,
+            "name": "Plan"
+          }
+        ],
+        "summary": "summary 9"
+      },
+      "coordinator_state": "working",
       "disposable": false,
-      "done": false,
       "error": "error 5",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
       "kind": "workspace",
@@ -952,7 +1009,9 @@
       "repository_id": null,
       "running": false,
       "setup_skipped": false,
+      "started_at": 1795900360,
       "state": "restoring",
+      "tmp_dir": "/tmp/shoal-space",
       "workdir": {
         "kind": "root_dir",
         "path": "/home/user/src/repo-5/path"
@@ -978,8 +1037,13 @@
       "checkout": {
         "state": "pending"
       },
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
       "disposable": true,
-      "done": true,
       "error": "error 6",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
       "kind": "workspace",
@@ -1002,6 +1066,7 @@
       "repository_id": null,
       "running": true,
       "setup_skipped": true,
+      "started_at": 1795900420,
       "state": "updating",
       "workdir": {
         "kind": "worktree",
@@ -1041,7 +1106,6 @@
         "state": "created"
       },
       "disposable": false,
-      "done": false,
       "error": "error 7",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
       "kind": "workspace",
@@ -1058,6 +1122,7 @@
       "repository_id": null,
       "running": false,
       "setup_skipped": false,
+      "started_at": 1795900480,
       "state": "failed",
       "workdir": {
         "kind": "checkout",
@@ -1072,6 +1137,7 @@
     "to": "to 8",
     "up_to_date": true,
     "workspace": {
+      "agent": "claude",
       "asleep": {
         "held_by": {
           "reason": "reading"
@@ -1084,8 +1150,21 @@
       "checkout": {
         "state": "pending"
       },
+      "completion": {
+        "cleanup": false,
+        "error": "error 9",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false,
+        "results": [
+          {
+            "id": 8,
+            "name": "Plan"
+          }
+        ],
+        "summary": "summary 9"
+      },
+      "coordinator_state": "working",
       "disposable": true,
-      "done": true,
       "error": "error 8",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
       "kind": "workspace",
@@ -1102,7 +1181,9 @@
       "repository_id": null,
       "running": true,
       "setup_skipped": true,
+      "started_at": 1795900540,
       "state": "preparing",
+      "tmp_dir": "/tmp/shoal-space",
       "workdir": {
         "kind": "root_dir",
         "path": "/home/user/src/repo-8/path"
@@ -1136,8 +1217,13 @@
         "git_dir": "/home/user/src/repo-9/git_dir",
         "state": "created"
       },
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
       "disposable": false,
-      "done": false,
       "error": "error 9",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
       "kind": "workspace",
@@ -1154,6 +1240,7 @@
       "repository_id": null,
       "running": false,
       "setup_skipped": false,
+      "started_at": 1795900600,
       "state": "ready",
       "workdir": {
         "kind": "worktree",
@@ -1188,7 +1275,6 @@
         "state": "pending"
       },
       "disposable": true,
-      "done": true,
       "error": "error 10",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
       "kind": "workspace",
@@ -1205,6 +1291,7 @@
       "repository_id": null,
       "running": true,
       "setup_skipped": true,
+      "started_at": 1795900660,
       "state": "stopping",
       "workdir": {
         "kind": "checkout",
@@ -1219,6 +1306,7 @@
     "to": "to 11",
     "up_to_date": false,
     "workspace": {
+      "agent": "claude",
       "asleep": {
         "held_by": {
           "behind": "behind 11",
@@ -1238,8 +1326,21 @@
         "git_dir": "/home/user/src/repo-11/git_dir",
         "state": "created"
       },
+      "completion": {
+        "cleanup": false,
+        "error": "error 9",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false,
+        "results": [
+          {
+            "id": 8,
+            "name": "Plan"
+          }
+        ],
+        "summary": "summary 9"
+      },
+      "coordinator_state": "working",
       "disposable": false,
-      "done": false,
       "error": "error 11",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
       "kind": "workspace",
@@ -1256,7 +1357,9 @@
       "repository_id": null,
       "running": false,
       "setup_skipped": false,
+      "started_at": 1795900720,
       "state": "removing",
+      "tmp_dir": "/tmp/shoal-space",
       "workdir": {
         "kind": "root_dir",
         "path": "/home/user/src/repo-11/path"
@@ -1282,8 +1385,13 @@
       "checkout": {
         "state": "pending"
       },
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
       "disposable": true,
-      "done": true,
       "error": "error 12",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
       "kind": "workspace",
@@ -1300,6 +1408,7 @@
       "repository_id": null,
       "running": true,
       "setup_skipped": true,
+      "started_at": 1795900780,
       "state": "reconciling",
       "workdir": {
         "kind": "worktree",
@@ -1340,7 +1449,6 @@
         "state": "created"
       },
       "disposable": false,
-      "done": false,
       "error": "error 13",
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
       "kind": "workspace",
@@ -1357,6 +1465,7 @@
       "repository_id": null,
       "running": false,
       "setup_skipped": false,
+      "started_at": 1795900840,
       "state": "restoring",
       "workdir": {
         "kind": "checkout",

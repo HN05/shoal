@@ -1729,16 +1729,6 @@
         "narrowing": {
           "$ref": "#/$defs/PermissionsConfig"
         },
-        "opens": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "position": {
           "format": "uint",
           "minimum": 0,
@@ -2036,6 +2026,21 @@
         "name",
         "reason"
       ],
+      "type": "object"
+    },
+    "RefWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "RemovalResult": {
@@ -2382,15 +2387,44 @@
       "type": "string"
     },
     "Space": {
-      "anyOf": [
+      "oneOf": [
         {
-          "$ref": "#/$defs/workspace"
+          "$ref": "#/$defs/Worktree",
+          "properties": {
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         },
         {
-          "$ref": "#/$defs/chat"
+          "properties": {
+            "kind": {
+              "const": "chat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         }
       ],
       "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "agent_state": {
           "anyOf": [
             {
@@ -2416,6 +2450,26 @@
             "$ref": "#/$defs/SpaceRef"
           },
           "type": "array"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Completion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coordinator_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentState"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "holds": {
           "items": {
@@ -2516,6 +2570,15 @@
             }
           ]
         },
+        "started_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "tmp_dir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "wake_at": {
           "anyOf": [
             {
@@ -2537,6 +2600,7 @@
         "repository_id",
         "running",
         "links",
+        "started_at",
         "parent",
         "workdir"
       ],
@@ -2685,17 +2749,8 @@
     "SpaceRef": {
       "oneOf": [
         {
+          "$ref": "#/$defs/RefWorktree",
           "properties": {
-            "branch": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/BranchName"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "kind": {
               "const": "workspace",
               "type": "string"
@@ -3047,44 +3102,7 @@
       ],
       "type": "object"
     },
-    "chat": {
-      "properties": {
-        "agent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Agent"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "completion": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Completion"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "started_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "tmp_dir": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "started_at"
-      ],
-      "type": "object"
-    },
-    "workspace": {
+    "Worktree": {
       "oneOf": [
         {
           "properties": {
@@ -3124,16 +3142,6 @@
         "checkout": {
           "$ref": "#/$defs/Checkout"
         },
-        "coordinator_state": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentState"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "copied_from": {
           "anyOf": [
             {
@@ -3145,10 +3153,6 @@
           ]
         },
         "disposable": {
-          "default": false,
-          "type": "boolean"
-        },
-        "done": {
           "default": false,
           "type": "boolean"
         },
@@ -3220,7 +3224,6 @@
         "state",
         "error",
         "checkout",
-        "done",
         "setup_skipped",
         "disposable",
         "base_workspace"

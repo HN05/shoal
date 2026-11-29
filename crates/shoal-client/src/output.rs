@@ -10,7 +10,6 @@ pub mod agents;
 pub mod alerts;
 pub mod approvals;
 pub mod batch;
-pub mod caffeine;
 pub mod catalog;
 pub mod cleanup;
 pub mod config;

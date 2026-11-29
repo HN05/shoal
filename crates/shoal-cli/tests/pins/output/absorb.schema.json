@@ -126,6 +126,21 @@
       ],
       "type": "string"
     },
+    "RefWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -181,17 +196,8 @@
     "SpaceRef": {
       "oneOf": [
         {
+          "$ref": "#/$defs/RefWorktree",
           "properties": {
-            "branch": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/BranchName"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "kind": {
               "const": "workspace",
               "type": "string"

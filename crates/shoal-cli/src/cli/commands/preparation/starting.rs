@@ -24,7 +24,7 @@ impl<C: Prints<Started>> Starting for CommandContext<C> {
             Palette::stdout(self.json).paint(Style::Heading, &workspace.name),
             super::reports::location_phrase(workspace),
         );
-        self.emit(&text, Started::Workspace(workspace.clone()))
+        self.emit(&text, Started::from(workspace.clone()))
     }
 
     fn not_integrated(&self) {

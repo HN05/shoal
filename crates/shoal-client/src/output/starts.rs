@@ -13,13 +13,20 @@ use crate::output::{
 
 crate::output::one_of! {
     /// What a command that starts an agent or opens a space prints.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Started {
         Launched(Launched),
         Beside(StartedBeside),
         Queued(QueueEntry),
         Space(Space),
-        Workspace(Workspace),
         Placement(Decision),
+    }
+}
+
+/// A workspace prints as the space it is, which a chat also is.
+impl From<Workspace> for Started {
+    fn from(workspace: Workspace) -> Self {
+        Self::Space(workspace.into())
     }
 }
 

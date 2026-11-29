@@ -142,7 +142,6 @@
       "triggers": "propose",
       "user_holds": "propose"
     },
-    "opens": "opens 1",
     "position": 4,
     "queued_by": "queued_by 1",
     "rank": {

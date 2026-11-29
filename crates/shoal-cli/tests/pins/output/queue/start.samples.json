@@ -48,7 +48,6 @@
       "triggers": "deny",
       "user_holds": "deny"
     },
-    "opens": "opens 0",
     "position": 3,
     "queued_by": "queued_by 0",
     "rank": {

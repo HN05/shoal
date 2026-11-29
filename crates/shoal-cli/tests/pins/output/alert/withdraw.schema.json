@@ -41,6 +41,7 @@
         "queue_started",
         "queue_failed",
         "start_warned",
+        "issue_shared",
         "start_failed",
         "preparation_failed",
         "seed_failed",
@@ -247,6 +248,10 @@
     "sender": {
       "$ref": "#/$defs/Sender"
     },
+    "seq": {
+      "format": "int64",
+      "type": "integer"
+    },
     "space": {
       "anyOf": [
         {
@@ -270,6 +275,7 @@
   },
   "required": [
     "id",
+    "seq",
     "created_at",
     "kind",
     "sender",
