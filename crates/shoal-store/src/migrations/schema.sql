@@ -1219,6 +1219,13 @@ CREATE TABLE "agent_queue" (
     END)
 );
 
+CREATE TABLE hub_issue_overlaps (
+    url TEXT NOT NULL,
+    first_id TEXT NOT NULL,
+    second_id TEXT NOT NULL,
+    PRIMARY KEY(url, first_id, second_id)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE TABLE hub_dark_busy (

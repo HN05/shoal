@@ -12,6 +12,7 @@ use super::Member;
 use crate::{
     approvals::ApprovalRequest,
     config::modes::ModeName,
+    forge::items::reference::ItemRef,
     list_status::ListStatus,
     model::{RefWorktree, SpaceKind},
     progress::Progress,
@@ -87,6 +88,13 @@ pub struct SpaceSummary {
     /// while that package is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsent_since: Option<UnixTime>,
+    /// The issues it works: those it links as assigned, while it is not
+    /// done.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub issues: Vec<ItemRef>,
+    /// Its assigned PRs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<ItemRef>,
 }
 
 impl SpaceSummary {
@@ -289,6 +297,8 @@ impl Listed {
                 threads: Vec::new(),
                 approvals: Vec::new(),
                 unsent_since: space.unsent_since,
+                issues: space.issues.clone(),
+                prs: space.prs.clone(),
             },
             reported_at: self.reported_at,
         }

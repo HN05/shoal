@@ -17,6 +17,7 @@ use crate::{Hub, daemon::Daemon};
 
 mod fences;
 mod numbers;
+mod overlaps;
 mod records;
 mod repositories;
 mod stored;
@@ -37,8 +38,9 @@ pub(crate) struct Held {
 impl Hub {
     /// Record the machine `member`'s `report` of its spaces, what it `held`
     /// without them, and its `repositories`, none when they did not change.
-    /// Alerts the user to each reported space ID another machine owns, and
-    /// deletes the packages of the spaces that ended there. Returns the numbers
+    /// Alerts the user to each reported space ID another machine owns, tells
+    /// the spaces that came to work an issue a space of another machine
+    /// works, and deletes the packages of the spaces that ended there. Returns the numbers
     /// the hub keeps for the machine.
     pub(super) async fn record_report(
         &self,
@@ -48,7 +50,8 @@ impl Hub {
         (held, repositories): (Held, Option<Vec<RegisteredRepository>>),
     ) -> Result<Numbering> {
         let member = member.clone();
-        let (conflicts, numbering) = (self.store)
+        let reported = reported_spaces(&report);
+        let (conflicts, overlaps, numbering) = (self.store)
             .write(move |tx| {
                 numbers::reserve_held(tx, &member, &held.reserved)?;
                 let conflicts = records::apply(tx, &member, report)?;
@@ -57,13 +60,16 @@ impl Hub {
                 }
                 numbers::replace_held(tx, &member)?;
                 records::keep(tx, &member, &held.kept)?;
-                Ok((conflicts, numbers::kept_for(tx, &member)?))
+                let (listed, _) = records::read(tx)?;
+                let overlaps = overlaps::record_new(tx, &listed, &reported)?;
+                Ok((conflicts, overlaps, numbers::kept_for(tx, &member)?))
             })
             .await?;
         // A space that ended, or whose ID another machine took over, takes
         // its package with it.
         self.delete_ended_packages().await;
         self.alert_conflicts(daemon, conflicts).await?;
+        self.alert_overlaps(daemon, overlaps).await?;
         Ok(numbering)
     }
 
@@ -193,6 +199,15 @@ impl Hub {
 
 /// The alert that `conflict` raised, naming the command that resolves it on
 /// the machine of the copy.
+/// The spaces `report` reports.
+fn reported_spaces(report: &Report) -> std::collections::HashSet<SpaceId> {
+    let spaces = match report {
+        Report::Whole(spaces) => spaces,
+        Report::Changes { changed, .. } => changed,
+    };
+    spaces.iter().map(|space| space.id.clone()).collect()
+}
+
 fn conflict_message(conflict: &Conflict, machines: &[Member]) -> String {
     let name = |id: &MemberId| {
         (machines.iter().find(|machine| &machine.id == id))

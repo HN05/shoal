@@ -202,6 +202,14 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     let agent_state = space.agent_state.map(|status| status.state);
     let stopped = around.stopped.contains(&id);
     let resumable = resumable(&space, around);
+    // A done space works its issues no more.
+    let issues = match space.done() {
+        true => Vec::new(),
+        false => (space.links.issues.iter())
+            .map(|issue| issue.url.clone())
+            .collect(),
+    };
+    let prs = (space.links.prs.iter()).map(|pr| pr.url.clone()).collect();
     let status = match space.into_workspace() {
         Ok(workspace) => ListStatus::of_queued_workspace(&workspace, stopped, &around.queued),
         Err(chat) => ListStatus::of_chat(&chat),
@@ -234,6 +242,8 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         threads,
         approvals,
         unsent_since: None,
+        issues,
+        prs,
     }
 }
 

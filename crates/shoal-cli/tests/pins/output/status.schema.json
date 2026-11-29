@@ -2965,6 +2965,12 @@
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "type": "array"
+        },
         "machine": {
           "$ref": "#/$defs/MemberId"
         },
@@ -3013,6 +3019,12 @@
               "type": "null"
             }
           ]
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "type": "array"
         },
         "reported_at": {
           "$ref": "#/$defs/UnixTime"

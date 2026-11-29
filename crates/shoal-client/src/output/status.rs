@@ -28,6 +28,7 @@ one_of! {
     /// What `shoal status` prints: a space's status, as its machine reports
     /// it or as it last reported to the hub, the statuses of the spaces of an
     /// item, or Shoal's own outside any space.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Statuses {
         Space(StatusView),
         Spaces(Vec<StatusView>),

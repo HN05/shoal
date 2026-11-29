@@ -149,6 +149,8 @@ fn listed(space: KnownSpace) -> Listed {
             threads: Vec::new(),
             approvals: Vec::new(),
             unsent_since: None,
+            issues: Vec::new(),
+            prs: Vec::new(),
         },
         reported_at: UnixTime::from_seconds(0),
     }
