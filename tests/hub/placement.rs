@@ -27,9 +27,9 @@ use super::{
 /// An agent that runs until its space stops it.
 const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
-/// A fixed heavy limit, with no memory or disk reading to hold it back.
-const HUB_ROOM: &str = "machine.max_heavy_agents = 2\nmachine.overload.memory.enabled = false\n\
-    machine.overload.disk.enabled = false\n";
+/// A fixed heavy limit, with no disk reading to hold it back; the base
+/// config already turns memory readings off.
+const HUB_ROOM: &str = "machine.max_heavy_agents = 2\nmachine.overload.disk.enabled = false\n";
 
 /// An intermittent hub with a coordinator workspace in a repository with an
 /// origin, and an always_on server joined to it that registered a clone of
