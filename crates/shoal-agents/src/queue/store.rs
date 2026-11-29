@@ -76,15 +76,16 @@ pub struct LabelledLaunch {
     pub labels: Vec<String>,
 }
 
-/// The spaces whose agent's restore waits in the queue or starts now.
-pub fn restoring_spaces(db: &rusqlite::Connection) -> Result<Vec<SpaceId>> {
+/// The restores that wait in the queue or start now, each with its space
+/// and the execution it restores, none where the entry names none.
+pub fn restoring(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, Option<ExecutionId>)>> {
     let mut statement = db.prepare(
-        "SELECT space_id FROM agent_queue
+        "SELECT space_id, execution_id FROM agent_queue
          WHERE kind=?1 AND state IN (?2,?3) AND space_id IS NOT NULL ORDER BY seq",
     )?;
     let rows = statement.query_map(
         params![QueueKind::Restore, QueueState::Queued, QueueState::Starting],
-        |row| row.get(0),
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

@@ -236,26 +236,26 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
 }
 
 #[tokio::test]
-async fn a_shutdown_names_work_its_stop_saved_that_the_snapshot_missed() {
+async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed() {
     let fixture = Fixture::new().await;
     let (started, idle) = (
         fixture.workspace("started").await,
         fixture.workspace("idle").await,
     );
-    // The stop saved both: one whose agent started after the snapshot, one
-    // whose agent was idle before the stop.
-    for (space, execution) in [(&started, "started"), (&idle, "idle")] {
-        recovery::request_restore(
-            &fixture.agents.paths,
-            &space.id,
-            &ExecutionId::from(execution),
-            &Default::default(),
-        )
-        .unwrap();
+    // The stop saved both: one whose agent started after the snapshot and
+    // reported no turn, one whose agent was idle.
+    let saved = [
+        (&started, "started", None),
+        (&idle, "idle", Some(crate::state::AgentState::Idle)),
+    ];
+    for (space, execution, turn) in saved {
+        let (paths, execution) = (&fixture.agents.paths, ExecutionId::from(execution));
+        let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+        recovery::save_record(paths, &space.id, &execution, &agent, None, turn).unwrap();
+        recovery::request_restore(paths, &space.id, &execution, &Default::default()).unwrap();
     }
     let missed = Leave::ShutDown {
         busy: HashSet::new(),
-        settled: [idle.id.clone()].into(),
     };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     (fixture.agents.leave(&*fixture.daemon, deadline, missed)).await;

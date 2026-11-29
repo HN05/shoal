@@ -4,16 +4,16 @@
 use std::{collections::HashSet, time::Duration};
 
 use anyhow::Result;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::{hub::packages::Leaving, keep_awake::KeepAwake};
 use tokio::{sync::watch, time::Instant};
 
 use crate::{
     Agents,
     daemon::Daemon,
-    execution::recovery,
+    execution::recovery::{self, RecordExt as _},
     model::Space,
-    queue::store::restoring_spaces,
+    queue::store::restoring,
     shutdown_stop::{HandoverWindow, Shutdown},
     state::AgentState,
     turn_state,
@@ -222,24 +222,48 @@ impl Agents {
             .await
     }
 
-    /// The spaces whose agent reported a turn that is not working: idle, or
-    /// waiting for the user, so it has nothing to do.
-    pub(crate) async fn settled_spaces(&self) -> Result<HashSet<SpaceId>> {
-        self.store
-            .read(|tx| {
-                let settled = (turn_state::all(tx)?.into_iter())
-                    .filter(|(_, state)| *state != AgentState::Working)
-                    .map(|(id, _)| id);
-                Ok(settled.collect())
-            })
-            .await
+    /// Those of `spaces` with a restore, requested, queued or starting, of an
+    /// agent its record says stopped mid-turn, as one whose turn it never
+    /// reported counts. A stop saves an idle agent to restore too, so the
+    /// record tells the work from the rest. A done space's restores wait for
+    /// `shoal resume`.
+    pub(crate) async fn stopped_mid_turn(&self, spaces: &[Space]) -> Result<HashSet<SpaceId>> {
+        let queued = self.store.read(restoring).await?;
+        let mut mid_turn = HashSet::new();
+        for space in spaces.iter().filter(|space| !space.done()) {
+            let requested = recovery::restore_requests(&self.paths, &space.id)?;
+            let requested = requested.into_iter().map(|(execution, _)| Some(execution));
+            let queued = (queued.iter())
+                .filter(|(id, _)| id == &space.id)
+                .map(|(_, execution)| execution.clone());
+            let mut restores = requested.chain(queued);
+            if restores.any(|execution| self.restores_mid_turn(&space.id, execution.as_ref())) {
+                mid_turn.insert(space.id.clone());
+            }
+        }
+        Ok(mid_turn)
+    }
+
+    /// Whether the restore of `execution` in the space `id` continues a turn:
+    /// one whose record says its agent stopped mid-turn, or that names no
+    /// execution or record to tell.
+    fn restores_mid_turn(&self, id: &SpaceId, execution: Option<&ExecutionId>) -> bool {
+        let Some(execution) = execution else {
+            return true;
+        };
+        let path = recovery::record_path(&self.paths, id, execution);
+        match recovery::Record::load(&path) {
+            Ok(Some(record)) => !record.between_turns(),
+            _ => true,
+        }
     }
 
     /// The spaces whose agent waits in the queue to be restored, or whose
     /// restore starts and has yet to report a turn. A queued launch, whose
     /// agent never ran, has nothing a package carries, so it waits here.
     async fn queued_restores(&self) -> Result<Vec<SpaceId>> {
-        self.store.read(restoring_spaces).await
+        let restoring = self.store.read(restoring).await?;
+        Ok(restoring.into_iter().map(|(id, _)| id).collect())
     }
 }
 

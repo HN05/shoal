@@ -225,35 +225,22 @@ impl Agents {
                 let gone = self.presences.gone();
                 Leave::HandOver(Handing(busy.difference(&gone).cloned().collect()), leaving)
             }
-            None => Leave::ShutDown {
-                busy,
-                settled: self.settled_spaces().await.unwrap_or_else(|error| {
-                    log!("shutdown: the agents' turns are unreadable: {error:#}");
-                    HashSet::new()
-                }),
-            },
+            None => Leave::ShutDown { busy },
         }
     }
 
-    /// The spaces whose work the stop saved to restore, read once it ended,
-    /// but those `settled` before it, whose agent reported a turn that was
-    /// not working. The stop saves every agent it stops, an idle one too; an
-    /// agent that started while the snapshot before the stop was read, which
-    /// showed it nowhere, had reported no turn, so it is among them.
-    async fn work_the_stop_saved(
-        &self,
-        daemon: &dyn Daemon,
-        settled: &HashSet<SpaceId>,
-    ) -> HashSet<SpaceId> {
+    /// The spaces whose agent the stop saved mid-turn, read once it ended.
+    /// An agent that started while the snapshot before the stop was read,
+    /// which showed it nowhere, had reported no turn, so it is among them.
+    async fn work_the_stop_saved(&self, daemon: &dyn Daemon) -> HashSet<SpaceId> {
         let saved = async {
             let present = daemon.present_spaces().await?;
-            self.restores_pending(&present).await
+            self.stopped_mid_turn(&present).await
         };
-        let saved = saved.await.unwrap_or_else(|error| {
+        saved.await.unwrap_or_else(|error| {
             log!("shutdown: the work the stop saved is unreadable: {error:#}");
             HashSet::new()
-        });
-        saved.difference(settled).cloned().collect()
+        })
     }
 
     /// Do what `leave` says by `deadline`: hand spaces over, returning
@@ -269,8 +256,8 @@ impl Agents {
             Leave::HandOver(handing, leaving) => {
                 (self.hand_over(daemon, deadline, handing, leaving)).await
             }
-            Leave::ShutDown { mut busy, settled } => {
-                busy.extend(self.work_the_stop_saved(daemon, &settled).await);
+            Leave::ShutDown { mut busy } => {
+                busy.extend(self.work_the_stop_saved(daemon).await);
                 let gone = self.presences.gone();
                 daemon.announce_shutdown(deadline, gone, busy).await;
                 Vec::new()
@@ -493,12 +480,8 @@ enum Leave {
     /// Hand these spaces over, as the machine leaves this way.
     HandOver(Handing, Leaving),
     /// Tell the hub the machine shuts down, naming the spaces that had
-    /// something to do before the stop, and leaving out of the work the stop
-    /// saved those `settled` before it.
-    ShutDown {
-        busy: HashSet<SpaceId>,
-        settled: HashSet<SpaceId>,
-    },
+    /// something to do before the stop.
+    ShutDown { busy: HashSet<SpaceId> },
 }
 
 impl Leave {
