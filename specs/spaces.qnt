@@ -63,6 +63,8 @@ module spaces {
     held: str -> bool,
     waitingThread: str -> bool,
     removal: str -> Removal,
+    // Whether the destination of the space's recorded move has imported it.
+    delivered: str -> bool,
   }
 
   // ---- The world the model explores
@@ -126,14 +128,12 @@ module spaces {
   def isOpenAnywhere(s: str): bool = openOn(s) != Set()
   def agentOf(s: str): Agent = st.agent.get(s)
 
-  // What keeps the space itself from unattended removal. A done chat's agent
-  // runs until cleanup removes the chat, so a running agent keeps only a
-  // workspace.
+  // What keeps the space itself from completion cleanup, which stops a
+  // running agent through the removal path.
   def ownKept(s: str): bool = or {
     st.held.get(s),
     st.waitingThread.get(s),
     pending(agentOf(s)),
-    runs(agentOf(s)) and not(isChat(s)),
   }
 
   // ---- Updates of the state record
@@ -152,6 +152,7 @@ module spaces {
     held: SPACES.mapBy(s => false),
     waitingThread: SPACES.mapBy(s => false),
     removal: SPACES.mapBy(s => NotRemoving),
+    delivered: SPACES.mapBy(s => false),
   }
 
   // ---- Presence
@@ -299,16 +300,17 @@ module spaces {
     below(s).forall(c => gone(c)),
     at(src, s) == Ready,
     canOpen(at(dst, s)),
-    st' = { ...st, presence: setPresence(src, s, Moving(dst)) },
+    st' = { ...st,
+      presence: setPresence(src, s, Moving(dst)),
+      delivered: st.delivered.set(s, false),
+    },
   }
 
   // A move stops the space's agent before its package leaves. Once the
   // destination has the space, the agent there is no longer the source's.
   def mayStopForMove(src: str, s: str): bool = and {
-    match at(src, s) {
-      | Moving(dst) => not(isLive(at(dst, s)))
-      | _ => false
-    },
+    isMoving(at(src, s)),
+    not(st.delivered.get(s)),
     not(isDown(agentOf(s))),
   }
 
@@ -320,9 +322,11 @@ module spaces {
     },
   }
 
-  // The destination imports the package as a restore, and resumes the agent.
+  // The destination imports the package as a restore, and resumes the
+  // space's saved agent, whatever stopped it.
   def mayImport(s: str, src: str, dst: str): bool = and {
     at(src, s) == Moving(dst),
+    not(st.delivered.get(s)),
     isDown(agentOf(s)),
     canOpen(at(dst, s)),
   }
@@ -331,26 +335,24 @@ module spaces {
     mayImport(s, src, dst),
     st' = { ...st,
       presence: setPresence(dst, s, Restoring),
-      agent: setAgent(s, if (agentOf(s) == Stopped(MovedAway)) Queued else agentOf(s)),
+      agent: setAgent(s, if (isStopped(agentOf(s))) Queued else agentOf(s)),
+      delivered: st.delivered.set(s, true),
     },
   }
 
-  // Once the package has arrived, the space ends where it was.
+  // Once the package has arrived, the space ends where it was, whatever
+  // became of it there since.
   action sourceEnds(s: str, src: str): bool = all {
-    match at(src, s) {
-      | Moving(dst) => isLive(at(dst, s))
-      | _ => false
-    },
+    isMoving(at(src, s)),
+    st.delivered.get(s),
     st' = { ...st, presence: setPresence(src, s, Removed) },
   }
 
   // A move of which nothing left reopens the space where it was, and queues
   // the restore of the agent it stopped.
   action moveAborts(s: str, src: str): bool = all {
-    match at(src, s) {
-      | Moving(dst) => not(isLive(at(dst, s)))
-      | _ => false
-    },
+    isMoving(at(src, s)),
+    not(st.delivered.get(s)),
     st' = { ...st,
       presence: setPresence(src, s, Ready),
       agent: if (agentOf(s) == Stopped(MovedAway)) setAgent(s, Queued) else st.agent,
@@ -758,4 +760,43 @@ module spaces {
       .then(sleepsBetweenTurns("solo", SleptBlocked))
       .then(done("solo", false))
       .expect(agentOf("solo") == Stopped(WorkDone) and invariants)
+
+  // Completion cleanup stops a running agent instead of waiting for it.
+  run cleanupStopsARunningAgentTest =
+    init
+      .then(create("m1", "solo", true))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(done("solo", true))
+      .then(cleanupDue("m1", "solo"))
+      .then(removalStopsAgent("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .expect(gone("solo") and agentOf("solo") == Stopped(SpaceRemoved))
+
+  // The import resumes an agent the user stopped before the move.
+  run importResumesAStoppedAgentTest =
+    init
+      .then(create("m1", "solo", true))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(userStops("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2"))
+      .expect(agentOf("solo") == Queued)
+
+  // A delivered move ends the source even after the destination removed the
+  // space, and cannot reopen the source.
+  run deliveredMoveEndsTheSourceTest =
+    init
+      .then(create("m1", "solo", false))
+      .then(setupEnds("m1", "solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2"))
+      .then(restoreEnds("m2", "solo"))
+      .then(remove("m2", "solo"))
+      .then(removalEnds("m2", "solo"))
+      .then(sourceEnds("solo", "m1"))
+      .expect(gone("solo"))
 }
