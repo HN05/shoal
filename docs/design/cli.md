@@ -157,8 +157,11 @@ command whose JSON only Shoal processes of the same release read, such as
 most of `shoal internal`, is marked as wire instead. `shoal internal events`
 and `env` are pinned, since programs outside Shoal read them. A command that
 prints no JSON, such as a hook or `shoal shell`, declares `Text`, which no
-value converts into, and is marked as text. The JSON error, which every
-command prints the same way, has one pin. A test walks the command tree and
+value converts into, and is marked as text. What every command prints the
+same way in place of its output has one pin each, outside any command's
+declaration: the JSON error, an approval the command waits for or was
+denied, and a request the hub holds for an offline machine. A test walks the
+command tree and
 refuses a leaf command that is neither pinned, wire nor text, apart from a
 list of commands that do not declare their output yet.
 

@@ -167,6 +167,16 @@ fn every_command_prints_its_failure_the_same_way() -> Result<()> {
 }
 
 #[test]
+fn every_command_prints_an_approval_it_waits_for_the_same_way() -> Result<()> {
+    pin("approval", &samples::outcomes::approvals()?)
+}
+
+#[test]
+fn every_command_prints_a_request_the_hub_holds_the_same_way() -> Result<()> {
+    pin("held", &samples::outcomes::held()?)
+}
+
+#[test]
 fn every_leaf_command_declares_its_output() -> Result<()> {
     let declarations = Declarations {
         pinned: pinned(),

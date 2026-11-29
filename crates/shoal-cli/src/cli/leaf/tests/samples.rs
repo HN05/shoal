@@ -12,6 +12,7 @@ pub(super) mod events;
 pub(super) mod forge;
 pub(super) mod hub;
 pub(super) mod log;
+pub(super) mod outcomes;
 pub(super) mod repositories;
 pub(super) mod skill;
 
