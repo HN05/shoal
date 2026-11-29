@@ -143,6 +143,10 @@ output. A program that runs `shoal --json` thus parses the output with the
 library's types. A development build checks that the output reads back as its
 type.
 
+`shoal shell` prints text in every format, because a shell reads it, not a
+program. An agent's shell inherits `SHOAL_OUTPUT=json` and must still load
+the integration.
+
 Progress during a silent wait belongs to the CLI, as
 [Progress](../reference/output.md#progress) describes.
 

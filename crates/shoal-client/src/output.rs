@@ -1,6 +1,7 @@
-//! What CLI commands print with `--json`: each command prints one of these
-//! types or a type of the protocol, so a Rust program that runs `shoal
-//! --json` parses its output with Shoal's own types.
+//! What CLI commands print with `--json`: each command but `shoal shell`,
+//! whose output a shell reads, prints one of these types or a type of the
+//! protocol, so a Rust program that runs `shoal --json` parses its output
+//! with Shoal's own types.
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 
