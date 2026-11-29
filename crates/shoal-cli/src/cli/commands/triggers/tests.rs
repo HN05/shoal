@@ -9,6 +9,7 @@ fn status(name: &str, repository: Option<&str>, last_run: Option<TriggerRun>) ->
         paused: false,
         next_at: Some(UnixTime::from_seconds(0)),
         last_run,
+        pending: Vec::new(),
     }
 }
 
@@ -67,4 +68,57 @@ fn a_sample_request_takes_the_payload_file_and_name_value_headers() {
     );
     assert!(sample_request(None, &[]).unwrap().is_none());
     assert!(sample_request(None, &["X-Forgejo-Event: issues".to_owned()]).is_err());
+}
+
+#[test]
+fn an_unowned_issue_trigger_lists_each_issue_it_waits_to_fire_for() {
+    let issue = |number: u64, due: i64| PendingIssue {
+        url: format!("https://forge.example/team/repo/issues/{number}")
+            .parse()
+            .unwrap(),
+        unowned_since: UnixTime::from_seconds(0),
+        due_at: UnixTime::from_seconds(due),
+    };
+    let fix = TriggerStatus {
+        source: SourceKind::UnownedIssue,
+        next_at: None,
+        pending: vec![issue(12, 600), issue(14, 1200)],
+        ..status("fix-main", None, None)
+    };
+    let triggers = [fix, status("nightly", None, None)];
+
+    let rows = trigger_rows(&triggers, &[], Palette::stdout(true));
+
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert!(rows[0].starts_with("fix-main"), "{rows:?}");
+    let fires = UnixTime::from_seconds(600).local_minutes();
+    assert!(
+        rows[1].contains("#12") && rows[1].ends_with(&fires),
+        "{rows:?}"
+    );
+    assert!(rows[2].contains("#14"), "{rows:?}");
+    assert!(rows[3].starts_with("nightly"), "{rows:?}");
+}
+
+#[test]
+fn each_firing_names_the_issue_it_fired_for() {
+    let run = TriggerRun {
+        at: UnixTime::now(),
+        origin: RunOrigin::Manual,
+        outcome: RunOutcome::Started,
+        reason: None,
+        space_id: Some("s1".into()),
+        queue_entry: None,
+        issue: Some("https://forge.example/team/repo/issues/12".parse().unwrap()),
+    };
+    let dropped = Fired::Dropped {
+        condition: "issue.title".into(),
+        issue: None,
+    };
+
+    assert_eq!(
+        fired_text("fix-main", &Fired::Ran { run }),
+        "Trigger fix-main, issue https://forge.example/team/repo/issues/12: started space s1"
+    );
+    assert!(fired_text("fix-main", &dropped).starts_with("Trigger fix-main: its filter"));
 }

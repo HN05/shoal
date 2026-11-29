@@ -270,14 +270,14 @@ async fn a_sample_request_fires_unsigned_and_names_the_condition_that_drops_it()
     let dropped = run(sample(unlabelled)).await.unwrap();
     let ran = run(sample(ISSUE)).await.unwrap();
 
-    let Fired::Dropped { condition } = dropped else {
+    let [Fired::Dropped { condition, .. }] = &dropped[..] else {
         panic!("{dropped:?}");
     };
     assert!(
         condition.starts_with("payload.issue.labels[].name"),
         "{condition}"
     );
-    let Fired::Ran { run } = ran else {
+    let [Fired::Ran { run }] = &ran[..] else {
         panic!("{ran:?}");
     };
     assert_eq!(

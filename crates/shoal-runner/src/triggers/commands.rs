@@ -2,6 +2,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_core::triggers::Source;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::{
     config::permissions::PermissionKey,
@@ -55,7 +56,8 @@ impl Runner {
 
     /// Fire the trigger `name` of the repository `context` acts in, else of
     /// the global config, now, a webhook trigger with `request`, as
-    /// `caller`'s `triggers` permission allows.
+    /// `caller`'s `triggers` permission allows: one firing, or one for each
+    /// issue an `unowned_issue` trigger matches while unowned.
     pub async fn run_trigger(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -63,11 +65,14 @@ impl Runner {
         name: &str,
         request: Option<WebhookRequest>,
         caller: Option<&Caller>,
-    ) -> Result<Fired> {
+    ) -> Result<Vec<Fired>> {
         let action = TriggerAction::Run;
         let trigger = (self.acted_on_trigger(&**daemon, context, name, action, caller)).await?;
         let _firing = self.triggers.firing.lock().await;
         let now = UnixTime::now();
+        if let (Source::UnownedIssue(source), None) = (&trigger.trigger.source, &request) {
+            return self.fire_unowned_now(daemon, &trigger, source, now).await;
+        }
         let state = self.trigger_state(&trigger, now).await?;
         let input = (trigger.trigger.source).manual_input(
             &trigger.name,
@@ -81,7 +86,7 @@ impl Runner {
             at: now,
             issue: None,
         };
-        self.fire_trigger(daemon, &trigger, firing).await
+        Ok(vec![self.fire_trigger(daemon, &trigger, firing).await?])
     }
 
     /// The trigger `name` `action` acts on, once `caller`'s `triggers`
@@ -116,6 +121,12 @@ impl Runner {
         let next_at = (!state.paused)
             .then(|| source.next(state.counted_from, state.last_fired_at))
             .flatten();
+        let pending = match source {
+            Source::UnownedIssue(unowned) if !state.paused => {
+                self.pending_issues(trigger, unowned).await?
+            }
+            _ => Vec::new(),
+        };
         Ok(TriggerStatus {
             name: trigger.name.clone(),
             repository: trigger.repository.clone(),
@@ -123,6 +134,7 @@ impl Runner {
             paused: state.paused,
             next_at,
             last_run,
+            pending,
         })
     }
 }

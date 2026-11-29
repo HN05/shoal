@@ -33,13 +33,13 @@ pub async fn set_paused(
 }
 
 /// Fire the trigger `name` now, a webhook trigger with `sample` as its
-/// request: the run it made, or the filter condition that dropped it.
+/// request: each firing's run, or the filter condition that dropped it.
 pub async fn run(
     daemon: &impl Daemon,
     context: Option<ItemContext>,
     name: String,
     sample: Option<WebhookRequest>,
-) -> Result<Fired> {
+) -> Result<Vec<Fired>> {
     request(
         daemon,
         TriggerMethod::RunTrigger {

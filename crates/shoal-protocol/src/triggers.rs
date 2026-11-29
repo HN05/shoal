@@ -62,7 +62,12 @@ pub enum Fired {
     /// It reached a run.
     Ran { run: TriggerRun },
     /// The filter dropped it, at the first condition that did not hold.
-    Dropped { condition: String },
+    Dropped {
+        condition: String,
+        /// The issue an `unowned_issue` trigger fired for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        issue: Option<ItemRef>,
+    },
 }
 
 /// One run of a trigger, as its history keeps it.
@@ -103,6 +108,20 @@ pub struct TriggerStatus {
     pub next_at: Option<UnixTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_run: Option<TriggerRun>,
+    /// The issues an `unowned_issue` trigger matched while unowned at its
+    /// last pass, which it fires for once they are due.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<PendingIssue>,
+}
+
+/// An issue an `unowned_issue` trigger matched while no space works on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PendingIssue {
+    pub url: ItemRef,
+    /// When it last began to match while unowned.
+    pub unowned_since: UnixTime,
+    /// When the trigger fires for it, unless it gains an owner first.
+    pub due_at: UnixTime,
 }
 
 /// An HTTP request to a webhook trigger, or the sample `shoal trigger run`

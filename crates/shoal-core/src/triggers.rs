@@ -104,8 +104,9 @@ impl Source {
         request: Option<&WebhookRequest>,
     ) -> Result<Input> {
         match self {
-            Self::Timer(_) if request.is_some() => {
-                anyhow::bail!("{name} is a timer trigger; a sample request is a webhook trigger's")
+            Self::Timer(_) | Self::UnownedIssue(_) if request.is_some() => {
+                let kind = self.kind();
+                anyhow::bail!("{name} is a {kind} trigger; a sample request is a webhook trigger's")
             }
             Self::Timer(timer) => Ok(timer.input(name, now, now, Some(previous)).into()),
             Self::Webhook(_) => Ok(webhook::input(

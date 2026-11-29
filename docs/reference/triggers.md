@@ -9,21 +9,23 @@ shoal trigger ls                 # This repository's triggers and the global con
 shoal trigger ls --repo docs     # Another registered repository's
 shoal trigger pause triage       # It fires and launches its queued run no more, through config edits and restarts
 shoal trigger resume triage      # It counts its times from now
-shoal trigger run triage         # Fire it now and print the run's outcome
+shoal trigger run triage         # Fire it now and print each run's outcome
 shoal trigger run labelled --payload issue.json --header X-Forgejo-Event=issues
 ```
 
 `shoal trigger ls` lists the global config's triggers, then those of the
 repository the command acts in, or of the one `--repo` names. Each row shows
 the trigger's source, whether it is paused, its next firing and its last run.
-`--json` prints the same.
+Below an `unowned_issue` trigger's row, a line names each issue it waits to
+fire for, with when it does. `--json` prints the same.
 
 `pause`, `resume` and `run` name one trigger. When the repository and the
 global config both define the name, they act on the repository's. A paused
 trigger's source does not fire it, and its queued run does not launch. A
 resumed trigger counts its times from the resume, so it never catches up on
 the times it missed. `run` fires the trigger at once, paused or not, and prints
-the run's outcome.
+the run's outcome. An `unowned_issue` trigger fires once for each issue it
+matches while unowned, whatever its delay, and `run` prints each run.
 
 Every space may list triggers. A space's `pause`, `resume` and `run` follow
 its `triggers` [permission](modes.md#permitted-actions).
@@ -79,6 +81,28 @@ The other launch keys must still read as their flags' values.
 `Authorization` or `api_key`. A lookup that names one, such as
 `{{ headers.authorization }}`, gives its value.
 
+## Unowned issues
+
+The `unowned_issue` source fires for the open issues of its repository that no
+space works on. With `label`, it matches an issue that carries the label. With
+`blocking = true`, it matches an issue that a blocker of some space names, as
+`shoal progress --add-blocker` records it. With both, an issue must meet both.
+
+An issue is unowned while no space that is not done, a workspace or a chat,
+links it as assigned, and no launch in the agent queue starts on it. About
+once a minute, Shoal reads which issues each such trigger matches while
+unowned. An issue fires the trigger once it has been unowned for the trigger's
+`delay`. Its delay starts again when it gains an owner or stops matching, and
+when the trigger resumes. When it became unowned outlives restarts.
+
+A run for an issue holds the next firing for it for the trigger's
+`key_window`. By default, an agent that leaves the issue open is followed by
+at most one more a day. A firing that the filter drops holds the next for the
+delay.
+
+A repository's trigger matches that repository's issues, and a global one
+those of the repository its `repository` names. Shoal ships no such trigger.
+
 ## Webhooks
 
 With
@@ -114,9 +138,9 @@ request with `500`.
 
 The daemon keeps each trigger's state by its name and its repository, or the
 global config. The state outlives reloads, restarts and config edits. It holds
-whether the trigger is paused, its last firing, its live keys and its newest
-runs.
+whether the trigger is paused, its last firing, its live keys, its newest runs
+and the issues it waits to fire for.
 
 Each run records its time, whether the source or `shoal trigger run` fired it,
-and the space it started. Its outcome is `started`, `queued`, `skipped`,
+the space it started and the issue it fired for. Its outcome is `started`, `queued`, `skipped`,
 `duplicate` or `failed`, with the reason.

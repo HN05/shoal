@@ -866,6 +866,12 @@ filter = [
   { path = "headers.x-forgejo-event", equals = "issues" },
   { path = "payload.issue.labels[].name", equals = "agent" },
 ]
+
+[triggers.fix-main]
+on = "unowned_issue"
+label = "main-broken"             # Or blocking = true, or both
+delay = "10m"
+priority = "urgent"
 ```
 
 A trigger starts an agent when its source fires, as `shoal start` would. See
@@ -875,7 +881,8 @@ A repository's trigger starts in that repository. A
 [contribution](../../../../../../docs/reference/repo.md#contributions)'s
 triggers come from its local config alone. A global trigger starts in the
 registered repository its `repository` names. Without `repository`, it starts
-in a chat without a repository. Only the global file sets `repository`.
+in a chat without a repository. Only the global file sets `repository`, and a
+global `unowned_issue` trigger needs one without lookups.
 
 A higher layer's trigger replaces a lower layer's of the same name. The
 global file's triggers never reach a repository's. Names follow port names.
@@ -888,6 +895,11 @@ global file's triggers never reach a repository's. Names follow port names.
   day, as `HH:MM`. `days` takes `mon` to `sun`.
 - `webhook` fires for each request to its route on the
   [webhook listener](#webhooks).
+- `unowned_issue` fires for each open issue of its repository that no space
+  has worked on for `delay`, 10m by default. `label` matches an issue that
+  carries the label, and `blocking = true` one that a space's blocker names.
+  It needs one of them, and with both an issue must meet both. See
+  [unowned issues](../../../../../../docs/reference/triggers.md#unowned-issues).
 
 A timer's last firing outlives restarts. A time a daylight-saving change skips
 fires at the next minute that exists, and a time it repeats fires once. Shoal
@@ -907,6 +919,10 @@ and a global trigger from the global config. The secret reaches no agent.
 Without `secret`, any process that reaches the listener fires the trigger,
 this machine's agents included. Such a firing starts a space as you, whatever
 that agent's own `triggers` permission.
+
+An `unowned_issue` trigger's firing also starts a space as you. So whoever may
+label an issue, or block a space on it, can start an agent on it, agents
+included.
 
 Lengths of time, such as `every`, `catch_up` and `key_window`, are whole
 numbers each followed by `s`, `m`, `h`, `d` or `w`, largest first, as in
@@ -944,6 +960,16 @@ A webhook's input has:
 - `headers`, with lowercase names;
 - `query`, `received_at` and `trigger`.
 
+An unowned issue's input has:
+
+- `issue`, with its `number`, `url`, `title` and `labels`;
+- `unowned_since`: when it last became unowned;
+- `blocked_spaces`: the IDs of the spaces whose blockers name it;
+- `trigger`.
+
+An `unowned_issue` trigger without `issue`, `pr` or `in` starts on the issue,
+so a mode's `label` still picks its mode.
+
 #### Runs
 
 `overlap` decides a firing that would start a new space while the trigger is
@@ -955,7 +981,8 @@ space and never meets `overlap`:
 - `skip` records the run as skipped.
 - `queue` records the run as queued and launches it once that agent stops. It
   skips every further firing while one run waits.
-- `parallel` launches at once.
+- `parallel` launches at once. An `unowned_issue` trigger's runs, one for
+  each issue, default to it.
 
 `filter` lists conditions on the input. Each is a `path` with one of `equals`,
 `not_equals`, `in`, `starts_with` or `exists`. `[]` after a key, as in
@@ -965,7 +992,9 @@ space and never meets `overlap`:
 trigger started within `key_window` is recorded as a duplicate. The keys
 outlive restarts until their window ends. A webhook trigger without `key` takes
 the request's `X-Forgejo-Delivery`, `X-Gitea-Delivery` or `X-GitHub-Delivery`
-header. Any other trigger without one never drops a firing as a duplicate.
+header. An `unowned_issue` trigger without one takes the issue's URL, and its
+`key_window` is 24h unless it sets one. Any other trigger without one never
+drops a firing as a duplicate.
 
 ## Terminal
 

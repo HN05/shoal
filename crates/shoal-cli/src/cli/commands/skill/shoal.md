@@ -1167,16 +1167,19 @@ opens in the calling terminal as `shoal attach` does, so it needs one.
 ## Triggers
 
 ```sh
-shoal trigger ls [--repo R]   # Source, paused or active, next firing, last run and its space
+shoal trigger ls [--repo R]   # Source, paused or active, next firing, last run, issues it waits on
 shoal trigger pause <name>    # It fires, and launches a queued run, no more until resumed
 shoal trigger resume <name>   # It counts its times from now; those it missed never run
-shoal trigger run <name>      # Fire it now and print the run's outcome
+shoal trigger run <name>      # Fire it now and print each run's outcome
 shoal trigger run <name> --payload issue.json --header X-Forgejo-Event=issues
 ```
 
 A trigger, `[triggers.NAME]` in a repository's config or the global config,
 starts an agent when its source fires. A source is, for example, a timer at
-set times or an HTTP request to the trigger's webhook route. The agent starts
+set times, an HTTP request to the trigger's webhook route, or an issue with a
+label or a space's blocker that no space has worked on for a while. Such an
+issue is unowned while no space that is not done links it as assigned and no
+queued launch names it. The agent starts
 as the user's `shoal start` would: through the agent queue, in a top-level
 space, with its mode's permissions.
 
@@ -1185,7 +1188,9 @@ The commands act on the triggers of the repository you act in, or the one
 state, never its config. `ls` is open to every space. `pause`, `resume` and
 `run` follow the `triggers` [permission](#permitted-actions).
 
-`run` prints the run's outcome, or the filter condition that dropped it.
+`run` prints the run's outcome, or the filter condition that dropped it. An
+`unowned_issue` trigger fires at once for each issue it matches while unowned,
+and `run` prints each run.
 `--payload` and `--header` give a webhook trigger the request to fire with,
 without its signature.
 

@@ -29,6 +29,32 @@ Every firing launches through the operation `shoal start` uses, as the user.
 The [agent queue](queue.md), `max_heavy_agents` and cleanup thus apply to a
 trigger's agent as to any other.
 
+### An issue nobody works on is a source
+
+When `main` breaks, agents block on its issue, and nothing makes anyone fix
+it. The `unowned_issue` source starts an agent on such an issue, by a
+condition the config names, rather than by knowing about `main`. A label or a
+space's blocker are conditions any repository can use.
+
+An issue is owned while a space that is not done links it as assigned, or a
+queued launch starts on it. These are what Shoal records of who works on an
+issue, so a chat counts as a workspace does. Forge assignees do not count:
+Shoal sets them for its own agents.
+
+The source polls about once a minute. Blockers and links are the daemon's own
+records, and a blocker goes once its issue closes, so they cost no forge call.
+Each label costs one listing per repository per pass, whatever the number of
+spaces.
+
+An issue fires only after it has been unowned for a delay. An agent that files
+or labels the issue has that long to take it. The time it became unowned is in
+the store, so a restart does not reset the delay. A run for an issue keys it
+by the issue's URL for a day, so an agent that ends without closing the issue
+is followed by at most one more a day.
+
+No such trigger is on by default. A blocking issue nobody owns often waits on
+a plan or on the user, so a repository opts in.
+
 ## Running CI jobs
 
 ### Shoal runs the jobs

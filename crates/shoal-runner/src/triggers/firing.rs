@@ -54,7 +54,8 @@ impl Runner {
     ) -> Result<Fired> {
         if let Some(condition) = filter::failing(&trigger.trigger.filter, &firing.input.document) {
             let condition = condition.to_string();
-            return Ok(Fired::Dropped { condition });
+            let issue = firing.issue.clone();
+            return Ok(Fired::Dropped { condition, issue });
         }
         let (scope, name, at) = (trigger.scope(), trigger.name.clone(), firing.at);
         self.store
