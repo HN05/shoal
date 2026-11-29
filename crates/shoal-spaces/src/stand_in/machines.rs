@@ -1,0 +1,38 @@
+//! The machines of the hub, for the tests on a machine in none.
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::Absent;
+use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::{Machine, Member};
+use shoal_schedule::placement::snapshot::Request;
+
+use crate::daemon::Machines;
+
+/// A machine in no hub.
+pub(crate) struct Alone;
+
+impl Machines for Alone {
+    fn machine_name(&self) -> BoxFuture<'_, String> {
+        Machines::machine_name(&Absent)
+    }
+
+    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
+        Box::pin(async { Default::default() })
+    }
+
+    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
+        Machines::named_machine(&Absent, named)
+    }
+
+    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
+        Machines::joined_machines(&Absent)
+    }
+
+    fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
+        Machines::place_start(&Absent, request)
+    }
+
+    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+}

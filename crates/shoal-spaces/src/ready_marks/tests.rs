@@ -8,7 +8,14 @@ use shoal_protocol::space_names::SpaceSelector;
 
 #[tokio::test]
 async fn post_ready_hook_receives_marks_and_its_failure_keeps_them() {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.items = Box::new(crate::stand_in::items::Offline(daemon.recorded.clone()));
+        daemon.pull_requests = Box::new(crate::stand_in::pull_requests::Unopened(
+            daemon.recorded.clone(),
+        ));
+    })
+    .await;
     let temp = &manager.root;
     let checkout = repository(temp.path(), "repo");
     let repo = manager

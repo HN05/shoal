@@ -76,7 +76,11 @@ async fn a_check_without_a_mode_answers_the_workspace_in_names() {
 /// refuses an issue no kind of space could read, before the mode picker.
 #[tokio::test]
 async fn a_check_without_a_mode_refuses_an_unreadable_issue() {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.items = Box::new(crate::stand_in::items::Offline(daemon.recorded.clone()));
+    })
+    .await;
     let temp = &manager.root;
     let repo = registered(&manager, temp).await;
     let launch = Launch {

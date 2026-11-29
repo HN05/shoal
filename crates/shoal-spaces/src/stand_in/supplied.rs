@@ -1,0 +1,233 @@
+//! The stand-ins a fixture holds, one per interface: `Absent` unless the
+//! fixture's records stand in for it or its test supplies one.
+use shoal_daemon_base::Absent;
+
+use super::{
+    Recorded, agents, alert_records, assignees, claims, config_rejections, coordination, demos,
+    hub, leases, link_records, links, machines, merges, number_records, queue, queue_records,
+    relay, repository_records, review_records, reviews, runner, seeds, stops, syncs, wake_records,
+};
+use crate::daemon::*;
+
+/// One stand-in per interface the spaces and coordination take of the
+/// rest of the daemon and of its records.
+pub(crate) struct Supplied {
+    pub(crate) operations: Box<dyn Operations>,
+    pub(crate) items: Box<dyn Items>,
+    pub(crate) links: Box<dyn Links>,
+    pub(crate) assignees: Box<dyn Assignees>,
+    pub(crate) pull_requests: Box<dyn PullRequests>,
+    pub(crate) merges: Box<dyn Merges>,
+    pub(crate) agents: Box<dyn Agents>,
+    pub(crate) callers: Box<dyn Callers>,
+    pub(crate) queue: Box<dyn Queue>,
+    pub(crate) executions: Box<dyn Executions>,
+    pub(crate) stops: Box<dyn Stops>,
+    pub(crate) places: Box<dyn Places>,
+    pub(crate) messages: Box<dyn Messages>,
+    pub(crate) repositories: Box<dyn Repositories>,
+    pub(crate) syncs: Box<dyn Syncs>,
+    pub(crate) seeds: Box<dyn Seeds>,
+    pub(crate) settings: Box<dyn Settings>,
+    pub(crate) config_rejections: Box<dyn ConfigRejections>,
+    pub(crate) hub: Box<dyn Hub>,
+    pub(crate) machines: Box<dyn Machines>,
+    pub(crate) relay: Box<dyn Relay>,
+    pub(crate) claims: Box<dyn Claims>,
+    pub(crate) runner: Box<dyn Runner>,
+    pub(crate) reviews: Box<dyn Reviews>,
+    pub(crate) gate: Box<dyn Gate>,
+    pub(crate) leases: Box<dyn Leases>,
+    pub(crate) demos: Box<dyn Demos>,
+    pub(crate) link_records: Box<dyn LinkRecords>,
+    pub(crate) turn_records: Box<dyn TurnRecords>,
+    pub(crate) wake_records: Box<dyn WakeRecords>,
+    pub(crate) execution_records: Box<dyn ExecutionRecords>,
+    pub(crate) queue_records: Box<dyn QueueRecords>,
+    pub(crate) alert_records: Box<dyn AlertRecords>,
+    pub(crate) review_records: Box<dyn ReviewRecords>,
+    pub(crate) repository_records: Box<dyn RepositoryRecords>,
+    pub(crate) lease_records: Box<dyn LeaseRecords>,
+    pub(crate) number_records: Box<dyn NumberRecords>,
+    pub(crate) coordination: SuppliedToCoordination,
+    /// What the fixture records, which a test's own stand-ins may read.
+    pub(crate) recorded: Recorded,
+}
+
+/// One stand-in per interface coordination takes that the service does
+/// not provide.
+pub(crate) struct SuppliedToCoordination {
+    pub(crate) hub: Box<dyn shoal_coordination::daemon::Hub>,
+    pub(crate) relay: Box<dyn shoal_coordination::daemon::Relay>,
+    pub(crate) messages: Box<dyn shoal_coordination::daemon::Messages>,
+    pub(crate) queue: Box<dyn shoal_coordination::daemon::Queue>,
+    pub(crate) callers: Box<dyn shoal_coordination::daemon::Callers>,
+    pub(crate) repositories: Box<dyn shoal_coordination::daemon::Repositories>,
+    pub(crate) settings: Box<dyn shoal_coordination::daemon::Settings>,
+    pub(crate) reviews: Box<dyn shoal_coordination::daemon::Reviews>,
+    pub(crate) gate: Box<dyn shoal_coordination::daemon::Gate>,
+    pub(crate) links: Box<dyn shoal_coordination::daemon::Links>,
+    pub(crate) space_records: Box<dyn shoal_coordination::daemon::SpaceRecords>,
+    pub(crate) review_records: Box<dyn shoal_coordination::daemon::ReviewRecords>,
+    pub(crate) turn_records: Box<dyn shoal_coordination::daemon::TurnRecords>,
+    pub(crate) alert_records: Box<dyn shoal_coordination::daemon::AlertRecords>,
+}
+
+impl Supplied {
+    /// The fixture's records for the repositories, their settings, the
+    /// agents a test runs and the places removals close, and `Absent` for
+    /// the rest.
+    pub(super) fn recorded(recorded: &Recorded) -> Self {
+        Self {
+            operations: Box::new(Absent),
+            items: Box::new(recorded.clone()),
+            links: Box::new(Absent),
+            assignees: Box::new(Absent),
+            pull_requests: Box::new(recorded.clone()),
+            merges: Box::new(Absent),
+            agents: Box::new(Absent),
+            callers: Box::new(recorded.clone()),
+            queue: Box::new(Absent),
+            executions: Box::new(recorded.clone()),
+            stops: Box::new(Absent),
+            places: Box::new(recorded.clone()),
+            messages: Box::new(recorded.clone()),
+            repositories: Box::new(recorded.clone()),
+            syncs: Box::new(Absent),
+            seeds: Box::new(Absent),
+            settings: Box::new(recorded.clone()),
+            config_rejections: Box::new(Absent),
+            hub: Box::new(Absent),
+            machines: Box::new(Absent),
+            relay: Box::new(Absent),
+            claims: Box::new(Absent),
+            runner: Box::new(Absent),
+            reviews: Box::new(Absent),
+            gate: Box::new(Absent),
+            leases: Box::new(Absent),
+            demos: Box::new(Absent),
+            link_records: Box::new(Absent),
+            turn_records: Box::new(recorded.clone()),
+            wake_records: Box::new(Absent),
+            execution_records: Box::new(recorded.clone()),
+            queue_records: Box::new(Absent),
+            alert_records: Box::new(Absent),
+            review_records: Box::new(Absent),
+            repository_records: Box::new(recorded.clone()),
+            lease_records: Box::new(Absent),
+            number_records: Box::new(Absent),
+            coordination: SuppliedToCoordination {
+                hub: Box::new(Absent),
+                relay: Box::new(Absent),
+                messages: Box::new(Absent),
+                queue: Box::new(Absent),
+                callers: Box::new(Absent),
+                repositories: Box::new(recorded.clone()),
+                settings: Box::new(recorded.clone()),
+                reviews: Box::new(Absent),
+                gate: Box::new(Absent),
+                links: Box::new(Absent),
+                space_records: Box::new(recorded.clone()),
+                review_records: Box::new(Absent),
+                turn_records: Box::new(Absent),
+                alert_records: Box::new(recorded.clone()),
+            },
+            recorded: recorded.clone(),
+        }
+    }
+
+    /// A machine alone: in no hub, with a runner and an agent queue that
+    /// run nothing, and spaces that link nothing, lease nothing, run no
+    /// demo, and have no review, seed, sync, wake or alert waiting.
+    pub(crate) fn alone(&mut self) {
+        self.links = Box::new(links::NothingLinked);
+        self.assignees = Box::new(assignees::Unassigned);
+        self.merges = Box::new(merges::Unmerged);
+        self.agents = Box::new(agents::Unsaved);
+        self.queue = Box::new(queue::Empty::default());
+        self.stops = Box::new(stops::Stopped);
+        self.syncs = Box::new(syncs::Unsynced);
+        self.seeds = Box::new(seeds::Unseeded);
+        self.config_rejections = Box::new(config_rejections::Unrejected);
+        self.hub = Box::new(hub::Alone);
+        self.machines = Box::new(machines::Alone);
+        self.relay = Box::new(relay::Alone);
+        self.claims = Box::new(claims::Granted);
+        self.runner = Box::new(runner::Idle);
+        self.reviews = Box::new(reviews::Unreviewed);
+        self.leases = Box::new(leases::Unheld);
+        self.demos = Box::new(demos::Unrun);
+        self.link_records = Box::new(link_records::NothingLinked);
+        self.wake_records = Box::new(wake_records::Unscheduled);
+        self.queue_records = Box::new(queue_records::Unqueued);
+        self.alert_records = Box::new(alert_records::Unread);
+        self.review_records = Box::new(review_records::Unreviewed);
+        self.repository_records = Box::new(repository_records::Untouched(self.recorded.clone()));
+        self.number_records = Box::new(number_records::Unnumbered);
+        self.coordination.hub = Box::new(coordination::hub::Alone);
+    }
+}
+
+impl Records for Supplied {
+    fn links(&self) -> &dyn LinkRecords {
+        &*self.link_records
+    }
+
+    fn turns(&self) -> &dyn TurnRecords {
+        &*self.turn_records
+    }
+
+    fn wakes(&self) -> &dyn WakeRecords {
+        &*self.wake_records
+    }
+
+    fn executions(&self) -> &dyn ExecutionRecords {
+        &*self.execution_records
+    }
+
+    fn queue(&self) -> &dyn QueueRecords {
+        &*self.queue_records
+    }
+
+    fn alerts(&self) -> &dyn AlertRecords {
+        &*self.alert_records
+    }
+
+    fn reviews(&self) -> &dyn ReviewRecords {
+        &*self.review_records
+    }
+
+    fn repositories(&self) -> &dyn RepositoryRecords {
+        &*self.repository_records
+    }
+
+    fn leases(&self) -> &dyn LeaseRecords {
+        &*self.lease_records
+    }
+
+    fn numbers(&self) -> &dyn NumberRecords {
+        &*self.number_records
+    }
+
+    fn coordination(&self) -> &dyn shoal_coordination::daemon::Records {
+        self
+    }
+}
+
+impl shoal_coordination::daemon::Records for Supplied {
+    fn spaces(&self) -> &dyn shoal_coordination::daemon::SpaceRecords {
+        &*self.coordination.space_records
+    }
+
+    fn reviews(&self) -> &dyn shoal_coordination::daemon::ReviewRecords {
+        &*self.coordination.review_records
+    }
+
+    fn turns(&self) -> &dyn shoal_coordination::daemon::TurnRecords {
+        &*self.coordination.turn_records
+    }
+
+    fn alerts(&self) -> &dyn shoal_coordination::daemon::AlertRecords {
+        &*self.coordination.alert_records
+    }
+}

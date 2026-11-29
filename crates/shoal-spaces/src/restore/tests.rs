@@ -876,7 +876,11 @@ async fn an_agent_takes_a_space_over_only_as_its_admin_permission_allows() {
         access: Access::Full,
         vouched: None,
     };
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.coordination.gate = Box::new(crate::stand_in::coordination::gate::Ungated);
+    })
+    .await;
     let master = manager.chat("master", "orchestrate", None, None).await;
     let worker = manager.chat("worker", "chat", None, Some(&master.id)).await;
     let elsewhere = SpaceSelector::id(&SpaceId::from("elsewhere".to_owned()));

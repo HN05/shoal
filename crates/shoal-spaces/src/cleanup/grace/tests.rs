@@ -7,7 +7,12 @@ use std::fs;
 /// A workspace whose repository gives cleanup a grace period that cannot
 /// end during the test.
 async fn fixture() -> (Fixture, Workspace) {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.places = Box::new(crate::stand_in::places::Unopened(daemon.recorded.clone()));
+        daemon.items = Box::new(crate::stand_in::items::Offline(daemon.recorded.clone()));
+    })
+    .await;
     let repo = manager.repository("repo").await;
     manager
         .write_local_config(&repo.id, Some("[cleanup]\ngrace_minutes = 600\n".into()))

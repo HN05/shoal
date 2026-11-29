@@ -1,6 +1,7 @@
 use crate::lifecycle::Removal;
-use crate::lifecycle::tests::{fixture, removal_entries};
+use crate::lifecycle::tests::{fixture, fixture_supplying, removal_entries};
 use crate::model::EventCause;
+use crate::stand_in::{execution_records, lease_records};
 use crate::{
     events::EventKind,
     removal::{InspectionPolicy, NOTHING},
@@ -11,7 +12,13 @@ use shoal_protocol::space_names::SpaceSelector;
 
 #[tokio::test]
 async fn a_removal_the_daemon_stopped_fails_its_workspace_for_shoal_rm() {
-    let (manager, workspace) = fixture().await;
+    let (manager, workspace) = fixture_supplying(|daemon| {
+        daemon.alone();
+        let recorded = daemon.recorded.clone();
+        daemon.execution_records = Box::new(execution_records::Uninterrupted(recorded));
+        daemon.lease_records = Box::new(lease_records::Unleased);
+    })
+    .await;
     let selector = SpaceSelector::id(&workspace.id);
     // A removal reserved it, and the daemon stopped before it finished.
     manager

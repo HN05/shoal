@@ -1,3 +1,4 @@
+use crate::daemon::Daemon as _;
 use crate::stand_in::Fixture;
 use crate::stand_in::configure;
 use crate::{
@@ -35,7 +36,9 @@ async fn cleanup_skips_a_busy_repository_and_recorded_worktrees() {
     let directory = repo.workspaces_dir.clone();
     let left = derived_data::folder(&location, "App-gone", &directory.join("gone/App"));
     let moved = derived_data::folder(&location, "App-moved", &worktrees[1].join("App"));
-    let settings = crate::daemon::Settings::repository_settings(&*manager, &repo.id)
+    let settings = manager
+        .settings()
+        .repository_settings(&repo.id)
         .await
         .unwrap();
     let cache = crate::caches::directories(&repo, &settings.caches).unwrap()[presets::XCODE_CACHE]
@@ -126,7 +129,9 @@ async fn removal_prunes_package_checkouts_nothing_pins() {
         fs::write(generated.join(xcode::PINS), name).unwrap();
         fs::write(workspace.path.join(".gitignore"), "App.xcodeproj/\n").unwrap();
     }
-    let settings = crate::daemon::Settings::repository_settings(&*manager, &repo.id)
+    let settings = manager
+        .settings()
+        .repository_settings(&repo.id)
         .await
         .unwrap();
     let cache =

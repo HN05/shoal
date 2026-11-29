@@ -199,7 +199,11 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
 
 #[tokio::test]
 async fn a_workspace_that_becomes_a_chat_keeps_only_the_chats_own_token() {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.coordination.callers = Box::new(crate::stand_in::coordination::callers::Unconnected);
+    })
+    .await;
     let root = &manager.root;
     let repo = registered(root.path(), &manager).await;
     let workspace = manager

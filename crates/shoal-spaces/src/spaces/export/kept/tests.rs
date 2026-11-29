@@ -12,7 +12,11 @@ fn on_branch(workspace: &Workspace, branch: &str) -> Space {
 
 #[tokio::test]
 async fn a_renamed_branch_changes_what_a_package_holds() {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.coordination.queue = Box::new(crate::stand_in::coordination::queue::Empty);
+    })
+    .await;
     let workspace = Workspace::new_record(
         "repo".into(),
         "work".into(),

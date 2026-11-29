@@ -238,7 +238,13 @@ async fn a_new_branch_whose_namespace_a_branch_blocks_is_allocated_as_any() {
 
 #[tokio::test]
 async fn a_mode_the_branch_does_not_define_gives_the_chat_back() {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.execution_records = Box::new(crate::stand_in::execution_records::Commandless(
+            daemon.recorded.clone(),
+        ));
+    })
+    .await;
     let repo = manager.repository("repo").await;
     let checkout = repo.path.clone();
     git(&checkout, &["branch", "bare"]);

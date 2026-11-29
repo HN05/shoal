@@ -1,0 +1,87 @@
+//! The links of spaces, for the tests whose spaces link nothing.
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::Absent;
+use shoal_forge_types::items::link::LinkKind;
+use shoal_forge_types::items::reference::{ItemInput, ItemRef};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
+use shoal_protocol::model::{Relation, SpaceLinks};
+use shoal_protocol::space_names::SpaceSelector;
+
+use crate::daemon::Links;
+use crate::scope::Caller;
+
+/// Spaces that link no issue, PR or CI run.
+pub(crate) struct NothingLinked;
+
+impl Links for NothingLinked {
+    fn issue_registrations<'a>(
+        &'a self,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<issue::Registration>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn pr_registration<'a>(
+        &'a self,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<pr::Registration>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn link_related_run<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        run: &'a ItemRef,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Links::link_related_run(&Absent, selector, run, caller)
+    }
+
+    fn relink_space<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a SpaceLinks,
+        _: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Vec<String>> {
+        Box::pin(async { Default::default() })
+    }
+
+    fn set_issue<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        input: &'a ItemInput,
+        title_and_claim: (Option<String>, Claim),
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
+        Links::set_issue(&Absent, selector, input, title_and_claim, caller)
+    }
+
+    fn check_new_issue_claim<'a>(
+        &'a self,
+        url: &'a ItemRef,
+        parent: Option<&'a SpaceId>,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>> {
+        Links::check_new_issue_claim(&Absent, url, parent, claim)
+    }
+
+    fn set_pr<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        action: pr::Action,
+    ) -> BoxFuture<'a, Result<()>> {
+        Links::set_pr(&Absent, selector, action)
+    }
+
+    fn unlink_items<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        relation: Relation,
+        kind: Option<LinkKind>,
+        input: Option<&'a ItemInput>,
+    ) -> BoxFuture<'a, Result<Unlinked>> {
+        Links::unlink_items(&Absent, selector, relation, kind, input)
+    }
+}

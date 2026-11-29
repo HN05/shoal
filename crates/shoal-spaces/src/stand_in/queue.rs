@@ -1,0 +1,113 @@
+//! The agent queue, for the tests that queue no agent.
+use std::collections::BTreeMap;
+
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::Absent;
+use shoal_daemon_base::blockers::Readiness;
+use shoal_forge_types::items::reference::ItemInput;
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::{QueueAdmission, QueueEntry, Space};
+use shoal_protocol::progress::Blocker;
+use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
+use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::state::BlockerKind;
+use tokio::sync::MutexGuard;
+
+use crate::daemon::Queue;
+
+/// An agent queue that holds nothing and holds back no start.
+#[derive(Default)]
+pub(crate) struct Empty {
+    /// Held while an agent is admitted, which this queue never does.
+    admissions: tokio::sync::Mutex<()>,
+}
+
+impl Queue for Empty {
+    fn agents_suspended(&self) -> bool {
+        Default::default()
+    }
+
+    fn opening_readiness<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<Readiness>>> {
+        Queue::opening_readiness(&Absent, id)
+    }
+
+    fn queue_start_agent<'a>(
+        &'a self,
+        place: (&'a Space, bool),
+        launch: QueuedLaunch,
+        follows: (Option<ItemInput>, Vec<Blocker>),
+    ) -> BoxFuture<'a, Result<QueueAdmission>> {
+        Queue::queue_start_agent(&Absent, place, launch, follows)
+    }
+
+    fn queue_attach<'a>(
+        &'a self,
+        id: &'a QueueEntryId,
+        space: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<()>> {
+        Queue::queue_attach(&Absent, id, space)
+    }
+
+    fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>> {
+        Queue::disk_holds_back_starts(&Absent)
+    }
+
+    fn lock_agent_admissions(&self) -> BoxFuture<'_, MutexGuard<'_, ()>> {
+        Box::pin(self.admissions.lock())
+    }
+
+    fn cancel_stopped_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn check_blockers<'a>(
+        &'a self,
+        repository: Option<&'a RepositoryId>,
+        blockers: Vec<Blocker>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Queue::check_blockers(&Absent, repository, blockers)
+    }
+
+    fn cleared_locally<'a>(
+        &'a self,
+        _: Option<&'a RepositoryId>,
+        _: BlockerKind,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn ensure_takes_worker<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn has_queued_launch<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn queue_agent<'a>(
+        &'a self,
+        workspace: &'a SpaceSelector,
+        launch: LaunchRequest,
+        blockers: Vec<Blocker>,
+        pr: Option<ItemInput>,
+    ) -> BoxFuture<'a, Result<QueueEntry>> {
+        Queue::queue_agent(&Absent, workspace, launch, blockers, pr)
+    }
+
+    fn start_stopped_restore<'a>(
+        &'a self,
+        workspace: &'a SpaceSelector,
+        execution: &'a ExecutionId,
+        env: BTreeMap<String, String>,
+    ) -> BoxFuture<'a, Result<QueueEntry>> {
+        Queue::start_stopped_restore(&Absent, workspace, execution, env)
+    }
+}

@@ -101,7 +101,11 @@ fn health_keeps_workspace_failures_to_their_workspace() {
 #[tokio::test]
 async fn failing_passes_notify_once_and_show_where_they_belong() {
     use crate::stand_in::repository;
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.places = Box::new(crate::stand_in::places::Unopened(daemon.recorded.clone()));
+    })
+    .await;
     let temp = &manager.root;
     let checkout = repository(temp.path(), "repo");
     let repo = manager

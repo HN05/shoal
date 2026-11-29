@@ -1,5 +1,5 @@
 use crate::scope::Caller;
-use crate::stand_in::Fixture;
+use crate::stand_in::{CONFIG, Fixture, Supplied};
 use crate::{model::Workspace, workspace_files::Attacher};
 use shoal_core::test_support::{commit, git};
 use shoal_daemon_base::callers::Access;
@@ -14,8 +14,13 @@ struct Tree {
     worker: Workspace,
 }
 
-async fn tree() -> Tree {
-    let manager = Fixture::new().await;
+/// The tree on a machine alone, over the stand-ins `supply` adds.
+async fn tree(supply: impl Fn(&mut Supplied) + Send + Sync + 'static) -> Tree {
+    let manager = Fixture::supplying(CONFIG, move |daemon| {
+        daemon.alone();
+        supply(daemon);
+    })
+    .await;
     let repo = manager.repository("repo").await;
     let parent = manager
         .create_workspace(&repo.id, "parent".into(), None, None, None)
@@ -78,7 +83,10 @@ async fn a_hold_on_a_chat_in_the_absorbed_worktree_asks_a_scoped_caller_first() 
         parent,
         worker,
         ..
-    } = tree().await;
+    } = tree(|daemon| {
+        daemon.coordination.gate = Box::new(crate::stand_in::coordination::gate::Ungated);
+    })
+    .await;
     let in_worktree = manager
         .chat_in(&SpaceSelector::id(&worker.id), "reader")
         .await
@@ -120,7 +128,11 @@ async fn a_hold_on_a_chat_in_the_absorbed_worktree_asks_a_scoped_caller_first() 
 async fn a_chat_in_the_absorbed_worktree_goes_with_its_whole_removal_tree() {
     let Tree {
         manager, worker, ..
-    } = tree().await;
+    } = tree(|daemon| {
+        let recorded = daemon.recorded.clone();
+        daemon.pull_requests = Box::new(crate::stand_in::pull_requests::Unopened(recorded));
+    })
+    .await;
     let in_worktree = chat_in(&manager, &worker, "reader").await;
     let parent = SpaceSelector::id(&in_worktree.id);
     let below = (manager.spaces.create_child(

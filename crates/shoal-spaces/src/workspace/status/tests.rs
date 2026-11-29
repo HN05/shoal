@@ -20,7 +20,11 @@ fn numstat_rejects_incomplete_records() {
 
 #[tokio::test]
 async fn status_reports_git_checks_that_stall_as_unavailable() {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.places = Box::new(crate::stand_in::places::Unopened(daemon.recorded.clone()));
+    })
+    .await;
     let temp = &manager.root;
     let checkout = crate::stand_in::repository(temp.path(), "repo");
     let repo = manager

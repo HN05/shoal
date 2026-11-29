@@ -1,6 +1,6 @@
 use crate::lifecycle::worktree::removal_options;
 use crate::lifecycle::*;
-use crate::stand_in::Fixture;
+use crate::stand_in::{CONFIG, Fixture, Supplied};
 use shoal_core::test_support::{git, install_test_script, repository};
 use shoal_protocol::state::ExecutionState;
 use shoal_store::test_support::seeds;
@@ -28,7 +28,15 @@ use shoal_refs::BranchName;
 use std::{fs, path::PathBuf, sync::Arc};
 
 pub(super) async fn fixture() -> (Fixture, Workspace) {
-    let manager = Fixture::new().await;
+    fixture_supplying(Supplied::alone).await
+}
+
+/// A registered repository and a workspace of it, over the stand-ins
+/// `supply` puts in place of `Absent`.
+pub(super) async fn fixture_supplying(
+    supply: impl Fn(&mut Supplied) + Send + Sync + 'static,
+) -> (Fixture, Workspace) {
+    let manager = Fixture::supplying(CONFIG, supply).await;
     let root = &manager.root;
     let path = repository(root.path(), "repo");
     let repo = manager

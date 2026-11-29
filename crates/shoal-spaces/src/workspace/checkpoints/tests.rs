@@ -17,7 +17,12 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let manager = stand_in::Fixture::new().await;
+        let manager = stand_in::Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+            daemon.alone();
+            daemon.coordination.turn_records =
+                Box::new(crate::stand_in::coordination::turn_records::Idle);
+        })
+        .await;
         let root = &manager.root;
         let checkout = repository(root.path(), "repo");
         let repo = manager
