@@ -160,9 +160,11 @@ a restore or a move, and a machine that comes back with spaces it made offline.
 As a report arrives, the hub looks for spaces of other machines that work an
 issue a reported space works. It tells both spaces' agents, and whoever
 coordinates each, or else the user, through its routing, which holds an alert
-for an offline machine. The hub records each pair it told, so a pair hears once
-per issue however often its machines report. Each machine finds the overlaps
-among its own spaces itself.
+for an offline machine. The hub records each pair it told, and each recipient
+it reached, so a pair hears once per issue however often its machines report.
+A delivery the hub cannot confirm, as when the receiving machine's reply is
+lost, is tried again, so its recipient may hear twice. Each machine finds the
+overlaps among its own spaces itself.
 
 ### Space numbers
 
