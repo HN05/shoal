@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 
 use super::tree::{self, OwnAgents, TrackedAgents};
-use crate::{model::Space, spaces::worktrees_mut, state::AgentState};
+use crate::{listing::worktrees_mut, model::Space, state::AgentState};
 
 impl Spaces {
     pub async fn load_coordinator_states(
