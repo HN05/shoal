@@ -6,7 +6,7 @@ use shoal_protocol::hub::directory::Listed;
 use shoal_store::test_support::migrated;
 
 use super::{
-    Overlap, RECIPIENTS, RETRY_AFTER, delivered, deliveries, due_overlaps, record_delivered,
+    Overlap, RECIPIENTS, RETRY_AFTER, claim, delivered, deliveries, due_overlaps, record_delivered,
     record_told,
 };
 use crate::time::UnixTime;
@@ -215,4 +215,23 @@ fn a_retry_waits_out_a_delivery_to_every_recipient() {
     let count = recipients(&overlaps[0]).len() as u32;
     assert_eq!(count, RECIPIENTS);
     assert!(RETRY_AFTER > crate::session::CALL_TIMEOUT * count);
+}
+
+#[test]
+fn of_two_attempts_on_a_pair_only_one_claims_it() {
+    let mut db = migrated().unwrap();
+    let spaces = [
+        listed("laptop", "a", None, &[ISSUE]),
+        listed("desktop", "b", None, &[ISSUE]),
+    ];
+    let start = UnixTime::now();
+    let first = due(&mut db, &spaces, &["a"], start).remove(0);
+    // A report that came while the first attempt waited its turn retries it.
+    let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
+    let retry = due(&mut db, &spaces, &[], late).remove(0);
+
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    assert!(claim(&tx, &retry, late).unwrap());
+    assert!(!claim(&tx, &first, late).unwrap());
+    assert!(!claim(&tx, &retry, late).unwrap());
 }

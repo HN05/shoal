@@ -1225,6 +1225,7 @@ CREATE TABLE hub_issue_overlaps (
     second_id TEXT NOT NULL,
     told INTEGER NOT NULL DEFAULT 0 CHECK(told IN (0,1)),
     attempted_at INTEGER NOT NULL,
+    attempt INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(url, first_id, second_id)
 );
 

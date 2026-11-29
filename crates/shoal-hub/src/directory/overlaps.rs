@@ -40,6 +40,9 @@ pub(crate) struct Overlap {
     pub(crate) url: String,
     pub(crate) reported: Party,
     pub(crate) other: Party,
+    /// The attempt its report reserved it as, which its delivery claims
+    /// it from.
+    pub(crate) attempt: i64,
 }
 
 /// A space of an [`Overlap`] with the space whose agent coordinates it,
@@ -66,6 +69,13 @@ impl Hub {
         let machines = self.local_hub_overview(daemon).await?.members;
         let own = self.own_member().await?;
         for overlap in overlaps {
+            // A delivery claims its pair as it begins, so a retry waits out
+            // this delivery rather than the batch's, and one that started
+            // meanwhile keeps the pair.
+            let (key, begun) = (overlap.clone(), UnixTime::now());
+            if !(self.store).write(move |tx| claim(tx, &key, begun)).await? {
+                continue;
+            }
             let pending = deliveries(&overlap, &machines);
             let key = overlap.clone();
             let delivered = (self.store).read(move |db| delivered(db, &key)).await?;
@@ -263,8 +273,8 @@ pub(super) fn due_overlaps(
             _ => None,
         };
         match overlap {
-            Some(overlap) => {
-                retry(tx, &overlap, now)?;
+            Some(mut overlap) => {
+                overlap.attempt = retry(tx, &overlap, now)?;
                 overlaps.push(overlap);
             }
             None => forget(tx, &url, &first, &second)?,
@@ -301,6 +311,7 @@ impl<'a> Tree<'a> {
             url: url.to_owned(),
             reported: self.party(a),
             other: self.party(b),
+            attempt: 0,
         })
     }
 
@@ -358,15 +369,29 @@ fn stale_pending(db: &Connection, before: UnixTime) -> Result<Vec<(String, Space
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Begin the delivery of `overlap`'s pending pair again `now`.
-fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<()> {
+/// Claim `overlap`'s pending pair for a delivery that begins `begun`,
+/// returning whether it is still the attempt its report reserved: another
+/// delivery claimed it since, or it was told, otherwise.
+fn claim(tx: &Write<'_>, overlap: &Overlap, begun: UnixTime) -> Result<bool> {
     let (first, second) = pair(overlap);
-    tx.execute(
-        "UPDATE hub_issue_overlaps SET attempted_at=?4
-            WHERE url=?1 AND first_id=?2 AND second_id=?3",
-        params![overlap.url, first, second, now],
+    let claimed = tx.execute(
+        "UPDATE hub_issue_overlaps SET attempted_at=?5, attempt=attempt+1
+            WHERE url=?1 AND first_id=?2 AND second_id=?3 AND told=0 AND attempt=?4",
+        params![overlap.url, first, second, overlap.attempt, begun],
     )?;
-    Ok(())
+    Ok(claimed > 0)
+}
+
+/// Reserve `overlap`'s pending pair `now` for another attempt, returning
+/// the attempt it is.
+fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<i64> {
+    let (first, second) = pair(overlap);
+    Ok(tx.query_row(
+        "UPDATE hub_issue_overlaps SET attempted_at=?4, attempt=attempt+1
+            WHERE url=?1 AND first_id=?2 AND second_id=?3 RETURNING attempt",
+        params![overlap.url, first, second, now],
+        |row| row.get(0),
+    )?)
 }
 
 fn forget(tx: &Write<'_>, url: &str, first: &SpaceId, second: &SpaceId) -> Result<()> {
