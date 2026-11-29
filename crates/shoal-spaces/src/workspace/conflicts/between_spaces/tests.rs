@@ -14,7 +14,8 @@ use crate::{
 const ON: &str = "[conflicts]\nbetween_spaces = true\nsensitive = ['version']\n";
 
 /// A daemon with the repository `repo`, whose local config is `config`, and
-/// its workspaces `older` and `younger`, created in that order.
+/// its workspaces `older` and `younger`, created in that order and a second
+/// apart.
 struct Pair {
     fixture: Fixture,
     queued: Queued,
@@ -23,6 +24,12 @@ struct Pair {
 }
 
 async fn pair(config: &str) -> Pair {
+    pair_around(config, None).await
+}
+
+/// [`pair`] with `between`, a file and its text, committed on the default
+/// branch after `older` started and before `younger` did.
+async fn pair_around(config: &str, between: Option<(&str, &str)>) -> Pair {
     let queued = Queued::default();
     let watches = queued.clone();
     let fixture = Fixture::supplying(CONFIG, move |supplied| {
@@ -40,6 +47,10 @@ async fn pair(config: &str) -> Pair {
             .unwrap()
     };
     let older = create("older").await;
+    if let Some((file, text)) = between {
+        fs::write(repository.path.join(file), text).unwrap();
+        commit(&repository.path, file);
+    }
     let younger = create("younger").await;
     // A later second tells the younger apart, whatever the clock read.
     set_started_at(&fixture, &younger, 2_000_000_000).await;
@@ -63,7 +74,9 @@ async fn set_started_at(fixture: &Fixture, workspace: &Workspace, at: i64) {
 }
 
 fn change(workspace: &Workspace, file: &str, text: &str) {
-    fs::write(workspace.path.join(file), text).unwrap();
+    let path = workspace.path.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
     commit(&workspace.path, file);
 }
 
@@ -249,4 +262,36 @@ async fn a_repository_that_leaves_the_check_off_checks_nothing() {
     assert!(check(&fixture).await.is_empty());
     assert!(reported(&queued, &older).is_empty());
     assert!(reported(&queued, &younger).is_empty());
+}
+
+#[tokio::test]
+async fn a_branch_that_forked_later_carries_the_default_branch_s_changes() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair_around(ON, Some(("tracked", "main\n"))).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "younger", "younger\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+    let to_older = reported(&queued, &older);
+    assert!(
+        to_older[0].contains("branch younger: tracked"),
+        "{}",
+        to_older[0]
+    );
+}
+
+#[tokio::test]
+async fn a_file_conflicts_with_a_directory_of_its_name() {
+    let Pair {
+        fixture,
+        queued: _,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "foo", "a file\n");
+    change(&younger, "foo/bar", "a directory's file\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }

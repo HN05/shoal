@@ -26,7 +26,7 @@ pub enum Outcome {
     /// One head is in the other's history, so that branch builds on the
     /// other and cannot conflict with it that way.
     Stacked,
-    /// The branches changed no file in common, so no trial merge ran.
+    /// The branches' changes cannot collide, so no trial merge ran.
     Disjoint,
     /// The trial merge found nothing to report.
     Clean,
@@ -49,7 +49,7 @@ pub struct Checked {
 enum Merge {
     /// One head is in the other's history.
     Stacked,
-    /// The branches changed no file in common.
+    /// The branches' changes cannot collide.
     Disjoint,
     /// What the trial merge found.
     Tried(Found),
@@ -211,7 +211,7 @@ impl Spaces {
     }
 
     /// What merging the pair's heads would do: nothing for heads where one
-    /// builds on the other or that changed no file in common, else what a
+    /// builds on the other or whose changes cannot collide, else what a
     /// merge leaves conflicted and the `sensitive` files both changed.
     async fn trial_merge(
         &self,
@@ -223,10 +223,7 @@ impl Spaces {
         if sides::built_on_each_other(path, pair).await? {
             return Ok(Merge::Stacked);
         }
-        let files = &self.changed_files;
-        let ours = files.of(path, &pair.side.head, pair.default).await?;
-        let theirs = files.of(path, &pair.other.head, pair.default).await?;
-        if !ours.iter().any(|file| theirs.contains(file)) {
+        if !self.changed_files.may_conflict(path, pair).await? {
             return Ok(Merge::Disjoint);
         }
         let (head, other) = (pair.side.head.as_str(), pair.other.head.as_str());

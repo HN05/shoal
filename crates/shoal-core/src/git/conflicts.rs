@@ -41,12 +41,9 @@ pub async fn changed_on_both_sides(
         .collect())
 }
 
-/// The paths `head` changed since its fork point from `default`, the
-/// commit both branches last shared. Two branches whose lists share no path
-/// cannot conflict.
-pub async fn changed_since_fork(repo: &Path, head: &str, default: &str) -> Result<Vec<String>> {
-    let base = git::diff::merge_base_of(repo, head, default).await?;
-    changed_paths(repo, base.as_str(), head, &[]).await
+/// The paths that differ between the commits `from` and `to`.
+pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<Vec<String>> {
+    changed_paths(repo, from, to, &[]).await
 }
 
 /// Every path when `patterns` is empty.

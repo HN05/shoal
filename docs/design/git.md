@@ -245,16 +245,20 @@ A background pass every 30 seconds checks each pair whose heads moved since
 its last check, in two stages that keep it cheap:
 
 1. Shoal lists the files each head changed since its fork point from the
-   default branch, and keeps the list while the head stays. Two branches that
-   share no changed file cannot conflict and get no merge.
+   default branch, and keeps the list while the head stays. Two branches can
+   conflict only where they changed the same path, or a file one changed is a
+   directory the other changed. A branch that forked later also carries what
+   the default branch changed since the other's fork point, which Shoal lists
+   once per pair of fork points. Two branches that collide nowhere get no
+   merge.
 2. The others get the trial merge of [Conflicts](#conflicts), with the
    [files changed on both sides](#files-changed-on-both-sides). Both run in the
    repository's common directory, never in a worktree.
 
-The store keeps each pair's last check, by this machine's workspace and the
-other, with the heads it covered and the paths it found. A pair is therefore
-checked, and reported, once per pair of heads. A pass forgets the pairs whose
-side is done, removed or merged.
+The store keeps the heads of each pair's last check, by this machine's
+workspace and the other. A pair is therefore checked, and reported, once per
+pair of heads. A pass forgets the pairs whose side is done, removed or
+merged.
 
 A conflict goes to each side's agent as [links](links.md#merge-conflicts)
 says. The workspace started later stacks on the other, or stops until the
