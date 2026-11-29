@@ -125,7 +125,7 @@ impl Runner {
                 if let Some(Fired::Ran { run }) = firing.await?
                     && run.outcome == RunOutcome::Started
                 {
-                    survey.own(tracked.url);
+                    survey.read_owners(&**daemon).await?;
                 }
             }
         }

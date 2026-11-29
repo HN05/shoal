@@ -35,19 +35,19 @@ pub(super) struct Candidate {
 
 impl Survey {
     pub(super) async fn read(daemon: &dyn Daemon) -> Result<Self> {
-        let mut owned = daemon.assignments().assigned_issues().await?;
-        owned.extend(daemon.queue().queued_issues().await?);
         Ok(Self {
-            owned,
+            owned: owned(daemon).await?,
             blocking: daemon.blockers().blocking_issues().await?,
             labelled: HashMap::new(),
         })
     }
 
-    /// Count `url` as owned for the rest of the pass, once a run started on
-    /// it, so a later trigger that matches it starts none.
-    pub(super) fn own(&mut self, url: ItemRef) {
-        self.owned.insert(url);
+    /// Read again which issues spaces and queued launches work on, once a
+    /// run started a space, whichever issue it started on, so a later
+    /// trigger of the pass starts none on that issue.
+    pub(super) async fn read_owners(&mut self, daemon: &dyn Daemon) -> Result<()> {
+        self.owned = owned(daemon).await?;
+        Ok(())
     }
 
     /// The issues of `forge`, the forge repository of `repository`, that
@@ -87,6 +87,14 @@ impl Survey {
         }
         Ok(())
     }
+}
+
+/// The issues a space that is not done links as assigned, or a queued
+/// launch starts on.
+async fn owned(daemon: &dyn Daemon) -> Result<HashSet<ItemRef>> {
+    let mut owned = daemon.assignments().assigned_issues().await?;
+    owned.extend(daemon.queue().queued_issues().await?);
+    Ok(owned)
 }
 
 /// The issues that `listed`, the open issues of the trigger's label, and

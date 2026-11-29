@@ -306,3 +306,34 @@ async fn two_triggers_matching_one_issue_start_one_agent_in_a_pass() {
     assert_eq!(started, 1);
     assert_eq!(fixture.recorded.tasks().len(), 1);
 }
+
+#[tokio::test]
+async fn a_run_on_another_issue_owns_that_issue_for_later_triggers() {
+    let forge = Forge::new("").await;
+    let fixture = &forge.fixture;
+    let other = format!("http://{}/team/repo/issues/13", forge.server.host);
+    // `a-plan` matches #12 but starts on #13, which `b-unblock` matches.
+    *fixture.recorded.local.lock().unwrap() = format!(
+        "[triggers.a-plan]\non = 'unowned_issue'\nlabel = 'main-broken'\nagent = 'claude'\n\
+         issue = '{other}'\n\
+         [triggers.b-unblock]\non = 'unowned_issue'\nblocking = true\nagent = 'claude'\n"
+    );
+    let blocked = SpaceId::from("blocked-space");
+    let issue = other.parse::<ItemRef>().unwrap();
+    fixture
+        .recorded
+        .blocking
+        .lock()
+        .unwrap()
+        .insert(issue, vec![blocked]);
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+
+    pass(fixture, start + 10 * MINUTE).await;
+
+    assert_eq!(
+        outcomes(&runs(fixture, "a-plan").await),
+        [RunOutcome::Started]
+    );
+    assert!(runs(fixture, "b-unblock").await.is_empty());
+}
