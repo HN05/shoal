@@ -25,9 +25,10 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Runner {
-    /// Launch every queued run whose wait ended, and fire every active
-    /// timer trigger whose time came by `now`; returns the next time a timer
-    /// comes.
+    /// Launch every queued run whose wait ended, fire every active timer
+    /// trigger whose time came by `now`, and, once an interval has passed
+    /// since they last did, the `unowned_issue` triggers; returns the next
+    /// time a timer comes.
     pub(super) async fn trigger_pass(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -36,20 +37,22 @@ impl Runner {
         let _firing = self.triggers.firing.lock().await;
         let mut next: Option<UnixTime> = None;
         let fires_global = daemon.settings().acts_on_global_config();
-        let triggers = self.configured_triggers(&**daemon).await.into_iter();
-        for trigger in triggers.filter(|trigger| trigger.repository.is_some() || fires_global) {
+        let mut triggers = self.configured_triggers(&**daemon).await;
+        triggers.retain(|trigger| trigger.repository.is_some() || fires_global);
+        for trigger in &triggers {
             // A queued run whose wait ended launches before a new firing,
             // which then meets it as the trigger's last run.
-            if let Err(error) = self.launch_queued(daemon, &trigger, now).await {
+            if let Err(error) = self.launch_queued(daemon, trigger, now).await {
                 log!(
                     "the queued run of {} did not launch: {error:#}",
                     trigger.label()
                 );
             }
             let fired = match &trigger.trigger.source {
-                Source::Timer(timer) => self.fire_due(daemon, &trigger, timer, now).await,
+                Source::Timer(timer) => self.fire_due(daemon, trigger, timer, now).await,
                 // The webhook listener fires them as requests arrive.
                 Source::Webhook(_) => Ok(None),
+                // They fire below, once their issues are read.
                 Source::UnownedIssue(_) => Ok(None),
             };
             match fired {
@@ -57,6 +60,9 @@ impl Runner {
                 Ok(None) => {}
                 Err(error) => log!("{} did not fire: {error:#}", trigger.label()),
             }
+        }
+        if self.triggers.survey_due(now) {
+            self.fire_unowned_issues(daemon, &triggers, now).await;
         }
         next
     }
@@ -88,6 +94,7 @@ impl Runner {
                 origin: RunOrigin::Source,
                 input,
                 at: now,
+                issue: None,
             };
             self.fire_trigger(daemon, trigger, firing).await?;
         }
@@ -141,6 +148,7 @@ impl Runner {
             origin: RunOrigin::Source,
             input: Default::default(),
             at: now,
+            issue: None,
         };
         let run = self
             .launch_trigger(daemon, trigger, &firing, queued.waiting)
@@ -182,5 +190,6 @@ fn missed_run(first: UnixTime, last: UnixTime) -> TriggerRun {
         reason: Some(reason),
         space_id: None,
         queue_entry: None,
+        issue: None,
     }
 }

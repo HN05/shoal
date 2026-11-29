@@ -540,13 +540,6 @@ CREATE TABLE machine_pause (
     paused_at INTEGER NOT NULL
 );
 
-CREATE TABLE machine_caffeine (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    since INTEGER NOT NULL,
-    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
-    until INTEGER
-);
-
 CREATE TABLE applied_reports (
     id TEXT PRIMARY KEY,
     applied_at INTEGER NOT NULL DEFAULT (unixepoch())
@@ -1175,7 +1168,7 @@ CREATE TABLE "trigger_runs" (
     space_id TEXT,
     queue_entry TEXT,
     launch TEXT CHECK (json_valid(launch))
-);
+, issue TEXT);
 
 CREATE TABLE "waiting_preparations" (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -1221,6 +1214,22 @@ CREATE TABLE alert_sequence (
 CREATE TABLE hub_freed_alert_numbers (
     number INTEGER PRIMARY KEY,
     freed_at INTEGER NOT NULL
+);
+
+CREATE TABLE machine_caffeine (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    since INTEGER NOT NULL,
+    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
+    until INTEGER
+);
+
+CREATE TABLE trigger_issues (
+    scope TEXT NOT NULL,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    unowned_since INTEGER NOT NULL,
+    held_until INTEGER,
+    PRIMARY KEY(scope, name, url)
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
@@ -1394,12 +1403,6 @@ CREATE TRIGGER space_agent_state_turn_kept AFTER DELETE ON space_agent_state
 WHEN OLD.space_id IN (SELECT id FROM spaces) BEGIN
     INSERT INTO space_turns(space_id,turn) VALUES (OLD.space_id,OLD.turn)
         ON CONFLICT(space_id) DO UPDATE SET turn=max(turn,excluded.turn);
-END;
-
-CREATE TRIGGER repository_triggers_removed AFTER DELETE ON repositories BEGIN
-    DELETE FROM trigger_states WHERE scope=OLD.id;
-    DELETE FROM trigger_runs WHERE scope=OLD.id;
-    DELETE FROM trigger_keys WHERE scope=OLD.id;
 END;
 
 CREATE TRIGGER chat_restart_removed AFTER DELETE ON chats
@@ -1765,4 +1768,11 @@ END;
 CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
     UPDATE alert_sequence SET last=last+1;
     UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER repository_triggers_removed AFTER DELETE ON repositories BEGIN
+    DELETE FROM trigger_states WHERE scope=OLD.id;
+    DELETE FROM trigger_runs WHERE scope=OLD.id;
+    DELETE FROM trigger_keys WHERE scope=OLD.id;
+    DELETE FROM trigger_issues WHERE scope=OLD.id;
 END;

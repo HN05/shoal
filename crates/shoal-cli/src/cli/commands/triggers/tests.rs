@@ -31,6 +31,7 @@ fn rows_name_where_each_trigger_is_and_what_its_last_run_did() {
         reason: None,
         space_id: Some("s1".into()),
         queue_entry: None,
+        issue: None,
     };
     let triggers = [
         status("nightly", None, None),
