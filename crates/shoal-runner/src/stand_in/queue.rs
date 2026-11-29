@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::model::QueueEntry;
 
@@ -28,6 +29,11 @@ impl Queue for Recorded {
     ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         let opened = self.opened.lock().unwrap().get(entry).cloned();
         Box::pin(async move { Ok(opened) })
+    }
+
+    fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
+        let issues = self.queued_issues.lock().unwrap().clone();
+        Box::pin(async move { Ok(issues) })
     }
 
     fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {

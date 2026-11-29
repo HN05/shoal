@@ -15,7 +15,7 @@ use shoal_daemon_base::{
     gates::Gates,
     notifications::{Coordinators, Notifications},
 };
-use shoal_forge_types::backends::ForgeKind;
+use shoal_forge_types::{backends::ForgeKind, items::reference::ItemRef};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::reruns::CutOffJob,
@@ -30,8 +30,9 @@ use shoal_store::test_support::seeds;
 use crate::{
     Runner,
     daemon::{
-        Agents, Daemon, ExecutionRecords, Executions, Hub, Launches, Leases, Permissions, Queue,
-        QueueRecords, Records, Repositories, Settings, Spaces, Stops, Usage, Workspaces,
+        Agents, Assignments, Blockers, Daemon, ExecutionRecords, Executions, Hub, Launches, Leases,
+        Permissions, Queue, QueueRecords, Records, Repositories, Settings, Spaces, Stops, Usage,
+        Workspaces,
     },
 };
 
@@ -39,6 +40,7 @@ mod agents;
 mod coordinators;
 mod execution_records;
 mod hub;
+mod issues;
 mod launches;
 mod permissions;
 mod queue;
@@ -110,6 +112,9 @@ impl Fixture {
             executions: Mutex::default(),
             handed: Mutex::default(),
             rank: Mutex::new(Some(Ok(0))),
+            assigned: Mutex::default(),
+            blocking: Mutex::default(),
+            queued_issues: Mutex::default(),
         }));
         let mut daemon = Supplied::recorded(&recorded);
         supply(&mut daemon);
@@ -263,6 +268,12 @@ pub(crate) struct State {
     /// This machine's rank for every job, or why the hub cannot give it;
     /// none for a hub that never answers.
     pub(crate) rank: Mutex<Option<Result<usize, String>>>,
+    /// The issues spaces not done link as assigned.
+    pub(crate) assigned: Mutex<HashSet<ItemRef>>,
+    /// The issues spaces' blockers name, with those spaces.
+    pub(crate) blocking: Mutex<HashMap<ItemRef, Vec<SpaceId>>>,
+    /// The issues queued launches start on.
+    pub(crate) queued_issues: Mutex<HashSet<ItemRef>>,
 }
 
 impl State {
@@ -321,6 +332,8 @@ pub(crate) struct Supplied {
     launches: Arc<dyn Launches>,
     permissions: Box<dyn Permissions>,
     spaces: Box<dyn Spaces>,
+    assignments: Box<dyn Assignments>,
+    blockers: Box<dyn Blockers>,
     pub(crate) usage: Box<dyn Usage>,
     executions: Box<dyn Executions>,
     stops: Box<dyn Stops>,
@@ -332,7 +345,8 @@ pub(crate) struct Supplied {
 
 impl Supplied {
     /// The fixture's records for the repository, its settings, the agent
-    /// queue, the agents, their launches, the spaces and the hub; the user
+    /// queue, the agents, their launches, the spaces, their issues and the
+    /// hub; the user
     /// as every caller; no coordinator; and `Absent` for the rest.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
@@ -343,6 +357,8 @@ impl Supplied {
             launches: Arc::new(recorded.clone()),
             permissions: Box::new(permissions::User),
             spaces: Box::new(recorded.clone()),
+            assignments: Box::new(recorded.clone()),
+            blockers: Box::new(recorded.clone()),
             usage: Box::new(Absent),
             executions: Box::new(Absent),
             stops: Box::new(Absent),
@@ -386,6 +402,14 @@ impl Daemon for Supplied {
 
     fn spaces(&self) -> &dyn Spaces {
         &*self.spaces
+    }
+
+    fn assignments(&self) -> &dyn Assignments {
+        &*self.assignments
+    }
+
+    fn blockers(&self) -> &dyn Blockers {
+        &*self.blockers
     }
 
     fn usage(&self) -> &dyn Usage {

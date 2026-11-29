@@ -123,6 +123,12 @@ pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
     })
 }
 
+/// The issue the launch's `row` starts on, if any.
+pub fn planned_issue(row: &Row<'_>) -> rusqlite::Result<Option<ItemRef>> {
+    let stored: Option<StoredStart> = json_column(row, "plan")?;
+    Ok(stored.and_then(|stored| stored.launch.issue))
+}
+
 /// The error of `row`'s empty `column`, which the start it plans needs.
 fn missing(row: &Row<'_>, column: &str) -> rusqlite::Error {
     let index = row.as_ref().column_index(column).unwrap_or_default();

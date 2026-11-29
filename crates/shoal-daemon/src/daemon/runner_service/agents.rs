@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_runner::daemon::{Agents, Launches, Queue};
@@ -45,6 +46,10 @@ impl Queue for Manager {
         entry: &'a QueueEntryId,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         Box::pin(self.agents.started_launch(entry))
+    }
+
+    fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
+        Box::pin(self.agents.queued_issues())
     }
 
     fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {

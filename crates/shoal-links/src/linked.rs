@@ -1,4 +1,6 @@
 //! The items linked to a space, as lists and its status show them.
+use std::collections::HashSet;
+
 use rusqlite::{Connection, Row};
 use shoal_forge_types::items::link::ItemKind;
 use shoal_ids::space_ids::SpaceId;
@@ -119,6 +121,18 @@ pub fn refresh_titles(db: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> a
         )?;
     }
     crate::pr::titles::refresh(db, id, url, title)
+}
+
+/// The issues that a space not done, a workspace or a chat, links as
+/// assigned.
+pub fn issues_in_work(db: &Connection) -> anyhow::Result<HashSet<ItemRef>> {
+    Ok(db
+        .prepare(
+            "SELECT DISTINCT i.url FROM space_issue i JOIN spaces s ON s.id=i.space_id
+             WHERE NOT EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)",
+        )?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The URLs of the space's assigned issues in the order they were assigned.

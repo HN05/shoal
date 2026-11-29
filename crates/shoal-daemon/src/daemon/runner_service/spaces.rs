@@ -1,10 +1,14 @@
-//! The spaces the runner's jobs are for and run in.
+//! The spaces the runner's jobs are for and run in, and the issues spaces
+//! are assigned and wait for.
+
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_runner::daemon::{Spaces, Usage};
+use shoal_runner::daemon::{Assignments, Blockers, Spaces, Usage};
 
 use crate::{
     daemon::Manager,
@@ -25,6 +29,18 @@ impl Spaces for Manager {
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, Result<SpaceId>> {
         Box::pin(async move { Ok(self.spaces.space(selector).await?.id) })
+    }
+}
+
+impl Assignments for Manager {
+    fn assigned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>> {
+        Box::pin(self.store.read(shoal_links::linked::issues_in_work))
+    }
+}
+
+impl Blockers for Manager {
+    fn blocking_issues(&self) -> BoxFuture<'_, Result<HashMap<ItemRef, Vec<SpaceId>>>> {
+        Box::pin(self.spaces.blocking_issues())
     }
 }
 

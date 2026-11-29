@@ -22,6 +22,10 @@ impl Repositories for Manager {
         Box::pin(self.repositories.repository(id))
     }
 
+    fn named_repository<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Repository>> {
+        Box::pin(self.repositories.repository(name))
+    }
+
     fn context_repository(
         &self,
         context: Option<ItemContext>,

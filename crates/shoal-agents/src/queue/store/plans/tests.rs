@@ -75,3 +75,24 @@ async fn a_launch_row_gives_back_the_start_it_keeps_in_its_columns_and_plan() {
     }
     assert_eq!(launch["issue"], "https://forge.example/team/repo/issues/7");
 }
+
+#[tokio::test]
+async fn the_queue_names_the_issues_its_launches_start_on() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("work").await;
+    let mut request = queued_in(&workspace, claude());
+    request.start = everything();
+    let daemon = &*fixture.daemon;
+    fixture.agents.queue_add(daemon, request).await.unwrap();
+    let other = fixture.workspace("other").await;
+    (fixture
+        .agents
+        .queue_add(daemon, queued_in(&other, claude())))
+    .await
+    .unwrap();
+
+    let issues = fixture.agents.queued_issues().await.unwrap();
+
+    let issue = "https://forge.example/team/repo/issues/7".parse().unwrap();
+    assert_eq!(issues, [issue].into());
+}
