@@ -11,7 +11,6 @@ use crate::{
     model::{CleanupReason, Workspace, Worktree},
     process,
     removal::{self, IdleRestore, Inspection, InspectionPolicy, RemovalCheck},
-    state::WorkspaceState,
     {
         cleanup::{Rule, Tree},
         workspace::ownership::CommonDir,
@@ -21,14 +20,6 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::{collections::HashMap, path::Path};
-
-/// A worktree that is not ready, as while it is set up or removed, keeps
-/// the workspace whatever else cleanup finds.
-pub fn not_ready(workspace: &crate::model::Worktree) -> Option<CleanupReason> {
-    (workspace.state != WorkspaceState::Ready).then_some(CleanupReason::NotReady {
-        state: workspace.state,
-    })
-}
 
 async fn worktree_cleanup_reason(check: &RemovalCheck) -> Result<Option<CleanupReason>> {
     Ok(if !off_runtime::is_dir(&check.workspace.path).await? {

@@ -15,12 +15,9 @@ use std::{
 use anyhow::Result;
 use tokio::time::Instant;
 
-use super::{Rule, Snapshot, Tree, change_time};
+use super::{Rule, Snapshot, Tree, change_time, not_ready};
 use crate::{
-    model::Space,
-    process::DirectoryUsers,
-    time::UnixTime,
-    {lifecycle::not_ready, spaces::removal_notices::Cleanup},
+    model::Space, process::DirectoryUsers, spaces::removal_notices::Cleanup, time::UnixTime,
 };
 
 pub const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);

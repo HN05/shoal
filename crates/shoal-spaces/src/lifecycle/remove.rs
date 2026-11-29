@@ -2,11 +2,12 @@
 //! at each step, stopping its agent, removing the spaces below it, then its
 //! worktree where it has one, and deleting its record.
 use super::worktree::{WorktreeRemoval, WorktreeStage};
+use super::{CompletedAncestor, space_removal::AgentState};
 use super::{Removal, Stage};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
-use crate::{completion_cleanup::CompletedAncestor, space_removal::AgentState, stops::StopRequest};
+use crate::stops::StopRequest;
 use crate::{
     model::{Completion, Space, SpaceRef},
     process::DirectoryUsers,

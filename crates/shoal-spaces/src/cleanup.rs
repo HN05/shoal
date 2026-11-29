@@ -22,7 +22,7 @@ use crate::{
     process::DirectoryUsers,
     state::WorkspaceState,
     time::UnixTime,
-    {file_access, lifecycle::not_ready, log, spaces::removal_notices::Cleanup},
+    {file_access, log, spaces::removal_notices::Cleanup},
 };
 use shoal_protocol::cleanup::Emptying;
 pub use shoal_protocol::cleanup::{CacheCleanup, Kept, ManualCleanup, Pick, Retained, Selection};
@@ -338,6 +338,14 @@ async fn deleted(workspace: &crate::model::Worktree) -> Result<bool> {
         WorkspaceState::Ready | WorkspaceState::Failed
     ) && workspace.checkout.git_dir().is_some()
         && !off_runtime::try_exists(&workspace.path).await?)
+}
+
+/// A worktree that is not ready, as while it is set up or removed, keeps
+/// the workspace whatever else cleanup finds.
+pub fn not_ready(workspace: &crate::model::Worktree) -> Option<CleanupReason> {
+    (workspace.state != WorkspaceState::Ready).then_some(CleanupReason::NotReady {
+        state: workspace.state,
+    })
 }
 
 /// `None` when idle cleanup is disabled for the space or its worktree is not
