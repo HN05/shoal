@@ -126,6 +126,38 @@ RUN rustup target add $(cut -d ' ' -f 1 /tmp/release-targets.txt) \
 RUN cargo install --locked apple-codesign --version 0.29.0 \
  && rm -rf "$CARGO_HOME/registry"
 
+# ci.yml's spec job checks specs/ with Quint, which runs under Bun. Bun is
+# verified against the checksums its release publishes. Quint fetches its Rust
+# evaluator from GitHub's API on first use, which rate-limits a runner, so the
+# image carries it where the quint wrapper's QUINT_HOME points; that release
+# publishes no checksums, so its tarballs' are pinned here.
+ARG BUN=1.4.5
+ARG QUINT=0.35.0
+ARG QUINT_EVALUATOR=v0.8.0
+RUN set -eu \
+ && case "$(uname -m)" in \
+      x86_64) bun_arch=x64; eval_sum=774020b648a887f511d040fd564a8223c62a996b80f8dc50ea24d8630235be51 ;; \
+      aarch64) bun_arch=aarch64; eval_sum=bba4edec6fc51a0491cc54add445b7204819cbcb013bd32222f5e97c00f126ef ;; \
+      *) echo "no Bun or Quint evaluator for $(uname -m)" >&2; exit 1 ;; \
+    esac \
+ && base="https://github.com/oven-sh/bun/releases/download/bun-v$BUN" \
+ && curl -fsSL "$base/bun-linux-$bun_arch.zip" -o /tmp/bun.zip \
+ && sum="$(curl -fsSL "$base/SHASUMS256.txt" | grep " bun-linux-$bun_arch.zip\$" | cut -d ' ' -f 1)" \
+ && echo "$sum  /tmp/bun.zip" | sha256sum -c - \
+ && python3 -m zipfile -e /tmp/bun.zip /tmp/bun \
+ && install -m 755 "/tmp/bun/bun-linux-$bun_arch/bun" /usr/local/bin/bun \
+ && rm -rf /tmp/bun /tmp/bun.zip \
+ && BUN_INSTALL=/usr/local bun add -g "@informalsystems/quint@$QUINT" \
+ && evaluator="/usr/local/share/quint/rust-evaluator-$QUINT_EVALUATOR" \
+ && mkdir -p "$evaluator" \
+ && curl -fsSL "https://github.com/quint-co/quint/releases/download/evaluator%2F$QUINT_EVALUATOR/quint_evaluator-$(uname -m)-unknown-linux-gnu.tar.gz" -o /tmp/evaluator.tar.gz \
+ && echo "$eval_sum  /tmp/evaluator.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/evaluator.tar.gz -C "$evaluator" \
+ && chmod -R a+rX /usr/local/share/quint \
+ && rm -f /tmp/evaluator.tar.gz /usr/local/bin/quint
+# Quint's CLI names Node in its shebang; the wrapper runs it under Bun.
+COPY --chmod=755 .forgejo/ci-image/quint /usr/local/bin/quint
+
 # Cargo locks its registry and git caches through files at the root of
 # CARGO_HOME, which every job container has of its own, while the runner shares
 # only registry/ and git/ between them. Without one lock, jobs that fetch the
@@ -143,5 +175,6 @@ RUN rustc --version && cargo clippy --version && cargo fmt --version \
  && tmux -V && zellij --version \
  && zig version && cargo-zigbuild --version && rcodesign --version \
  && cargo audit --version && cargo outdated --version && cargo nextest --version \
+ && bun --version && quint --version \
  && tini --version && [ "$(command -v tail)" = /usr/local/bin/tail ] \
  && [ -L "$CARGO_HOME/.package-cache" ] && [ -L "$CARGO_HOME/.package-cache-mutate" ]
