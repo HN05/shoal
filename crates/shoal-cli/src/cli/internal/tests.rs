@@ -13,10 +13,7 @@ use std::{
 use crate::{
     cli::{
         Cli, Command,
-        args::{
-            approvals::Decision,
-            internal::{InternalCommand, PlaceWorkerArgs},
-        },
+        args::{approvals::Decision, internal::*},
     },
     paths::Paths,
     sessions::HostName,
@@ -89,13 +86,13 @@ fn place_watch_round_trips_its_place_and_baseline() {
         (false, None, None),
         (true, Some("87854:1793121038"), Some("abc123")),
     ] {
-        let InternalCommand::PlaceWatch {
+        let InternalCommand::PlaceWatch(PlaceWatchArgs {
             host,
             workspace,
             place,
             instance: parsed_instance,
             kept_at: parsed_kept_at,
-        } = parse(
+        }) = parse(
             Worker::PlaceWatch {
                 host: HostName::Zmx,
                 workspace: &SpaceId::from("workspace-id"),
@@ -122,7 +119,7 @@ fn the_herdr_watcher_of_earlier_releases_still_parses() {
     let cli =
         Cli::try_parse_from(["shoal", "internal", "herdr-watch", "workspace-id", "w1:t9"]).unwrap();
     let Some(Command::Internal {
-        command: InternalCommand::HerdrWatch { workspace, tab },
+        command: InternalCommand::HerdrWatch(HerdrWatchArgs { workspace, tab }),
     }) = cli.command
     else {
         panic!("expected the Herdr watcher");
@@ -138,10 +135,10 @@ fn merge_round_trips_serialized_plan_and_globals() {
     let plan = r#"{"path":"/a path/with \"quotes\""}"#;
     let result = Path::new("/a path/result.json");
     for json in [false, true] {
-        let InternalCommand::Merge {
+        let InternalCommand::Merge(MergeWorkerArgs {
             plan: parsed_plan,
             result: parsed_result,
-        } = parse(Worker::Merge { plan, result }, json)
+        }) = parse(Worker::Merge { plan, result }, json)
         else {
             panic!("expected merge worker");
         };
@@ -154,11 +151,11 @@ fn merge_round_trips_serialized_plan_and_globals() {
 fn demo_round_trips_its_launch_and_literal_command() {
     let launch = r#"{"name":"web","host":"zmx","place":"a b"}"#;
     let command = vec!["sh".into(), "-c".into(), "echo $PORT; --json".into()];
-    let InternalCommand::Demo {
+    let InternalCommand::Demo(DemoWorkerArgs {
         workspace,
         launch: parsed_launch,
         command: parsed_command,
-    } = parse(
+    }) = parse(
         Worker::Demo {
             workspace: &SpaceId::from("workspace-id"),
             launch,
@@ -176,21 +173,22 @@ fn demo_round_trips_its_launch_and_literal_command() {
 
 #[test]
 fn menu_workers_round_trip_their_view() {
-    let InternalCommand::MenuRows { view } = parse(Worker::MenuRows { view: "inbox" }, false)
+    let InternalCommand::MenuRows(MenuRowsArgs { view }) =
+        parse(Worker::MenuRows { view: "inbox" }, false)
     else {
         panic!("expected menu rows worker");
     };
     assert_eq!(view, crate::cli::commands::menu::View::Inbox);
     assert!(matches!(
         parse(Worker::MenuNext, false),
-        InternalCommand::MenuNext
+        InternalCommand::MenuNext(MenuNextArgs {})
     ));
 }
 
 #[test]
 fn approval_workers_round_trip_their_space_and_decision() {
     for space in [None, Some(SpaceSelector::from("3"))] {
-        let InternalCommand::ApprovalRows { space: parsed } = parse(
+        let InternalCommand::ApprovalRows(ApprovalRowsArgs { space: parsed }) = parse(
             Worker::ApprovalRows {
                 space: space.as_ref(),
             },
@@ -215,10 +213,10 @@ fn approval_workers_round_trip_their_space_and_decision() {
         args.push("3:12".into());
         let Some(Command::Internal {
             command:
-                InternalCommand::ApprovalDecide {
+                InternalCommand::ApprovalDecide(ApprovalDecideArgs {
                     decision: parsed,
                     row,
-                },
+                }),
         }) = Cli::try_parse_from(args).unwrap().command
         else {
             panic!("expected approval decide worker");
@@ -232,10 +230,10 @@ fn copy_ignored_round_trips_excludes_and_optional_setup_command() {
     let exclude = ["-dash/".to_owned(), "!negated".into(), "target/".into()];
     for setup_cmd in [None, Some(Path::new("/repo/--setup 'literal'.sh"))] {
         for exclude in [&exclude[..], &[]] {
-            let InternalCommand::CopyIgnored {
+            let InternalCommand::CopyIgnored(CopyIgnoredArgs {
                 exclude: parsed_exclude,
                 setup_cmd: parsed_setup_cmd,
-            } = parse(Worker::CopyIgnored { exclude, setup_cmd }, false)
+            }) = parse(Worker::CopyIgnored { exclude, setup_cmd }, false)
             else {
                 panic!("expected copy-ignored worker");
             };
@@ -267,7 +265,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
     };
     for json in [false, true] {
         for agent in [None, Some(&happy)] {
-            let InternalCommand::Detached {
+            let InternalCommand::Detached(DetachedArgs {
                 workspace,
                 log: parsed_log,
                 agent: parsed_agent,
@@ -276,7 +274,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
                 narrowing,
                 new_session,
                 command: parsed_command,
-            } = parse(
+            }) = parse(
                 Worker::Detached {
                     workspace: &SpaceId::from("workspace-id"),
                     log,
@@ -313,11 +311,11 @@ fn detached_round_trips_literal_arguments_and_globals() {
 #[test]
 fn secret_tool_round_trips_launchers_and_tool() {
     let launchers = Path::new("/state/secret tools");
-    let InternalCommand::SecretTool {
+    let InternalCommand::SecretTool(SecretToolArgs {
         launchers: parsed_launchers,
         tool,
         args,
-    } = parse(
+    }) = parse(
         Worker::SecretTool {
             launchers,
             tool: "agent-browser",
@@ -353,7 +351,7 @@ fn session_round_trips_records_and_literal_arguments() {
             false,
         ),
     ] {
-        let InternalCommand::Session {
+        let InternalCommand::Session(SessionArgs {
             space,
             agent,
             model: parsed_model,
@@ -365,7 +363,7 @@ fn session_round_trips_records_and_literal_arguments() {
             host,
             close_in: parsed_close_in,
             manual,
-        } = parse(
+        }) = parse(
             Worker::Session {
                 space: &SpaceId::from("space-id"),
                 agent: &shoal_protocol::executions::TrackedAgent {
@@ -402,7 +400,7 @@ fn session_round_trips_records_and_literal_arguments() {
 
 #[test]
 fn queue_start_round_trips_its_entry() {
-    let InternalCommand::QueueStart { entry } =
+    let InternalCommand::QueueStart(QueueStartArgs { entry }) =
         parse(Worker::QueueStart { entry: "entry-id" }, false)
     else {
         panic!("expected queue start worker");
@@ -414,7 +412,7 @@ fn queue_start_round_trips_its_entry() {
 fn operation_parses_without_arguments() {
     assert!(matches!(
         parse(Worker::Operation, false),
-        InternalCommand::Operation
+        InternalCommand::Operation(OperationArgs {})
     ));
 }
 
@@ -427,11 +425,11 @@ fn import_moved_round_trips_its_claim_and_resume() {
         (Claim::Plain, false),
     ];
     for (claim, resume) in claims {
-        let InternalCommand::ImportMoved {
+        let InternalCommand::ImportMoved(ImportMovedArgs {
             ticket,
             takeover,
             no_resume,
-        } = parse(
+        }) = parse(
             Worker::ImportMoved {
                 claim: &claim,
                 resume,
@@ -455,7 +453,7 @@ fn import_moved_round_trips_its_claim_and_resume() {
 fn place_sessions_round_trips_its_repository() {
     let repository = shoal_ids::repository_ids::RepositoryId::generate();
     for repository in [Some(&repository), None] {
-        let InternalCommand::PlaceSessions { repository: parsed } =
+        let InternalCommand::PlaceSessions(PlaceSessionsArgs { repository: parsed }) =
             parse(Worker::PlaceSessions { repository }, true)
         else {
             panic!("expected place-sessions worker");
@@ -467,7 +465,7 @@ fn place_sessions_round_trips_its_repository() {
 #[test]
 fn proxy_report_round_trips_its_json() {
     let report = r#"{"report_upstream_reset":{"workspace":"w","execution":"e"}}"#;
-    let InternalCommand::ProxyReport { report: parsed } =
+    let InternalCommand::ProxyReport(ProxyReportArgs { report: parsed }) =
         parse(Worker::ProxyReport { report }, true)
     else {
         panic!("expected proxy report worker");
@@ -493,7 +491,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
         new_session: false,
     };
     for (record, log) in [(None, None), (Some(record), Some(log))] {
-        let InternalCommand::TakeOver {
+        let InternalCommand::TakeOver(TakeOverArgs {
             workspace,
             agent: parsed_agent,
             model,
@@ -502,7 +500,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
             connection,
             record: parsed_record,
             log: parsed_log,
-        } = parse(
+        }) = parse(
             Worker::TakeOver {
                 workspace: &SpaceId::from("workspace-id"),
                 agent: &agent,

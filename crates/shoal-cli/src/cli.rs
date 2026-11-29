@@ -237,10 +237,10 @@ impl Command {
         matches!(
             self,
             Command::Internal {
-                command: InternalCommand::Place { .. }
-                    | InternalCommand::Session { .. }
-                    | InternalCommand::Detached { .. }
-                    | InternalCommand::Demo { .. }
+                command: InternalCommand::Place(_)
+                    | InternalCommand::Session(_)
+                    | InternalCommand::Detached(_)
+                    | InternalCommand::Demo(_)
             }
         )
     }

@@ -3,7 +3,8 @@
 use anyhow::Result;
 
 use crate::cli::{
-    context::Context,
+    args::internal::EnvArgs,
+    context::CommandContext,
     output::Style,
     ui::{self, Acting, Fallback},
 };
@@ -11,7 +12,7 @@ use crate::client::output::spaces::Revoked;
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 
 pub(super) async fn run(
-    ctx: &Context,
+    ctx: &CommandContext<EnvArgs>,
     space: Option<SpaceSelector>,
     revoke: Option<ScopeToken>,
 ) -> Result<i32> {
@@ -24,7 +25,11 @@ pub(super) async fn run(
     Ok(0)
 }
 
-async fn revoke_scope(ctx: &Context, space: SpaceSelector, token: ScopeToken) -> Result<()> {
+async fn revoke_scope(
+    ctx: &CommandContext<EnvArgs>,
+    space: SpaceSelector,
+    token: ScopeToken,
+) -> Result<()> {
     crate::client::spaces::revoke_scope(space, token)
         .send(&ctx.paths)
         .await?;
@@ -36,7 +41,7 @@ async fn revoke_scope(ctx: &Context, space: SpaceSelector, token: ScopeToken) ->
 }
 
 /// The token is issued only once the environment could be read.
-async fn export(ctx: &Context, space: SpaceSelector) -> Result<()> {
+async fn export(ctx: &CommandContext<EnvArgs>, space: SpaceSelector) -> Result<()> {
     let inherited = std::env::var_os("PATH");
     let mut values =
         crate::client::spaces::environment(&ctx.paths, space.clone(), inherited).await?;

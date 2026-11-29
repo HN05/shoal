@@ -67,6 +67,16 @@ impl<T: Output> Output for Box<T> {
     type Owned = Box<T::Owned>;
 }
 
+/// What a command that prints no JSON declares: it prints text in every
+/// format, such as a hook's context, or nothing. No value converts into it,
+/// so a command that declares it prints no JSON.
+#[derive(Serialize, serde::Deserialize, JsonSchema)]
+pub enum Text {}
+
+impl Output for Text {
+    type Owned = Self;
+}
+
 /// Mark each of the types as one a command prints.
 #[macro_export]
 macro_rules! outputs {

@@ -13,6 +13,12 @@ const PR: &str = "https://git.example.com/owner/repo/pulls/14";
 const RUN: &str = "https://git.example.com/owner/repo/actions/runs/2765";
 
 pub(in crate::cli::leaf::tests) fn entries() -> Result<Vec<LogEntry>> {
+    decoded(values())
+}
+
+/// The entries as the JSON a log prints, which `shoal internal events`
+/// streams too.
+pub(in crate::cli::leaf::tests) fn values() -> Vec<Value> {
     let mut log = Log::default();
     lifecycle(&mut log);
     turns(&mut log);
@@ -24,7 +30,7 @@ pub(in crate::cli::leaf::tests) fn entries() -> Result<Vec<LogEntry>> {
     work(&mut log);
     files(&mut log);
     shoal(&mut log);
-    decoded(log.entries)
+    log.entries
 }
 
 #[derive(Default)]

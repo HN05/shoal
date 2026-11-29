@@ -5,7 +5,7 @@ use shoal_workers::hosting;
 
 use crate::{
     cli::{
-        args::internal::{InternalCommand, PlaceWorkerArgs},
+        args::internal::*,
         commands::{approvals, environment, events, menu, sessions},
         context::Context,
     },
@@ -16,58 +16,68 @@ use shoal_protocol::transfer::Claim;
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand) -> Result<i32> {
     match command {
-        InternalCommand::Events { follow, after } => events::run(&ctx, follow, after).await,
-        InternalCommand::Env { space, revoke } => environment::run(&ctx, space, revoke).await,
-        InternalCommand::MenuRows { view } => menu::print_rows(&ctx, view).await,
-        InternalCommand::MenuNext => menu::print_next(&ctx),
-        InternalCommand::ApprovalRows { space } => approvals::print_rows(&ctx, space).await,
-        InternalCommand::ApprovalDecide { decision, row } => {
-            approvals::decide_row(&ctx, &row, decision).await
+        InternalCommand::Events(args) => {
+            events::run(&ctx.typed(&args), args.follow, args.after).await
         }
-        InternalCommand::ProxyReport { report } => {
+        InternalCommand::Env(args) => {
+            environment::run(&ctx.typed(&args), args.space, args.revoke).await
+        }
+        InternalCommand::MenuRows(MenuRowsArgs { view }) => menu::print_rows(&ctx, view).await,
+        InternalCommand::MenuNext(MenuNextArgs {}) => menu::print_next(&ctx),
+        InternalCommand::ApprovalRows(ApprovalRowsArgs { space }) => {
+            approvals::print_rows(&ctx, space).await
+        }
+        InternalCommand::ApprovalDecide(args) => {
+            approvals::decide_row(&ctx.typed(&args), &args.row, args.decision).await
+        }
+        InternalCommand::ProxyReport(ProxyReportArgs { report }) => {
             shoal_workers::proxy::send_relayed(&ctx.paths, &report).await
         }
-        InternalCommand::AgentState {
+        InternalCommand::AgentState(AgentStateArgs {
             state,
             ends_turn,
             space,
-        } => {
+        }) => {
             let report = (state, ends_turn);
             agent_hooks::turns::report_state(&ctx.paths, ctx.json, space, report).await
         }
-        InternalCommand::Change { integration } => {
+        InternalCommand::Change(ChangeArgs { integration }) => {
             agent_hooks::changes::report(&ctx.paths, integration).await
         }
-        InternalCommand::Plan { integration, space } => {
+        InternalCommand::Plan(PlanArgs { integration, space }) => {
             agent_hooks::plan::report(&ctx.paths, space, integration).await
         }
-        InternalCommand::TurnFailed { integration, space } => {
+        InternalCommand::TurnFailed(TurnFailedArgs { integration, space }) => {
             agent_hooks::turns::report_failure(&ctx.paths, ctx.json, space, integration).await
         }
-        InternalCommand::Wake {
+        InternalCommand::Wake(WakeArgs {
             agent,
             space,
             handed_over,
             resume,
-        } => agent_hooks::delivery::wake(&ctx.paths, agent, space.or(handed_over), resume).await,
-        InternalCommand::Deliver => agent_hooks::delivery::deliver(&ctx.paths).await,
-        InternalCommand::SubagentStart => agent_hooks::subagents::start(&ctx.paths).await,
-        InternalCommand::Subagent { integration, space } => {
+        }) => agent_hooks::delivery::wake(&ctx.paths, agent, space.or(handed_over), resume).await,
+        InternalCommand::Deliver(DeliverArgs {}) => {
+            agent_hooks::delivery::deliver(&ctx.paths).await
+        }
+        InternalCommand::SubagentStart(SubagentStartArgs {}) => {
+            agent_hooks::subagents::start(&ctx.paths).await
+        }
+        InternalCommand::Subagent(SubagentArgs { integration, space }) => {
             agent_hooks::subagents::report(&ctx.paths, space, integration).await
         }
-        InternalCommand::WorktreeCreate => {
+        InternalCommand::WorktreeCreate(WorktreeCreateArgs {}) => {
             agent_hooks::worktrees::create(&ctx.paths, ctx.json).await
         }
-        InternalCommand::WorktreeRemove => {
+        InternalCommand::WorktreeRemove(WorktreeRemoveArgs {}) => {
             agent_hooks::worktrees::remove(&ctx.paths, ctx.json).await
         }
-        InternalCommand::PlaceWatch {
+        InternalCommand::PlaceWatch(PlaceWatchArgs {
             host,
             workspace,
             place,
             instance,
             kept_at,
-        } => {
+        }) => {
             let place = crate::terminal::Watched {
                 id: place,
                 workspace,
@@ -75,7 +85,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             };
             shoal_workers::watchers::watch(&ctx.paths, host, place, kept_at).await
         }
-        InternalCommand::HerdrWatch { workspace, tab } => {
+        InternalCommand::HerdrWatch(HerdrWatchArgs { workspace, tab }) => {
             let place = crate::terminal::Watched {
                 id: tab,
                 workspace,
@@ -83,16 +93,16 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             };
             shoal_workers::watchers::watch(&ctx.paths, HostName::Herdr, place, None).await
         }
-        InternalCommand::Merge { result, plan } => {
+        InternalCommand::Merge(MergeWorkerArgs { result, plan }) => {
             crate::operations::merge_worker(&ctx.paths, plan, result).await
         }
-        InternalCommand::Unmerge { result, plan } => {
+        InternalCommand::Unmerge(UnmergeWorkerArgs { result, plan }) => {
             crate::operations::unmerge_worker(&ctx.paths, plan, result).await
         }
-        InternalCommand::CopyIgnored { exclude, setup_cmd } => {
+        InternalCommand::CopyIgnored(CopyIgnoredArgs { exclude, setup_cmd }) => {
             crate::execution::copy_ignored_worker(&exclude, setup_cmd).await
         }
-        InternalCommand::Detached {
+        InternalCommand::Detached(DetachedArgs {
             workspace,
             log,
             agent,
@@ -101,7 +111,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             narrowing,
             new_session,
             command,
-        } => {
+        }) => {
             let agent = agent.map(|name| TrackedAgent {
                 name,
                 model: model.into(),
@@ -118,24 +128,26 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             )
             .await
         }
-        InternalCommand::SecretTool {
+        InternalCommand::SecretTool(SecretToolArgs {
             launchers,
             tool,
             args,
-        } => shoal_workers::secrets::run_tool(&ctx.paths, &launchers, &tool, args).await,
-        InternalCommand::PushGate { remote, url } => {
+        }) => shoal_workers::secrets::run_tool(&ctx.paths, &launchers, &tool, args).await,
+        InternalCommand::PushGate(PushGateArgs { remote, url }) => {
             shoal_workers::push_gate::serve(&ctx.paths, remote, url).await
         }
-        InternalCommand::GitCredential { operation } => {
+        InternalCommand::GitCredential(GitCredentialArgs { operation }) => {
             shoal_workers::git_credential::answer(&ctx.paths, operation).await
         }
-        InternalCommand::QueueStart { entry } => crate::queued_starts::run(&ctx.paths, entry).await,
-        InternalCommand::Operation => crate::operations::run(&ctx.paths).await,
-        InternalCommand::ImportMoved {
+        InternalCommand::QueueStart(QueueStartArgs { entry }) => {
+            crate::queued_starts::run(&ctx.paths, entry).await
+        }
+        InternalCommand::Operation(OperationArgs {}) => crate::operations::run(&ctx.paths).await,
+        InternalCommand::ImportMoved(ImportMovedArgs {
             ticket,
             takeover,
             no_resume,
-        } => {
+        }) => {
             let claim = match (ticket, takeover) {
                 (Some(ticket), _) => Claim::Move(ticket),
                 (None, true) => Claim::Takeover,
@@ -143,11 +155,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             };
             shoal_workers::arrivals::import_moved(&ctx.paths, &ctx, claim, !no_resume).await
         }
-        InternalCommand::PlaceSessions { repository } => {
+        InternalCommand::PlaceSessions(PlaceSessionsArgs { repository }) => {
             shoal_workers::launch::place_forked_sessions(&ctx.paths, repository).await
         }
-        InternalCommand::Launch { file } => crate::terminal::run_launch(&file),
-        InternalCommand::TakeOver {
+        InternalCommand::Launch(LaunchArgs { file }) => crate::terminal::run_launch(&file),
+        InternalCommand::TakeOver(TakeOverArgs {
             workspace,
             agent,
             model,
@@ -156,7 +168,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             connection,
             record,
             log,
-        } => {
+        }) => {
             let taken = shoal_workers::execution::TakenOver {
                 workspace,
                 // The wrapper it continues registered the agent's start.
@@ -174,11 +186,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             shoal_workers::execution::take_over(&ctx.paths, taken).await
         }
         InternalCommand::Place(args) => place_worker(ctx, args).await,
-        InternalCommand::Demo {
+        InternalCommand::Demo(DemoWorkerArgs {
             workspace,
             launch,
             command,
-        } => {
+        }) => {
             let launch = serde_json::from_str(&launch)
                 .map_err(|error| anyhow::anyhow!("invalid demo launch: {error}"))?;
             shoal_workers::execution::run_demo(
@@ -189,19 +201,19 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             )
             .await
         }
-        InternalCommand::Attach {
+        InternalCommand::Attach(AttachWorkerArgs {
             space,
             viewer,
             machine,
             report,
-        } => sessions::attach_for_viewer(&ctx, space, viewer, machine, report).await,
-        InternalCommand::ShowDemo {
+        }) => sessions::attach_for_viewer(&ctx, space, viewer, machine, report).await,
+        InternalCommand::ShowDemo(ShowDemoArgs {
             name,
             place,
             machine,
             app,
-        } => hosting::show_for_viewer(&name, &place, &machine, app.as_deref()).await,
-        InternalCommand::Session {
+        }) => hosting::show_for_viewer(&name, &place, &machine, app.as_deref()).await,
+        InternalCommand::Session(SessionArgs {
             space,
             agent,
             model,
@@ -213,7 +225,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             host,
             close_in,
             manual,
-        } => {
+        }) => {
             let agent = TrackedAgent {
                 name: agent,
                 model: model.into(),

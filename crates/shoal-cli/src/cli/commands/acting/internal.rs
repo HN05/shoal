@@ -1,44 +1,50 @@
-use crate::cli::{args::internal::InternalCommand, commands::environment, ui::Acting};
+use crate::cli::{
+    args::internal::{EnvArgs, InternalCommand},
+    commands::environment,
+    ui::Acting,
+};
 
 /// Only exporting a space's environment picks a space.
 pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
     match command {
-        InternalCommand::Env { revoke, .. } => Some(environment::exporting(revoke.clone())),
-        InternalCommand::Events { .. }
-        | InternalCommand::MenuRows { .. }
-        | InternalCommand::MenuNext
-        | InternalCommand::ApprovalRows { .. }
-        | InternalCommand::ApprovalDecide { .. }
-        | InternalCommand::ProxyReport { .. }
-        | InternalCommand::AgentState { .. }
-        | InternalCommand::TurnFailed { .. }
-        | InternalCommand::Plan { .. }
-        | InternalCommand::Change { .. }
-        | InternalCommand::Deliver
-        | InternalCommand::Wake { .. }
-        | InternalCommand::SubagentStart
-        | InternalCommand::Subagent { .. }
-        | InternalCommand::WorktreeCreate
-        | InternalCommand::WorktreeRemove
-        | InternalCommand::Merge { .. }
-        | InternalCommand::Unmerge { .. }
-        | InternalCommand::PlaceWatch { .. }
-        | InternalCommand::HerdrWatch { .. }
-        | InternalCommand::Detached { .. }
-        | InternalCommand::SecretTool { .. }
-        | InternalCommand::PushGate { .. }
-        | InternalCommand::GitCredential { .. }
-        | InternalCommand::Operation
-        | InternalCommand::ImportMoved { .. }
-        | InternalCommand::PlaceSessions { .. }
-        | InternalCommand::Attach { .. }
-        | InternalCommand::ShowDemo { .. }
-        | InternalCommand::QueueStart { .. }
+        InternalCommand::Env(EnvArgs { revoke, .. }) => {
+            Some(environment::exporting(revoke.clone()))
+        }
+        InternalCommand::Events(_)
+        | InternalCommand::MenuRows(_)
+        | InternalCommand::MenuNext(_)
+        | InternalCommand::ApprovalRows(_)
+        | InternalCommand::ApprovalDecide(_)
+        | InternalCommand::ProxyReport(_)
+        | InternalCommand::AgentState(_)
+        | InternalCommand::TurnFailed(_)
+        | InternalCommand::Plan(_)
+        | InternalCommand::Change(_)
+        | InternalCommand::Deliver(_)
+        | InternalCommand::Wake(_)
+        | InternalCommand::SubagentStart(_)
+        | InternalCommand::Subagent(_)
+        | InternalCommand::WorktreeCreate(_)
+        | InternalCommand::WorktreeRemove(_)
+        | InternalCommand::Merge(_)
+        | InternalCommand::Unmerge(_)
+        | InternalCommand::PlaceWatch(_)
+        | InternalCommand::HerdrWatch(_)
+        | InternalCommand::Detached(_)
+        | InternalCommand::SecretTool(_)
+        | InternalCommand::PushGate(_)
+        | InternalCommand::GitCredential(_)
+        | InternalCommand::Operation(_)
+        | InternalCommand::ImportMoved(_)
+        | InternalCommand::PlaceSessions(_)
+        | InternalCommand::Attach(_)
+        | InternalCommand::ShowDemo(_)
+        | InternalCommand::QueueStart(_)
         | InternalCommand::Place(_)
-        | InternalCommand::Session { .. }
-        | InternalCommand::Demo { .. }
-        | InternalCommand::Launch { .. }
-        | InternalCommand::TakeOver { .. }
-        | InternalCommand::CopyIgnored { .. } => None,
+        | InternalCommand::Session(_)
+        | InternalCommand::Demo(_)
+        | InternalCommand::Launch(_)
+        | InternalCommand::TakeOver(_)
+        | InternalCommand::CopyIgnored(_) => None,
     }
 }

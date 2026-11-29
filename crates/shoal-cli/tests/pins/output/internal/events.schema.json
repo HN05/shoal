@@ -1,0 +1,2528 @@
+{
+  "$defs": {
+    "AbsorbEvent": {
+      "properties": {
+        "carried": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/SpaceRef"
+          },
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "links": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergeMethod"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceRef"
+        },
+        "threads": {
+          "items": {
+            "$ref": "#/$defs/ItemNumber"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "space"
+      ],
+      "type": "object"
+    },
+    "Agent": {
+      "type": "string"
+    },
+    "AgentEvent": {
+      "properties": {
+        "cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StopCause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit_code": {
+          "format": "int32",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/Agent"
+        },
+        "oom_kills": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "execution_id",
+        "mode",
+        "exit_code"
+      ],
+      "type": "object"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "AgentState": {
+      "enum": [
+        "working",
+        "waiting",
+        "idle"
+      ],
+      "type": "string"
+    },
+    "AgentStateEvent": {
+      "properties": {
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "AlertEvent": {
+      "properties": {
+        "alerts": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "ApprovalEvent": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "status": {
+          "$ref": "#/$defs/DecisionStatus"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number",
+        "target",
+        "subject",
+        "status"
+      ],
+      "type": "object"
+    },
+    "AttachedFile": {
+      "anyOf": [
+        {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "machine": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "machine"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "attached_by": {
+          "$ref": "#/$defs/Attacher"
+        },
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionCopy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/FileSource"
+        },
+        "space": {
+          "$ref": "#/$defs/AttachedTo"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "space",
+        "source",
+        "name",
+        "bytes",
+        "created_at",
+        "attached_by"
+      ],
+      "type": "object"
+    },
+    "AttachedTo": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "kind": {
+          "$ref": "#/$defs/SpaceKind"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "Attacher": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/Agent"
+            },
+            "execution": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "session": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentSessionId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "agent",
+            "execution"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "BlockerEvent": {
+      "properties": {
+        "cleared": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/BlockerKind"
+        },
+        "lookup_failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "name",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "BlockerKind": {
+      "enum": [
+        "space",
+        "launch",
+        "issue",
+        "pr",
+        "ci_run",
+        "setup"
+      ],
+      "type": "string"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "CommandEstimate": {
+      "properties": {
+        "memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/EstimateSource"
+        }
+      },
+      "required": [
+        "memory",
+        "source"
+      ],
+      "type": "object"
+    },
+    "CommandKey": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "named"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "argv": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "argv"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CommandRanEvent": {
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/CommandKey"
+        },
+        "duration_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommandEstimate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "oom_killed": {
+          "type": "boolean"
+        },
+        "peak": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "whole": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "command",
+        "peak",
+        "duration_ms",
+        "whole"
+      ],
+      "type": "object"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "DecisionStatus": {
+      "enum": [
+        "pending",
+        "approved",
+        "denied",
+        "outdated",
+        "withdrawn"
+      ],
+      "type": "string"
+    },
+    "DemoEvent": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Preset"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "preset",
+        "udid"
+      ],
+      "type": "object"
+    },
+    "EndingSignal": {
+      "enum": [
+        "SIGHUP",
+        "SIGTERM",
+        "SIGKILL"
+      ],
+      "type": "string"
+    },
+    "EstimateSource": {
+      "oneOf": [
+        {
+          "const": "own",
+          "type": "string"
+        },
+        {
+          "const": "family",
+          "type": "string"
+        },
+        {
+          "const": "repository",
+          "type": "string"
+        }
+      ]
+    },
+    "EventCause": {
+      "enum": [
+        "manual",
+        "idle",
+        "issue",
+        "pr",
+        "completion",
+        "missing_directory",
+        "disk_space",
+        "merged",
+        "removed",
+        "parent",
+        "repository",
+        "parent_completion",
+        "start_failed",
+        "blocker",
+        "absorbed"
+      ],
+      "type": "string"
+    },
+    "EventCursor": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "FileEvent": {
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "file": {
+          "$ref": "#/$defs/AttachedFile"
+        },
+        "id": {
+          "$ref": "#/$defs/EventCursor"
+        },
+        "kind": {
+          "$ref": "#/$defs/FileEventKind"
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "kind",
+        "space_id",
+        "repository_id",
+        "file"
+      ],
+      "type": "object"
+    },
+    "FileEventKind": {
+      "enum": [
+        "file_added",
+        "file_removed"
+      ],
+      "type": "string"
+    },
+    "FileSource": {
+      "enum": [
+        "message",
+        "added",
+        "result",
+        "alert",
+        "thread",
+        "handoff"
+      ],
+      "type": "string"
+    },
+    "GateEvent": {
+      "properties": {
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/GateVerdict"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number",
+        "subject",
+        "verdict",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "GateVerdict": {
+      "enum": [
+        "allow",
+        "deny",
+        "escalate",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "HandedOverSession": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "integration": {
+          "$ref": "#/$defs/IntegrationKind"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "integration"
+      ],
+      "type": "object"
+    },
+    "HandoffEvent": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/HandedOverSession"
+        },
+        "to": {
+          "$ref": "#/$defs/HandedOverSession"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "IntegrationKind": {
+      "enum": [
+        "claude",
+        "codex",
+        "none"
+      ],
+      "type": "string"
+    },
+    "ItemActivityEvent": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LinkKind"
+        },
+        "update": {
+          "$ref": "#/$defs/ItemActivityUpdate"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url",
+        "update"
+      ],
+      "type": "object"
+    },
+    "ItemActivityUpdate": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/UpdateKind"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "message"
+      ],
+      "type": "object"
+    },
+    "ItemChange": {
+      "enum": [
+        "open",
+        "edit",
+        "comment",
+        "edit_comment",
+        "close",
+        "reopen",
+        "merge",
+        "auto_merge",
+        "cancel_auto_merge",
+        "update",
+        "reply",
+        "resolve",
+        "unresolve",
+        "review",
+        "approve",
+        "request_changes",
+        "react",
+        "unreact",
+        "rerun",
+        "cancel"
+      ],
+      "type": "string"
+    },
+    "ItemEvent": {
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ItemChange"
+        },
+        "kind": {
+          "$ref": "#/$defs/LinkKind"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url",
+        "action"
+      ],
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
+    "ItemNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number"
+      ],
+      "type": "object"
+    },
+    "JobEndedEvent": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "omitted": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string"
+        },
+        "stopped": {
+          "items": {
+            "$ref": "#/$defs/StoppedProcess"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "run",
+        "reason",
+        "stopped"
+      ],
+      "type": "object"
+    },
+    "JournaledSpaceEvent": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "branch": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/BranchName"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "space_kind": {
+                  "const": "workspace",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "space_kind",
+                "path",
+                "branch"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "space_kind": {
+                  "const": "chat",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "space_kind"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "base_ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "base_workspace": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/WorkspaceRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kind": {
+                  "const": "created",
+                  "type": "string"
+                },
+                "parent": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SpaceRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "base_ref",
+                "base_workspace",
+                "parent"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "ready",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "setup_failed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "completed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "undone",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "removal_started",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "removed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "retained",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "branch_changed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "review_ready",
+                  "type": "string"
+                },
+                "review": {
+                  "$ref": "#/$defs/ReviewEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "review"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "review_cleared",
+                  "type": "string"
+                },
+                "review": {
+                  "$ref": "#/$defs/ReviewEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "review"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "base_workspace": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/WorkspaceRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kind": {
+                  "const": "base_changed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "base_workspace"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "parent_changed",
+                  "type": "string"
+                },
+                "parent": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SpaceRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "parent"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "linked",
+                  "type": "string"
+                },
+                "link": {
+                  "$ref": "#/$defs/LinkEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "link"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "unlinked",
+                  "type": "string"
+                },
+                "link": {
+                  "$ref": "#/$defs/LinkEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "link"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "agent_state": {
+                  "$ref": "#/$defs/AgentStateEvent"
+                },
+                "kind": {
+                  "const": "agent_state",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "agent_state"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "item": {
+                  "$ref": "#/$defs/ItemEvent"
+                },
+                "kind": {
+                  "const": "item_changed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "item"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "item_activity": {
+                  "$ref": "#/$defs/ItemActivityEvent"
+                },
+                "kind": {
+                  "const": "item_activity",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "item_activity"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "demo": {
+                  "$ref": "#/$defs/DemoEvent"
+                },
+                "kind": {
+                  "const": "demo_started",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "demo"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "demo": {
+                  "$ref": "#/$defs/DemoEvent"
+                },
+                "kind": {
+                  "const": "demo_stopped",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "demo"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "simulator_acquired",
+                  "type": "string"
+                },
+                "simulator": {
+                  "$ref": "#/$defs/SimulatorEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "simulator"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "simulator_released",
+                  "type": "string"
+                },
+                "simulator": {
+                  "$ref": "#/$defs/SimulatorEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "simulator"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "renamed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "restored",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "agent": {
+                  "$ref": "#/$defs/AgentEvent"
+                },
+                "kind": {
+                  "const": "agent_started",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "agent"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "agent": {
+                  "$ref": "#/$defs/AgentEvent"
+                },
+                "kind": {
+                  "const": "agent_stopped",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "agent"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "agent": {
+                  "$ref": "#/$defs/AgentEvent"
+                },
+                "kind": {
+                  "const": "agent_exited",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "agent"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "thread_opened",
+                  "type": "string"
+                },
+                "thread": {
+                  "$ref": "#/$defs/ThreadEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "thread"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "thread_posted",
+                  "type": "string"
+                },
+                "thread": {
+                  "$ref": "#/$defs/ThreadEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "thread"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "thread_forwarded",
+                  "type": "string"
+                },
+                "thread": {
+                  "$ref": "#/$defs/ThreadEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "thread"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "thread_resolved",
+                  "type": "string"
+                },
+                "thread": {
+                  "$ref": "#/$defs/ThreadEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "thread"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "approval": {
+                  "$ref": "#/$defs/ApprovalEvent"
+                },
+                "kind": {
+                  "const": "approval_requested",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "approval"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "approval": {
+                  "$ref": "#/$defs/ApprovalEvent"
+                },
+                "kind": {
+                  "const": "approval_decided",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "approval"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "gate": {
+                  "$ref": "#/$defs/GateEvent"
+                },
+                "kind": {
+                  "const": "gate_decided",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "gate"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "alert": {
+                  "$ref": "#/$defs/AlertEvent"
+                },
+                "kind": {
+                  "const": "alert_sent",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "alert"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "progress_changed",
+                  "type": "string"
+                },
+                "progress": {
+                  "$ref": "#/$defs/Progress"
+                }
+              },
+              "required": [
+                "kind",
+                "progress"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "blocker": {
+                  "$ref": "#/$defs/BlockerEvent"
+                },
+                "kind": {
+                  "const": "blocker_added",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "blocker"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "blocker": {
+                  "$ref": "#/$defs/BlockerEvent"
+                },
+                "kind": {
+                  "const": "blocker_removed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "blocker"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "blocker": {
+                  "$ref": "#/$defs/BlockerEvent"
+                },
+                "kind": {
+                  "const": "blocker_cleared",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "blocker"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "child": {
+                  "$ref": "#/$defs/SpaceRef"
+                },
+                "kind": {
+                  "const": "child_created",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "child"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "child": {
+                  "$ref": "#/$defs/SpaceRef"
+                },
+                "kind": {
+                  "const": "child_removed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "child"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "absorb": {
+                  "$ref": "#/$defs/AbsorbEvent"
+                },
+                "kind": {
+                  "const": "absorbed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "absorb"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "absorb": {
+                  "$ref": "#/$defs/AbsorbEvent"
+                },
+                "kind": {
+                  "const": "absorbed_space",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "absorb"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "handoff": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/HandoffEvent"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kind": {
+                  "const": "converted",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "handoff"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "job": {
+                  "$ref": "#/$defs/JobEndedEvent"
+                },
+                "kind": {
+                  "const": "job_ended",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "job"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "command": {
+                  "$ref": "#/$defs/CommandRanEvent"
+                },
+                "kind": {
+                  "const": "command_ran",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "command"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "no_merge_runs",
+                  "type": "string"
+                },
+                "merge": {
+                  "$ref": "#/$defs/MergeEvent"
+                }
+              },
+              "required": [
+                "kind",
+                "merge"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventCause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/EventCursor"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "space_id",
+        "repository_id",
+        "name",
+        "cause",
+        "error"
+      ],
+      "type": "object"
+    },
+    "LaunchSource": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "manual",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "trigger",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LinkEvent": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LinkKind"
+        },
+        "relation": {
+          "$ref": "#/$defs/Relation"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url",
+        "relation"
+      ],
+      "type": "object"
+    },
+    "LinkKind": {
+      "enum": [
+        "issue",
+        "pr",
+        "ci"
+      ],
+      "type": "string"
+    },
+    "MergeEvent": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "pr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "MergeMethod": {
+      "enum": [
+        "merge",
+        "rebase",
+        "squash"
+      ],
+      "type": "string"
+    },
+    "ModeName": {
+      "type": "string"
+    },
+    "OutcomeKind": {
+      "enum": [
+        "answered",
+        "done",
+        "fixed",
+        "false-positive",
+        "wont-fix",
+        "deferred",
+        "duplicate",
+        "withdrawn",
+        "closed"
+      ],
+      "type": "string"
+    },
+    "Preset": {
+      "enum": [
+        "server",
+        "web",
+        "simulator"
+      ],
+      "type": "string"
+    },
+    "Progress": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
+        "current": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "status",
+        "steps",
+        "current",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "RecordedBlocker": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BlockerKind"
+        },
+        "lookup_failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "name",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "Relation": {
+      "enum": [
+        "assigned",
+        "opened",
+        "related"
+      ],
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "ReviewEvent": {
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "type": "object"
+    },
+    "SessionCopy": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "file": {
+          "type": "string"
+        },
+        "integration": {
+          "$ref": "#/$defs/IntegrationKind"
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        "transcript": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agent",
+        "session",
+        "integration",
+        "file"
+      ],
+      "type": "object"
+    },
+    "SessionEnd": {
+      "properties": {
+        "reached": {
+          "$ref": "#/$defs/SignalTarget"
+        },
+        "signal": {
+          "$ref": "#/$defs/EndingSignal"
+        }
+      },
+      "required": [
+        "signal",
+        "reached"
+      ],
+      "type": "object"
+    },
+    "ShoalEvent": {
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/EventCursor"
+        },
+        "kind": {
+          "$ref": "#/$defs/ShoalEventKind"
+        },
+        "removed": {
+          "items": {
+            "$ref": "#/$defs/SpaceName"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ShoalEventKind": {
+      "enum": [
+        "daemon_started",
+        "daemon_stopped",
+        "daemon_restarted",
+        "config_reloaded",
+        "cleanup_ran"
+      ],
+      "type": "string"
+    },
+    "SignalTarget": {
+      "enum": [
+        "wrapper",
+        "agent"
+      ],
+      "type": "string"
+    },
+    "SimulatorEvent": {
+      "properties": {
+        "device": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "runtime": {
+          "type": "string"
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "udid",
+        "device",
+        "runtime"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceKind": {
+      "enum": [
+        "workspace",
+        "chat"
+      ],
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceRef": {
+      "oneOf": [
+        {
+          "properties": {
+            "branch": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BranchName"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "chat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "done"
+      ],
+      "type": "object"
+    },
+    "StopCause": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "idle_sleep",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "making_room",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "blocked",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "turn_retry",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "protection",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "restart",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/SessionEnd",
+          "properties": {
+            "kind": {
+              "const": "signal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "oom_kill",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "machine_down",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "shutdown",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "user_stop",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "removal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "requested",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "StoppedProcess": {
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pid",
+        "command"
+      ],
+      "type": "object"
+    },
+    "ThreadEvent": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutcomeKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sender": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "UpdateKind": {
+      "enum": [
+        "comment",
+        "ci_completed",
+        "merge_conflict",
+        "closed",
+        "merged",
+        "reopened",
+        "edited",
+        "lookup_failed",
+        "base_merged"
+      ],
+      "type": "string"
+    },
+    "WorkspaceRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "branch"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/JournaledSpaceEvent",
+      "properties": {
+        "type": {
+          "const": "event",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    {
+      "$ref": "#/$defs/FileEvent",
+      "properties": {
+        "type": {
+          "const": "file",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    {
+      "$ref": "#/$defs/ShoalEvent",
+      "properties": {
+        "type": {
+          "const": "shoal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "latest_id": {
+          "$ref": "#/$defs/EventCursor"
+        },
+        "oldest_id": {
+          "$ref": "#/$defs/EventCursor"
+        },
+        "since": {
+          "$ref": "#/$defs/EventCursor"
+        },
+        "type": {
+          "const": "gap",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "since",
+        "oldest_id",
+        "latest_id"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "EventItem"
+}

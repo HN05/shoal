@@ -1,6 +1,8 @@
 use super::*;
 use crate::cli::args::{
-    coordination::CoordinationCommand, internal::InternalCommand, items::ItemsCommand,
+    coordination::CoordinationCommand,
+    internal::{InternalCommand, WakeArgs},
+    items::ItemsCommand,
 };
 use anyhow::Context as _;
 use std::{cell::Cell, future::Future, task::Poll, time::Duration};
@@ -319,12 +321,12 @@ fn a_resumed_wake_names_its_space_or_an_earlier_releases_workspace() {
         let cli = <Cli as clap::Parser>::try_parse_from(arguments)?;
         let Some(Command::Internal {
             command:
-                InternalCommand::Wake {
+                InternalCommand::Wake(WakeArgs {
                     agent,
                     space,
                     handed_over,
                     resume,
-                },
+                }),
         }) = cli.command
         else {
             panic!("expected the wake hook");

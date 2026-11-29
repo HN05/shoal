@@ -5,7 +5,10 @@ use sha2::{Digest as _, Sha256};
 use super::{about, decided_message, ensure_scope_token, list_requests, show_request, submit};
 use crate::{
     cli::{
-        args::approvals::{ApprovalsArgs, Decision},
+        args::{
+            approvals::{ApprovalsArgs, Decision},
+            internal::ApprovalDecideArgs,
+        },
         context::{CommandContext, Context},
         internal,
         output::{Palette, Style},
@@ -41,7 +44,7 @@ pub(in crate::cli::commands) async fn print_rows(
 /// Approve or deny the request the picker's `row` shows, and print the
 /// outcome for the picker to show.
 pub(in crate::cli::commands) async fn decide_row(
-    ctx: &Context,
+    ctx: &CommandContext<ApprovalDecideArgs>,
     row: &str,
     decision: Decision,
 ) -> Result<i32> {
@@ -56,7 +59,7 @@ pub(in crate::cli::commands) async fn decide_row(
         ProposalDecision::default(),
     )
     .await?;
-    ctx.emit(&decided_message(&decided), &decided)?;
+    ctx.emit(&decided_message(&decided), &*decided)?;
     Ok(0)
 }
 

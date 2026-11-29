@@ -1,14 +1,18 @@
 //! `shoal internal events`: the integration stream, which never marks the
 //! user's alerts read.
 use crate::{
-    cli::context::Context,
+    cli::{args::internal::EventsArgs, context::CommandContext},
     client::events::Events,
     installed::{Executable, arguments::arguments_with},
 };
 use anyhow::Result;
 use shoal_protocol::events::{EventCursor, EventItem};
 
-pub(super) async fn run(ctx: &Context, follow: bool, after: Option<EventCursor>) -> Result<i32> {
+pub(super) async fn run(
+    ctx: &CommandContext<EventsArgs>,
+    follow: bool,
+    after: Option<EventCursor>,
+) -> Result<i32> {
     let executable = Executable::current();
     let mut events = Events::open(&ctx.paths, after, follow).await?;
     loop {

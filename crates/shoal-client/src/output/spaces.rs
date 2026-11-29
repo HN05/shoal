@@ -1,4 +1,6 @@
 //! What commands that act on any space, a workspace or a chat, print.
+use std::collections::BTreeMap;
+
 use shoal_protocol::space_names::SpaceName;
 
 use schemars::JsonSchema;
@@ -48,6 +50,27 @@ pub struct Revoked {
     pub revoked: bool,
 }
 
+/// What `shoal internal env` prints: the environment it exports, or that it
+/// revoked an exported environment's scope.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Environment {
+    Revoked(Revoked),
+    Exported(BTreeMap<String, String>),
+}
+
+impl From<Revoked> for Environment {
+    fn from(revoked: Revoked) -> Self {
+        Self::Revoked(revoked)
+    }
+}
+
+impl From<BTreeMap<String, String>> for Environment {
+    fn from(values: BTreeMap<String, String>) -> Self {
+        Self::Exported(values)
+    }
+}
+
 /// A start handed to a place beside the caller's terminal, which opens the
 /// workspace and starts its agent there.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -58,4 +81,4 @@ pub struct StartedBeside {
     pub agent: Option<shoal_protocol::agent::Agent>,
 }
 
-outputs!(ListedSpace, Withdrawn, Revoked, StartedBeside);
+outputs!(ListedSpace, Withdrawn, Revoked, Environment, StartedBeside);

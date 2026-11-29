@@ -15,6 +15,7 @@ use crate::cli::{
     Cli,
     args::{
         approvals::{ApprovalsArgs, WithdrawArgs},
+        internal::*,
         sessions::CaffeinateArgs,
         space::LogArgs,
     },
@@ -35,8 +36,15 @@ macro_rules! pins {
         )*
 
         fn pinned() -> BTreeSet<String> {
-            BTreeSet::from([$(path_of::<$command>()),*])
+            paths![$($command),*]
         }
+    };
+}
+
+/// The paths of the commands.
+macro_rules! paths {
+    ($($command:ty),* $(,)?) => {
+        BTreeSet::from([$(path_of::<$command>()),*])
     };
 }
 
@@ -44,13 +52,50 @@ pins! {
     approvals: ApprovalsArgs => samples::approvals::shown(),
     approvals_withdraw: WithdrawArgs => samples::approvals::requests(),
     caffeinate: CaffeinateArgs => samples::caffeinate::caffeines(),
+    internal_env: EnvArgs => samples::environment::exported(),
+    internal_events: EventsArgs => samples::events::items(),
     log: LogArgs => samples::log::entries(),
 }
 
 /// Commands whose output only Shoal processes of the same release read,
 /// which no pin holds.
 fn wire() -> BTreeSet<String> {
-    BTreeSet::new()
+    paths![
+        AgentStateArgs,
+        ApprovalDecideArgs,
+        ApprovalRowsArgs,
+        AttachWorkerArgs,
+        ChangeArgs,
+        CopyIgnoredArgs,
+        DeliverArgs,
+        DemoWorkerArgs,
+        DetachedArgs,
+        GitCredentialArgs,
+        HerdrWatchArgs,
+        ImportMovedArgs,
+        LaunchArgs,
+        MenuNextArgs,
+        MenuRowsArgs,
+        MergeWorkerArgs,
+        OperationArgs,
+        PlaceSessionsArgs,
+        PlaceWatchArgs,
+        PlanArgs,
+        ProxyReportArgs,
+        PushGateArgs,
+        QueueStartArgs,
+        SecretToolArgs,
+        SessionArgs,
+        ShowDemoArgs,
+        SubagentArgs,
+        SubagentStartArgs,
+        TakeOverArgs,
+        TurnFailedArgs,
+        UnmergeWorkerArgs,
+        WakeArgs,
+        WorktreeCreateArgs,
+        WorktreeRemoveArgs,
+    ]
 }
 
 fn pin_output<C: LeafCommand>(samples: &[Printed<C>]) -> Result<()> {
