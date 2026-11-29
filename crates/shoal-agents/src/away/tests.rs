@@ -242,3 +242,24 @@ async fn a_space_whose_restore_waits_for_the_queue_has_something_to_do() {
         .unwrap();
     assert_eq!(spaces, [working.id, idle.id].into());
 }
+
+#[tokio::test]
+async fn a_done_space_s_restore_request_waits_for_resume() {
+    let fixture = Fixture::new().await;
+    let mut finished = fixture.workspace("finished").await;
+    crate::execution::recovery::request_restore(
+        &fixture.agents.paths,
+        &finished.id,
+        &shoal_ids::execution_ids::ExecutionId::from("stopped"),
+        &Default::default(),
+    )
+    .unwrap();
+    let open = Space::from(finished.clone());
+    assert_eq!(
+        fixture.agents.restores_requested(&[open]),
+        [finished.id.clone()]
+    );
+    finished.completion = Some(shoal_protocol::test_support::completion());
+    let done = Space::from(finished);
+    assert!(fixture.agents.restores_requested(&[done]).is_empty());
+}

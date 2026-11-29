@@ -186,9 +186,11 @@ impl Agents {
     }
 
     /// Those of `spaces` whose agent's restore a wrapper requested and the
-    /// queue has yet to take, as once a stop saved it.
-    fn restores_requested(&self, spaces: &[Space]) -> Vec<SpaceId> {
+    /// queue has yet to take, as once a stop saved it. A done space's
+    /// requests wait for `shoal resume`, so it has nothing to do.
+    pub(crate) fn restores_requested(&self, spaces: &[Space]) -> Vec<SpaceId> {
         (spaces.iter())
+            .filter(|space| !space.done())
             .filter(|space| {
                 let requested = recovery::restore_requests(&self.paths, &space.id);
                 requested.is_ok_and(|requested| !requested.is_empty())
