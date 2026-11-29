@@ -131,7 +131,12 @@ impl Spaces {
         let id = id.to_owned();
         let records = self.records.clone();
         let (turn_retry, executions) = (self.store)
-            .read(move |tx| Ok((records.turn_retry(tx, &id)?, store::executions(tx, &id)?)))
+            .read(move |tx| {
+                Ok((
+                    records.agents().turn_retry(tx, &id)?,
+                    store::executions(tx, &id)?,
+                ))
+            })
             .await?;
         Ok((turn_retry, daemon.proxy_retry(&executions)))
     }

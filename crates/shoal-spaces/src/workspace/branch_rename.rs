@@ -137,7 +137,7 @@ impl Spaces {
             .write(move |tx| {
                 store::require_ready(tx, &workspace.id)?;
                 ensure!(
-                    (records.other_executions(
+                    (records.agents().other_executions(
                         tx,
                         Some(&workspace.id),
                         caller_execution.as_ref()
@@ -200,8 +200,12 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 ensure!(
-                    (records.other_executions(tx, Some(&id), caller_execution.as_ref())?)
-                        .is_empty(),
+                    (records.agents().other_executions(
+                        tx,
+                        Some(&id),
+                        caller_execution.as_ref()
+                    )?)
+                    .is_empty(),
                     "workspace has other active or unknown executions; stop them before renaming"
                 );
                 let state: WorkspaceState =

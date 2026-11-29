@@ -136,7 +136,7 @@ pub struct StoredAgents {
 pub fn stored_agents(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
     Ok(StoredAgents {
         running: crate::executions::newest_agent(db, id)?,
-        queued: records.queued_agent(db, id)?,
+        queued: records.agents().queued_agent(db, id)?,
     })
 }
 

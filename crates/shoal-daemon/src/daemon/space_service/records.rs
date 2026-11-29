@@ -12,9 +12,13 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::TurnRetry;
-use shoal_protocol::model::{Chat, LinkedItem, Relation, Repository, Space, SpaceLinks, Workspace};
+use shoal_protocol::model::{LinkedItem, Relation, Repository, SpaceLinks};
+use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::state::AgentState;
-use shoal_spaces::daemon::Dropped;
+use shoal_spaces::daemon::{
+    AgentRecord, AgentRecords, AlertRecords, Dropped, LeaseRecords, LinkRecords, NumberRecords,
+    RepositoryRecords, ReviewRecords,
+};
 
 use crate::daemon::{
     coordination_service::CoordinationRecords, executions, idle_wakes, messages, restarts,
@@ -37,20 +41,40 @@ impl SpaceRecords {
 }
 
 impl shoal_spaces::daemon::Records for SpaceRecords {
-    fn load_workspace(&self, db: &Connection, workspace: &mut Workspace) -> Result<()> {
-        load_space(db, workspace, self.readings())?;
-        workspace.latest_review = shoal_reviews::store::latest_status(
-            db,
-            &crate::daemon::review_service::ReviewRecords,
-            &workspace.id,
-        )?;
-        Ok(())
+    fn links(&self) -> &dyn LinkRecords {
+        self
     }
 
-    fn load_chat(&self, db: &Connection, chat: &mut Chat) -> Result<()> {
-        load_space(db, chat, self.readings())
+    fn agents(&self) -> &dyn AgentRecords {
+        self
     }
 
+    fn alerts(&self) -> &dyn AlertRecords {
+        self
+    }
+
+    fn reviews(&self) -> &dyn ReviewRecords {
+        self
+    }
+
+    fn repositories(&self) -> &dyn RepositoryRecords {
+        self
+    }
+
+    fn leases(&self) -> &dyn LeaseRecords {
+        self
+    }
+
+    fn numbers(&self) -> &dyn NumberRecords {
+        self
+    }
+
+    fn coordination(&self) -> &dyn shoal_coordination::daemon::Records {
+        &self.coordination
+    }
+}
+
+impl LinkRecords for SpaceRecords {
     fn space_links(&self, db: &Connection, id: &SpaceId) -> Result<SpaceLinks> {
         Ok(shoal_links::linked::space_links(db, id)?)
     }
@@ -73,14 +97,6 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         Ok(shoal_links::linked::recorded_items(db, id, relation)?)
     }
 
-    fn agent_state(&self, db: &Connection, id: &SpaceId) -> Result<Option<AgentState>> {
-        Ok(turn_state::current(db, id)?.map(|status| status.state))
-    }
-
-    fn hand_alerts_to_user(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<i64>> {
-        messages::hand_to_user(tx, id)
-    }
-
     fn remove_issue_links(
         &self,
         tx: &Connection,
@@ -97,13 +113,23 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
             crate::daemon::links::issue::removed_issues(tx, id)?,
         ))
     }
+}
 
-    fn drop_pending_reviews(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-        shoal_reviews::written::drop_pending_of_removed(
-            tx,
-            &crate::daemon::review_service::ReviewRecords,
-            id,
-        )
+impl AgentRecords for SpaceRecords {
+    /// With recovery's healthy readings on, an OOM-killed agent also waits
+    /// for them.
+    fn agent_record(&self, db: &Connection, id: &SpaceId) -> Result<AgentRecord> {
+        Ok(AgentRecord {
+            state: turn_state::current(db, id)?,
+            sleep: idle_wakes::sleep::current(db, id)?,
+            wake_at: wake_timers::due_at(db, id)?,
+            asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
+            restart: restarts::record::current(db, id)?,
+        })
+    }
+
+    fn agent_state(&self, db: &Connection, id: &SpaceId) -> Result<Option<AgentState>> {
+        Ok(turn_state::current(db, id)?.map(|status| status.state))
     }
 
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -144,11 +170,36 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         executions::forget_commands(tx, id)
     }
 
-    fn interrupt_operations(&self, tx: &Write<'_>) -> Result<()> {
-        shoal_leases::sim::interrupt_clean_requests(tx)?;
+    fn interrupt_executions(&self, tx: &Write<'_>) -> Result<()> {
         executions::interrupt_running(tx)
     }
+}
 
+impl AlertRecords for SpaceRecords {
+    fn hand_alerts_to_user(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<i64>> {
+        messages::hand_to_user(tx, id)
+    }
+
+    fn ensure_holders_fit(&self, tx: &Connection, paths: &[PathBuf]) -> Result<()> {
+        messages::ensure_holders_fit(tx, paths)
+    }
+}
+
+impl ReviewRecords for SpaceRecords {
+    fn latest_review(&self, db: &Connection, id: &SpaceId) -> Result<Option<ReviewStatus>> {
+        shoal_reviews::store::latest_status(db, &crate::daemon::review_service::ReviewRecords, id)
+    }
+
+    fn drop_pending_reviews(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+        shoal_reviews::written::drop_pending_of_removed(
+            tx,
+            &crate::daemon::review_service::ReviewRecords,
+            id,
+        )
+    }
+}
+
+impl RepositoryRecords for SpaceRecords {
     fn repositories(&self, db: &Connection) -> Result<Vec<Repository>> {
         shoal_repositories::records::all(db)
     }
@@ -156,34 +207,20 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         shoal_repositories::records::touch(tx, id)
     }
+}
 
+impl LeaseRecords for SpaceRecords {
     fn leasing_workspaces(&self, db: &Connection, name: &str) -> Result<Vec<SpaceId>> {
         shoal_leases::resources::holding_workspaces(db, name)
     }
 
-    fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
-        crate::daemon::hub_service::numbering::next(tx, id)
-    }
-
-    fn ensure_holders_fit(&self, tx: &Connection, paths: &[PathBuf]) -> Result<()> {
-        messages::ensure_holders_fit(tx, paths)
-    }
-
-    fn coordination(&self) -> &dyn shoal_coordination::daemon::Records {
-        &self.coordination
+    fn interrupt_clean_requests(&self, tx: &Write<'_>) -> Result<()> {
+        shoal_leases::sim::interrupt_clean_requests(tx)
     }
 }
 
-/// Fills in what the other subsystems keep of every space: its agent's
-/// state, sleep, wake, restart and place in the queue, and its links. With
-/// recovery's healthy `readings` on, an OOM-killed agent also waits for them.
-fn load_space<P>(db: &Connection, space: &mut Space<P>, readings: bool) -> Result<()> {
-    let id = &space.id;
-    space.agent_state = turn_state::current(db, id)?;
-    space.sleep = idle_wakes::sleep::current(db, id)?;
-    space.wake_at = wake_timers::due_at(db, id)?;
-    space.asleep = crate::daemon::agent_queue::asleep::current(db, id, readings)?;
-    space.restart = restarts::record::current(db, id)?;
-    space.links = shoal_links::linked::space_links(db, id)?;
-    Ok(())
+impl NumberRecords for SpaceRecords {
+    fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+        crate::daemon::hub_service::numbering::next(tx, id)
+    }
 }

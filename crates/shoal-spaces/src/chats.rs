@@ -582,10 +582,11 @@ fn recorded(
     let reached = root
         .map(|root| super::tree::subtree(db, root))
         .transpose()?;
-    let repositories: HashMap<RepositoryId, Repository> = (records.repositories(db)?)
-        .into_iter()
-        .map(|repository| (repository.id.clone(), repository))
-        .collect();
+    let repositories: HashMap<RepositoryId, Repository> =
+        (records.repositories().repositories(db)?)
+            .into_iter()
+            .map(|repository| (repository.id.clone(), repository))
+            .collect();
     db.prepare(
         "SELECT chats.id,space.repository_id,space.name,
                     space.created_at AS started_at,
@@ -645,7 +646,7 @@ fn recorded(
     .map(|mut chat| {
         chat.running = crate::executions::execution_count(db, &chat.id, None)? > 0;
         spaces::load_shared(db, &mut chat)?;
-        records.load_chat(db, &mut chat)?;
+        spaces::load_recorded(db, records, &mut chat)?;
         Ok(chat)
     })
     .collect()

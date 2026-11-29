@@ -250,7 +250,7 @@ impl Spaces {
                     threads::close(tx, records.coordination(), &id, CloseCause::Completion)?;
                 // Finished work leaves its failed turn alone, and has
                 // nothing left for a timer to wake it for.
-                records.cancel_wake(tx, &id)?;
+                records.agents().cancel_wake(tx, &id)?;
                 let persisted = Persisted {
                     changed: replaced || !closed.is_empty() || progressed,
                     closed,

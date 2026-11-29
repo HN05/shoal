@@ -6,6 +6,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 
+use crate::daemon::Records;
 use crate::model::{Space, SpaceKind};
 
 pub fn space_kind(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceKind>> {
@@ -39,6 +40,24 @@ pub fn load_shared<P>(db: &rusqlite::Connection, space: &mut Space<P>) -> Result
     space.progress = crate::progress::current(db, &space.id)?;
     space.parent = crate::tree::parent(db, &space.id)?;
     space.children = crate::tree::children(db, &space.id)?;
+    Ok(())
+}
+
+/// Fills in what other subsystems keep of every space, through `records`:
+/// its agent's state, sleep, wake, restart and place in the queue, and its
+/// links.
+pub fn load_recorded<P>(
+    db: &rusqlite::Connection,
+    records: &dyn Records,
+    space: &mut Space<P>,
+) -> Result<()> {
+    let agent = records.agents().agent_record(db, &space.id)?;
+    space.agent_state = agent.state;
+    space.sleep = agent.sleep;
+    space.wake_at = agent.wake_at;
+    space.asleep = agent.asleep;
+    space.restart = agent.restart;
+    space.links = records.links().space_links(db, &space.id)?;
     Ok(())
 }
 

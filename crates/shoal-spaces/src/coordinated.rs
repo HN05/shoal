@@ -78,7 +78,7 @@ fn coordinator_state(
     let Working::Here(coordinator) = working_coordinator(db, id, own, agents)? else {
         return Ok(None);
     };
-    records.agent_state(db, &coordinator)
+    records.agents().agent_state(db, &coordinator)
 }
 
 enum Working {

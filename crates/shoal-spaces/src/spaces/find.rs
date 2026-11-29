@@ -46,12 +46,12 @@ impl Spaces {
                 for id in within {
                     // Only an issue or PR can be assigned.
                     if let Some(kind) = kind.item() {
-                        for url in records.assigned_items(db, &id, Some(kind))? {
+                        for url in records.links().assigned_items(db, &id, Some(kind))? {
                             links.push((id.clone(), url));
                         }
                     }
                     for relation in [Relation::Opened, Relation::Related] {
-                        for item in records.recorded_items(db, &id, relation)? {
+                        for item in records.links().recorded_items(db, &id, relation)? {
                             if item.kind() == kind {
                                 links.push((id.clone(), item.url));
                             }
@@ -85,7 +85,7 @@ impl Spaces {
         let label = name.clone();
         let mut ids = self
             .store
-            .read(move |db| records.leasing_workspaces(db, &name))
+            .read(move |db| records.leases().leasing_workspaces(db, &name))
             .await?;
         ids.retain(|id| within.contains(id));
         ensure!(!ids.is_empty(), "no workspace holds resource {label}");

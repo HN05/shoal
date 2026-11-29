@@ -1927,12 +1927,42 @@ impl Demos for StandIn {
 }
 
 impl Records for StandInRecords {
-    fn load_workspace(&self, _: &Connection, _: &mut Workspace) -> Result<()> {
-        Ok(())
+    fn links(&self) -> &dyn LinkRecords {
+        self
     }
 
-    fn load_chat(&self, _: &Connection, _: &mut Chat) -> Result<()> {
-        Ok(())
+    fn agents(&self) -> &dyn AgentRecords {
+        self
+    }
+
+    fn alerts(&self) -> &dyn AlertRecords {
+        self
+    }
+
+    fn reviews(&self) -> &dyn ReviewRecords {
+        self
+    }
+
+    fn repositories(&self) -> &dyn RepositoryRecords {
+        self
+    }
+
+    fn leases(&self) -> &dyn LeaseRecords {
+        self
+    }
+
+    fn numbers(&self) -> &dyn NumberRecords {
+        self
+    }
+
+    fn coordination(&self) -> &dyn shoal_coordination::daemon::Records {
+        &self.coordination
+    }
+}
+
+impl LinkRecords for StandInRecords {
+    fn space_links(&self, _: &Connection, _: &SpaceId) -> Result<SpaceLinks> {
+        Ok(Default::default())
     }
 
     fn assigned_items(
@@ -1948,8 +1978,24 @@ impl Records for StandInRecords {
         Ok(Default::default())
     }
 
-    fn space_links(&self, _: &Connection, _: &SpaceId) -> Result<SpaceLinks> {
+    fn remove_issue_links(
+        &self,
+        _: &Connection,
+        _: &SpaceId,
+    ) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
         Ok(Default::default())
+    }
+}
+
+impl AgentRecords for StandInRecords {
+    fn agent_record(&self, _: &Connection, _: &SpaceId) -> Result<AgentRecord> {
+        Ok(AgentRecord {
+            state: None,
+            sleep: None,
+            wake_at: None,
+            asleep: None,
+            restart: None,
+        })
     }
 
     fn agent_state(
@@ -1958,22 +2004,6 @@ impl Records for StandInRecords {
         id: &SpaceId,
     ) -> Result<Option<shoal_protocol::state::AgentState>> {
         Ok(self.agents.state(id))
-    }
-
-    fn hand_alerts_to_user(&self, _: &Write<'_>, _: &SpaceId) -> Result<Option<i64>> {
-        Ok(Default::default())
-    }
-
-    fn remove_issue_links(
-        &self,
-        _: &Connection,
-        _: &SpaceId,
-    ) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
-        Ok(Default::default())
-    }
-
-    fn drop_pending_reviews(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
-        Ok(())
     }
 
     fn cancel_wake(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
@@ -2019,10 +2049,36 @@ impl Records for StandInRecords {
         Ok(())
     }
 
-    fn interrupt_operations(&self, _: &Write<'_>) -> Result<()> {
+    fn interrupt_executions(&self, _: &Write<'_>) -> Result<()> {
         Ok(())
     }
+}
 
+impl AlertRecords for StandInRecords {
+    fn hand_alerts_to_user(&self, _: &Write<'_>, _: &SpaceId) -> Result<Option<i64>> {
+        Ok(Default::default())
+    }
+
+    fn ensure_holders_fit(&self, _: &Connection, _: &[PathBuf]) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl ReviewRecords for StandInRecords {
+    fn latest_review(
+        &self,
+        _: &Connection,
+        _: &SpaceId,
+    ) -> Result<Option<shoal_protocol::reviews::ReviewStatus>> {
+        Ok(None)
+    }
+
+    fn drop_pending_reviews(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl RepositoryRecords for StandInRecords {
     fn repositories(&self, db: &Connection) -> Result<Vec<Repository>> {
         repositories(db)
     }
@@ -2030,21 +2086,21 @@ impl Records for StandInRecords {
     fn touch_repository(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
         Ok(())
     }
+}
 
+impl LeaseRecords for StandInRecords {
     fn leasing_workspaces(&self, _: &Connection, _: &str) -> Result<Vec<SpaceId>> {
         Ok(Default::default())
     }
 
-    fn next_space_number(&self, _: &Write<'_>, _: &SpaceId) -> Result<Option<SpaceNumber>> {
-        Ok(Default::default())
-    }
-
-    fn ensure_holders_fit(&self, _: &Connection, _: &[PathBuf]) -> Result<()> {
+    fn interrupt_clean_requests(&self, _: &Write<'_>) -> Result<()> {
         Ok(())
     }
+}
 
-    fn coordination(&self) -> &dyn shoal_coordination::daemon::Records {
-        &self.coordination
+impl NumberRecords for StandInRecords {
+    fn next_space_number(&self, _: &Write<'_>, _: &SpaceId) -> Result<Option<SpaceNumber>> {
+        Ok(Default::default())
     }
 }
 

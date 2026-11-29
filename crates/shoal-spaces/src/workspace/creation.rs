@@ -464,7 +464,7 @@ impl Spaces {
                     })?,
                 };
                 if let Some(repository) = &record.repository_id {
-                    records.touch_repository(tx, repository)?;
+                    records.repositories().touch_repository(tx, repository)?;
                 }
                 Ok(Workspace { number, ..record })
             })

@@ -25,6 +25,7 @@ use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_interface_derive::interface;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::cleanup::Emptying;
@@ -35,7 +36,7 @@ use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
-use shoal_protocol::model::KeptLease;
+use shoal_protocol::model::{AgentRestart, AgentStatus, Asleep, KeptLease};
 use shoal_protocol::model::{
     Chat, CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
     QueueEntry, QueuedJob, Relation, Repository, ReviewMark, RunningAgent, Selected, Space,
@@ -49,11 +50,14 @@ use shoal_protocol::protocol::{
 };
 use shoal_protocol::resources::ResourceLease;
 use shoal_protocol::reviews::CarriedReview;
+use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::sim::Simulator;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::state::BlockerKind;
+use shoal_protocol::state::Sleep;
 use shoal_protocol::status::IssueStatus;
+use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 use shoal_schedule::placement::snapshot::Request;
 use shoal_store::tree::OwnAgents;
@@ -987,16 +991,23 @@ pub trait Demos: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
-/// What other subsystems record of a space. The spaces read and write it in
-/// their own transactions.
+/// What other subsystems record of a space, which the spaces read and write
+/// in their own transactions, as one interface per subsystem.
 pub trait Records: Send + Sync {
-    /// Fills in its latest review, its agent's state, sleep, wake, restart
-    /// and place in the queue, and its links.
-    fn load_workspace(&self, db: &Connection, workspace: &mut Workspace) -> Result<()>;
+    fn links(&self) -> &dyn LinkRecords;
+    fn agents(&self) -> &dyn AgentRecords;
+    fn alerts(&self) -> &dyn AlertRecords;
+    fn reviews(&self) -> &dyn ReviewRecords;
+    fn repositories(&self) -> &dyn RepositoryRecords;
+    fn leases(&self) -> &dyn LeaseRecords;
+    fn numbers(&self) -> &dyn NumberRecords;
+    fn coordination(&self) -> &dyn shoal_coordination::daemon::Records;
+}
 
-    /// Fills in its agent's state, sleep, wake, restart and place in the
-    /// queue, and its links.
-    fn load_chat(&self, db: &Connection, chat: &mut Chat) -> Result<()>;
+/// The issues, PRs and CI runs each space links.
+#[interface]
+pub trait LinkRecords: Send + Sync {
+    fn space_links(&self, db: &Connection, id: &SpaceId) -> Result<SpaceLinks>;
 
     fn assigned_items(
         &self,
@@ -1012,18 +1023,6 @@ pub trait Records: Send + Sync {
         relation: Relation,
     ) -> Result<Vec<LinkedItem>>;
 
-    fn space_links(&self, db: &Connection, id: &SpaceId) -> Result<SpaceLinks>;
-
-    fn agent_state(
-        &self,
-        db: &Connection,
-        id: &SpaceId,
-    ) -> Result<Option<shoal_protocol::state::AgentState>>;
-
-    /// Hands the alerts the agent did not read to the user, as removal does.
-    /// Returns the alert the user got for them.
-    fn hand_alerts_to_user(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<i64>>;
-
     /// Forgets the logins the removed space stood for on its issues, and its
     /// issue links, and returns them.
     fn remove_issue_links(
@@ -1031,10 +1030,20 @@ pub trait Records: Send + Sync {
         tx: &Connection,
         id: &SpaceId,
     ) -> Result<(Vec<Dropped>, Vec<ItemRef>)>;
+}
 
-    /// Drops the pending reviews the removed space writes, or of it, with
-    /// their comments.
-    fn drop_pending_reviews(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
+/// The agents of spaces: their turns, sleep and wakes, their executions and
+/// their entries in the agent queue.
+#[interface]
+pub trait AgentRecords: Send + Sync {
+    /// What the agents' records hold of the agent of the space `id`.
+    fn agent_record(&self, db: &Connection, id: &SpaceId) -> Result<AgentRecord>;
+
+    fn agent_state(
+        &self,
+        db: &Connection,
+        id: &SpaceId,
+    ) -> Result<Option<shoal_protocol::state::AgentState>>;
 
     /// Cancels the turn retry too.
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
@@ -1063,24 +1072,66 @@ pub trait Records: Send + Sync {
 
     fn forget_command_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
-    /// Marks what other subsystems recorded as running when the daemon
-    /// stopped as interrupted: executions and simulator clean requests.
-    fn interrupt_operations(&self, tx: &Write<'_>) -> Result<()>;
+    /// Marks the executions recorded as running when the daemon stopped as
+    /// interrupted.
+    fn interrupt_executions(&self, tx: &Write<'_>) -> Result<()>;
+}
 
-    fn repositories(&self, db: &Connection) -> Result<Vec<Repository>>;
-
-    fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
-
-    fn leasing_workspaces(&self, db: &Connection, name: &str) -> Result<Vec<SpaceId>>;
-
-    /// None on a machine that does not number its spaces from a hub's
-    /// sequence.
-    fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>>;
+/// The alerts queued for spaces' agents and the files they hold.
+#[interface]
+pub trait AlertRecords: Send + Sync {
+    /// Hands the alerts the agent did not read to the user, as removal does.
+    /// Returns the alert the user got for them.
+    fn hand_alerts_to_user(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<i64>>;
 
     /// Refuses while alerts hold more files than fit.
     fn ensure_holders_fit(&self, tx: &Connection, paths: &[PathBuf]) -> Result<()>;
+}
 
-    fn coordination(&self) -> &dyn shoal_coordination::daemon::Records;
+/// The reviews of workspaces.
+#[interface]
+pub trait ReviewRecords: Send + Sync {
+    fn latest_review(&self, db: &Connection, id: &SpaceId) -> Result<Option<ReviewStatus>>;
+
+    /// Drops the pending reviews the removed space writes, or of it, with
+    /// their comments.
+    fn drop_pending_reviews(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
+}
+
+/// The registered repositories.
+#[interface]
+pub trait RepositoryRecords: Send + Sync {
+    fn repositories(&self, db: &Connection) -> Result<Vec<Repository>>;
+
+    fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
+}
+
+/// The leases spaces hold.
+#[interface]
+pub trait LeaseRecords: Send + Sync {
+    fn leasing_workspaces(&self, db: &Connection, name: &str) -> Result<Vec<SpaceId>>;
+
+    /// Marks the simulator clean requests recorded as running when the
+    /// daemon stopped as interrupted.
+    fn interrupt_clean_requests(&self, tx: &Write<'_>) -> Result<()>;
+}
+
+/// The numbers of spaces, which a hub's sequence gives.
+#[interface]
+pub trait NumberRecords: Send + Sync {
+    /// None on a machine that does not number its spaces from a hub's
+    /// sequence.
+    fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>>;
+}
+
+/// What the agents' records hold of a space's agent, which every space's
+/// record shows.
+pub struct AgentRecord {
+    pub state: Option<AgentStatus>,
+    pub sleep: Option<Sleep>,
+    pub wake_at: Option<UnixTime>,
+    pub asleep: Option<Asleep>,
+    pub restart: Option<AgentRestart>,
 }
 
 /// The agent a request comes from, and the space it runs in.

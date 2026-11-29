@@ -117,9 +117,11 @@ pub async fn run(daemon: Arc<dyn Daemon>) {
 /// They show the progress while they are open drafts.
 fn publishing_pulls(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let assigned = records
+        .links()
         .assigned_items(db, id, Some(ItemKind::Pr))?
         .into_iter();
     let opened = (records
+        .links()
         .recorded_items(db, id, Relation::Opened)?
         .into_iter())
     .filter(|item| item.kind() == ItemKind::Pr.into())

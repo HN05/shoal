@@ -65,7 +65,7 @@ impl Spaces {
         let (_, delivered) = (self.store)
             .write(move |tx| {
                 if cause == CloseCause::Removal {
-                    records.drop_pending_reviews(tx, &id)?;
+                    records.reviews().drop_pending_reviews(tx, &id)?;
                 }
                 threads::close(tx, records.coordination(), &id, cause)
             })

@@ -231,7 +231,9 @@ fn load_details(
     workspace.running = crate::executions::execution_count(db, &workspace.id, running)? > 0;
     workspace.done = store::spaces::done(db, &workspace.id)?;
     workspace.preparation_waits = preparation_waits(db, &workspace.id)?;
-    records.load_workspace(db, workspace)
+    super::spaces::load_recorded(db, records, workspace)?;
+    workspace.latest_review = records.reviews().latest_review(db, &workspace.id)?;
+    Ok(())
 }
 
 /// What the workspace's preparation waits for, while it waits.

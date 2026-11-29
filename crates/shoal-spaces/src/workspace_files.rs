@@ -470,7 +470,7 @@ impl Spaces {
             .write(move |tx| {
                 let records = records::record_all(tx, &id, source, &attacher, &copies)?;
                 let paths: Vec<_> = copies.iter().map(|copy| copy.path.clone()).collect();
-                others.ensure_holders_fit(tx, &paths)?;
+                others.alerts().ensure_holders_fit(tx, &paths)?;
                 Ok(records)
             })
             .await

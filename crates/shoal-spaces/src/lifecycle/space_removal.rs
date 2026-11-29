@@ -114,7 +114,7 @@ impl Spaces {
     async fn agent_runs(&self, id: &SpaceId, cancelled: &[IdleRestore]) -> Result<bool> {
         let (id, records) = (id.to_owned(), self.records.clone());
         let running = (self.store)
-            .read(move |db| records.running_agents(db, &id))
+            .read(move |db| records.agents().running_agents(db, &id))
             .await?;
         Ok(running.iter().any(|execution| {
             !cancelled
@@ -385,12 +385,12 @@ fn delete_record(
         "spaces were opened below it during removal; retaining it"
     );
     events::record(tx, id, events::SpaceEvent::Removed, cause, None)?;
-    let notification = records.hand_alerts_to_user(tx, id)?;
+    let notification = records.alerts().hand_alerts_to_user(tx, id)?;
     workspace_files::keep_removed(tx, id, expires_at)?;
     // In the same transaction, so no request is left with a removed decider.
     let released = release_decided_by(tx, id)?;
-    let (assignees, issues) = records.remove_issue_links(tx, id)?;
-    records.drop_pending_reviews(tx, id)?;
+    let (assignees, issues) = records.links().remove_issue_links(tx, id)?;
+    records.reviews().drop_pending_reviews(tx, id)?;
     let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
     ensure!(
         spaces::records::remove(tx, id)?,

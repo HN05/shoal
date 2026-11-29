@@ -36,7 +36,10 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
     // The trigger that numbers a recorded space gives one recorded with 0
     // the smallest number free.
     let number = match space.number.get() {
-        0 => records.next_space_number(tx, space.id)?.unwrap_or_default(),
+        0 => records
+            .numbers()
+            .next_space_number(tx, space.id)?
+            .unwrap_or_default(),
         _ => space.number,
     };
     tx.execute(

@@ -129,7 +129,7 @@ pub fn restore_chat(
 ) -> Result<()> {
     give_back_chat_row(tx, id, row)?;
     // The chat's agent, which has yet to move, runs on as the chat's.
-    records.forget_command_executions(tx, id)?;
+    records.agents().forget_command_executions(tx, id)?;
     tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
     forget_completion(tx, id)?;
     if let Some(kept) = &row.space_completion {
@@ -159,7 +159,7 @@ pub fn replace_workspace(
     let released = release_decided_by(tx, id)?;
     // Its executions, and the queue entries that restore or opened them, go
     // too: the record a conversion keeps does not take them with it.
-    records.forget_executions(tx, id)?;
+    records.agents().forget_executions(tx, id)?;
     forget_completion(tx, id)?;
     tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
     forget(tx, id)?;
