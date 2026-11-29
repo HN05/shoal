@@ -65,24 +65,35 @@ impl Home<'_> {
             Self::Opening(..) | Self::Child(..) => SpaceKind::Workspace,
         }
     }
-
-    /// Whether it may reopen an existing workspace, which is no new space.
-    pub(super) fn reopens(&self) -> bool {
-        let Self::Opening(_, opening) = self else {
-            return false;
-        };
-        match &opening.start {
-            WorkspaceStart::Branch(_)
-            | WorkspaceStart::PullHead { .. }
-            | WorkspaceStart::Workspace(_) => true,
-            WorkspaceStart::Name(_) | WorkspaceStart::Typed(_) | WorkspaceStart::Copy { .. } => {
-                false
-            }
-        }
-    }
 }
 
 impl Spaces {
+    /// The existing workspace a start in `home` reopens, if any.
+    pub(super) async fn reopened_space(
+        &self,
+        daemon: &dyn Daemon,
+        home: &Home<'_>,
+    ) -> Result<Option<SpaceId>> {
+        let Home::Opening(repository, opening) = home else {
+            return Ok(None);
+        };
+        let reopened = match &opening.start {
+            WorkspaceStart::Branch(branch) => {
+                let repo = daemon.repository(repository.clone()).await?;
+                self.opening_owner(daemon, &repo, branch).await?
+            }
+            WorkspaceStart::PullHead { url, head } => {
+                let repo = daemon.repository(repository.clone()).await?;
+                self.pull_workspace(&repo.id, url, head.number).await?
+            }
+            WorkspaceStart::Workspace(workspace) => Some(self.workspace(workspace).await?),
+            WorkspaceStart::Name(_) | WorkspaceStart::Typed(_) | WorkspaceStart::Copy { .. } => {
+                None
+            }
+        };
+        Ok(reopened.map(|workspace| workspace.id))
+    }
+
     pub async fn home_repository(
         &self,
         daemon: &dyn Daemon,

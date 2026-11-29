@@ -7,7 +7,7 @@ use crate::daemon::OpenIssue;
 use anyhow::Result;
 use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
-use super::home::Recorded;
+use super::home::{Home, Recorded};
 use crate::{
     forge::items::reference::ItemRef,
     model::Space,
@@ -15,6 +15,7 @@ use crate::{
     removal::{InspectionPolicy, UnsavedWork},
     {log, notifications::AlertKind, scope::Caller},
 };
+use shoal_ids::space_ids::SpaceId;
 
 /// By its URL, with the title and labels it was read open with, unless a
 /// launch that names the space could not read it, and whether the start
@@ -49,6 +50,26 @@ impl From<&StartIssue> for LaunchIssue {
 }
 
 impl Spaces {
+    /// Refuses before anything is recorded where other spaces work the
+    /// `issue` that a new space below `parent` takes on, unless its claim
+    /// shares it. A workspace the start reopens is no new space, and the
+    /// link's own check decides its claim.
+    pub(super) async fn check_start_claim(
+        &self,
+        daemon: &dyn Daemon,
+        home: &Home<'_>,
+        issue: Option<&StartIssue>,
+        parent: Option<&SpaceId>,
+    ) -> Result<()> {
+        let Some(issue) = issue else {
+            return Ok(());
+        };
+        if self.reopened_space(daemon, home).await?.is_some() {
+            return Ok(());
+        }
+        (daemon.check_new_issue_claim(&issue.url, parent, issue.claim)).await
+    }
+
     /// Tells the starter what that warns of, and returns it. A new space
     /// whose issue cannot be assigned is removed.
     pub(super) async fn link_start_issue(
