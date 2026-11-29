@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub struct ConflictsConfig {
     #[option(default = Vec::new())]
     pub sensitive: Option<Vec<String>>,
+    #[option(default = false)]
+    pub between_spaces: Option<bool>,
 }
 
 impl ConflictsConfig {
