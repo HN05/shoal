@@ -2,9 +2,9 @@ use serde_json::json;
 use shoal_core::refusal::Reason;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::directory::Directory, links::issue::Claim};
+use shoal_protocol::{hub::directory::Directory, links::issue::Claim, model::Assigner};
 
-use super::super::workers::Claimant;
+use super::super::{Assignment, Sharing, workers::Claimant};
 use crate::stand_in::{StandIn, service};
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
@@ -124,4 +124,47 @@ async fn a_space_above_a_remote_parent_never_counts_against_a_new_space_below_it
     let checked = (links.check_new_claim(&daemon, &issue(), Some(&middle), Claim::Sole)).await;
 
     checked.unwrap();
+}
+
+#[tokio::test]
+async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_above_it() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    // `top` runs here and works the issue; `middle`, below it, runs on
+    // another machine; `bottom`, below `middle`, runs here again.
+    let bottom = SpaceId::from("bottom".to_owned());
+    let seeded = bottom.clone();
+    (store.write(move |db| {
+        shoal_store::test_support::seeds::ready_workspace(db, "repo", "top", "top")?;
+        db.execute(
+            "INSERT INTO space_issue(space_id,url) VALUES ('top',?1)",
+            [ISSUE],
+        )?;
+        shoal_store::test_support::seeds::ready_workspace(db, "repo", "bottom", "bottom")?;
+        let middle = SpaceId::from("middle".to_owned());
+        shoal_store::test_support::seeds::parent(db, &seeded, &middle)?;
+        Ok(())
+    }))
+    .await
+    .unwrap();
+    let links = service(root.path(), store, "");
+    let daemon = StandIn {
+        hub: Some(Ok(directory(&[("middle", Some("top"), false)]))),
+        ..StandIn::default()
+    };
+    let restored = Assignment {
+        title: None,
+        assigner: Assigner::User,
+        sharing: Sharing::Carried { prs: Vec::new() },
+    };
+
+    let url = issue();
+
+    let elsewhere = (links.claim_elsewhere(&daemon, &bottom, &url, &restored)).await;
+    let line = elsewhere.unwrap().line;
+    let assigned = links.persist_issue_assignment(&bottom, &url, restored, line);
+
+    assert!(assigned.await.unwrap().shared.is_empty());
 }

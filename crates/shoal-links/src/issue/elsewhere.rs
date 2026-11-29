@@ -36,14 +36,10 @@ impl Links {
         claimant: Claimant<'_>,
         claim: Claim,
     ) -> Result<Elsewhere> {
-        let directory = match daemon.hub().other_machines().await {
+        let directory = match directory(daemon, url).await {
             Ok(Some(directory)) => directory,
             Ok(None) => return Ok(Elsewhere::default()),
-            Err(error) => {
-                log!("cannot read the hub's directory for {url}: {error:#}");
-                let unchecked = format!(
-                    "the hub cannot be reached, so the other machines' spaces were not checked for {url}"
-                );
+            Err(unchecked) => {
                 return Ok(Elsewhere {
                     warnings: vec![unchecked],
                     line: HashSet::new(),
@@ -62,6 +58,21 @@ impl Links {
         let local = self.local_workers(url, claimant, &line).await?;
         let all: Vec<Worker> = local.into_iter().chain(remote).collect();
         Err(workers::refusal(url, &all).into())
+    }
+
+    /// The spaces of `claimant`'s ancestor line that only the hub's
+    /// directory shows, for a claim of `url` that goes ahead whoever else
+    /// works it; none while the hub cannot be reached.
+    pub(super) async fn line_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        url: &ItemRef,
+        claimant: Claimant<'_>,
+    ) -> Result<HashSet<SpaceId>> {
+        let Ok(Some(directory)) = directory(daemon, url).await else {
+            return Ok(HashSet::new());
+        };
+        Ok(self.tree(&directory).await?.line(claimant))
     }
 
     /// This machine's workers of `url` that `claimant` counts, besides
@@ -89,6 +100,17 @@ impl Links {
         }));
         Ok(Tree { parents })
     }
+}
+
+/// The hub's directory for a claim of `url`, none on a machine that joined
+/// no hub, or why the claim counts this machine's spaces only.
+async fn directory(daemon: &dyn Daemon, url: &ItemRef) -> Result<Option<Directory>, String> {
+    daemon.hub().other_machines().await.map_err(|error| {
+        log!("cannot read the hub's directory for {url}: {error:#}");
+        format!(
+            "the hub cannot be reached, so the other machines' spaces were not checked for {url}"
+        )
+    })
 }
 
 /// The spaces of `directory` that work `url`, besides those of `line`.

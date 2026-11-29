@@ -162,8 +162,15 @@ impl Links {
         url: &ItemRef,
         assignment: &Assignment,
     ) -> Result<Elsewhere> {
-        let Sharing::Asked(claim) = assignment.sharing else {
-            return Ok(Elsewhere::default());
+        let claim = match assignment.sharing {
+            Sharing::Asked(claim) => claim,
+            Sharing::Carried { .. } => {
+                let line = (self.line_elsewhere(daemon, url, Claimant::Space(id))).await?;
+                return Ok(Elsewhere {
+                    warnings: Vec::new(),
+                    line,
+                });
+            }
         };
         let owned = id.to_owned();
         let assigned = (self.store)
