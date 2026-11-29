@@ -6,6 +6,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::{
     collections::{BTreeMap, HashSet},
     path::PathBuf,
@@ -15,6 +16,7 @@ use anyhow::{Context as _, Result, ensure};
 use rusqlite::{Connection, params};
 
 use super::Start;
+use super::store::LaunchEnv;
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
@@ -52,7 +54,7 @@ struct Restore {
     target: Target,
     agent: crate::agent::Agent,
     execution: ExecutionId,
-    env: String,
+    env: Json<LaunchEnv>,
     /// Why Shoal put the agent to sleep and what wakes it, when Shoal queued it
     /// on its own rather than `shoal resume`.
     asleep: Option<Asleep>,
@@ -73,7 +75,7 @@ impl Restore {
             target,
             agent: agent.to_owned(),
             execution: execution.to_owned(),
-            env: serde_json::to_string(env)?,
+            env: Json::new(env.clone()),
             asleep,
             state: QueueState::Queued,
         })
@@ -267,7 +269,7 @@ fn adopt(
          WHERE execution_id=?1 AND env IS NULL",
         params![
             execution,
-            serde_json::to_string(env)?,
+            Json::<LaunchEnv>::new(env.clone()),
             QueueState::Queued,
             asleep.reason,
             asleep.wakes_when,

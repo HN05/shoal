@@ -559,7 +559,7 @@ impl Agents {
         })?;
         // The entry is consumed whatever its source holds: one this build
         // cannot read is left out of the agent's start.
-        serde_json::from_str(&source)
+        super::store::read_source(&source)
             .inspect_err(|error| crate::log!("launch source of {id} not read: {error:#}"))
             .ok()
     }

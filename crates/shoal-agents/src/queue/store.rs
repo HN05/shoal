@@ -8,9 +8,9 @@ use shoal_store::records::Json;
 
 mod plans;
 
-pub use plans::LaunchEnv;
 use plans::PlannedColumns;
 pub use plans::planned_start;
+pub use plans::{LaunchEnv, read_source};
 
 use super::blockers;
 use crate::daemon::{Records, Removals};
@@ -94,7 +94,7 @@ pub fn labelled_launches(db: &rusqlite::Connection) -> Result<Vec<LabelledLaunch
         .map(|(id, repository, labels)| LabelledLaunch {
             id,
             repository,
-            labels: serde_json::from_str(&labels).unwrap_or_default(),
+            labels: plans::read_labels(&labels).unwrap_or_default(),
         })
         .collect())
 }

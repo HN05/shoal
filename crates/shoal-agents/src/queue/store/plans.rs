@@ -206,6 +206,18 @@ pub enum StoredSource {
     Trigger { name: String },
 }
 
+/// What made a launch, as the JSON text of its `source` column holds it;
+/// refused when this build cannot read it.
+pub fn read_source(text: &str) -> serde_json::Result<LaunchSource> {
+    Json::<SourceRecord>::decode(text).map(|stored| StoredSource::source(Json::new(stored)))
+}
+
+/// The labels the JSON text of a launch's `issue_labels` column holds;
+/// refused when this build cannot read them.
+pub fn read_labels(text: &str) -> serde_json::Result<Vec<String>> {
+    Json::<IssueLabels>::decode(text)
+}
+
 impl StoredSource {
     fn of(source: &LaunchSource) -> Self {
         match source.clone() {
