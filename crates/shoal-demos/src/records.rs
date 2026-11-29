@@ -1,13 +1,91 @@
 //! The store's record of each demo with the execution that runs it.
-use anyhow::{Context, Result, ensure};
+use std::collections::BTreeMap;
+
+use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::demos::{Launch, Running, validate_name};
+use shoal_protocol::demos::{Launch, Preset, Running, Scheme, validate_name};
+use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::time::UnixTime;
+
+shoal_store::stored_record! {
+    /// How a demo was launched, as its row keeps it beside its name.
+    LaunchRecord(StoredLaunch) in demos.record;
+    samples = tests::launches();
+}
+
+/// What a demo's row keeps as JSON of its [`Launch`]: each field no column
+/// holds.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredLaunch {
+    id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preset: Option<Preset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    open: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scheme: Option<Scheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    viewer_command: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    environment: BTreeMap<String, String>,
+    #[serde(flatten)]
+    origin: Origin,
+}
+
+impl StoredLaunch {
+    fn of(launch: &Launch) -> Self {
+        let Launch {
+            id,
+            name: _,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+            origin,
+        } = launch.clone();
+        Self {
+            id,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+            origin,
+        }
+    }
+
+    /// The launch of the demo named `name`.
+    fn launch(self, name: String) -> Launch {
+        let Self {
+            id,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+            origin,
+        } = self;
+        Launch {
+            id,
+            name,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+            origin,
+        }
+    }
+}
 
 /// Whether execution `execution` runs a demo.
 pub fn runs_demo(db: &Connection, execution: &ExecutionId) -> Result<bool> {
@@ -16,35 +94,32 @@ pub fn runs_demo(db: &Connection, execution: &ExecutionId) -> Result<bool> {
 
 /// Resolve a demo's place before deleting the execution cascades its record.
 pub fn execution_launch(db: &Connection, execution: &ExecutionId) -> Result<Option<Launch>> {
-    let record: Option<String> = db
+    let launch = db
         .query_row(
-            "SELECT record FROM demos WHERE execution_id=?1",
+            "SELECT name,record FROM demos WHERE execution_id=?1",
             [execution],
-            |row| row.get(0),
+            |row| {
+                Ok(row
+                    .get::<_, Json<LaunchRecord>>(1)?
+                    .into_inner()
+                    .launch(row.get(0)?))
+            },
         )
         .optional()?;
-    record
-        .map(|record| serde_json::from_str(&record).context("invalid demo record"))
-        .transpose()
+    Ok(launch)
 }
 
 /// The ID of the launch of the demo `execution` runs, while its command
 /// has not started.
 pub(crate) fn unrun_launch(db: &Connection, execution: &ExecutionId) -> Result<Option<String>> {
-    let record: Option<String> = db
+    let launch = db
         .query_row(
             "SELECT record FROM demos WHERE execution_id=?1 AND has_run=0",
             [execution],
-            |row| row.get(0),
+            |row| Ok(row.get::<_, Json<LaunchRecord>>(0)?.into_inner().id),
         )
         .optional()?;
-    record
-        .map(|record| {
-            serde_json::from_str::<Launch>(&record)
-                .map(|launch| launch.id)
-                .context("invalid demo record")
-        })
-        .transpose()
+    Ok(launch)
 }
 
 /// Record `launch` as the demo `execution` runs, in the transaction that
@@ -74,7 +149,7 @@ pub fn record(
             workspace,
             launch.name,
             UnixTime::now(),
-            serde_json::to_string(launch)?
+            Json::<LaunchRecord>::new(StoredLaunch::of(launch))
         ],
     )?;
     Ok(())
@@ -117,30 +192,20 @@ impl Recorded {
 /// The demos of `workspace`, or of every workspace.
 pub(crate) fn list(db: &Connection, workspace: Option<&SpaceId>) -> Result<Vec<Recorded>> {
     let mut statement = db.prepare(
-        "SELECT workspace_id,execution_id,started_at,record,has_run
+        "SELECT workspace_id,execution_id,started_at,name,record,has_run
          FROM demos WHERE ?1 IS NULL OR workspace_id=?1",
     )?;
     let rows = statement.query_map([workspace], |row| {
-        Ok((
-            row.get::<_, SpaceId>(0)?,
-            row.get::<_, ExecutionId>(1)?,
-            row.get(2)?,
-            row.get::<_, String>(3)?,
-            row.get::<_, bool>(4)?,
-        ))
-    })?;
-    rows.map(|row| {
-        let (workspace_id, execution_id, started_at, record, has_run) = row?;
-        let launch: Launch = serde_json::from_str(&record).context("invalid demo record")?;
+        let stored: Json<LaunchRecord> = row.get("record")?;
         Ok(Recorded {
-            workspace_id,
-            execution_id,
-            started_at,
-            launch,
-            has_run,
+            workspace_id: row.get("workspace_id")?,
+            execution_id: row.get("execution_id")?,
+            started_at: row.get("started_at")?,
+            launch: stored.into_inner().launch(row.get("name")?),
+            has_run: row.get("has_run")?,
         })
-    })
-    .collect()
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Note in the transaction registering an execution's child that its demo,
@@ -152,3 +217,6 @@ pub fn mark_run(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

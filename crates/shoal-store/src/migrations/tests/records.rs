@@ -26,8 +26,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("changed_on_both_sides", "files"),
     ("chat_marks", "alert"),
     ("checkpoints", "record"),
-    ("demos", "record"),
-    ("demo_viewers", "process"),
     ("executions", "narrowing"),
     ("failed_launches", "env"),
     ("failed_launches", "issue_labels"),

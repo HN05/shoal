@@ -1,0 +1,61 @@
+[
+  {
+    "data": {
+      "socket": "/run/zmx"
+    },
+    "environment": {
+      "SHOAL_SIM_UDID": "UDID-1"
+    },
+    "group": "shoal",
+    "host": "zmx",
+    "id": "launch-0",
+    "instance": "16435:1795721037",
+    "nested": {
+      "data": {
+        "socket": "/run/herdr"
+      },
+      "group": "shoal",
+      "host": "herdr",
+      "instance": "1",
+      "nested": {
+        "host": "rex"
+      },
+      "owned": true,
+      "place": "pane-1"
+    },
+    "owned": true,
+    "place": "app",
+    "preset": "simulator",
+    "viewer_command": [
+      "serve-sim",
+      "{udid}"
+    ]
+  },
+  {
+    "host": "rex",
+    "id": "launch-1",
+    "open": [
+      "/"
+    ],
+    "preset": "web",
+    "scheme": "https"
+  },
+  {
+    "host": "tmux",
+    "id": "launch-2",
+    "preset": "server",
+    "scheme": "http"
+  },
+  {
+    "host": "zellij",
+    "id": "launch-3"
+  },
+  {
+    "host": "terminal",
+    "id": "launch-4"
+  },
+  {
+    "host": "herdr",
+    "id": "launch-5"
+  }
+]

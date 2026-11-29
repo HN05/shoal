@@ -16,6 +16,7 @@ use shoal_core::config::repo::ConflictPolicy;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::demos::Running;
+use shoal_store::records::Json;
 use tokio::{
     net::TcpStream,
     process::{Child, Command},
@@ -32,6 +33,12 @@ use crate::{
     process::identity::{self as process, Identity, IdentityExt as _},
     refusal::{Reason, Refusal},
 };
+
+shoal_store::stored_record! {
+    /// The process of a simulator demo's viewer, as its row keeps it.
+    ViewerProcess(Identity) in demo_viewers.process;
+    samples = tests::processes();
+}
 
 /// How often a starting viewer is checked for its port.
 pub(crate) const START_POLL: Duration = Duration::from_millis(100);
@@ -278,7 +285,7 @@ impl Demos {
     ) -> Result<()> {
         let execution = execution.clone();
         let (port, serving) = (viewer.port, viewer.serving);
-        let process = serde_json::to_string(&viewer.process)?;
+        let process = Json::<ViewerProcess>::new(viewer.process.clone());
         self.store
             .write(move |tx| {
                 tx.execute(
@@ -353,22 +360,20 @@ async fn reserve_viewer_port(
 
 /// The viewer recorded for the demo `execution` runs.
 fn recorded(db: &Connection, execution: &ExecutionId) -> Result<Option<Viewer>> {
-    let row: Option<(u16, String, bool)> = db
+    let viewer = db
         .query_row(
             "SELECT port,process,serving FROM demo_viewers WHERE execution_id=?1",
             [execution],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| {
+                Ok(Viewer {
+                    port: row.get("port")?,
+                    process: row.get::<_, Json<ViewerProcess>>("process")?.into_inner(),
+                    serving: row.get("serving")?,
+                })
+            },
         )
         .optional()?;
-    row.map(|(port, process, serving)| {
-        let process = serde_json::from_str(&process).context("invalid viewer record")?;
-        Ok(Viewer {
-            port,
-            process,
-            serving,
-        })
-    })
-    .transpose()
+    Ok(viewer)
 }
 
 /// Kill the viewer `process` of the demo `execution` runs and its process
