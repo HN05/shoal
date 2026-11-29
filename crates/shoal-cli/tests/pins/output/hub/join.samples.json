@@ -3,6 +3,7 @@
     "joined_at": 1795900000,
     "member": "member 0",
     "name": "fix-login",
+    "number": 1,
     "through": {
       "url": "https://git.example.com/owner/repo/pulls/14"
     }
@@ -11,6 +12,7 @@
     "joined_at": 1795900060,
     "member": "member 1",
     "name": "laptop",
+    "number": 2,
     "through": {
       "command": [
         "command 1"

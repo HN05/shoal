@@ -52,6 +52,7 @@
         "kind": "machine",
         "last_seen": 1795900000,
         "name": "fix-login",
+        "number": 5,
         "speeds": {
           "key0": 3
         },
@@ -65,6 +66,7 @@
         "kind": "device",
         "last_seen": 1795900060,
         "name": "laptop",
+        "number": 6,
         "version": "0.22.1"
       },
       {
@@ -92,8 +94,13 @@
         "kind": "machine",
         "last_seen": 1795900120,
         "name": "Plan",
+        "number": 7,
         "speeds": {
           "key2": 5
+        },
+        "unreported": {
+          "error": "cannot read memory: no such file",
+          "failed": "measure"
         },
         "version": "0.22.2"
       },
@@ -110,6 +117,7 @@
         "kind": "device",
         "last_seen": 1795900180,
         "name": "fix-login",
+        "number": 8,
         "version": "0.22.3"
       }
     ]
@@ -128,7 +136,57 @@
         "kind": "device",
         "last_seen": 1795900060,
         "name": "laptop",
+        "number": 9,
         "version": "0.22.1"
+      }
+    ],
+    "revoked": [
+      {
+        "connected": false,
+        "hub": false,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+        "joined_at": 1795900240,
+        "kind": "machine",
+        "last_seen": 1795900240,
+        "name": "old-laptop",
+        "number": 20,
+        "revoked_at": 1795900300,
+        "unreported": {
+          "error": "cannot read memory: no such file",
+          "failed": "report"
+        },
+        "version": "0.21.0"
+      },
+      {
+        "availability": {
+          "availability": "always_on",
+          "reason": "set"
+        },
+        "capacity": {
+          "heavy_free": 1,
+          "heavy_waiting": 0,
+          "light_free": true
+        },
+        "connected": false,
+        "exclusive": {
+          "busy_seconds": 7,
+          "heavy_waiting": 1,
+          "repositories": [
+            "repositories 3"
+          ]
+        },
+        "hub": false,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "joined_at": 1795900250,
+        "kind": "machine",
+        "last_seen": 1795900250,
+        "name": "old-desktop",
+        "number": 21,
+        "revoked_at": 1795900310,
+        "speeds": {
+          "key3": 7
+        },
+        "version": "0.21.1"
       }
     ]
   }

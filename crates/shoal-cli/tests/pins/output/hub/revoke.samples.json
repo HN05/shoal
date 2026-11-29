@@ -53,6 +53,7 @@
       "kind": "machine",
       "last_seen": 1795900000,
       "name": "fix-login",
+      "number": 10,
       "speeds": {
         "key0": 3
       },
@@ -68,6 +69,7 @@
       "kind": "device",
       "last_seen": 1795900060,
       "name": "laptop",
+      "number": 11,
       "version": "0.22.1"
     }
   },
@@ -104,8 +106,13 @@
       "kind": "machine",
       "last_seen": 1795900120,
       "name": "Plan",
+      "number": 12,
       "speeds": {
         "key2": 5
+      },
+      "unreported": {
+        "error": "cannot read memory: no such file",
+        "failed": "measure"
       },
       "version": "0.22.2"
     }
@@ -124,6 +131,11 @@
       "kind": "device",
       "last_seen": 1795900180,
       "name": "fix-login",
+      "number": 13,
+      "unreported": {
+        "error": "cannot read memory: no such file",
+        "failed": "report"
+      },
       "version": "0.22.3"
     }
   }

@@ -10,9 +10,28 @@
       "zellij",
       "terminal"
     ],
+    "linger": true,
+    "path": "/usr/local/bin:/usr/bin:/bin",
+    "path_agents": [
+      "claude",
+      "codex"
+    ],
+    "restart_needed": true,
     "running": true,
     "service_file": "/home/user/src/repo-0/service_file",
     "shell_init": "shell_init 0"
+  },
+  {
+    "config": "/home/user/src/repo-1/config",
+    "config_created": false,
+    "installed_terminal_hosts": [],
+    "linger": null,
+    "path": "/usr/bin:/bin",
+    "path_agents": null,
+    "restart_needed": false,
+    "running": true,
+    "service_file": "/home/user/src/repo-1/service_file",
+    "shell_init": "shell_init 1"
   },
   {
     "running": false

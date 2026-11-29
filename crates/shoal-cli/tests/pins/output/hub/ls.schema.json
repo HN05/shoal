@@ -266,6 +266,9 @@
         "name": {
           "type": "string"
         },
+        "number": {
+          "$ref": "#/$defs/MemberNumber"
+        },
         "speeds": {
           "additionalProperties": {
             "format": "uint32",
@@ -273,6 +276,16 @@
             "type": "integer"
           },
           "type": "object"
+        },
+        "unreported": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unreported"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "version": {
           "type": [
@@ -283,6 +296,7 @@
       },
       "required": [
         "id",
+        "number",
         "kind",
         "name",
         "version",
@@ -302,6 +316,11 @@
         "device"
       ],
       "type": "string"
+    },
+    "MemberNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     },
     "Registered": {
       "properties": {
@@ -323,9 +342,136 @@
       ],
       "type": "object"
     },
+    "RevokedMember": {
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Classified"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capacity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Capacity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "exclusive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Exclusive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hub": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "joined_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "kind": {
+          "$ref": "#/$defs/MemberKind"
+        },
+        "last_seen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "$ref": "#/$defs/MemberNumber"
+        },
+        "revoked_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "speeds": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "unreported": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unreported"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "kind",
+        "name",
+        "version",
+        "joined_at",
+        "last_seen",
+        "connected",
+        "hub",
+        "revoked_at"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "Unreportable": {
+      "enum": [
+        "measure",
+        "report"
+      ],
+      "type": "string"
+    },
+    "Unreported": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "failed": {
+          "$ref": "#/$defs/Unreportable"
+        }
+      },
+      "required": [
+        "failed",
+        "error"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -336,6 +482,12 @@
     "members": {
       "items": {
         "$ref": "#/$defs/Member"
+      },
+      "type": "array"
+    },
+    "revoked": {
+      "items": {
+        "$ref": "#/$defs/RevokedMember"
       },
       "type": "array"
     }

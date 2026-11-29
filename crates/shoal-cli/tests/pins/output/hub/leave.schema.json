@@ -6,6 +6,11 @@
     "MemberId": {
       "type": "string"
     },
+    "MemberNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
     "Membership": {
       "properties": {
         "joined_at": {
@@ -17,12 +22,16 @@
         "name": {
           "type": "string"
         },
+        "number": {
+          "$ref": "#/$defs/MemberNumber"
+        },
         "through": {
           "$ref": "#/$defs/Route"
         }
       },
       "required": [
         "member",
+        "number",
         "name",
         "through",
         "joined_at"

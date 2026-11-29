@@ -25,6 +25,27 @@
           },
           "type": "array"
         },
+        "linger": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "path_agents": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "restart_needed": {
+          "type": "boolean"
+        },
         "running": {
           "type": "boolean"
         },
@@ -41,7 +62,11 @@
         "config",
         "config_created",
         "shell_init",
-        "installed_terminal_hosts"
+        "installed_terminal_hosts",
+        "restart_needed",
+        "path",
+        "path_agents",
+        "linger"
       ],
       "type": "object"
     },

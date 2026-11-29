@@ -258,6 +258,9 @@
         "name": {
           "type": "string"
         },
+        "number": {
+          "$ref": "#/$defs/MemberNumber"
+        },
         "speeds": {
           "additionalProperties": {
             "format": "uint32",
@@ -265,6 +268,16 @@
             "type": "integer"
           },
           "type": "object"
+        },
+        "unreported": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unreported"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "version": {
           "type": [
@@ -275,6 +288,7 @@
       },
       "required": [
         "id",
+        "number",
         "kind",
         "name",
         "version",
@@ -294,6 +308,11 @@
         "device"
       ],
       "type": "string"
+    },
+    "MemberNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     },
     "Registered": {
       "properties": {
@@ -318,6 +337,28 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "Unreportable": {
+      "enum": [
+        "measure",
+        "report"
+      ],
+      "type": "string"
+    },
+    "Unreported": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "failed": {
+          "$ref": "#/$defs/Unreportable"
+        }
+      },
+      "required": [
+        "failed",
+        "error"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
