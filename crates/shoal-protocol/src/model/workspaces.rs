@@ -466,7 +466,7 @@ pub struct Refreshed {
 }
 
 /// A branch a new workspace can take, local or on a remote.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Branch {
     pub name: BranchName,
     pub remote: Option<String>,

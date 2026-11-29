@@ -26,7 +26,7 @@ use shoal_refs::CommitId;
 use crate::jobs::JobColumns;
 use crate::origins::OriginColumns;
 use crate::records::Json;
-use crate::{ProcessRecord, json_text, narrowing_column};
+use crate::{ProcessRecord, made_for_column, narrowing_column};
 
 /// Record `repository`, unless a repository of its ID is recorded.
 pub fn repository(db: &Connection, repository: &Repository) -> Result<()> {
@@ -69,7 +69,7 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
                 workspace.path.to_str(),
                 branch,
                 start_commit,
-                json_text(made_for)?,
+                made_for_column(made_for),
                 workspace.state,
                 workspace.error,
                 base.commit,

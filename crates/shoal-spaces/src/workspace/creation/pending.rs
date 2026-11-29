@@ -26,31 +26,25 @@ use std::path::PathBuf;
 use tokio::sync::OwnedMutexGuard;
 
 /// The record's `pending_plan` keeps it until the worktree exists.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingWorktree {
     source: PendingSource,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     git_profile: Option<String>,
     /// The mode the converted chat's agent runs in. The settings of the new
     /// worktree must define it before the workspace is ready.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     mode: Option<ModeName>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum PendingSource {
     /// `files` keeps the unsaved files the branch starts with, as a copy
     /// another joined machine carried here does.
     New {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         files: Option<CommitId>,
     },
     Existing {
         branch: crate::git::existing_branch::Branch,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<String>,
     },
     /// Detached at `head`, as a workspace at a commit is.
@@ -58,7 +52,6 @@ enum PendingSource {
     /// The files are read when the worktree is created.
     Copy {
         workspace: SpaceId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         checkpoint: Option<CheckpointNumber>,
     },
     /// The restored workspace's own branch, or a detached HEAD for one at a
@@ -67,7 +60,6 @@ enum PendingSource {
     /// ID. A branch's diff compares with `base`.
     Restore {
         checkpoint: CheckpointNumber,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<String>,
     },
     /// A new branch at the HEAD of a linked worktree Shoal does not own,

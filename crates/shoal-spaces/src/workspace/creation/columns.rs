@@ -1,7 +1,8 @@
 //! The columns of a new workspace's row that hold its head and checkout, as
 //! the store's workspace mapper reads them back.
-use anyhow::Result;
 use shoal_refs::{BranchName, CommitId};
+use shoal_store::MadeForRecord;
+use shoal_store::records::Json;
 
 use crate::model::{Checkout, Head};
 use crate::store;
@@ -19,13 +20,17 @@ pub(super) fn checkout_columns(
 
 pub(super) fn head_columns(
     head: &Head,
-) -> Result<(Option<&BranchName>, Option<&CommitId>, Option<String>)> {
-    Ok(match head {
+) -> (
+    Option<&BranchName>,
+    Option<&CommitId>,
+    Option<Json<MadeForRecord>>,
+) {
+    match head {
         Head::Branch(branch) => (Some(branch), None, None),
         Head::Commit(at) => (
             None,
             Some(&at.commit),
-            store::json_text(at.made_for.as_ref())?,
+            store::made_for_column(at.made_for.as_ref()),
         ),
-    })
+    }
 }

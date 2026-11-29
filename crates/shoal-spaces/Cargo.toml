@@ -33,6 +33,7 @@ shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
 shoal-schedule = { workspace = true, features = ["rusqlite"] }
+shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 shoal-subprocess.workspace = true
 shoal-text.workspace = true

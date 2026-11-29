@@ -3,6 +3,12 @@ use anyhow::Result;
 use super::*;
 use crate::test_support::rows::{check_columns, mapped_rows};
 
+/// What workspaces at a commit were made for, which take every part of its
+/// shape.
+pub(super) fn made_for() -> Vec<StoredMadeFor> {
+    serde_json::from_value(serde_json::json!([{"ref": "v1.0"}, {"pr": 7}])).unwrap()
+}
+
 #[test]
 fn repository_and_workspace_mappers_use_named_columns() -> Result<()> {
     let db = mapped_rows()?;

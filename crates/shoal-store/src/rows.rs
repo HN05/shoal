@@ -2,8 +2,52 @@
 use std::path::PathBuf;
 
 use rusqlite::Row;
-use shoal_protocol::model::{Base, Checkout, Head, Repository, StartingCommit, Workspace};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_forge_types::numbers::PullNumber;
+use shoal_protocol::model::{Base, Checkout, Head, MadeFor, Repository, StartingCommit, Workspace};
 use shoal_refs::CommitId;
+
+use crate::records::Json;
+
+crate::stored_record! {
+    /// What a workspace at a commit was created for, as its row keeps it.
+    pub MadeForRecord(StoredMadeFor) in workspaces.made_for;
+    samples = tests::made_for();
+}
+
+/// What a workspace at a commit was created for.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoredMadeFor {
+    /// A branch or tag, by the name it was given.
+    Ref(String),
+    /// A PR's head, by its number.
+    Pr(PullNumber),
+}
+
+impl From<MadeFor> for StoredMadeFor {
+    fn from(made_for: MadeFor) -> Self {
+        match made_for {
+            MadeFor::Ref(name) => Self::Ref(name),
+            MadeFor::Pr(number) => Self::Pr(number),
+        }
+    }
+}
+
+impl From<StoredMadeFor> for MadeFor {
+    fn from(made_for: StoredMadeFor) -> Self {
+        match made_for {
+            StoredMadeFor::Ref(name) => Self::Ref(name),
+            StoredMadeFor::Pr(number) => Self::Pr(number),
+        }
+    }
+}
+
+/// The column value of what a workspace at a commit was `made_for`.
+pub fn made_for_column(made_for: Option<&MadeFor>) -> Option<Json<MadeForRecord>> {
+    (made_for.cloned()).map(|made_for| Json::new(made_for.into()))
+}
 
 pub const REPOSITORY_COLUMNS: &str =
     "id,path,source,last_used,name,workspaces_dir,contribution,shared_url";
@@ -49,10 +93,8 @@ fn head(row: &Row<'_>) -> rusqlite::Result<Head> {
     let conversion = |error: Box<dyn std::error::Error + Send + Sync>| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error)
     };
-    let made_for = match row.get::<_, Option<String>>("made_for")? {
-        Some(json) => Some(serde_json::from_str(&json).map_err(|error| conversion(error.into()))?),
-        None => None,
-    };
+    let made_for = (row.get::<_, Option<Json<MadeForRecord>>>("made_for")?)
+        .map(|made_for| made_for.into_inner().into());
     match (
         row.get("branch")?,
         row.get::<_, Option<String>>("start_commit")?,

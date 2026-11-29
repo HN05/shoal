@@ -1,0 +1,47 @@
+[
+  {
+    "git_profile": "work",
+    "mode": "worker",
+    "source": {
+      "base": "main",
+      "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  {
+    "source": {
+      "base": "main",
+      "branch": {
+        "name": "topic",
+        "remote": "origin"
+      }
+    }
+  },
+  {
+    "source": {
+      "branch": {
+        "name": "topic",
+        "remote": null
+      }
+    }
+  },
+  {
+    "source": {
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  {
+    "git_profile": "work",
+    "source": {
+      "workspace": "source"
+    }
+  },
+  {
+    "mode": "chat",
+    "source": {}
+  },
+  {
+    "source": {
+      "path": "/elsewhere/topic"
+    }
+  }
+]

@@ -30,8 +30,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("waiting_preparations", "env"),
     ("waiting_preparations", "steps"),
     ("waiting_preparations", "waits"),
-    ("workspaces", "made_for"),
-    ("workspaces", "pending_plan"),
 ];
 
 /// What the records directory holds of a column.

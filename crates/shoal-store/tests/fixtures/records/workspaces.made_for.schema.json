@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "PullNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "pr": {
+          "$ref": "#/$defs/PullNumber"
+        }
+      },
+      "required": [
+        "pr"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "StoredMadeFor"
+}

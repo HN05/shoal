@@ -1,19 +1,12 @@
 //! The SQL helpers every record function shares.
 use anyhow::Result;
 use rusqlite::{Connection, Params, Row};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::de::DeserializeOwned;
 
 pub fn exists(db: &Connection, sql: &str, params: impl Params) -> Result<bool> {
     Ok(db
         .prepare_cached(&format!("SELECT EXISTS({sql})"))?
         .query_row(params, |row| row.get(0))?)
-}
-
-pub fn json_text<T: Serialize>(value: Option<&T>) -> Result<Option<String>> {
-    value
-        .map(serde_json::to_string)
-        .transpose()
-        .map_err(Into::into)
 }
 
 /// Parse an optional JSON text column, reporting failures as SQL conversions.

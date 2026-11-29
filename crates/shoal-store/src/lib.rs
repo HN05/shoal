@@ -34,8 +34,10 @@ pub use guards::{
 pub use migrations::SCHEMA_VERSION;
 pub use narrowings::{narrowing, narrowing_column};
 pub use ports::ports;
-pub use rows::{REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, repository, workspace};
-pub use sql::{exists, json_column, json_text};
+pub use rows::{
+    MadeForRecord, REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, made_for_column, repository, workspace,
+};
+pub use sql::{exists, json_column};
 pub use store::Store;
 pub use write::Write;
 
