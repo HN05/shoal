@@ -302,10 +302,18 @@ module spaces {
     st' = { ...st, presence: setPresence(src, s, Moving(dst)) },
   }
 
-  // A move stops the space's agent before its package leaves.
-  action moveStopsAgent(src: str, s: str): bool = all {
-    isMoving(at(src, s)),
+  // A move stops the space's agent before its package leaves. Once the
+  // destination has the space, the agent there is no longer the source's.
+  def mayStopForMove(src: str, s: str): bool = and {
+    match at(src, s) {
+      | Moving(dst) => not(isLive(at(dst, s)))
+      | _ => false
+    },
     not(isDown(agentOf(s))),
+  }
+
+  action moveStopsAgent(src: str, s: str): bool = all {
+    mayStopForMove(src, s),
     val a = agentOf(s)
     st' = { ...st,
       agent: setAgent(s, if (runs(a) or isAsleep(a)) Stopped(MovedAway) else NoAgent),
@@ -336,13 +344,17 @@ module spaces {
     st' = { ...st, presence: setPresence(src, s, Removed) },
   }
 
-  // A move of which nothing left reopens the space where it was.
+  // A move of which nothing left reopens the space where it was, and queues
+  // the restore of the agent it stopped.
   action moveAborts(s: str, src: str): bool = all {
     match at(src, s) {
       | Moving(dst) => not(isLive(at(dst, s)))
       | _ => false
     },
-    st' = { ...st, presence: setPresence(src, s, Ready) },
+    st' = { ...st,
+      presence: setPresence(src, s, Ready),
+      agent: if (agentOf(s) == Stopped(MovedAway)) setAgent(s, Queued) else st.agent,
+    },
   }
 
   // ---- Agent
@@ -719,7 +731,20 @@ module spaces {
       .then(restoreEnds("m2", "solo"))
       .then(admit("solo"))
       .then(registers("solo"))
-      .expect(isMoving(at("m1", "solo")) and agentOf("solo") == Idle and invariants)
+      .expect(isMoving(at("m1", "solo")) and agentOf("solo") == Idle and invariants
+        and not(mayStopForMove("m1", "solo")))
+
+  // A move whose import took nothing restores the agent where it was.
+  run abortedMoveRestoresTheAgentTest =
+    init
+      .then(create("m1", "solo", true))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(moveAborts("solo", "m1"))
+      .expect(at("m1", "solo") == Ready and agentOf("solo") == Queued)
 
   // Completing a blocked space cancels its agent's restore, so clearing the
   // blockers cannot wake it.
