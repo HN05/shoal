@@ -1,4 +1,6 @@
-use std::{sync::atomic::Ordering, time::Duration};
+use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
+
+use shoal_ids::space_ids::SpaceId;
 
 use shoal_protocol::{
     hub::{
@@ -52,6 +54,11 @@ fn handings(fixture: &Fixture) -> Vec<Handing> {
     fixture.daemon.handings.lock().unwrap().clone()
 }
 
+/// The spaces each shutdown's announcement to the hub left out.
+fn shutdowns(fixture: &Fixture) -> Vec<HashSet<SpaceId>> {
+    fixture.daemon.shutdowns.lock().unwrap().clone()
+}
+
 #[tokio::test]
 async fn the_queue_admits_nothing_while_the_user_is_away() {
     let fixture = Fixture::new().await;
@@ -94,10 +101,7 @@ async fn walking_away_hands_the_spaces_with_work_over_once_until_the_user_is_bac
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     agents.user_away(daemon, true).await;
     agents.user_away(daemon, true).await;
-    assert_eq!(
-        handings(&fixture),
-        [Handing::Only([working.id.clone()].into())]
-    );
+    assert_eq!(handings(&fixture), [Handing([working.id.clone()].into())]);
     assert!(!agents.presence().borrow().handing_over);
     assert!(agents.agent_queue.holds_admission());
     assert_eq!(daemon.stays.load(Ordering::SeqCst), 0);
@@ -111,14 +115,15 @@ async fn walking_away_hands_the_spaces_with_work_over_once_until_the_user_is_bac
 }
 
 #[tokio::test]
-async fn a_shutdown_after_walking_away_hands_over_every_space_but_those_that_went() {
+async fn a_shutdown_after_walking_away_sends_the_hub_every_space_but_those_that_went() {
     let (fixture, working, _) = handing_over().await;
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     daemon.handed.lock().unwrap().push(went(&working));
     agents.user_away(daemon, true).await;
     (agents.stop_for_system_shutdown(daemon, Duration::from_secs(60))).await;
-    let gone = [working.id.clone()].into();
-    assert_eq!(handings(&fixture)[1], Handing::AllBut(gone));
+    // The shutdown hands nothing over; the hub waits for the machine.
+    assert_eq!(handings(&fixture).len(), 1);
+    assert_eq!(shutdowns(&fixture), [[working.id.clone()].into()]);
 }
 
 #[tokio::test]
@@ -151,8 +156,8 @@ async fn a_shutdown_during_a_walk_away_hand_over_leaves_it_the_spaces_under_way(
         async move { agents.user_away(&*daemon, true).await }
     });
     fixture.daemon.handing_started.notified().await;
-    // The shutdown's own hand-over waits at the gate too, so it gets there
-    // only if it did not wait for the first.
+    // The shutdown's announcement waits at the gate too, so it gets there
+    // only if it did not wait for the hand-over.
     let shutdown = tokio::spawn({
         let (agents, daemon) = (fixture.agents.clone(), fixture.daemon.clone());
         async move {
@@ -164,8 +169,7 @@ async fn a_shutdown_during_a_walk_away_hand_over_leaves_it_the_spaces_under_way(
     drop(sending);
     shutdown.await.unwrap();
     walking_away.await.unwrap();
-    let under_way = [working.id.clone()].into();
-    assert_eq!(handings(&fixture)[1], Handing::AllBut(under_way));
+    assert_eq!(shutdowns(&fixture), [[working.id.clone()].into()]);
 }
 
 #[tokio::test]

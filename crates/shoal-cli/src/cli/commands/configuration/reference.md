@@ -166,9 +166,9 @@ machine stays reachable: `always_on`, `intermittent`, or `auto` for the hub's
 guess. It does nothing without a hub.
 
 `takeover_after_minutes` is how long the hub waits for this machine to come
-back once it [announced its sleep](../../../../../../docs/reference/hub.md#takeover-after-a-sleep),
-before it continues this machine's spaces with something to do on other
-machines. The hub goes by the value the machine last told it, and waits 15
+back once it [went dark](../../../../../../docs/reference/hub.md#takeover-after-going-dark),
+as by a sleep or a shutdown, before it continues this machine's spaces with
+something to do on other machines. The hub goes by the value the machine last told it, and waits 15
 minutes for a machine that never told one.
 
 `git_profile`, at the top level of any file, names the

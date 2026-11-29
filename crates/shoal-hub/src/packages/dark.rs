@@ -1,6 +1,6 @@
 //! The hub's record of the machines that went dark, as by an announced
-//! sleep, kept in its store so a restart of the hub's daemon changes
-//! nothing.
+//! sleep or shutdown, kept in its store so a restart of the hub's daemon
+//! changes nothing.
 use rusqlite::Connection;
 use shoal_store::Write;
 use std::{
@@ -78,7 +78,8 @@ impl Hub {
         Ok(())
     }
 
-    /// As the hub: forget that `member` went dark, once its link opened.
+    /// As the hub: forget that `member` went dark, once its link opened or
+    /// it said it stays.
     pub(crate) async fn hear_back(&self, member: &MemberId) {
         self.dark.tried.lock().unwrap().remove(member);
         let id = member.clone();
@@ -89,10 +90,11 @@ impl Hub {
 
     /// As the hub: count the drop of `member`'s link as going dark at its
     /// last report, when that report said its battery was nearly empty,
-    /// unless it went dark already.
+    /// unless it went dark already. A machine that went dark may be due
+    /// for its takeover once its link is down.
     pub(crate) async fn hear_drop(&self, daemon: &dyn Daemon, member: &MemberId) {
         let Some(at) = self.dark.ran_out_at(member) else {
-            return;
+            return self.dark.look();
         };
         let recorded = async {
             let directory = self.local_directory(daemon).await?;

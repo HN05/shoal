@@ -38,8 +38,8 @@ pub(crate) struct Handovers {
     /// The spaces handed over whose new machine has not claimed them yet,
     /// each with that machine.
     claims: Mutex<HashMap<SpaceId, MemberId>>,
-    /// The machines that handed spaces over for a shutdown that has not
-    /// ended their link, nor been cancelled.
+    /// The machines that handed spaces over, as their user walked away or
+    /// paused them, that have not come back since.
     leaving: Mutex<HashSet<MemberId>>,
     /// Counts the machines that stayed after all, which keep the spaces the
     /// hub kept for them.
@@ -65,8 +65,8 @@ impl Handovers {
         self.claims.lock().unwrap().get(id) == Some(taker)
     }
 
-    /// Record that `member`, whose link opened again or whose shutdown was
-    /// cancelled, is no longer shutting down, and keeps the spaces it did
+    /// Record that `member`, whose link opened again or whose user came
+    /// back, is no longer leaving, and keeps the spaces it did
     /// not release and those the hub kept for want of a machine; those it
     /// released elsewhere go on, and the chats in their worktrees still
     /// follow them.
@@ -141,7 +141,7 @@ impl Handovers {
         true
     }
 
-    /// Record that `member` hands spaces over for its shutdown.
+    /// Record that `member` hands spaces over.
     pub(in crate::packages) fn leaves(&self, member: &MemberId) {
         self.leaving.lock().unwrap().insert(member.clone());
     }

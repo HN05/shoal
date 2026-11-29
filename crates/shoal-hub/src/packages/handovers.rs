@@ -1,4 +1,5 @@
-//! The hub's side of a machine's hand-over as it shuts down.
+//! The hub's side of a machine's hand-over as its user walks away or pauses
+//! it.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
@@ -255,17 +256,19 @@ impl Hub {
         }
     }
 
-    /// As the hub: hear from `member` that the shutdown it handed spaces over
-    /// for was cancelled. It stays, and retires the spaces taken over from it
-    /// now and each one claimed later.
-    pub(crate) fn hear_stay(self: &Arc<Self>, member: &MemberId) {
+    /// As the hub: hear from `member` that it stays after all, as once its
+    /// shutdown was cancelled or its user came back. It is not dark, and
+    /// retires the spaces taken over from it now and each one claimed
+    /// later.
+    pub(crate) async fn hear_stay(self: &Arc<Self>, member: &MemberId) {
+        self.hear_back(member).await;
         self.handovers.stays(member);
         self.retire_while_staying(member);
     }
 
-    /// Have `member` retire the spaces taken over from it now. While a shutdown
-    /// of it is under way or its link is down, it retires them once its link
-    /// opens.
+    /// Have `member` retire the spaces taken over from it now. While a
+    /// hand-over of it is under way or its link is down, it retires them once
+    /// its link opens.
     fn retire_while_staying(self: &Arc<Self>, member: &MemberId) {
         if self.handovers.is_leaving(member) {
             return;
@@ -322,8 +325,8 @@ impl Hub {
                 format!("where shoal resume {id} continues it once that machine is back"),
             ),
             Departure::WentDark => (
-                format!("which the hub took over from machine {from} as it slept"),
-                "where it goes on once that machine wakes".to_owned(),
+                format!("which the hub took over from machine {from} while it was away"),
+                "where it goes on once that machine is back".to_owned(),
             ),
         };
         format!(

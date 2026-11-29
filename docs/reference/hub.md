@@ -716,21 +716,16 @@ A copy the machine cannot remove raises a `space_conflict` alert, naming the
 error and `shoal rm <id>`. The hub asks the machine again the next time it
 connects.
 
-## Hand-over at shutdown
+## Hand-over
 
-A joined machine hands its spaces over as it shuts down, whether it is
-`always_on` or `intermittent`. Under
-[`keep_awake = "handover"`](machine.md#handing-work-over), it also hands over
-the spaces with something to do once its user walks away. So does a
-[pause](machine.md#pausing-a-machine). A machine in no hub keeps its spaces.
-So does the hub's own machine, unless it is paused.
+Under [`keep_awake = "handover"`](machine.md#handing-work-over), a joined
+machine hands the spaces with something to do over to other machines once its
+user walks away. So does a [pause](machine.md#pausing-a-machine). A machine in
+no hub keeps its spaces. So does the hub's own machine, unless it is paused.
 
-The [stop before the shutdown](load.md) saves the agents first. The machine
-then sends the hub the final package of every chat, and of every workspace
-whose worktree is ready except one a CI job runs in. It sends them all at
-once, until a second before logind's `InhibitDelayMaxSec` ends. For a signal,
-it sends them for 15 seconds, which the service definition's stop timeout adds
-to the daemon's own.
+The stop saves the agents first. The machine then sends the hub the final
+package of each chat it hands over, and of each such workspace whose worktree
+is ready except one a CI job runs in, all at once.
 
 For each package that arrives whole, the hub chooses a machine among the other
 connected machines, by its
@@ -745,36 +740,47 @@ reports its capacity, and continues it on the first machine it chooses. When
 this machine's link opens first, the space stays here instead, and a
 `handover_failed` alert names `shoal resume <id>`.
 
-The shutting-down machine reads that choice and tells the hub it leaves the
-space there. The chosen machine then imports the package under the space's
+The machine reads that choice and tells the hub it leaves the space there. The chosen machine then imports the package under the space's
 ID, as `shoal restore` of a kept package does. It queues the agents' restores,
 which continue their sessions. A chat in a workspace's worktree goes where
 that workspace went, once the workspace has continued there. It stays when the
 workspace stays.
 
-A `system_shutdown`, `daemon_stopped` or `handed_over` alert names the machine
-each space went to, or the hub. For a space that stays, it says why: its
+A `handed_over` alert names the machine each space went to, or the hub. For a space that stays, it says why: its
 package did not reach the hub in time, or the hub cannot be reached. A
 space whose leaving the hub did not acknowledge in time may have gone, and the
 alert says so. It keeps no restore here either.
 
-A space that stays restores here at boot as before. A space that went keeps no
-restore here. Once this machine's link opens again, it
-[retires its copy](#retire-a-copy). Work a reboot moved does not come back on
-its own.
+A space that went keeps no restore here. Once the user is back, or this
+machine's link opens again, it [retires its copy](#retire-a-copy).
 
 When the chosen machine fails to continue a space, the space stays here too.
 The hub raises a `handover_failed` alert naming `shoal resume <id>` here and
 `shoal restore <id>`, which takes the space over from the hub's package.
 
+## Shutdown
+
+A joined machine tells the hub as it shuts down, whether it is `always_on` or
+`intermittent`, and keeps its spaces. The hub's own machine and a machine in
+no hub tell nothing.
+
+The [stop before the shutdown](load.md) saves the agents first. The machine
+then sends the notice a [sleep](#sleep-announcement) sends, and the packages a
+sleep sends, but those of the spaces a hand-over sent. It sends until a second
+before logind's `InhibitDelayMaxSec` ends. For a signal, it sends for 15
+seconds, which the service definition's stop timeout adds to the daemon's own.
+
+The hub then [waits for the machine](#takeover-after-going-dark). The machine
+restores its spaces at boot. Once its link opens, it
+[retires its copy](#retire-a-copy) of each space the hub took over meanwhile.
+
 The daemon counts every SIGTERM or SIGINT it receives as a shutdown, on any
 platform. So a logout that ends the daemon, a service manager's stop and
-Ctrl-C of a foreground daemon hand work over too. `shoal daemon restart`,
-`shoal daemon stop` and upgrades hand nothing over.
+Ctrl-C of a foreground daemon tell the hub too. `shoal daemon restart`,
+`shoal daemon stop` and upgrades tell it nothing.
 
-When a shutdown is cancelled after the hand-over, the machine has the hub
-retire its copies of the spaces that went at once, as it does once its link
-opens again.
+When a shutdown is cancelled, the machine tells the hub it stays, and the hub
+no longer waits for it.
 
 ## Sleep announcement
 
@@ -795,42 +801,45 @@ wakes, so a dark wake, such as Power Nap's, changes nothing.
 A machine whose link drops while its last report said it ran on battery below
 5% counts as having announced its sleep at that report.
 
-## Takeover after a sleep
 
-Once a machine that announced its sleep has been away for its
+## Takeover after going dark
+
+A machine goes dark once it announced its sleep or its shutdown. Once it has
+been away for its
 [`[machine] takeover_after_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine),
-the hub takes over each of its spaces that has something to do. A space has something
-to do when:
+the hub takes over each of its spaces that has something to do. A space has
+something to do when:
 
 - its agent was working at the machine's last report;
 - it has a queued agent;
-- the hub holds an event or request for it since the notice. The hub takes
-  over such a space as the event arrives.
+- the hub holds an event or request for it since the machine went dark. The
+  hub takes over such a space as the event arrives.
 
 The hub takes over only a space whose package is current, or lacks only
 changes from less than 15 minutes before the notice. It places each space as
-a [shutdown's hand-over](#hand-over-at-shutdown) does. The machine it chose
+a [hand-over](#hand-over) does. The machine it chose
 continues the space under its ID and queues its agents' restores. A chat in a
 workspace's worktree goes with that workspace, and only together.
 
 A `spaces_taken_over` alert names where the spaces went. The events the hub
 held for them follow them there. A space that no machine can take waits on the
-sleeping machine, and the hub tries again as each machine reports its
-capacity. A space whose package lags more stays, and the
+dark machine, and the hub tries again as each machine reports its capacity. A space whose package lags more stays, and the
 [`machine_unreachable` alert](#unreachable-machines) names it.
 
-The machine retires its copies of the spaces taken over once it wakes. A
-machine that wakes within its wait keeps everything where it was.
+The machine retires its copies of the spaces taken over once its link opens.
+A machine that comes back within its wait, as by waking or booting, keeps
+everything where it was.
 
 The lag limit and the battery level are fixed, not settings.
 
 ## Unreachable machines
 
-The hub takes a space over on its own only after an announced sleep. A machine
-that is awake but lost only the hub keeps working.
+The hub takes a space over on its own only after the machine
+[went dark](#takeover-after-going-dark). A machine that is awake but lost only
+the hub keeps working.
 
-Once an `intermittent` machine, or one that announced its sleep, has been
-unreachable for 30 minutes, the hub records one `machine_unreachable` alert
+Once an `intermittent` machine, or one that went dark, has been unreachable for
+30 minutes, the hub records one `machine_unreachable` alert
 for that drop. The alert names the machine's spaces that had something to do:
 an agent working when its link dropped, a queued agent, or an event the hub
 holds for one since. For each space, it says how far behind the hub's package

@@ -228,9 +228,9 @@ impl Hub {
             went.push(label.as_str());
         }
         if !went.is_empty() {
-            let slept = UnixTime::now().duration_since(dark_at);
+            let away = UnixTime::now().duration_since(dark_at);
             let message = self
-                .taken_over_message(daemon, (from, slept), &went, &decision.name)
+                .taken_over_message(daemon, (from, away), &went, &decision.name)
                 .await;
             (self.notify(
                 daemon,
@@ -265,19 +265,19 @@ impl Hub {
     }
 
     /// What the user reads of the spaces `went`, which the hub took over
-    /// from the machine `from`, asleep for `slept`, to the machine named
+    /// from the machine `from`, dark for `away`, to the machine named
     /// `to`.
     async fn taken_over_message(
         &self,
         daemon: &dyn Daemon,
-        (from, slept): (&MemberId, Duration),
+        (from, away): (&MemberId, Duration),
         went: &[&str],
         to: &str,
     ) -> String {
         let from = self.member_name(daemon, from).await;
         format!(
-            "Machine {from} has slept for {} while its spaces had work to do, so {} continue on machine {to}; {from} removes its copies once it wakes",
-            elapsed(slept),
+            "Machine {from} has been away for {} while its spaces had work to do, so {} continue on machine {to}; {from} removes its copies once it is back",
+            elapsed(away),
             went.join(", "),
         )
     }

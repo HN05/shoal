@@ -282,7 +282,7 @@ impl Hub {
             }
             Call::Stay => {
                 ensure_machine(member)?;
-                self.hear_stay(&member.id);
+                self.hear_stay(&member.id).await;
                 Reply::Delivered
             }
             Call::Kept { space } => {

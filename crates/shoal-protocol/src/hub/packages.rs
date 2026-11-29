@@ -24,47 +24,25 @@ pub struct KeptPackage {
 /// Why a machine hands its spaces over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Leaving {
-    /// It goes away: it shuts down or sleeps, or its user walked away, so
-    /// the hub's own machine, whose daemon the hub needs to place them,
-    /// hands nothing over.
+    /// Its user walked away, or it sleeps once they did, so the hub's own
+    /// machine, whose daemon the hub needs to place them, hands nothing
+    /// over.
     Away,
     /// Its user paused it, and its daemon keeps running, so the hub's own
     /// machine hands over too.
     Paused,
 }
 
-/// The spaces a machine hands over.
+/// The spaces a machine hands over: those with something to do, with the
+/// chats in their worktrees, which follow them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Handing {
-    /// Every space but these, which another hand-over sent or sends, with
-    /// the chats in their worktrees, as it shuts down.
-    AllBut(HashSet<SpaceId>),
-    /// These spaces, which have something to do, as its user walked away,
-    /// with the chats in their worktrees, which follow them.
-    Only(HashSet<SpaceId>),
-}
+pub struct Handing(pub HashSet<SpaceId>);
 
 impl Handing {
-    /// Whether the hand-over takes `space`.
+    /// Whether the hand-over takes `space`: one it names, or a chat in the
+    /// worktree of a workspace it names.
     pub fn takes(&self, space: &Space) -> bool {
-        match self {
-            Self::AllBut(gone) => !Self::holds(gone, space),
-            Self::Only(spaces) => Self::holds(spaces, space),
-        }
-    }
-
-    /// The spaces it names to send, none for one that sends every space
-    /// but those it names.
-    pub fn named(&self) -> HashSet<SpaceId> {
-        match self {
-            Self::Only(spaces) => spaces.clone(),
-            Self::AllBut(_) => HashSet::new(),
-        }
-    }
-
-    /// Whether `spaces` holds `space`, or the workspace whose worktree the
-    /// chat `space` runs in.
-    fn holds(spaces: &HashSet<SpaceId>, space: &Space) -> bool {
+        let spaces = &self.0;
         spaces.contains(&space.id) || space.within().is_some_and(|w| spaces.contains(w))
     }
 }

@@ -25,10 +25,7 @@ fn a_hand_over_of_some_spaces_takes_the_chats_in_their_worktrees() {
     let workspace =
         |id| test_support::space(&test_support::workspace(id, "repo", id, Path::new("/w")));
     let (fix, other) = (workspace("fix"), workspace("other"));
-    let only = Handing::Only([fix.id.clone()].into());
-    assert!(only.takes(&fix) && only.takes(&chat_in("fix")));
-    assert!(!only.takes(&other) && !only.takes(&chat_in("other")));
-    let all_but = Handing::AllBut([fix.id.clone()].into());
-    assert!(!all_but.takes(&fix) && !all_but.takes(&chat_in("fix")));
-    assert!(all_but.takes(&other));
+    let handing = Handing([fix.id.clone()].into());
+    assert!(handing.takes(&fix) && handing.takes(&chat_in("fix")));
+    assert!(!handing.takes(&other) && !handing.takes(&chat_in("other")));
 }

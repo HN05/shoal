@@ -1,5 +1,5 @@
-//! A machine's side of its hand-over as it shuts down, or as its user walks
-//! away or pauses it.
+//! A machine's side of its hand-over as its user walks away or pauses it,
+//! or as it sleeps once they walked away.
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;

@@ -55,7 +55,7 @@ async fn a_pause_hands_over_the_spaces_with_work_and_ends_ci_jobs() {
     let daemon = &fixture.daemon;
     assert_eq!(
         *daemon.handings.lock().unwrap(),
-        [Handing::Only([working.id].into())]
+        [Handing([working.id].into())]
     );
     assert_eq!(*daemon.leavings.lock().unwrap(), [Leaving::Paused]);
     let pause = JobStop::Pause.to_string();

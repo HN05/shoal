@@ -1,7 +1,10 @@
-//! The hub, through which a shutdown, or the user walking away or pausing
-//! the machine, hands this machine's spaces over.
+//! The hub, through which the user walking away or pausing the machine hands
+//! this machine's spaces over, and which a shutdown tells it goes dark.
+use std::collections::HashSet;
+
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Handovers;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::packages::{Handed, Handing, Leaving};
 use tokio::time::Instant;
 
@@ -25,6 +28,10 @@ impl Handovers for Manager {
             let handed = self.hub.hand_over(self, deadline, handing, leaving).await;
             handed.unwrap_or_default()
         })
+    }
+
+    fn announce_shutdown(&self, deadline: Instant, gone: HashSet<SpaceId>) -> BoxFuture<'_, ()> {
+        Box::pin(async move { self.hub.announce_shutdown(self, deadline, &gone).await })
     }
 
     fn stay(&self) -> BoxFuture<'_, ()> {

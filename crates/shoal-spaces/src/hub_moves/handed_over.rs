@@ -38,7 +38,7 @@ impl Spaces {
                 let left = match departure {
                     Departure::HandedOver => format!("which machine {from} handed over"),
                     Departure::WentDark => {
-                        format!("which the hub took over from machine {from} as it slept")
+                        format!("which the hub took over from machine {from} while it was away")
                     }
                 };
                 let message =

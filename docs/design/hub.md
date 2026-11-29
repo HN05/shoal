@@ -487,9 +487,8 @@ them. It keeps a package only as it hands a space over once
 ## Taking over a space
 
 A space continues on another machine from its package, as after a
-`shoal restore` of an offline machine's space, a
-[hand-over at shutdown](#hand-over-at-shutdown) or a
-[takeover after a sleep](#takeover-after-a-sleep). That machine imports the
+`shoal restore` of an offline machine's space, a [hand-over](#hand-over) or a
+[takeover after going dark](#takeover-after-going-dark). That machine imports the
 package under the space's ID. The import's claim makes the space that
 machine's.
 
@@ -498,20 +497,17 @@ its link opens. It alerts the user when its copy changed after the package.
 
 Silence alone never starts a second copy. A machine that lost only the hub
 keeps working. So the hub only alerts the user once an `intermittent` machine,
-or one that announced its sleep, has been unreachable for 30 minutes while its
-spaces had something to do.
+or one that went dark, has been unreachable for 30 minutes while its spaces
+had something to do.
 
-## Hand-over at shutdown
+## Hand-over
 
-A shutdown is no silence. Every machine joined to a hub hands its spaces over
-as it shuts down, whatever its availability. This is not a setting.
-
-The [save-first stop](power.md#the-save-first-stop) runs first. Once it ends, the machine sends the
-final package of every space at once, one stream each, with the start its
-agent would make. Only the sending has to fit in the shutdown's window. Under
-logind that is its delay limit. For a signal it is a budget of its own, which
-the service's stop timeout adds to the drain's, so a slow hub never cuts the
-daemon's drain short.
+A machine hands its spaces with something to do over at once as its user
+walks away under `keep_awake = "handover"`, as it sleeps once they did, or as
+they pause it. The
+[save-first stop](power.md#the-save-first-stop) runs first. Once it ends, the
+machine sends the final package of each space at once, one stream each, with
+the start its agent would make.
 
 The hub keeps each package that arrives whole, as it keeps any. It places the
 space by its own profile, as it places a start, among the other connected
@@ -528,7 +524,7 @@ stays there, without a restore, and the user hears of it. A choice made first
 goes ahead, as any hand-over does, and that machine retires its copy. The hub keeps such a space in memory alone,
 so after the hub's restart `shoal restore` takes it over.
 
-The shutting-down machine reads the placement and says it leaves the space
+The machine that hands over reads the placement and says it leaves the space
 there. Only then does the chosen machine import the package and queue its
 agents' restores. So a machine that gave up waiting keeps its space. One whose
 word went unanswered keeps no restore, since the space may have gone. Nothing
@@ -540,22 +536,39 @@ worktree.
 
 The chosen machine's claim stands though the machine the space came from may
 still be connected. That machine forgets the space's restores, so the space
-does not come back at boot. It retires its copy once its link opens, as after
-any takeover. Work a reboot moved stays where it went.
+does not come back at boot. It retires its copy once its user is back or its
+link opens, as after any takeover.
 
-A space whose package did not arrive keeps its place and restores at boot as
-before.
+A space whose package did not arrive keeps its place.
 
-### Which stops hand over
+## Shutdown
+
+A shutdown is no silence. Every machine joined to a hub, but the hub's own,
+tells the hub as it shuts down, whatever its availability, and the hub then
+[waits for it](#takeover-after-going-dark) as for a sleep. So a reboot inside
+the wait moves nothing.
+
+The [save-first stop](power.md#the-save-first-stop) runs first. Once it ends,
+the machine sends the notice a [sleep](#sleep-announcement) sends, then the
+final packages, as a sleep sends them. It leaves out the spaces a walk-away's
+hand-over sent or sends. Only the sending has to fit in the shutdown's window.
+Under logind that is its delay limit. For a signal it is a budget of its own,
+which the service's stop timeout adds to the drain's, so a slow hub never cuts
+the daemon's drain short.
+
+The machine restores its spaces at boot. One that comes back after the hub
+took some of them over retires its copies once its link opens.
+
+A cancelled shutdown tells the hub that the machine stays, so the hub forgets
+that it went dark.
+
+### Which stops count as a shutdown
 
 The daemon cannot tell a shutdown's signal from a logout's or a service
 stop's. macOS announces no shutdown at all. So on every platform, every signal
-Shoal did not send itself hands work over, as its agents stop anyway. Shoal's
-own restart, stop and upgrades go through its control path and hand nothing
-over.
-
-A cancelled shutdown tells the hub that the machine stays. So the machine
-retires its copies of what went at once, rather than at its next link.
+Shoal did not send itself counts as a shutdown, as its agents stop anyway.
+Shoal's own restart, stop and upgrades go through its control path and tell
+the hub nothing.
 
 ## Sleep announcement
 
@@ -578,27 +591,29 @@ the last report said the machine ran on battery below 5% counts as a sleep
 announced at that report. That report carries whether the machine runs on
 battery, and its level.
 
-### Takeover after a sleep
 
-Once a sleeping machine has stayed away its `takeover_after_minutes`, the hub
-moves each of its spaces that
-[has something to do](../reference/hub.md#takeover-after-a-sleep). An update
-the hub held for a space while the machine sleeps takes the space over as it
+## Takeover after going dark
+
+A machine goes dark once it announced a sleep or a shutdown. Once a dark
+machine has stayed away its `takeover_after_minutes`, the hub moves each of its
+spaces that
+[has something to do](../reference/hub.md#takeover-after-going-dark). An update
+the hub held for a space while the machine is dark takes the space over as it
 arrives. The hub moves only a space whose package is current, or lagged less
-than 15 minutes before the notice. It moves it as a shutdown's hand-over does,
-and holds what it held for the space for the machine it went to. A chat in a
-workspace's worktree goes only with that workspace.
+than 15 minutes before the notice. It moves it as a [hand-over](#hand-over)
+does, and holds what it held for the space for the machine it went to. A chat
+in a workspace's worktree goes only with that workspace.
 
-A space no machine can take waits on the sleeping machine, and the hub tries
+A space no machine can take waits on the dark machine, and the hub tries
 again as each machine reports its capacity. A space that lags more stays, for
-the alert and a manual restore. The machine
-retires the copies taken over once it wakes. One that wakes within its wait
-keeps everything.
+the alert and a manual restore. The machine retires the copies taken over
+once its link opens. One that comes back within its wait keeps everything.
 
 Each machine sets its own wait, since only its user knows how long its
-sleeps last. It tells the hub the value with its availability, and the hub
-keeps the last one in its store, beside the sleep, so a restart of the hub
-changes neither. The lag limit is fixed, not a setting.
+absences last. It tells the hub the value with its availability, and the hub
+keeps the last one in its store, beside the record that the machine went
+dark, so a restart of the hub changes neither. The lag limit is fixed, not a
+setting.
 
 ## Walking away
 
@@ -607,8 +622,8 @@ as [machine](../reference/machine.md#walking-away) says. Under `handover`, the
 machine starts its hand-over at the walk-away or the sleep's announcement,
 whichever comes first. It holds the machine awake until the hub confirms the
 packages, for at most 10 minutes. It retires its copies once the user is back
-or the machine wakes. A shutdown meanwhile still hands over every space that
-did not go.
+or the machine wakes. A shutdown meanwhile tells the hub of every space that
+did not go, as any [shutdown](#shutdown) does.
 
 A machine that admits nothing new says so in its capacity, which placement
 skips. The daemon reads the lid and idle state every few seconds, and only

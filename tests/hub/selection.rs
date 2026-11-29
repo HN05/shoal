@@ -5,8 +5,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    handovers::{machines, running, runs_agent},
     numbers::reroute,
+    shutdowns::{machines, running, runs_agent},
     support::{daemon_client, fixture::Base, printed, wait::wait_for},
 };
 

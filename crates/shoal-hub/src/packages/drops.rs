@@ -179,7 +179,7 @@ fn drop_message(
 ) -> String {
     let mut message = match went_dark {
         true => format!(
-            "Machine {} has slept for {}, and the hub could not take these of its spaces over to another machine.",
+            "Machine {} has been away for {} since it went dark, and the hub could not take these of its spaces over to another machine.",
             machine.name,
             elapsed(away),
         ),

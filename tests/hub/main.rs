@@ -7,7 +7,6 @@ mod demos;
 mod directory;
 mod files;
 mod following;
-mod handovers;
 mod link_calls;
 mod merges;
 mod moves;
@@ -19,6 +18,7 @@ mod selection;
 mod setups;
 mod shared_config;
 mod shared_repositories;
+mod shutdowns;
 mod starts;
 #[path = "../support/mod.rs"]
 mod support;

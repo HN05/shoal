@@ -96,7 +96,7 @@ it is about to sleep, as when its lid closes. It then admits no new work, as
 under `finish`.
 
 On a machine joined to a hub, other than the hub's own, the spaces with
-something to do go to other machines as a [shutdown's hand-over](hub.md#hand-over-at-shutdown) sends
+something to do go to other machines as a [hand-over](hub.md#hand-over) sends
 them. A space has something to do while its agent works on a turn or waits in
 the queue to be restored. Its agent stops as `shoal stop` stops it, saving its
 session, and its final package goes to the hub, which continues it on another
@@ -107,8 +107,8 @@ and the sleep announcement covers them. An alert says where each space went.
 The machine stays awake until the hub confirms every package, for at most 10
 minutes. Before a sleep, the hand-over takes most of the time the platform
 allows and leaves the rest for the sleep's announcement. The machine may then
-sleep. A shutdown meanwhile, even during the hand-over, hands over the spaces
-still here.
+sleep. A shutdown meanwhile, even during the hand-over, [tells the hub](hub.md#shutdown)
+of the spaces still here.
 
 Once the user is back, or the machine wakes from such a sleep, it admits work
 again. It retires its copies of the spaces that went, as after any takeover.

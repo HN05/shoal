@@ -620,8 +620,8 @@ pub trait Memory: Send + Sync {
     fn read_memory(&self, levels: &MemoryLevels) -> Result<MemoryReading>;
 }
 
-/// The hub, through which a machine hands its spaces over as it shuts down, or
-/// as its user walks away or pauses it.
+/// The hub, through which a machine hands its spaces over as its user walks
+/// away or pauses it, and which it tells that it shuts down.
 pub trait Handovers: Send + Sync {
     /// Whether this machine hands its spaces over as it is `leaving`: one
     /// joined to a hub, and the hub's own once paused.
@@ -637,6 +637,16 @@ pub trait Handovers: Send + Sync {
         handing: Handing,
         leaving: Leaving,
     ) -> BoxFuture<'_, Vec<(Space, Handed)>>;
+
+    /// Tell the hub this machine shuts down, and send it the final packages
+    /// of its spaces but those `gone`, which a hand-over sends or sent, by
+    /// `deadline`. The hub waits for it to come back before it takes them
+    /// over. A machine in no hub, and the hub's own, do nothing.
+    fn announce_shutdown(
+        &self,
+        deadline: tokio::time::Instant,
+        gone: HashSet<SpaceId>,
+    ) -> BoxFuture<'_, ()>;
 
     /// Tell the hub this machine stays after all, as once its shutdown was
     /// cancelled or its user came back. The hub retires the spaces it handed

@@ -533,8 +533,9 @@ A [signal to the daemon](daemon.md#signals) stops work as a shutdown does,
 unless a shutdown's stop already did. It records `daemon_stopped` instead of
 `system_shutdown`.
 
-On a machine joined to a hub, the stop then [hands its spaces over](hub.md#hand-over-at-shutdown), and
-the alert names where each went.
+On a machine joined to a hub, the stop then [tells the hub](hub.md#shutdown),
+which continues the spaces with something to do on other machines only once
+this one stays away.
 
 ### What comes back
 

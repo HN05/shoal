@@ -134,7 +134,7 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
     // The laptop is shutting down, so it retires nothing until it says it
     // stays, as once its shutdown was cancelled.
     assert!(hub.handovers.is_leaving(&laptop));
-    hub.hear_stay(&laptop);
+    hub.hear_stay(&laptop).await;
     assert!(!hub.handovers.is_leaving(&laptop));
 }
 
@@ -258,7 +258,7 @@ async fn a_space_the_hub_keeps_stays_on_its_machine_once_that_machine_is_back() 
         MemberId::from("laptop".to_owned()),
         SpaceId::from("plan".to_owned()),
     );
-    hub.hear_stay(&laptop);
+    hub.hear_stay(&laptop).await;
     let stays = alerted(&hub, AlertKind::HandoverFailed).await;
     assert!(stays.contains("laptop is back"), "{stays}");
     assert!(!hub.handovers.keeps(&plan, &laptop));
