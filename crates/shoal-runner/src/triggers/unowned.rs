@@ -14,7 +14,7 @@ use shoal_forge_types::{
     items::{item::ItemState, link::ItemKind, reference::ItemRef},
 };
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin};
+use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin, RunOutcome};
 
 use super::{Configured, firing::Firing};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
@@ -121,7 +121,12 @@ impl Runner {
         for (candidate, tracked) in self.track(&watching, survey, now).await? {
             if due_at(source, &tracked) <= now {
                 let origin = RunOrigin::Source;
-                (self.fire_issue(daemon, &watching, candidate, &tracked, origin, now)).await?;
+                let firing = self.fire_issue(daemon, &watching, candidate, &tracked, origin, now);
+                if let Some(Fired::Ran { run }) = firing.await?
+                    && run.outcome == RunOutcome::Started
+                {
+                    survey.own(tracked.url);
+                }
             }
         }
         Ok(())

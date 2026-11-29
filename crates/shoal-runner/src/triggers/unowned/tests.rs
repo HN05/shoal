@@ -290,3 +290,19 @@ async fn the_listing_shows_when_each_unowned_issue_fires() {
     };
     assert_eq!(listed[0].pending, [pending]);
 }
+
+#[tokio::test]
+async fn two_triggers_matching_one_issue_start_one_agent_in_a_pass() {
+    let plan = "[triggers.plan-main]\non = 'unowned_issue'\nlabel = 'main-broken'\n\
+                agent = 'claude'\nmode = 'plan'\n";
+    let forge = Forge::new(&format!("{FIX_MAIN}{plan}")).await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+
+    pass(fixture, start + 10 * MINUTE).await;
+
+    let started = runs(fixture, "fix-main").await.len() + runs(fixture, "plan-main").await.len();
+    assert_eq!(started, 1);
+    assert_eq!(fixture.recorded.tasks().len(), 1);
+}

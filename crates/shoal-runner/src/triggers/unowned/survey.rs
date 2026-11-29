@@ -44,6 +44,12 @@ impl Survey {
         })
     }
 
+    /// Count `url` as owned for the rest of the pass, once a run started on
+    /// it, so a later trigger that matches it starts none.
+    pub(super) fn own(&mut self, url: ItemRef) {
+        self.owned.insert(url);
+    }
+
     /// The issues of `forge`, the forge repository of `repository`, that
     /// `source` matches while unowned.
     pub(super) async fn unowned(
