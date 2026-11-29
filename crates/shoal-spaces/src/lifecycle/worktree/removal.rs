@@ -71,6 +71,15 @@ pub struct WorktreeRemoval {
 }
 
 impl WorktreeRemoval {
+    /// The workspace's own branch when the removal kept it: only that one is
+    /// its to delete later, and a worktree switched onto another leaves that
+    /// one alone.
+    pub fn kept_branch(&self, workspace: &Workspace) -> Option<&BranchName> {
+        (self.branch.as_ref())
+            .filter(|branch| workspace.branch() == Some(*branch))
+            .filter(|_| !self.branch_outcome.is_deleted())
+    }
+
     pub fn with_children(
         self,
         children: Vec<shoal_protocol::space_names::SpaceName>,
@@ -432,7 +441,9 @@ impl Spaces {
         mut outcome: WorktreeRemoval,
     ) -> WorktreeRemoval {
         let workspace = &worktree.workspace;
-        if let Err(error) = self.remember_kept_branch(daemon, workspace, &outcome).await {
+        if let Some(branch) = outcome.kept_branch(workspace).cloned()
+            && let Err(error) = self.remember_kept_branch(daemon, workspace, branch).await
+        {
             crate::log!(
                 "kept branch of {} not remembered: {error:#}",
                 workspace.name
