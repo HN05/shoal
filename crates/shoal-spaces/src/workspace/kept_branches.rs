@@ -58,18 +58,8 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        outcome: &super::super::lifecycle::WorktreeRemoval,
+        branch: BranchName,
     ) -> Result<()> {
-        // Only the workspace's own branch is its to delete later. A worktree
-        // switched onto another leaves that one alone.
-        let Some(branch) = outcome
-            .branch
-            .clone()
-            .filter(|branch| workspace.branch() == Some(branch))
-            .filter(|_| !outcome.branch_outcome.is_deleted())
-        else {
-            return Ok(());
-        };
         let repo = daemon
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
