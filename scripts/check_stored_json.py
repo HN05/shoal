@@ -5,10 +5,11 @@ It reads each package's `.sql` files under `src/` and `tests/`, and the string
 literals of its Rust files there. It leaves out the store's migrations and
 their tests, which read the shapes older releases stored, but reads the
 schema they generate. `json_each` and `json_tree` may read a bound parameter,
-and a `journal_append` call takes a `json_object` source, whose keys are its
-table's column names. In a Rust literal it reads `->` only when the literal
-holds a keyword of SQL or an operand of SQL follows the arrow, since text
-such as `{name} -> {port}` uses arrows too."""
+a `journal_append` call takes a `json_object` source, whose keys are its
+table's column names, and a `CHECK (json_valid(column))` on a single bare
+column marks that the column holds JSON. In a Rust literal it reads `->` only
+when the literal holds a keyword of SQL or an operand of SQL follows the
+arrow, since text such as `{name} -> {port}` uses arrows too."""
 import re
 import sys
 from dataclasses import dataclass
@@ -50,6 +51,8 @@ SQL_KEYWORD = re.compile(r"\b(?:select|insert|update|delete|from|where|values|jo
 # parameter.
 SQL_OPERAND = re.compile(r"\s*(?:'|-?\d|\?|[:@$]\w)")
 JOURNAL_SOURCE = re.compile(r"\bjournal_append\s*\(", re.IGNORECASE)
+# The mark of a column that holds JSON, with the function as group 1.
+JSON_MARK = re.compile(r"\bcheck\s*\(\s*(json_valid)\s*\(\s*\w+\s*\)\s*\)", re.IGNORECASE)
 JSON_OBJECT = re.compile(r"json_object(?=\s*\()", re.IGNORECASE)
 # A string, a quoted identifier or a comment, each to the end of the text
 # when it is left open; group `name` is an identifier's word.
@@ -123,11 +126,19 @@ def without_journal_sources(sql):
     return sql
 
 
+def without_json_marks(sql):
+    """The [`executable`] *sql* with the function of each `CHECK` that marks a
+    column as JSON blanked."""
+    def blanked(mark):
+        return mark.group(0).replace(mark.group(1), " " * len(mark.group(1)))
+    return JSON_MARK.sub(blanked, sql)
+
+
 def sql_problems(sql, path, line_of, statement=True):
     """Each refused use in *sql*, at the line `line_of` gives its offset.
     Unless *sql* is a `statement`, it reads an arrow only as [`operators`]
     says."""
-    code = without_journal_sources(executable(sql))
+    code = without_json_marks(without_journal_sources(executable(sql)))
     found = [(match, reason) for pattern, reason in FUNCTIONS for match in pattern.finditer(code)]
     found += [(match, PATHS) for match in operators(code, sql, statement)]
     return [Problem(path, line_of(match.start(1)), match.group(1), reason)

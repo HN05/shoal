@@ -136,6 +136,16 @@ class CheckStoredJsonTests(unittest.TestCase):
                    "    json_object('files', json_array(NEW.file)));\n")
         self.assertEqual(self.found(), [("crates/core/src/triggers.sql", 4, "json_array")])
 
+    def test_json_valid_is_read_only_as_a_check_on_a_single_bare_column(self):
+        self.write("crates/core/tests/schema.sql",
+                   "CREATE TABLE t (record TEXT CHECK (json_valid(record)),\n"
+                   "    plan TEXT, CHECK(JSON_VALID(\"plan\")),\n"
+                   "    CHECK (json_valid(record, 6)), CHECK (json_valid(record) AND plan));\n"
+                   "SELECT id FROM t WHERE json_valid(record);\n")
+        self.assertEqual(self.found(), [("crates/core/tests/schema.sql", 3, "json_valid"),
+                                        ("crates/core/tests/schema.sql", 3, "json_valid"),
+                                        ("crates/core/tests/schema.sql", 4, "json_valid")])
+
     def test_the_migrations_are_skipped_and_the_schema_they_generate_is_read(self):
         for path in ("crates/shoal-store/src/migrations.rs",
                      "crates/shoal-store/src/migrations/0300_shapes.sql",

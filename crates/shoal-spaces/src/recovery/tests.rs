@@ -30,14 +30,14 @@ async fn recovery_reads_only_its_executions_without_inspection_details() -> Resu
             .store
             .write(move |db| {
                 db.execute(
-                    "INSERT INTO space_completion(space_id,record) VALUES (?1,'invalid')",
+                    "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"invalid\"')",
                     [&id],
                 )?;
                 seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown)?;
                 seeds::bare_execution(db, "other", &other.id, ExecutionState::Running)?;
                 // A wrapper the daemon cannot read.
                 db.execute(
-                    "UPDATE executions SET wrapper='invalid' WHERE id='other'",
+                    "UPDATE executions SET wrapper='\"invalid\"' WHERE id='other'",
                     [],
                 )?;
                 Ok(())

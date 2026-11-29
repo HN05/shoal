@@ -210,6 +210,11 @@ the [journal](#journal) describes.
 CI's `scripts/check_stored_json.py` refuses any other such SQL. It leaves out
 the migrations, which read the shapes older releases stored.
 
+Each column that holds JSON says so with a `CHECK (json_valid(column))` on the
+column alone, the one use of `json_valid` the check accepts. SQLite then
+refuses text that is no JSON, and the schema tells the tests which columns
+hold records.
+
 ### Migrations
 
 Shoal makes its earlier versions no compatibility promise, and the store

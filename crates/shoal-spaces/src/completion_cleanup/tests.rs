@@ -694,7 +694,7 @@ async fn an_unreadable_ancestor_completion_leaves_other_completions_to_their_cle
         .store
         .write(move |db| {
             db.execute(
-                "INSERT INTO space_completion(space_id,record) VALUES (?1,'not json')",
+                "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"no record\"')",
                 [id],
             )?;
             Ok(())
@@ -718,7 +718,7 @@ async fn an_unreadable_ancestor_completion_leaves_other_completions_to_their_cle
         })
         .await
         .unwrap();
-    assert_eq!(record, "not json");
+    assert_eq!(record, r#""no record""#);
 }
 
 #[tokio::test]

@@ -102,7 +102,7 @@ async fn corrupt_completion(manager: &Fixture, workspace: &Workspace) {
         .store
         .write(move |db| {
             db.execute(
-                "INSERT INTO space_completion(space_id,record) VALUES (?1,'invalid')",
+                "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"invalid\"')",
                 [id],
             )?;
             Ok(())
@@ -355,7 +355,7 @@ async fn removal_check_counts_only_its_executions_without_inspection_details() {
                 seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown)?;
                 // A wrapper the daemon cannot read counts as running.
                 db.execute(
-                    "UPDATE executions SET wrapper='invalid' WHERE id='running'",
+                    "UPDATE executions SET wrapper='\"invalid\"' WHERE id='running'",
                     [],
                 )?;
                 Ok(())
