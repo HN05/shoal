@@ -10,6 +10,11 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The `Absent` stand-in of each interface, for the tests of the crates that
+# implement them.
+test-support = []
+
 [dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
@@ -18,6 +23,7 @@ serde_json.workspace = true
 shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }
+shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 tokio = { workspace = true, features = ["io-util", "sync", "time"] }
