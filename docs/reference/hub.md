@@ -711,9 +711,9 @@ asks the hub which of the spaces it lists under this machine lack a package,
 and sends those again.
 
 The hub keeps one package per space in its state directory. It replaces a
-package only once the new one has arrived whole. It deletes the package once
-the space ends on its machine, as by removal or a move, or once the machine is
-revoked.
+package only once the new one has arrived whole, and refuses one its machine
+built before the one it keeps. It deletes the package once the space ends on
+its machine, as by removal or a move, or once the machine is revoked.
 
 While the disk of its state directory has less free space than
 [`[machine.overload.warning] disk_free_gib`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#overload),

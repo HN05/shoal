@@ -12,7 +12,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::params;
+use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_schedule::placement::snapshot::Request;
 use tokio::sync::OwnedRwLockReadGuard;
@@ -176,6 +176,9 @@ impl Hub {
     /// under its machine. A file that cannot take its place leaves the one
     /// before and its record as they were; one that cannot be recorded, as
     /// once its space ended, goes, and its machine sends the space again.
+    /// A package its machine built before the one the hub keeps is refused
+    /// before it touches that one, as when a regular upload finishes after
+    /// the final package of a shutdown.
     pub(super) async fn place_package(
         &self,
         sent: Sent,
@@ -192,6 +195,14 @@ impl Hub {
             continuation,
             handed_over,
         } = sent;
+        let (id, from) = (space.clone(), member.clone());
+        let kept = self
+            .store
+            .read(move |tx| built_at_of(tx, &id, &from))
+            .await?;
+        if kept.is_some_and(|kept| kept > built_at) {
+            bail!("the hub keeps a newer package of space {space} from this machine");
+        }
         (incoming.persist(&path))
             .map_err(|error| error.error)
             .with_context(|| format!("write {}", path.display()))?;
@@ -338,6 +349,18 @@ fn lacking_of(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
     )?;
     let ids = statement.query_map([member], |row| row.get(0))?;
     Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
+/// When `member` built the package the hub keeps of the space `id`, none
+/// while it keeps none of `member`'s.
+fn built_at_of(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<Option<UnixTime>> {
+    Ok(tx
+        .query_row(
+            "SELECT built_at FROM hub_packages WHERE space_id=?1 AND member_id=?2",
+            params![id, member],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// Whether the hub keeps any package `member` sent but with a hand-over.

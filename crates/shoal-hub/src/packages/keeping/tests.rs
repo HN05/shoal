@@ -1,5 +1,5 @@
 use super::*;
-use crate::packages::tests::{hub, kept, report, send, send_handed_over};
+use crate::packages::tests::{hub, kept, report, send, send_built, send_handed_over};
 
 #[tokio::test]
 async fn the_hub_keeps_the_latest_whole_package_of_a_space_its_machine_has() {
@@ -133,4 +133,19 @@ async fn a_machine_lacks_the_packages_of_its_own_spaces_the_hub_keeps_none_of() 
     let laptop = MemberId::from("laptop".to_owned());
     let lacking = hub.packages_lacking_of(&laptop).await.unwrap();
     assert_eq!(lacking, [SpaceId::from("lacking".to_owned())]);
+}
+
+#[tokio::test]
+async fn a_package_built_before_the_one_the_hub_keeps_leaves_it_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    let (earlier, later) = (UnixTime::from_seconds(100), UnixTime::from_seconds(200));
+    // The shutdown's final package arrives before a regular upload begun
+    // earlier.
+    let last = send_built(&hub, ("laptop", "plan"), b"final", later);
+    last.await.unwrap();
+    let stale = send_built(&hub, ("laptop", "plan"), b"older", earlier).await;
+    assert!(stale.is_err());
+    assert_eq!(kept(&hub, "plan").as_deref(), Some(&b"final"[..]));
 }
