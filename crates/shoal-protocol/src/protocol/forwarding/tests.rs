@@ -1,37 +1,50 @@
 use super::*;
+use crate::alerts::{ListedOn, MarkedOn, ShownAlert};
 use crate::protocol::{AlertMethod, ThreadMethod};
 use crate::threads::{ThreadKind, ThreadOpening};
+use shoal_ids::space_ids::SpaceId;
 
 #[test]
 fn a_withdrawal_targets_a_space_only_when_it_names_the_recipient() {
-    let withdraw = |space: Option<SpaceSelector>| {
+    let withdraw = |space: Option<SpaceSelector>, shown: Option<ShownAlert>| {
         Operation::Alert(AlertMethod::WithdrawAlert {
             id: 7,
-            shown: None,
+            shown,
             space,
             from: None,
         })
     };
-    assert_eq!(withdraw(None).target(), None);
+    assert_eq!(withdraw(None, None).target(), None);
     let space = SpaceSelector::Number(3.into());
-    let named = withdraw(Some(space.clone()));
+    let named = withdraw(Some(space.clone()), None);
     assert_eq!(named.target(), Some(Target::Space(&space)));
+    let shown = ShownAlert {
+        seq: 4,
+        machine: None,
+        space: Some(SpaceId::from("w".to_owned())),
+    };
+    assert_eq!(withdraw(Some(space), Some(shown)).target(), None);
 }
 
 #[test]
-fn a_read_mark_goes_to_the_machine_of_the_space_whose_listing_showed_it() {
-    let mark = |space: Option<SpaceSelector>| {
+fn a_read_mark_follows_a_space_but_stays_with_the_machine_that_listed_it() {
+    let mark = |on: Option<MarkedOn>| {
         Operation::Alert(AlertMethod::MarkAlertsRead {
             alerts: Vec::new(),
             elsewhere: Default::default(),
-            space,
+            on,
         })
     };
     assert_eq!(mark(None).target(), None);
     let space = SpaceSelector::Number(3.into());
-    let listed = mark(Some(space.clone()));
-    assert_eq!(listed.target(), Some(Target::Space(&space)));
-    assert_eq!(listed.forwarding(), Forwarding::Online);
+    let followed = mark(Some(MarkedOn::Space(space.clone())));
+    assert_eq!(followed.target(), Some(Target::Space(&space)));
+    assert_eq!(followed.forwarding(), Forwarding::Online);
+    let listed = MarkedOn::Listed(ListedOn {
+        space: SpaceId::from("w".to_owned()),
+        machine: None,
+    });
+    assert_eq!(mark(Some(listed)).target(), None);
 }
 
 #[test]

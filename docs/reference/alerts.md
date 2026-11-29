@@ -226,6 +226,11 @@ leaves, takes its alerts with it.
 space that moved since it sent the alert. While that machine is offline, the
 withdrawal fails at once, naming the machine and when the hub last saw it.
 
+`alert list --space` for a space on another machine names that machine in
+each row. The listing marks its alerts read there, and Ctrl-W in its picker
+withdraws there. Both fail once the space has moved to another machine since
+the listing; list its alerts again.
+
 ## Limits and retention
 
 Identical unread alerts collapse into one: conflicts, cleanup failures and

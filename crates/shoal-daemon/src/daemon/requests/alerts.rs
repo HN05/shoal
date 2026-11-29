@@ -100,11 +100,11 @@ pub(super) async fn handle(
         AlertMethod::MarkAlertsRead {
             alerts,
             elsewhere,
-            space,
+            on,
         } => {
             manager
                 .coordination
-                .mark_alerts_read(&**manager, caller, alerts, elsewhere, space.as_ref())
+                .mark_alerts_read(&**manager, caller, alerts, elsewhere, on)
                 .await?;
             Body::Ok
         }

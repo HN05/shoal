@@ -4,7 +4,7 @@ use anyhow::Result;
 use futures_util::{FutureExt, future::BoxFuture};
 use tokio::{io::AsyncWrite, net::UnixStream};
 
-use shoal_protocol::hub::routing::Queued;
+use shoal_protocol::hub::{Machine, routing::Queued};
 
 use super::{Manager, approvals::Undecided};
 use crate::{
@@ -71,10 +71,10 @@ impl Answer {
     }
 
     /// The answer as the machine that forwarded its request reads it: the
-    /// attached files it lists are kept on `machine`, this one.
-    pub(super) fn files_kept_on(self, machine: String) -> Self {
+    /// attached files and alerts it lists are kept on `machine`, this one.
+    pub(super) fn kept_on(self, machine: Machine) -> Self {
         let kept = move |mut body: Body| {
-            body.files_kept_on(&machine);
+            body.kept_on(&machine);
             body
         };
         match self {

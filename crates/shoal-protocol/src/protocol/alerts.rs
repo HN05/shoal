@@ -1,4 +1,4 @@
-use crate::space_names::SpaceSelector;
+use crate::{alerts::MarkedOn, space_names::SpaceSelector};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -26,10 +26,9 @@ pub enum AlertMethod {
             shoal_ids::member_ids::MemberId,
             Vec<crate::alerts::MarkedAlert>,
         >,
-        /// A space on the machine that keeps `alerts`, by its ID, which
-        /// finds that machine.
+        /// The machine that keeps `alerts`, none for this one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        space: Option<SpaceSelector>,
+        on: Option<MarkedOn>,
     },
     /// Deletes every alert to the user this machine knows of, read or not,
     /// including the other machines'.
@@ -67,7 +66,8 @@ pub enum AlertMethod {
     WithdrawAlert {
         id: i64,
         /// Where a list showed the alert, which the withdrawal then takes
-        /// alone: a hub may since have given its number to another.
+        /// alone, on the machine that keeps it, in place of `space`: a hub
+        /// may since have given its number to another.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shown: Option<crate::alerts::ShownAlert>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -164,18 +164,23 @@ impl AlertMethod {
                 ..
             }
             | Self::WithdrawAlert {
-                space: Some(space), ..
+                space: Some(space),
+                shown: None,
+                ..
             }
             | Self::MarkAlertsRead {
-                space: Some(space), ..
+                on: Some(MarkedOn::Space(space)),
+                ..
             } => Some(Target::Space(space)),
             // It marks the caller's own agent's turn, whose alert goes out
             // once the turn ends.
             Self::AlertInChat { .. } => None,
             Self::ListAlerts { .. }
             | Self::SendAlert { .. }
-            | Self::WithdrawAlert { space: None, .. }
-            | Self::MarkAlertsRead { space: None, .. }
+            // One that a list showed acts on the machine that listed it,
+            // which the space may have left since.
+            | Self::WithdrawAlert { .. }
+            | Self::MarkAlertsRead { .. }
             | Self::ClearAlerts
             | Self::WatchAlerts { .. } => None,
         }

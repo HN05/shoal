@@ -656,15 +656,50 @@ fn an_answer_for_another_machine_names_the_machine_that_keeps_its_files() {
         },
     }))
     .unwrap();
+    let laptop = crate::hub::Machine {
+        id: "laptop-id".to_owned().into(),
+        name: "laptop".into(),
+    };
     for mut body in [
         Body::Alert(alert.clone()),
         Body::Alerts(vec![alert]),
         Body::PrUpdates(updates),
         Body::LogEntries(vec![logged]),
     ] {
-        body.files_kept_on("laptop");
+        body.kept_on(&laptop);
         let answered = serde_json::to_value(&body).unwrap().to_string();
         assert!(answered.contains(r#""machine":"laptop""#), "{answered}");
         assert!(!answered.contains("/repo/"), "{answered}");
     }
+}
+
+#[test]
+fn an_answer_for_another_machine_names_that_machine_as_keeping_its_alerts() {
+    let alert: Alert = serde_json::from_value(json!({
+        "id": 1, "seq": 1, "created_at": 0, "kind": "message", "sender": "user", "message": "See",
+        "read": false,
+    }))
+    .unwrap();
+    let laptop = crate::hub::Machine {
+        id: "laptop-id".to_owned().into(),
+        name: "laptop".into(),
+    };
+    let desk = crate::hub::Machine {
+        id: "desk-id".to_owned().into(),
+        name: "desk".into(),
+    };
+    let copy = Alert {
+        machine: Some(desk.clone()),
+        ..alert.clone()
+    };
+    let mut body = Body::Alerts(vec![alert, copy]);
+    body.kept_on(&laptop);
+    let Body::Alerts(alerts) = body else {
+        unreachable!()
+    };
+    let keepers: Vec<_> = (alerts.iter())
+        .map(|alert| alert.machine.as_ref().map(|machine| machine.name.as_str()))
+        .collect();
+    // A copy of a third machine's alert stays that machine's.
+    assert_eq!(keepers, [Some("laptop"), Some("desk")]);
 }

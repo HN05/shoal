@@ -1,6 +1,8 @@
 //! Requests about alerts, the one-way notices to the user or a space's
 //! agent.
-use shoal_protocol::alerts::{Alert, AlertCursor, Cleared, MarkedAlert, Sent, ShownAlert};
+use shoal_protocol::alerts::{
+    Alert, AlertCursor, Cleared, ListedOn, MarkedAlert, MarkedOn, Sent, ShownAlert,
+};
 
 use std::collections::BTreeMap;
 
@@ -45,19 +47,14 @@ pub async fn mark_read(
     let method = AlertMethod::MarkAlertsRead {
         alerts,
         elsewhere: Default::default(),
-        space: Some(space),
+        on: Some(MarkedOn::Space(space)),
     };
     request(daemon, method).await
 }
 
-/// Mark `shown` read where each is kept, this machine's or another's, so
-/// they do not come back as new; on the machine of `space` when a listing
-/// of its alerts showed them.
-pub async fn mark_shown_read(
-    daemon: &impl Daemon,
-    shown: &[Alert],
-    space: Option<SpaceSelector>,
-) -> Result<()> {
+/// Mark `shown`, the user's alerts, read where each is kept, this
+/// machine's or another's, so they do not come back as new.
+pub async fn mark_shown_read(daemon: &impl Daemon, shown: &[Alert]) -> Result<()> {
     let mut alerts = Vec::new();
     let mut elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>> = BTreeMap::new();
     for alert in shown {
@@ -73,7 +70,23 @@ pub async fn mark_shown_read(
     let method = AlertMethod::MarkAlertsRead {
         alerts,
         elsewhere,
-        space,
+        on: None,
+    };
+    request(daemon, method).await
+}
+
+/// Mark `shown`, which a listing of a space's alerts answered `listed`
+/// showed, read on the machine that answered it, so they do not come back
+/// as new; refused once the space left that machine.
+pub async fn mark_listed_read(
+    daemon: &impl Daemon,
+    shown: &[Alert],
+    listed: ListedOn,
+) -> Result<()> {
+    let method = AlertMethod::MarkAlertsRead {
+        alerts: shown.iter().map(MarkedAlert::of).collect(),
+        elsewhere: Default::default(),
+        on: Some(MarkedOn::Listed(listed)),
     };
     request(daemon, method).await
 }

@@ -296,11 +296,9 @@ impl Coordination {
     }
 
     /// Delete the unread alert `id` that `caller`, or the user without one,
-    /// sent, to the space `recipient` names when it names one, which its
-    /// recipient need not read after all; the one a list `shown` it as when
-    /// it names one, on the machine that keeps it. A read alert stays; a
-    /// correction follows it. A recipient another machine has refuses it
-    /// here, which sends the request on to that machine, where the alert is.
+    /// sent: the one a list `shown` it as when it names one, else the one
+    /// to the space `recipient` names when it names one. A read alert
+    /// stays; a correction follows it.
     pub async fn withdraw_alert(
         &self,
         daemon: &dyn Daemon,
@@ -309,48 +307,82 @@ impl Coordination {
         id: i64,
         shown: Option<ShownAlert>,
     ) -> Result<Alert> {
+        match shown {
+            Some(shown) => self.withdraw_shown(daemon, caller, id, shown).await,
+            None => self.withdraw_numbered(daemon, caller, recipient, id).await,
+        }
+    }
+
+    /// Delete the unread alert `id` that `caller` sent where a list showed
+    /// it as `shown`: on the machine that keeps it, and for a space's alert
+    /// only while that space is there.
+    async fn withdraw_shown(
+        &self,
+        daemon: &dyn Daemon,
+        caller: Option<&Caller>,
+        id: i64,
+        shown: ShownAlert,
+    ) -> Result<Alert> {
+        if let Some(machine) = shown.machine.clone() {
+            // The alert is that machine's own there.
+            let shown = ShownAlert {
+                machine: None,
+                ..shown
+            };
+            return withdraw_elsewhere(daemon, &machine, id, Some(shown), caller).await;
+        }
+        if let Some(space) = &shown.space {
+            super::listed_here(daemon, space).await?;
+        }
+        let withdrawn = Withdrawn {
+            id,
+            seq: Some(shown.seq),
+            sender: caller.map(|caller| caller.space_id.clone()),
+            recipient: shown.space,
+        };
+        self.store.write(move |tx| withdrawn.delete(tx)).await
+    }
+
+    /// Delete the unread alert `id` that `caller` sent, to the space
+    /// `recipient` names when it names one. A recipient another machine
+    /// has refuses it here, which sends the request on to that machine,
+    /// where the alert is.
+    async fn withdraw_numbered(
+        &self,
+        daemon: &dyn Daemon,
+        caller: Option<&Caller>,
+        recipient: Option<&SpaceSelector>,
+        id: i64,
+    ) -> Result<Alert> {
         let recipient = match recipient {
             Some(recipient) => Some(daemon.spaces().space(recipient).await?.id),
             None => None,
         };
-        let seq = match shown {
-            Some(ShownAlert {
-                seq,
-                machine: Some(machine),
-            }) => {
-                return withdraw_elsewhere(daemon, &machine, id, Some(seq), caller).await;
-            }
-            Some(ShownAlert { seq, machine: None }) => Some(seq),
-            None => None,
-        };
-        if seq.is_none()
-            && recipient.is_none()
+        if recipient.is_none()
             && let Some(withdrawn) = self.withdraw_kept_elsewhere(daemon, caller, id).await?
         {
             return Ok(withdrawn);
         }
-        let sender = caller.map(|caller| caller.space_id.clone());
         let withdrawn = Withdrawn {
             id,
-            seq,
-            sender,
+            seq: None,
+            sender: caller.map(|caller| caller.space_id.clone()),
             recipient,
         };
         self.store.write(move |tx| withdrawn.delete(tx)).await
     }
 }
 
-/// Withdraw the alert `id` that the machine `machine` keeps, the one at
-/// `seq` when it names one, as `caller`, on that machine.
+/// Withdraw the alert `id` that the machine `machine` keeps, the one a
+/// list `shown` it as there when it names one, as `caller`, on that
+/// machine.
 async fn withdraw_elsewhere(
     daemon: &dyn Daemon,
     machine: &MemberId,
     id: i64,
-    seq: Option<i64>,
+    shown: Option<ShownAlert>,
     caller: Option<&Caller>,
 ) -> Result<Alert> {
-    // The alert is that machine's own there.
-    let shown = seq.map(|seq| ShownAlert { seq, machine: None });
     let withdraw = AlertMethod::WithdrawAlert {
         id,
         shown,

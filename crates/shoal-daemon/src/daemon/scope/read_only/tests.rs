@@ -57,7 +57,7 @@ async fn read_only_scope_reads_without_changing() {
             Operation::Alert(crate::protocol::AlertMethod::MarkAlertsRead {
                 alerts: Vec::new(),
                 elsewhere: Default::default(),
-                space: None,
+                on: None,
             }),
             // Its review gate may queue a review.
             Operation::Merging(MergingMethod::PreviewMerge {

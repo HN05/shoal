@@ -189,6 +189,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
     let shown_as = |seq, machine: Option<&str>| ShownAlert {
         seq,
         machine: machine.map(|machine| machine.to_owned().into()),
+        space: None,
     };
     for stale in [shown_as(place + 1, None), shown_as(place, Some("desk"))] {
         let withdrawn = manager

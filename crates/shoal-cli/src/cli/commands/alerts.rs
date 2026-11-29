@@ -21,7 +21,7 @@ use crate::{
     installed::{Executable, arguments::arguments_with},
 };
 use shoal_protocol::{
-    alerts::{Alert, AlertCursor, Sender, ShownAlert},
+    alerts::{Alert, AlertCursor, ListedOn, Sender, ShownAlert},
     protocol::AlertsFor,
     space_names::SpaceSelector,
 };
@@ -64,8 +64,7 @@ pub(super) async fn list(ctx: &CommandContext<AlertListArgs>, args: AlertListArg
     // Shown once: exactly what this listing showed does not come back as
     // new.
     if listing.marks_read && !args.keep_unread && !shown.is_empty() {
-        let space = shown_on(&listing.to, &shown);
-        alerts::mark_shown_read(&ctx.paths, &shown, space).await?;
+        mark_read(ctx, &listing.to, &shown).await?;
     }
     if !picked && args.unread && matches!(listing.to, AlertsFor::User) {
         remaining(ctx, &shown, args.keep_unread).await?;
@@ -73,13 +72,22 @@ pub(super) async fn list(ctx: &CommandContext<AlertListArgs>, args: AlertListArg
     Ok(code)
 }
 
-/// The space whose machine keeps the alerts a listing for `to` `shown`, by
-/// the ID they name, which a later space never takes, as its number may.
-fn shown_on(to: &AlertsFor, shown: &[Alert]) -> Option<SpaceSelector> {
+/// Mark the alerts a listing for `to` `shown` read: a space's on the
+/// machine that answered the listing, which the space may have left since,
+/// and the user's where each is kept.
+async fn mark_read(ctx: &Context, to: &AlertsFor, shown: &[Alert]) -> Result<()> {
+    match listed_on(to, shown) {
+        Some(listed) => alerts::mark_listed_read(&ctx.paths, shown, listed).await,
+        None => alerts::mark_shown_read(&ctx.paths, shown).await,
+    }
+}
+
+/// Where a listing for `to` that `shown` was answered, for one of a
+/// space's alerts: the space by the ID they name, which a later space never
+/// takes, as its number may, and the machine that answered.
+fn listed_on(to: &AlertsFor, shown: &[Alert]) -> Option<ListedOn> {
     match to {
-        AlertsFor::Space { .. } => (shown.iter())
-            .find_map(|alert| alert.recipient.as_ref())
-            .map(|recipient| SpaceSelector::id(&recipient.id)),
+        AlertsFor::Space { .. } => shown.first().and_then(ListedOn::of),
         AlertsFor::User | AlertsFor::Every => None,
     }
 }

@@ -52,7 +52,7 @@ use crate::protocol::Operation;
 
 /// Answer a request from `caller`, whose scope token is `scope`; one
 /// another machine forwarded here names this machine as keeping the
-/// attached files it lists.
+/// attached files and alerts it lists.
 pub(super) async fn operation(
     server: &Server,
     operation: Operation,
@@ -66,7 +66,7 @@ pub(super) async fn operation(
     // stack within a request as deep as a removal of nested spaces.
     let answer = Box::pin(handle(server, operation, caller, scope)).await?;
     Ok(match machine {
-        Some(machine) => answer.files_kept_on(machine.name),
+        Some(machine) => answer.kept_on(machine),
         None => answer,
     })
 }

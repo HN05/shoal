@@ -8,9 +8,9 @@ use anyhow::{Result, ensure};
 use rusqlite::Connection;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
-    alerts::{Cleared, MarkedAlert},
+    alerts::{Cleared, ListedOn, MarkedAlert, MarkedOn},
     hub::alerts::AlertMarks,
-    protocol::AlertsFor,
+    protocol::{AlertMethod, AlertsFor, Operation},
     space_names::SpaceSelector,
 };
 use shoal_store::Write;
@@ -73,24 +73,21 @@ impl Coordination {
         Ok(chosen(merged(here, elsewhere), unread_only, limit))
     }
 
-    /// Mark exactly the alerts read that `alerts` name of this machine's:
-    /// the user's, as `caller` may read them, and those for the agents of
-    /// the spaces its scope reaches, whose agents then do not receive them
-    /// again; and those to the user that `elsewhere` numbers for each other
-    /// machine that keeps them, which the hub passes on to it. A request
-    /// routed by the space `on`, whose machine keeps `alerts`, marks none
-    /// once that space is not here.
+    /// Mark exactly the alerts read that `alerts` name, on the machine
+    /// `on` names, which keeps them: of this machine's, the user's, as
+    /// `caller` may read them, and those for the agents of the spaces its
+    /// scope reaches, whose agents then do not receive them again; and
+    /// those to the user that `elsewhere` numbers for each other machine
+    /// that keeps them, which the hub passes on to it.
     pub async fn mark_alerts_read(
         &self,
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
         alerts: Vec<MarkedAlert>,
         elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>>,
-        on: Option<&SpaceSelector>,
+        on: Option<MarkedOn>,
     ) -> Result<()> {
-        if let Some(on) = on {
-            daemon.spaces().space(on).await?;
-        }
+        let alerts = kept_here(daemon, caller, alerts, on).await?;
         let recipients = (self.store).read(move |db| recipients(db, &alerts)).await?;
         let mut users = Vec::new();
         let mut spaces: BTreeMap<SpaceId, Vec<MarkedAlert>> = BTreeMap::new();
@@ -184,6 +181,60 @@ impl Coordination {
         self.notifications.mark_copies(machine, &marks);
         daemon.relay().mark_alerts_elsewhere(machine, marks).await
     }
+}
+
+/// Those of `alerts` this machine keeps, as `on` says: none once they are
+/// marked on the other machine that answered the listing that showed them.
+/// Alerts routed by their space, or listed here, are marked only while
+/// their space is here.
+async fn kept_here(
+    daemon: &dyn Daemon,
+    caller: Option<&Caller>,
+    alerts: Vec<MarkedAlert>,
+    on: Option<MarkedOn>,
+) -> Result<Vec<MarkedAlert>> {
+    match on {
+        None => {}
+        Some(MarkedOn::Space(space)) => drop(daemon.spaces().space(&space).await?),
+        Some(MarkedOn::Listed(ListedOn {
+            space,
+            machine: None,
+        })) => super::listed_here(daemon, &space).await?,
+        Some(MarkedOn::Listed(ListedOn {
+            space,
+            machine: Some(machine),
+        })) => {
+            mark_listed_elsewhere(daemon, caller, &machine, space, alerts).await?;
+            return Ok(Vec::new());
+        }
+    }
+    Ok(alerts)
+}
+
+/// Mark `alerts`, which the machine `machine` listed of the space `space`'s
+/// alerts, read as `caller` on that machine, where they are its own.
+async fn mark_listed_elsewhere(
+    daemon: &dyn Daemon,
+    caller: Option<&Caller>,
+    machine: &MemberId,
+    space: SpaceId,
+    alerts: Vec<MarkedAlert>,
+) -> Result<()> {
+    let marks = AlertMethod::MarkAlertsRead {
+        alerts,
+        elsewhere: BTreeMap::new(),
+        on: Some(MarkedOn::Listed(ListedOn {
+            space,
+            machine: None,
+        })),
+    };
+    let operation = Operation::Alert(marks);
+    <()>::try_from(
+        daemon
+            .relay()
+            .ask_member(machine, operation, caller)
+            .await?,
+    )
 }
 
 /// The alerts for the space `recipient`, or for every recipient without

@@ -114,6 +114,13 @@ A sender that moved since thus still finds it. While that machine is offline,
 the withdrawal fails at once and names it: a withdrawal that waited could remove
 an alert after the user read it.
 
+A space's alerts are listed by the machine that has the space, and each
+listed alert names that machine. The read marks after the listing, and a
+withdrawal picked from it, go to that machine alone. Once the space has moved,
+that machine refuses them instead of passing them on. The machine it moved to
+places its alerts in an order of its own, so an alert there can share the
+number and place the list showed.
+
 ### Alerts to many agents
 
 `send --all` and `--repo` are meant for all work in progress, such as telling

@@ -23,6 +23,19 @@ pub use routing::{Reader, Recipients, Route};
 pub use sending::sent_alert;
 pub use sending::{recipient, send_with_files};
 
+/// Refuse a request that acts on what a list showed of the alerts of the
+/// space `id` once that space is not on this machine, which answered the
+/// list: the machine it moved to places its alerts in an order of its own.
+/// The refusal names no absent space, so the request goes to no other
+/// machine.
+async fn listed_here(daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+    anyhow::ensure!(
+        daemon.spaces().find_space(id).await?.is_some(),
+        "space {id} left the machine that listed its alerts; list them again"
+    );
+    Ok(())
+}
+
 impl Coordination {
     /// Record an event and wake watchers. Failures are logged, never returned:
     /// an alert of Shoal's must not fail the operation it describes.

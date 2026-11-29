@@ -550,13 +550,15 @@ impl std::error::Error for RemoteError {}
 
 impl Body {
     /// The answer as a machine other than `machine`, which answered it,
-    /// reads it: the attached files it lists are kept there, so it names
-    /// that machine where it named their copies' paths.
+    /// reads it: the attached files and alerts it lists are kept there, so
+    /// it names that machine where it named their copies' paths, and as
+    /// the machine of each alert.
     #[expect(
         clippy::wildcard_enum_match_arm,
-        reason = "only a body that lists attached files names where they are kept"
+        reason = "only a body that lists attached files or alerts names where they are kept"
     )]
-    pub fn files_kept_on(&mut self, machine: &str) {
+    pub fn kept_on(&mut self, keeper: &crate::hub::Machine) {
+        let machine = keeper.name.as_str();
         match self {
             Self::AttachedFiles(files) => {
                 (files.iter_mut()).for_each(|file| file.copy.kept_on(machine));
@@ -564,9 +566,9 @@ impl Body {
             Self::LogEntries(entries) => {
                 (entries.iter_mut()).for_each(|entry| entry.files_kept_on(machine));
             }
-            Self::Alert(alert) => alert.files_kept_on(machine),
+            Self::Alert(alert) => alert.kept_on(keeper),
             Self::Alerts(alerts) | Self::PrUpdates(crate::links::Updates { alerts, .. }) => {
-                (alerts.iter_mut()).for_each(|alert| alert.files_kept_on(machine));
+                (alerts.iter_mut()).for_each(|alert| alert.kept_on(keeper));
             }
             Self::SpaceThread(thread) | Self::CurrentThread(Some(thread)) => {
                 thread.files_kept_on(machine);

@@ -304,7 +304,7 @@ async fn mark_read(ctx: &Context, notifications: &[Alert]) -> Result<()> {
     if unread.is_empty() {
         return Ok(());
     }
-    alerts::mark_shown_read(&ctx.paths, &unread, None).await
+    alerts::mark_shown_read(&ctx.paths, &unread).await
 }
 
 async fn inbox_rows(ctx: &Context) -> Result<Entries> {

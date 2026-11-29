@@ -173,16 +173,21 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
         .await
         .is_err()
     );
-    // A listing of a space no longer here showed it: nothing here is read.
-    let gone = SpaceSelector::id(&"gone".to_owned().into());
+    // A listing here of a space no longer here showed it: nothing here is
+    // read, and the refusal names no absent space to follow elsewhere.
+    let gone = shoal_protocol::alerts::MarkedOn::Listed(shoal_protocol::alerts::ListedOn {
+        space: "gone".to_owned().into(),
+        machine: None,
+    });
     let listed_elsewhere = manager.coordination.mark_alerts_read(
         &*manager,
         Some(&as_parent),
         vec![below],
         Default::default(),
-        Some(&gone),
+        Some(gone),
     );
-    assert!(listed_elsewhere.await.is_err());
+    let refused = listed_elsewhere.await.unwrap_err();
+    assert_eq!(crate::refusal::Refusal::absent_space(&refused), None);
     assert!(
         !(manager.agents.unread_messages(&child.id).await.unwrap())
             .alerts

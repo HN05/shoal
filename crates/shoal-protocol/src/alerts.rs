@@ -2,7 +2,7 @@
 //! kinds.
 use std::path::PathBuf;
 
-use crate::space_names::SpaceName;
+use crate::space_names::{SpaceName, SpaceSelector};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -239,8 +239,9 @@ pub struct Alert {
     /// Shoal's copies of the files attached to it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<crate::files::SentFile>,
-    /// The other joined machine that keeps it, for an alert to the user
-    /// another machine recorded; none for this machine's own.
+    /// The other joined machine that keeps it: one that recorded an alert
+    /// to the user, or answered a request for a space's alerts there; none
+    /// for this machine's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<crate::hub::Machine>,
 }
@@ -252,6 +253,13 @@ impl Alert {
         for file in &mut self.files {
             file.copy.kept_on(machine);
         }
+    }
+
+    /// The alert as a machine other than `machine`, which answered with
+    /// it, reads it: kept there, with its files.
+    pub fn kept_on(&mut self, machine: &crate::hub::Machine) {
+        self.files_kept_on(&machine.name);
+        self.machine.get_or_insert_with(|| machine.clone());
     }
 
     /// The paths of Shoal's copies of its files that this machine keeps.
@@ -286,6 +294,52 @@ pub struct ShownAlert {
     pub seq: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<shoal_ids::member_ids::MemberId>,
+    /// The space it is for, none for the user. The request acts on it only
+    /// while that space is on that machine, since another machine places
+    /// its alerts in an order of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<SpaceId>,
+}
+
+impl ShownAlert {
+    pub fn of(alert: &Alert) -> Self {
+        Self {
+            seq: alert.seq,
+            machine: (alert.machine.as_ref()).map(|machine| machine.id.clone()),
+            space: (alert.recipient.as_ref()).map(|recipient| recipient.id.clone()),
+        }
+    }
+}
+
+/// The machine that answered a listing of the space `space`'s alerts,
+/// none for the one a request goes to. A request that marks what it showed
+/// acts there alone, and only while the space is there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ListedOn {
+    pub space: SpaceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<shoal_ids::member_ids::MemberId>,
+}
+
+impl ListedOn {
+    /// Where the listing that showed `alert` was answered, for an alert to
+    /// a space.
+    pub fn of(alert: &Alert) -> Option<Self> {
+        Some(Self {
+            space: alert.recipient.as_ref()?.id.clone(),
+            machine: (alert.machine.as_ref()).map(|machine| machine.id.clone()),
+        })
+    }
+}
+
+/// The machine that keeps the alerts a request marks read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkedOn {
+    /// The one that has the space now, which the request goes to.
+    Space(SpaceSelector),
+    /// The one that answered the listing that showed them.
+    Listed(ListedOn),
 }
 
 /// An alert as a request that acts on one it was shown names it: by its
