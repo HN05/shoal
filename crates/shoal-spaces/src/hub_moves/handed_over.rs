@@ -26,7 +26,7 @@ impl Spaces {
     ) -> Result<()> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
-        daemon.fetch_package(id, &file).await?;
+        daemon.relay().fetch_package(id, &file).await?;
         let package = Package::File(std::fs::File::open(&file)?);
         match self.import_moved(package, &Claim::Takeover, true).await? {
             ImportedMove::Arrived { arrived, carried } => {

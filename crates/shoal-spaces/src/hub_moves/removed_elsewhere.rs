@@ -30,7 +30,7 @@ impl Spaces {
             }
             Err(missing) => missing,
         };
-        let Ok(Some(machine)) = daemon.record_keeper(selector).await else {
+        let Ok(Some(machine)) = daemon.hub().record_keeper(selector).await else {
             return Err(missing);
         };
         let space = record_kept_on(daemon, &machine, selector, caller).await?;
@@ -69,7 +69,7 @@ impl Spaces {
             return Ok(());
         }
         let selector = SpaceSelector::id(id);
-        if let Ok(Some(machine)) = daemon.record_keeper(&selector).await {
+        if let Ok(Some(machine)) = daemon.hub().record_keeper(&selector).await {
             bail!(
                 "machine {} keeps the record of removed space {id}; restore it there, or open it here with shoal move {id} -o FILE, then shoal restore --from FILE",
                 machine.name
@@ -88,7 +88,7 @@ async fn record_kept_on(
 ) -> Result<RemovedSpace> {
     let space = selector.clone();
     let asking = Operation::Removal(RemovalMethod::RemovedSpace { space });
-    match daemon.ask_machine(machine, asking, caller).await? {
+    match daemon.relay().ask_machine(machine, asking, caller).await? {
         Body::RemovedSpaces(spaces) => (spaces.into_iter().next()).with_context(|| {
             format!(
                 "machine {} keeps no record of space {selector}",

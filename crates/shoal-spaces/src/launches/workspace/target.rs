@@ -177,6 +177,7 @@ impl Spaces {
                 match state.parent.clone().here()? {
                     Some(repository) => {
                         daemon
+                            .repositories()
                             .repository(crate::repository::Selector::from(repository))
                             .await?
                     }
@@ -227,6 +228,7 @@ impl Spaces {
             .await?)
             .with_context(|| format!("no current registered repository; {hint}"))?;
         daemon
+            .repositories()
             .repository(crate::repository::Selector::from(id))
             .await
     }
@@ -242,7 +244,7 @@ impl Spaces {
         (workspaces, fetches, caller): (&[Workspace], bool, Option<&Caller>),
     ) -> Result<()> {
         let context = self.launch_read_context(&repo.id, caller).await?;
-        let pull = daemon.pull_request(&context, &pull, caller).await?;
+        let pull = daemon.items().pull_request(&context, &pull, caller).await?;
         match fetches {
             true => workspace::pull_creation(workspaces, repo, pull, creation).await,
             false => pull_settled(workspaces, repo, &pull, creation),

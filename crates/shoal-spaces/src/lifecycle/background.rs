@@ -96,7 +96,7 @@ impl Spaces {
         if let Some(requester) = requester {
             let about = About::space(&space.name, &space.id);
             let alert = NewAlert::shoal(kind, about, message.clone());
-            let queued = daemon.queue_alert(requester, alert, true);
+            let queued = daemon.messages().queue_alert(requester, alert, true);
             match queued.await {
                 Ok(_) => return,
                 Err(error) => log!("removal failure not sent to {requester}: {error:#}"),

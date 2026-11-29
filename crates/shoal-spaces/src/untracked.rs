@@ -49,7 +49,7 @@ impl Spaces {
     /// is changing.
     pub async fn untracked_worktrees(&self, daemon: &dyn Daemon) -> Result<Vec<UntrackedWorktree>> {
         let mut untracked = Vec::new();
-        for repo in daemon.repositories().await? {
+        for repo in daemon.repositories().all().await? {
             let Some(_guard) = self.gates.try_lock_git(&repo.id) else {
                 continue;
             };
@@ -89,7 +89,7 @@ impl Spaces {
             .into_iter()
             .map(|w| w.part.path)
             .collect();
-        let seed = daemon.verified_seed_worktree(repo, root).await;
+        let seed = daemon.seeds().verified_seed_worktree(repo, root).await;
         let review_runs = ShoalDir::new(root, &repo.id, Contents::ReviewRuns);
         Ok(OwnedWorktrees {
             tracked,

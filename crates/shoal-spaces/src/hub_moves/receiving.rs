@@ -67,7 +67,7 @@ impl Spaces {
                 }
                 Body::ImportedMove(imported)
             }
-            Err(error) => daemon.failure(&error),
+            Err(error) => daemon.operations().failure(&error),
         };
         protocol::write(&mut stream, &Response::new(request_id, body)).await?;
         drop(guard);
@@ -173,6 +173,7 @@ impl Spaces {
                 let space = self.space(&SpaceSelector::id(id)).await?;
                 let text = arrived_message(&space, from);
                 daemon
+                    .messages()
                     .queue_agent_message(id, AlertKind::SpaceMoved, text)
                     .await
             };

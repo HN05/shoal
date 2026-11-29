@@ -30,7 +30,9 @@ impl Spaces {
             destination(mark)
         );
         let kind = AlertKind::ChatMessageUnsent;
-        let told = daemon.queue_agent_message_next_turn(&space.id, kind, message);
+        let told = daemon
+            .messages()
+            .queue_agent_message_next_turn(&space.id, kind, message);
         if let Err(error) = told.await {
             crate::log!("unsent final message of {} not told: {error:#}", space.name);
         }

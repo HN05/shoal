@@ -78,7 +78,12 @@ impl Spaces {
             let lookup = lookups.get(&(kind, target.clone())).cloned();
             let local = match lookup {
                 Some(Lookup::Cleared(_)) => None,
-                _ => (daemon.cleared_locally(blocked.repository.as_ref(), kind, &target)).await?,
+                _ => {
+                    (daemon
+                        .queue()
+                        .cleared_locally(blocked.repository.as_ref(), kind, &target))
+                    .await?
+                }
             };
             if let Some(found_now) = local.map(Lookup::Cleared).or(lookup) {
                 found.insert((kind, target), found_now);

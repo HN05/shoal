@@ -30,6 +30,7 @@ impl Spaces {
     ) -> Result<Workspace> {
         let (initial, _completion) = self.lock_pr_gate(selector).await?;
         let (repo, _git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(initial.repository()))
             .await?;
         let workspace = self.workspace_by_id(&initial.id).await?;
@@ -137,7 +138,7 @@ impl Spaces {
             .write(move |tx| {
                 store::require_ready(tx, &workspace.id)?;
                 ensure!(
-                    (records.agents().other_executions(
+                    (records.executions().other_executions(
                         tx,
                         Some(&workspace.id),
                         caller_execution.as_ref()
@@ -200,7 +201,7 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 ensure!(
-                    (records.agents().other_executions(
+                    (records.executions().other_executions(
                         tx,
                         Some(&id),
                         caller_execution.as_ref()

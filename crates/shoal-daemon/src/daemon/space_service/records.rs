@@ -16,8 +16,8 @@ use shoal_protocol::model::{LinkedItem, Relation, Repository, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::state::AgentState;
 use shoal_spaces::daemon::{
-    AgentRecord, AgentRecords, AlertRecords, Dropped, LeaseRecords, LinkRecords, NumberRecords,
-    RepositoryRecords, ReviewRecords,
+    AgentRecord, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords, NumberRecords,
+    QueueRecords, RepositoryRecords, ReviewRecords, TurnRecords, WakeRecords,
 };
 
 use crate::daemon::{
@@ -45,7 +45,19 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         self
     }
 
-    fn agents(&self) -> &dyn AgentRecords {
+    fn turns(&self) -> &dyn TurnRecords {
+        self
+    }
+
+    fn wakes(&self) -> &dyn WakeRecords {
+        self
+    }
+
+    fn executions(&self) -> &dyn ExecutionRecords {
+        self
+    }
+
+    fn queue(&self) -> &dyn QueueRecords {
         self
     }
 
@@ -115,7 +127,7 @@ impl LinkRecords for SpaceRecords {
     }
 }
 
-impl AgentRecords for SpaceRecords {
+impl TurnRecords for SpaceRecords {
     /// With recovery's healthy readings on, an OOM-killed agent also waits
     /// for them.
     fn agent_record(&self, db: &Connection, id: &SpaceId) -> Result<AgentRecord> {
@@ -131,7 +143,9 @@ impl AgentRecords for SpaceRecords {
     fn agent_state(&self, db: &Connection, id: &SpaceId) -> Result<Option<AgentState>> {
         Ok(turn_state::current(db, id)?.map(|status| status.state))
     }
+}
 
+impl WakeRecords for SpaceRecords {
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         turn_retry::cancel(tx, id)?;
         wake_timers::cancel(tx, id)
@@ -140,7 +154,9 @@ impl AgentRecords for SpaceRecords {
     fn turn_retry(&self, db: &Connection, id: &SpaceId) -> Result<Option<TurnRetry>> {
         turn_retry::get(db, id)
     }
+}
 
+impl ExecutionRecords for SpaceRecords {
     fn other_executions(
         &self,
         db: &Connection,
@@ -154,14 +170,6 @@ impl AgentRecords for SpaceRecords {
         executions::running_agents(db, id)
     }
 
-    fn queued_agent(&self, db: &Connection, id: &SpaceId) -> Result<Option<Agent>> {
-        shoal_agents::queue::store::queued_agent(db, id)
-    }
-
-    fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
-        shoal_agents::queue::store::launch_waits_to_open(db, id)
-    }
-
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         executions::forget_space(tx, id)
     }
@@ -172,6 +180,16 @@ impl AgentRecords for SpaceRecords {
 
     fn interrupt_executions(&self, tx: &Write<'_>) -> Result<()> {
         executions::interrupt_running(tx)
+    }
+}
+
+impl QueueRecords for SpaceRecords {
+    fn queued_agent(&self, db: &Connection, id: &SpaceId) -> Result<Option<Agent>> {
+        shoal_agents::queue::store::queued_agent(db, id)
+    }
+
+    fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+        shoal_agents::queue::store::launch_waits_to_open(db, id)
     }
 }
 
@@ -200,7 +218,7 @@ impl ReviewRecords for SpaceRecords {
 }
 
 impl RepositoryRecords for SpaceRecords {
-    fn repositories(&self, db: &Connection) -> Result<Vec<Repository>> {
+    fn all(&self, db: &Connection) -> Result<Vec<Repository>> {
         shoal_repositories::records::all(db)
     }
 

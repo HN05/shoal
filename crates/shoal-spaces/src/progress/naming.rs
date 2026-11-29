@@ -111,6 +111,7 @@ impl Spaces {
         let repository = (space.repository_id.as_ref())
             .context("a space without a repository names an issue by its URL")?;
         let repository = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(
                 &crate::repository::Selector::from(repository),
             ))

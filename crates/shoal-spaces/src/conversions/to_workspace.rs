@@ -51,6 +51,7 @@ impl Spaces {
         let chat = self.convertible_chat(selector).await?;
         let repository = (chat.repository_id.clone()).context("the chat has no repository")?;
         let settings = daemon
+            .settings()
             .repository_settings_with_templates(&repository)
             .await?;
         crate::config::modes::ensure_startable_in(&settings.modes, &conversion.mode)?;
@@ -105,7 +106,7 @@ impl Spaces {
             // Not an agent that waits in the agent queue, which the handoff
             // could not replace once the chat is a workspace.
             let space = self.space(&SpaceSelector::id(&chat.id)).await?;
-            daemon.ensure_replaceable(&space).await?;
+            daemon.agents().ensure_replaceable(&space).await?;
         }
         let narrowing = change.permissions.applied_to(chat.narrowing);
         Ok(Converting {
@@ -203,9 +204,12 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<Vec<String>> {
         let checkout = self.chat_checkout_path(daemon, chat).await?;
-        let OpenIssue { url, title, .. } = daemon.read_open_issue(&checkout, input).await?;
+        let OpenIssue { url, title, .. } = daemon.items().read_open_issue(&checkout, input).await?;
         let selector = SpaceSelector::id(&chat.id);
-        (daemon.set_issue(&selector, &url.into(), (Some(title), claim), caller)).await
+        (daemon
+            .links()
+            .set_issue(&selector, &url.into(), (Some(title), claim), caller))
+        .await
     }
 
     /// Refuses while the space's agent has yet to restart after another

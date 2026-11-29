@@ -84,7 +84,7 @@ impl Spaces {
         // A parent on another machine stays, so a restore keeps it.
         let parent = match parent {
             Some(parent) => Some(parent),
-            None => daemon.parent_elsewhere(&workspace.id).await?,
+            None => daemon.hub().parent_elsewhere(&workspace.id).await?,
         };
         let (agents, last_sessions) = self.saved_agents(&workspace.id, carried_on)?;
         // The agents carrying on in the chat keep the session files.
@@ -159,7 +159,7 @@ impl Spaces {
         // A parent on another machine stays, so a move or restore keeps it.
         let parent = match space.parent.clone() {
             Some(parent) => Some(parent),
-            None => daemon.parent_elsewhere(&space.id).await?,
+            None => daemon.hub().parent_elsewhere(&space.id).await?,
         };
         Ok(RemovedSpace {
             space_id: space.id,
@@ -216,6 +216,7 @@ impl Spaces {
             return Ok(true);
         }
         let settings = daemon
+            .settings()
             .workspace_settings(workspace)
             .await?
             .into_settings()

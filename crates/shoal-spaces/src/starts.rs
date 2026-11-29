@@ -152,7 +152,7 @@ impl Spaces {
             true => Ok(()),
             false => {
                 let blockers = preparing.blockers.clone();
-                daemon.check_blockers(repository, blockers).await
+                daemon.queue().check_blockers(repository, blockers).await
             }
         }
     }
@@ -202,7 +202,10 @@ impl Spaces {
             return Ok(());
         };
         let mut selector = SpaceSelector::id(&space.id);
-        let allowed = daemon.ensure_may_replace(caller, &mut selector, true).await;
+        let allowed = daemon
+            .agents()
+            .ensure_may_replace(caller, &mut selector, true)
+            .await;
         ScopeRefusal::of(allowed)
     }
 
@@ -275,8 +278,12 @@ impl Spaces {
         let Some(issue) = &preparing.issue else {
             return Ok(None);
         };
-        let checkout = daemon.repository(repository.clone()).await?.path;
-        let read = StartIssue::from(daemon.read_open_issue(&checkout, issue).await?);
+        let checkout = daemon
+            .repositories()
+            .repository(repository.clone())
+            .await?
+            .path;
+        let read = StartIssue::from(daemon.items().read_open_issue(&checkout, issue).await?);
         Ok(Some(StartIssue {
             claim: preparing.claim,
             ..read

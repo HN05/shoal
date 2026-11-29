@@ -139,7 +139,10 @@ impl Spaces {
             std::iter::once(&parties.target.id).chain(parties.chats.iter().map(|chat| &chat.id));
         for id in spaces {
             let selector = SpaceSelector::id(id);
-            (daemon.stop_space_manually(&selector, false, QueuedLaunches::Cancel)).await?;
+            (daemon
+                .agents()
+                .stop_space_manually(&selector, false, QueuedLaunches::Cancel))
+            .await?;
         }
         Ok(())
     }
@@ -275,6 +278,7 @@ impl Spaces {
 
     async fn has_code(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<bool> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await?;

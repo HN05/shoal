@@ -19,10 +19,11 @@ impl Spaces {
     pub async fn retire_space(&self, daemon: &dyn Daemon, space: &Space) -> Result<String> {
         let selector = SpaceSelector::id(&space.id);
         daemon
+            .agents()
             .stop_space(&selector, StopRequest::taken_over())
             .await?;
         let unsaved = self.retired_work(daemon, space).await?;
-        daemon.hand_over_assignees(&space.id).await?;
+        daemon.assignees().hand_over_assignees(&space.id).await?;
         self.detach_behind(space, &[]).await?;
         let inspection = InspectionPolicy::GitOnly;
         let removed = (self.remove_packaged(daemon, space, &[], unsaved, inspection, None)).await;

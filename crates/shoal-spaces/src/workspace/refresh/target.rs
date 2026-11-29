@@ -70,6 +70,7 @@ impl Spaces {
             return self.copy_target(daemon, workspace, copied, caller).await;
         }
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         match &workspace.head {
@@ -134,7 +135,7 @@ impl Spaces {
     ) -> Result<Target> {
         let context = ItemContext::space(SpaceSelector::id(&workspace.id));
         let pull = ItemInput::Number(number.get());
-        let pull = daemon.pull_request(&context, &pull, caller).await?;
+        let pull = daemon.items().pull_request(&context, &pull, caller).await?;
         Ok(Target::PrHead(pull_head(pull)?))
     }
 

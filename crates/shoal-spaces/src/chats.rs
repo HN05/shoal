@@ -45,7 +45,9 @@ impl Spaces {
         };
         let repository = match (&workspace, repository) {
             (Some(workspace), _) => workspace.repository_id.clone(),
-            (None, Some(repository)) => Some(daemon.repository(repository).await?.id),
+            (None, Some(repository)) => {
+                Some(daemon.repositories().repository(repository).await?.id)
+            }
             (None, None) => None,
         };
         self.record_new_chat(daemon, repository, workspace.as_ref(), new)
@@ -168,6 +170,7 @@ impl Spaces {
             Some(id) => ChatHome {
                 repository: Some(
                     daemon
+                        .repositories()
                         .repository(crate::repository::Selector::from(id))
                         .await?,
                 ),
@@ -194,7 +197,7 @@ impl Spaces {
         place: Option<crate::sessions::Origin>,
     ) -> Result<Chat> {
         ensure!(
-            !daemon.agents_suspended(),
+            !daemon.queue().agents_suspended(),
             "Shoal is stopping work for a shutdown or a daemon stop; start the chat once it is over"
         );
         let below = parent.map(|parent| (parent, self.space_removals.clone()));
@@ -211,7 +214,7 @@ impl Spaces {
             .await?;
         let chat = (self.give_tmp_dir(chat, home.repository.as_ref())).await?;
         if let Some(place) = place {
-            daemon.take_chat_place(&chat.id, place).await?;
+            daemon.places().take_chat_place(&chat.id, place).await?;
         }
         Ok(chat)
     }
@@ -230,6 +233,7 @@ impl Spaces {
             Some(id) => ChatHome {
                 repository: Some(
                     daemon
+                        .repositories()
                         .repository(crate::repository::Selector::from(&id))
                         .await?,
                 ),
@@ -375,6 +379,7 @@ impl Spaces {
         match &chat.repository_id {
             Some(id) => Ok(Some(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(id))
                     .await?,
             )),
@@ -582,11 +587,10 @@ fn recorded(
     let reached = root
         .map(|root| super::tree::subtree(db, root))
         .transpose()?;
-    let repositories: HashMap<RepositoryId, Repository> =
-        (records.repositories().repositories(db)?)
-            .into_iter()
-            .map(|repository| (repository.id.clone(), repository))
-            .collect();
+    let repositories: HashMap<RepositoryId, Repository> = (records.repositories().all(db)?)
+        .into_iter()
+        .map(|repository| (repository.id.clone(), repository))
+        .collect();
     db.prepare(
         "SELECT chats.id,space.repository_id,space.name,
                     space.created_at AS started_at,

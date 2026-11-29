@@ -77,6 +77,7 @@ impl Spaces {
             return Ok(());
         };
         let (_repo, _git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(target.repository()))
             .await?;
         let sides = self.sides(daemon, target, into, request).await?;
@@ -96,6 +97,7 @@ impl Spaces {
             return Ok(Folded::default());
         };
         let (_repo, _git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(target.repository()))
             .await?;
         let state = self.reserve_lifecycle(&into.id, WorkspaceState::Updating);
@@ -145,7 +147,7 @@ impl Spaces {
         into: &Workspace,
         request: &Absorb,
     ) -> Result<Sides> {
-        let settings = daemon.workspace_settings(into).await?;
+        let settings = daemon.settings().workspace_settings(into).await?;
         let method = (request.method.or(settings.merge.method)).unwrap_or(MergeMethod::Merge);
         let branch = target.require_branch("absorbing its branch")?.clone();
         let message = squash_message(method, request.message.as_deref())?;
@@ -155,6 +157,7 @@ impl Spaces {
         });
         Ok(Sides {
             repo: daemon
+                .repositories()
                 .repository(crate::repository::Selector::from(target.repository()))
                 .await?
                 .path,

@@ -15,11 +15,11 @@ impl Spaces {
     /// its shell after a failed launch. A record the daemon cannot read
     /// counts as no session.
     pub async fn session_spaces(&self, daemon: &dyn Daemon, spaces: &[Space]) -> HashSet<SpaceId> {
-        let agents = (daemon.running_agents().await).unwrap_or_else(|error| {
+        let agents = (daemon.executions().running_agents().await).unwrap_or_else(|error| {
             log!("agents unreadable for their sessions: {error:#}");
             Vec::new()
         });
-        let owned = (daemon.owned_places(None).await).unwrap_or_else(|error| {
+        let owned = (daemon.places().owned_places(None).await).unwrap_or_else(|error| {
             log!("places unreadable for their sessions: {error:#}");
             Vec::new()
         });
@@ -45,7 +45,7 @@ impl Spaces {
             if !owns || settings.contains_key(&space.id) {
                 continue;
             }
-            if let Ok(resolved) = daemon.space_settings(space).await {
+            if let Ok(resolved) = daemon.settings().space_settings(space).await {
                 settings.insert(space.id.clone(), resolved);
             }
         }

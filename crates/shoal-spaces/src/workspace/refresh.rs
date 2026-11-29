@@ -67,6 +67,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<Refreshed> {
         let (repo, _git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let reserved = self
@@ -93,7 +94,7 @@ impl Spaces {
     /// branch as the checkout has it.
     async fn sync_default_branch(&self, daemon: &dyn Daemon, workspace: &Workspace) {
         let repository = (workspace.repository()).into();
-        if let Err(error) = daemon.sync_repository(&repository).await {
+        if let Err(error) = daemon.syncs().sync_repository(&repository).await {
             log!(
                 "refresh of {} goes on with the local default branch: {error:#}",
                 workspace.name

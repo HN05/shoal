@@ -139,7 +139,9 @@ impl Spaces {
             }
         };
         if let Some(tracked) = tracked {
-            return Ok(modes::shapes(&daemon.tracked_settings(&tracked)?.modes));
+            return Ok(modes::shapes(
+                &daemon.settings().tracked_settings(&tracked)?.modes,
+            ));
         }
         self.local_launch_modes(daemon, &launch, caller).await
     }
@@ -158,7 +160,10 @@ impl Spaces {
     }
 
     async fn target_modes(&self, daemon: &dyn Daemon, target: ConfigTarget) -> Result<ModeShapes> {
-        let settings = daemon.target_settings_with_templates(target).await?;
+        let settings = daemon
+            .settings()
+            .target_settings_with_templates(target)
+            .await?;
         Ok(modes::shapes(&settings.modes))
     }
 

@@ -91,7 +91,7 @@ impl Spaces {
             !path.starts_with(fs::canonicalize(&self.paths.state)?),
             "workspace path is inside Shoal state"
         );
-        for other in daemon.repositories().await? {
+        for other in daemon.repositories().all().await? {
             ensure!(
                 !overlaps(&path, &other.path),
                 "workspace path overlaps repository checkout {}",

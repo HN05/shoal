@@ -36,8 +36,13 @@ impl Spaces {
         let _guard = self.gates.lock_git(workspace.repository()).await;
         let workspace = self.workspace_by_id(&workspace.id).await?;
         self.verify_worktree(daemon, &workspace).await?;
-        let settings = daemon.workspace_settings(&workspace).await?.into_settings();
+        let settings = daemon
+            .settings()
+            .workspace_settings(&workspace)
+            .await?
+            .into_settings();
         let repository = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let caches = crate::caches::directories(&repository, &settings.caches)?;
@@ -74,7 +79,7 @@ impl Spaces {
         chat: Chat,
     ) -> Result<BTreeMap<String, OsString>> {
         let id = chat.id.clone();
-        let mut values = daemon.chat_environment(chat).await?;
+        let mut values = daemon.agents().chat_environment(chat).await?;
         values.extend(env::chat_environment(&id, &self.paths));
         Ok(values)
     }

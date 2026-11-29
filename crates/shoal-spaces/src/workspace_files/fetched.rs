@@ -36,7 +36,7 @@ impl Spaces {
 
     async fn fetched_home(&self, daemon: &dyn Daemon, located: &Located) -> Result<ShoalDir> {
         if let Some(selector) = repository_of(located)? {
-            match daemon.repository(selector).await {
+            match daemon.repositories().repository(selector).await {
                 Ok(repository) => return Ok(ShoalDir::of(&repository, Contents::Fetched)),
                 Err(error) if NotRegistered::refused(&error) => {}
                 Err(error) => return Err(error),

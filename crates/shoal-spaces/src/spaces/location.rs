@@ -53,7 +53,7 @@ impl Spaces {
         if acting.is_some_and(|acting| !acting.reaches_other_machines()) {
             return Ok(everywhere);
         }
-        match daemon.hub_view(caller).await {
+        match daemon.hub().hub_view(caller).await {
             Ok(elsewhere) => everywhere.elsewhere = elsewhere,
             Err(error) => everywhere.unreachable = Some(format!("{error:#}")),
         }
@@ -76,7 +76,7 @@ impl Spaces {
         if let Some(space) = self.seen_here(daemon, caller, selector).await? {
             return Ok(Located::Here(Box::new(space)));
         }
-        let view = (daemon.hub_view(caller).await)
+        let view = (daemon.hub().hub_view(caller).await)
             .with_context(|| format!("no space {selector} here, and the hub cannot be asked"))?;
         if let Some(view) = &view
             && let Some(listed) = view.selected(selector).map_err(anyhow::Error::msg)?
@@ -140,7 +140,7 @@ impl Spaces {
         caller: Option<&Caller>,
         machines: &[String],
     ) -> Result<Vec<Located>> {
-        let view = (daemon.hub_view(caller).await?).context(
+        let view = (daemon.hub().hub_view(caller).await?).context(
             "this machine joined no hub, so it runs every space it has; leave out --machine",
         )?;
         let mut found = Vec::new();
@@ -189,7 +189,7 @@ impl Spaces {
     /// A walk down the tree crosses into it. None, logged, while the hub
     /// cannot be asked.
     async fn view_below(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> Option<HubView> {
-        match daemon.hub_view(caller).await {
+        match daemon.hub().hub_view(caller).await {
             Ok(view) => view,
             Err(error) => {
                 log!("the other machines' spaces below are left out: {error:#}");

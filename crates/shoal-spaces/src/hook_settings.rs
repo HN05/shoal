@@ -32,13 +32,14 @@ impl Spaces {
         workspace: &Workspace,
         kind: HookKind,
     ) -> Result<Option<PathBuf>> {
-        let layers = daemon.workspace_layers(workspace).await?;
+        let layers = daemon.settings().workspace_layers(workspace).await?;
         ensure_lease_hook_readable(kind, layers.rejected_worktree_file.as_deref())?;
         let settings = self.config.current().resolve(&layers)?;
         let Some(command) = kind.command(&settings) else {
             return Ok(None);
         };
         let repository = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         // The caller renders the hook's [env] with the temporary directory,
@@ -78,7 +79,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<BTreeMap<String, std::ffi::OsString>> {
-        let settings = daemon.workspace_settings(workspace).await?;
+        let settings = daemon.settings().workspace_settings(workspace).await?;
         let repository = Some(workspace.repository());
         (self.environment_from_settings(daemon, workspace, repository, &settings, false)).await
     }
@@ -94,6 +95,7 @@ impl Spaces {
         let repository = match repository {
             Some(id) => Some(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(id))
                     .await?,
             ),

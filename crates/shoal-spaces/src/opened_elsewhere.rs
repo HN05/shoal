@@ -34,7 +34,7 @@ impl Spaces {
     /// machine's outbox while the hub cannot be reached. A machine's refusal
     /// is only logged, since what happened here stands.
     pub async fn tell_other_machines(&self, daemon: &dyn Daemon, id: &SpaceId, followed: Followed) {
-        let machines = daemon.other_machines().await;
+        let machines = daemon.machines().other_machines().await;
         let told = (machines.iter()).map(|machine| tell(daemon, machine, id, followed));
         join_all(told).await;
     }
@@ -77,7 +77,7 @@ impl Spaces {
 }
 
 async fn tell(daemon: &dyn Daemon, machine: &Member, id: &SpaceId, followed: Followed) {
-    let told = daemon.tell_machine(machine, followed.operation(id));
+    let told = daemon.relay().tell_machine(machine, followed.operation(id));
     if let Err(error) = told.await {
         crate::log!(
             "machine {} did not follow {followed:?} of {id}: {error:#}",

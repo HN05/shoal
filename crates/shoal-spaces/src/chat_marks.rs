@@ -96,8 +96,8 @@ impl Spaces {
         space: &Space,
     ) -> Result<ExecutionId> {
         let execution = caller.and_then(Caller::execution_id);
-        let (execution, agent) = daemon.agent_turn(space, execution).await?;
-        let settings = daemon.space_settings(space).await?;
+        let (execution, agent) = daemon.callers().agent_turn(space, execution).await?;
+        let settings = daemon.settings().space_settings(space).await?;
         ensure!(
             settings.integration(&agent).reports_turn_ends(),
             "agent {agent} has no Shoal hook that ends its turns; give the text to shoal send instead"
@@ -193,7 +193,7 @@ impl Spaces {
         execution: Option<&ExecutionId>,
         prompt: Option<String>,
     ) -> Result<()> {
-        daemon.note_interaction(selector).await;
+        daemon.agents().note_interaction(selector).await;
         let space = self.space(selector).await?;
         let (turn, id) = (execution.cloned(), space.id.clone());
         let records = self.records.clone();

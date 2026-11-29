@@ -20,7 +20,7 @@ impl Spaces {
         };
         let followed = async {
             match pushed_merge(plan).await? {
-                Some(pushed) => daemon.follow_pushed_merge(pushed).await,
+                Some(pushed) => daemon.merges().follow_pushed_merge(pushed).await,
                 None => Ok(()),
             }
         };

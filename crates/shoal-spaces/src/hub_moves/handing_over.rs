@@ -54,10 +54,11 @@ impl Spaces {
             return Ok((None, self.config.current().resolve(&Default::default())?));
         };
         let repository = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(id))
             .await?;
         let url = crate::repository::remote_url_from_source(&repository.source).await?;
-        let settings = daemon.repository_settings(id).await?;
+        let settings = daemon.settings().repository_settings(id).await?;
         let origin = url.map(|url| shoal_protocol::repository::url_key(&url));
         Ok((origin, settings))
     }

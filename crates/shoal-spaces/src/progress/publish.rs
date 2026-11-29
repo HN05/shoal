@@ -135,10 +135,10 @@ impl Spaces {
     /// published once every PR shows it.
     pub async fn publish_progress(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let space = self.space(&SpaceSelector::id(id)).await?;
-        if !daemon.acting_settings(&space).await?.pr.progress {
+        if !daemon.settings().acting_settings(&space).await?.pr.progress {
             return Ok(());
         }
-        let _gates = daemon.lock_change_gates(id, &[]).await?;
+        let _gates = daemon.pull_requests().lock_change_gates(id, &[]).await?;
         let (query, records) = (id.to_owned(), self.records.clone());
         let (stored, urls) = (self.store)
             .read(move |db| {
@@ -210,7 +210,7 @@ impl Spaces {
         pull: &ItemRef,
         section: Option<&str>,
     ) -> Result<()> {
-        let forge = daemon.space_forge(space).await?;
+        let forge = daemon.items().space_forge(space).await?;
         let account = self.forges.agent_account();
         pull.belongs_to(&forge)?;
         let (number, url) = (pull.pull()?, pull.to_string());
@@ -228,7 +228,9 @@ impl Spaces {
             ..Edit::default()
         });
         let item = (ItemKind::Pr, number.get(), url);
-        let applied = daemon.apply_own(&space.id, &forge, &account, item, &action);
+        let applied = daemon
+            .pull_requests()
+            .apply_own(&space.id, &forge, &account, item, &action);
         applied.await?;
         Ok(())
     }

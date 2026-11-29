@@ -99,7 +99,7 @@ impl Spaces {
             Ok(space) => return Ok(Located::Here(Box::new(space))),
             Err(missing) => missing,
         };
-        match daemon.machine_of(selector).await {
+        match daemon.hub().machine_of(selector).await {
             Ok(Some((machine, listed))) => Ok(Located::Elsewhere {
                 space: Box::new(listed),
                 machine: Box::new(machine),

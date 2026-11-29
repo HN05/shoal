@@ -29,7 +29,7 @@ impl Spaces {
         if listed(machine, origin).is_none_or(|agents| agents.iter().any(|name| name == agent)) {
             return Ok(());
         }
-        let machines = daemon.joined_machines().await?;
+        let machines = daemon.machines().joined_machines().await?;
         bail!(refusal(machine, &machines, origin, agent))
     }
 }

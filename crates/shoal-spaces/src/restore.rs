@@ -50,7 +50,7 @@ impl Spaces {
             return self.take_over_from_package(daemon, takeover, caller).await;
         }
         if let Some(id) = selector.given_id() {
-            daemon.refuse_live_elsewhere(id).await?;
+            daemon.hub().refuse_live_elsewhere(id).await?;
             self.refuse_kept_elsewhere(daemon, id).await?;
         }
         self.reopen_space(daemon, selector, caller).await
@@ -105,7 +105,12 @@ impl Spaces {
         }
         let reopened = Followed::Reopened(CloseCause::Removal);
         self.tell_other_machines(daemon, id, reopened).await;
-        warnings.extend(daemon.relink_space(id, &removed.links, caller).await);
+        warnings.extend(
+            daemon
+                .links()
+                .relink_space(id, &removed.links, caller)
+                .await,
+        );
         let session_files = self
             .restore_agents(daemon, &removed, id, &mut warnings)
             .await;
@@ -234,8 +239,8 @@ impl Spaces {
             )));
         };
         let here = self.find_space(&parent.id).await?;
-        if here.is_none() && daemon.runs_elsewhere(&parent.id).await {
-            return match daemon.reaches_elsewhere(caller, &parent.id).await? {
+        if here.is_none() && daemon.hub().runs_elsewhere(&parent.id).await {
+            return match daemon.hub().reaches_elsewhere(caller, &parent.id).await? {
                 true => self.scoped_chat_refusal(daemon, removed, caller).await,
                 false => Ok(Some(format!(
                     "{name} was below {}, outside this space's scope, so restoring it is the user's",
@@ -404,12 +409,16 @@ impl Spaces {
             return Ok(None);
         };
         let (repository, space) = (removed.repository_id.clone(), removed.space_id.clone());
-        let elsewhere =
-            self.find_space(&parent.id).await?.is_none() && daemon.runs_elsewhere(&parent.id).await;
+        let elsewhere = self.find_space(&parent.id).await?.is_none()
+            && daemon.hub().runs_elsewhere(&parent.id).await;
         let taken = match elsewhere {
             true => {
-                (daemon.ensure_parent_elsewhere(Some(&space), repository.as_ref(), &parent.id))
-                    .await
+                (daemon.hub().ensure_parent_elsewhere(
+                    Some(&space),
+                    repository.as_ref(),
+                    &parent.id,
+                ))
+                .await
             }
             false => {
                 let id = parent.id.clone();
@@ -479,7 +488,9 @@ async fn queue_carried_review(
     else {
         return;
     };
-    let queued = daemon.queue_carried_review(&removed.space_id, review);
+    let queued = daemon
+        .reviews()
+        .queue_carried_review(&removed.space_id, review);
     if let Err(error) = queued.await {
         warnings.push(format!(
             "the review it carried is not queued here: {error:#}"

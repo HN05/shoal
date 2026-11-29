@@ -31,7 +31,7 @@ impl Spaces {
             && let Some(stacked) =
                 (restack.base.stacked_workspaces.iter()).find(|stacked| stacked.id == *id)
         {
-            daemon.restack(stacked, restack).await?;
+            daemon.pull_requests().restack(stacked, restack).await?;
         }
         Ok(above)
     }

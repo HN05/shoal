@@ -32,7 +32,9 @@ impl Spaces {
         }
         let message = taken_over(absorbed);
         let kind = crate::alerts::AlertKind::SpaceAbsorbed;
-        let queued = daemon.queue_agent_message(&absorbed.into.id, kind, message);
+        let queued = daemon
+            .messages()
+            .queue_agent_message(&absorbed.into.id, kind, message);
         if let Err(error) = queued.await {
             log!("absorb of {} not told: {error:#}", absorbed.space.id);
         }

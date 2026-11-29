@@ -178,6 +178,7 @@ impl Spaces {
         repository_id: &RepositoryId,
     ) -> Result<Vec<git::RemoteHead>> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(repository_id))
             .await?;
         let mut heads = Vec::new();
@@ -197,8 +198,12 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<bool> {
-        daemon.fetch_default_branch(workspace.repository()).await?;
+        daemon
+            .syncs()
+            .fetch_default_branch(workspace.repository())
+            .await?;
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let default = git::default_branch::locate(&repo.path, DefaultBranchLookup::Cached).await?;
@@ -367,8 +372,8 @@ impl Spaces {
         daemon: &dyn Daemon,
         repository: impl Into<crate::repository::Selector>,
     ) -> Result<Vec<Branch>> {
-        let repo = daemon.repository(repository.into()).await?;
-        daemon.ensure_available(&repo.id).await?;
+        let repo = daemon.repositories().repository(repository.into()).await?;
+        daemon.repositories().ensure_available(&repo.id).await?;
         git::existing_branch::list(&repo.path).await
     }
 
@@ -417,7 +422,10 @@ impl Spaces {
         new: super::NewWorkspace<'_>,
         restores: Option<shoal_ids::checkpoint_numbers::CheckpointNumber>,
     ) -> Result<OpenedWorkspace> {
-        let (repo, git) = daemon.lock_repository(repository.into()).await?;
+        let (repo, git) = daemon
+            .repositories()
+            .lock_repository(repository.into())
+            .await?;
         let options = NewWorktreeOptions {
             git_profile: new.git_profile,
             path: new.path.as_deref(),

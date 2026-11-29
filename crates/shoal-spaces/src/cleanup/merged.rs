@@ -143,7 +143,7 @@ async fn idle_candidate(
         return Ok(None);
     }
     if let Some(repository) = space.worktree().and(space.repository_id.as_ref())
-        && !daemon.default_branch_fresh(repository).await
+        && !daemon.syncs().default_branch_fresh(repository).await
     {
         return Ok(None);
     }
@@ -173,7 +173,7 @@ async fn idle_deadline(
     space: &Space,
     now: UnixTime,
 ) -> Result<Option<UnixTime>> {
-    let settings = daemon.space_settings(space).await?;
+    let settings = daemon.settings().space_settings(space).await?;
     let Some(delay) = settings.cleanup.merged.delay() else {
         return Ok(None);
     };

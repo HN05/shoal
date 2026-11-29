@@ -99,20 +99,21 @@ impl Spaces {
         selector: &SpaceSelector,
     ) -> Result<Inspection> {
         let workspace = self.workspace(selector).await?;
-        let simulators = daemon.list_simulators(Some(&workspace.id)).await?;
+        let simulators = daemon.leases().list_simulators(Some(&workspace.id)).await?;
         let SpaceRecords {
             issues,
             pr_cleanup,
             completion,
         } = self.space_records(daemon, &workspace.id).await?;
         let places = (daemon
+            .places()
             .owned_places(Some(workspace.id.clone()))
             .await?
             .into_iter())
         .map(|(_, place)| place)
         .collect();
         let selector = SpaceSelector::id(&workspace.id);
-        let resources = daemon.list_resources(Some(&selector)).await?;
+        let resources = daemon.leases().list_resources(Some(&selector)).await?;
         let mut inspection = self
             .store
             .read(move |db| {
@@ -130,7 +131,10 @@ impl Spaces {
                 })
             })
             .await?;
-        daemon.annotate_stops(&mut inspection.executions).await;
+        daemon
+            .executions()
+            .annotate_stops(&mut inspection.executions)
+            .await;
         Ok(inspection)
     }
 
@@ -178,8 +182,8 @@ impl Spaces {
     /// Drops the in-memory bookkeeping of a workspace that no longer exists.
     pub async fn forget_workspace(&self, daemon: &dyn Daemon, id: &SpaceId) {
         self.usage.forget_workspace(id);
-        daemon.forget_rejected_config(id);
-        daemon.forget_workspace_executions(id).await;
+        daemon.config_rejections().forget_rejected_config(id);
+        daemon.stops().forget_workspace_executions(id).await;
     }
 }
 

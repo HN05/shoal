@@ -64,7 +64,7 @@ pub async fn sweep(daemon: &dyn Daemon, state: &mut State) -> Result<()> {
         // Squash and rebase merges show only on the fetched default branch.
         // Any other evidence comes from what the remotes advertise now,
         // never from remote-tracking refs, which may be stale or unmapped.
-        if !daemon.default_branch_fresh(&repository_id).await {
+        if !daemon.syncs().default_branch_fresh(&repository_id).await {
             continue;
         }
         let Some(heads) = state.advertised(daemon, &repository_id).await else {
@@ -86,6 +86,7 @@ pub async fn sweep(daemon: &dyn Daemon, state: &mut State) -> Result<()> {
 /// access stalled does not answer.
 async fn checkout_answers(daemon: &dyn Daemon, repository_id: &RepositoryId) -> Result<bool> {
     let repo = daemon
+        .repositories()
         .repository(crate::repository::Selector::from(repository_id))
         .await?;
     Ok(!daemon

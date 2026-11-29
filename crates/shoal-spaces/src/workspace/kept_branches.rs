@@ -61,6 +61,7 @@ impl Spaces {
         branch: BranchName,
     ) -> Result<()> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached)
@@ -105,6 +106,7 @@ impl Spaces {
         heads: &[git::RemoteHead],
     ) -> Result<()> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(repository_id))
             .await?;
         // Creation opens branches under the same gate.
@@ -142,6 +144,7 @@ impl Spaces {
         let only = match repository {
             Some(selector) => Some(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(selector))
                     .await?
                     .id,
@@ -154,6 +157,7 @@ impl Spaces {
                 continue;
             }
             let repo = daemon
+                .repositories()
                 .repository(crate::repository::Selector::from(&repository_id))
                 .await?;
             let _git = self.gates.lock_git(&repo.id).await;
@@ -192,6 +196,7 @@ impl Spaces {
         let mut chosen = Vec::new();
         for repository_id in &repository_ids {
             let repo = daemon
+                .repositories()
                 .repository(crate::repository::Selector::from(repository_id))
                 .await?;
             gates.push(self.gates.lock_git(&repo.id).await);

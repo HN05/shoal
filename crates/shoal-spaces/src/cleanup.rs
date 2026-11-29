@@ -354,7 +354,7 @@ async fn idle_delay(daemon: &dyn Daemon, space: &Space) -> Result<Option<Duratio
     if space.worktree().and_then(not_ready).is_some() {
         return Ok(None);
     }
-    let settings = daemon.space_settings(space).await?;
+    let settings = daemon.settings().space_settings(space).await?;
     Ok(settings.cleanup.auto.delay())
 }
 
@@ -470,7 +470,7 @@ pub async fn on_request(
 ) -> Result<ManualCleanup> {
     let targets = Targets::of(daemon, selection).await?;
     if !dry_run {
-        daemon.cleanup_orphan_sessions().await;
+        daemon.agents().cleanup_orphan_sessions().await;
     }
     let mut report = ManualCleanup {
         dry_run,
@@ -493,6 +493,7 @@ impl Targets {
         let repository = match &selection.repository {
             Some(selector) => Some(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(selector))
                     .await?
                     .id,
@@ -511,6 +512,7 @@ impl Targets {
                 .collect(),
             repositories: daemon
                 .repositories()
+                .all()
                 .await?
                 .into_iter()
                 .filter(|repo| within(&repo.id))
@@ -539,7 +541,7 @@ async fn empty_caches_on_request(
         if !pick.covers(repo.display_name(), repo.id.as_str()) {
             continue;
         }
-        let emptying = match daemon.empty_caches(&repo, dry_run).await {
+        let emptying = match daemon.repositories().empty_caches(&repo, dry_run).await {
             Ok(None) => continue,
             Ok(Some(emptying)) => emptying,
             Err(error) => {
@@ -635,7 +637,7 @@ async fn requested_candidacy(
         Err(reason) => reason,
     };
     if let Some(repository) = space.worktree().and(space.repository_id.as_ref())
-        && !daemon.default_branch_fresh(repository).await
+        && !daemon.syncs().default_branch_fresh(repository).await
     {
         return Ok(Err(reason));
     }

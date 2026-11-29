@@ -28,6 +28,7 @@ impl Spaces {
     ) -> Result<Workspace> {
         let (parent, repo) = self.child_parent(daemon, parent, None).await?;
         let (repo, git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(&repo.id))
             .await?;
         crate::git::check_branch_name(&name)?;
@@ -70,6 +71,7 @@ impl Spaces {
             ),
         };
         let repository = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(repository))
             .await?;
         Ok((parent, repository))
@@ -87,7 +89,8 @@ impl Spaces {
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
         let elsewhere = match &parent {
             Some(parent) => {
-                self.find_space(parent).await?.is_none() && daemon.runs_elsewhere(parent).await
+                self.find_space(parent).await?.is_none()
+                    && daemon.hub().runs_elsewhere(parent).await
             }
             None => false,
         };
@@ -191,12 +194,19 @@ impl Spaces {
             return Ok(());
         };
         let repository = match repository {
-            Some(repository) => Some(daemon.repository(repository.clone()).await?.id),
+            Some(repository) => Some(
+                daemon
+                    .repositories()
+                    .repository(repository.clone())
+                    .await?
+                    .id,
+            ),
             None => None,
         };
-        if self.find_space(&parent).await?.is_none() && daemon.runs_elsewhere(&parent).await {
+        if self.find_space(&parent).await?.is_none() && daemon.hub().runs_elsewhere(&parent).await {
             let repository = repository.as_ref();
             return daemon
+                .hub()
                 .ensure_parent_elsewhere(None, repository, &parent)
                 .await;
         }
@@ -234,7 +244,7 @@ impl Spaces {
                 Some(repository) => SpaceRepository::Registered(repository),
                 None => SpaceRepository::Without,
             }),
-            None => daemon.repository_elsewhere(&id).await,
+            None => daemon.hub().repository_elsewhere(&id).await,
         }
     }
 

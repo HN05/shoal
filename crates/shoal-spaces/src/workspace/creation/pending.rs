@@ -192,6 +192,7 @@ impl Spaces {
     ) -> Result<Workspace> {
         let workspace = self.workspace(workspace).await?;
         let (repo, git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         // Read again under the Git gate, which a removal takes first.
@@ -289,7 +290,10 @@ impl Spaces {
         workspace: &Workspace,
         mode: &ModeName,
     ) -> Result<()> {
-        let settings = daemon.workspace_settings_with_templates(workspace).await?;
+        let settings = daemon
+            .settings()
+            .workspace_settings_with_templates(workspace)
+            .await?;
         crate::config::modes::ensure_startable_in(&settings.modes, mode)
     }
 

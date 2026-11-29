@@ -114,7 +114,7 @@ impl Spaces {
     async fn agent_runs(&self, id: &SpaceId, cancelled: &[IdleRestore]) -> Result<bool> {
         let (id, records) = (id.to_owned(), self.records.clone());
         let running = (self.store)
-            .read(move |db| records.agents().running_agents(db, &id))
+            .read(move |db| records.executions().running_agents(db, &id))
             .await?;
         Ok(running.iter().any(|execution| {
             !cancelled
@@ -131,7 +131,7 @@ impl Spaces {
         id: &SpaceId,
         cancelled: &[IdleRestore],
     ) -> Result<bool> {
-        let idle = daemon.idle_restores(id).await?;
+        let idle = daemon.agents().idle_restores(id).await?;
         crate::execution::recovery::pending_except(&self.paths, id, |execution| {
             idle.contains(execution)
                 || cancelled
@@ -155,7 +155,10 @@ impl Spaces {
         policy: StopPolicy,
         request: &StopRequest,
     ) -> Result<()> {
-        daemon.stop_executions(&space.id, policy, request).await
+        daemon
+            .stops()
+            .stop_executions(&space.id, policy, request)
+            .await
     }
 
     /// Reserves the worktree too, where the space has one.
@@ -298,8 +301,12 @@ impl Spaces {
         dropped: Vec<Dropped>,
         issues: &[ItemRef],
     ) {
-        let mut warnings = daemon.release_assignees(dropped).await;
-        match daemon.settle_removed_agents(space, issues).await {
+        let mut warnings = daemon.assignees().release_assignees(dropped).await;
+        match daemon
+            .assignees()
+            .settle_removed_agents(space, issues)
+            .await
+        {
             Ok(unsettled) => warnings.extend(unsettled),
             Err(error) => crate::log!(
                 "agent assignees of removed {} not settled: {error:#}",
@@ -323,7 +330,7 @@ impl Spaces {
     /// Forgets its agents' recovery records and session logs, and a
     /// workspace's state.
     pub async fn forget_removed_space(&self, daemon: &dyn Daemon, space: &Space) {
-        daemon.forget_reports(&space.id);
+        daemon.agents().forget_reports(&space.id);
         if space.worktree().is_some() {
             self.forget_workspace(daemon, &space.id).await;
         }
@@ -333,7 +340,10 @@ impl Spaces {
     /// Discards what a chat the space converts into would keep: its places,
     /// its temporary directory and its attached files.
     pub async fn discard_removed_space(&self, daemon: &dyn Daemon, space: &Space) {
-        daemon.close_space_places(&space.id, &space.name).await;
+        daemon
+            .places()
+            .close_space_places(&space.id, &space.name)
+            .await;
         self.delete_removed_tmp_dir(daemon, space).await;
         (self.delete_unrecorded_files(daemon, &space.clone().into())).await;
     }

@@ -38,10 +38,10 @@ impl Spaces {
         if self.converting(id).await? {
             return Ok(Some(Retention::Converting));
         }
-        if daemon.awaits_merge_runs(id).await? {
+        if daemon.merges().awaits_merge_runs(id).await? {
             return Ok(Some(Retention::MergeRuns));
         }
-        let waits = daemon.has_queued_launch(id).await?;
+        let waits = daemon.queue().has_queued_launch(id).await?;
         Ok(waits.then_some(Retention::QueuedAgent))
     }
 
@@ -54,7 +54,7 @@ impl Spaces {
         if self.completion(id).await?.is_some() {
             return Ok(here);
         }
-        Ok(here + daemon.waiting_elsewhere(id).await)
+        Ok(here + daemon.hub().waiting_elsewhere(id).await)
     }
 
     /// Assignment state whose own cleanup path decides removal: a completed
@@ -70,7 +70,7 @@ impl Spaces {
                 workspace: ancestor.name,
             }));
         }
-        if daemon.pr_registration(id).await?.is_some() {
+        if daemon.links().pr_registration(id).await?.is_some() {
             return Ok(Some(CleanupReason::PrWatch));
         }
         if let Some(completion) = self.completion(id).await? {
@@ -78,7 +78,7 @@ impl Spaces {
                 integrated: completion.integrated,
             }));
         }
-        if !daemon.issue_registrations(id).await?.is_empty() {
+        if !daemon.links().issue_registrations(id).await?.is_empty() {
             return Ok(Some(CleanupReason::Issue));
         }
         Ok(None)
@@ -107,7 +107,7 @@ impl Spaces {
         }
         // Merged cleanup reads the merge from Git, which can show it before
         // the poll that starts the lookup of its runs.
-        if rule == Rule::Merged && daemon.merged_unseen(id).await? {
+        if rule == Rule::Merged && daemon.merges().merged_unseen(id).await? {
             return Ok(Err(CleanupReason::MergeRuns));
         }
         if rule == Rule::Idle {
@@ -312,7 +312,13 @@ impl Spaces {
         if let Err(reason) = self.idle_signals(daemon, space, &[], &users).await? {
             return Ok(reason);
         }
-        let auto = daemon.space_settings(space).await?.cleanup.auto.clone();
+        let auto = daemon
+            .settings()
+            .space_settings(space)
+            .await?
+            .cleanup
+            .auto
+            .clone();
         Ok(if auto.enabled {
             CleanupReason::Idle {
                 minutes: auto.idle_minutes,

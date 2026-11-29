@@ -26,7 +26,10 @@ impl Spaces {
         path: &Path,
         copy: bool,
     ) -> Result<Workspace> {
-        let (repo, git) = daemon.lock_repository(repository.into()).await?;
+        let (repo, git) = daemon
+            .repositories()
+            .lock_repository(repository.into())
+            .await?;
         let path = self.workspace_location(daemon, &repo, path).await?;
         let trees = git::worktrees(&repo.path, git::run).await?;
         let tree = trees

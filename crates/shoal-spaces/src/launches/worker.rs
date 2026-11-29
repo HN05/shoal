@@ -42,6 +42,7 @@ impl Spaces {
         let work = AgentWork::of(&workspace);
         let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
         let entry = daemon
+            .queue()
             .queue_agent(&selector, request, blockers, None)
             .await?;
         Ok(queued(workspace, entry))
@@ -64,6 +65,7 @@ impl Spaces {
         if let Some(caller) = caller {
             let (mode, given) = (Some(&shape.mode), &launch.permissions);
             daemon
+                .agents()
                 .ensure_may_replace(caller, &mut selector, launch.replace)
                 .await?;
             daemon
@@ -94,8 +96,8 @@ impl Spaces {
     ) -> Result<()> {
         let space = self.space(&SpaceSelector::id(&workspace.id)).await?;
         match launch.replace {
-            true => daemon.ensure_replaceable(&space).await,
-            false => daemon.ensure_takes_worker(&space).await,
+            true => daemon.agents().ensure_replaceable(&space).await,
+            false => daemon.queue().ensure_takes_worker(&space).await,
         }
     }
 
@@ -109,7 +111,10 @@ impl Spaces {
         launch: &LaunchRequest,
     ) -> Result<()> {
         let (mode, given) = (launch.mode.as_ref(), &launch.narrowing);
-        (daemon.ensure_may_replace(caller, selector, launch.replace)).await?;
+        (daemon
+            .agents()
+            .ensure_may_replace(caller, selector, launch.replace))
+        .await?;
         let target = daemon
             .coordination()
             .worker_target(daemon.coordination_daemon(), caller, selector, mode, given)

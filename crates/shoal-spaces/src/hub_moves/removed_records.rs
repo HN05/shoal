@@ -69,10 +69,10 @@ impl Spaces {
         if let Err(gone) = self.removed_space(selector).await {
             return Err(Refusal::new(Reason::NotFound, format!("{gone:#}")).into());
         }
-        let (machine, _) = daemon.named_machine(machine).await?;
+        let (machine, _) = daemon.machines().named_machine(machine).await?;
         let mut claimed = Vec::new();
         for record in std::iter::once(&id).chain(carried) {
-            if (daemon.settle_move(record, &machine.id, ticket)).await? {
+            if (daemon.claims().settle_move(record, &machine.id, ticket)).await? {
                 claimed.push(record.clone());
             }
         }
@@ -165,8 +165,8 @@ impl Spaces {
         machine: &str,
         ticket: &MoveTicket,
     ) -> Result<bool> {
-        let (machine, _) = daemon.named_machine(machine).await?;
-        daemon.settle_move(id, &machine.id, ticket).await
+        let (machine, _) = daemon.machines().named_machine(machine).await?;
+        daemon.claims().settle_move(id, &machine.id, ticket).await
     }
 }
 

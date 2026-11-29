@@ -44,7 +44,7 @@ impl Spaces {
         if urls.is_empty() {
             return Ok(pulls);
         }
-        let forge = daemon.space_forge(space).await?;
+        let forge = daemon.items().space_forge(space).await?;
         let account = self.forges.agent_account();
         for url in urls {
             url.belongs_to(&forge)?;

@@ -54,6 +54,7 @@ impl Spaces {
     ) -> Result<UnmergePlan> {
         let workspace = self.workspace(selector).await?;
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let default =

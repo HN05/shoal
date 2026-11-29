@@ -33,7 +33,7 @@ impl Spaces {
 
     async fn expire_fetched_in(&self, daemon: &dyn Daemon, home: Fetched) -> Result<()> {
         let retention = match &home.repository {
-            Some(id) => daemon.repository_settings(id).await?,
+            Some(id) => daemon.settings().repository_settings(id).await?,
             None => self.config.current().resolve(&Default::default())?,
         }
         .cleanup
@@ -77,7 +77,7 @@ impl Spaces {
 
     /// Each registered repository's, and `root_dir`'s.
     async fn fetched_homes(&self, daemon: &dyn Daemon) -> Result<Vec<Fetched>> {
-        let mut homes: Vec<_> = (daemon.repositories().await?.iter())
+        let mut homes: Vec<_> = (daemon.repositories().all().await?.iter())
             .map(|repo| Fetched {
                 name: repo.display_name().to_owned(),
                 dir: ShoalDir::of(repo, Contents::Fetched),

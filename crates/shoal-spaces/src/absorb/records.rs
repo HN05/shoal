@@ -93,14 +93,14 @@ impl Spaces {
             .read(move |db| records.links().space_links(db, &id))
             .await?;
         self.unlink_all(daemon, from, &links).await?;
-        let mut warnings = daemon.relink_space(to, &links, caller).await;
+        let mut warnings = daemon.links().relink_space(to, &links, caller).await;
         for pr in &links.prs {
             let url = pr.url.clone().into();
             let watch = Action::Watch {
                 url,
                 title: pr.title.clone(),
             };
-            if let Err(error) = daemon.set_pr(&SpaceSelector::id(to), watch).await {
+            if let Err(error) = daemon.links().set_pr(&SpaceSelector::id(to), watch).await {
                 warnings.push(format!("cannot link PR {}: {error:#}", pr.url));
             }
         }
@@ -122,7 +122,10 @@ impl Spaces {
         ];
         for (relation, kind, items) in linked {
             if !items.is_empty() {
-                daemon.unlink_items(&selector, relation, kind, None).await?;
+                daemon
+                    .links()
+                    .unlink_items(&selector, relation, kind, None)
+                    .await?;
             }
         }
         Ok(())

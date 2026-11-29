@@ -26,7 +26,7 @@ impl Spaces {
     ) -> Result<Vec<Space>> {
         let mut spaces = self.local_spaces_within(root).await?;
         if let Some(root) = root {
-            for below in daemon.reached_through_elsewhere(root).await {
+            for below in daemon.hub().reached_through_elsewhere(root).await {
                 spaces.extend(self.local_spaces_within(Some(&below)).await?);
             }
         }
@@ -64,7 +64,7 @@ impl Spaces {
             .await?;
         self.load_usage(&mut spaces);
         self.load_coordinator_states(daemon, &mut spaces).await?;
-        daemon.attach_jobs(&mut spaces).await?;
+        daemon.runner().attach_jobs(&mut spaces).await?;
         Ok(spaces)
     }
 

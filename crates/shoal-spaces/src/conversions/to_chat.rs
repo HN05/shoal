@@ -30,7 +30,10 @@ impl Spaces {
         let workspace = self.convertible_workspace(daemon, selector).await?;
         // The chat runs in the checkout, under its settings, not the
         // worktree's.
-        let settings = (daemon.repository_settings_with_templates(workspace.repository())).await?;
+        let settings = (daemon
+            .settings()
+            .repository_settings_with_templates(workspace.repository()))
+        .await?;
         crate::config::modes::ensure_startable_in(&settings.modes, &mode)?;
         let current = self.agent_of(&workspace.id).await?;
         let place = (&settings, (SpaceKind::Chat, true));
@@ -45,7 +48,7 @@ impl Spaces {
         };
         // No agent starts in the workspace from when the one that carries on
         // is chosen.
-        let _admissions = daemon.lock_agent_admissions().await;
+        let _admissions = daemon.queue().lock_agent_admissions().await;
         let chat = (self.carrying_on(daemon, &workspace, mode, &change, &carrying)).await?;
         let id = workspace.id.clone();
         self.store
@@ -85,7 +88,7 @@ impl Spaces {
         // Not one that waits in the agent queue, which the handoff could not
         // replace once the worktree is gone.
         let space = crate::model::Space::from(workspace.clone());
-        daemon.ensure_replaceable(&space).await?;
+        daemon.agents().ensure_replaceable(&space).await?;
         let saved = crate::spaces::sessions::newest_saved(&self.paths, &workspace.id)?;
         Ok(ConvertedChat {
             agent: (saved.as_ref().map(|saved| saved.agent.clone()))

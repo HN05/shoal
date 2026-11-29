@@ -122,7 +122,7 @@ impl Spaces {
         id: &SpaceId,
         for_agent: bool,
     ) -> Result<Gate> {
-        let base = match daemon.opening_readiness(id).await? {
+        let base = match daemon.queue().opening_readiness(id).await? {
             Some(Readiness::Waiting(blocked_by)) => {
                 return Ok(Gate::Closed(PreparationWait::Blockers { blocked_by }));
             }
@@ -130,7 +130,7 @@ impl Spaces {
             None if for_agent => return Ok(Gate::Closed(PreparationWait::Stopped)),
             None => None,
         };
-        match daemon.disk_holds_back_starts().await? {
+        match daemon.queue().disk_holds_back_starts().await? {
             true => Ok(Gate::Closed(PreparationWait::Disk)),
             false => Ok(Gate::Open { base }),
         }
@@ -314,7 +314,7 @@ fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// that agent's launch still waits to open the workspace: a stop since its
 /// gate was read keeps it waiting.
 fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<Claimed>> {
-    let launch_waits = records.agents().launch_waits_to_open(db, id)?;
+    let launch_waits = records.queue().launch_waits_to_open(db, id)?;
     let claimed: Option<(String, Option<String>, Option<SpaceId>)> = db
         .query_row(
             "DELETE FROM waiting_preparations WHERE workspace_id=?1 AND waits IS NOT ?2

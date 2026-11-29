@@ -135,7 +135,11 @@ impl Spaces {
     async fn stopped_since(&self, daemon: &dyn Daemon, record: &MoveRecord) -> StoppedExecutions {
         let mut stopped = StoppedExecutions::new();
         for (space, before) in &record.saved_before {
-            let Ok(saved) = daemon.saved_executions(&SpaceSelector::id(space)).await else {
+            let Ok(saved) = daemon
+                .agents()
+                .saved_executions(&SpaceSelector::id(space))
+                .await
+            else {
                 continue;
             };
             let now = saved.into_iter();
@@ -214,6 +218,7 @@ impl Spaces {
         let mut saved_before = StoppedExecutions::new();
         for moving in std::iter::once(space).chain(&carried) {
             let saved = daemon
+                .agents()
                 .saved_executions(&SpaceSelector::id(&moving.id))
                 .await?;
             let ids = saved.into_iter().collect();
@@ -261,7 +266,7 @@ impl Spaces {
         let moved =
             (self.moved_work(daemon, space, unsaved, exported.get(&space.id).copied())).await?;
         for handed in std::iter::once(space).chain(&carried) {
-            daemon.hand_over_assignees(&handed.id).await?;
+            daemon.assignees().hand_over_assignees(&handed.id).await?;
         }
         let leaving = (&record.carrying, &record.destination);
         self.leave_uncarried(daemon, space, &carried, leaving)
@@ -316,7 +321,10 @@ impl Spaces {
         // Every agent stops before a checkpoint, since a chat may work in a
         // workspace's worktree.
         for moving in std::iter::once(&space).chain(&carried) {
-            (daemon.stop_space(&SpaceSelector::id(&moving.id), StopRequest::moving())).await?;
+            (daemon
+                .agents()
+                .stop_space(&SpaceSelector::id(&moving.id), StopRequest::moving()))
+            .await?;
         }
         let record = self.moving_record(daemon, &space).await?;
         let mut records = Vec::new();

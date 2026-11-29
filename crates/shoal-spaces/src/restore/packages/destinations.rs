@@ -49,6 +49,7 @@ impl Spaces {
             let here = match repository {
                 Some(named) => {
                     daemon
+                        .repositories()
                         .repository(crate::repository::Selector::from(named))
                         .await?
                         .id
@@ -106,15 +107,19 @@ impl Spaces {
                 .own_repository(daemon.coordination_daemon(), caller, &selector, REFUSAL)
                 .await?;
             return Ok(daemon
+                .repositories()
                 .repository(crate::repository::Selector::from(&own))
                 .await?
                 .id);
         }
-        match daemon.repository(selector).await {
+        match daemon.repositories().repository(selector).await {
             Ok(repository) => Ok(repository.id),
             Err(error) if NotRegistered::refused(&error) => {
                 let source = clone_source(origin).into();
-                let cloned = daemon.register_repository(source, None, None).await?;
+                let cloned = daemon
+                    .repositories()
+                    .register_repository(source, None, None)
+                    .await?;
                 Ok(cloned.id)
             }
             Err(error) => Err(error),

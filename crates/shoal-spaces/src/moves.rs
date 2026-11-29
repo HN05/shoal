@@ -107,7 +107,7 @@ impl Spaces {
         {
             return Some(*machine);
         }
-        daemon.record_keeper(selector).await.ok().flatten()
+        daemon.hub().record_keeper(selector).await.ok().flatten()
     }
 
     /// Finishes each move whose worker went: one with no lock on it that no

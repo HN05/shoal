@@ -33,6 +33,7 @@ impl Spaces {
         let workspace = self.workspace(selector).await?;
         // A repository move holds this gate; the workspace may have moved.
         let (_repo, _git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let workspace = self.workspace_by_id(&workspace.id).await?;
@@ -57,6 +58,7 @@ impl Spaces {
         };
         // A repository move holds this gate; the workspace may have moved.
         let Ok((_repo, _git)) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository()))
             .await
         else {
@@ -110,6 +112,7 @@ impl Spaces {
         name: Option<String>,
     ) -> Result<Checkpoint> {
         let retention = daemon
+            .settings()
             .workspace_settings(workspace)
             .await?
             .cleanup
@@ -172,6 +175,7 @@ impl Spaces {
     ) -> Result<bool> {
         // A repository move holds this gate; the workspace may have moved.
         let (repo, _git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let workspace = self.workspace_by_id(&workspace.id).await?;
@@ -192,6 +196,7 @@ impl Spaces {
         mut checkpoint: Checkpoint,
     ) -> Result<Checkpoint> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(&checkpoint.repository_id))
             .await?;
         let _refs = self.gates.lock_checkpoints().await;
@@ -217,6 +222,7 @@ impl Spaces {
             return Ok(None);
         };
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         if !keeps_same(&repo.path, &latest, next).await? {
@@ -402,7 +408,7 @@ impl Spaces {
         self.store
             .read(move |db| {
                 let others = records
-                    .agents()
+                    .executions()
                     .other_executions(db, Some(&id), own.as_ref())?;
                 Ok(others.into_iter().next().map(|(_, execution)| execution))
             })
@@ -447,7 +453,7 @@ impl Spaces {
         if let Err(error) = self.store.write(delete_expired_removals).await {
             failed.push(format!("{error:#}"));
         }
-        for repo in daemon.repositories().await? {
+        for repo in daemon.repositories().all().await? {
             if let Err(error) = self.expire_repository_checkpoints(daemon, &repo).await {
                 failed.push(format!("{}: {error:#}", repo.path.display()));
             }
@@ -476,13 +482,20 @@ impl Spaces {
         let Some(_git) = self.gates.try_lock_git(&repo.id) else {
             return Ok(());
         };
-        if daemon.ensure_available(&repo.id).await.is_err() {
+        if daemon
+            .repositories()
+            .ensure_available(&repo.id)
+            .await
+            .is_err()
+        {
             return Ok(());
         }
         let repo = &daemon
+            .repositories()
             .repository(crate::repository::Selector::from(&repo.id))
             .await?;
         let retention = daemon
+            .settings()
             .repository_settings(&repo.id)
             .await?
             .cleanup

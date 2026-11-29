@@ -55,8 +55,13 @@ impl Spaces {
         let space = self.space(selector).await?;
         let record = self.recorded_move(&space.id).await?;
         let destination = machine_destination(&record)?;
-        let (machine, _) = daemon.named_machine(&destination.machine).await?;
-        let settling = daemon.settle_move(&space.id, &machine.id, &record.ticket);
+        let (machine, _) = daemon
+            .machines()
+            .named_machine(&destination.machine)
+            .await?;
+        let settling = daemon
+            .claims()
+            .settle_move(&space.id, &machine.id, &record.ticket);
         Ok(match settling.await? {
             true => MoveSettled::Arrived,
             false => MoveSettled::Kept,
@@ -66,7 +71,7 @@ impl Spaces {
     /// Another one than this, which is online, as a move needs both
     /// machines.
     pub async fn receiving_machine(&self, daemon: &dyn Daemon, named: &str) -> Result<Member> {
-        let (machine, own) = daemon.named_machine(named).await?;
+        let (machine, own) = daemon.machines().named_machine(named).await?;
         ensure!(
             !own,
             "the spaces run on machine {}; name another machine to move them to",
@@ -94,12 +99,13 @@ impl Spaces {
         let receive = RemovalMethod::ReceiveMove {
             ticket: ticket.cloned(),
             resume: destination.resume,
-            from: daemon.machine_name().await,
+            from: daemon.machines().machine_name().await,
             removed,
         };
         let operation = Operation::Removal(receive);
         ImportedMove::try_from(
             daemon
+                .relay()
                 .deliver_file(&machine, operation, None, &file)
                 .await?,
         )

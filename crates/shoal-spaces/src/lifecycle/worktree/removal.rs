@@ -156,6 +156,7 @@ impl Spaces {
             .check;
         if include_changes && check.dirty {
             let repo = daemon
+                .repositories()
                 .repository(crate::repository::Selector::from(workspace.repository()))
                 .await?;
             removal::load_changed_files(&mut check, &repo.path).await?;
@@ -366,8 +367,9 @@ impl Spaces {
     /// Ends what the commands' stop leaves alone: the review goes with the
     /// record, and a CI job ends through its forge before its runner stops.
     pub async fn stop_worktree_work(&self, daemon: &dyn Daemon, worktree: &WorktreeStage) {
-        daemon.stop_reviews(&worktree.workspace.id).await;
+        daemon.reviews().stop_reviews(&worktree.workspace.id).await;
         daemon
+            .runner()
             .cancel_job_before_stopping(&worktree.workspace.id, JobStop::Removal)
             .await;
     }
@@ -400,6 +402,7 @@ impl Spaces {
     ) -> Result<WorktreeRemoval> {
         let workspace = &worktree.workspace;
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let removed = match check {
@@ -492,6 +495,7 @@ impl Spaces {
             Some(command) => Ok(Some(PostRemoveHook {
                 command,
                 checkout: daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(workspace.repository()))
                     .await?
                     .path,
@@ -542,7 +546,7 @@ impl Spaces {
         else {
             return Ok(());
         };
-        let settings = daemon.workspace_settings(workspace).await?;
+        let settings = daemon.settings().workspace_settings(workspace).await?;
         let repository = workspace.repository();
         let configured_env =
             (self.hook_environment(daemon, workspace, Some(repository), &settings)).await?;
@@ -565,6 +569,7 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<()> {
         let leases = daemon
+            .leases()
             .list_resources(Some(&SpaceSelector::id(&workspace.id)))
             .await?;
         if leases.is_empty() {
@@ -575,6 +580,7 @@ impl Spaces {
             .await?;
         for lease in leases {
             daemon
+                .leases()
                 .run_resource_release_hook(workspace, &lease, release_hook.as_deref())
                 .await?;
         }
@@ -647,11 +653,11 @@ impl Spaces {
         branch: BranchRemoval,
         registration: Registration,
     ) -> Result<WorktreeRemoval> {
-        daemon.remove_containers(workspace).await?;
-        daemon.remove_simulators(&workspace.id).await?;
+        daemon.leases().remove_containers(workspace).await?;
+        daemon.leases().remove_simulators(&workspace.id).await?;
         match registration {
             Registration::Listed => {
-                daemon.destroy_seed_outputs(workspace).await;
+                daemon.seeds().destroy_seed_outputs(workspace).await;
                 let removed = git::worktree::remove(repo, &workspace.path, files, branch).await?;
                 return Ok(removed.into());
             }

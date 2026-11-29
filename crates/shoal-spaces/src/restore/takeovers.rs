@@ -57,14 +57,14 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Option<Takeover>> {
-        let Some((machine, listed)) = daemon.machine_of(selector).await? else {
+        let Some((machine, listed)) = daemon.hub().machine_of(selector).await? else {
             return Ok(None);
         };
         if machine.connected {
             return Ok(None);
         }
         let id = listed.space.id;
-        let Some(kept) = daemon.kept_package(&id).await? else {
+        let Some(kept) = daemon.hub().kept_package(&id).await? else {
             return Ok(None);
         };
         Ok(Some(Takeover {
@@ -102,7 +102,7 @@ impl Spaces {
     ) -> Result<RestoredSpace> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
-        daemon.fetch_package(&takeover.id, &file).await?;
+        daemon.relay().fetch_package(&takeover.id, &file).await?;
         let import = PackageImport {
             package: PackageSource::File(file.clone()),
             repository: None,

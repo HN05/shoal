@@ -43,7 +43,7 @@ impl Spaces {
         ensure_run_fits(launch)?;
         let repo = self.run_repository(daemon, launch, &input, caller).await?;
         let context = self.run_context(&repo, caller).await?;
-        let run = daemon.launch_run(&context, &input, caller).await?;
+        let run = daemon.items().launch_run(&context, &input, caller).await?;
         let url = ItemRef::parse_kind(LinkKind::Ci, &run.url)?;
         launches::workspace::ensure_link_in(&repo, Some(url.repository())).await?;
         let start = match self.mode_starts_chat(daemon, launch, caller).await? {
@@ -62,7 +62,7 @@ impl Spaces {
         input: &ItemInput,
         caller: Option<&Caller>,
     ) -> Result<Repository> {
-        let repos = daemon.repositories().await?;
+        let repos = daemon.repositories().all().await?;
         if let Some(named) = named_repository(launch) {
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.clone(), directory)?;
@@ -126,7 +126,7 @@ impl Spaces {
             return;
         };
         let space = SpaceSelector::id(id);
-        if let Err(error) = daemon.link_related_run(&space, &run, caller).await {
+        if let Err(error) = daemon.links().link_related_run(&space, &run, caller).await {
             warnings.push(format!(
                 "could not link {run}: {error:#}; link it with shoal link ci {run} related"
             ));

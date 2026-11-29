@@ -86,11 +86,11 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<ReadyMarks> {
         let id = self.space(selector).await?.id.to_owned();
-        let _guard = daemon.lock_change_gates(&id, &[]).await?;
+        let _guard = daemon.pull_requests().lock_change_gates(&id, &[]).await?;
         let space = self.space(&SpaceSelector::id(&id)).await?;
         let head = self.ready_head(daemon, &space, caller).await?;
-        let settings = daemon.acting_settings(&space).await?;
-        let origin = daemon.origin_path(&space).await?;
+        let settings = daemon.settings().acting_settings(&space).await?;
+        let origin = daemon.items().origin_path(&space).await?;
         let command = HookKind::PostReady
             .command(&settings)
             .map(|path| origin.join(path));
@@ -101,13 +101,14 @@ impl Spaces {
             None => None,
         };
         let kind = marked_kind(&selection)?;
-        let explicit = marked_item(daemon.explicit_item(&origin, &selection).await?);
+        let explicit = marked_item(daemon.items().explicit_item(&origin, &selection).await?);
         let head = head.as_ref().map(CommitId::as_str);
         let pulls = (self.markable_pulls(daemon, &space, kind, explicit.as_ref(), head)).await?;
         let mut ready = (self.record_marks(&id, kind, explicit, pulls)).await?;
         let undrafted = match settings.pr.undraft_on_ready {
             true => {
                 daemon
+                    .pull_requests()
                     .set_draft(&space, &pr_urls(&ready.marks), false)
                     .await
             }
@@ -127,7 +128,10 @@ impl Spaces {
         ))
         .await;
         undrafted.context("marked ready for review, but a PR is still a draft")?;
-        (daemon.check_conventions(&space, &settings, &mut ready.marks)).await;
+        (daemon
+            .pull_requests()
+            .check_conventions(&space, &settings, &mut ready.marks))
+        .await;
         Ok(ready)
     }
 
@@ -147,6 +151,7 @@ impl Spaces {
         self.verify_worktree(daemon, workspace).await?;
         let head = current_head(workspace).await?;
         daemon
+            .reviews()
             .require_review(workspace, ReviewGate::Ready, &head, caller)
             .await?;
         Ok(Some(head))
@@ -162,7 +167,7 @@ impl Spaces {
         command: &Path,
         marks: &[ReviewMark],
     ) {
-        let configured = match daemon.acting_repository(space).await {
+        let configured = match daemon.items().acting_repository(space).await {
             Ok(repository) => {
                 (self.hook_environment(daemon, space, Some(&repository), settings)).await
             }
@@ -248,18 +253,26 @@ impl Spaces {
         draft: Option<bool>,
     ) -> Result<Vec<ReviewMark>> {
         let id = self.space(selector).await?.id.to_owned();
-        let _guard = daemon.lock_change_gates(&id, &[]).await?;
+        let _guard = daemon.pull_requests().lock_change_gates(&id, &[]).await?;
         let space = self.space(&SpaceSelector::id(&id)).await?;
         let kind = marked_kind(&selection)?;
-        let origin = daemon.origin_path(&space).await?;
-        let explicit = marked_item(daemon.explicit_item(&origin, &selection).await?);
+        let origin = daemon.items().origin_path(&space).await?;
+        let explicit = marked_item(daemon.items().explicit_item(&origin, &selection).await?);
         let selected = self.selected_marks(&space.id, kind, explicit).await?;
         let draft = match draft {
             Some(draft) => draft,
-            None => daemon.acting_settings(&space).await?.pr.draft_on_unready,
+            None => {
+                daemon
+                    .settings()
+                    .acting_settings(&space)
+                    .await?
+                    .pr
+                    .draft_on_unready
+            }
         };
         if draft {
             daemon
+                .pull_requests()
                 .set_draft(&space, &pr_urls(&selected), true)
                 .await
                 .context(

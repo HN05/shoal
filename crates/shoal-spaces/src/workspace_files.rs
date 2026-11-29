@@ -196,7 +196,7 @@ impl Spaces {
     /// The agent a request comes from, whatever its space, else the user.
     pub async fn attacher(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> Attacher {
         let agent = match caller {
-            Some(caller) => daemon.caller_agent(caller).await,
+            Some(caller) => daemon.callers().caller_agent(caller).await,
             None => None,
         };
         let Some(agent) = agent else {
@@ -368,7 +368,7 @@ impl Spaces {
         for key in self.files_homes(daemon).await? {
             // Take execution admission first: nothing that holds the files
             // gate waits for it.
-            let _admission = daemon.lock_connections().await;
+            let _admission = daemon.executions().lock_connections().await;
             let (home, _files) = self.lock_files_home(daemon, &key).await?;
             let files = self.store.read(move |db| records::idle(db, &key)).await?;
             deleted.extend(self.delete_files(&home, files).await?);
@@ -377,7 +377,7 @@ impl Spaces {
     }
 
     pub async fn files_homes(&self, daemon: &dyn Daemon) -> Result<Vec<HomeKey>> {
-        let repositories = daemon.repositories().await?.into_iter();
+        let repositories = daemon.repositories().all().await?.into_iter();
         let roots = self.store.read(records::roots).await?;
         Ok((repositories.map(HomeKey::Repository))
             .chain(roots.into_iter().map(|root| HomeKey::Root(root.into())))
@@ -501,6 +501,7 @@ impl Spaces {
         Ok(match (repository, root_dir) {
             (Some(id), _) => HomeKey::Repository(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(id))
                     .await?,
             ),
@@ -524,6 +525,7 @@ impl Spaces {
         let home = match key {
             HomeKey::Repository(repo) => FilesHome::Repository(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(&repo.id))
                     .await?,
             ),

@@ -62,6 +62,7 @@ impl Spaces {
     pub async fn start_moves_after_turns(&self, daemon: &dyn Daemon) -> Result<()> {
         for (space, order) in self.store.read(waiting_moves).await? {
             if !daemon
+                .executions()
                 .turn_ended(&space, &|agent: &RunningAgent| agent.space_id == space)
                 .await?
             {
@@ -156,7 +157,9 @@ impl Spaces {
     }
 
     async fn tell_mover(&self, daemon: &dyn Daemon, space: &SpaceId, text: String) {
-        let told = daemon.queue_agent_message(space, AlertKind::MoveFinished, text);
+        let told = daemon
+            .messages()
+            .queue_agent_message(space, AlertKind::MoveFinished, text);
         if let Err(error) = told.await {
             log!("the move of space {space} is untold: {error:#}");
         }

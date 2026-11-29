@@ -49,8 +49,12 @@ impl Spaces {
             _ => preparing.pr.as_ref()?,
         };
         let read = async {
-            let checkout = daemon.repository(repository.clone()).await?.path;
-            daemon.read_pull_title(&checkout, input).await
+            let checkout = daemon
+                .repositories()
+                .repository(repository.clone())
+                .await?
+                .path;
+            daemon.items().read_pull_title(&checkout, input).await
         };
         match read.await {
             Ok(title) => Some(title),

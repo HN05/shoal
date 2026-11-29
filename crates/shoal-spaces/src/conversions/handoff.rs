@@ -65,6 +65,7 @@ impl Spaces {
         }
         let env = crate::terminal::detached_start_environment(origin.as_ref());
         (daemon
+            .queue()
             .start_stopped_restore(&selector, &execution, env)
             .await)
             .map(drop)
@@ -149,8 +150,11 @@ impl Spaces {
     /// agent taking over is the space's only one.
     async fn retire_leaving(&self, daemon: &dyn Daemon, space: &crate::model::Space) -> Result<()> {
         let request = StopRequest::handoff();
-        (daemon.stop_space_agent_executions(&space.id, &request)).await?;
-        daemon.discard_replaced_agent(space).await
+        (daemon
+            .stops()
+            .stop_space_agent_executions(&space.id, &request))
+        .await?;
+        daemon.agents().discard_replaced_agent(space).await
     }
 
     /// Each with the tool the space's settings give it.
@@ -161,7 +165,7 @@ impl Spaces {
         leaving: &Leaving,
         taking: &Agent,
     ) -> Result<(HandedOverSession, HandedOverSession)> {
-        let settings = daemon.space_settings(space).await?;
+        let settings = daemon.settings().space_settings(space).await?;
         let from = HandedOverSession {
             agent: leaving.agent.clone(),
             session: leaving.session.clone(),

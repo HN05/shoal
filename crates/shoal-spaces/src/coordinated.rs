@@ -20,7 +20,7 @@ impl Spaces {
     ) -> Result<()> {
         let (agents, own) = (
             self.tracked_agents(daemon).await,
-            daemon.own_agents().await?,
+            daemon.executions().own_agents().await?,
         );
         let ids: Vec<SpaceId> = worktrees_mut(spaces).map(|(id, _)| id.clone()).collect();
         let records = self.records.clone();
@@ -46,7 +46,7 @@ impl Spaces {
     pub async fn coordinator_runs(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         let (agents, own) = (
             self.tracked_agents(daemon).await,
-            daemon.own_agents().await?,
+            daemon.executions().own_agents().await?,
         );
         let owned = id.to_owned();
         let working = self
@@ -63,7 +63,7 @@ impl Spaces {
             .await?;
         match working {
             Some(runs) => Ok(runs),
-            None => Ok(daemon.coordinator_elsewhere(id).await),
+            None => Ok(daemon.hub().coordinator_elsewhere(id).await),
         }
     }
 }
@@ -78,7 +78,7 @@ fn coordinator_state(
     let Working::Here(coordinator) = working_coordinator(db, id, own, agents)? else {
         return Ok(None);
     };
-    records.agents().agent_state(db, &coordinator)
+    records.turns().agent_state(db, &coordinator)
 }
 
 enum Working {

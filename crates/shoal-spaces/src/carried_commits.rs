@@ -66,6 +66,7 @@ impl Spaces {
     ) -> Result<()> {
         let operation = Operation::Repository(receive);
         daemon
+            .relay()
             .deliver_file(machine, operation, caller, file)
             .await
             .map(drop)
@@ -91,7 +92,7 @@ impl Spaces {
             Err(error) => {
                 // The start that waits for it fails, so no launch comes.
                 self.release_carried_hold(daemon, held).await;
-                daemon.failure(&error)
+                daemon.operations().failure(&error)
             }
         };
         protocol::write(&mut stream, &Response::new(request_id, body)).await?;

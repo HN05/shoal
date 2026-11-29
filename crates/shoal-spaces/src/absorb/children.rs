@@ -53,7 +53,7 @@ impl Spaces {
         for other in stacked.filter(|stacked| !children.iter().any(|child| child.id == stacked.id))
         {
             if let Some(restack) = restack(&other.id) {
-                daemon.restack(other, &restack).await?;
+                daemon.pull_requests().restack(other, &restack).await?;
             }
         }
         Ok(children)
@@ -156,6 +156,7 @@ impl Spaces {
             },
             None => {
                 let repo = daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(base.repository()))
                     .await?;
                 let default = default_branch::resolve(&repo.path, DefaultBranchLookup::Cached);

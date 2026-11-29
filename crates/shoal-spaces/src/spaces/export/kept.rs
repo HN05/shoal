@@ -59,13 +59,14 @@ impl Spaces {
         let repos = match &space.repository_id {
             Some(id) => vec![
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(id))
                     .await?,
             ],
             None => Vec::new(),
         };
         let (environments, _) = self.package_environments(daemon, &repos).await;
-        let settings = daemon.space_settings(space).await?;
+        let settings = daemon.settings().space_settings(space).await?;
         tokio::task::spawn_blocking(move || {
             let (sources, _) =
                 crate::transfer::session_sources(&settings, &environments, &sessions);
@@ -110,7 +111,7 @@ impl Spaces {
             "base_workspace": space.to_workspace().and_then(|workspace| workspace.base_workspace.clone()),
             "threads": threads,
             "queued": queued,
-            "pending_review": daemon.pending_review(&space.id).await?,
+            "pending_review": daemon.reviews().pending_review(&space.id).await?,
         }))
     }
 }

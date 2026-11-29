@@ -218,7 +218,11 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<StartIssue> {
         let context = self.launch_read_context(repository, caller).await?;
-        let error = match daemon.issue_details(&context, input, false, caller).await {
+        let error = match daemon
+            .items()
+            .issue_details(&context, input, false, caller)
+            .await
+        {
             Ok(issue) => {
                 let (url, title, labels) = (issue.url, issue.title, issue.labels);
                 return Ok(OpenIssue { url, title, labels }.into());
@@ -228,10 +232,11 @@ impl Spaces {
         };
         crate::log!("issue {input} read without its title: {error:#}");
         let checkout = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(repository.clone()))
             .await?
             .path;
-        let (_, url) = daemon.issue_forge(&checkout, input).await?;
+        let (_, url) = daemon.items().issue_forge(&checkout, input).await?;
         Ok(StartIssue {
             url,
             title: None,

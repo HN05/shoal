@@ -51,6 +51,7 @@ impl Spaces {
         options: CreationOptions,
     ) -> Result<Workspace> {
         let (repo, git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(repository))
             .await?;
         git::check_branch_name(&branch)?;
@@ -173,7 +174,7 @@ impl Spaces {
                 crate::log!("worktree of {} kept: {error:#}", workspace.name);
                 return;
             }
-            daemon.destroy_seed_outputs(&workspace).await;
+            daemon.seeds().destroy_seed_outputs(&workspace).await;
             let removed = git::worktree::remove(
                 &repo.path,
                 &workspace.path,

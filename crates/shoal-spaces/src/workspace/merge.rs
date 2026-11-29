@@ -68,7 +68,7 @@ impl Spaces {
         let merge = self.validate_merge(daemon, selector, options, caller).await;
         let merge = match merge {
             Ok(merge) => merge,
-            Err(error) => return Err(daemon.queue_unreviewed(error).await),
+            Err(error) => return Err(daemon.reviews().queue_unreviewed(error).await),
         };
         let default_commit = local_commit(&merge.repo, &merge.default).await?;
         let merged = Merged {
@@ -98,6 +98,7 @@ impl Spaces {
             .await?;
         if let Some(confirmed) = &options.confirmed {
             let warning = daemon
+                .merges()
                 .branch_merge_warning(&SpaceSelector::id(&merge.workspace.id))
                 .await?;
             let warned = warning.map(|warning| warning.files).unwrap_or_default();
@@ -164,6 +165,7 @@ impl Spaces {
         let (method, message) = merge_method(&settings, options)?;
         self.ensure_merges_locally(daemon, &workspace).await?;
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         ensure!(
@@ -190,6 +192,7 @@ impl Spaces {
         let (push, asks_before_push) =
             merge_push(&repo, &default, (options, &settings), caller).await?;
         daemon
+            .reviews()
             .check_review(&workspace, ReviewGate::Merge, &source, caller)
             .await?;
         Ok(MergeSource {
@@ -207,7 +210,7 @@ impl Spaces {
 
     /// As this machine resolves them.
     async fn merge_settings(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<Merge> {
-        let settings = daemon.workspace_settings(workspace).await?;
+        let settings = daemon.settings().workspace_settings(workspace).await?;
         Ok(settings.merge.clone())
     }
 
@@ -217,7 +220,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<()> {
-        let path = daemon.merge_path(&SpaceSelector::id(&workspace.id)).await?;
+        let path = daemon
+            .merges()
+            .merge_path(&SpaceSelector::id(&workspace.id))
+            .await?;
         if let MergePath::Pr { pr } = path {
             bail!(
                 "{pr} is open, so shoal merge merges it on the forge; close it to merge workspace {} locally",
@@ -257,6 +263,7 @@ impl Spaces {
     ) -> Result<MergePreview> {
         let (workspace, (default, default_commit)) = (merged.workspace, onto);
         let warning = daemon
+            .merges()
             .branch_merge_warning(&SpaceSelector::id(&workspace.id))
             .await?;
         Ok(MergePreview {

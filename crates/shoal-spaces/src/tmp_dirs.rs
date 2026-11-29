@@ -36,6 +36,7 @@ impl Spaces {
         let repository = match space.repository_id.as_ref() {
             Some(id) => Some(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(id))
                     .await?,
             ),
@@ -60,7 +61,7 @@ impl Spaces {
     /// repositories' from going.
     pub async fn sweep_tmp_dirs(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut failed = Vec::new();
-        for repo in daemon.repositories().await? {
+        for repo in daemon.repositories().all().await? {
             if let Err(error) = self
                 .sweep_layout_tmp_dirs(Some(Layout::of(&repo)), Some(&repo.id))
                 .await

@@ -32,14 +32,20 @@ impl Spaces {
         let place = (&recorded.space, recorded.awaits_preparation);
         let follows = (preparing.pr.clone(), preparing.blockers.clone());
         Ok(Some(
-            daemon.queue_start_agent(place, *agent, follows).await?,
+            daemon
+                .queue()
+                .queue_start_agent(place, *agent, follows)
+                .await?,
         ))
     }
 
     /// A failure, such as an entry that no longer starts, leaves the start to
     /// go on without it.
     async fn give_start_entry(&self, daemon: &dyn Daemon, entry: &QueueEntryId, space: &Space) {
-        let attached = (daemon.queue_attach(entry, &SpaceSelector::id(&space.id))).await;
+        let attached = (daemon
+            .queue()
+            .queue_attach(entry, &SpaceSelector::id(&space.id)))
+        .await;
         if let Err(error) = attached {
             log!("queue entry {entry} not given {}: {error:#}", space.name);
         }

@@ -59,10 +59,6 @@ impl shoal_spaces::daemon::Reviews for Manager {
         })
     }
 
-    fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.reviews.ensure_gate_hears(self, request))
-    }
-
     fn pending_review<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -80,5 +76,11 @@ impl shoal_spaces::daemon::Reviews for Manager {
 
     fn stop_reviews<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()> {
         Box::pin(self.reviews.stop_in_workspace(self, workspace_id))
+    }
+}
+
+impl shoal_spaces::daemon::Gate for Manager {
+    fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.reviews.ensure_gate_hears(self, request))
     }
 }

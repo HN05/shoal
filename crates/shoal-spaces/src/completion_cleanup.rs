@@ -99,7 +99,8 @@ impl Spaces {
         }
         // A PR registration made earlier keeps its own merge requirements
         // where the space has a worktree, whose branch the PR carries.
-        if space.worktree().is_some() && daemon.pr_registration(&space.id).await?.is_some() {
+        if space.worktree().is_some() && daemon.links().pr_registration(&space.id).await?.is_some()
+        {
             return Ok(false);
         }
         let cause = self.completion_cause(&space.id).await?;
@@ -134,7 +135,8 @@ impl Spaces {
     /// merged before a poll recorded the merge, which starts the lookup of
     /// its runs.
     async fn completion_keeps(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        Ok(self.keep_reason(daemon, id).await?.is_some() || daemon.merged_unseen(id).await?)
+        Ok(self.keep_reason(daemon, id).await?.is_some()
+            || daemon.merges().merged_unseen(id).await?)
     }
 
     pub async fn completion_cause(&self, id: &SpaceId) -> Result<EventCause> {

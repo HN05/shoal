@@ -53,6 +53,7 @@ impl Spaces {
         };
         let operation = Operation::Launch(receive);
         (daemon
+            .relay()
             .deliver_file(machine, operation, caller, &file)
             .await
             .map(drop))
@@ -113,7 +114,7 @@ impl Spaces {
         let placed = self.take_session(&mut stream, repository.as_ref(), files);
         let body = match placed.await {
             Ok(()) => Body::Ok,
-            Err(error) => daemon.failure(&error),
+            Err(error) => daemon.operations().failure(&error),
         };
         protocol::write(&mut stream, &Response::new(request_id, body)).await?;
         drop(guard);

@@ -37,7 +37,7 @@ impl Spaces {
     ) -> Vec<Result<crate::config::Effective>> {
         let mut settings = Vec::new();
         for space in spaces {
-            settings.push(daemon.space_settings(space).await);
+            settings.push(daemon.settings().space_settings(space).await);
         }
         settings
     }
@@ -122,7 +122,7 @@ pub(super) fn taken_by_removal(
 /// Keeps a workspace's queued or running review in the record of a space
 /// that goes on elsewhere. Its import queues the review again.
 pub(super) async fn carry_review(daemon: &dyn Daemon, record: &mut RemovedSpace) -> Result<()> {
-    let review = daemon.pending_review(&record.space_id).await?;
+    let review = daemon.reviews().pending_review(&record.space_id).await?;
     if let Ok(kept) = record.kept_workspace_mut() {
         kept.pending_review = review;
     }

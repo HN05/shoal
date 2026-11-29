@@ -21,7 +21,7 @@ impl Spaces {
             None => SpaceRepository::Without,
         };
         Ok(LaunchState {
-            repositories: daemon.repositories().await?,
+            repositories: daemon.repositories().all().await?,
             workspaces: self.launch_workspaces(daemon, caller).await?,
             parent,
         })

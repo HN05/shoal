@@ -154,6 +154,7 @@ impl Spaces {
             return Ok((named_creation(launch, None), None));
         };
         let repository = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(copied.repository.clone()))
             .await?;
         Ok((

@@ -30,7 +30,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &crate::model::Space,
     ) -> UnixTime {
-        let settings = match daemon.space_settings(space).await {
+        let settings = match daemon.settings().space_settings(space).await {
             Ok(settings) => Ok(settings),
             Err(error) => {
                 log!(

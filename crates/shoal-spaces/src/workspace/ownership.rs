@@ -86,6 +86,7 @@ impl Spaces {
     ) -> Result<crate::model::OpenedWorkspace> {
         let workspace = self.workspace(selector).await?;
         let (_repo, _guard) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         // The workspace may have gone while waiting for the repository.
@@ -395,6 +396,7 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<CommonDir> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         Ok(CommonDir::of(&repo.path))
@@ -464,6 +466,7 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<bool> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let trees = git::listed_worktrees(&repo.path, git::run).await?;

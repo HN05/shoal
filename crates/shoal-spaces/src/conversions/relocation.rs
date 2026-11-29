@@ -156,7 +156,7 @@ impl Spaces {
                 .await;
         }
         // An agent kept down or not restarted no longer works its issues.
-        daemon.settle_agents(id);
+        daemon.assignees().settle_agents(id);
         Ok(())
     }
 
@@ -183,14 +183,21 @@ impl Spaces {
                     return Ok(false);
                 }
                 daemon
+                    .executions()
                     .turn_ended(id, &|agent: &RunningAgent| agent.space_id == *id)
                     .await
             }
             Pending::Chat(ToChat { chat, .. }) => {
-                (daemon.turn_ended(id, &|agent: &RunningAgent| agent.ran_as(&chat.execution))).await
+                (daemon
+                    .executions()
+                    .turn_ended(id, &|agent: &RunningAgent| agent.ran_as(&chat.execution)))
+                .await
             }
             Pending::Agent(ToAgent { execution, .. }) => {
-                (daemon.turn_ended(id, &|agent: &RunningAgent| agent.ran_as(execution))).await
+                (daemon
+                    .executions()
+                    .turn_ended(id, &|agent: &RunningAgent| agent.ran_as(execution)))
+                .await
             }
         }
     }
@@ -404,7 +411,7 @@ impl Spaces {
         }
         // The workspace runs nothing else before the agent moves there.
         let request = crate::stops::StopRequest::conversion();
-        (daemon.stop_space_agent_executions(id, &request)).await?;
+        (daemon.stops().stop_space_agent_executions(id, &request)).await?;
         let (space, token) = (id.to_owned(), row.scope_token.clone());
         self.store
             .write(move |tx| super::record::relocated_chat(tx, &space, token.as_ref()))
@@ -508,6 +515,7 @@ impl Spaces {
         let env = crate::terminal::detached_start_environment(chat.origin.as_ref());
         let selector = shoal_protocol::space_names::SpaceSelector::id(id);
         (daemon
+            .queue()
             .start_stopped_restore(&selector, &chat.execution, env)
             .await)
             .map(drop)

@@ -41,7 +41,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<bool> {
-        let settings = daemon.workspace_settings(workspace).await?;
+        let settings = daemon.settings().workspace_settings(workspace).await?;
         Ok(!settings.conflicts.sensitive.is_empty())
     }
 
@@ -137,7 +137,7 @@ impl Spaces {
         head: &CommitId,
         target_commit: &CommitId,
     ) -> Result<Vec<String>> {
-        let settings = daemon.workspace_settings(workspace).await?;
+        let settings = daemon.settings().workspace_settings(workspace).await?;
         let sensitive = &settings.conflicts.sensitive;
         let (head_rev, target_rev) = (head.as_str(), target_commit.as_str());
         let files = changed_on_both_sides(&workspace.path, head_rev, target_rev, sensitive).await?;
@@ -194,6 +194,7 @@ impl Spaces {
             return Ok(branch.into());
         }
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached)

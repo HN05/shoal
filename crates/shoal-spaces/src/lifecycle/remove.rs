@@ -176,7 +176,7 @@ impl Spaces {
         let mut children = self.spaces_taken_with(&space.id).await?;
         children.reverse();
         // Those on other machines go first, each with the spaces below it.
-        let elsewhere = daemon.descendants_elsewhere(&space.id).await?;
+        let elsewhere = daemon.hub().descendants_elsewhere(&space.id).await?;
         children.splice(0..0, elsewhere);
         let disposable_children = self.disposable_among(&children).await?;
         Ok(SpaceRemovalCheck {
@@ -340,7 +340,12 @@ impl Spaces {
                 .checked(&self.notifications, &workspace.path, checked)
                 .await?;
         }
-        let grace = daemon.space_settings(space).await?.cleanup.grace();
+        let grace = daemon
+            .settings()
+            .space_settings(space)
+            .await?
+            .cleanup
+            .grace();
         let cleanup_at = self.claim_grace(&space.id, grace).await?;
         Ok(crate::time::UnixTime::now() < cleanup_at)
     }
@@ -467,7 +472,12 @@ impl Spaces {
             .remove_children(daemon, &space.name, below, removal)
             .await?;
         if let Some(elsewhere) = removal.below_elsewhere() {
-            children.extend(daemon.remove_children_elsewhere(id, elsewhere).await?);
+            children.extend(
+                daemon
+                    .relay()
+                    .remove_children_elsewhere(id, elsewhere)
+                    .await?,
+            );
         }
         if let Some(worktree) = &worktree {
             self.run_removal_hooks(daemon, worktree).await?;

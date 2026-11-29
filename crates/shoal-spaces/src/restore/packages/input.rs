@@ -95,6 +95,7 @@ impl Spaces {
                 (
                     ShoalDir::of(
                         &daemon
+                            .repositories()
                             .repository(crate::repository::Selector::from(id))
                             .await?,
                         Contents::Imports,
@@ -134,7 +135,7 @@ impl Spaces {
     pub async fn remove_interrupted_imports(&self, daemon: &dyn Daemon) -> Result<()> {
         let root_dir = self.config.current().root_dir(&self.paths)?;
         let mut directories = vec![self.outside_imports(&root_dir)];
-        for repo in daemon.repositories().await? {
+        for repo in daemon.repositories().all().await? {
             directories.push(ShoalDir::of(&repo, Contents::Imports));
         }
         blocking(move || directories.iter().try_for_each(ShoalDir::remove)).await

@@ -82,7 +82,7 @@ impl Spaces {
                 decision,
                 warning: None,
             })),
-            Err(error) if placed_elsewhere && daemon.never_sent(&error) => {
+            Err(error) if placed_elsewhere && daemon.relay().never_sent(&error) => {
                 *launch = unplaced;
                 let why = format!("{error:#}");
                 Ok(Placed::Here(PlacedHere::instead(decision, &why)))
@@ -107,7 +107,7 @@ impl Spaces {
         if !placeable(launch, caller) {
             return Ok(None);
         }
-        let Some(this) = daemon.this_machine().await? else {
+        let Some(this) = daemon.machines().this_machine().await? else {
             return Ok(None);
         };
         let placed = async {
@@ -117,7 +117,7 @@ impl Spaces {
             else {
                 return Ok(None);
             };
-            daemon.place_start(request).await
+            daemon.machines().place_start(request).await
         };
         let decision = match placed.await {
             Ok(decision) => decision,
@@ -219,7 +219,10 @@ impl Spaces {
         let Some(url) = url else {
             return Ok(None);
         };
-        let settings = daemon.repository_settings(&repository.id).await?;
+        let settings = daemon
+            .settings()
+            .repository_settings(&repository.id)
+            .await?;
         Ok(Some((
             Some(shoal_protocol::repository::url_key(&url)),
             settings,
@@ -247,7 +250,7 @@ impl Spaces {
         if self.holds_space(&parent).await? {
             return Ok(Some(this.clone()));
         }
-        let elsewhere = daemon.machine_of(&parent).await?;
+        let elsewhere = daemon.hub().machine_of(&parent).await?;
         Ok(elsewhere.map(|(machine, _)| machine.id))
     }
 }

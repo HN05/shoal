@@ -83,7 +83,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         request: ApprovalRequest,
     ) -> Result<()> {
-        daemon.ensure_gate_hears(&request).await?;
+        daemon.gate().ensure_gate_hears(&request).await?;
         match daemon
             .coordination()
             .request_merge_approval(request)
@@ -146,6 +146,7 @@ impl Spaces {
         );
         let kind = crate::alerts::AlertKind::ApprovalDecided;
         if let Err(error) = daemon
+            .messages()
             .queue_agent_message(&request.space_id, kind, message)
             .await
         {

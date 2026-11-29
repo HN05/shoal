@@ -111,7 +111,7 @@ impl Spaces {
         issue: Option<&ItemInput>,
         caller: Option<&Caller>,
     ) -> Result<RepositoryId> {
-        let repos = daemon.repositories().await?;
+        let repos = daemon.repositories().all().await?;
         if let Some(named) = named {
             let selector = crate::repository::named_in(named, launch.directory.as_deref())?;
             return Ok(crate::repository::select(&repos, selector)

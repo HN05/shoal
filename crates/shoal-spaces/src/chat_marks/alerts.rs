@@ -153,7 +153,7 @@ impl Spaces {
     }
 
     async fn repository_name(&self, daemon: &dyn Daemon, selector: &Selector) -> Result<String> {
-        let repository = daemon.repository(selector.clone()).await?;
+        let repository = daemon.repositories().repository(selector.clone()).await?;
         Ok(repository.display_name().to_owned())
     }
 
@@ -206,7 +206,9 @@ fn refuse_files_elsewhere(
         MarkedRecipients::Space {
             machine: Some(machine),
             ..
-        } if !attachments.is_empty() => Err(daemon.files_stay_here(&format!("machine {machine}"))),
+        } if !attachments.is_empty() => Err(daemon
+            .relay()
+            .files_stay_here(&format!("machine {machine}"))),
         _ => Ok(()),
     }
 }

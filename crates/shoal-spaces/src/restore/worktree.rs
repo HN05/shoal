@@ -124,6 +124,7 @@ impl Spaces {
         warnings: &mut Vec<String>,
     ) -> Result<BranchName> {
         let (repo, _guard) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(removed.repository()?))
             .await?;
         let checkpoint = &removed.kept_workspace()?.checkpoint;
@@ -188,6 +189,7 @@ impl Spaces {
         removed: &RemovedSpace,
     ) -> Result<Option<String>> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(removed.repository()?))
             .await?;
         let Some(base) = &removed.kept_workspace()?.base else {

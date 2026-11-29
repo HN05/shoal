@@ -44,7 +44,7 @@ impl Spaces {
     ) -> Result<SpaceSessions> {
         let space = self.space(selector).await?;
         let sessions = self.reported_sessions(&space.id).await?;
-        let settings = daemon.space_settings(&space).await?;
+        let settings = daemon.settings().space_settings(&space).await?;
         let integrations = sessions
             .iter()
             .map(|reported| {
@@ -58,7 +58,7 @@ impl Spaces {
             sessions,
             integrations,
             environments: match space.repository_id.as_ref() {
-                Some(repository) => daemon.agent_environments(repository).await?,
+                Some(repository) => daemon.agents().agent_environments(repository).await?,
                 None => Vec::new(),
             },
         })
@@ -136,7 +136,7 @@ pub struct StoredAgents {
 pub fn stored_agents(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
     Ok(StoredAgents {
         running: crate::executions::newest_agent(db, id)?,
-        queued: records.agents().queued_agent(db, id)?,
+        queued: records.queue().queued_agent(db, id)?,
     })
 }
 

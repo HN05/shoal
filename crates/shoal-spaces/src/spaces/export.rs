@@ -121,6 +121,7 @@ impl Spaces {
         for record in std::iter::once(&removed).chain(&carried) {
             settings.push(
                 daemon
+                    .settings()
                     .space_settings_in(record.repository_id.as_ref())
                     .await,
             );
@@ -223,6 +224,7 @@ impl Spaces {
             if !repos.iter().any(|repo| &repo.id == id) {
                 repos.push(
                     daemon
+                        .repositories()
                         .repository(crate::repository::Selector::from(id))
                         .await?,
                 );
@@ -336,7 +338,7 @@ impl Spaces {
         // Only a repository records the environments its agents ran in.
         let mut environments = Vec::new();
         for repo in repos {
-            match daemon.agent_environments(&repo.id).await {
+            match daemon.agents().agent_environments(&repo.id).await {
                 Ok(recorded) => environments.extend(recorded),
                 Err(error) => warnings.push(format!(
                     "agents' session files are looked up in the default places only: {error:#}"

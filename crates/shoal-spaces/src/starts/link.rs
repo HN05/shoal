@@ -67,7 +67,10 @@ impl Spaces {
         if self.reopened_space(daemon, home).await?.is_some() {
             return Ok(());
         }
-        (daemon.check_new_issue_claim(&issue.url, parent, issue.claim)).await
+        (daemon
+            .links()
+            .check_new_issue_claim(&issue.url, parent, issue.claim))
+        .await
     }
 
     /// Tells the starter what that warns of, and returns it. A new space
@@ -88,6 +91,7 @@ impl Spaces {
         let space = &recorded.space;
         let selector = SpaceSelector::id(&space.id);
         let assigned = daemon
+            .links()
             .set_issue(&selector, &url.into(), (title, claim), caller)
             .await;
         if assigned.is_err() && !recorded.reused {

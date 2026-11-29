@@ -98,7 +98,7 @@ impl Spaces {
         // process reaches only its own repository.
         self.ensure_parent_repository(daemon, &repository, new.parent.as_ref())
             .await?;
-        let (repo, git) = daemon.lock_repository(repository).await?;
+        let (repo, git) = daemon.repositories().lock_repository(repository).await?;
         self.create_at_start(daemon, &repo, start, new, git).await
     }
 
@@ -116,7 +116,7 @@ impl Spaces {
     ) -> Result<OpenedWorkspace> {
         self.ensure_parent_repository(daemon, &repository, new.parent.as_ref())
             .await?;
-        let (repo, git) = daemon.lock_repository(repository).await?;
+        let (repo, git) = daemon.repositories().lock_repository(repository).await?;
         if let Some(workspace) = self.pull_workspace(&repo.id, &url, head.number).await? {
             (self.ensure_takes_over(daemon, &workspace, caller)).await?;
             self.move_to_pull_head(daemon, &repo, &workspace, &head)
@@ -201,6 +201,7 @@ impl Spaces {
         reference: Option<&str>,
     ) -> Result<RecordedJobWorkspace> {
         let (repo, git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(repository_id))
             .await?;
         fetch_job_commit(&repo, commit, reference).await?;
@@ -331,6 +332,7 @@ impl Spaces {
     ) -> Result<()> {
         let workspace = self.workspace_by_id(id).await?;
         let (repo, _guard) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         let reserved = self
@@ -409,6 +411,7 @@ impl Spaces {
         at: StartingCommit,
     ) -> Result<Workspace> {
         let (repo, git) = daemon
+            .repositories()
             .lock_repository(crate::repository::Selector::from(removed.repository()?))
             .await?;
         let base = removed.kept_workspace()?.base.as_ref();

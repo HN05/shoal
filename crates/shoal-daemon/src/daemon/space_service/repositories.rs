@@ -17,39 +17,8 @@ use crate::daemon::Manager;
 use crate::repository::Selector;
 
 impl shoal_spaces::daemon::Repositories for Manager {
-    fn apply_seed<'a>(
-        &'a self,
-        repo: &'a Repository,
-        workspace: &'a Workspace,
-        settings: &'a Effective,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(
-            self.repositories
-                .apply_seed(self, repo, workspace, settings),
-        )
-    }
-
-    fn checkout_sync(&self, repository_id: &RepositoryId) -> Option<CheckoutSync> {
-        self.repositories.checkout_sync(repository_id)
-    }
-
-    fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
-        Box::pin(self.repositories.destroy_seed_outputs(self, workspace))
-    }
-
     fn ensure_available<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.repositories.ensure_available(id))
-    }
-
-    fn fetch_default_branch<'a>(
-        &'a self,
-        repository_id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.repositories.fetch_default_branch(self, repository_id))
-    }
-
-    fn default_branch_fresh<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, bool> {
-        Box::pin(self.repositories.default_branch_fresh(self, id))
     }
 
     fn empty_caches<'a>(
@@ -60,27 +29,11 @@ impl shoal_spaces::daemon::Repositories for Manager {
         Box::pin(self.repositories.empty_caches(repo, dry_run))
     }
 
-    fn forget_rejected_config(&self, id: &SpaceId) {
-        self.repositories.forget_rejected_config(id)
-    }
-
     fn lock_repository(
         &self,
         selector: Selector,
     ) -> BoxFuture<'_, Result<(Repository, OwnedMutexGuard<()>)>> {
         Box::pin(self.repositories.lock(selector))
-    }
-
-    fn verified_seed_worktree<'a>(
-        &'a self,
-        repo: &'a Repository,
-        root: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>> {
-        Box::pin(async move {
-            let seed = shoal_repositories::seed::Layout::new(root, &repo.id);
-            let verified = shoal_repositories::seed::is_seed_worktree(repo, &seed).await;
-            verified.unwrap_or(false).then(|| seed.worktree())
-        })
     }
 
     fn prepare_chat_root(&self) -> BoxFuture<'_, Result<PathBuf>> {
@@ -94,6 +47,81 @@ impl shoal_spaces::daemon::Repositories for Manager {
         clone_path: Option<PathBuf>,
     ) -> BoxFuture<'_, Result<Repository>> {
         Box::pin(self.repositories.register(source, name, clone_path))
+    }
+
+    fn tracked_config<'a>(&'a self, repository: &'a Repository) -> BoxFuture<'a, Result<String>> {
+        Box::pin(self.repositories.tracked_config(repository))
+    }
+
+    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
+        Box::pin(self.repositories.repository(selector))
+    }
+
+    fn all(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
+        Box::pin(self.repositories.list())
+    }
+}
+
+impl shoal_spaces::daemon::Syncs for Manager {
+    fn checkout_sync(&self, repository_id: &RepositoryId) -> Option<CheckoutSync> {
+        self.repositories.checkout_sync(repository_id)
+    }
+
+    fn fetch_default_branch<'a>(
+        &'a self,
+        repository_id: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.repositories.fetch_default_branch(self, repository_id))
+    }
+
+    fn default_branch_fresh<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, bool> {
+        Box::pin(self.repositories.default_branch_fresh(self, id))
+    }
+
+    fn sync_repository<'a>(
+        &'a self,
+        selector: &'a Selector,
+    ) -> BoxFuture<'a, Result<SyncedRepository>> {
+        Box::pin(self.repositories.sync_repository(self, selector))
+    }
+}
+
+impl shoal_spaces::daemon::Seeds for Manager {
+    fn apply_seed<'a>(
+        &'a self,
+        repo: &'a Repository,
+        workspace: &'a Workspace,
+        settings: &'a Effective,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(
+            self.repositories
+                .apply_seed(self, repo, workspace, settings),
+        )
+    }
+
+    fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
+        Box::pin(self.repositories.destroy_seed_outputs(self, workspace))
+    }
+
+    fn verified_seed_worktree<'a>(
+        &'a self,
+        repo: &'a Repository,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Option<PathBuf>> {
+        Box::pin(async move {
+            let seed = shoal_repositories::seed::Layout::new(root, &repo.id);
+            let verified = shoal_repositories::seed::is_seed_worktree(repo, &seed).await;
+            verified.unwrap_or(false).then(|| seed.worktree())
+        })
+    }
+}
+
+impl shoal_spaces::daemon::Settings for Manager {
+    fn acting_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>> {
+        Box::pin(async move {
+            let space = self.link_space_of(space).await?;
+            Manager::acting_settings(self, &space).await
+        })
     }
 
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>> {
@@ -122,13 +150,6 @@ impl shoal_spaces::daemon::Repositories for Manager {
         )
     }
 
-    fn sync_repository<'a>(
-        &'a self,
-        selector: &'a Selector,
-    ) -> BoxFuture<'a, Result<SyncedRepository>> {
-        Box::pin(self.repositories.sync_repository(self, selector))
-    }
-
     fn target_settings_with_templates(
         &self,
         target: ConfigTarget,
@@ -137,10 +158,6 @@ impl shoal_spaces::daemon::Repositories for Manager {
             self.repositories
                 .target_settings_with_templates(self, target),
         )
-    }
-
-    fn tracked_config<'a>(&'a self, repository: &'a Repository) -> BoxFuture<'a, Result<String>> {
-        Box::pin(self.repositories.tracked_config(repository))
     }
 
     fn tracked_settings(&self, tracked: &str) -> Result<Effective> {
@@ -182,18 +199,16 @@ impl shoal_spaces::daemon::Repositories for Manager {
         )
     }
 
-    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
-        Box::pin(self.repositories.repository(selector))
-    }
-
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.repositories.list())
-    }
-
     fn space_settings_in<'a>(
         &'a self,
         id: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Effective>> {
         Box::pin(self.repositories.space_settings_in(id))
+    }
+}
+
+impl shoal_spaces::daemon::ConfigRejections for Manager {
+    fn forget_rejected_config(&self, id: &SpaceId) {
+        self.repositories.forget_rejected_config(id)
     }
 }

@@ -104,7 +104,10 @@ impl Spaces {
                 (blocker, _) => blocker,
             });
         }
-        daemon.check_blockers(repository, blockers.clone()).await?;
+        daemon
+            .queue()
+            .check_blockers(repository, blockers.clone())
+            .await?;
         Ok(blockers)
     }
 
@@ -120,9 +123,13 @@ impl Spaces {
             kind: Some(LinkKind::Issue),
             input: Some(input),
         };
-        let selected =
-            (daemon.select_context_items(&context.clone().into(), &selection, true, caller))
-                .await?;
+        let selected = (daemon.items().select_context_items(
+            &context.clone().into(),
+            &selection,
+            true,
+            caller,
+        ))
+        .await?;
         let issue = selected.items.into_iter().next();
         Ok(ItemInput::Url(
             anyhow::Context::context(issue, "no issue selected")?.url,
@@ -139,7 +146,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<Vec<Blocker>> {
         let context = self.launch_read_context(repository, caller).await?;
-        match daemon.issue_blockers(&context, issue, caller).await {
+        match daemon.items().issue_blockers(&context, issue, caller).await {
             Ok(blockers) => Ok(blockers),
             Err(error) => {
                 crate::log!(

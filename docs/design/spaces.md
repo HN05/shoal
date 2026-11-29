@@ -736,11 +736,12 @@ files they send. It runs their lifecycle, removal, restores, conversions, moves
 and launches, the cleanup sweep's own steps and the startup audit of what they
 own.
 
-The crate's interface reaches the agents, links, repositories, hub, CI jobs,
-reviews, leases and demos, and gives the service coordination's service to
-call. The service reads and writes what other subsystems record of a space
-through the interface's record functions, in its own transactions. It reads
-executions through the store's shared readers.
+The crate's [interfaces](daemon.md#interfaces) reach the agents, links,
+repositories, hub, CI jobs, reviews, leases and demos, one per capability. They
+give the service coordination's service to call, and the daemon that
+coordination's operations take. The service reads and writes what other
+subsystems record of a space through each subsystem's records interface, in its
+own transactions. It reads executions through the store's shared readers.
 
 The daemon keeps the cleanup sweep's order across subsystems, the request
 dispatch with each request kind's target check, and the connections requests

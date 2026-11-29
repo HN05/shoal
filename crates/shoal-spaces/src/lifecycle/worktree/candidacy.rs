@@ -142,7 +142,7 @@ impl Spaces {
             running: self.workspace_execution_count(id).await?,
             idle: cancelled.to_vec(),
         };
-        let idle = daemon.idle_restores(id).await?;
+        let idle = daemon.agents().idle_restores(id).await?;
         // Only the execution of an idle restore needs its details, and only
         // a waiting wrapper has one.
         let mut wrappers = HashMap::new();
@@ -295,6 +295,7 @@ impl Spaces {
             return Ok(Some(CleanupReason::RunningCommands));
         }
         if !daemon
+            .leases()
             .list_resources(Some(&SpaceSelector::id(id)))
             .await?
             .is_empty()
@@ -302,6 +303,7 @@ impl Spaces {
             return Ok(Some(CleanupReason::Permits));
         }
         if daemon
+            .leases()
             .list_simulators(Some(id))
             .await?
             .iter()
@@ -309,7 +311,9 @@ impl Spaces {
         {
             return Ok(Some(CleanupReason::Simulators));
         }
-        if (daemon.container_project(id).await?).is_some_and(|project| project.state.active()) {
+        if (daemon.leases().container_project(id).await?)
+            .is_some_and(|project| project.state.active())
+        {
             return Ok(Some(CleanupReason::Containers));
         }
         Ok(None)

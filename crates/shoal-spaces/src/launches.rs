@@ -59,7 +59,7 @@ impl Spaces {
         // The machine that forwarded it finds the space through the hub once
         // it hears of it.
         if forwarded && let Ok(launched) = &launched {
-            daemon.listed(&launched.space.id).await;
+            daemon.hub().listed(&launched.space.id).await;
         }
         launched
     }
@@ -112,7 +112,10 @@ impl Spaces {
         caller: Option<&Caller>,
     ) {
         let space = SpaceSelector::id(&launched.space.id);
-        daemon.record_user_interaction(caller, &space).await;
+        daemon
+            .agents()
+            .record_user_interaction(caller, &space)
+            .await;
     }
 
     /// As [`Self::take_parent_repository`] does first in a launch that

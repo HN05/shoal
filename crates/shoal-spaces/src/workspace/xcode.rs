@@ -37,9 +37,12 @@ impl Spaces {
         present: bool,
     ) -> Option<Effective> {
         let settings = if present {
-            daemon.workspace_settings(workspace).await
+            daemon.settings().workspace_settings(workspace).await
         } else {
-            daemon.repository_settings(workspace.repository()).await
+            daemon
+                .settings()
+                .repository_settings(workspace.repository())
+                .await
         };
         match settings {
             Ok(settings) => uses_xcode(&settings).then_some(settings),
@@ -70,6 +73,7 @@ impl Spaces {
             .await;
         }
         match daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await
         {
@@ -92,7 +96,7 @@ impl Spaces {
         on: impl Fn(&Path) -> bool,
     ) -> bool {
         let name = repo.display_name();
-        let settings = match daemon.repository_settings(&repo.id).await {
+        let settings = match daemon.settings().repository_settings(&repo.id).await {
             Ok(settings) if uses_xcode(&settings) => settings,
             Ok(_) => return false,
             Err(error) => {

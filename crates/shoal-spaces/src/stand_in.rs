@@ -815,7 +815,7 @@ impl Operations for StandIn {
     }
 }
 
-impl Links for StandIn {
+impl Items for StandIn {
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>> {
         let repository = space.repository_id.clone();
         Box::pin(async { repository.context("a chat without a repository acts in none here") })
@@ -839,13 +839,6 @@ impl Links for StandIn {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn branch_merge_warning<'a>(
-        &'a self,
-        _: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Option<MergeWarning>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn space_forge<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<ForgeRepo>> {
         Box::pin(async { bail!("{NOT_HERE}: space_forge") })
     }
@@ -859,50 +852,12 @@ impl Links for StandIn {
         Box::pin(async { Default::default() })
     }
 
-    fn acting_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>> {
-        Box::pin(async move {
-            self.config
-                .current()
-                .resolve(&self.space_layers(space, None).await?)
-        })
-    }
-
-    fn settle_agents(&self, _: &SpaceId) {}
-
-    fn apply_own<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a ForgeRepo,
-        _: &'a Account,
-        _: (shoal_forge_types::items::link::ItemKind, u64, String),
-        _: &'a Action,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn check_conventions<'a>(
-        &'a self,
-        _: &'a Space,
-        _: &'a Effective,
-        _: &'a mut [ReviewMark],
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
     fn explicit_item<'a>(
         &'a self,
         _: &'a Path,
         _: &'a Selection,
     ) -> BoxFuture<'a, Result<Option<ItemRef>>> {
         Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn follow_pushed_merge(&self, _: PushedMerge) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn hand_over_assignees<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
     }
 
     fn issue_blockers<'a>(
@@ -932,48 +887,6 @@ impl Links for StandIn {
         Box::pin(async { bail!("{NOT_HERE}: issue_forge") })
     }
 
-    fn issue_registrations<'a>(
-        &'a self,
-        _: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<issue::Registration>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn lock_change_gates<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        others: &'a [&'a SpaceId],
-    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>> {
-        Box::pin(async move {
-            let owned = id.to_owned();
-            let subtree = (self.store)
-                .read(move |db| shoal_store::tree::subtree(db, &owned))
-                .await?;
-            let ids = subtree.iter().chain(others.iter().copied());
-            Ok(self.gates.lock_prs(ids).await)
-        })
-    }
-
-    fn awaits_merge_runs<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn merged_unseen<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    /// Always the local merge: no space here links a PR.
-    fn merge_path<'a>(&'a self, _: &'a SpaceSelector) -> BoxFuture<'a, Result<MergePath>> {
-        Box::pin(async { Ok(MergePath::Local) })
-    }
-
-    fn pr_registration<'a>(
-        &'a self,
-        _: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<pr::Registration>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn pull_request<'a>(
         &'a self,
         _: &'a ItemContext,
@@ -992,38 +905,12 @@ impl Links for StandIn {
         Box::pin(async { bail!("{NOT_HERE}: launch_run") })
     }
 
-    fn link_related_run<'a>(
-        &'a self,
-        _: &'a SpaceSelector,
-        _: &'a ItemRef,
-        _: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn read_open_issue<'a>(
         &'a self,
         _: &'a Path,
         _: &'a ItemInput,
     ) -> BoxFuture<'a, Result<OpenIssue>> {
         Box::pin(async { bail!("{NOT_HERE}: read_open_issue") })
-    }
-
-    fn release_assignees(&self, _: Vec<Dropped>) -> BoxFuture<'_, Vec<String>> {
-        Box::pin(async { Default::default() })
-    }
-
-    fn relink_space<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a SpaceLinks,
-        _: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Vec<String>> {
-        Box::pin(async { Default::default() })
-    }
-
-    fn restack<'a>(&'a self, _: &'a WorkspaceRef, _: &'a Restack<'_>) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
     }
 
     fn select_context_items<'a>(
@@ -1043,14 +930,39 @@ impl Links for StandIn {
     ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
         Box::pin(async { Ok(Default::default()) })
     }
+}
 
-    fn set_draft<'a>(
+impl Links for StandIn {
+    fn issue_registrations<'a>(
         &'a self,
-        _: &'a Space,
-        _: &'a [ItemRef],
-        _: bool,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<issue::Registration>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn pr_registration<'a>(
+        &'a self,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<pr::Registration>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn link_related_run<'a>(
+        &'a self,
+        _: &'a SpaceSelector,
+        _: &'a ItemRef,
+        _: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
+    }
+
+    fn relink_space<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a SpaceLinks,
+        _: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Vec<String>> {
+        Box::pin(async { Default::default() })
     }
 
     fn set_issue<'a>(
@@ -1076,14 +988,6 @@ impl Links for StandIn {
         Box::pin(async { Ok(()) })
     }
 
-    fn settle_removed_agents<'a>(
-        &'a self,
-        _: &'a Space,
-        _: &'a [ItemRef],
-    ) -> BoxFuture<'a, Result<Vec<String>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn unlink_items<'a>(
         &'a self,
         _: &'a SpaceSelector,
@@ -1095,17 +999,212 @@ impl Links for StandIn {
     }
 }
 
+impl Assignees for StandIn {
+    fn settle_agents(&self, _: &SpaceId) {}
+
+    fn hand_over_assignees<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn release_assignees(&self, _: Vec<Dropped>) -> BoxFuture<'_, Vec<String>> {
+        Box::pin(async { Default::default() })
+    }
+
+    fn settle_removed_agents<'a>(
+        &'a self,
+        _: &'a Space,
+        _: &'a [ItemRef],
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+}
+
+impl PullRequests for StandIn {
+    fn apply_own<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a ForgeRepo,
+        _: &'a Account,
+        _: (shoal_forge_types::items::link::ItemKind, u64, String),
+        _: &'a Action,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn check_conventions<'a>(
+        &'a self,
+        _: &'a Space,
+        _: &'a Effective,
+        _: &'a mut [ReviewMark],
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn lock_change_gates<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        others: &'a [&'a SpaceId],
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>> {
+        Box::pin(async move {
+            let owned = id.to_owned();
+            let subtree = (self.store)
+                .read(move |db| shoal_store::tree::subtree(db, &owned))
+                .await?;
+            let ids = subtree.iter().chain(others.iter().copied());
+            Ok(self.gates.lock_prs(ids).await)
+        })
+    }
+
+    fn restack<'a>(&'a self, _: &'a WorkspaceRef, _: &'a Restack<'_>) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn set_draft<'a>(
+        &'a self,
+        _: &'a Space,
+        _: &'a [ItemRef],
+        _: bool,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl Merges for StandIn {
+    fn branch_merge_warning<'a>(
+        &'a self,
+        _: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Option<MergeWarning>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn follow_pushed_merge(&self, _: PushedMerge) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn awaits_merge_runs<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn merged_unseen<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    /// Always the local merge: no space here links a PR.
+    fn merge_path<'a>(&'a self, _: &'a SpaceSelector) -> BoxFuture<'a, Result<MergePath>> {
+        Box::pin(async { Ok(MergePath::Local) })
+    }
+}
+
 impl Agents for StandIn {
+    fn cleanup_orphan_sessions(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+
+    fn agent_environments<'a>(
+        &'a self,
+        _: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<Vec<BTreeMap<String, String>>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn chat_environment<'a>(
+        &'a self,
+        _: Chat,
+    ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn ensure_may_replace<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a mut SpaceSelector,
+        _: bool,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn ensure_replaceable<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn discard_replaced_agent<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn forget_last_sessions(&self, _: &SpaceId) {}
+
+    fn forget_reports(&self, _: &SpaceId) {}
+
+    fn idle_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<HashSet<ExecutionId>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn asleep_hold<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<HeldBy>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn note_interaction<'a>(&'a self, _: &'a SpaceSelector) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn record_user_interaction<'a>(
+        &'a self,
+        _: Option<&'a Caller>,
+        _: &'a SpaceSelector,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn saved_executions<'a>(
+        &'a self,
+        _: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Vec<ExecutionId>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn stop_space<'a>(&'a self, _: &'a SpaceSelector, _: StopRequest) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn stop_space_manually<'a>(
+        &'a self,
+        _: &'a SpaceSelector,
+        _: bool,
+        _: QueuedLaunches,
+    ) -> BoxFuture<'a, Result<StoppedSpace>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+}
+
+impl Callers for StandIn {
+    fn agent_turn<'a>(
+        &'a self,
+        _: &'a Space,
+        _: Option<&'a ExecutionId>,
+    ) -> BoxFuture<'a, Result<(ExecutionId, Agent)>> {
+        Box::pin(async { bail!("{NOT_HERE}: agent_turn") })
+    }
+
+    fn caller_agent<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Option<CallerAgent>> {
+        Box::pin(async {
+            let execution = caller.execution_id()?;
+            let ran = self.agents.ran(execution)?;
+            Some(CallerAgent {
+                execution: execution.clone(),
+                name: ran.agent,
+                space_id: ran.space,
+            })
+        })
+    }
+}
+
+impl Queue for StandIn {
     fn agents_suspended(&self) -> bool {
         Default::default()
     }
 
     fn opening_readiness<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Readiness>>> {
         Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn cleanup_orphan_sessions(&self) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
     }
 
     fn queue_start_agent<'a>(
@@ -1133,62 +1232,8 @@ impl Agents for StandIn {
         Box::pin(self.admissions.lock())
     }
 
-    fn lock_connections(&self) -> BoxFuture<'_, Box<dyn Send + '_>> {
-        Box::pin(async { Box::new(()) as Box<dyn Send> })
-    }
-
-    fn execution_connected<'a>(&'a self, _: &'a ExecutionId) -> BoxFuture<'a, bool> {
-        Box::pin(async { Default::default() })
-    }
-
-    fn forget_workspace_executions<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn agent_turn<'a>(
-        &'a self,
-        _: &'a Space,
-        _: Option<&'a ExecutionId>,
-    ) -> BoxFuture<'a, Result<(ExecutionId, Agent)>> {
-        Box::pin(async { bail!("{NOT_HERE}: agent_turn") })
-    }
-
-    fn agent_environments<'a>(
-        &'a self,
-        _: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Vec<BTreeMap<String, String>>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn agent_wrappers(&self) -> BoxFuture<'_, Result<Vec<Identity>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn annotate_stops<'a>(&'a self, _: &'a mut [Execution]) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn caller_agent<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Option<CallerAgent>> {
-        Box::pin(async {
-            let execution = caller.execution_id()?;
-            let ran = self.agents.ran(execution)?;
-            Some(CallerAgent {
-                execution: execution.clone(),
-                name: ran.agent,
-                space_id: ran.space,
-            })
-        })
-    }
-
     fn cancel_stopped_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
-    }
-
-    fn chat_environment<'a>(
-        &'a self,
-        _: Chat,
-    ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>> {
-        Box::pin(async { Ok(Default::default()) })
     }
 
     fn check_blockers<'a>(
@@ -1208,70 +1253,12 @@ impl Agents for StandIn {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn close_space_places<'a>(&'a self, id: &'a SpaceId, _: &'a SpaceName) -> BoxFuture<'a, ()> {
-        self.closed_places.lock().unwrap().push(id.clone());
-        Box::pin(async {})
-    }
-
-    fn ensure_may_replace<'a>(
-        &'a self,
-        _: &'a Caller,
-        _: &'a mut SpaceSelector,
-        _: bool,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn ensure_replaceable<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn discard_replaced_agent<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn ensure_takes_worker<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
 
-    fn forget_execution<'a>(&'a self, _: &'a ExecutionId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn forget_last_sessions(&self, _: &SpaceId) {}
-
-    fn forget_reports(&self, _: &SpaceId) {}
-
     fn has_queued_launch<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn idle_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<HashSet<ExecutionId>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn asleep_hold<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<HeldBy>>> {
-        Box::pin(async { Ok(None) })
-    }
-
-    fn note_interaction<'a>(&'a self, _: &'a SpaceSelector) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn record_user_interaction<'a>(
-        &'a self,
-        _: Option<&'a Caller>,
-        _: &'a SpaceSelector,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn owned_places(&self, _: Option<SpaceId>) -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn proxy_retry(&self, _: &[Execution]) -> Option<ProxyRetry> {
-        Default::default()
     }
 
     fn queue_agent<'a>(
@@ -1284,26 +1271,6 @@ impl Agents for StandIn {
         Box::pin(async { bail!("{NOT_HERE}: queue_agent") })
     }
 
-    fn queue_agent_message_next_turn<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: AlertKind,
-        _: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn saved_executions<'a>(
-        &'a self,
-        _: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Vec<ExecutionId>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn start_stopped_restore<'a>(
         &'a self,
         _: &'a SpaceSelector,
@@ -1312,39 +1279,31 @@ impl Agents for StandIn {
     ) -> BoxFuture<'a, Result<QueueEntry>> {
         Box::pin(async { bail!("{NOT_HERE}: start_stopped_restore") })
     }
+}
 
-    fn stop_executions<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: StopPolicy,
-        _: &'a StopRequest,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+impl Executions for StandIn {
+    fn lock_connections(&self) -> BoxFuture<'_, Box<dyn Send + '_>> {
+        Box::pin(async { Box::new(()) as Box<dyn Send> })
     }
 
-    fn stop_space<'a>(&'a self, _: &'a SpaceSelector, _: StopRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+    fn execution_connected<'a>(&'a self, _: &'a ExecutionId) -> BoxFuture<'a, bool> {
+        Box::pin(async { Default::default() })
     }
 
-    fn stop_space_agent_executions<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a StopRequest,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn stop_space_manually<'a>(
-        &'a self,
-        _: &'a SpaceSelector,
-        _: bool,
-        _: QueuedLaunches,
-    ) -> BoxFuture<'a, Result<StoppedSpace>> {
+    fn agent_wrappers(&self) -> BoxFuture<'_, Result<Vec<Identity>>> {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn take_chat_place<'a>(&'a self, _: &'a SpaceId, _: Origin) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+    fn annotate_stops<'a>(&'a self, _: &'a mut [Execution]) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn proxy_retry(&self, _: &[Execution]) -> Option<ProxyRetry> {
+        Default::default()
+    }
+
+    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
+        Box::pin(async { Ok(Default::default()) })
     }
 
     fn turn_ended<'a>(
@@ -1369,6 +1328,59 @@ impl Agents for StandIn {
             ))
         })
     }
+}
+
+impl Stops for StandIn {
+    fn forget_workspace_executions<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn forget_execution<'a>(&'a self, _: &'a ExecutionId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn stop_executions<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: StopPolicy,
+        _: &'a StopRequest,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn stop_space_agent_executions<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a StopRequest,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl Places for StandIn {
+    fn close_space_places<'a>(&'a self, id: &'a SpaceId, _: &'a SpaceName) -> BoxFuture<'a, ()> {
+        self.closed_places.lock().unwrap().push(id.clone());
+        Box::pin(async {})
+    }
+
+    fn owned_places(&self, _: Option<SpaceId>) -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn take_chat_place<'a>(&'a self, _: &'a SpaceId, _: Origin) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl Messages for StandIn {
+    fn queue_agent_message_next_turn<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: AlertKind,
+        _: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
 
     fn queue_alert<'a>(
         &'a self,
@@ -1390,35 +1402,8 @@ impl Agents for StandIn {
 }
 
 impl Repositories for StandIn {
-    fn apply_seed<'a>(
-        &'a self,
-        _: &'a Repository,
-        _: &'a Workspace,
-        _: &'a Effective,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn checkout_sync(&self, _: &RepositoryId) -> Option<CheckoutSync> {
-        Default::default()
-    }
-
-    fn destroy_seed_outputs<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
     fn ensure_available<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
-    }
-
-    fn fetch_default_branch<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    /// The stand-in fetches nothing, so a checkout holds what its test put
-    /// there.
-    fn default_branch_fresh<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, bool> {
-        Box::pin(async { true })
     }
 
     fn empty_caches<'a>(
@@ -1429,8 +1414,6 @@ impl Repositories for StandIn {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn forget_rejected_config(&self, _: &SpaceId) {}
-
     fn lock_repository(
         &self,
         selector: Selector,
@@ -1440,14 +1423,6 @@ impl Repositories for StandIn {
             let guard = self.gates.lock_git(&repository.id).await;
             Ok((repository, guard))
         })
-    }
-
-    fn verified_seed_worktree<'a>(
-        &'a self,
-        _: &'a Repository,
-        _: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>> {
-        Box::pin(async { Default::default() })
     }
 
     /// Creates the configured `root_dir`.
@@ -1473,6 +1448,71 @@ impl Repositories for StandIn {
                 }
                 other => self.find_repository(other).await,
             }
+        })
+    }
+
+    fn tracked_config<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
+        Box::pin(self.find_repository(selector))
+    }
+
+    fn all(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
+        Box::pin(self.store.write(|db| repositories(db)))
+    }
+}
+
+impl Syncs for StandIn {
+    fn checkout_sync(&self, _: &RepositoryId) -> Option<CheckoutSync> {
+        Default::default()
+    }
+
+    fn fetch_default_branch<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    /// The stand-in fetches nothing, so a checkout holds what its test put
+    /// there.
+    fn default_branch_fresh<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, bool> {
+        Box::pin(async { true })
+    }
+
+    fn sync_repository<'a>(&'a self, _: &'a Selector) -> BoxFuture<'a, Result<SyncedRepository>> {
+        Box::pin(async { bail!("{NOT_HERE}: sync_repository") })
+    }
+}
+
+impl Seeds for StandIn {
+    fn apply_seed<'a>(
+        &'a self,
+        _: &'a Repository,
+        _: &'a Workspace,
+        _: &'a Effective,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn destroy_seed_outputs<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn verified_seed_worktree<'a>(
+        &'a self,
+        _: &'a Repository,
+        _: &'a Path,
+    ) -> BoxFuture<'a, Option<PathBuf>> {
+        Box::pin(async { Default::default() })
+    }
+}
+
+impl Settings for StandIn {
+    fn acting_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>> {
+        Box::pin(async move {
+            self.config
+                .current()
+                .resolve(&self.space_layers(space, None).await?)
         })
     }
 
@@ -1517,10 +1557,6 @@ impl Repositories for StandIn {
         })
     }
 
-    fn sync_repository<'a>(&'a self, _: &'a Selector) -> BoxFuture<'a, Result<SyncedRepository>> {
-        Box::pin(async { bail!("{NOT_HERE}: sync_repository") })
-    }
-
     fn target_settings_with_templates(
         &self,
         target: ConfigTarget,
@@ -1542,10 +1578,6 @@ impl Repositories for StandIn {
                 .current()
                 .resolve_with_template_files(&layers, &self.paths)
         })
-    }
-
-    fn tracked_config<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, Result<String>> {
-        Box::pin(async { Ok(Default::default()) })
     }
 
     fn tracked_settings(&self, _: &str) -> Result<Effective> {
@@ -1602,14 +1634,6 @@ impl Repositories for StandIn {
         })
     }
 
-    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
-        Box::pin(self.find_repository(selector))
-    }
-
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.store.write(|db| repositories(db)))
-    }
-
     fn space_settings_in<'a>(
         &'a self,
         id: Option<&'a RepositoryId>,
@@ -1618,33 +1642,11 @@ impl Repositories for StandIn {
     }
 }
 
+impl ConfigRejections for StandIn {
+    fn forget_rejected_config(&self, _: &SpaceId) {}
+}
+
 impl Hub for StandIn {
-    fn deliver_file<'a>(
-        &'a self,
-        _: &'a Member,
-        _: Operation,
-        _: Option<&'a Caller>,
-        _: &'a Path,
-    ) -> BoxFuture<'a, Result<Body>> {
-        Box::pin(async { bail!("{NOT_HERE}: deliver_file") })
-    }
-
-    fn claim_moved<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a MoveTicket,
-    ) -> BoxFuture<'a, Result<(), ClaimFailure>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn claim_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn claim_taken_over<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn coordinator_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(async { Default::default() })
     }
@@ -1662,10 +1664,6 @@ impl Hub for StandIn {
         Box::pin(async { Ok(()) })
     }
 
-    fn fetch_package<'a>(&'a self, _: &'a SpaceId, _: &'a Path) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn hub_view<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Option<HubView>>> {
         Box::pin(async { Ok(Default::default()) })
     }
@@ -1678,20 +1676,8 @@ impl Hub for StandIn {
         Box::pin(async {})
     }
 
-    fn machine_name(&self) -> BoxFuture<'_, String> {
-        Box::pin(async { Default::default() })
-    }
-
-    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
-        Box::pin(async { Default::default() })
-    }
-
     fn waiting_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, usize> {
         Box::pin(async { Default::default() })
-    }
-
-    fn tell_machine<'a>(&'a self, _: &'a Member, _: Operation) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { bail!("{NOT_HERE}: tell_machine") })
     }
 
     fn machine_of<'a>(
@@ -1705,22 +1691,6 @@ impl Hub for StandIn {
         Box::pin(async { Ok(None) })
     }
 
-    fn named_machine<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
-        Box::pin(async { bail!("{NOT_HERE}: named_machine") })
-    }
-
-    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
-        Box::pin(async { bail!("{NOT_HERE}: joined_machines") })
-    }
-
-    fn files_stay_here(&self, _: &str) -> anyhow::Error {
-        unreachable!("{NOT_HERE}: files_stay_here")
-    }
-
-    fn never_sent(&self, _: &anyhow::Error) -> bool {
-        Default::default()
-    }
-
     fn origin_url_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<String>>> {
         Box::pin(async { Ok(Default::default()) })
     }
@@ -1729,20 +1699,8 @@ impl Hub for StandIn {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    fn place_start(&self, _: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn refuse_live_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
-    }
-
-    fn remove_children_elsewhere<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: BelowElsewhere<'a>,
-    ) -> BoxFuture<'a, Result<Vec<SpaceName>>> {
-        Box::pin(async { Ok(Default::default()) })
     }
 
     fn repository_elsewhere<'a>(
@@ -1750,19 +1708,6 @@ impl Hub for StandIn {
         _: &'a SpaceId,
     ) -> BoxFuture<'a, Result<SpaceRepository>> {
         Box::pin(async { bail!("{NOT_HERE}: repository_elsewhere") })
-    }
-
-    fn settle_move<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a MemberId,
-        _: &'a MoveTicket,
-    ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
-        Box::pin(async { Ok(Default::default()) })
     }
 
     fn runs_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
@@ -1780,6 +1725,68 @@ impl Hub for StandIn {
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(Default::default()) })
     }
+}
+
+impl Machines for StandIn {
+    fn machine_name(&self) -> BoxFuture<'_, String> {
+        Box::pin(async { Default::default() })
+    }
+
+    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
+        Box::pin(async { Default::default() })
+    }
+
+    fn named_machine<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
+        Box::pin(async { bail!("{NOT_HERE}: named_machine") })
+    }
+
+    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
+        Box::pin(async { bail!("{NOT_HERE}: joined_machines") })
+    }
+
+    fn place_start(&self, _: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+}
+
+impl Relay for StandIn {
+    fn deliver_file<'a>(
+        &'a self,
+        _: &'a Member,
+        _: Operation,
+        _: Option<&'a Caller>,
+        _: &'a Path,
+    ) -> BoxFuture<'a, Result<Body>> {
+        Box::pin(async { bail!("{NOT_HERE}: deliver_file") })
+    }
+
+    fn fetch_package<'a>(&'a self, _: &'a SpaceId, _: &'a Path) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn tell_machine<'a>(&'a self, _: &'a Member, _: Operation) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { bail!("{NOT_HERE}: tell_machine") })
+    }
+
+    fn files_stay_here(&self, _: &str) -> anyhow::Error {
+        unreachable!("{NOT_HERE}: files_stay_here")
+    }
+
+    fn never_sent(&self, _: &anyhow::Error) -> bool {
+        Default::default()
+    }
+
+    fn remove_children_elsewhere<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: BelowElsewhere<'a>,
+    ) -> BoxFuture<'a, Result<Vec<SpaceName>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
 
     fn ask_machine<'a>(
         &'a self,
@@ -1788,6 +1795,33 @@ impl Hub for StandIn {
         _: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(async { bail!("{NOT_HERE}: ask_machine") })
+    }
+}
+
+impl Claims for StandIn {
+    fn claim_moved<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a MoveTicket,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn claim_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn claim_taken_over<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn settle_move<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: &'a MemberId,
+        _: &'a MoveTicket,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(Default::default()) })
     }
 }
 
@@ -1848,10 +1882,6 @@ impl Reviews for StandIn {
         Box::pin(async { error })
     }
 
-    fn ensure_gate_hears<'a>(&'a self, _: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn pending_review<'a>(
         &'a self,
         _: &'a SpaceId,
@@ -1869,6 +1899,12 @@ impl Reviews for StandIn {
 
     fn stop_reviews<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
         Box::pin(async {})
+    }
+}
+
+impl Gate for StandIn {
+    fn ensure_gate_hears<'a>(&'a self, _: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -1931,7 +1967,19 @@ impl Records for StandInRecords {
         self
     }
 
-    fn agents(&self) -> &dyn AgentRecords {
+    fn turns(&self) -> &dyn TurnRecords {
+        self
+    }
+
+    fn wakes(&self) -> &dyn WakeRecords {
+        self
+    }
+
+    fn executions(&self) -> &dyn ExecutionRecords {
+        self
+    }
+
+    fn queue(&self) -> &dyn QueueRecords {
         self
     }
 
@@ -1987,7 +2035,7 @@ impl LinkRecords for StandInRecords {
     }
 }
 
-impl AgentRecords for StandInRecords {
+impl TurnRecords for StandInRecords {
     fn agent_record(&self, _: &Connection, _: &SpaceId) -> Result<AgentRecord> {
         Ok(AgentRecord {
             state: None,
@@ -2005,7 +2053,9 @@ impl AgentRecords for StandInRecords {
     ) -> Result<Option<shoal_protocol::state::AgentState>> {
         Ok(self.agents.state(id))
     }
+}
 
+impl WakeRecords for StandInRecords {
     fn cancel_wake(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
@@ -2013,7 +2063,9 @@ impl AgentRecords for StandInRecords {
     fn turn_retry(&self, _: &Connection, _: &SpaceId) -> Result<Option<TurnRetry>> {
         Ok(Default::default())
     }
+}
 
+impl ExecutionRecords for StandInRecords {
     fn other_executions(
         &self,
         _: &Connection,
@@ -2033,14 +2085,6 @@ impl AgentRecords for StandInRecords {
             .collect())
     }
 
-    fn queued_agent(&self, _: &Connection, _: &SpaceId) -> Result<Option<Agent>> {
-        Ok(Default::default())
-    }
-
-    fn launch_waits_to_open(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
-        Ok(Default::default())
-    }
-
     fn forget_executions(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
     }
@@ -2051,6 +2095,16 @@ impl AgentRecords for StandInRecords {
 
     fn interrupt_executions(&self, _: &Write<'_>) -> Result<()> {
         Ok(())
+    }
+}
+
+impl QueueRecords for StandInRecords {
+    fn queued_agent(&self, _: &Connection, _: &SpaceId) -> Result<Option<Agent>> {
+        Ok(Default::default())
+    }
+
+    fn launch_waits_to_open(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+        Ok(Default::default())
     }
 }
 
@@ -2079,7 +2133,7 @@ impl ReviewRecords for StandInRecords {
 }
 
 impl RepositoryRecords for StandInRecords {
-    fn repositories(&self, db: &Connection) -> Result<Vec<Repository>> {
+    fn all(&self, db: &Connection) -> Result<Vec<Repository>> {
         repositories(db)
     }
 
@@ -2114,6 +2168,114 @@ impl Daemon for StandIn {
     }
 
     fn coordination_daemon(&self) -> &dyn shoal_coordination::daemon::Daemon {
+        self
+    }
+
+    fn operations(&self) -> &dyn Operations {
+        self
+    }
+
+    fn items(&self) -> &dyn Items {
+        self
+    }
+
+    fn links(&self) -> &dyn Links {
+        self
+    }
+
+    fn assignees(&self) -> &dyn Assignees {
+        self
+    }
+
+    fn pull_requests(&self) -> &dyn PullRequests {
+        self
+    }
+
+    fn merges(&self) -> &dyn Merges {
+        self
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        self
+    }
+
+    fn callers(&self) -> &dyn Callers {
+        self
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        self
+    }
+
+    fn executions(&self) -> &dyn Executions {
+        self
+    }
+
+    fn stops(&self) -> &dyn Stops {
+        self
+    }
+
+    fn places(&self) -> &dyn Places {
+        self
+    }
+
+    fn messages(&self) -> &dyn Messages {
+        self
+    }
+
+    fn repositories(&self) -> &dyn Repositories {
+        self
+    }
+
+    fn syncs(&self) -> &dyn Syncs {
+        self
+    }
+
+    fn seeds(&self) -> &dyn Seeds {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn config_rejections(&self) -> &dyn ConfigRejections {
+        self
+    }
+
+    fn hub(&self) -> &dyn Hub {
+        self
+    }
+
+    fn machines(&self) -> &dyn Machines {
+        self
+    }
+
+    fn relay(&self) -> &dyn Relay {
+        self
+    }
+
+    fn claims(&self) -> &dyn Claims {
+        self
+    }
+
+    fn runner(&self) -> &dyn Runner {
+        self
+    }
+
+    fn reviews(&self) -> &dyn Reviews {
+        self
+    }
+
+    fn gate(&self) -> &dyn Gate {
+        self
+    }
+
+    fn leases(&self) -> &dyn Leases {
+        self
+    }
+
+    fn demos(&self) -> &dyn Demos {
         self
     }
 }
@@ -2303,7 +2465,7 @@ impl shoal_coordination::daemon::Agents for StandIn {
     }
 
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
-        Agents::own_agents(self)
+        Executions::own_agents(self)
     }
 }
 
@@ -2314,7 +2476,7 @@ impl shoal_coordination::daemon::Messages for StandIn {
         alert: NewAlert,
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>> {
-        Agents::queue_alert(self, id, alert, for_user)
+        Messages::queue_alert(self, id, alert, for_user)
     }
 
     fn mark_messages_delivered<'a>(
@@ -2411,7 +2573,7 @@ impl shoal_coordination::daemon::Relay for StandIn {
         operation: Operation,
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Body>> {
-        Hub::ask_machine(self, machine, operation, caller)
+        Relay::ask_machine(self, machine, operation, caller)
     }
 
     fn ask_machine_or_hold<'a>(
@@ -2452,7 +2614,7 @@ impl shoal_coordination::daemon::Repositories for StandIn {
     }
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Repositories::repositories(self)
+        Repositories::all(self)
     }
 }
 
@@ -2461,7 +2623,7 @@ impl shoal_coordination::daemon::Settings for StandIn {
         &'a self,
         id: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Effective>> {
-        Repositories::space_settings_in(self, id)
+        Settings::space_settings_in(self, id)
     }
 
     fn space_settings_from<'a>(

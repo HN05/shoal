@@ -39,11 +39,11 @@ impl Spaces {
         acting: &Operation,
         spaces: &[Space],
     ) -> Vec<SpaceOffer> {
-        let facts = match daemon.target_check(acting) {
+        let facts = match daemon.operations().target_check(acting) {
             Some(check) => self.facts(daemon, caller, check, spaces).await,
             None => Facts::default(),
         };
-        judged(daemon.target_check(acting), spaces, &facts)
+        judged(daemon.operations().target_check(acting), spaces, &facts)
     }
 
     /// The daemon of each connected machine judges its own. A machine that
@@ -76,7 +76,7 @@ impl Spaces {
     ) -> Result<Vec<SpaceOffer>> {
         let acting = Box::new(serde_json::from_value(serde_json::to_value(acting)?)?);
         let judging = Operation::Space(SpaceMethod::JudgeSpaces { acting });
-        match daemon.ask_machine(machine, judging, caller).await? {
+        match daemon.relay().ask_machine(machine, judging, caller).await? {
             Body::SpaceOffers(offers) => Ok(offers),
             other => bail!(
                 "machine {} judged spaces with {}",

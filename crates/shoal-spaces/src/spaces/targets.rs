@@ -74,9 +74,11 @@ impl Spaces {
     /// Empty where the store cannot say, which leaves setup to refuse.
     async fn busy_spaces(&self, own: Option<&ExecutionId>) -> HashSet<SpaceId> {
         let (own, records) = (own.cloned(), self.records.clone());
-        let busy = self
-            .store
-            .read(move |db| records.agents().other_executions(db, None, own.as_ref()));
+        let busy = self.store.read(move |db| {
+            records
+                .executions()
+                .other_executions(db, None, own.as_ref())
+        });
         let busy = busy.await.unwrap_or_default().into_iter();
         busy.map(|(space, _)| space).collect()
     }

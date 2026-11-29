@@ -60,6 +60,7 @@ impl Spaces {
         }
         if let Some(repository) = &removed.repository_id {
             let path = daemon
+                .repositories()
                 .repository(crate::repository::Selector::from(repository))
                 .await?
                 .path;

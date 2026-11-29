@@ -97,7 +97,10 @@ impl Spaces {
         base: Option<String>,
         new: NewWorkspace<'_>,
     ) -> Result<Workspace> {
-        let (repo, git) = daemon.lock_repository(repository.into()).await?;
+        let (repo, git) = daemon
+            .repositories()
+            .lock_repository(repository.into())
+            .await?;
         git::check_branch_name(&name)?;
         let branch = self.available_branch(&repo, &name).await?;
         ensure!(
@@ -126,8 +129,8 @@ impl Spaces {
         existing: Option<&str>,
         options: NewWorktreeOptions<'_>,
     ) -> Result<()> {
-        let repo = daemon.repository(repository.into()).await?;
-        daemon.ensure_available(&repo.id).await?;
+        let repo = daemon.repositories().repository(repository.into()).await?;
+        daemon.repositories().ensure_available(&repo.id).await?;
         ensure_disposable_new(options.disposable, existing)?;
         let (name, opened) = match (branch, existing) {
             (Some(name), _) => {
@@ -300,7 +303,7 @@ impl Spaces {
     ) -> Result<bool> {
         let configured = materialized?;
         if let Some(settings) = &configured.seed {
-            daemon.apply_seed(repo, workspace, settings).await;
+            daemon.seeds().apply_seed(repo, workspace, settings).await;
         }
         Ok(configured.needs_setup)
     }
@@ -513,7 +516,10 @@ impl Spaces {
             checkpoints::write_files(&workspace.path, files).await?;
         }
         let config = self.config.current();
-        let settings = daemon.workspace_settings_from(&config, workspace).await?;
+        let settings = daemon
+            .settings()
+            .workspace_settings_from(&config, workspace)
+            .await?;
         self.apply_workspace_git_profile(workspace, &config, &settings, git_profile)
             .await?;
         Ok(Configured {

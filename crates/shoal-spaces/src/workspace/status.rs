@@ -48,11 +48,11 @@ impl Spaces {
             .read(move |db| setup_finished(db, &workspace_id))
             .await?;
         workspace.usage = self.workspace_usage(&workspace.id);
-        workspace.job = daemon.workspace_job(&workspace.id).await?;
+        workspace.job = daemon.runner().workspace_job(&workspace.id).await?;
         simulators.retain(|simulator| simulator.workspace_id.as_ref() == Some(&workspace.id));
-        let containers = daemon.container_project(&workspace.id).await?;
+        let containers = daemon.leases().container_project(&workspace.id).await?;
         let (leftover_count, leftovers) = self.leftovers.of(&workspace.id);
-        let sync = daemon.checkout_sync(workspace.repository());
+        let sync = daemon.syncs().checkout_sync(workspace.repository());
         // A worktree Git cannot read shows none, as `diff_error` says why.
         let changed = self.current_changed_on_both_sides(&workspace);
         let changed_on_both_sides = self
@@ -110,14 +110,14 @@ impl Spaces {
         selection: &link::Selection,
         elsewhere: bool,
     ) -> Result<Selected> {
-        let origin = daemon.origin_path(space).await?;
+        let origin = daemon.items().origin_path(space).await?;
         let other = match elsewhere {
             true => self.item_elsewhere(&origin, selection).await?,
             false => None,
         };
         let items = match other {
             Some(item) => vec![item],
-            None => (daemon.selected_items(space, selection).await?)
+            None => (daemon.items().selected_items(space, selection).await?)
                 .into_iter()
                 .map(|url| SelectedItem {
                     relations: space.links.relations_of(&url),

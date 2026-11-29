@@ -99,7 +99,7 @@ impl Spaces {
         if labels.is_empty() {
             return Ok(None);
         }
-        let settings = daemon.repository_settings(repository).await?;
+        let settings = daemon.settings().repository_settings(repository).await?;
         let labels = labels.iter().map(String::as_str);
         Ok(settings.priority.of_labels(labels))
     }

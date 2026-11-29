@@ -46,8 +46,8 @@ impl Spaces {
         let (space, origin) = self.space_detail(daemon, space).await?;
         let (prs, issue_states) = self.linked_states(daemon, &origin, &records).await;
         let attention = self.attention(daemon, &space).await?;
-        let jobs = daemon.linked_job_workspaces(space.id()).await?;
-        let waiting_jobs = daemon.linked_waiting_jobs(space.id()).await?;
+        let jobs = daemon.runner().linked_job_workspaces(space.id()).await?;
+        let waiting_jobs = daemon.runner().linked_waiting_jobs(space.id()).await?;
         let (turn_retry, proxy_retry) = self.agent_retries(daemon, space.id()).await?;
         Ok(SpaceStatus {
             space,
@@ -133,18 +133,18 @@ impl Spaces {
         let (turn_retry, executions) = (self.store)
             .read(move |tx| {
                 Ok((
-                    records.agents().turn_retry(tx, &id)?,
+                    records.wakes().turn_retry(tx, &id)?,
                     store::executions(tx, &id)?,
                 ))
             })
             .await?;
-        Ok((turn_retry, daemon.proxy_retry(&executions)))
+        Ok((turn_retry, daemon.executions().proxy_retry(&executions)))
     }
 
     pub async fn space_records(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<SpaceRecords> {
         Ok(SpaceRecords {
-            issues: daemon.issue_registrations(id).await?,
-            pr_cleanup: daemon.pr_registration(id).await?,
+            issues: daemon.links().issue_registrations(id).await?,
+            pr_cleanup: daemon.links().pr_registration(id).await?,
             completion: self.completion(id).await?,
         })
     }
@@ -164,7 +164,10 @@ impl Spaces {
                 repository::remote_url_from_path(origin),
             )
             .await;
-        (daemon.linked_states(&remote, records.pr_cleanup.as_ref(), &records.issues)).await
+        (daemon
+            .items()
+            .linked_states(&remote, records.pr_cleanup.as_ref(), &records.issues))
+        .await
     }
 }
 
@@ -174,11 +177,11 @@ async fn add_asleep_details(daemon: &dyn Daemon, id: &SpaceId, asleep: Option<&m
     let Some(asleep) = asleep else {
         return;
     };
-    match daemon.kept_leases(id).await {
+    match daemon.leases().kept_leases(id).await {
         Ok(keeps) => asleep.keeps = keeps,
         Err(error) => crate::log!("leases the agent of {id} keeps unread: {error:#}"),
     }
-    match daemon.asleep_hold(id).await {
+    match daemon.agents().asleep_hold(id).await {
         Ok(held_by) => asleep.held_by = held_by,
         Err(error) => crate::log!("what holds back the restore of {id} unread: {error:#}"),
     }

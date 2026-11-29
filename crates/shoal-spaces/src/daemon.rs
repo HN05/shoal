@@ -1,4 +1,5 @@
-//! What the spaces need of the rest of the daemon, which implements it.
+//! What the spaces need of the rest of the daemon, one interface per
+//! capability of the subsystem that provides it.
 use shoal_store::Write;
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
@@ -74,15 +75,17 @@ use crate::target_checks::TargetCheck;
 use shoal_core::launches::SpaceRepository;
 
 /// The operations the daemon runs in workers of their own.
+#[interface]
 pub trait Operations: Send + Sync {
     fn target_check(&self, operation: &Operation) -> Option<TargetCheck>;
 
     fn failure(&self, error: &anyhow::Error) -> Body;
 }
 
-/// The forges of the spaces' repositories, and the issues, PRs and CI runs
-/// spaces link on them.
-pub trait Links: Send + Sync {
+/// The issues, PRs and CI runs on the forges of the spaces' repositories,
+/// and where each space reads them.
+#[interface]
+pub trait Items: Send + Sync {
     /// The space's own repository, or for a chat without one the registered
     /// repository it acts in.
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>>;
@@ -99,13 +102,6 @@ pub trait Links: Send + Sync {
         input: &'a ItemInput,
     ) -> BoxFuture<'a, Result<String>>;
 
-    /// The warning the workspace's last conflict check found; no new check
-    /// runs.
-    fn branch_merge_warning<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Option<MergeWarning>>>;
-
     fn space_forge<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<ForgeRepo>>;
 
     /// `remote` is the space's origin remote.
@@ -116,44 +112,12 @@ pub trait Links: Send + Sync {
         issues: &'a [issue::Registration],
     ) -> BoxFuture<'a, (Vec<PrStatus>, Vec<IssueStatus>)>;
 
-    fn acting_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>>;
-
-    /// Runs in the background and settles once the account can be.
-    fn settle_agents(&self, id: &SpaceId);
-
-    /// Records the action as the space's own change, which its watch leaves
-    /// out.
-    fn apply_own<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        forge: &'a ForgeRepo,
-        account: &'a Account,
-        item: (shoal_forge_types::items::link::ItemKind, u64, String),
-        action: &'a Action,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// Reads as the workspace's agent account. Only labels are checked: Shoal
-    /// checked the description when it opened the item.
-    fn check_conventions<'a>(
-        &'a self,
-        space: &'a Space,
-        settings: &'a Effective,
-        marks: &'a mut [ReviewMark],
-    ) -> BoxFuture<'a, ()>;
-
     /// The item may be linked or not, and a CI run may be of any repository.
     fn explicit_item<'a>(
         &'a self,
         checkout: &'a Path,
         selection: &'a Selection,
     ) -> BoxFuture<'a, Result<Option<ItemRef>>>;
-
-    /// Does nothing unless `[pr] watch_merge_runs` is on.
-    fn follow_pushed_merge(&self, pushed: PushedMerge) -> BoxFuture<'_, Result<()>>;
-
-    /// Forgets the space's assignees, and Shoal's assignments no other space
-    /// here links, so that ending the space here takes none off the forge.
-    fn hand_over_assignees<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
     fn issue_blockers<'a>(
         &'a self,
@@ -177,36 +141,6 @@ pub trait Links: Send + Sync {
         input: &'a ItemInput,
     ) -> BoxFuture<'a, Result<(ForgeRepo, ItemRef)>>;
 
-    /// In the order they were assigned.
-    fn issue_registrations<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<issue::Registration>>>;
-
-    /// Locks the gates of the space, every space below it and `others`. Take
-    /// them before a change the space makes through Shoal.
-    fn lock_change_gates<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        others: &'a [&'a SpaceId],
-    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>>;
-
-    fn awaits_merge_runs<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
-    /// Whether a PR whose merges the space follows merged on the forge
-    /// before any read of Shoal's saw it.
-    fn merged_unseen<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
-    /// Decided from the forge state of each PR the space links as assigned
-    /// or opened.
-    fn merge_path<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<MergePath>>;
-
-    /// Refuses an unreadable registration.
-    fn pr_registration<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<pr::Registration>>>;
-
     fn pull_request<'a>(
         &'a self,
         context: &'a ItemContext,
@@ -222,13 +156,6 @@ pub trait Links: Send + Sync {
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Run>>;
 
-    fn link_related_run<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        run: &'a ItemRef,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<()>>;
-
     /// Reads the issue with the user's logins and refuses a closed or
     /// unknown one.
     fn read_open_issue<'a>(
@@ -236,26 +163,6 @@ pub trait Links: Send + Sync {
         checkout: &'a Path,
         input: &'a ItemInput,
     ) -> BoxFuture<'a, Result<OpenIssue>>;
-
-    /// Leaves a login that another space still links the issue for. Returns
-    /// why each kept login stays.
-    fn release_assignees(&self, dropped: Vec<Dropped>) -> BoxFuture<'_, Vec<String>>;
-
-    /// Each failure becomes a warning.
-    fn relink_space<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        links: &'a SpaceLinks,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Vec<String>>;
-
-    /// Retargets the PRs that still target a merged head, records the new
-    /// base and queues a `base_merged` update for the next watch.
-    fn restack<'a>(
-        &'a self,
-        stacked: &'a WorkspaceRef,
-        restack: &'a Restack<'_>,
-    ) -> BoxFuture<'a, Result<()>>;
 
     /// With `elsewhere`, an issue, PR or CI run URL of another repository
     /// selects that item.
@@ -274,15 +181,37 @@ pub trait Links: Send + Sync {
         space: &'a Space,
         selection: &'a Selection,
     ) -> BoxFuture<'a, Result<Vec<ItemRef>>>;
+}
 
-    /// Acts as the space's agent account. The caller holds the gates
-    /// [`Self::lock_change_gates`] takes for the space.
-    fn set_draft<'a>(
+/// The issues, PRs and CI runs each space links.
+#[interface]
+pub trait Links: Send + Sync {
+    /// In the order they were assigned.
+    fn issue_registrations<'a>(
         &'a self,
-        space: &'a Space,
-        urls: &'a [ItemRef],
-        draft: bool,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<issue::Registration>>>;
+
+    /// Refuses an unreadable registration.
+    fn pr_registration<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<pr::Registration>>>;
+
+    fn link_related_run<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        run: &'a ItemRef,
+        caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<()>>;
+
+    /// Each failure becomes a warning.
+    fn relink_space<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        links: &'a SpaceLinks,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Vec<String>>;
 
     /// Assigns it on the forge where no assignee is recorded for it. A scoped
     /// `caller` assigns as an agent, else as the user. Other spaces that
@@ -311,13 +240,6 @@ pub trait Links: Send + Sync {
         action: pr::Action,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Returns why each issue that could not be settled was not.
-    fn settle_removed_agents<'a>(
-        &'a self,
-        space: &'a Space,
-        issues: &'a [ItemRef],
-    ) -> BoxFuture<'a, Result<Vec<String>>>;
-
     /// Refuses when nothing is linked.
     fn unlink_items<'a>(
         &'a self,
@@ -328,51 +250,106 @@ pub trait Links: Send + Sync {
     ) -> BoxFuture<'a, Result<Unlinked>>;
 }
 
-/// The agents that work in spaces and the queue that starts them.
-pub trait Agents: Send + Sync {
-    /// Whether the queue holds back every start, as for a shutdown or a
-    /// daemon stop.
-    fn agents_suspended(&self) -> bool;
+/// The assignees Shoal adds on the forge for the agents of spaces.
+#[interface]
+pub trait Assignees: Send + Sync {
+    /// Runs in the background and settles once the account can be.
+    fn settle_agents(&self, id: &SpaceId);
 
-    /// None when no launch waits to open the workspace.
-    fn opening_readiness<'a>(&'a self, id: &'a SpaceId)
-    -> BoxFuture<'a, Result<Option<Readiness>>>;
+    /// Forgets the space's assignees, and Shoal's assignments no other space
+    /// here links, so that ending the space here takes none off the forge.
+    fn hand_over_assignees<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
-    fn cleanup_orphan_sessions(&self) -> BoxFuture<'_, ()>;
+    /// Leaves a login that another space still links the issue for. Returns
+    /// why each kept login stays.
+    fn release_assignees(&self, dropped: Vec<Dropped>) -> BoxFuture<'_, Vec<String>>;
 
-    /// Waits for the space's preparation when it awaits one, and links `pr`
-    /// once `blockers` are done and the agent starts.
-    fn queue_start_agent<'a>(
-        &'a self,
-        place: (&'a Space, bool),
-        launch: QueuedLaunch,
-        follows: (Option<ItemInput>, Vec<Blocker>),
-    ) -> BoxFuture<'a, Result<QueueAdmission>>;
-
-    fn queue_attach<'a>(
-        &'a self,
-        id: &'a QueueEntryId,
-        space: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>>;
-
-    /// Held while a workspace's conversion into a chat is recorded.
-    fn lock_agent_admissions(&self) -> BoxFuture<'_, MutexGuard<'_, ()>>;
-
-    /// Held while registering or stopping an execution.
-    fn lock_connections(&self) -> BoxFuture<'_, Box<dyn Send + '_>>;
-
-    fn execution_connected<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, bool>;
-
-    fn forget_workspace_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
-
-    /// Looks the turn up by `execution` when it names one.
-    fn agent_turn<'a>(
+    /// Returns why each issue that could not be settled was not.
+    fn settle_removed_agents<'a>(
         &'a self,
         space: &'a Space,
-        execution: Option<&'a ExecutionId>,
-    ) -> BoxFuture<'a, Result<(ExecutionId, Agent)>>;
+        issues: &'a [ItemRef],
+    ) -> BoxFuture<'a, Result<Vec<String>>>;
+}
+
+/// The changes Shoal makes to the spaces' PRs on the forge.
+#[interface]
+pub trait PullRequests: Send + Sync {
+    /// Records the action as the space's own change, which its watch leaves
+    /// out.
+    fn apply_own<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        forge: &'a ForgeRepo,
+        account: &'a Account,
+        item: (shoal_forge_types::items::link::ItemKind, u64, String),
+        action: &'a Action,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Reads as the workspace's agent account. Only labels are checked: Shoal
+    /// checked the description when it opened the item.
+    fn check_conventions<'a>(
+        &'a self,
+        space: &'a Space,
+        settings: &'a Effective,
+        marks: &'a mut [ReviewMark],
+    ) -> BoxFuture<'a, ()>;
+
+    /// Locks the gates of the space, every space below it and `others`. Take
+    /// them before a change the space makes through Shoal.
+    fn lock_change_gates<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        others: &'a [&'a SpaceId],
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>>;
+
+    /// Retargets the PRs that still target a merged head, records the new
+    /// base and queues a `base_merged` update for the next watch.
+    fn restack<'a>(
+        &'a self,
+        stacked: &'a WorkspaceRef,
+        restack: &'a Restack<'_>,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Acts as the space's agent account. The caller holds the gates
+    /// [`Self::lock_change_gates`] takes for the space.
+    fn set_draft<'a>(
+        &'a self,
+        space: &'a Space,
+        urls: &'a [ItemRef],
+        draft: bool,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The merges of the spaces' work, as their PRs and branches show them.
+#[interface]
+pub trait Merges: Send + Sync {
+    /// The warning the workspace's last conflict check found; no new check
+    /// runs.
+    fn branch_merge_warning<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Option<MergeWarning>>>;
+
+    /// Does nothing unless `[pr] watch_merge_runs` is on.
+    fn follow_pushed_merge(&self, pushed: PushedMerge) -> BoxFuture<'_, Result<()>>;
+
+    fn awaits_merge_runs<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    /// Whether a PR whose merges the space follows merged on the forge
+    /// before any read of Shoal's saw it.
+    fn merged_unseen<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    /// Decided from the forge state of each PR the space links as assigned
+    /// or opened.
+    fn merge_path<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<MergePath>>;
+}
+
+/// The agents that work in spaces: stopping and replacing them, and the
+/// sessions they leave.
+#[interface]
+pub trait Agents: Send + Sync {
+    fn cleanup_orphan_sessions(&self) -> BoxFuture<'_, ()>;
 
     /// The repository may be removed already.
     fn agent_environments<'a>(
@@ -380,46 +357,10 @@ pub trait Agents: Send + Sync {
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<Vec<BTreeMap<String, String>>>>;
 
-    /// Each wrapper owns its agent, wherever the process that started it
-    /// runs.
-    fn agent_wrappers(&self) -> BoxFuture<'_, Result<Vec<Identity>>>;
-
-    /// Marks each execution whose agent protection stopped and whose wrapper
-    /// waits to restore it.
-    fn annotate_stops<'a>(&'a self, executions: &'a mut [Execution]) -> BoxFuture<'a, ()>;
-
-    fn caller_agent<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Option<CallerAgent>>;
-
-    /// The stopped agents stay stopped until `shoal resume`.
-    fn cancel_stopped_restores<'a>(
-        &'a self,
-        workspace_id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<()>>;
-
     fn chat_environment<'a>(
         &'a self,
         chat: Chat,
     ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>>;
-
-    /// Refuses blockers that name work a queued launch in `repository`, or
-    /// in none, could not wait for.
-    fn check_blockers<'a>(
-        &'a self,
-        repository: Option<&'a RepositoryId>,
-        blockers: Vec<Blocker>,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// Decides as admission does for a launch. None while the blocker blocks,
-    /// and for the other kinds, which only the forge clears.
-    fn cleared_locally<'a>(
-        &'a self,
-        repository: Option<&'a RepositoryId>,
-        kind: BlockerKind,
-        target: &'a str,
-    ) -> BoxFuture<'a, Result<Option<String>>>;
-
-    /// Every removal runs this once it has committed.
-    fn close_space_places<'a>(&'a self, id: &'a SpaceId, name: &'a SpaceName) -> BoxFuture<'a, ()>;
 
     /// Refuses the scoped `caller` unless it may discard the stopped agent.
     fn ensure_may_replace<'a>(
@@ -437,19 +378,10 @@ pub trait Agents: Send + Sync {
     /// refuses an agent that runs or waits in the agent queue.
     fn discard_replaced_agent<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
 
-    /// Requires the queue gate, which keeps another launch out until this
-    /// one is recorded.
-    fn ensure_takes_worker<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
-
-    /// The caller must have proved the execution's processes stopped.
-    fn forget_execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<()>>;
-
     /// A new agent or a finished assignment replaces them.
     fn forget_last_sessions(&self, workspace_id: &SpaceId);
 
     fn forget_reports(&self, id: &SpaceId);
-
-    fn has_queued_launch<'a>(&'a self, space_id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// The executions whose agent stopped between turns and waits idle to
     /// be restored.
@@ -471,11 +403,102 @@ pub trait Agents: Send + Sync {
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, ()>;
 
-    /// For `space`, or for every space when it is `None`.
-    fn owned_places(&self, space: Option<SpaceId>)
-    -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>>;
+    /// The executions whose stopped agents the space saved for `shoal
+    /// resume`.
+    fn saved_executions<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Vec<ExecutionId>>>;
 
-    fn proxy_retry(&self, executions: &[Execution]) -> Option<ProxyRetry>;
+    /// Cancels its agents' waiting restores too.
+    fn stop_space<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        request: StopRequest,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Stops as `shoal stop` does: the stopped agents stay as last
+    /// sessions, and `launches` says which waiting launches to cancel.
+    fn stop_space_manually<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        acknowledge_unproven: bool,
+        launches: QueuedLaunches,
+    ) -> BoxFuture<'a, Result<StoppedSpace>>;
+}
+
+/// The agents that requests come from.
+#[interface]
+pub trait Callers: Send + Sync {
+    /// Looks the turn up by `execution` when it names one.
+    fn agent_turn<'a>(
+        &'a self,
+        space: &'a Space,
+        execution: Option<&'a ExecutionId>,
+    ) -> BoxFuture<'a, Result<(ExecutionId, Agent)>>;
+
+    fn caller_agent<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Option<CallerAgent>>;
+}
+
+/// The agent queue, which starts agents in spaces.
+#[interface]
+pub trait Queue: Send + Sync {
+    /// Whether the queue holds back every start, as for a shutdown or a
+    /// daemon stop.
+    fn agents_suspended(&self) -> bool;
+
+    /// None when no launch waits to open the workspace.
+    fn opening_readiness<'a>(&'a self, id: &'a SpaceId)
+    -> BoxFuture<'a, Result<Option<Readiness>>>;
+
+    /// Waits for the space's preparation when it awaits one, and links `pr`
+    /// once `blockers` are done and the agent starts.
+    fn queue_start_agent<'a>(
+        &'a self,
+        place: (&'a Space, bool),
+        launch: QueuedLaunch,
+        follows: (Option<ItemInput>, Vec<Blocker>),
+    ) -> BoxFuture<'a, Result<QueueAdmission>>;
+
+    fn queue_attach<'a>(
+        &'a self,
+        id: &'a QueueEntryId,
+        space: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>>;
+
+    /// Held while a workspace's conversion into a chat is recorded.
+    fn lock_agent_admissions(&self) -> BoxFuture<'_, MutexGuard<'_, ()>>;
+
+    /// The stopped agents stay stopped until `shoal resume`.
+    fn cancel_stopped_restores<'a>(
+        &'a self,
+        workspace_id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Refuses blockers that name work a queued launch in `repository`, or
+    /// in none, could not wait for.
+    fn check_blockers<'a>(
+        &'a self,
+        repository: Option<&'a RepositoryId>,
+        blockers: Vec<Blocker>,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Decides as admission does for a launch. None while the blocker blocks,
+    /// and for the other kinds, which only the forge clears.
+    fn cleared_locally<'a>(
+        &'a self,
+        repository: Option<&'a RepositoryId>,
+        kind: BlockerKind,
+        target: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>>>;
+
+    /// Requires the queue gate, which keeps another launch out until this
+    /// one is recorded.
+    fn ensure_takes_worker<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
+
+    fn has_queued_launch<'a>(&'a self, space_id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Starts it once `blockers` are done and it can run there, linking
     /// `pr` as it starts.
@@ -487,24 +510,6 @@ pub trait Agents: Send + Sync {
         pr: Option<ItemInput>,
     ) -> BoxFuture<'a, Result<QueueEntry>>;
 
-    /// The message waits for the agent's next turn or update instead of
-    /// starting one.
-    fn queue_agent_message_next_turn<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>>;
-
-    /// The executions whose stopped agents the space saved for `shoal
-    /// resume`.
-    fn saved_executions<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Vec<ExecutionId>>>;
-
     /// Starts it at once, regardless of the limits.
     fn start_stopped_restore<'a>(
         &'a self,
@@ -512,40 +517,27 @@ pub trait Agents: Send + Sync {
         execution: &'a ExecutionId,
         env: BTreeMap<String, String>,
     ) -> BoxFuture<'a, Result<QueueEntry>>;
+}
 
-    /// Asks the connected wrappers to stop and signals the survivors of
-    /// disconnected ones.
-    fn stop_executions<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        policy: StopPolicy,
-        request: &'a StopRequest,
-    ) -> BoxFuture<'a, Result<()>>;
+/// The executions the daemon tracks: agents' wrappers and commands.
+#[interface]
+pub trait Executions: Send + Sync {
+    /// Held while registering or stopping an execution.
+    fn lock_connections(&self) -> BoxFuture<'_, Box<dyn Send + '_>>;
 
-    /// Cancels its agents' waiting restores too.
-    fn stop_space<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        request: StopRequest,
-    ) -> BoxFuture<'a, Result<()>>;
+    fn execution_connected<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, bool>;
 
-    fn stop_space_agent_executions<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        request: &'a StopRequest,
-    ) -> BoxFuture<'a, Result<()>>;
+    /// Each wrapper owns its agent, wherever the process that started it
+    /// runs.
+    fn agent_wrappers(&self) -> BoxFuture<'_, Result<Vec<Identity>>>;
 
-    /// Stops as `shoal stop` does: the stopped agents stay as last
-    /// sessions, and `launches` says which waiting launches to cancel.
-    fn stop_space_manually<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        acknowledge_unproven: bool,
-        launches: QueuedLaunches,
-    ) -> BoxFuture<'a, Result<StoppedSpace>>;
+    /// Marks each execution whose agent protection stopped and whose wrapper
+    /// waits to restore it.
+    fn annotate_stops<'a>(&'a self, executions: &'a mut [Execution]) -> BoxFuture<'a, ()>;
 
-    fn take_chat_place<'a>(&'a self, chat: &'a SpaceId, place: Origin)
-    -> BoxFuture<'a, Result<()>>;
+    fn proxy_retry(&self, executions: &[Execution]) -> Option<ProxyRetry>;
+
+    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>>;
 
     /// The agent reported itself idle, or no agent `runs` matches runs any
     /// longer.
@@ -560,6 +552,57 @@ pub trait Agents: Send + Sync {
 
     /// The spaces with an agent of their own.
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
+}
+
+/// Stopping the executions of spaces and forgetting them.
+#[interface]
+pub trait Stops: Send + Sync {
+    fn forget_workspace_executions<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+
+    /// The caller must have proved the execution's processes stopped.
+    fn forget_execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<()>>;
+
+    /// Asks the connected wrappers to stop and signals the survivors of
+    /// disconnected ones.
+    fn stop_executions<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        policy: StopPolicy,
+        request: &'a StopRequest,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    fn stop_space_agent_executions<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        request: &'a StopRequest,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The terminal places agents run in.
+#[interface]
+pub trait Places: Send + Sync {
+    /// Every removal runs this once it has committed.
+    fn close_space_places<'a>(&'a self, id: &'a SpaceId, name: &'a SpaceName) -> BoxFuture<'a, ()>;
+
+    /// For `space`, or for every space when it is `None`.
+    fn owned_places(&self, space: Option<SpaceId>)
+    -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>>;
+
+    fn take_chat_place<'a>(&'a self, chat: &'a SpaceId, place: Origin)
+    -> BoxFuture<'a, Result<()>>;
+}
+
+/// The alerts and Shoal's messages queued for the agents of spaces.
+#[interface]
+pub trait Messages: Send + Sync {
+    /// The message waits for the agent's next turn or update instead of
+    /// starting one.
+    fn queue_agent_message_next_turn<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// Queue `alert` for the agents of the space `id`; its ID.
     fn queue_alert<'a>(
@@ -578,36 +621,12 @@ pub trait Agents: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
-/// The registered repositories and the settings of the spaces in them.
+/// The registered repositories and their checkouts.
+#[interface]
 pub trait Repositories: Send + Sync {
-    /// Applies the snapshot only when the worktree's own settings describe
-    /// the build that made it.
-    fn apply_seed<'a>(
-        &'a self,
-        repo: &'a Repository,
-        workspace: &'a Workspace,
-        settings: &'a Effective,
-    ) -> BoxFuture<'a, ()>;
-
-    /// None until the sync was tried.
-    fn checkout_sync(&self, repository_id: &RepositoryId) -> Option<CheckoutSync>;
-
-    /// Destroys the subvolumes among the seed outputs, so that removing the
-    /// worktree need not delete their files one by one.
-    fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()>;
-
     /// Refuses while a removal or move of the repository is under way or
     /// unfinished.
     fn ensure_available<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>>;
-
-    fn fetch_default_branch<'a>(
-        &'a self,
-        repository_id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// Fetches it now when the last fetch is too old for a decision that
-    /// needs what the remotes have.
-    fn default_branch_fresh<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, bool>;
 
     /// With `dry_run`, only says what it would empty.
     fn empty_caches<'a>(
@@ -616,21 +635,12 @@ pub trait Repositories: Send + Sync {
         dry_run: bool,
     ) -> BoxFuture<'a, Result<Option<Emptying>>>;
 
-    fn forget_rejected_config(&self, id: &SpaceId);
-
     /// Takes the Git gate, then refuses the repository while a removal or
     /// move of it is under way or unfinished.
     fn lock_repository(
         &self,
         selector: Selector,
     ) -> BoxFuture<'_, Result<(Repository, OwnedMutexGuard<()>)>>;
-
-    /// None unless the worktree under `root` verifies as Shoal's.
-    fn verified_seed_worktree<'a>(
-        &'a self,
-        repo: &'a Repository,
-        root: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>>;
 
     /// Prepares `root_dir`, where a chat without a repository runs, as
     /// registering a repository prepares it.
@@ -643,6 +653,67 @@ pub trait Repositories: Send + Sync {
         name: Option<String>,
         clone_path: Option<PathBuf>,
     ) -> BoxFuture<'_, Result<Repository>>;
+
+    fn tracked_config<'a>(&'a self, repository: &'a Repository) -> BoxFuture<'a, Result<String>>;
+
+    /// The registered repository `selector` names.
+    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>>;
+
+    /// Every registered repository.
+    fn all(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
+}
+
+/// The syncs of the repositories' default branches with their remotes.
+#[interface]
+pub trait Syncs: Send + Sync {
+    /// None until the sync was tried.
+    fn checkout_sync(&self, repository_id: &RepositoryId) -> Option<CheckoutSync>;
+
+    fn fetch_default_branch<'a>(
+        &'a self,
+        repository_id: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Fetches it now when the last fetch is too old for a decision that
+    /// needs what the remotes have.
+    fn default_branch_fresh<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, bool>;
+
+    /// Fast-forwards the local default branch as the background syncs do.
+    fn sync_repository<'a>(
+        &'a self,
+        selector: &'a Selector,
+    ) -> BoxFuture<'a, Result<SyncedRepository>>;
+}
+
+/// The seed builds that a repository's new workspaces start from.
+#[interface]
+pub trait Seeds: Send + Sync {
+    /// Applies the snapshot only when the worktree's own settings describe
+    /// the build that made it.
+    fn apply_seed<'a>(
+        &'a self,
+        repo: &'a Repository,
+        workspace: &'a Workspace,
+        settings: &'a Effective,
+    ) -> BoxFuture<'a, ()>;
+
+    /// Destroys the subvolumes among the seed outputs, so that removing the
+    /// worktree need not delete their files one by one.
+    fn destroy_seed_outputs<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()>;
+
+    /// None unless the worktree under `root` verifies as Shoal's.
+    fn verified_seed_worktree<'a>(
+        &'a self,
+        repo: &'a Repository,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Option<PathBuf>>;
+}
+
+/// The settings of spaces: the global config under their repositories'
+/// layers.
+#[interface]
+pub trait Settings: Send + Sync {
+    fn acting_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>>;
 
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>>;
 
@@ -662,19 +733,11 @@ pub trait Repositories: Send + Sync {
         repository: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Effective>>;
 
-    /// Fast-forwards the local default branch as the background syncs do.
-    fn sync_repository<'a>(
-        &'a self,
-        selector: &'a Selector,
-    ) -> BoxFuture<'a, Result<SyncedRepository>>;
-
     /// Adds the mode and rule files beside the global config.
     fn target_settings_with_templates(
         &self,
         target: ConfigTarget,
     ) -> BoxFuture<'_, Result<Effective>>;
-
-    fn tracked_config<'a>(&'a self, repository: &'a Repository) -> BoxFuture<'a, Result<String>>;
 
     /// For a repository this machine does not have: `tracked` is the config
     /// another machine sent, applied over the global config.
@@ -705,12 +768,6 @@ pub trait Repositories: Send + Sync {
         workspace: &'a Workspace,
     ) -> BoxFuture<'a, Result<Effective>>;
 
-    /// The registered repository `selector` names.
-    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>>;
-
-    /// Every registered repository.
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
-
     /// The settings of a space in the repository `id`, or of a space
     /// without one, after the repository's layers.
     fn space_settings_in<'a>(
@@ -719,32 +776,15 @@ pub trait Repositories: Send + Sync {
     ) -> BoxFuture<'a, Result<Effective>>;
 }
 
-/// The machines of the hub this machine is in.
+/// The worktree config the settings rejected, which each space is warned of once.
+#[interface]
+pub trait ConfigRejections: Send + Sync {
+    fn forget_rejected_config(&self, id: &SpaceId);
+}
+
+/// The spaces of other machines, as the hub's directory lists them.
+#[interface]
 pub trait Hub: Send + Sync {
-    /// Returns the answer `machine` gives once it took the file.
-    fn deliver_file<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-        caller: Option<&'a Caller>,
-        file: &'a Path,
-    ) -> BoxFuture<'a, Result<Body>>;
-
-    /// Claims the space for this machine's import of the move `ticket`.
-    fn claim_moved<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        ticket: &'a MoveTicket,
-    ) -> BoxFuture<'a, Result<(), ClaimFailure>>;
-
-    /// Claims the space for this machine's import as another machine moves
-    /// it here.
-    fn claim_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
-
-    /// Claims the space for this machine's takeover from the package the
-    /// hub keeps.
-    fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>>;
-
     /// Whether a space above the space on another machine has an agent,
     /// which may work in it.
     fn coordinator_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
@@ -760,9 +800,6 @@ pub trait Hub: Send + Sync {
         parent: &'a SpaceId,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// `file` must not exist yet.
-    fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>>;
-
     fn hub_view<'a>(&'a self, caller: Option<&'a Caller>)
     -> BoxFuture<'a, Result<Option<HubView>>>;
 
@@ -773,23 +810,9 @@ pub trait Hub: Send + Sync {
     /// the space, so other machines find it there.
     fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
 
-    /// The hub name, else the host name.
-    fn machine_name(&self) -> BoxFuture<'_, String>;
-
-    /// Empty outside a hub.
-    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>>;
-
     /// Counts the threads the space opened on other machines that wait for
     /// their holder, as the hub lists them.
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize>;
-
-    /// The hub holds the operation until `machine` can be reached. Returns
-    /// an error `machine` answered.
-    fn tell_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-    ) -> BoxFuture<'a, Result<()>>;
 
     /// As the hub's directory lists it.
     fn machine_of<'a>(
@@ -804,52 +827,18 @@ pub trait Hub: Send + Sync {
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, Result<Option<Member>>>;
 
-    /// Matches a machine's ID or a name only one machine has. The flag
-    /// says whether it is this machine.
-    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>>;
-
-    /// The joined machines, as `named_machine` reads them.
-    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>>;
-
-    /// `elsewhere` names where it runs, such as "machine desk".
-    fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error;
-
-    /// Whether `error` comes from a call through the hub that never left
-    /// this side, so the other side never ran it.
-    fn never_sent(&self, error: &anyhow::Error) -> bool;
-
     fn origin_url_elsewhere<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Option<String>>>;
 
     /// None unless the parent runs on another machine.
     fn parent_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceRef>>>;
 
-    fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>>;
-
     fn refuse_live_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
-
-    /// Removes only the spaces directly below, as `below` asks, and returns
-    /// their names.
-    fn remove_children_elsewhere<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        below: BelowElsewhere<'a>,
-    ) -> BoxFuture<'a, Result<Vec<SpaceName>>>;
 
     fn repository_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<SpaceRepository>>;
-
-    /// Returns whether `machine` claimed the space.
-    fn settle_move<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        machine: &'a MemberId,
-        ticket: &'a MoveTicket,
-    ) -> BoxFuture<'a, Result<bool>>;
-
-    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>>;
 
     /// Whether the space `id` runs on another machine.
     fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
@@ -863,6 +852,66 @@ pub trait Hub: Send + Sync {
         caller: &'a Caller,
         id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<bool>>;
+}
+
+/// The machines joined to the hub, and which of them a start runs on.
+#[interface]
+pub trait Machines: Send + Sync {
+    /// The hub name, else the host name.
+    fn machine_name(&self) -> BoxFuture<'_, String>;
+
+    /// Empty outside a hub.
+    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>>;
+
+    /// Matches a machine's ID or a name only one machine has. The flag
+    /// says whether it is this machine.
+    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>>;
+
+    /// The joined machines, as `named_machine` reads them.
+    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>>;
+
+    fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>>;
+
+    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>>;
+}
+
+/// The requests this machine sends other machines through the hub.
+#[interface]
+pub trait Relay: Send + Sync {
+    /// Returns the answer `machine` gives once it took the file.
+    fn deliver_file<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+        caller: Option<&'a Caller>,
+        file: &'a Path,
+    ) -> BoxFuture<'a, Result<Body>>;
+
+    /// `file` must not exist yet.
+    fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>>;
+
+    /// The hub holds the operation until `machine` can be reached. Returns
+    /// an error `machine` answered.
+    fn tell_machine<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// `elsewhere` names where it runs, such as "machine desk".
+    fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error;
+
+    /// Whether `error` comes from a call through the hub that never left
+    /// this side, so the other side never ran it.
+    fn never_sent(&self, error: &anyhow::Error) -> bool;
+
+    /// Removes only the spaces directly below, as `below` asks, and returns
+    /// their names.
+    fn remove_children_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        below: BelowElsewhere<'a>,
+    ) -> BoxFuture<'a, Result<Vec<SpaceName>>>;
 
     /// Send `operation` from `caller` to `machine`; its answer, or a
     /// failure at once while that machine is offline.
@@ -874,7 +923,35 @@ pub trait Hub: Send + Sync {
     ) -> BoxFuture<'a, Result<Body>>;
 }
 
+/// The hub's claims on the spaces that move between machines.
+#[interface]
+pub trait Claims: Send + Sync {
+    /// Claims the space for this machine's import of the move `ticket`.
+    fn claim_moved<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        ticket: &'a MoveTicket,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>>;
+
+    /// Claims the space for this machine's import as another machine moves
+    /// it here.
+    fn claim_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+
+    /// Claims the space for this machine's takeover from the package the
+    /// hub keeps.
+    fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>>;
+
+    /// Returns whether `machine` claimed the space.
+    fn settle_move<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        machine: &'a MemberId,
+        ticket: &'a MoveTicket,
+    ) -> BoxFuture<'a, Result<bool>>;
+}
+
 /// The CI jobs this machine's runner runs in workspaces.
+#[interface]
 pub trait Runner: Send + Sync {
     fn attach_jobs<'a>(&'a self, spaces: &'a mut [Space]) -> BoxFuture<'a, Result<()>>;
 
@@ -899,7 +976,8 @@ pub trait Runner: Send + Sync {
     ) -> BoxFuture<'a, Result<Option<Box<QueuedJob>>>>;
 }
 
-/// The reviews of workspaces, and the gate agent.
+/// The reviews of workspaces.
+#[interface]
 pub trait Reviews: Send + Sync {
     /// Refuses `caller` where the setting for `gate` holds it, unless a
     /// finished review covers `head`.
@@ -924,10 +1002,6 @@ pub trait Reviews: Send + Sync {
     /// one, and says so in the error it returns.
     fn queue_unreviewed(&self, error: anyhow::Error) -> BoxFuture<'_, anyhow::Error>;
 
-    /// Refuses without asking the gate when the gate decides `request` and
-    /// has denied the same action too often.
-    fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
-
     /// The review a package carries to the machine that imports the
     /// workspace.
     fn pending_review<'a>(
@@ -945,7 +1019,16 @@ pub trait Reviews: Send + Sync {
     fn stop_reviews<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()>;
 }
 
+/// The gate agent, which decides approval requests.
+#[interface]
+pub trait Gate: Send + Sync {
+    /// Refuses without asking the gate when the gate decides `request` and
+    /// has denied the same action too often.
+    fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
+}
+
 /// The ports, simulators, containers and resource leases spaces hold.
+#[interface]
 pub trait Leases: Send + Sync {
     fn container_project<'a>(
         &'a self,
@@ -982,6 +1065,7 @@ pub trait Leases: Send + Sync {
 }
 
 /// The demos spaces run.
+#[interface]
 pub trait Demos: Send + Sync {
     /// Stops every demo of the space when `name` is `None`.
     fn stop_demos<'a>(
@@ -995,7 +1079,10 @@ pub trait Demos: Send + Sync {
 /// in their own transactions, as one interface per subsystem.
 pub trait Records: Send + Sync {
     fn links(&self) -> &dyn LinkRecords;
-    fn agents(&self) -> &dyn AgentRecords;
+    fn turns(&self) -> &dyn TurnRecords;
+    fn wakes(&self) -> &dyn WakeRecords;
+    fn executions(&self) -> &dyn ExecutionRecords;
+    fn queue(&self) -> &dyn QueueRecords;
     fn alerts(&self) -> &dyn AlertRecords;
     fn reviews(&self) -> &dyn ReviewRecords;
     fn repositories(&self) -> &dyn RepositoryRecords;
@@ -1032,10 +1119,10 @@ pub trait LinkRecords: Send + Sync {
     ) -> Result<(Vec<Dropped>, Vec<ItemRef>)>;
 }
 
-/// The agents of spaces: their turns, sleep and wakes, their executions and
-/// their entries in the agent queue.
+/// The turns of spaces' agents: the state each last reported, and its sleep,
+/// wake and restart.
 #[interface]
-pub trait AgentRecords: Send + Sync {
+pub trait TurnRecords: Send + Sync {
     /// What the agents' records hold of the agent of the space `id`.
     fn agent_record(&self, db: &Connection, id: &SpaceId) -> Result<AgentRecord>;
 
@@ -1044,12 +1131,20 @@ pub trait AgentRecords: Send + Sync {
         db: &Connection,
         id: &SpaceId,
     ) -> Result<Option<shoal_protocol::state::AgentState>>;
+}
 
+/// The wakes Shoal has set for spaces' agents: their timers and turn retries.
+#[interface]
+pub trait WakeRecords: Send + Sync {
     /// Cancels the turn retry too.
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     fn turn_retry(&self, db: &Connection, id: &SpaceId) -> Result<Option<TurnRetry>>;
+}
 
+/// The executions of spaces' agents and commands.
+#[interface]
+pub trait ExecutionRecords: Send + Sync {
     /// Of `space`, or of every space when it is `None`.
     fn other_executions(
         &self,
@@ -1061,11 +1156,6 @@ pub trait AgentRecords: Send + Sync {
     /// Leaves out those whose restore waits in the queue.
     fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>>;
 
-    /// From the space's newest queue entry.
-    fn queued_agent(&self, db: &Connection, id: &SpaceId) -> Result<Option<Agent>>;
-
-    fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
-
     /// Forgets the queue entries that restore or opened them too, as the
     /// space's kind changes under it.
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
@@ -1075,6 +1165,15 @@ pub trait AgentRecords: Send + Sync {
     /// Marks the executions recorded as running when the daemon stopped as
     /// interrupted.
     fn interrupt_executions(&self, tx: &Write<'_>) -> Result<()>;
+}
+
+/// The agent queue's entries for spaces.
+#[interface]
+pub trait QueueRecords: Send + Sync {
+    /// From the space's newest queue entry.
+    fn queued_agent(&self, db: &Connection, id: &SpaceId) -> Result<Option<Agent>>;
+
+    fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
 }
 
 /// The alerts queued for spaces' agents and the files they hold.
@@ -1101,7 +1200,7 @@ pub trait ReviewRecords: Send + Sync {
 /// The registered repositories.
 #[interface]
 pub trait RepositoryRecords: Send + Sync {
-    fn repositories(&self, db: &Connection) -> Result<Vec<Repository>>;
+    fn all(&self, db: &Connection) -> Result<Vec<Repository>>;
 
     fn touch_repository(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 }
@@ -1216,15 +1315,41 @@ pub enum ReviewGate {
     Merge,
 }
 
-/// Everything the spaces need of the rest of the daemon. Each operation that
-/// reaches beyond the spaces takes it.
-pub trait Daemon:
-    Operations + Links + Agents + Repositories + Hub + Runner + Reviews + Leases + Demos
-{
+/// The rest of the daemon, which each operation that reaches beyond the
+/// spaces takes, as one interface per capability.
+pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &Spaces;
 
     fn coordination(&self) -> &Coordination;
 
     /// The rest of the daemon as coordination's operations take it.
     fn coordination_daemon(&self) -> &dyn shoal_coordination::daemon::Daemon;
+
+    fn operations(&self) -> &dyn Operations;
+    fn items(&self) -> &dyn Items;
+    fn links(&self) -> &dyn Links;
+    fn assignees(&self) -> &dyn Assignees;
+    fn pull_requests(&self) -> &dyn PullRequests;
+    fn merges(&self) -> &dyn Merges;
+    fn agents(&self) -> &dyn Agents;
+    fn callers(&self) -> &dyn Callers;
+    fn queue(&self) -> &dyn Queue;
+    fn executions(&self) -> &dyn Executions;
+    fn stops(&self) -> &dyn Stops;
+    fn places(&self) -> &dyn Places;
+    fn messages(&self) -> &dyn Messages;
+    fn repositories(&self) -> &dyn Repositories;
+    fn syncs(&self) -> &dyn Syncs;
+    fn seeds(&self) -> &dyn Seeds;
+    fn settings(&self) -> &dyn Settings;
+    fn config_rejections(&self) -> &dyn ConfigRejections;
+    fn hub(&self) -> &dyn Hub;
+    fn machines(&self) -> &dyn Machines;
+    fn relay(&self) -> &dyn Relay;
+    fn claims(&self) -> &dyn Claims;
+    fn runner(&self) -> &dyn Runner;
+    fn reviews(&self) -> &dyn Reviews;
+    fn gate(&self) -> &dyn Gate;
+    fn leases(&self) -> &dyn Leases;
+    fn demos(&self) -> &dyn Demos;
 }

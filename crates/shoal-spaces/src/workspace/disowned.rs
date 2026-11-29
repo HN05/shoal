@@ -33,6 +33,7 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<Option<LeftFiles>> {
         let repo = daemon
+            .repositories()
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         if !self.disowned(workspace, &repo.path).await? {

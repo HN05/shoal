@@ -94,7 +94,7 @@ impl Spaces {
         if !self.children(id).await?.is_empty() {
             return Ok(true);
         }
-        Ok(!daemon.descendants_elsewhere(id).await?.is_empty())
+        Ok(!daemon.hub().descendants_elsewhere(id).await?.is_empty())
     }
 
     /// Children without an agent of their own, and theirs in turn.
@@ -104,12 +104,12 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Vec<SpaceRef>> {
-        let (id, own) = (id.to_owned(), daemon.own_agents().await?);
+        let (id, own) = (id.to_owned(), daemon.executions().own_agents().await?);
         self.store.read(move |db| delegated(db, &id, &own)).await
     }
 
     pub async fn tracked_agents(&self, daemon: &dyn Daemon) -> TrackedAgents {
-        TrackedAgents::of(&daemon.running_agent_workspaces().await)
+        TrackedAgents::of(&daemon.executions().running_agent_workspaces().await)
     }
 }
 

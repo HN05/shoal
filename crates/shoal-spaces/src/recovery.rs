@@ -167,6 +167,7 @@ impl Spaces {
         if running
             && quiescent
             && let Err(error) = daemon
+                .agents()
                 .stop_space(&SpaceSelector::id(&workspace.id), StopRequest::repair())
                 .await
         {
@@ -331,8 +332,8 @@ impl Spaces {
         scan: &mut process::Scan,
         ids: &HashSet<ExecutionId>,
     ) -> Result<ExecutionReport> {
-        let connected = daemon.execution_connected(&execution.id).await;
-        let agents = daemon.agent_wrappers().await?;
+        let connected = daemon.executions().execution_connected(&execution.id).await;
+        let agents = daemon.executions().agent_wrappers().await?;
         let mut processes = Processes::inspect(execution, &workspace.path, scan, &agents).await?;
         if options.stop && !connected {
             let inventory = (scan, ids, agents.as_slice());
@@ -392,7 +393,7 @@ impl Spaces {
         if !users.is_empty() {
             return Ok(Clearance::DirectoryInUse(users));
         }
-        daemon.forget_execution(id).await?;
+        daemon.stops().forget_execution(id).await?;
         Ok(Clearance::Cleared)
     }
 }

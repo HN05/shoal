@@ -32,4 +32,112 @@ impl shoal_spaces::daemon::Daemon for Manager {
     fn coordination_daemon(&self) -> &dyn shoal_coordination::daemon::Daemon {
         self
     }
+
+    fn operations(&self) -> &dyn shoal_spaces::daemon::Operations {
+        self
+    }
+
+    fn items(&self) -> &dyn shoal_spaces::daemon::Items {
+        self
+    }
+
+    fn links(&self) -> &dyn shoal_spaces::daemon::Links {
+        self
+    }
+
+    fn assignees(&self) -> &dyn shoal_spaces::daemon::Assignees {
+        self
+    }
+
+    fn pull_requests(&self) -> &dyn shoal_spaces::daemon::PullRequests {
+        self
+    }
+
+    fn merges(&self) -> &dyn shoal_spaces::daemon::Merges {
+        self
+    }
+
+    fn agents(&self) -> &dyn shoal_spaces::daemon::Agents {
+        self
+    }
+
+    fn callers(&self) -> &dyn shoal_spaces::daemon::Callers {
+        self
+    }
+
+    fn queue(&self) -> &dyn shoal_spaces::daemon::Queue {
+        self
+    }
+
+    fn executions(&self) -> &dyn shoal_spaces::daemon::Executions {
+        self
+    }
+
+    fn stops(&self) -> &dyn shoal_spaces::daemon::Stops {
+        self
+    }
+
+    fn places(&self) -> &dyn shoal_spaces::daemon::Places {
+        self
+    }
+
+    fn messages(&self) -> &dyn shoal_spaces::daemon::Messages {
+        self
+    }
+
+    fn repositories(&self) -> &dyn shoal_spaces::daemon::Repositories {
+        self
+    }
+
+    fn syncs(&self) -> &dyn shoal_spaces::daemon::Syncs {
+        self
+    }
+
+    fn seeds(&self) -> &dyn shoal_spaces::daemon::Seeds {
+        self
+    }
+
+    fn settings(&self) -> &dyn shoal_spaces::daemon::Settings {
+        self
+    }
+
+    fn config_rejections(&self) -> &dyn shoal_spaces::daemon::ConfigRejections {
+        self
+    }
+
+    fn hub(&self) -> &dyn shoal_spaces::daemon::Hub {
+        self
+    }
+
+    fn machines(&self) -> &dyn shoal_spaces::daemon::Machines {
+        self
+    }
+
+    fn relay(&self) -> &dyn shoal_spaces::daemon::Relay {
+        self
+    }
+
+    fn claims(&self) -> &dyn shoal_spaces::daemon::Claims {
+        self
+    }
+
+    fn runner(&self) -> &dyn shoal_spaces::daemon::Runner {
+        self
+    }
+
+    fn reviews(&self) -> &dyn shoal_spaces::daemon::Reviews {
+        self
+    }
+
+    fn gate(&self) -> &dyn shoal_spaces::daemon::Gate {
+        self
+    }
+
+    fn leases(&self) -> &dyn shoal_spaces::daemon::Leases {
+        self
+    }
+
+    fn demos(&self) -> &dyn shoal_spaces::daemon::Demos {
+        self
+    }
 }

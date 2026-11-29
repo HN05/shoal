@@ -94,11 +94,11 @@ impl Spaces {
             Claim::Plain => {
                 // The machine it moves from keeps it until this import is
                 // done.
-                daemon.claim_space(&id).await;
+                daemon.claims().claim_space(&id).await;
                 return Ok(recorded);
             }
-            Claim::Move(ticket) => daemon.claim_moved(&id, ticket).await,
-            Claim::Takeover => daemon.claim_taken_over(&id).await,
+            Claim::Move(ticket) => daemon.claims().claim_moved(&id, ticket).await,
+            Claim::Takeover => daemon.claims().claim_taken_over(&id).await,
         };
         match claimed {
             Ok(()) => Ok(recorded),
@@ -137,6 +137,7 @@ impl Spaces {
         let repo = match &import.repository {
             Some(selector) => Some(
                 daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(selector))
                     .await?,
             ),
@@ -155,6 +156,7 @@ impl Spaces {
         let locked = match &repo {
             Some(repo) => Some(
                 daemon
+                    .repositories()
                     .lock_repository(crate::repository::Selector::from(&repo.id))
                     .await?,
             ),
@@ -309,6 +311,7 @@ impl Spaces {
             return Ok(());
         }
         daemon
+            .syncs()
             .fetch_default_branch(&repo.id)
             .await
             .context("fetch the default branch the export builds on")
@@ -324,7 +327,10 @@ impl Spaces {
         removed: RemovedSpace,
     ) -> Result<RemovedSpace> {
         let repo = here.repo;
-        let settings = daemon.space_settings_in(repo.map(|repo| &repo.id)).await?;
+        let settings = daemon
+            .settings()
+            .space_settings_in(repo.map(|repo| &repo.id))
+            .await?;
         let retention = settings.cleanup.restore.retention();
         let expires_at = UnixTime::now() + retention;
         // The space it was below where it was exported stays its parent only
@@ -333,7 +339,7 @@ impl Spaces {
         let parent = match removed.parent {
             Some(parent) if here.recorded.contains(&parent.id) => Some(parent),
             Some(parent) if self.find_space(&parent.id).await?.is_some() => Some(parent),
-            Some(parent) if daemon.runs_elsewhere(&parent.id).await => Some(parent),
+            Some(parent) if daemon.hub().runs_elsewhere(&parent.id).await => Some(parent),
             _ => None,
         };
         let mut removed = RemovedSpace {
@@ -350,7 +356,7 @@ impl Spaces {
             (RemovedKind::Workspace(_), None) => bail!("a workspace belongs to a repository"),
             (RemovedKind::Chat { chat }, Some(_)) => chat.root_dir = None,
             (RemovedKind::Chat { chat }, None) => {
-                chat.root_dir = Some(daemon.prepare_chat_root().await?);
+                chat.root_dir = Some(daemon.repositories().prepare_chat_root().await?);
             }
         }
         Ok(removed)

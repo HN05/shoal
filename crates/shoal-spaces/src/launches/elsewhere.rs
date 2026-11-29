@@ -117,7 +117,7 @@ impl Spaces {
         let carried = match self.found_repository(daemon, &launch, caller).await? {
             Some(repository) => Carried {
                 origin: crate::repository::remote_url_from_source(&repository.source).await?,
-                tracked_config: Some(daemon.tracked_config(&repository).await?),
+                tracked_config: Some(daemon.repositories().tracked_config(&repository).await?),
                 ..Carried::default()
             },
             None => (self.inherited_carried(daemon, &launch, caller).await?).unwrap_or_default(),
@@ -127,7 +127,7 @@ impl Spaces {
         launch.machine = None;
         let launch = Box::new(launch);
         let operation = Operation::Launch(LaunchMethod::LaunchModes { launch });
-        let body = (daemon.ask_machine(machine, operation, caller)).await?;
+        let body = (daemon.relay().ask_machine(machine, operation, caller)).await?;
         ModeShapes::try_from(body)
     }
 
@@ -160,7 +160,7 @@ impl Spaces {
             return Ok(());
         };
         if self.holds_space(&SpaceSelector::id(id)).await? {
-            daemon.listed(id).await;
+            daemon.hub().listed(id).await;
         }
         Ok(())
     }
@@ -174,7 +174,7 @@ impl Spaces {
         let Some(named) = &launch.machine else {
             return Ok(None);
         };
-        let (machine, own) = daemon.named_machine(named).await?;
+        let (machine, own) = daemon.machines().named_machine(named).await?;
         Ok((!own).then_some(machine))
     }
 
@@ -196,7 +196,10 @@ impl Spaces {
         let launch = LaunchMethod::Launch {
             launch: Box::new(launch),
         };
-        let body = (daemon.ask_machine(machine, Operation::Launch(launch), caller)).await?;
+        let body = (daemon
+            .relay()
+            .ask_machine(machine, Operation::Launch(launch), caller))
+        .await?;
         Launched::try_from(body)
     }
 
@@ -214,7 +217,7 @@ impl Spaces {
         let Some(origin) = carried.origin else {
             return Ok(None);
         };
-        let repositories = daemon.repositories().await?;
+        let repositories = daemon.repositories().all().await?;
         let key = shoal_protocol::repository::url_key(&origin);
         let Some(repository) = crate::repository::with_origin(&repositories, &key).await else {
             return Ok(carried.tracked_config);
@@ -239,7 +242,10 @@ impl Spaces {
             "--here runs an agent in the caller's terminal, which another machine has none of"
         );
         if let Some(origin) = carried.origin {
-            let repository = (daemon.register_repository(origin.into(), None, None)).await?;
+            let repository = (daemon
+                .repositories()
+                .register_repository(origin.into(), None, None))
+            .await?;
             if let Some(branch) = &carried.base_branch {
                 crate::git::clone_base::fetch_branch(&repository.path, branch).await?;
             }
@@ -280,11 +286,14 @@ impl Spaces {
         // anything is cloned.
         launches::ensure_fits(launch, shape.kind, Some(&shape.mode))?;
         self.ensure_inherited_agent(daemon, launch, caller).await?;
-        let url = daemon.origin_url_elsewhere(&parent).await?;
+        let url = daemon.hub().origin_url_elsewhere(&parent).await?;
         let url = url.with_context(|| {
             format!("the machine of space {parent} reports no URL to clone its repository from")
         })?;
-        let repository = (daemon.register_repository(url.into(), None, None)).await?;
+        let repository = (daemon
+            .repositories()
+            .register_repository(url.into(), None, None))
+        .await?;
         launch.repository = Some(repository.id.to_string());
         Ok(())
     }
@@ -304,13 +313,16 @@ impl Spaces {
         if !self.inherits_unregistered(daemon, launch).await? {
             return Ok(None);
         }
-        let Some((machine, listed)) = daemon.machine_of(parent).await? else {
+        let Some((machine, listed)) = daemon.hub().machine_of(parent).await? else {
             return Ok(None);
         };
         let space = SpaceSelector::Id(listed.space.id);
         let operation = Operation::Config(ConfigMethod::TrackedConfig { space });
         Ok(Some(String::try_from(
-            daemon.ask_machine(&machine, operation, caller).await?,
+            daemon
+                .relay()
+                .ask_machine(&machine, operation, caller)
+                .await?,
         )?))
     }
 
@@ -327,7 +339,9 @@ impl Spaces {
         let tracked = self
             .inherited_tracked_config(daemon, launch, caller)
             .await?;
-        let settings = daemon.tracked_settings(&tracked.unwrap_or_default())?;
+        let settings = daemon
+            .settings()
+            .tracked_settings(&tracked.unwrap_or_default())?;
         let Some(agent) = (launch.agent.clone()).or_else(|| settings.agent.default.clone()) else {
             return Ok(());
         };
@@ -353,7 +367,7 @@ impl Spaces {
         };
         let parent = (launch.parent.as_ref()).and_then(SpaceSelector::given_id);
         let parent = parent.context("a launch names its parent by ID")?;
-        let origin = daemon.origin_url_elsewhere(parent).await?;
+        let origin = daemon.hub().origin_url_elsewhere(parent).await?;
         let origin = origin.with_context(|| {
             format!("the machine of space {parent} reports no URL to clone its repository from")
         })?;
@@ -485,7 +499,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<Option<Repository>> {
         if let Some(named) = named_repository(launch) {
-            let repositories = daemon.repositories().await?;
+            let repositories = daemon.repositories().all().await?;
             let directory = launch.directory.as_deref();
             let selector = crate::repository::named_in(named.to_owned(), directory)?;
             let repository = crate::repository::select(&repositories, selector).await?;

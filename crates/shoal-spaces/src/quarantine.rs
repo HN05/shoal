@@ -23,7 +23,7 @@ pub async fn interrupted_operations(store: &Store, records: Arc<dyn Records>) ->
     store
         .write(move |tx| {
             records.leases().interrupt_clean_requests(tx)?;
-            records.agents().interrupt_executions(tx)?;
+            records.executions().interrupt_executions(tx)?;
             super::lifecycle::fail_interrupted_removals(tx)?;
             tx.execute(
                 "UPDATE workspaces SET state=?1, error='daemon stopped during workspace operation; inspect before cleanup'

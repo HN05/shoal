@@ -51,7 +51,7 @@ pub fn load_recorded<P>(
     records: &dyn Records,
     space: &mut Space<P>,
 ) -> Result<()> {
-    let agent = records.agents().agent_record(db, &space.id)?;
+    let agent = records.turns().agent_record(db, &space.id)?;
     space.agent_state = agent.state;
     space.sleep = agent.sleep;
     space.wake_at = agent.wake_at;

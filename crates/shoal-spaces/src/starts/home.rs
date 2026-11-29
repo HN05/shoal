@@ -79,11 +79,11 @@ impl Spaces {
         };
         let reopened = match &opening.start {
             WorkspaceStart::Branch(branch) => {
-                let repo = daemon.repository(repository.clone()).await?;
+                let repo = daemon.repositories().repository(repository.clone()).await?;
                 self.opening_owner(daemon, &repo, branch).await?
             }
             WorkspaceStart::PullHead { url, head } => {
-                let repo = daemon.repository(repository.clone()).await?;
+                let repo = daemon.repositories().repository(repository.clone()).await?;
                 self.pull_workspace(&repo.id, url, head.number).await?
             }
             WorkspaceStart::Workspace(workspace) => Some(self.workspace(workspace).await?),
@@ -105,7 +105,13 @@ impl Spaces {
                 self.chat_workspace(daemon, workspace).await?.repository_id
             }
             Home::Root => None,
-            Home::Opening(repository, _) => Some(daemon.repository(repository.clone()).await?.id),
+            Home::Opening(repository, _) => Some(
+                daemon
+                    .repositories()
+                    .repository(repository.clone())
+                    .await?
+                    .id,
+            ),
         })
     }
 
@@ -124,17 +130,28 @@ impl Spaces {
             (Home::Opening(_, opening), _) => {
                 if let WorkspaceStart::Workspace(workspace) = &opening.start {
                     let workspace = self.workspace(workspace).await?;
-                    return daemon.workspace_settings_with_templates(&workspace).await;
+                    return daemon
+                        .settings()
+                        .workspace_settings_with_templates(&workspace)
+                        .await;
                 }
             }
             (Home::Child(..), _) => {
                 let parent = self.space_by_id(parent.context("a child names its parent")?);
-                return (daemon.space_settings_with_templates(&parent.await?, repository)).await;
+                return (daemon
+                    .settings()
+                    .space_settings_with_templates(&parent.await?, repository))
+                .await;
             }
             _ => {}
         }
         match repository {
-            Some(repository) => daemon.repository_settings_with_templates(repository).await,
+            Some(repository) => {
+                daemon
+                    .settings()
+                    .repository_settings_with_templates(repository)
+                    .await
+            }
             None => (self.config.current())
                 .resolve_with_template_files(&Default::default(), &self.paths),
         }
@@ -154,6 +171,7 @@ impl Spaces {
             }
             Home::Checkout(repository) => {
                 let repository = daemon
+                    .repositories()
                     .repository(crate::repository::Selector::from(repository.clone()))
                     .await?;
                 ChatHome::Checkout(&repository).chat_name(mode)
@@ -348,7 +366,7 @@ impl Spaces {
                     !placed && parent.is_none(),
                     "an existing workspace takes no base, path, Git profile or parent"
                 );
-                let repository = daemon.repository(repository).await?;
+                let repository = daemon.repositories().repository(repository).await?;
                 let workspace = self.workspace(&workspace).await?;
                 ensure!(
                     workspace.repository() == &repository.id,

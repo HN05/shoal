@@ -42,7 +42,7 @@ impl Spaces {
         done.check()?;
         // Before completion, whose cleanup may remove the space at once.
         if !done.keep_demos {
-            daemon.stop_demos(selector, None).await?;
+            daemon.demos().stop_demos(selector, None).await?;
         }
         // Serialize cleanup choices with the PR and completion sweeps.
         let (space, _guard) = self.lock_space_gate(selector).await?;
@@ -90,7 +90,7 @@ impl Spaces {
         let reopened = Followed::Reopened(CloseCause::Completion);
         self.tell_other_machines(daemon, &space.id, reopened).await;
         self.signals.wake_cleanup();
-        daemon.settle_agents(&space.id);
+        daemon.assignees().settle_agents(&space.id);
         Ok(completion)
     }
 
@@ -181,7 +181,7 @@ impl Spaces {
         space: &Space,
         completion: Completion,
     ) -> Result<Completion> {
-        let settings = daemon.space_settings(space).await?;
+        let settings = daemon.settings().space_settings(space).await?;
         let hook = self.done_hook(space, &settings).await?;
         let completion = Completion {
             cleanup: completion.cleanup || settings.cleanup.done.enabled,
@@ -199,12 +199,12 @@ impl Spaces {
         if persisted.progressed {
             self.publications.request(&space.id);
         }
-        daemon.settle_agents(&space.id);
+        daemon.assignees().settle_agents(&space.id);
         let closed = persisted.closed;
-        daemon.forget_last_sessions(&space.id);
+        daemon.agents().forget_last_sessions(&space.id);
         // Finished work needs no agent; only naming the space in `shoal
         // restore` restores it now.
-        if let Err(error) = daemon.cancel_stopped_restores(&space.id).await {
+        if let Err(error) = daemon.queue().cancel_stopped_restores(&space.id).await {
             crate::log!("agent queue: {error:#}");
         }
         daemon
@@ -250,7 +250,7 @@ impl Spaces {
                     threads::close(tx, records.coordination(), &id, CloseCause::Completion)?;
                 // Finished work leaves its failed turn alone, and has
                 // nothing left for a timer to wake it for.
-                records.agents().cancel_wake(tx, &id)?;
+                records.wakes().cancel_wake(tx, &id)?;
                 let persisted = Persisted {
                     changed: replaced || !closed.is_empty() || progressed,
                     closed,

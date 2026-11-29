@@ -43,7 +43,10 @@ impl Spaces {
         );
         let mode = mode.or(space.mode.clone());
         let mode = mode.unwrap_or_else(|| default_mode(space.kind()));
-        let settings = (daemon.space_settings_with_templates(&space, None)).await?;
+        let settings = (daemon
+            .settings()
+            .space_settings_with_templates(&space, None))
+        .await?;
         let place = (space.kind(), space.repository_id.is_some());
         let taking = taking(
             space.narrowing,
@@ -136,7 +139,7 @@ impl Spaces {
         taking: Taking,
     ) -> Result<bool> {
         let id = space.id.clone();
-        let admissions = daemon.lock_agent_admissions().await;
+        let admissions = daemon.queue().lock_agent_admissions().await;
         if let Some(execution) = self.running_agent(daemon, &id).await? {
             (self.store)
                 .write(move |tx| super::pending::record_agent_switch(tx, &id, execution, taking))
@@ -148,7 +151,7 @@ impl Spaces {
             return Ok(false);
         }
         // Not one that waits in the agent queue.
-        daemon.ensure_replaceable(space).await?;
+        daemon.agents().ensure_replaceable(space).await?;
         let saved = crate::spaces::sessions::newest_saved(&self.paths, &id)?;
         let execution = (saved.map(|saved| saved.execution)).unwrap_or_else(ExecutionId::generate);
         let (space, recorded, switching) = (id.clone(), execution.clone(), taking.clone());
@@ -174,7 +177,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<ExecutionId>> {
-        Ok((daemon.running_agents().await?.into_iter())
+        Ok((daemon.executions().running_agents().await?.into_iter())
             .find(|agent| agent.space_id == *id && agent.agent.is_some())
             .map(|agent| agent.execution))
     }

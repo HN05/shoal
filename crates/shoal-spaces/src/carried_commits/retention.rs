@@ -136,7 +136,7 @@ impl Spaces {
     pub async fn release_unclaimed_carried(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut repositories = match self.carried_holds.swept.swap(true, Ordering::Relaxed) {
             true => self.carried_holds.give_up_lapsed(),
-            false => (daemon.repositories().await?.into_iter())
+            false => (daemon.repositories().all().await?.into_iter())
                 .map(|repository| repository.id)
                 .collect(),
         };
@@ -161,7 +161,7 @@ impl Spaces {
 
     async fn release_unneeded(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<()> {
         let _releasing = self.carried_holds.releasing.lock().await;
-        let repositories = daemon.repositories().await?;
+        let repositories = daemon.repositories().all().await?;
         let Some(repository) = repositories.iter().find(|repository| repository.id == *id) else {
             return Ok(());
         };
