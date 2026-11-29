@@ -160,10 +160,15 @@ fn a_move_on_a_terminal_offers_a_joined_machine_first_then_picks_it() {
 
     assert!(moved.status.success(), "{}", printed(&moved));
     listed(&hub, &work, &desk_id);
-    // The machine picker offers the other machines, never this one.
+    // The machine picker offers the other machines by number and name,
+    // never this one.
     let machines = fs::read_to_string(&rows).unwrap();
-    assert!(machines.contains("\tdesk"), "{machines}");
-    assert!(!machines.contains("\tlaptop"), "{machines}");
+    let names: Vec<&str> = (machines.lines())
+        .filter_map(|row| row.split_once('\t')?.1.split_once(' '))
+        .map(|(_, name)| name)
+        .collect();
+    assert!(names.contains(&"desk"), "{machines}");
+    assert!(!names.contains(&"laptop"), "{machines}");
 }
 
 #[test]
