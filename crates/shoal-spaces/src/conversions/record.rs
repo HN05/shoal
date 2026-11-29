@@ -1,15 +1,17 @@
 //! The store side of a conversion: giving a space a worktree's row or
 //! taking it away.
-use anyhow::{Context as _, Result, bail};
-use rusqlite::{Connection, OptionalExtension, types::Value as SqlValue};
+use anyhow::{Context as _, Result};
+use rusqlite::{Connection, OptionalExtension};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Map;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use std::path::PathBuf;
 
 use crate::daemon::Records;
 use crate::model::EventCause;
+use crate::spaces::done::rows::StoredCompletion;
 
 use super::pending::{ConvertedChat, forget};
 use crate::{
@@ -22,68 +24,50 @@ use crate::{
 };
 use shoal_protocol::scope_tokens::ScopeToken;
 
-/// Where the chat ran, which a conversion keeps to give back.
-const CHAT_COLUMNS: &[&str] = &["id", "within_id", "root_dir"];
-
-/// They name what the chat's agent ran in.
-const SPACE_COLUMNS: &[&str] = &["repository_id", "name", "number", "mode", "narrowing"];
-
-/// Its scope token, and its columns as a JSON object. Also the chat's
-/// completion, which a failed conversion gives back with the row.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// The chat's row, which a failed conversion gives back: where it ran and
+/// how its agent ran, its agent's scope token and its completion.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ChatRow {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     scope_token: Option<ScopeToken>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     space_completion: Option<KeptCompletion>,
     #[serde(flatten)]
-    columns: serde_json::Map<String, serde_json::Value>,
+    columns: ChatColumns,
 }
 
-/// The completion as JSON, which keeps its every field.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// The chat's columns that name where it ran and how its agent ran.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+struct ChatColumns {
+    id: SpaceId,
+    /// The workspace whose worktree it ran in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    within_id: Option<SpaceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    root_dir: Option<PathBuf>,
+    mode: ModeName,
+    #[serde(default, skip_serializing_if = "PermissionsConfig::is_empty")]
+    narrowing: PermissionsConfig,
+}
+
+/// The chat's completion, with its cleanup error and cause.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct KeptCompletion {
-    record: String,
+    record: StoredCompletion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
     cause: EventCause,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ChatAgent {
-    #[serde(default)]
-    pub narrowing: Option<String>,
-    #[serde(default)]
-    pub scope_token: Option<ScopeToken>,
-}
-
 impl ChatRow {
-    pub fn agent(&self) -> Result<ChatAgent> {
-        let mut agent: ChatAgent =
-            serde_json::from_value(serde_json::Value::Object(self.columns.clone()))?;
-        agent.scope_token = self.scope_token.clone();
-        Ok(agent)
+    /// The permissions `--permission` gave the chat's agent.
+    pub fn narrowing(&self) -> PermissionsConfig {
+        self.columns.narrowing
     }
 
-    fn mode(&self) -> Result<ModeName> {
-        let mode = self.columns.get("mode").cloned();
-        Ok(serde_json::from_value(
-            mode.context("a chat's row names its mode")?,
-        )?)
-    }
-
-    /// The value the row kept for `column`, none where it kept null.
-    fn column<T: serde::de::DeserializeOwned>(&self, column: &str) -> Result<Option<T>> {
-        let value = self.columns.get(column).cloned();
-        Ok(serde_json::from_value(value.unwrap_or_default())?)
-    }
-}
-
-impl ChatAgent {
-    /// The permissions `--permission` gave it.
-    pub fn narrowing(&self) -> Result<PermissionsConfig> {
-        Ok((self.narrowing.as_deref())
-            .map(serde_json::from_str)
-            .transpose()?
-            .unwrap_or_default())
+    /// The scope token the chat's agent ran with.
+    pub fn scope_token(&self) -> Option<&ScopeToken> {
+        self.scope_token.as_ref()
     }
 }
 
@@ -138,7 +122,7 @@ pub fn restore_chat(
     give_back_chat_row(tx, id, row)?;
     forget_completion(tx, id)?;
     if let Some(kept) = &row.space_completion {
-        let completion = serde_json::from_str(&kept.record)?;
+        let completion = kept.record.clone().completion(kept.error.clone());
         crate::spaces::done::rows::write(tx, id, &completion, kept.cause)?;
     }
     forget(tx, id)
@@ -185,53 +169,51 @@ fn chat_row(db: &Connection, id: &SpaceId) -> Result<ChatRow> {
 }
 
 /// The chat's columns, by name.
-fn chat_columns(db: &Connection, id: &SpaceId) -> Result<Map<String, serde_json::Value>> {
-    let names: Vec<&str> = (CHAT_COLUMNS.iter().chain(SPACE_COLUMNS))
-        .copied()
-        .collect();
-    let values: Vec<SqlValue> = db
-        .query_row(
-            &format!("SELECT {} FROM spaces WHERE id=?1", names.join(",")),
-            [id],
-            |row| (0..names.len()).map(|column| row.get(column)).collect(),
-        )
-        .optional()?
-        .with_context(|| format!("no chat {id}"))?;
-    (names.into_iter().zip(values))
-        .map(|(name, value)| Ok((name.to_owned(), json_value(value)?)))
-        .collect()
+fn chat_columns(db: &Connection, id: &SpaceId) -> Result<ChatColumns> {
+    db.query_row(
+        "SELECT id,within_id,root_dir,mode,narrowing FROM spaces WHERE id=?1",
+        [id],
+        |row| {
+            Ok(ChatColumns {
+                id: row.get("id")?,
+                within_id: row.get("within_id")?,
+                root_dir: (row.get::<_, Option<String>>("root_dir")?).map(PathBuf::from),
+                mode: row.get("mode")?,
+                narrowing: shoal_store::narrowing(row, "narrowing")?,
+            })
+        },
+    )
+    .optional()?
+    .with_context(|| format!("no chat {id}"))
 }
 
 fn kept_completion(db: &Connection, id: &SpaceId) -> Result<Option<KeptCompletion>> {
-    match crate::spaces::done::rows::read_with_cause(db, id)? {
-        Some((completion, cause)) => Ok(Some(KeptCompletion {
-            record: serde_json::to_string(&completion)?,
-            cause,
-        })),
-        None => Ok(None),
-    }
+    let Some((completion, cause)) = crate::spaces::done::rows::read_with_cause(db, id)? else {
+        return Ok(None);
+    };
+    let (record, error) = StoredCompletion::split(&completion);
+    Ok(Some(KeptCompletion {
+        record,
+        error,
+        cause,
+    }))
 }
 
 fn give_back_chat_row(tx: &Write<'_>, id: &SpaceId, row: &ChatRow) -> Result<()> {
-    let within: Option<SpaceId> = row.column("within_id")?;
-    let root_dir: Option<std::path::PathBuf> = row.column("root_dir")?;
-    let narrowing = row.agent()?.narrowing()?;
-    let place = (within.as_ref(), root_dir.as_deref());
-    spaces::convert(tx, id, place, &row.mode()?, &narrowing)?;
+    let ChatColumns {
+        within_id,
+        root_dir,
+        mode,
+        narrowing,
+        ..
+    } = &row.columns;
+    let place = (within_id.as_ref(), root_dir.as_deref());
+    spaces::convert(tx, id, place, mode, narrowing)?;
     tokens::clear(tx, id)?;
     match &row.scope_token {
         Some(token) => tokens::record_agent(tx, id, token),
         None => Ok(()),
     }
-}
-
-fn json_value(value: SqlValue) -> Result<serde_json::Value> {
-    Ok(match value {
-        SqlValue::Null => serde_json::Value::Null,
-        SqlValue::Integer(number) => number.into(),
-        SqlValue::Text(text) => text.into(),
-        SqlValue::Real(_) | SqlValue::Blob(_) => bail!("a chat's column holds {value:?}"),
-    })
 }
 
 #[cfg(test)]

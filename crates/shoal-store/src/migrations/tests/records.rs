@@ -14,9 +14,7 @@ use crate::test_support::records::{Column, marked_columns, records_dir};
 
 /// The columns the schema marks as JSON whose records are not pinned yet,
 /// which the crates that write them pin.
-const UNPINNED: &[(&str, &str)] = &[
-    ("space_conversions", "record"),
-];
+const UNPINNED: &[(&str, &str)] = &[];
 
 /// What the records directory holds of a column.
 const SCHEMA_FILE: &str = ".schema.json";

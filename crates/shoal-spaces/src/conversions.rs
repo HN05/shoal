@@ -54,7 +54,7 @@ impl ReplacedChat for Converting {
         let (chat, execution) = record::replace_chat(tx, &self.chat.id, agent, switches)?;
         let pending = Pending::Workspace(pending::ToWorkspace {
             mode: self.mode.clone(),
-            chat,
+            chat: Box::new(chat),
             execution,
             preparation: None,
             prepared: false,

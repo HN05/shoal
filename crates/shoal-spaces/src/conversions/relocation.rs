@@ -129,7 +129,7 @@ impl Spaces {
             }) => {
                 let converted = Converted {
                     mode,
-                    chat,
+                    chat: *chat,
                     execution,
                     carrying,
                 };
@@ -340,7 +340,7 @@ impl Spaces {
         };
         let converted = Converted {
             mode,
-            chat,
+            chat: *chat,
             execution,
             carrying,
         };
@@ -395,7 +395,6 @@ impl Spaces {
             execution,
             carrying,
         } = converted;
-        let row = chat.agent()?;
         let leaving = self.leaving_agent(id, &execution).await?;
         let origin = leaving.as_ref().and_then(|leaving| leaving.origin.clone());
         match (carrying.taking, leaving) {
@@ -404,7 +403,7 @@ impl Spaces {
                 (self.save_taking(daemon, id, leaving, *taking, &listed)).await?;
             }
             (None, Some(leaving)) => {
-                let forked = forked(leaving, mode, carrying.model, row.narrowing()?);
+                let forked = forked(leaving, mode, carrying.model, chat.narrowing());
                 forked.write(&self.paths, id)?;
             }
             (None, None) => {}
@@ -412,7 +411,7 @@ impl Spaces {
         // The workspace runs nothing else before the agent moves there.
         let request = crate::stops::StopRequest::conversion();
         (daemon.stops().stop_space_agent_executions(id, &request)).await?;
-        let (space, token) = (id.to_owned(), row.scope_token.clone());
+        let (space, token) = (id.to_owned(), chat.scope_token().cloned());
         self.store
             .write(move |tx| super::record::relocated_chat(tx, &space, token.as_ref()))
             .await?;

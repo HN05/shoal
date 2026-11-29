@@ -1,0 +1,2 @@
+-- The chat row a conversion to a workspace keeps holds typed values, which
+-- the migration's preparation rewrote the older rows into.

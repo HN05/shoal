@@ -13,6 +13,7 @@ mod approval_record_fields;
 mod checkpoint_columns;
 mod clean_request_columns;
 mod completion_error;
+mod conversion_chat_rows;
 mod conversion_columns;
 mod github_activity;
 mod hub_numbers;
@@ -36,7 +37,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 361;
+pub const SCHEMA_VERSION: i64 = 362;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -368,6 +369,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         361,
         include_str!("migrations/0361_hub_issue_overlaps.sql"),
         None,
+    ),
+    (
+        362,
+        include_str!("migrations/0362_conversion_chat_rows.sql"),
+        Some(Step::Before(conversion_chat_rows::type_chat_rows)),
     ),
 ];
 

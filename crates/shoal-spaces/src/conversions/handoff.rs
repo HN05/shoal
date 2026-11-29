@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -25,7 +26,7 @@ pub use copies::Listed;
 
 /// Its tool and mode, the model asked of it, the permissions given to it and
 /// the note it is told after its mode's instructions.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Taking {
     pub agent: Agent,
     pub mode: ModeName,

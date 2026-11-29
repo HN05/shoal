@@ -2,10 +2,13 @@
 //! place.
 use anyhow::{Context as _, Result, ensure};
 use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::de::{Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use super::handoff::Taking;
 use super::record::ChatRow;
@@ -16,8 +19,18 @@ use crate::{
     state::ConversionTarget,
 };
 
-/// The agent still runs where the space was, until its turn ends.
-#[derive(Debug, Clone)]
+shoal_store::stored_record! {
+    /// A conversion whose agent has yet to start in the new place, as its
+    /// row keeps it.
+    ConversionRecord(Pending) in space_conversions.record;
+    samples = tests::samples();
+}
+
+/// The agent still runs where the space was, until its turn ends. Its row
+/// keeps its kind in a column, and its record tells the kinds apart by
+/// their fields.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(untagged)]
 pub enum Pending {
     Workspace(ToWorkspace),
     Chat(ToChat),
@@ -28,10 +41,10 @@ pub enum Pending {
 /// agent, and gives the chat back should the workspace's worktree fail. The
 /// agent runs as `execution`, whose session files hold its session and
 /// under which its last session in the workspace is kept.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToWorkspace {
     pub mode: ModeName,
-    pub chat: ChatRow,
+    pub chat: Box<ChatRow>,
     pub execution: ExecutionId,
     /// The agent waits for this preparation to end, post-setup hook
     /// included. Its own column holds it.
@@ -50,7 +63,7 @@ pub struct ToWorkspace {
 /// first. A stop that keeps the workspace's agents down until `shoal
 /// resume` `held` it: the workspace still becomes the chat, which stays
 /// stopped.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToChat {
     pub chat: Box<ConvertedChat>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -62,7 +75,7 @@ pub struct ToChat {
 /// Runs once the turn of the agent `execution` runs ends. A stop that keeps
 /// that agent down until `shoal resume` `held` it: `taking` then waits
 /// stopped too.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToAgent {
     pub execution: ExecutionId,
     pub taking: Box<Taking>,
@@ -82,37 +95,54 @@ impl Pending {
 
     /// Its row's columns: the kind of conversion, the preparation the agent
     /// waits for and the record of the rest.
-    fn columns(&self) -> Result<(ConversionTarget, Option<&str>, String)> {
-        Ok(match self {
-            Self::Workspace(to) => (
-                ConversionTarget::Workspace,
-                to.preparation.as_deref(),
-                serde_json::to_string(to)?,
-            ),
-            Self::Chat(to) => (ConversionTarget::Chat, None, serde_json::to_string(to)?),
-            Self::Agent(to) => (ConversionTarget::Agent, None, serde_json::to_string(to)?),
-        })
+    fn columns(&self) -> (ConversionTarget, Option<&str>, Json<ConversionRecord>) {
+        let (target, preparation) = match self {
+            Self::Workspace(to) => (ConversionTarget::Workspace, to.preparation.as_deref()),
+            Self::Chat(_) => (ConversionTarget::Chat, None),
+            Self::Agent(_) => (ConversionTarget::Agent, None),
+        };
+        (target, preparation, Json::new(self.clone()))
     }
 
+    /// The conversion of `target` its row keeps, refusing a record of
+    /// another kind.
     fn from_columns(
         target: ConversionTarget,
         preparation: Option<String>,
-        record: &str,
+        record: Json<ConversionRecord>,
     ) -> Result<Self> {
-        Ok(match target {
-            ConversionTarget::Workspace => Self::Workspace(ToWorkspace {
-                preparation,
-                ..serde_json::from_str(record)?
-            }),
-            ConversionTarget::Chat => Self::Chat(serde_json::from_str(record)?),
-            ConversionTarget::Agent => Self::Agent(serde_json::from_str(record)?),
+        Ok(match (target, record.into_inner()) {
+            (ConversionTarget::Workspace, Self::Workspace(to)) => {
+                Self::Workspace(ToWorkspace { preparation, ..to })
+            }
+            (ConversionTarget::Chat, chat @ Self::Chat(_)) => chat,
+            (ConversionTarget::Agent, agent @ Self::Agent(_)) => agent,
+            (target, _) => anyhow::bail!("the record of a conversion to a {target} is another's"),
         })
+    }
+}
+
+impl<'de> Deserialize<'de> for Pending {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Decoded as the fields it has tell its kind apart, so that a
+        // failure names what the record lacks rather than that no kind
+        // matched: only a workspace's names its mode, and only an agent's
+        // whom it takes.
+        let record = serde_json::Value::deserialize(deserializer)?;
+        let decoded = if record.get("mode").is_some() {
+            serde_json::from_value(record).map(Self::Workspace)
+        } else if record.get("taking").is_some() {
+            serde_json::from_value(record).map(Self::Agent)
+        } else {
+            serde_json::from_value(record).map(Self::Chat)
+        };
+        decoded.map_err(D::Error::custom)
     }
 }
 
 /// Besides its mode: with the model asked of it, from a fork of its session,
 /// or else as the agent tool `taking` names takes its work over.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Carrying {
     #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
     pub model: crate::agent::ModelChoice,
@@ -128,7 +158,7 @@ impl Carrying {
 
 /// Its agent, the execution it ran as, whose session it carries on, the
 /// place it ran in, its mode and the permissions given to it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ConvertedChat {
     pub agent: Agent,
     pub execution: ExecutionId,
@@ -138,7 +168,7 @@ pub struct ConvertedChat {
 }
 
 pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<()> {
-    let (target, preparation, record) = pending.columns()?;
+    let (target, preparation, record) = pending.columns();
     tx.execute(
         "INSERT INTO space_conversions(space_id,target,preparation,record)
          VALUES (?1,?2,?3,?4)",
@@ -155,7 +185,7 @@ fn change(tx: &Write<'_>, id: &SpaceId, edit: impl FnOnce(&mut Pending) -> bool)
     if !edit(&mut pending) {
         return Ok(());
     }
-    let (target, preparation, record) = pending.columns()?;
+    let (target, preparation, record) = pending.columns();
     tx.execute(
         "UPDATE space_conversions SET target=?2,preparation=?3,record=?4 WHERE space_id=?1",
         params![id, target, preparation, record],
@@ -167,8 +197,7 @@ const COLUMNS: &str = "space_id,target,preparation,record";
 
 fn row(row: &rusqlite::Row<'_>) -> Result<(SpaceId, Pending)> {
     let id: SpaceId = row.get(0)?;
-    let record: String = row.get(3)?;
-    let pending = Pending::from_columns(row.get(1)?, row.get(2)?, &record)
+    let pending = Pending::from_columns(row.get(1)?, row.get(2)?, row.get(3)?)
         .with_context(|| format!("space_conversions row {id}"))?;
     Ok((id, pending))
 }

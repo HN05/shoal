@@ -4,13 +4,14 @@ use super::*;
 use serde_json::{Value, json};
 
 /// Each conversion's space, target, preparation and remaining record after
-/// migrating `records` from the floor.
+/// migrating `records` from the floor up to migration 361, before
+/// migration 362 typed the chat rows.
 type Migrated = (String, String, Option<String>, Value);
 
 fn migrated(records: &[(&str, Value)]) -> Result<Vec<Migrated>> {
     let mut db = at_floor()?;
     insert(&db, records)?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 361)?;
     let mut statement = db.prepare(
         "SELECT space_id,target,preparation,record FROM space_conversions ORDER BY space_id",
     )?;

@@ -3,6 +3,94 @@ use crate::stand_in::Fixture;
 use serde_json::json;
 use shoal_store::Write;
 
+/// A narrowing that sets every permission.
+fn every_permission() -> serde_json::Value {
+    json!({
+        "issue_open": "propose", "pr_open": "gate", "issue_other_repositories": "deny",
+        "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
+        "admin": "direct", "limits": "deny", "user_holds": "propose", "notifications": "deny",
+        "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny",
+    })
+}
+
+/// The narrowings that take the values [`every_permission`] leaves out,
+/// each leaving out the permissions that one sets.
+fn other_permissions() -> [serde_json::Value; 3] {
+    [
+        json!({"issue_open": "gate", "issue_other_repositories": "propose", "push": "propose",
+            "notifications": "direct", "api_writes": "propose"}),
+        json!({"issue_open": "direct", "issue_other_repositories": "gate", "push": "gate",
+            "api_writes": "direct"}),
+        json!({"issue_other_repositories": "direct", "push": "direct"}),
+    ]
+}
+
+/// Conversions as their rows keep them, which take every part of their
+/// shape.
+pub(super) fn samples() -> Vec<Pending> {
+    let [some, more, rest] = other_permissions();
+    let completion = |cause: &str| {
+        json!({"record": {"head": "a".repeat(40), "cleanup": true, "integrated": false},
+            "cause": cause})
+    };
+    let mut samples = vec![
+        json!({
+            "mode": "worker",
+            "chat": {"scope_token": "token", "id": "c", "within_id": "w",
+                "root_dir": "/home/user", "mode": "chat", "narrowing": every_permission(),
+                "space_completion": {"record": {"head": "a".repeat(40), "cleanup": true,
+                    "integrated": true, "results": [{"id": 3, "name": "report.md"}],
+                    "summary": "found it"}, "error": "cleanup failed", "cause": "manual"}},
+            "execution": "e1", "prepared": true, "hook_failure": "the hook failed",
+            "carrying": {"model": {"model": "opus", "effort": "high"},
+                "taking": {"agent": "codex", "mode": "worker", "model": {"model": "gpt"},
+                    "narrowing": some, "note": "Carry on"}},
+        }),
+        json!({"mode": "worker", "chat": {"id": "c", "mode": "chat"}, "execution": "e2"}),
+        json!({
+            "chat": {"agent": "claude", "execution": "e3",
+                "origin": {"host": "rex", "place": "block:1", "group": "session:01a1",
+                    "data": {"bin_dir": "/usr/bin"}, "owned": true, "instance": "2",
+                    "nested": {"host": "zmx", "place": "chat-1", "nested": {"host": "herdr"}}},
+                "mode": "chat", "narrowing": more},
+            "held": true, "carrying": {"model": {"effort": "low"}},
+        }),
+        json!({"chat": {"agent": "claude", "execution": "e4", "origin": null, "mode": "chat",
+            "narrowing": {}}, "carrying": {"taking": {"agent": "claude", "mode": "chat",
+                "model": {}, "narrowing": rest}}}),
+        json!({"execution": "e5", "taking": {"agent": "codex", "mode": "worker",
+            "model": {"model": "gpt", "effort": "low"}, "narrowing": {}}, "held": true}),
+        json!({"execution": "e6", "taking": {"agent": "codex", "mode": "worker",
+            "model": {}, "narrowing": {"merge": "propose"}}}),
+    ];
+    let hosts = ["tmux", "terminal", "zellij"];
+    samples.extend(hosts.iter().map(|host| {
+        json!({"chat": {"agent": "claude", "execution": "e7", "origin": {"host": host},
+            "mode": "chat", "narrowing": {}}})
+    }));
+    let causes = [
+        "idle",
+        "issue",
+        "pr",
+        "completion",
+        "missing_directory",
+        "disk_space",
+        "merged",
+        "removed",
+        "parent",
+        "repository",
+        "parent_completion",
+        "start_failed",
+        "blocker",
+        "absorbed",
+    ];
+    samples.extend(causes.iter().map(|cause| {
+        json!({"mode": "worker", "chat": {"id": "c", "mode": "chat",
+            "space_completion": completion(cause)}, "execution": "e8"})
+    }));
+    serde_json::from_value(serde_json::Value::Array(samples)).unwrap()
+}
+
 fn to_workspace() -> ToWorkspace {
     ToWorkspace {
         mode: crate::model::chat_mode(),
@@ -47,11 +135,11 @@ fn to_agent() -> ToAgent {
 /// What a conversion holds, comparable: its target, preparation and the
 /// rest as JSON.
 fn shown(pending: &Pending) -> (ConversionTarget, Option<String>, serde_json::Value) {
-    let (target, preparation, record) = pending.columns().unwrap();
+    let (target, preparation, record) = pending.columns();
     (
         target,
         preparation.map(str::to_owned),
-        serde_json::from_str(&record).unwrap(),
+        serde_json::to_value(record.into_inner()).unwrap(),
     )
 }
 
