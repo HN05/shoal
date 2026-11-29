@@ -228,20 +228,22 @@ impl Agents {
     /// record tells the work from the rest. A done space's restores wait for
     /// `shoal resume`.
     pub(crate) async fn stopped_mid_turn(&self, spaces: &[Space]) -> Result<HashSet<SpaceId>> {
-        let queued = self.store.read(restoring).await?;
-        let mut mid_turn = HashSet::new();
-        for space in spaces.iter().filter(|space| !space.done()) {
+        let spaces: Vec<&Space> = spaces.iter().filter(|space| !space.done()).collect();
+        // The queue enters a requested restore before it deletes the
+        // request, so the requests go first.
+        let mut restores = Vec::new();
+        for space in &spaces {
             let requested = recovery::restore_requests(&self.paths, &space.id)?;
             let requested = requested.into_iter().map(|(execution, _)| Some(execution));
-            let queued = (queued.iter())
-                .filter(|(id, _)| id == &space.id)
-                .map(|(_, execution)| execution.clone());
-            let mut restores = requested.chain(queued);
-            if restores.any(|execution| self.restores_mid_turn(&space.id, execution.as_ref())) {
-                mid_turn.insert(space.id.clone());
-            }
+            restores.extend(requested.map(|execution| (space.id.clone(), execution)));
         }
-        Ok(mid_turn)
+        let present: HashSet<&SpaceId> = spaces.iter().map(|space| &space.id).collect();
+        let queued = self.store.read(restoring).await?;
+        restores.extend(queued.into_iter().filter(|(id, _)| present.contains(id)));
+        Ok((restores.into_iter())
+            .filter(|(id, execution)| self.restores_mid_turn(id, execution.as_ref()))
+            .map(|(id, _)| id)
+            .collect())
     }
 
     /// Whether the restore of `execution` in the space `id` continues a turn:
