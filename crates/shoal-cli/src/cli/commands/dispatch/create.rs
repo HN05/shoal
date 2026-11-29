@@ -12,25 +12,21 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: CreateCommand) 
         CreateCommand::Contribute(args) => contribute::contribute(&ctx, args).await,
         CreateCommand::Create(args) => create::run(&ctx, *args).await,
         CreateCommand::Convert { command } => match command {
-            ConvertCommand::Workspace {
-                branch,
-                mode,
-                space,
-                agent,
-                carrying,
-            } => convert::to_workspace(&ctx, space, branch, mode, carrying.change(agent)).await,
-            ConvertCommand::Chat {
-                mode,
-                space,
-                agent,
-                carrying,
-            } => convert::to_chat(&ctx, space, mode, carrying.change(agent)).await,
-            ConvertCommand::Agent {
-                tool,
-                mode,
-                space,
-                carrying,
-            } => convert::to_agent(&ctx, space, mode, carrying.change(Some(tool))).await,
+            ConvertCommand::Workspace(args) => {
+                let ctx = ctx.typed(&args);
+                let change = args.carrying.change(args.agent);
+                convert::to_workspace(&ctx, args.space, args.branch, args.mode, change).await
+            }
+            ConvertCommand::Chat(args) => {
+                let ctx = ctx.typed(&args);
+                let change = args.carrying.change(args.agent);
+                convert::to_chat(&ctx, args.space, args.mode, change).await
+            }
+            ConvertCommand::Agent(args) => {
+                let ctx = ctx.typed(&args);
+                let change = args.carrying.change(Some(args.tool));
+                convert::to_agent(&ctx, args.space, args.mode, change).await
+            }
         },
     }
 }

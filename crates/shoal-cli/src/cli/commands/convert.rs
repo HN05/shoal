@@ -1,4 +1,6 @@
 //! `shoal convert`.
+use crate::cli::args::create::{ConvertAgentArgs, ConvertChatArgs, ConvertWorkspaceArgs};
+use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::{Context as _, Result};
 use shoal_refs::BranchName;
 
@@ -19,8 +21,23 @@ use crate::{
 };
 use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
+impl crate::cli::leaf::LeafCommand for ConvertWorkspaceArgs {
+    const PATH: &'static [&'static str] = &["convert", "workspace"];
+    type Output = Converted;
+}
+
+impl crate::cli::leaf::LeafCommand for ConvertChatArgs {
+    const PATH: &'static [&'static str] = &["convert", "chat"];
+    type Output = Converted;
+}
+
+impl crate::cli::leaf::LeafCommand for ConvertAgentArgs {
+    const PATH: &'static [&'static str] = &["convert", "agent"];
+    type Output = shoal_protocol::protocol::AgentSwitch;
+}
+
 pub(super) async fn to_workspace(
-    ctx: &Context,
+    ctx: &CommandContext<ConvertWorkspaceArgs>,
     space: Option<SpaceSelector>,
     branch: BranchArgs,
     mode: Option<ModeName>,
@@ -76,7 +93,7 @@ pub(super) async fn to_workspace(
 }
 
 pub(super) async fn to_chat(
-    ctx: &Context,
+    ctx: &CommandContext<ConvertChatArgs>,
     space: Option<SpaceSelector>,
     mode: Option<ModeName>,
     agent: AgentChange,
@@ -95,7 +112,7 @@ pub(super) async fn to_chat(
 }
 
 pub(super) async fn to_agent(
-    ctx: &Context,
+    ctx: &CommandContext<ConvertAgentArgs>,
     space: Option<SpaceSelector>,
     mode: Option<ModeName>,
     agent: AgentChange,
@@ -145,7 +162,12 @@ async fn linked_issue_branch(ctx: &Context, chat: &SpaceSelector) -> Result<Stri
     Ok(load_issue(ctx, chat, &linked.into()).await?.branch_name())
 }
 
-fn report(ctx: &Context, text: &str, becomes: SpaceKind, workspace: Workspace) -> Result<i32> {
+fn report<C: Prints<Converted>>(
+    ctx: &CommandContext<C>,
+    text: &str,
+    becomes: SpaceKind,
+    workspace: Workspace,
+) -> Result<i32> {
     ctx.emit(text, Converted { becomes, workspace })?;
     Ok(0)
 }

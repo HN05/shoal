@@ -14,8 +14,8 @@ use super::{LeafCommand, Printed};
 use crate::cli::{
     Cli,
     args::{
-        approvals, changes, ci, coordination, hub, integration, internal, items, lifecycle, merge,
-        repository, resources, run, service, sessions, space, threads, transfer, workspace,
+        approvals, changes, ci, coordination, create, hub, integration, internal, items, lifecycle,
+        merge, repository, resources, run, service, sessions, space, threads, transfer, workspace,
     },
 };
 
@@ -102,6 +102,9 @@ pins! {
     config_show: service::ConfigShowArgs,
     config_unset: service::ConfigUnsetArgs,
     conflicts: changes::ConflictsArgs,
+    convert_agent: create::ConvertAgentArgs,
+    convert_chat: create::ConvertChatArgs,
+    convert_workspace: create::ConvertWorkspaceArgs,
     daemon_install: service::DaemonInstallArgs,
     daemon_restart: service::DaemonRestartArgs,
     daemon_start: service::DaemonStartArgs,

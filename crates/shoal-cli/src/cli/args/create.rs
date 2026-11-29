@@ -65,26 +65,7 @@ pub enum ConvertCommand {
     /// from the default branch or --base; without a branch, --issue or the
     /// chat's linked issue names it. A chat started in a workspace's
     /// worktree stays a chat.
-    Workspace {
-        #[command(flatten)]
-        branch: BranchArgs,
-        /// The mode the agent restarts in, which sets the workspace's
-        /// permissions; defaults to worker.
-        #[arg(short = 'm', long)]
-        mode: Option<crate::config::modes::ModeName>,
-        /// The chat, by number or ID; defaults to the space this runs in,
-        /// else a picker.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        /// Hand the work to this agent tool, which starts a new session
-        /// from copies of the sessions so far, as shoal convert agent does,
-        /// also from a stopped agent; the space's own tool continues its
-        /// session.
-        #[arg(short = 'a', long, value_parser = AgentParser)]
-        agent: Option<Agent>,
-        #[command(flatten)]
-        carrying: CarryingArgs,
-    },
+    Workspace(ConvertWorkspaceArgs),
     /// Turn a workspace into a chat in the repository's checkout.
     ///
     /// The worktree goes as shoal rm removes it, once a checkpoint keeps its
@@ -92,23 +73,7 @@ pub enum ConvertCommand {
     /// the files back. Demos stop, and ports, resources, simulators and
     /// secrets are released. Refused while the user holds the workspace or
     /// another workspace builds on its branch.
-    Chat {
-        /// The mode the agent restarts in; defaults to chat.
-        #[arg(short = 'm', long)]
-        mode: Option<crate::config::modes::ModeName>,
-        /// The workspace, by number or ID; defaults to the space this runs
-        /// in, else a picker.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        /// Hand the work to this agent tool, which starts a new session
-        /// from copies of the sessions so far, as shoal convert agent does,
-        /// also from a stopped agent; the space's own tool continues its
-        /// session.
-        #[arg(short = 'a', long, value_parser = AgentParser)]
-        agent: Option<Agent>,
-        #[command(flatten)]
-        carrying: CarryingArgs,
-    },
+    Chat(ConvertChatArgs),
     /// Hand a space's work over to another agent tool.
     ///
     /// The tool starts a new session in the same space, told what the
@@ -116,21 +81,65 @@ pub enum ConvertCommand {
     /// into its attached files; no session is converted between tools. A
     /// running agent hands over once its turn ends, a stopped or asleep one
     /// at once.
-    Agent {
-        /// The agent tool that takes the work over, a built-in agent or a
-        /// configured command; the space's own is refused.
-        #[arg(value_parser = AgentParser)]
-        tool: Agent,
-        /// The mode the new agent starts in; defaults to the space's.
-        #[arg(short = 'm', long)]
-        mode: Option<crate::config::modes::ModeName>,
-        /// The space, by number or ID; defaults to the space this runs in,
-        /// else a picker.
-        #[arg(short = 's', long)]
-        space: Option<SpaceSelector>,
-        #[command(flatten)]
-        carrying: CarryingArgs,
-    },
+    Agent(ConvertAgentArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ConvertWorkspaceArgs {
+    #[command(flatten)]
+    pub branch: BranchArgs,
+    /// The mode the agent restarts in, which sets the workspace's
+    /// permissions; defaults to worker.
+    #[arg(short = 'm', long)]
+    pub mode: Option<crate::config::modes::ModeName>,
+    /// The chat, by number or ID; defaults to the space this runs in,
+    /// else a picker.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// Hand the work to this agent tool, which starts a new session
+    /// from copies of the sessions so far, as shoal convert agent does,
+    /// also from a stopped agent; the space's own tool continues its
+    /// session.
+    #[arg(short = 'a', long, value_parser = AgentParser)]
+    pub agent: Option<Agent>,
+    #[command(flatten)]
+    pub carrying: CarryingArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct ConvertChatArgs {
+    /// The mode the agent restarts in; defaults to chat.
+    #[arg(short = 'm', long)]
+    pub mode: Option<crate::config::modes::ModeName>,
+    /// The workspace, by number or ID; defaults to the space this runs
+    /// in, else a picker.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// Hand the work to this agent tool, which starts a new session
+    /// from copies of the sessions so far, as shoal convert agent does,
+    /// also from a stopped agent; the space's own tool continues its
+    /// session.
+    #[arg(short = 'a', long, value_parser = AgentParser)]
+    pub agent: Option<Agent>,
+    #[command(flatten)]
+    pub carrying: CarryingArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct ConvertAgentArgs {
+    /// The agent tool that takes the work over, a built-in agent or a
+    /// configured command; the space's own is refused.
+    #[arg(value_parser = AgentParser)]
+    pub tool: Agent,
+    /// The mode the new agent starts in; defaults to the space's.
+    #[arg(short = 'm', long)]
+    pub mode: Option<crate::config::modes::ModeName>,
+    /// The space, by number or ID; defaults to the space this runs in,
+    /// else a picker.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    #[command(flatten)]
+    pub carrying: CarryingArgs,
 }
 
 #[derive(Debug, Default, Clone, Args)]
