@@ -434,7 +434,10 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     // Claude's default restore command would run whatever `claude` the
     // runner has, which may never exit; this one fails at once.
-    install_test_script(fixture.root.path().join("bin/claude"), "#!/bin/sh\nexit 1\n");
+    install_test_script(
+        fixture.root.path().join("bin/claude"),
+        "#!/bin/sh\nexit 1\n",
+    );
     let workspace = fixture.add("single");
     let id = workspace["id"].as_str().unwrap().to_owned();
     let state = fixture.root.path().join("state/workspaces").join(&id);
