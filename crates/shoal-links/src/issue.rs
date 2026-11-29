@@ -7,6 +7,7 @@ mod overlaps;
 pub mod workers;
 
 use shoal_store::Write;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
@@ -28,6 +29,7 @@ use shoal_protocol::{
 
 use crate::{Links, daemon::Daemon, space::LinkSpace};
 use assignees::Dropped;
+use elsewhere::Elsewhere;
 use workers::Claimant;
 
 /// How a space takes on an issue.
@@ -109,10 +111,11 @@ impl Links {
         let space = self.link_space(daemon, selector).await?;
         daemon.spaces().verify_space(&space).await?;
         let (forge, url) = self.issue_forge(space.origin_path(), input).await?;
-        let mut warnings = (self.claim_elsewhere(daemon, &space.id, &url, &assignment)).await?;
+        let elsewhere = (self.claim_elsewhere(daemon, &space.id, &url, &assignment)).await?;
+        let mut warnings = elsewhere.warnings;
         let sharing = assignment.sharing.clone();
         let assigned = self
-            .persist_issue_assignment(&space.id, &url, assignment)
+            .persist_issue_assignment(&space.id, &url, assignment, elsewhere.line)
             .await?;
         (self.start_linked_watches_gated(daemon, &space.id, vec![url.clone()])).await;
         if !assigned.shared.is_empty() {
@@ -135,39 +138,39 @@ impl Links {
         parent: Option<&SpaceId>,
         claim: Claim,
     ) -> Result<()> {
+        let claimant = Claimant::Below(parent);
+        let line = (self
+            .check_claim_elsewhere(daemon, url, claimant, claim)
+            .await?)
+            .line;
         let (owned_url, owned_parent) = (url.clone(), parent.cloned());
         self.store
             .read(move |db| {
                 let claimant = Claimant::Below(owned_parent.as_ref());
-                workers::check_claim(db, &owned_url, claimant, claim).map(drop)
+                workers::check_claim(db, &owned_url, (claimant, &line), claim).map(drop)
             })
-            .await?;
-        let claimant = Claimant::Below(parent);
-        (self.check_claim_elsewhere(daemon, url, claimant, claim))
             .await
-            .map(drop)
     }
 
     /// Refuse a sole claim of `url` new to the space `id` that a space of
     /// another machine works; a restore's or a move's goes ahead, which the
-    /// hub reports instead. Returns why only this machine's spaces were
-    /// checked.
+    /// hub reports instead. Returns what the hub's directory showed.
     async fn claim_elsewhere(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         url: &ItemRef,
         assignment: &Assignment,
-    ) -> Result<Vec<String>> {
+    ) -> Result<Elsewhere> {
         let Sharing::Asked(claim) = assignment.sharing else {
-            return Ok(Vec::new());
+            return Ok(Elsewhere::default());
         };
         let owned = id.to_owned();
         let assigned = (self.store)
             .read(move |db| Ok(crate::linked::assigned_urls(db, &owned)?))
             .await?;
         if assigned.contains(url) {
-            return Ok(Vec::new());
+            return Ok(Elsewhere::default());
         }
         (self.check_claim_elsewhere(daemon, url, Claimant::Space(id), claim)).await
     }
@@ -209,10 +212,11 @@ impl Links {
         id: &SpaceId,
         url: &ItemRef,
         assignment: Assignment,
+        line: HashSet<SpaceId>,
     ) -> Result<Assigned> {
         let (id, url, links) = (id.to_owned(), url.clone(), self.clone());
         self.store
-            .write(move |tx| links.assign(tx, &id, &url, &assignment))
+            .write(move |tx| links.assign(tx, &id, &url, (&assignment, &line)))
             .await
     }
 
@@ -249,8 +253,10 @@ impl Links {
         self.store
             .read(move |tx| {
                 let issues = crate::linked::assigned_issues(tx, &id)?.into_iter();
+                let beyond = HashSet::new();
                 (issues.map(|issue| {
-                    let workers = workers::workers(tx, issue.url.url(), Claimant::Space(&id))?;
+                    let claimant = Claimant::Space(&id);
+                    let workers = workers::workers(tx, issue.url.url(), claimant, &beyond)?;
                     Ok(Registration {
                         url: issue.url,
                         error: issue.error,
@@ -266,21 +272,22 @@ impl Links {
     /// assigned and in place of its opened or related link, retaining a known
     /// title when none is supplied and recording only a new association as
     /// linked. Once an agent assigns it, it stays an agent's. A new
-    /// association that other spaces work is refused unless the assignment
-    /// shares it.
+    /// association that other spaces work, besides those of `line`, the
+    /// ancestor line's spaces only the hub's directory shows, is refused
+    /// unless the assignment shares it.
     pub fn assign(
         &self,
         db: &Write<'_>,
         id: &SpaceId,
         issue: &ItemRef,
-        assignment: &Assignment,
+        (assignment, line): (&Assignment, &HashSet<SpaceId>),
     ) -> Result<Assigned> {
         self.records.spaces().ensure_accepts_links(db, id)?;
         let new = !crate::linked::assigned_urls(db, id)?.contains(issue);
         let shared = match new {
             true => {
                 let claim = assignment.sharing.claim();
-                workers::check_claim(db, issue, Claimant::Space(id), claim)?
+                workers::check_claim(db, issue, (Claimant::Space(id), line), claim)?
             }
             false => Vec::new(),
         };

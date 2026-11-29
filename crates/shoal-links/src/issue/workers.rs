@@ -21,9 +21,16 @@ pub enum Claimant<'a> {
 }
 
 /// The spaces that link `url` as assigned and are not done, besides those
-/// on the ancestor line of `claimant`, by number.
-pub fn workers(db: &Connection, url: &str, claimant: Claimant<'_>) -> Result<Vec<Worker>> {
-    let line = ancestor_line(db, claimant)?;
+/// on the ancestor line of `claimant` and those of `beyond`, the line's
+/// spaces only the hub's directory shows, by number.
+pub fn workers(
+    db: &Connection,
+    url: &str,
+    claimant: Claimant<'_>,
+    beyond: &HashSet<SpaceId>,
+) -> Result<Vec<Worker>> {
+    let mut line = ancestor_line(db, claimant)?;
+    line.extend(beyond.iter().cloned());
     let mut workers = Vec::new();
     for worker in assigned_to(db, url)? {
         if !line.contains(&worker.id) {
@@ -34,15 +41,16 @@ pub fn workers(db: &Connection, url: &str, claimant: Claimant<'_>) -> Result<Vec
     Ok(workers)
 }
 
-/// Refuse a `claim` of `url` by `claimant` that other spaces work, unless
-/// it is shared; returns the workers it shares the issue with.
+/// Refuse a `claim` of `url` by `claimant` that other spaces of this
+/// machine work, besides those of `beyond`, unless it is shared; returns
+/// the workers it shares the issue with.
 pub fn check_claim(
     db: &Connection,
     url: &ItemRef,
-    claimant: Claimant<'_>,
+    (claimant, beyond): (Claimant<'_>, &HashSet<SpaceId>),
     claim: Claim,
 ) -> Result<Vec<Worker>> {
-    let workers = workers(db, url.url(), claimant)?;
+    let workers = workers(db, url.url(), claimant, beyond)?;
     if claim.is_sole() && !workers.is_empty() {
         return Err(refusal(url, &workers).into());
     }

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use rusqlite::Connection;
@@ -36,7 +37,7 @@ fn assign(db: &Connection, id: &SpaceId) {
 }
 
 fn names(db: &Connection, claimant: Claimant<'_>) -> Vec<String> {
-    let found = workers(db, ISSUE, claimant).unwrap();
+    let found = workers(db, ISSUE, claimant, &HashSet::new()).unwrap();
     found
         .into_iter()
         .map(|worker| worker.id.to_string())
@@ -49,7 +50,12 @@ fn another_space_refuses_a_sole_claim_and_names_its_number() {
     let other = worker(&db, "other");
     let claimant = bystander(&db, "claimant");
 
-    let refused = check_claim(&db, &issue(), Claimant::Space(&claimant), Claim::Sole);
+    let refused = check_claim(
+        &db,
+        &issue(),
+        (Claimant::Space(&claimant), &HashSet::new()),
+        Claim::Sole,
+    );
 
     let error = refused.unwrap_err();
     assert_eq!(Reason::of(&error), Some(Reason::IssueWorked));
@@ -69,7 +75,13 @@ fn a_shared_claim_returns_the_other_workers() {
     let other = worker(&db, "other");
     let claimant = bystander(&db, "claimant");
 
-    let shared = check_claim(&db, &issue(), Claimant::Space(&claimant), Claim::Shared).unwrap();
+    let shared = check_claim(
+        &db,
+        &issue(),
+        (Claimant::Space(&claimant), &HashSet::new()),
+        Claim::Shared,
+    )
+    .unwrap();
 
     assert_eq!(shared.len(), 1);
     assert_eq!(shared[0].id, other);

@@ -53,7 +53,9 @@ async fn claim(
     };
     let parent = parent.map(|id| SpaceId::from(id.to_owned()));
     let claimant = Claimant::Below(parent.as_ref());
-    (links.check_claim_elsewhere(&daemon, &issue(), claimant, Claim::Sole)).await
+    let url = issue();
+    let checked = links.check_claim_elsewhere(&daemon, &url, claimant, Claim::Sole);
+    checked.await.map(|elsewhere| elsewhere.warnings)
 }
 
 #[tokio::test]
@@ -92,4 +94,34 @@ async fn a_hub_that_cannot_be_reached_lets_the_claim_go_ahead_with_a_warning() {
     let warnings = claim(hub, None).await.unwrap();
 
     assert!(warnings[0].contains("cannot be reached"), "{warnings:?}");
+}
+
+#[tokio::test]
+async fn a_space_above_a_remote_parent_never_counts_against_a_new_space_below_it() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    // `top` runs here and works the issue; `middle`, below it, runs on
+    // another machine; the new space goes below `middle`.
+    (store.write(|db| {
+        shoal_store::test_support::seeds::ready_workspace(db, "repo", "top", "top")?;
+        db.execute(
+            "INSERT INTO space_issue(space_id,url) VALUES ('top',?1)",
+            [ISSUE],
+        )?;
+        Ok(())
+    }))
+    .await
+    .unwrap();
+    let links = service(root.path(), store, "");
+    let daemon = StandIn {
+        hub: Some(Ok(directory(&[("middle", Some("top"), false)]))),
+        ..StandIn::default()
+    };
+    let middle = SpaceId::from("middle".to_owned());
+
+    let checked = (links.check_new_claim(&daemon, &issue(), Some(&middle), Claim::Sole)).await;
+
+    checked.unwrap();
 }

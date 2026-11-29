@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use shoal_protocol::model::Assigner;
 
@@ -25,7 +25,8 @@ async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, Space
         .write(move |tx| {
             for url in &urls {
                 let issue = ItemRef::parse_kind(LinkKind::Issue, url)?;
-                assigning.assign(tx, &id, &issue, &Assignment::sole(Assigner::User))?;
+                let assignment = Assignment::sole(Assigner::User);
+                assigning.assign(tx, &id, &issue, (&assignment, &HashSet::new()))?;
             }
             Ok(())
         })

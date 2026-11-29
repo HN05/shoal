@@ -14,74 +14,125 @@ use shoal_protocol::{
 use super::workers::{self, Claimant};
 use crate::{Links, daemon::Daemon};
 
+/// What the hub's directory tells a claim of the other machines.
+#[derive(Debug, Default)]
+pub(super) struct Elsewhere {
+    /// Why the claim counted this machine's spaces only.
+    pub(super) warnings: Vec<String>,
+    /// The spaces of the claimant's ancestor line that only the directory
+    /// shows, which this machine's workers leave out too.
+    pub(super) line: HashSet<SpaceId>,
+}
+
 impl Links {
     /// Refuse a sole `claim` of `url` by `claimant` that a space of another
-    /// machine works, naming this machine's workers too. Returns why the
-    /// claim counted this machine's spaces only: the hub cannot be reached.
+    /// machine works, naming this machine's workers too. Returns the line's
+    /// spaces the directory shows, or why the claim counted this machine's
+    /// spaces only: the hub cannot be reached.
     pub(super) async fn check_claim_elsewhere(
         &self,
         daemon: &dyn Daemon,
         url: &ItemRef,
         claimant: Claimant<'_>,
         claim: Claim,
-    ) -> Result<Vec<String>> {
+    ) -> Result<Elsewhere> {
         let directory = match daemon.hub().other_machines().await {
             Ok(Some(directory)) => directory,
-            Ok(None) => return Ok(Vec::new()),
+            Ok(None) => return Ok(Elsewhere::default()),
             Err(error) => {
                 log!("cannot read the hub's directory for {url}: {error:#}");
                 let unchecked = format!(
                     "the hub cannot be reached, so the other machines' spaces were not checked for {url}"
                 );
-                return Ok(vec![unchecked]);
+                return Ok(Elsewhere {
+                    warnings: vec![unchecked],
+                    line: HashSet::new(),
+                });
             }
         };
-        if claim == Claim::Shared {
-            return Ok(Vec::new());
+        let tree = self.tree(&directory).await?;
+        let line = tree.line(claimant);
+        let remote = remote_workers(&directory, url, &line);
+        if claim == Claim::Shared || remote.is_empty() {
+            return Ok(Elsewhere {
+                warnings: Vec::new(),
+                line,
+            });
         }
-        let remote = self.remote_workers(&directory, url, claimant).await?;
-        if remote.is_empty() {
-            return Ok(Vec::new());
-        }
-        let local = self.local_workers(url, claimant).await?;
+        let local = self.local_workers(url, claimant, &line).await?;
         let all: Vec<Worker> = local.into_iter().chain(remote).collect();
         Err(workers::refusal(url, &all).into())
     }
 
-    /// This machine's workers of `url` that `claimant` counts.
-    async fn local_workers(&self, url: &ItemRef, claimant: Claimant<'_>) -> Result<Vec<Worker>> {
-        let (url, owned) = (url.clone(), Owned::of(claimant));
+    /// This machine's workers of `url` that `claimant` counts, besides
+    /// those of `line`.
+    async fn local_workers(
+        &self,
+        url: &ItemRef,
+        claimant: Claimant<'_>,
+        line: &HashSet<SpaceId>,
+    ) -> Result<Vec<Worker>> {
+        let (url, owned, line) = (url.clone(), Owned::of(claimant), line.clone());
         self.store
-            .read(move |db| workers::workers(db, url.url(), owned.claimant()))
+            .read(move |db| workers::workers(db, url.url(), owned.claimant(), &line))
             .await
     }
 
-    /// The spaces of `directory` that work `url`, besides those on the
-    /// ancestor line of `claimant`, which spans machines.
-    async fn remote_workers(
-        &self,
-        directory: &Directory,
-        url: &ItemRef,
-        claimant: Claimant<'_>,
-    ) -> Result<Vec<Worker>> {
+    /// The tree of spaces across machines: this machine's parents and
+    /// those `directory` lists.
+    async fn tree(&self, directory: &Directory) -> Result<Tree> {
         let local = self.store.read(local_parents).await?;
         let mut parents: HashMap<SpaceId, SpaceId> = local.into_iter().collect();
         parents.extend((directory.spaces.iter()).filter_map(|listed| {
             let parent = listed.space.parent.clone()?;
             Some((listed.space.id.clone(), parent))
         }));
-        let (top, below) = match claimant {
+        Ok(Tree { parents })
+    }
+}
+
+/// The spaces of `directory` that work `url`, besides those of `line`.
+fn remote_workers(directory: &Directory, url: &ItemRef, line: &HashSet<SpaceId>) -> Vec<Worker> {
+    (directory.spaces.iter())
+        .filter(|listed| listed.space.issues.contains(url))
+        .filter(|listed| !line.contains(&listed.space.id))
+        .map(|listed| worker(listed, directory))
+        .collect()
+}
+
+/// Each known space by the space above it, on any machine.
+struct Tree {
+    parents: HashMap<SpaceId, SpaceId>,
+}
+
+impl Tree {
+    /// The spaces of `claimant`'s ancestor line: above it, and for an
+    /// existing space, itself and those below it.
+    fn line(&self, claimant: Claimant<'_>) -> HashSet<SpaceId> {
+        let (top, own) = match claimant {
             Claimant::Space(id) => (Some(id), Some(id)),
             Claimant::Below(parent) => (parent, None),
         };
-        let mut line = top.map(|top| above(&parents, top)).unwrap_or_default();
+        let mut line = top.map(|top| self.above(top)).unwrap_or_default();
         line.extend(top.cloned());
-        Ok((directory.spaces.iter())
-            .filter(|listed| listed.space.issues.contains(url))
-            .filter(|listed| !line.contains(&listed.space.id))
-            .filter(|listed| below.is_none_or(|id| !above(&parents, &listed.space.id).contains(id)))
-            .map(|listed| worker(listed, directory))
-            .collect())
+        if let Some(own) = own {
+            let below = (self.parents.keys()).filter(|id| self.above(id).contains(own));
+            line.extend(below.cloned().collect::<Vec<_>>());
+        }
+        line
+    }
+
+    /// The spaces above `id`.
+    fn above(&self, id: &SpaceId) -> HashSet<SpaceId> {
+        let mut seen = HashSet::new();
+        let mut next = self.parents.get(id);
+        while let Some(parent) = next {
+            if !seen.insert(parent.clone()) {
+                break;
+            }
+            next = self.parents.get(parent);
+        }
+        seen
     }
 }
 
@@ -114,19 +165,6 @@ fn local_parents(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
         .prepare("SELECT space_id,parent_id FROM space_parents")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?)
-}
-
-/// The spaces above `id` by `parents`.
-fn above(parents: &HashMap<SpaceId, SpaceId>, id: &SpaceId) -> HashSet<SpaceId> {
-    let mut seen = HashSet::new();
-    let mut next = parents.get(id);
-    while let Some(parent) = next {
-        if !seen.insert(parent.clone()) {
-            break;
-        }
-        next = parents.get(parent);
-    }
-    seen
 }
 
 /// `listed` as a refusal names it, with its machine's name in `directory`.
