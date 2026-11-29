@@ -540,6 +540,13 @@ CREATE TABLE machine_pause (
     paused_at INTEGER NOT NULL
 );
 
+CREATE TABLE machine_caffeine (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    since INTEGER NOT NULL,
+    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
+    until INTEGER
+);
+
 CREATE TABLE applied_reports (
     id TEXT PRIMARY KEY,
     applied_at INTEGER NOT NULL DEFAULT (unixepoch())

@@ -76,6 +76,27 @@ async fn a_failed_inhibitor_is_retried_under_another_config() {
 }
 
 #[tokio::test]
+async fn a_released_inhibitor_has_exited() {
+    let fixture = Fixture::new().await;
+    // `cat` holds, reading the input the daemon keeps open.
+    let holds: &[&str] = &["sh", "-c", "$0"];
+    let config = fixture.agents.config.current();
+    let hold = update(&*fixture.daemon, Hold::Released, true, &config, holds).await;
+    let Hold::Held(inhibitor) = &hold else {
+        panic!("the inhibitor did not start");
+    };
+    let pid = inhibitor.child.id().unwrap().to_string();
+    let hold = update(&*fixture.daemon, hold, false, &config, holds).await;
+    assert!(matches!(hold, Hold::Released));
+    let alive = std::process::Command::new("kill")
+        .args(["-0", &pid])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!alive.success(), "the inhibitor {pid} still runs");
+}
+
+#[tokio::test]
 async fn an_inhibitor_lasts_until_its_input_closes() {
     // `cat` reads the input the daemon holds, then the script reports its end.
     let mut inhibitor = Inhibitor::start(&["sh", "-c", "$0; echo released >&2"]).unwrap();

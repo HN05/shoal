@@ -16,6 +16,27 @@ only its user chooses it, with `[machine] keep_awake`.
 [Keeping the machine awake](../reference/machine.md#keeping-the-machine-awake)
 says when each value holds the machine.
 
+### A caffeine ends on its own
+
+`shoal caffeinate` puts a `keep_awake` level in effect for one stretch, such
+as a night of work or a single sleep, without editing the config. It takes
+the config's levels, so it means what they mean.
+
+Every caffeine ends at its time, or once the machine next wakes from sleep.
+One rule covers every level. Under `on`, the inhibitor drops once the agents
+run out of work, the machine sleeps, and its wake ends the caffeine. So one
+the user forgets never holds a laptop awake in a bag days later. Under `off`,
+the config's level returns after the sleep it was for. The store keeps a
+caffeine, so a daemon update in the night does not end it.
+
+### A caffeine answers once it applies
+
+The keep-awake loop applies a caffeine in its next pass, and a pass under
+way may still act on the level before it. So the request answers once the
+loop has applied that caffeine, and a release has waited for the inhibitor's
+process to exit. `shoal caffeinate off && systemctl suspend` then finds no
+lock.
+
 ### The inhibitor ends with the daemon
 
 The daemon holds the platform's sleep inhibitor as a child process. That

@@ -413,6 +413,10 @@ async fn start(startup: &startup::Startup, paths: &Paths) -> Result<Arc<Manager>
     // Before requests and the agent queue, which admit nothing while paused.
     let pause = manager.agents.keep_pause();
     startup.step("reading this machine's pause", pause).await?;
+    let caffeine = manager.agents.keep_caffeine();
+    startup
+        .step("reading this machine's caffeine", caffeine)
+        .await?;
     // Before requests, so no surviving start worker finds its readings held.
     let recovery_starts = manager.agents.return_recovery_starts();
     (startup.step(

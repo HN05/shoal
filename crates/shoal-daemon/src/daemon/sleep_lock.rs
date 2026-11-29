@@ -81,9 +81,13 @@ fn handover_deadline(deadline: Instant) -> Instant {
 }
 
 /// Open the hub link and the agent queue again once the machine woke,
-/// admitting work again after a hand-over before the sleep.
+/// admitting work again after a hand-over before the sleep, and end a
+/// caffeine that lasts until then.
 async fn woke(manager: &Manager) {
     log!("sleep lock: the machine woke");
+    // First, so a caffeine requested while the rest waits on the hub is
+    // not the one this wake ends.
+    manager.agents.caffeine_woke().await;
     manager.hub.woke();
     manager.agents.agent_queue().sleep(false);
     manager.agents.come_back(manager).await;

@@ -589,7 +589,9 @@ did not go.
 
 A machine that admits nothing new says so in its capacity, which placement
 skips. The daemon reads the lid and idle state every few seconds, and only
-under `finish` and `handover`, the values that act on it.
+while the `keep_awake` in effect is `finish` or `handover`, the values that
+act on it. A [caffeine](../reference/machine.md#caffeinating-a-machine) puts
+another level in effect.
 
 ## Pauses
 

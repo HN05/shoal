@@ -1,5 +1,5 @@
-//! Read whether the user walked away from this machine, while its
-//! `keep_awake` admits nothing new then, as `docs/design/hub.md`
+//! Read whether the user walked away from this machine, while the
+//! `keep_awake` in effect admits nothing new then, as `docs/design/hub.md`
 //! describes.
 use std::{sync::Arc, time::Duration};
 
@@ -22,7 +22,7 @@ pub(super) async fn run(manager: Arc<Manager>) {
 async fn follow(manager: &Manager, mut platform: impl Platform) {
     let mut failure = None;
     loop {
-        let acts = manager.config().machine.keep_awake.stops_when_away();
+        let acts = manager.agents.keep_awake().stops_when_away();
         let away = acts && walked_away(&mut platform, &mut failure).await;
         manager.agents.user_away(manager, away).await;
         tokio::time::sleep(INTERVAL).await;

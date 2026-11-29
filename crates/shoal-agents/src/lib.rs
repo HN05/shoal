@@ -21,6 +21,7 @@ use shoal_store::Store;
 
 pub mod away;
 pub mod busy_cpu;
+pub mod caffeine;
 pub mod capacity;
 pub mod control;
 pub mod daemon;
@@ -101,6 +102,11 @@ pub struct Agents {
     agent_queue: queue::AgentQueue,
     /// Whether the user is away, as `keep_awake` acts on it.
     presences: away::Presences,
+    /// The user's caffeine, which keeps this machine awake as
+    /// `keep_awake = "on"` would.
+    caffeine: caffeine::Caffeinated,
+    /// The caffeine the keep-awake loop last applied.
+    applied: keep_awake::Applied,
     /// When agents protection stopped may start again.
     overload_recovery: overload_recovery::OverloadRecovery,
     /// Held while an agent is admitted to a workspace, until it is tracked,
@@ -154,6 +160,8 @@ impl Agents {
             busy_cpu: Default::default(),
             agent_queue: Default::default(),
             presences: Default::default(),
+            caffeine: Default::default(),
+            applied: Default::default(),
             overload_recovery: Default::default(),
             agent_admissions: Default::default(),
             proxy_retries: Default::default(),

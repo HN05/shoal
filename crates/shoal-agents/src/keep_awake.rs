@@ -1,6 +1,6 @@
 //! Holding the operating system's sleep inhibitor while agents have work that
-//! `keep_awake` holds the machine for. `docs/design/power.md` says why the
-//! inhibitor lasts only as long as a pipe the daemon holds open.
+//! the `keep_awake` in effect holds the machine for. `docs/design/power.md`
+//! says why the inhibitor lasts only as long as a pipe the daemon holds open.
 use std::{process::Stdio, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
@@ -12,11 +12,13 @@ use shoal_store::tree::OwnAgents;
 use tokio::{
     io::AsyncReadExt,
     process::{Child, ChildStderr, ChildStdin, Command},
+    sync::watch,
 };
 
 use crate::{
     Agents,
     away::Presence,
+    caffeine,
     daemon::{Daemon, Records},
     log,
     state::AgentState,
@@ -66,17 +68,24 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     let mut changed = agents.store.watch_changes();
     let mut reloaded = agents.config.watch();
     let mut presence = agents.presence();
+    let mut caffeine = caffeine::Following::new(&agents);
     let mut hold = Hold::Released;
+    // From here a caffeinate request waits for a pass to apply it.
+    agents.applied(None);
     loop {
         let config = agents.config.current();
-        let held_for = held_for(config.machine.keep_awake, *presence.borrow_and_update());
+        let caffeinated = caffeine.current(&agents).await;
+        let level = caffeine::in_effect(config.machine.keep_awake, caffeinated);
+        let held_for = held_for(level, *presence.borrow_and_update());
         if let Some(wanted) = wanted(&agents, held_for).await {
             hold = update(&*daemon, hold, wanted, &config, INHIBITOR).await;
+            agents.applied(caffeinated);
         }
         let ended = tokio::select! {
             _ = changed.changed() => None,
             _ = reloaded.changed() => None,
             _ = presence.changed() => None,
+            () = caffeine.changed(caffeinated) => None,
             error = hold.ended() => Some(error),
             () = tokio::time::sleep(SWEEP_INTERVAL) => None,
         };
@@ -179,6 +188,10 @@ async fn update(
             Err(error) => failed(daemon, error, config.clone()).await,
         },
         (hold @ Hold::Held(_), true) => hold,
+        (Hold::Held(inhibitor), false) => {
+            inhibitor.end().await;
+            Hold::Released
+        }
         (_, false) => Hold::Released,
     }
 }
@@ -190,6 +203,45 @@ async fn failed(daemon: &dyn Daemon, error: anyhow::Error, config: Arc<Config>) 
         .notify(None, AlertKind::KeepAwakeFailed, message)
         .await;
     Hold::Failed(config)
+}
+
+/// The caffeine generation whose level the keep-awake loop's last pass
+/// held the inhibitor for; none while no loop runs.
+pub struct Applied(pub(crate) watch::Sender<Option<Applying>>);
+
+impl Default for Applied {
+    fn default() -> Self {
+        Self(watch::Sender::new(None))
+    }
+}
+
+/// What a pass of the keep-awake loop applied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Applying {
+    /// The caffeine that stood; none under the config's level.
+    pub(crate) generation: Option<u64>,
+}
+
+impl Agents {
+    /// A pass of the keep-awake loop held the inhibitor as `standing` asks.
+    fn applied(&self, standing: Option<caffeine::Standing>) {
+        let generation = standing.map(caffeine::Standing::generation);
+        self.applied.0.send_replace(Some(Applying { generation }));
+    }
+
+    /// Wait until the keep-awake loop, where one runs, applied the caffeine
+    /// `generation` or a later one, or that caffeine no longer stands.
+    pub(crate) async fn caffeine_applied(&self, generation: u64) {
+        let mut applied = self.applied.0.subscribe();
+        // The sender lives as long as `self`, so the wait cannot fail.
+        let _ = (applied.wait_for(|applied| match applied {
+            None => true,
+            Some(applying) => {
+                applying.generation >= Some(generation) || !self.caffeine_stands(generation)
+            }
+        }))
+        .await;
+    }
 }
 
 /// A running inhibitor, which ends once dropped: its input closes and its
@@ -206,6 +258,14 @@ struct Inhibitor {
 }
 
 impl Inhibitor {
+    /// End the inhibitor, once its process has exited, so the platform no
+    /// longer counts its lock.
+    async fn end(mut self) {
+        if let Err(error) = self.child.kill().await {
+            log!("keep awake: could not end {}: {error}", self.program);
+        }
+    }
+
     fn start(argv: &[&str]) -> Result<Self> {
         let (program, args) = argv.split_first().context("empty inhibitor command")?;
         let mut child = Command::new(program)

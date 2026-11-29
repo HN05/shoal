@@ -1,0 +1,233 @@
+//! The `keep_awake` level the user puts in effect with `shoal caffeinate`,
+//! whatever the config says, until a time or until the machine next wakes.
+//! `docs/design/power.md` says why it ends on its own.
+use std::time::Duration;
+
+use anyhow::{Result, bail};
+use rusqlite::{Connection, OptionalExtension as _, params};
+use shoal_protocol::{
+    caffeine::{Caffeine, KeepAwakeState},
+    keep_awake::KeepAwake,
+    time::UnixTime,
+};
+use shoal_store::Write;
+use tokio::sync::{Mutex, watch};
+
+use crate::{Agents, log};
+
+/// How long a caffeinate request waits for the keep-awake loop to apply it,
+/// which it does within a pass.
+const APPLY_GUARD: Duration = Duration::from_secs(30);
+
+/// What [`Agents`] keeps of this machine's caffeine: the one the store
+/// records, which the keep-awake loop follows.
+pub struct Caffeinated {
+    standing: watch::Sender<Option<Standing>>,
+    /// The generation the next caffeine takes. Held across each change's
+    /// store write and publication, so changes publish in the order they
+    /// commit.
+    changes: Mutex<u64>,
+}
+
+impl Default for Caffeinated {
+    fn default() -> Self {
+        Self {
+            standing: watch::Sender::new(None),
+            changes: Mutex::new(0),
+        }
+    }
+}
+
+/// The caffeine that stands, as this daemon knows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Standing {
+    /// Tells this caffeine from one that replaced it, even within a second.
+    generation: u64,
+    caffeine: Caffeine,
+}
+
+impl Standing {
+    pub(crate) fn generation(self) -> u64 {
+        self.generation
+    }
+}
+
+impl Agents {
+    /// Follow the caffeine the store records, as the daemon starts.
+    pub async fn keep_caffeine(&self) -> Result<()> {
+        let mut next = self.caffeine.changes.lock().await;
+        let recorded = self.store.read(recorded).await?;
+        let standing = recorded.map(|caffeine| Standing {
+            generation: take(&mut next),
+            caffeine,
+        });
+        self.caffeine.standing.send_replace(standing);
+        Ok(())
+    }
+
+    /// This machine's caffeine, none while the config's level holds.
+    pub fn caffeine(&self) -> Option<Caffeine> {
+        let standing = *self.caffeine.standing.borrow();
+        standing.map(|standing| standing.caffeine)
+    }
+
+    /// Put `level` in effect on this machine from now `until` then, or
+    /// until it next wakes, in place of an earlier caffeine. It returns
+    /// once the keep-awake loop applied it, so a suspend the user runs
+    /// next finds the inhibitor already released, and fails when the loop
+    /// has not applied it in time.
+    pub async fn caffeinate(&self, level: KeepAwake, until: Option<UnixTime>) -> Result<Caffeine> {
+        let standing = self.record_caffeine(level, until).await?;
+        let applied = self.caffeine_applied(standing.generation);
+        if tokio::time::timeout(APPLY_GUARD, applied).await.is_err() {
+            bail!(
+                "keep_awake = \"{level}\" is recorded, but this machine has not applied it within {} seconds",
+                APPLY_GUARD.as_secs()
+            );
+        }
+        Ok(standing.caffeine)
+    }
+
+    /// Record and publish a caffeine of `level` from now `until` then.
+    async fn record_caffeine(&self, level: KeepAwake, until: Option<UnixTime>) -> Result<Standing> {
+        let mut next = self.caffeine.changes.lock().await;
+        let caffeine = Caffeine {
+            since: UnixTime::now(),
+            level,
+            until,
+        };
+        self.store.write(move |tx| record(tx, caffeine)).await?;
+        let standing = Standing {
+            generation: take(&mut next),
+            caffeine,
+        };
+        self.caffeine.standing.send_replace(Some(standing));
+        Ok(standing)
+    }
+
+    /// Whether the caffeine `generation` stands.
+    pub(crate) fn caffeine_stands(&self, generation: u64) -> bool {
+        let standing = *self.caffeine.standing.borrow();
+        standing.is_some_and(|standing| standing.generation == generation)
+    }
+
+    /// The machine woke from a sleep, which ends the caffeine without a time
+    /// that stands as this is called, unless another replaced it by the
+    /// time the change applies.
+    pub async fn caffeine_woke(&self) {
+        let standing = *self.caffeine.standing.borrow();
+        if let Some(spent) = standing.filter(|standing| standing.caffeine.until.is_none()) {
+            self.end_caffeine(spent).await;
+        }
+    }
+
+    /// The `keep_awake` in effect on this machine.
+    pub fn keep_awake(&self) -> KeepAwake {
+        self.keep_awake_state().in_effect()
+    }
+
+    /// The `keep_awake` level the config sets, and the caffeine that
+    /// overrides it.
+    pub fn keep_awake_state(&self) -> KeepAwakeState {
+        KeepAwakeState {
+            configured: self.config.current().machine.keep_awake,
+            caffeine: self.caffeine(),
+        }
+    }
+
+    /// End the caffeine `spent`, unless another replaced it meanwhile.
+    async fn end_caffeine(&self, spent: Standing) {
+        let _changing = self.caffeine.changes.lock().await;
+        if *self.caffeine.standing.borrow() != Some(spent) {
+            return;
+        }
+        if let Err(error) = self.store.write(clear).await {
+            log!("caffeine: could not end it: {error:#}");
+            return;
+        }
+        self.caffeine.standing.send_replace(None);
+    }
+}
+
+/// The generation `next` gives, moving it on.
+fn take(next: &mut u64) -> u64 {
+    let generation = *next;
+    *next += 1;
+    generation
+}
+
+/// The `keep_awake` in effect: the level of the caffeine that stands, else
+/// the `configured` one.
+pub(crate) fn in_effect(configured: KeepAwake, standing: Option<Standing>) -> KeepAwake {
+    standing.map_or(configured, |standing| standing.caffeine.level)
+}
+
+/// The caffeine as the keep-awake loop follows it, which ends it once its
+/// time comes.
+pub(crate) struct Following {
+    changes: watch::Receiver<Option<Standing>>,
+}
+
+impl Following {
+    pub(crate) fn new(agents: &Agents) -> Self {
+        Self {
+            changes: agents.caffeine.standing.subscribe(),
+        }
+    }
+
+    /// The caffeine that stands now, after ending one whose time came.
+    pub(crate) async fn current(&mut self, agents: &Agents) -> Option<Standing> {
+        let standing = *self.changes.borrow_and_update();
+        let until = standing.and_then(|standing| standing.caffeine.until);
+        match (standing, until) {
+            (Some(due), Some(until)) if until <= UnixTime::now() => {
+                agents.end_caffeine(due).await;
+                *self.changes.borrow_and_update()
+            }
+            _ => standing,
+        }
+    }
+
+    /// Wait until the caffeine changes, or until the time of `standing`.
+    pub(crate) async fn changed(&mut self, standing: Option<Standing>) {
+        let due = async {
+            match standing.and_then(|standing| standing.caffeine.until) {
+                Some(until) => tokio::time::sleep(until.duration_since(UnixTime::now())).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = self.changes.changed() => {}
+            () = due => {}
+        }
+    }
+}
+
+/// The caffeine the store records.
+fn recorded(db: &Connection) -> Result<Option<Caffeine>> {
+    let query = "SELECT since, level, until FROM machine_caffeine";
+    let recorded = db.query_row(query, [], |row| {
+        Ok(Caffeine {
+            since: row.get(0)?,
+            level: row.get(1)?,
+            until: row.get(2)?,
+        })
+    });
+    Ok(recorded.optional()?)
+}
+
+fn record(tx: &Write, caffeine: Caffeine) -> Result<()> {
+    tx.execute(
+        "INSERT OR REPLACE INTO machine_caffeine(id,since,level,until) VALUES (1,?1,?2,?3)",
+        params![caffeine.since, caffeine.level, caffeine.until],
+    )?;
+    Ok(())
+}
+
+fn clear(tx: &Write) -> Result<()> {
+    tx.execute("DELETE FROM machine_caffeine", [])?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

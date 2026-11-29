@@ -101,7 +101,7 @@ impl Agents {
         self.agent_queue.away(away);
         self.presences.set(|presence| presence.away = away);
         match away {
-            true if self.config.current().machine.keep_awake == KeepAwake::Handover => {
+            true if self.keep_awake() == KeepAwake::Handover => {
                 let window = HandoverWindow::Own(AWAY_HANDOVER);
                 self.hand_over_once(daemon, Shutdown::Away, window).await;
             }
@@ -115,7 +115,7 @@ impl Agents {
     /// walks away. A hand-over already under way since they walked away
     /// goes on as it can: the sleep's notice to the hub does not wait for it.
     pub async fn hand_over_before_sleep(&self, daemon: &dyn Daemon, deadline: Instant) {
-        if self.config.current().machine.keep_awake != KeepAwake::Handover {
+        if self.keep_awake() != KeepAwake::Handover {
             return;
         }
         let Ok(handed_over) = self.presences.handed_over.try_lock() else {
