@@ -47,13 +47,14 @@ use shoal_refs::{BranchName, CommitId};
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 use shoal_store::tree::OwnAgents;
+use shoal_store::tree::Receiver;
 use tokio::sync::watch;
 
 use crate::{
     Links,
     daemon::{
-        Approvals, Elsewhere, Messages, Permissions, ProposalKind, Records, Reviews, SpaceAgent,
-        Spaces, Watches,
+        Approvals, Elsewhere, Messages, Permissions, ProposalKind, Records, Reviews, Routing,
+        SpaceAgent, Spaces, Watches,
     },
     space::LinkSpace,
 };
@@ -433,6 +434,12 @@ impl Reviews for StandIn {
         _: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
+    }
+}
+
+impl Routing for StandIn {
+    fn coordinator_route<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>> {
+        Box::pin(async { Ok(None) })
     }
 }
 

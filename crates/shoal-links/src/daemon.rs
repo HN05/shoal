@@ -34,7 +34,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 use shoal_refs::{BranchName, CommitId};
-use shoal_store::tree::OwnAgents;
+use shoal_store::tree::{OwnAgents, Receiver};
 use tokio::sync::watch;
 
 use crate::space::LinkSpace;
@@ -242,6 +242,15 @@ pub trait Elsewhere: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
+/// Where coordination sends the events of a space that its coordinator
+/// hears.
+pub trait Routing: Send + Sync {
+    /// Who hears of the daemon's events about the space `id`: its
+    /// coordinator here, the space above it on another machine, or else
+    /// the user, as none.
+    fn coordinator_route<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>>;
+}
+
 /// The approval requests that proposals and pushes wait for, and the
 /// operations that run the pushes they approve.
 pub trait Approvals: Send + Sync {
@@ -352,12 +361,20 @@ pub trait Permissions: Send + Sync {
 /// Everything links need of the daemon, which each operation that reaches
 /// beyond links takes.
 pub trait Daemon:
-    Spaces + Watches + Messages + Elsewhere + Approvals + Reviews + Permissions + Coordinators
+    Spaces + Watches + Messages + Elsewhere + Approvals + Reviews + Permissions + Coordinators + Routing
 {
 }
 
 impl<T> Daemon for T where
-    T: Spaces + Watches + Messages + Elsewhere + Approvals + Reviews + Permissions + Coordinators
+    T: Spaces
+        + Watches
+        + Messages
+        + Elsewhere
+        + Approvals
+        + Reviews
+        + Permissions
+        + Coordinators
+        + Routing
 {
 }
 

@@ -17,6 +17,7 @@ mod raw;
 mod reads;
 pub(crate) mod records;
 mod revert;
+mod routing;
 mod runs;
 pub(crate) mod space;
 mod spaces;

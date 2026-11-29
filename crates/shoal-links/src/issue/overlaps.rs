@@ -2,7 +2,6 @@
 //! work. Sibling agents cannot reach each other, so each side's coordinator,
 //! or else the user, hears of it too.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
     log,
@@ -10,25 +9,16 @@ use shoal_daemon_base::{
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::links::issue::Worker;
-use shoal_store::tree::{self, OwnAgents};
+use shoal_store::tree::Receiver;
 
 use super::Sharing;
 use crate::{Links, daemon::Daemon};
 
-/// Who hears of a space's events in place of its agent's coordinator.
-#[derive(Debug, PartialEq, Eq)]
-enum Coordinator {
-    /// The agent of this machine's space.
-    Here(SpaceId),
-    /// The space above runs on another machine.
-    Elsewhere,
-    User,
-}
-
-/// A space that works the issue, with who coordinates it.
+/// A space that works the issue, with where coordination sends its
+/// events: none for the user.
 struct Party {
     worker: Worker,
-    coordinator: Coordinator,
+    route: Option<Receiver>,
 }
 
 impl Sharing {
@@ -65,25 +55,23 @@ impl Links {
         }
     }
 
-    /// The claiming space `id` and `others`, each with its coordinator.
+    /// The claiming space `id` and `others`, each with its route.
     async fn overlap_parties(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         others: &[Worker],
     ) -> Result<(Party, Vec<Party>)> {
-        let agents = daemon.own_agents().await?;
-        let (id, others) = (id.to_owned(), others.to_vec());
-        self.store
-            .read(move |db| {
-                let worker = super::workers::space_worker(db, &id)?;
-                let claimer = party(db, worker, &agents)?;
-                let others = (others.into_iter())
-                    .map(|worker| party(db, worker, &agents))
-                    .collect::<Result<_>>()?;
-                Ok((claimer, others))
-            })
-            .await
+        let id = id.to_owned();
+        let claimer = (self.store)
+            .read(move |db| super::workers::space_worker(db, &id))
+            .await?;
+        let claimer = party(daemon, claimer).await?;
+        let mut parties = Vec::new();
+        for other in others {
+            parties.push(party(daemon, other.clone()).await?);
+        }
+        Ok((claimer, parties))
     }
 }
 
@@ -105,9 +93,7 @@ async fn tell_pair(
     daemon.tell_space(&them.id, kind, theirs).await;
     let pair = format!("{me} and {them} both work {url}; {me} {cause}.");
     daemon.notify_about(about(me), kind, pair.clone()).await;
-    let shared =
-        claimer.coordinator == other.coordinator && claimer.coordinator != Coordinator::Elsewhere;
-    if !shared {
+    if claimer.route != other.route {
         daemon.notify_about(about(them), kind, pair).await;
     }
 }
@@ -120,31 +106,7 @@ fn about(worker: &Worker) -> About {
     }
 }
 
-fn party(db: &Connection, worker: Worker, agents: &OwnAgents) -> Result<Party> {
-    let coordinator = coordinator(db, &worker.id, agents)?;
-    Ok(Party {
-        worker,
-        coordinator,
-    })
-}
-
-/// Who coordinates the space `id`, where `agents` are the spaces with an
-/// agent of their own.
-fn coordinator(db: &Connection, id: &SpaceId, agents: &OwnAgents) -> Result<Coordinator> {
-    let here: Option<SpaceId> = db
-        .query_row(
-            &format!(
-                "{} SELECT id FROM up WHERE depth > 0 AND {} ORDER BY depth LIMIT 1",
-                tree::up("true"),
-                tree::has_own_agent("up.id")
-            ),
-            params![id, agents.parameter()],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(match here {
-        Some(id) => Coordinator::Here(id),
-        None if tree::first_absent_above(db, id)?.is_some() => Coordinator::Elsewhere,
-        None => Coordinator::User,
-    })
+async fn party(daemon: &dyn Daemon, worker: Worker) -> Result<Party> {
+    let route = daemon.coordinator_route(&worker.id).await?;
+    Ok(Party { worker, route })
 }
