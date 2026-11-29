@@ -26,12 +26,13 @@ mod post_surfaces;
 mod queued_plans;
 mod removed_space_columns;
 mod review_targets;
+mod run_usage_families;
 mod simulator_columns;
 mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 342;
+pub const SCHEMA_VERSION: i64 = 343;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -280,6 +281,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         342,
         include_str!("migrations/0342_approval_record_fields.sql"),
         Some(Step::Before(approval_record_fields::drop_unwritten_fields)),
+    ),
+    (
+        343,
+        include_str!("migrations/0343_run_usage_families.sql"),
+        Some(Step::After(run_usage_families::fill_families)),
     ),
 ];
 

@@ -59,6 +59,16 @@ impl RunKey {
             Self::SeedBuild => serde_json::json!("seed").to_string(),
         }
     }
+
+    /// The text the runs table records a command's family as, none for
+    /// other keys and configured commands.
+    fn family(&self) -> Option<String> {
+        let Self::Command(key) = self else {
+            return None;
+        };
+        let family = key.family()?;
+        Some(serde_json::to_string(family).expect("a command's family serializes"))
+    }
 }
 
 /// What a run used.
@@ -84,12 +94,14 @@ pub fn record_run(
     run: &RunUsage,
 ) -> Result<()> {
     db.execute(
-        "INSERT INTO run_usage(repository_id,kind,key,ended_at,peak_memory,duration,whole,oom_killed)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        "INSERT INTO run_usage(repository_id,kind,key,family,ended_at,peak_memory,duration,whole,
+             oom_killed)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![
             repository,
             key.kind(),
             key.text(),
+            key.family(),
             run.ended_at,
             i64::try_from(run.peak_memory).unwrap_or(i64::MAX),
             i64::try_from(run.duration.as_secs()).unwrap_or(i64::MAX),

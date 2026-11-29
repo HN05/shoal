@@ -260,6 +260,7 @@ mod post_files;
 mod queued_plans;
 mod removed_space_columns;
 mod review_targets;
+mod run_usage_families;
 mod schema;
 mod simulator_columns;
 mod space_blockers;

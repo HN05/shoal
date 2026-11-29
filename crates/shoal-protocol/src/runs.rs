@@ -26,6 +26,21 @@ impl std::fmt::Display for CommandKey {
     }
 }
 
+impl CommandKey {
+    /// The program and the words before its first option, which the runs
+    /// of its other arguments share: `cargo nextest run` of
+    /// `cargo nextest run -E …`. A configured command has none.
+    pub fn family(&self) -> Option<&[String]> {
+        let Self::Argv(argv) = self else {
+            return None;
+        };
+        let options = (argv.iter().skip(1))
+            .position(|word| word.starts_with('-'))
+            .map_or(argv.len(), |option| option + 1);
+        Some(&argv[..options])
+    }
+}
+
 /// How a command asks for admission.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

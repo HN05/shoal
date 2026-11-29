@@ -1043,7 +1043,7 @@ CREATE TABLE "run_usage" (
     duration INTEGER,
     whole INTEGER NOT NULL CHECK(whole IN (0,1)),
     oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1))
-);
+, family TEXT);
 
 CREATE TABLE applied_reports (
     id TEXT PRIMARY KEY,
@@ -1341,6 +1341,8 @@ CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle
 CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
+CREATE INDEX run_usage_families ON run_usage(repository_id, family, ended_at);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
