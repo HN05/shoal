@@ -1,0 +1,18 @@
+[
+  [
+    {
+      "id": 3,
+      "machine": "laptop",
+      "name": "report.md",
+      "space": "work",
+      "title": "Findings"
+    },
+    {
+      "id": 4,
+      "name": "chart.png",
+      "path": "/state/files/4",
+      "space": "work"
+    }
+  ],
+  []
+]

@@ -21,7 +21,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("agent_queue", "plan"),
     ("agent_queue", "source"),
     ("agent_restarts", "restart"),
-    ("alerts", "relayed_files"),
     ("changed_on_both_sides", "files"),
     ("chat_marks", "alert"),
     ("checkpoints", "record"),

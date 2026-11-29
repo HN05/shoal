@@ -2,6 +2,7 @@
 //! space's agent. Files attached to an alert are Shoal's copies, which
 //! their space's attached files keep.
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -14,6 +15,7 @@ use shoal_protocol::files::{KeptCopy, SentFile};
 use shoal_protocol::space_names::SpaceName;
 
 pub mod numbering;
+pub mod relayed;
 
 /// A space's unread alerts.
 #[derive(Debug, Default)]
@@ -102,8 +104,8 @@ impl NewAlert {
 
     /// The records of its files another machine keeps, as the
     /// `relayed_files` column stores them.
-    pub fn relayed_column(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self.relayed)?)
+    pub fn relayed_column(&self) -> Json<relayed::RelayedFiles> {
+        relayed::column(&self.relayed)
     }
 }
 
@@ -153,7 +155,7 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Alert> {
         number: row.get("number")?,
         message: row.get("message")?,
         read: row.get("read")?,
-        files: crate::store::json_column(row, "relayed_files")?.unwrap_or_default(),
+        files: relayed::read(row)?,
         machine: None,
     })
 }
@@ -254,7 +256,7 @@ fn insert_row(
             alert.about.id,
             alert.about.subject,
             alert.message,
-            alert.relayed_column()?,
+            alert.relayed_column(),
             wakes,
             for_user,
             number,

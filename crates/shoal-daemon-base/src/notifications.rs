@@ -103,7 +103,7 @@ fn identical_unread(tx: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
                 alert.kind,
                 alert.message,
                 alert.sender,
-                alert.relayed_column()?
+                alert.relayed_column()
             ],
             |row| Ok((row.get(0)?, ())),
         )?

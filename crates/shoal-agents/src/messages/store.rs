@@ -99,7 +99,7 @@ fn identical_unread(
                 about.id,
                 alert.kind,
                 alert.sender,
-                alert.relayed_column()?
+                alert.relayed_column()
             ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?
@@ -244,7 +244,7 @@ fn for_user_unread(tx: &Connection, space_id: &SpaceId) -> Result<Vec<NewAlert>>
                 },
                 message: row.get("message")?,
                 attachments: Vec::new(),
-                relayed: shoal_store::json_column(row, "relayed_files")?.unwrap_or_default(),
+                relayed: shoal_daemon_base::alerts::relayed::read(row)?,
             };
             Ok((row.get::<_, i64>("id")?, alert))
         })?
