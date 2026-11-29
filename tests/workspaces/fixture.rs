@@ -31,11 +31,6 @@ pub(crate) const UNSETTLED: &str = "alerts.settle_seconds = 0\n";
 /// serve; `tests/forge.rs` covers asking.
 pub(crate) const FORGEJO_HOST: &str = "machine.forges.\"forge.example\".type = \"forgejo\"\n";
 
-/// Global config without memory overload protection, which stops a running
-/// agent as soon as the machine running the tests reports critical memory
-/// pressure. The daemon's unit tests cover the protection.
-const NO_MEMORY_OVERLOAD: &str = "machine.overload.memory.enabled = false\n";
-
 /// A long-running command whose environment stays readable once launchd adopts
 /// it. macOS hides an orphaned `sleep`'s environment, which fails concurrent
 /// tests' setup verification.
@@ -66,7 +61,7 @@ impl Fixture {
         // Remove eligible workspaces on their first sweep unless a test sets
         // its own grace period.
         let config = format!(
-            "{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{NO_MEMORY_OVERLOAD}{}",
+            "{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{}",
             config.unwrap_or_default()
         );
         Self(Base::start(
@@ -398,8 +393,8 @@ pub(crate) fn link_runner_program(tools: &Path, program: &str) {
 }
 
 /// Agent limits under which a start or a queued restore runs at once, whatever
-/// the load on the machine running the tests, with the fixture's
-/// [`NO_MEMORY_OVERLOAD`].
+/// the load on the machine running the tests, with the base's
+/// [`NO_HOST_LOAD`](crate::support::fixture::NO_HOST_LOAD).
 pub(crate) const UNLIMITED_AGENTS: &str =
     "machine.max_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n";
 

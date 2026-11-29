@@ -17,10 +17,15 @@ use crate::support::{
     repository_with,
 };
 
-/// Global config without overload warnings, which would add a message to
-/// each running agent's workspace whenever the runner is short of disk space,
-/// memory or CPU. The daemon's unit tests cover the warnings.
-pub const NO_OVERLOAD_WARNINGS: &str = "machine.overload.warning.enabled = false\n";
+/// Global config that keeps the runner's load out of a test daemon's
+/// decisions. Overload warnings would add a message to each running agent's
+/// workspace whenever the runner is short of disk space, memory or CPU.
+/// Memory readings would hold a heavy agent's start, such as `start --here`'s,
+/// which then exits without running it, while the runner's memory reads
+/// unhealthy, and stop a running agent once it reads critical. The daemon's
+/// unit tests cover both.
+pub const NO_HOST_LOAD: &str =
+    "machine.overload.warning.enabled = false\nmachine.overload.memory.enabled = false\n";
 
 /// A chat's agent for [`Base::run_chat`]: it keeps the scope token it
 /// carries for [`Base::chat_scope`], written whole under a temporary name
@@ -50,7 +55,7 @@ pub fn home() -> Home {
 }
 
 impl Base {
-    /// Start a daemon in `root` with `config` after [`NO_OVERLOAD_WARNINGS`]
+    /// Start a daemon in `root` with `config` after [`NO_HOST_LOAD`]
     /// as the global config, and register repository `name` holding `files`,
     /// whose `main` is on its origin.
     pub fn start(root: Home, config: &str, name: &str, files: &[(&str, &str)]) -> Self {
@@ -283,12 +288,12 @@ fn drain(mut master: fs::File) -> std::sync::Arc<std::sync::Mutex<Vec<u8>>> {
     transcript
 }
 
-/// Write `config` after [`NO_OVERLOAD_WARNINGS`] as the global config in `root`.
+/// Write `config` after [`NO_HOST_LOAD`] as the global config in `root`.
 fn write_global_config(root: &Path, config: &str) {
     fs::create_dir_all(root.join(".config/shoal")).unwrap();
     fs::write(
         root.join(".config/shoal/config.toml"),
-        format!("{NO_OVERLOAD_WARNINGS}{config}"),
+        format!("{NO_HOST_LOAD}{config}"),
     )
     .unwrap();
 }

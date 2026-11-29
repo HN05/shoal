@@ -4,7 +4,7 @@ use super::*;
 #[cfg(target_os = "macos")]
 use {
     super::fixture::{FORGEJO_HOST, NO_GRACE, UNSETTLED},
-    support::fixture::NO_OVERLOAD_WARNINGS,
+    support::fixture::NO_HOST_LOAD,
 };
 
 #[test]
@@ -179,7 +179,7 @@ fn global_config_changes_reload_a_running_daemon() {
     assert_eq!(policy()["default"], "phone");
     fs::write(
         &config,
-        format!("{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{NO_OVERLOAD_WARNINGS}"),
+        format!("{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{NO_HOST_LOAD}"),
     )
     .unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());

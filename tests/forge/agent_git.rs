@@ -66,7 +66,7 @@ fn an_agent_pushes_with_its_token_over_the_users_netrc_login() {
     } else {
         "netrc:usernetrc"
     };
-    assert_eq!(logins, [json!(expected)]);
+    assert_eq!(logins, [json!(expected)], "{}", printed(&agent));
 }
 
 fn installed_git(root: &std::path::Path) -> (u32, u32) {
