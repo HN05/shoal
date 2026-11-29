@@ -145,8 +145,8 @@ async fn linked_issue_branch(ctx: &Context, chat: &SpaceSelector) -> Result<Stri
     Ok(load_issue(ctx, chat, &linked.into()).await?.branch_name())
 }
 
-fn report(ctx: &Context, text: &str, kind: SpaceKind, workspace: Workspace) -> Result<i32> {
-    ctx.emit(text, Converted { kind, workspace })?;
+fn report(ctx: &Context, text: &str, becomes: SpaceKind, workspace: Workspace) -> Result<i32> {
+    ctx.emit(text, Converted { becomes, workspace })?;
     Ok(0)
 }
 
