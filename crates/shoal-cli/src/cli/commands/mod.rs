@@ -16,6 +16,7 @@ mod catalog;
 mod cd;
 mod changes;
 mod ci;
+mod claims;
 mod cleanup;
 mod config_setup;
 mod configuration;

@@ -26,6 +26,9 @@ pub enum ItemsCommand {
     Link {
         #[command(flatten)]
         items: RelationArgs,
+        /// Assign the issue even while another space works it.
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Unlink a relation's items, one kind, or a selected item:
     /// `unlink assigned`, `unlink pr 43 related`, `unlink thread 3.2`.

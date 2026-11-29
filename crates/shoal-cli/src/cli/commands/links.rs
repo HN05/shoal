@@ -2,7 +2,7 @@
 //! them, and marking them ready.
 use anyhow::{Result, bail, ensure};
 
-use super::spaces;
+use super::{claims, spaces};
 use crate::client::assignments;
 use crate::client::output::items::Registered;
 use crate::{
@@ -96,7 +96,8 @@ async fn resolve_kind(
     })
 }
 
-pub(super) async fn link(ctx: &Context, items: RelationArgs) -> Result<i32> {
+/// An issue it assigns while other spaces work it asks first, unless `yes`.
+pub(super) async fn link(ctx: &Context, items: RelationArgs, yes: bool) -> Result<i32> {
     let (items, relation) = items.split()?;
     let selected = items.selection()?;
     ensure!(
@@ -115,10 +116,13 @@ pub(super) async fn link(ctx: &Context, items: RelationArgs) -> Result<i32> {
         } => (kind, input),
         Selection { kind, .. } => pick_open_item(ctx, context.clone(), kind).await?,
     };
-    let link = crate::client::items::link;
-    let linked = (link(space.clone(), (relation, kind), input, None, Claim::Sole))
-        .send(&ctx.paths)
-        .await?;
+    let linked = claims::claimed(ctx, Claim::confirmed(yes), async |claim| {
+        let link = crate::client::items::link;
+        (link(space.clone(), (relation, kind), input.clone(), None, claim))
+            .send(&ctx.paths)
+            .await
+    })
+    .await?;
     if let Some(error) = linked.title_error {
         eprintln!("Title unavailable: {error}");
     }

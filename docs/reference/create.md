@@ -23,7 +23,8 @@ shoal create --no-branch --base v1.4.0  # At a tag or commit
 `shoal create` creates a workspace as `shoal start` creates one, but starts no
 agent there. It takes the arguments of `shoal start` that choose what the
 workspace starts from and where it goes: a repository, an issue, PR, CI run or
-branch URL, `--branch`, `--issue`, `--base`, `--copy` and the creation options.
+branch URL, `--branch`, `--issue`, `--base`, `--copy`, `--yes` and the creation
+options.
 `shoal start --in` starts an agent there later.
 
 `shoal create` runs the workspace's setup and returns the workspace with its

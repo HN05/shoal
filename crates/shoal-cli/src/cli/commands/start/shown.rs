@@ -26,7 +26,7 @@ pub(in crate::cli::commands) async fn start(ctx: &Context, mut launch: Launch) -
     if !ctx.on_terminal() {
         return super::attach::send(ctx, launch, (false, None), None).await;
     }
-    let launched = crate::client::launches::launch(&ctx.paths, launch).await?;
+    let launched = super::attach::launch_claimed(ctx, launch).await?;
     attach_launched(ctx, launched).await
 }
 

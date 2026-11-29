@@ -568,6 +568,11 @@ A space can have several assigned issues. The first names a new branch and
 gives a new PR its title. Commands that act on the assigned issue need its
 number once there are several.
 
+Assigning an issue that another space works, one that links it as assigned
+and is not done, is refused, naming that space. Spaces above and below yours
+never count. `link`, `start`, `create` and `convert workspace` take `--yes`
+to assign it anyway, which tells both spaces and their coordinators.
+
 A workspace can have several assigned PRs, whatever their head branch, such
 as a stacked PR pushed from the worktree. After `done`, cleanup waits until
 all of them have merged and contain HEAD, or the default branch has their

@@ -100,7 +100,7 @@ fn link_arguments_end_with_a_relation_and_accept_hash_numbers() {
     use crate::forge::items::link::LinkKind;
     let split = |args: &[&str]| {
         let parsed = Cli::try_parse_from(args).unwrap();
-        let Some(Command::Items(ItemsCommand::Link { items })) = parsed.command else {
+        let Some(Command::Items(ItemsCommand::Link { items, .. })) = parsed.command else {
             panic!("wrong command")
         };
         items.split()

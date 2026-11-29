@@ -46,7 +46,8 @@ The agent's instructions are its mode's rules, rendered with `{repo}` and
 `--issue` assigns the chat an issue. The chat takes the issue's title as its
 name without asking. The agent starts on the issue with the mode's
 instructions instead of waiting for you. `--issue` without a value offers the
-open issues, only those with the mode's `label` where the mode has one.
+open issues, only those with the mode's `label` where the mode has one. A chat
+on [an issue another space works](links.md#an-issue-another-space-works) asks first, and `-y`/`--yes` starts it anyway.
 
 ### Name
 
@@ -293,7 +294,7 @@ shoal convert agent codex -- "Focus on the failing test"
 shoal convert chat -a codex              # This workspace becomes a chat Codex works in
 ```
 
-`shoal convert workspace [BRANCH] [--issue N] [--base REF] [--skip-setup] [--mode MODE] [--space S]`
+`shoal convert workspace [BRANCH] [--issue N] [--yes] [--base REF] [--skip-setup] [--mode MODE] [--space S]`
 turns a chat into a workspace. `shoal convert chat [--mode MODE] [--space S]`
 turns a workspace into a chat. Both take the [agent
 options](#hand-a-space-to-another-agent-tool) of `shoal convert agent`.
@@ -323,7 +324,8 @@ workspace, else one a picker offers.
 - the chat's linked issue.
 
 An issue names the branch as [`shoal start --issue`](workspaces.md) derives
-it. A chat with neither a branch nor an issue is refused.
+it. A chat with neither a branch nor an issue is refused. Converting onto
+[an issue another space works](links.md#an-issue-another-space-works) asks first, and `-y`/`--yes` converts it anyway.
 
 The worktree, its directory and its setup are a new workspace's. The command
 follows setup as `shoal create` does. It returns once the workspace is ready,

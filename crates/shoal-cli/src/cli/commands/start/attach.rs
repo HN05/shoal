@@ -46,7 +46,7 @@ pub(in crate::cli::commands) async fn send(
     (wait, agent): (bool, Option<crate::agent::Agent>),
     attach: Option<(Attach, &Effective)>,
 ) -> Result<i32> {
-    let mut launched = crate::client::launches::launch(&ctx.paths, launch).await?;
+    let mut launched = launch_claimed(ctx, launch).await?;
     let Some(attach) = attach else {
         return report_detached(ctx, launched, (wait, agent)).await;
     };
@@ -55,6 +55,19 @@ pub(in crate::cli::commands) async fn send(
     }
     let placement = launched.placement.take();
     with_placement(ctx, placement, run_here(ctx, launched, attach, agent)).await
+}
+
+/// Send `launch`, which a terminal confirms where other spaces work its
+/// issue.
+pub(super) async fn launch_claimed(ctx: &Context, launch: Launch) -> Result<Launched> {
+    super::super::claims::claimed(ctx, launch.claim, async |claim| {
+        let claimed = Launch {
+            claim,
+            ..launch.clone()
+        };
+        crate::client::launches::launch(&ctx.paths, claimed).await
+    })
+    .await
 }
 
 /// A workspace's agent runs here once its preparation ends, unless it waits for

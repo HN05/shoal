@@ -12,6 +12,7 @@ use crate::{
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::launches::{ItemChoice, Launch, SpaceChoice, StartTarget};
+use shoal_protocol::links::issue::Claim;
 use shoal_protocol::space_names::SpaceSelector;
 
 fn start_target(input: &str) -> Result<StartTarget, String> {
@@ -178,6 +179,9 @@ pub struct BranchArgs {
     /// and the removal hooks; `shoal setup` runs the setup later.
     #[arg(long)]
     pub skip_setup: bool,
+    /// Assign the issue even while another space works it.
+    #[arg(short = 'y', long)]
+    pub yes: bool,
 }
 
 #[derive(Debug, Default, Clone, Args)]
@@ -230,6 +234,9 @@ pub struct CreateArgs {
     pub copy: CopyArgs,
     #[command(flatten)]
     pub creation: CreationArgs,
+    /// Assign the issue even while another space works it.
+    #[arg(short = 'y', long)]
+    pub yes: bool,
 }
 
 impl CreateArgs {
@@ -251,6 +258,7 @@ impl CreateArgs {
             name: self.name.clone(),
             priority: self.priority,
             parent,
+            claim: Claim::confirmed(self.yes),
             ..Launch::default()
         }
     }
@@ -367,6 +375,9 @@ pub struct StartArgs {
     /// forge records as blocking it.
     #[arg(long, value_name = "BLOCKER", conflicts_with_all = ["now", "focus"])]
     pub add_blocker: Vec<String>,
+    /// Assign the issue even while another space works it.
+    #[arg(short = 'y', long)]
+    pub yes: bool,
     /// The new space's name, free text at most 40 columns wide; defaults
     /// to the linked issue's or PR's title, else a workspace's branch, or
     /// for a chat "<repo> <mode>", or "<workspace name> chat" with --in.
@@ -414,7 +425,7 @@ impl StartArgs {
             permissions: PermissionChange::combined(&self.permissions).set,
             parent: self.parent.clone(),
             blockers: self.add_blocker.clone(),
-            claim: Default::default(),
+            claim: Claim::confirmed(self.yes),
             now: self.now,
             here: false,
             needs_this_machine: false,

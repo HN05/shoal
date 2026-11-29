@@ -8,13 +8,13 @@ use crate::cli::{
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: ItemsCommand) -> Result<i32> {
     match command {
-        ItemsCommand::Link { items } if threads::selects_thread(&items) => {
+        ItemsCommand::Link { items, .. } if threads::selects_thread(&items) => {
             threads::link(&ctx, items, true).await
         }
         ItemsCommand::Unlink { items } if threads::selects_thread(&items) => {
             threads::link(&ctx, items, false).await
         }
-        ItemsCommand::Link { items } => links::link(&ctx, items).await,
+        ItemsCommand::Link { items, yes } => links::link(&ctx, items, yes).await,
         ItemsCommand::Unlink { items } => links::unlink(&ctx, items).await,
         ItemsCommand::View(args) if args.items.selects_review() => view_review(&ctx, args).await,
         ItemsCommand::View(args) if args.items.selects_thread() => {

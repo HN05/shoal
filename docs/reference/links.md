@@ -84,6 +84,28 @@ another branch. A done workspace waits for its assigned PRs, as
 Assigned items keep a space from
 [idle cleanup](removal.md#automatic-cleanup).
 
+### An issue another space works
+
+Assigning an issue that another space works is refused. Another space works
+it when it links the issue as assigned and is not done, unless it is above or
+below the space that assigns it. The refusal names each such space by number,
+name and PR:
+
+```text
+$ shoal link 42 assigned
+https://forge.example/team/repo/issues/42 is already worked by space 27 "Put agent sleep" (PR https://forge.example/team/repo/pulls/43)
+Are you sure? [y/N]
+```
+
+On a terminal, the command asks before it assigns the issue anyway.
+`-y`/`--yes` assigns it without asking, and a caller without a terminal
+fails without it. `shoal start`, `shoal create` and `shoal convert
+workspace` make the same check for the issue they assign, before they
+create anything. A restore or a move never refuses.
+
+When two spaces come to work one issue, both spaces' agents hear of it, and
+so does each one's coordinator, or else the user.
+
 ### Assignees on the forge
 
 An open issue a space links as assigned gets the accounts that

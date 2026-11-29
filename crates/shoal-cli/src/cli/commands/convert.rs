@@ -2,7 +2,7 @@
 use anyhow::{Context as _, Result};
 use shoal_refs::BranchName;
 
-use super::issues::Issue;
+use super::{claims, issues::Issue};
 use crate::client::output::convert::Converted;
 use crate::client::preparation::Preparing;
 use crate::{
@@ -41,25 +41,28 @@ pub(super) async fn to_workspace(
         (None, Some(issue)) => issue.branch_name(),
         (None, None) => linked_issue_branch(ctx, &chat).await?,
     };
-    let new = crate::client::conversions::NewWorkspace {
-        chat,
-        branch: name,
-        issue: issue.map(|issue| issue.url.into()),
-        claim: Claim::Sole,
-        base: branch.base,
+    let new = |claim| crate::client::conversions::NewWorkspace {
+        chat: chat.clone(),
+        branch: name.clone(),
+        issue: issue.as_ref().map(|issue| issue.url.clone().into()),
+        claim,
+        base: branch.base.clone(),
         // The workspace keeps the chat's name.
         options: CreationOptions {
             skip_setup: branch.skip_setup,
             disposable: false,
             ..Default::default()
         },
-        mode,
-        agent,
+        mode: mode.clone(),
+        agent: agent.clone(),
     };
-    let env = crate::env::without_secrets();
-    let started = (crate::client::conversions::to_workspace(new, env))
-        .send(&ctx.paths)
-        .await?;
+    let started = claims::claimed(ctx, Claim::confirmed(branch.yes), async |claim| {
+        let env = crate::env::without_secrets();
+        (crate::client::conversions::to_workspace(new(claim), env))
+            .send(&ctx.paths)
+            .await
+    })
+    .await?;
     let preparing = Preparing::follow(&ctx.paths, started).await?;
     let Some(workspace) = super::create::set_up(ctx, preparing).await? else {
         return Ok(1);

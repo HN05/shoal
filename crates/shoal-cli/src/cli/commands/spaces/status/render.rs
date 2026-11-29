@@ -421,6 +421,10 @@ fn render_assignment(status: &SpaceStatus, palette: Palette) {
         for error in issue.error.iter().chain(lookup) {
             outln!("  {}", palette.paint(Style::Warning, error));
         }
+        for worker in &issue.workers {
+            let worker = format!("Also worked by {worker}");
+            outln!("  {}", palette.paint(Style::Warning, &worker));
+        }
     }
     if let Some(completion) = &status.completion {
         render_completion(completion, palette);

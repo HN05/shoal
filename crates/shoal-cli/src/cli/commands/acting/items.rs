@@ -7,13 +7,13 @@ use crate::cli::{
 pub(super) fn acting(command: &ItemsCommand) -> Option<Acting> {
     match command {
         // A thread is linked by its number, and a review watched by its ID.
-        ItemsCommand::Link { items } | ItemsCommand::Unlink { items }
+        ItemsCommand::Link { items, .. } | ItemsCommand::Unlink { items }
             if threads::selects_thread(items) =>
         {
             None
         }
         ItemsCommand::Watch { items, .. } if items.selects_review() => None,
-        ItemsCommand::Link { items } => Some(links::linking(items.relation().ok()?)),
+        ItemsCommand::Link { items, .. } => Some(links::linking(items.relation().ok()?)),
         ItemsCommand::Unlink { items } => Some(links::unlinking(items.relation().ok()?)),
         ItemsCommand::Watch { .. } => Some(links::watching()),
         ItemsCommand::Ready { undo: true, .. } => Some(links::clearing()),

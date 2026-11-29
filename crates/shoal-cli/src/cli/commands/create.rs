@@ -33,8 +33,13 @@ pub(super) async fn run(ctx: &Context, args: CreateArgs) -> Result<i32> {
     }
     let creation = picked_creation(ctx, &args, parent).await?;
     let launch = creation.launch.clone();
-    let env = crate::env::without_secrets();
-    let started = preparation::start(&ctx.paths, creation, env).await?;
+    let started = super::claims::claimed(ctx, launch.claim, async |claim| {
+        let mut claimed = creation.clone();
+        claimed.launch.claim = claim;
+        let env = crate::env::without_secrets();
+        preparation::start(&ctx.paths, claimed, env).await
+    })
+    .await?;
     // From the user's terminal it enters the workspace as a start without
     // an agent does; an agent's creation follows it and reports it.
     if let Some(code) = super::preparation::enter_created(ctx, &launch, &started).await? {

@@ -37,7 +37,8 @@ hooks and the ownership checks of an existing branch apply to every form.
 An issue link, `shoal start <number>`, or `--issue`/`-i` with a number or URL
 opens an open issue's workspace. A number names an issue in the repository
 `--repo` names, else that of the current registered checkout or workspace, else
-one a terminal picks. `--issue` also takes `--branch`.
+one a terminal picks. `--issue` also takes `--branch`. A start on [an issue another space works](links.md#an-issue-another-space-works)
+asks first, and `-y`/`--yes` starts it anyway.
 
 The workspace already associated with the issue reopens. Otherwise the start
 opens the issue's branch as an existing `--branch` opens, or creates it. The
