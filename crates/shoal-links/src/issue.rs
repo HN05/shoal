@@ -241,17 +241,29 @@ impl Links {
         assignment: &Assignment,
     ) -> Result<Assigned> {
         self.records.ensure_accepts_links(db, id)?;
-        let url = issue.url();
-        let assigned = crate::linked::assigned_urls(db, id)?
-            .iter()
-            .any(|issue| issue.url() == url);
-        let shared = match assigned {
-            true => Vec::new(),
-            false => {
+        let new = !crate::linked::assigned_urls(db, id)?.contains(issue);
+        let shared = match new {
+            true => {
                 let claim = assignment.sharing.claim();
                 workers::check_claim(db, issue, Claimant::Space(id), claim)?
             }
+            false => Vec::new(),
         };
+        let fresh = self.record_assignment(db, id, issue.url(), assignment, new)?;
+        Ok(Assigned { fresh, shared })
+    }
+
+    /// Record the issue `url` as assigned to the space `id`, and as newly
+    /// linked where it is `new` to the space. Returns whether the forge has
+    /// yet to show the link.
+    fn record_assignment(
+        &self,
+        db: &Write<'_>,
+        id: &SpaceId,
+        url: &str,
+        assignment: &Assignment,
+        new: bool,
+    ) -> Result<bool> {
         let (title, assigner) = (assignment.title.as_deref(), assignment.assigner);
         let assignee: Option<String> = db.query_row(
             "INSERT INTO space_issue(space_id,url,title,linked_by) VALUES (?1,?2,?3,?4)
@@ -261,7 +273,7 @@ impl Links {
             rusqlite::params![id, url, title, assigner, Assigner::Agent],
             |row| row.get(0),
         )?;
-        if !assigned {
+        if new {
             self.drop_recorded_for_assignment(db, id, url)?;
             events::record_link(
                 db,
@@ -272,10 +284,7 @@ impl Links {
                 url,
             )?;
         }
-        Ok(Assigned {
-            fresh: assignee.is_none(),
-            shared,
-        })
+        Ok(assignee.is_none())
     }
 
     /// Remove the space's issue `selected` names, which must be assigned, or
