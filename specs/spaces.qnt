@@ -33,6 +33,8 @@ module spaces {
     | CrashSignal
     | SpaceRemoved
     | MovedAway
+    // `shoal done` cancelled the restore of an agent asleep for a block.
+    | WorkDone
 
   type Agent =
     | NoAgent
@@ -485,11 +487,15 @@ module spaces {
     st' = { ...st, work: setWork(s, Open) },
   }
 
-  // `shoal done` removes the blockers.
+  // `shoal done` removes the blockers and cancels the restore that waited
+  // for them.
   action done(s: str, cleanup: bool): bool = all {
     isOpenAnywhere(s),
     not(isDone(st.work.get(s))),
-    st' = { ...st, work: setWork(s, Done(cleanup)) },
+    st' = { ...st,
+      work: setWork(s, Done(cleanup)),
+      agent: if (agentOf(s) == Asleep(SleptBlocked)) setAgent(s, Stopped(WorkDone)) else st.agent,
+    },
   }
 
   action undoDone(s: str): bool = all {
@@ -587,11 +593,18 @@ module spaces {
   val oneMachine = SPACES.forall(s =>
     MACHINES.filter(m => isHere(at(m, s))).size() <= 1)
 
-  // An agent runs only where its space is open, being removed or moving away.
-  val agentRunsWhereItsSpaceIs = SPACES.forall(s =>
-    runs(agentOf(s)) implies
-      MACHINES.filter(m => Set(Ready, Busy, Removing).contains(at(m, s))
-        or isMoving(at(m, s))).size() == 1)
+  // An agent runs only where its space is open or being removed, or, before
+  // a move stops it, on the machine it moves away from.
+  val agentRunsWhereItsSpaceIs = SPACES.forall(s => runs(agentOf(s)) implies {
+    val here = MACHINES.filter(m => Set(Ready, Busy, Removing).contains(at(m, s)))
+    val leaving = MACHINES.filter(m => isMoving(at(m, s)))
+    here.size() == 1 or (here == Set() and leaving.size() == 1)
+  })
+
+  // An agent asleep for a block sleeps only while its work is open: `done`
+  // cancels the restore the block left.
+  val blockedSleepEndsWithTheWork = SPACES.forall(s =>
+    agentOf(s) == Asleep(SleptBlocked) implies not(isDone(st.work.get(s))))
 
   // A removed space keeps no agent, queued, asleep or running, and no claim.
   val goneSpaceKeepsNothing = SPACES.forall(s =>
@@ -621,6 +634,7 @@ module spaces {
     childNeverOutlivesParent,
     unattendedRemovalRespectsClaims,
     chatHasNoWorktreeStates,
+    blockedSleepEndsWithTheWork,
   }
 
   // ---- Scenarios
@@ -691,4 +705,32 @@ module spaces {
       .then(admit("solo"))
       .expect(at("m1", "solo") == Removed and at("m2", "solo") == Ready
         and agentOf("solo") == Starting)
+
+  // The destination may resume the agent before the source ends the space.
+  run agentResumesBeforeTheSourceEndsTest =
+    init
+      .then(create("m1", "solo", true))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(importArrives("solo", "m1", "m2"))
+      .then(restoreEnds("m2", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .expect(isMoving(at("m1", "solo")) and agentOf("solo") == Idle and invariants)
+
+  // Completing a blocked space cancels its agent's restore, so clearing the
+  // blockers cannot wake it.
+  run doneCancelsTheBlockedRestoreTest =
+    init
+      .then(create("m1", "solo", true))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(blockerAdded("solo"))
+      .then(sleepsBetweenTurns("solo", SleptBlocked))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == Stopped(WorkDone) and invariants)
 }
