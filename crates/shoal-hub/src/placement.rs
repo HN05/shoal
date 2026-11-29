@@ -118,6 +118,12 @@ impl Capacities {
         capacity.is_some_and(|capacity| capacity.at_risk)
     }
 
+    /// Whether `capacity`, which `member` reports now, takes it out of the
+    /// risk its last report said it was at.
+    pub fn leaves_risk(&self, member: &MemberId, capacity: Option<&Capacity>) -> bool {
+        capacity.is_some_and(|capacity| !capacity.at_risk) && self.at_risk(member)
+    }
+
     /// Changes as each report is kept.
     pub fn watch(&self) -> watch::Receiver<u64> {
         self.kept.subscribe()

@@ -232,19 +232,20 @@ impl Hub {
         bail!("{message}")
     }
 
-    /// Forget the packages of `member` once it reported that it is not at
-    /// risk, when it is an `always_on` machine that is not dark: such a
-    /// machine keeps packages on the hub only while it is at risk.
+    /// Forget the packages of `member` once it reported that it left risk,
+    /// when it is an `always_on` machine that is not dark: such a machine
+    /// keeps packages on the hub only while it is at risk. Those of the
+    /// spaces it handed over whose hand-over is under way stay.
     pub(crate) async fn forget_packages_out_of_risk(&self, member: &MemberId) {
         let id = member.clone();
         let kept = self.store.read(move |tx| keeps_any(tx, &id)).await;
         if !kept.unwrap_or(false) {
             return;
         }
-        let id = member.clone();
+        let (id, handed) = (member.clone(), self.handovers.under_way(member));
         match self
             .store
-            .write(move |tx| forget_out_of_risk(tx, &id))
+            .write(move |tx| forget_out_of_risk(tx, &id, &handed))
             .await
         {
             Ok(0) => {}
@@ -323,9 +324,14 @@ fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
     Ok(tx.query_row(kept, [member], |row| row.get(0))?)
 }
 
-/// Forget every package `member` sent, when it is an `always_on` machine
-/// that is not dark, returning how many it forgot.
-fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
+/// Forget every package `member` sent but those of the spaces `handed`
+/// over, when it is an `always_on` machine that is not dark, returning how
+/// many it forgot.
+fn forget_out_of_risk(
+    tx: &Write<'_>,
+    member: &MemberId,
+    handed: &HashSet<SpaceId>,
+) -> Result<usize> {
     let availability = crate::availability::of_member(tx, member, UnixTime::now())?;
     let dark: Option<UnixTime> = tx.query_row(
         "SELECT dark_at FROM hub_members WHERE id=?1",
@@ -335,7 +341,14 @@ fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     if availability.availability != Availability::AlwaysOn || dark.is_some() {
         return Ok(0);
     }
-    Ok(tx.execute("DELETE FROM hub_packages WHERE member_id=?1", [member])?)
+    let mut statement = tx.prepare("SELECT space_id FROM hub_packages WHERE member_id=?1")?;
+    let kept: Vec<SpaceId> =
+        (statement.query_map([member], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
+    let mut forgot = 0;
+    for id in kept.iter().filter(|id| !handed.contains(*id)) {
+        forgot += tx.execute("DELETE FROM hub_packages WHERE space_id=?1", [id])?;
+    }
+    Ok(forgot)
 }
 
 /// Forget every package `member` sent, as once the hub revoked it.

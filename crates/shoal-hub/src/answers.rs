@@ -107,13 +107,13 @@ impl Hub {
             } => {
                 ensure_machine(member)?;
                 let report = report.on_hub_clock(arrived(sent_at));
-                let out_of_risk = capacity.as_ref().is_some_and(|capacity| !capacity.at_risk);
+                let left_risk = self.capacities.leaves_risk(&member.id, capacity.as_ref());
                 // A report from a link another replaced describes nothing.
                 if let Some(link) = self.links.serving(&member.id, calls) {
                     self.capacities
                         .keep((&member.id, Some(link)), &report, capacity, medians);
                 }
-                if out_of_risk {
+                if left_risk {
                     self.forget_packages_out_of_risk(&member.id).await;
                 }
                 let held = directory::Held { reserved, kept };

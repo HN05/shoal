@@ -494,7 +494,9 @@ the spacing, so the hub's copy lags its work as little as it can. While it
 announces a sleep or a shutdown, the announcement sends them, and the regular
 look stands aside so no package goes twice in the platform's short window. An
 `always_on` machine keeps packages on the hub only while it is at risk or
-dark, since it otherwise stays reachable.
+dark, since it otherwise stays reachable. The hub forgets them as the machine
+leaves risk, so a pause, which never puts it at risk, keeps the packages its
+hand-over needs, and a hand-over under way keeps its own.
 
 The hub keeps one package per space, the latest, with the start its agent
 would make, which places a takeover. So frequent packages leave its disk as

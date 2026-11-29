@@ -70,6 +70,30 @@ async fn a_package_sent_after_the_notice_catches_its_space_up_until_the_link_ope
     assert_eq!(recorded(&hub, "laptop").await, (None, Vec::new()));
 }
 
+#[test]
+fn only_a_report_after_one_at_risk_leaves_risk() {
+    let capacities = crate::placement::Capacities::default();
+    let changes = Report::Changes {
+        changed: Vec::new(),
+        removed: Vec::new(),
+    };
+    let (desk, laptop) = (
+        MemberId::from("desk".to_owned()),
+        MemberId::from("laptop".to_owned()),
+    );
+    let capacity = |at_risk| Capacity {
+        at_risk,
+        ..Capacity::default()
+    };
+    capacities.keep((&desk, Some(1)), &changes, Some(capacity(true)), None);
+    assert!(capacities.leaves_risk(&desk, Some(&capacity(false))));
+    assert!(!capacities.leaves_risk(&desk, Some(&capacity(true))));
+    assert!(!capacities.leaves_risk(&desk, None));
+    // A machine paused out of risk never was at risk.
+    capacities.keep((&laptop, Some(1)), &changes, Some(capacity(false)), None);
+    assert!(!capacities.leaves_risk(&laptop, Some(&capacity(false))));
+}
+
 #[tokio::test]
 async fn only_a_drop_while_the_last_report_said_at_risk_goes_dark() {
     let root = tempfile::tempdir().unwrap();

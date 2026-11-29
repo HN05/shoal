@@ -36,16 +36,30 @@ async fn a_package_goes_once_its_space_ends_on_its_machine() {
 
 #[tokio::test]
 async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_dark() {
-    use shoal_protocol::hub::availability::{AvailabilitySetting, Description};
+    use shoal_protocol::hub::{
+        availability::{AvailabilitySetting, Description},
+        packages::Destination,
+    };
 
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop", "desk", "server"]).await;
+    report(&hub, "desk", &["desk", "paused"]).await;
+    send(&hub, "desk", "paused", b"paused").await.unwrap();
+    let (desk, paused) = (
+        MemberId::from("desk".to_owned()),
+        SpaceId::from("paused".to_owned()),
+    );
+    // A pause handed it over, and it waits at the hub for room elsewhere.
+    hub.handovers
+        .place(&paused, (&desk, None, None), Destination::Hub);
     for (member, availability) in [
         ("laptop", AvailabilitySetting::Intermittent),
         ("desk", AvailabilitySetting::AlwaysOn),
         ("server", AvailabilitySetting::AlwaysOn),
     ] {
-        report(&hub, member, &[member]).await;
+        if member != "desk" {
+            report(&hub, member, &[member]).await;
+        }
         send(&hub, member, member, member.as_bytes()).await.unwrap();
         let description = Description {
             battery: false,
@@ -63,6 +77,7 @@ async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_da
     }
     assert_eq!(kept(&hub, "laptop").as_deref(), Some(&b"laptop"[..]));
     assert_eq!(kept(&hub, "desk"), None);
+    assert_eq!(kept(&hub, "paused").as_deref(), Some(&b"paused"[..]));
     assert_eq!(kept(&hub, "server").as_deref(), Some(&b"server"[..]));
 }
 
