@@ -16,6 +16,10 @@ three jobs:
   binary, the dependencies or the workflow.
 - `crates` checks that each crate builds alone.
 
+`ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs
+under `specs/`, as [space states](design/states.md#the-spec) describes, on the
+Docker runner, whose image carries Bun and Quint.
+
 The `rust` job also runs `scripts/check_stored_json.py`, whatever the change
 affects. It refuses the SQL that [stored JSON](design/daemon.md#stored-json)
 rules out, in the SQL files and Rust string literals of every package's `src/`

@@ -310,6 +310,11 @@ Run `cargo fmt --all --check`, `CARGO_BUILD_WARNINGS=deny cargo clippy
 --all-targets` and `cargo nextest run` for Rust changes. Add `cargo test --doc`
 when a change touches doc tests.
 
+A change that moves a region of a space's state, which
+`docs/design/states.md` describes, in a new way, such as with a new event or
+guard, changes `specs/spaces.qnt` in the same commit. Check a spec with `quint test` and
+`quint run --invariant invariants`, as CI's `spec (quint)` job does.
+
 `python3 scripts/affected_packages.py origin/main` names the packages a
 branch's commits can affect. `cargo nextest run -E 'package(=NAME) | …'` runs
 only their tests. Unlike `-p`, it builds with the workspace's features, so the

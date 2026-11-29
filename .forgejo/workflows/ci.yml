@@ -388,3 +388,36 @@ jobs:
               cargo check --locked -p "$package"
             done
           fi
+
+  # specs/ models Shoal's state in Quint (docs/design/states.md). The job is
+  # not a required check. It takes about two minutes whatever the change, and
+  # has no path filter; the CI image carries Quint.
+  spec:
+    name: spec (quint)
+    needs: gate
+    runs-on: docker
+    container:
+      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    steps:
+      - name: Checkout
+        env:
+          SHA: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
+          git checkout -q FETCH_HEAD
+
+      # Each spec's tests are its runs, whose names end in `Test`; the
+      # simulator then checks its `invariants` from `init` through `step`.
+      # A violation prints the seed that repeats it.
+      - name: Check the specs
+        run: |
+          set -eu
+          for spec in specs/*.qnt; do
+            quint typecheck "$spec"
+            quint test "$spec"
+            quint run "$spec" --invariant invariants --max-steps 40 --max-samples 20000
+          done
