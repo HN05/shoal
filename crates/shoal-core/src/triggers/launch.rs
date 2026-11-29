@@ -54,6 +54,16 @@ impl LaunchKeys {
         self.read(&Input::default(), true).map(drop)
     }
 
+    /// The registered repository a global trigger names without lookups,
+    /// which every firing starts in.
+    pub fn static_repository(&self) -> Option<String> {
+        let repository = self
+            .repository
+            .as_ref()
+            .filter(|template| template.is_static())?;
+        repository.render(&Input::default()).ok()
+    }
+
     /// The launch a firing whose input is `input` asks for, in the
     /// repository `repository` names unless it starts in an existing
     /// workspace; fails for a lookup that reaches no value or a value its

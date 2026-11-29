@@ -26,7 +26,8 @@
     "SourceKind": {
       "enum": [
         "timer",
-        "webhook"
+        "webhook",
+        "unowned_issue"
       ],
       "type": "string"
     },

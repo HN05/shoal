@@ -13,6 +13,9 @@ states!(
         Timer => "timer",
         /// HTTP requests to the daemon's webhook listener.
         Webhook => "webhook",
+        /// Open issues that match its conditions while no space works on
+        /// them.
+        UnownedIssue => "unowned_issue",
     }
 );
 

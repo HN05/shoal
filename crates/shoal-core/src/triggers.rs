@@ -17,6 +17,7 @@ pub(crate) mod launch;
 pub(crate) mod path;
 pub(crate) mod template;
 pub mod timer;
+pub mod unowned_issue;
 pub mod webhook;
 
 use filter::Condition;
@@ -24,6 +25,7 @@ use input::Input;
 use launch::LaunchKeys;
 use template::Template;
 use timer::{ClockTime, Day, Timer};
+use unowned_issue::UnownedIssue;
 use webhook::Webhook;
 
 /// How long a key keeps a repeat from running when the trigger sets none.
@@ -48,6 +50,7 @@ pub struct Trigger {
 pub enum Source {
     Timer(Timer),
     Webhook(Webhook),
+    UnownedIssue(UnownedIssue),
 }
 
 impl Source {
@@ -55,6 +58,26 @@ impl Source {
         match self {
             Self::Timer(_) => SourceKind::Timer,
             Self::Webhook(_) => SourceKind::Webhook,
+            Self::UnownedIssue(_) => SourceKind::UnownedIssue,
+        }
+    }
+
+    /// What its firings overlap as when the trigger sets no `overlap`:
+    /// each issue's run is its own, so an `unowned_issue` trigger runs them
+    /// in parallel.
+    fn overlap(&self) -> Overlap {
+        match self {
+            Self::UnownedIssue(_) => Overlap::Parallel,
+            Self::Timer(_) | Self::Webhook(_) => Overlap::Skip,
+        }
+    }
+
+    /// How long a key keeps a repeat from running when the trigger sets no
+    /// `key_window`.
+    fn key_window(&self) -> Span {
+        match self {
+            Self::UnownedIssue(_) => unowned_issue::KEY_WINDOW,
+            Self::Timer(_) | Self::Webhook(_) => KEY_WINDOW,
         }
     }
 
@@ -64,14 +87,15 @@ impl Source {
     pub fn next(&self, counted_from: UnixTime, last_fired: Option<UnixTime>) -> Option<UnixTime> {
         match self {
             Self::Timer(timer) => Some(timer.next(counted_from, last_fired)),
-            Self::Webhook(_) => None,
+            Self::Webhook(_) | Self::UnownedIssue(_) => None,
         }
     }
 
     /// The input of the firing of the trigger `name` that `shoal trigger
     /// run` makes at `now`, after the firing at `previous`: a webhook's
     /// that of the sample `request`, else of an empty one, whose signature
-    /// it never checks.
+    /// it never checks. An `unowned_issue` trigger fires once for each
+    /// issue it matches instead, with that issue's input.
     pub fn manual_input(
         &self,
         name: &str,
@@ -89,6 +113,9 @@ impl Source {
                 request.unwrap_or(&WebhookRequest::default()),
                 now,
             )),
+            Self::UnownedIssue(_) => {
+                anyhow::bail!("{name} fires for each issue it matches, with that issue's input")
+            }
         }
     }
 }
@@ -100,7 +127,7 @@ impl Trigger {
             Source::Webhook(webhook) => {
                 (webhook.signed.as_ref()).map(|signed| signed.secret.as_str())
             }
-            Source::Timer(_) => None,
+            Source::Timer(_) | Source::UnownedIssue(_) => None,
         }
     }
 }
@@ -131,6 +158,20 @@ pub(crate) fn validate(triggers: &Triggers) -> Result<()> {
     Ok(())
 }
 
+/// Refuse a global `unowned_issue` trigger that names no repository whose
+/// issues it matches, before any firing could.
+pub(crate) fn validate_global(triggers: &Triggers) -> Result<()> {
+    for (name, trigger) in triggers {
+        let matches_none = matches!(trigger.source, Source::UnownedIssue(_))
+            && trigger.launch.static_repository().is_none();
+        anyhow::ensure!(
+            !matches_none,
+            "trigger {name}: a global unowned_issue trigger needs repository, without lookups, whose issues it matches"
+        );
+    }
+    Ok(())
+}
+
 /// A `[triggers.NAME]` table as config writes it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -152,6 +193,12 @@ struct Written {
     signature: Option<webhook::Scheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_header: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blocking: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    delay: Option<Span>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     repository: Option<Template>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -180,8 +227,8 @@ struct Written {
     in_space: Option<Template>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     task: Option<Template>,
-    #[serde(default)]
-    overlap: Overlap,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    overlap: Option<Overlap>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     filter: Vec<Condition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,9 +261,15 @@ impl TryFrom<Written> for Trigger {
             ("signature", written.signature.is_some()),
             ("signature_header", written.signature_header.is_some()),
         ];
+        let unowned_issue_keys = [
+            ("label", written.label.is_some()),
+            ("blocking", written.blocking.is_some()),
+            ("delay", written.delay.is_some()),
+        ];
         let source = match written.on {
             SourceKind::Timer => {
                 refuse_keys(written.on, &webhook_keys)?;
+                refuse_keys(written.on, &unowned_issue_keys)?;
                 Source::Timer(Timer::new(
                     written.every,
                     written.at.map(|at| match at {
@@ -230,14 +283,24 @@ impl TryFrom<Written> for Trigger {
             }
             SourceKind::Webhook => {
                 refuse_keys(written.on, &timer_keys)?;
+                refuse_keys(written.on, &unowned_issue_keys)?;
                 Source::Webhook(Webhook::new(
                     written.secret,
                     written.signature,
                     written.signature_header,
                 )?)
             }
+            SourceKind::UnownedIssue => {
+                refuse_keys(written.on, &timer_keys)?;
+                refuse_keys(written.on, &webhook_keys)?;
+                Source::UnownedIssue(UnownedIssue::new(
+                    written.label,
+                    written.blocking,
+                    written.delay,
+                )?)
+            }
         };
-        let launch = LaunchKeys {
+        let mut launch = LaunchKeys {
             repository: written.repository,
             agent: written.agent,
             mode: written.mode,
@@ -253,17 +316,20 @@ impl TryFrom<Written> for Trigger {
             in_space: written.in_space,
             task: written.task,
         };
+        if let Source::UnownedIssue(_) = source {
+            unowned_issue::default_launch(&mut launch)?;
+        }
         launch.validate()?;
         for condition in &written.filter {
             condition.validate()?;
         }
         Ok(Self {
+            overlap: written.overlap.unwrap_or(source.overlap()),
+            key_window: written.key_window.unwrap_or(source.key_window()),
             source,
             launch,
-            overlap: written.overlap,
             filter: written.filter,
             key: written.key,
-            key_window: written.key_window.unwrap_or(KEY_WINDOW),
         })
     }
 }
@@ -291,6 +357,9 @@ impl From<Trigger> for Written {
             secret: source.secret,
             signature: source.signature,
             signature_header: source.signature_header,
+            label: source.label,
+            blocking: source.blocking,
+            delay: source.delay,
             repository: launch.repository,
             agent: launch.agent,
             mode: launch.mode,
@@ -305,7 +374,7 @@ impl From<Trigger> for Written {
             permission: launch.permission,
             in_space: launch.in_space,
             task: launch.task,
-            overlap: trigger.overlap,
+            overlap: Some(trigger.overlap),
             filter: trigger.filter,
             key: trigger.key,
             key_window: Some(trigger.key_window),
@@ -324,6 +393,9 @@ struct SourceKeys {
     secret: Option<String>,
     signature: Option<webhook::Scheme>,
     signature_header: Option<String>,
+    label: Option<String>,
+    blocking: Option<bool>,
+    delay: Option<Span>,
 }
 
 impl From<Source> for SourceKeys {
@@ -338,6 +410,9 @@ impl From<Source> for SourceKeys {
             secret: None,
             signature: None,
             signature_header: None,
+            label: None,
+            blocking: None,
+            delay: None,
         };
         match source {
             Source::Timer(timer) => {
@@ -353,6 +428,9 @@ impl From<Source> for SourceKeys {
             }
             Source::Webhook(webhook) => {
                 (keys.secret, keys.signature, keys.signature_header) = webhook.written();
+            }
+            Source::UnownedIssue(unowned) => {
+                (keys.label, keys.blocking, keys.delay) = unowned.written();
             }
         }
         keys

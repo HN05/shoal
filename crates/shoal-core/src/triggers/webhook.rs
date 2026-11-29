@@ -151,7 +151,7 @@ pub fn input(name: &str, request: &WebhookRequest, at: UnixTime) -> Input {
 }
 
 /// `at` as an RFC 3339 time in the local time zone.
-fn local_time(at: UnixTime) -> String {
+pub(crate) fn local_time(at: UnixTime) -> String {
     let timestamp = Timestamp::from_second(at.seconds()).unwrap_or(Timestamp::UNIX_EPOCH);
     (timestamp.display_with_offset(TimeZone::system().to_offset(timestamp))).to_string()
 }

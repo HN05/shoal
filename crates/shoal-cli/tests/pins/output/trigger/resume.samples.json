@@ -16,7 +16,7 @@
   {
     "name": "laptop",
     "paused": false,
-    "source": "webhook"
+    "source": "unowned_issue"
   },
   {
     "last_run": {
