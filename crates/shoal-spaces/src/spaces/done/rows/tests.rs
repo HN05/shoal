@@ -1,5 +1,16 @@
 use super::*;
 
+/// Completions as their rows keep them, which take every part of their
+/// shape.
+pub(super) fn samples() -> Vec<StoredCompletion> {
+    let samples = serde_json::json!([
+        {"head": "a".repeat(40), "cleanup": true, "integrated": false,
+            "results": [{"id": 3, "name": "report.md"}], "summary": "found it"},
+        {"head": "b".repeat(40), "cleanup": false, "integrated": true},
+    ]);
+    serde_json::from_value(samples).unwrap()
+}
+
 fn completion(error: Option<&str>) -> Completion {
     Completion {
         head: "a".repeat(40).parse().unwrap(),

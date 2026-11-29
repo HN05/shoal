@@ -19,7 +19,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("chat_marks", "alert"),
     ("pending_moves", "move_order"),
     ("removed_spaces", "record"),
-    ("space_completion", "record"),
     ("space_conversions", "record"),
     ("space_files", "attached_by"),
     ("space_files", "session"),

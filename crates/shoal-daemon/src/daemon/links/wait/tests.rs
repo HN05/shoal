@@ -2268,14 +2268,7 @@ async fn polls_stop_looking_up_items_whose_activity_ended() {
     let id = workspace.id.clone();
     manager
         .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO space_completion(space_id,record)
-                    VALUES (?1,'{\"head\":\"abc\",\"cleanup\":true}')",
-                [id],
-            )?;
-            Ok(())
-        })
+        .write(move |db| shoal_store::test_support::seeds::done(db, &id))
         .await
         .unwrap();
     assert!(poll().await.unwrap().is_empty());

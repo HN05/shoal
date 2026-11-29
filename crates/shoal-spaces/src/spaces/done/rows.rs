@@ -1,15 +1,76 @@
 //! The rows of `space_completion`: a completion's cleanup error, which a
-//! trigger tests, in a column, and the rest of it as JSON.
+//! trigger tests, in a column, and the rest of it as its record.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::HandedBack;
+use shoal_refs::CommitId;
 use shoal_store::Write;
-use shoal_store::split::{self, Column};
+use shoal_store::records::Json;
 
 use crate::model::{Completion, EventCause};
 
-/// Each column, with the field of the completion it keeps.
-const FIELDS: &[Column] = &[("error", &["error"])];
+shoal_store::stored_record! {
+    /// A space's completion, as its row keeps it.
+    pub(crate) CompletionRecord(StoredCompletion) in space_completion.record;
+    samples = tests::samples();
+}
+
+/// What a completion's record holds: each field no column of its row holds.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredCompletion {
+    head: CommitId,
+    cleanup: bool,
+    integrated: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    results: Vec<HandedBack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    summary: Option<String>,
+}
+
+impl StoredCompletion {
+    /// The record of `completion`, and its cleanup error, which a column
+    /// holds.
+    pub(crate) fn split(completion: &Completion) -> (Self, Option<String>) {
+        let Completion {
+            head,
+            cleanup,
+            integrated,
+            results,
+            summary,
+            error,
+        } = completion.clone();
+        let record = Self {
+            head,
+            cleanup,
+            integrated,
+            results,
+            summary,
+        };
+        (record, error)
+    }
+
+    /// The completion this record keeps, with its cleanup `error`.
+    pub(crate) fn completion(self, error: Option<String>) -> Completion {
+        let Self {
+            head,
+            cleanup,
+            integrated,
+            results,
+            summary,
+        } = self;
+        Completion {
+            head,
+            cleanup,
+            integrated,
+            results,
+            summary,
+            error,
+        }
+    }
+}
 
 /// What a query selects to read a completion.
 pub(crate) const COLUMNS: &str = "record,error";
@@ -17,7 +78,10 @@ pub(crate) const COLUMNS: &str = "record,error";
 /// Reads the columns [`COLUMNS`] names; none where a join found no
 /// completion.
 pub(crate) fn completion(row: &Row<'_>) -> rusqlite::Result<Option<Completion>> {
-    split::decode_optional_row(row, "record", FIELDS)
+    let Some(record) = row.get::<_, Option<Json<CompletionRecord>>>("record")? else {
+        return Ok(None);
+    };
+    Ok(Some(record.into_inner().completion(row.get("error")?)))
 }
 
 /// The completion the record of the space `id` shows: none for one that
@@ -57,17 +121,12 @@ pub(crate) fn write(
     completion: &Completion,
     cause: EventCause,
 ) -> Result<()> {
-    let (record, columns) = split::split(completion, FIELDS)?;
-    let values = [
-        id.to_string().into(),
-        record.into(),
-        cause.to_string().into(),
-    ];
+    let (record, error) = StoredCompletion::split(completion);
     db.execute(
         "INSERT INTO space_completion(space_id,record,cause,error) VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id) DO UPDATE
          SET record=excluded.record,cause=excluded.cause,error=excluded.error",
-        params_from_iter(values.into_iter().chain(columns)),
+        params![id, Json::<CompletionRecord>::new(record), cause, error],
     )?;
     Ok(())
 }

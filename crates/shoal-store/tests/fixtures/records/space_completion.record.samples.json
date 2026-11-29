@@ -1,0 +1,19 @@
+[
+  {
+    "cleanup": true,
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "integrated": false,
+    "results": [
+      {
+        "id": 3,
+        "name": "report.md"
+      }
+    ],
+    "summary": "found it"
+  },
+  {
+    "cleanup": false,
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "integrated": true
+  }
+]

@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    },
+    "HandedBack": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cleanup": {
+      "type": "boolean"
+    },
+    "head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "integrated": {
+      "type": "boolean"
+    },
+    "results": {
+      "items": {
+        "$ref": "#/$defs/HandedBack"
+      },
+      "type": "array"
+    },
+    "summary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "head",
+    "cleanup",
+    "integrated"
+  ],
+  "title": "StoredCompletion",
+  "type": "object"
+}
