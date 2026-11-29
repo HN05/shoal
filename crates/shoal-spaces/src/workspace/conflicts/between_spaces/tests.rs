@@ -24,13 +24,13 @@ struct Pair {
 }
 
 async fn pair(config: &str) -> Pair {
-    pair_around(config, &[], None).await
+    pair_around(config, &[], |_| {}).await
 }
 
 /// [`pair`] with `before`, files and their text committed on the default
-/// branch before either workspace started, and `between`, one committed
-/// after `older` started and before `younger` did.
-async fn pair_around(config: &str, before: &[(&str, &str)], between: Option<(&str, &str)>) -> Pair {
+/// branch before either workspace started, and `between`, which changes the
+/// default branch's checkout after `older` started and before `younger` did.
+async fn pair_around(config: &str, before: &[(&str, &str)], between: impl FnOnce(&Path)) -> Pair {
     let queued = Queued::default();
     let watches = queued.clone();
     let fixture = Fixture::supplying(CONFIG, move |supplied| {
@@ -49,9 +49,7 @@ async fn pair_around(config: &str, before: &[(&str, &str)], between: Option<(&st
             .unwrap()
     };
     let older = create("older").await;
-    if let Some((file, text)) = between {
-        commit_file(&repository.path, file, text);
-    }
+    between(&repository.path);
     let younger = create("younger").await;
     // A later second tells the younger apart, whatever the clock read.
     set_started_at(&fixture, &younger, 2_000_000_000).await;
@@ -283,7 +281,10 @@ async fn a_branch_that_forked_later_carries_the_default_branch_s_changes() {
         queued,
         older,
         younger,
-    } = pair_around(ON, &[], Some(("tracked", "main\n"))).await;
+    } = pair_around(ON, &[], |checkout| {
+        commit_file(checkout, "tracked", "main\n")
+    })
+    .await;
     change(&older, "tracked", "older\n");
     change(&younger, "younger", "younger\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
@@ -334,7 +335,7 @@ async fn a_file_added_where_the_other_side_renamed_its_directory_conflicts() {
         queued: _,
         older,
         younger,
-    } = pair_around(ON, &[("old/a", "a\n")], None).await;
+    } = pair_around(ON, &[("old/a", "a\n")], |_| {}).await;
     git(&older.path, &["mv", "old", "new"]);
     git_with_identity(&older.path, &["commit", "-qm", "Rename old"]);
     change(&younger, "old/b", "b\n");
@@ -345,6 +346,7 @@ async fn a_file_added_where_the_other_side_renamed_its_directory_conflicts() {
 async fn new_sensitive_patterns_check_a_clean_pair_again() {
     let Pair {
         fixture,
+        queued: _,
         older,
         younger,
     } = pair("[conflicts]\nbetween_spaces = true\n").await;
@@ -359,5 +361,41 @@ async fn new_sensitive_patterns_check_a_clean_pair_again() {
         .await
         .unwrap();
     configure(&repository, ON);
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+}
+
+#[tokio::test]
+async fn changes_count_from_the_pairs_merge_base_past_a_commit_both_share() {
+    let Pair {
+        fixture,
+        queued: _,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "shared\n");
+    let shared = git(&older.path, &["rev-parse", "HEAD"]);
+    git(&younger.path, &["reset", "-q", "--hard", shared.trim()]);
+    change(&younger, "tracked", "younger\n");
+    // Back to the default branch's text, so only `older` changed nothing
+    // there since the fork point.
+    change(&older, "tracked", "initial\n");
+    change(&older, "older", "older\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+}
+
+#[tokio::test]
+async fn a_rename_on_the_default_branch_between_the_forks_conflicts_with_a_file_added_before_it() {
+    let rename = |checkout: &Path| {
+        git(checkout, &["mv", "old", "new"]);
+        git_with_identity(checkout, &["commit", "-qm", "Rename old"]);
+    };
+    let Pair {
+        fixture,
+        queued: _,
+        older,
+        younger,
+    } = pair_around(ON, &[("old/a", "a\n")], rename).await;
+    change(&older, "old/b", "b\n");
+    change(&younger, "younger", "younger\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }

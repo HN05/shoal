@@ -244,14 +244,14 @@ the check covers this machine's workspaces alone.
 A background pass every 30 seconds checks each pair whose heads moved since
 its last check, in two stages that keep it cheap:
 
-1. Shoal lists the paths each head changed since its fork point from the
-   default branch, and keeps the list while the head stays. Two branches can
-   conflict only where they changed the same path, where a file one changed
-   is a directory the other changed, or where one changed something in a
-   directory the other deleted a file from, as a directory rename does. A
-   branch that forked later also carries what the default branch changed
-   since the other's fork point, which Shoal lists once per pair of fork
-   points. Two branches that collide nowhere get no merge.
+1. Shoal lists the paths each branch changed since the pair's merge base,
+   which a merge of them compares, and keeps the list while the head stays.
+   Branches forked from the same commit share that base, so a head's list
+   serves every such pair. Two branches can conflict only where they changed
+   the same path, where a file one changed is a directory the other changed,
+   or where one changed something in a directory the other deleted a file
+   from, as a directory rename does. Two branches that collide nowhere get no
+   merge.
 2. The others get the trial merge of [Conflicts](#conflicts), with the
    [files changed on both sides](#files-changed-on-both-sides).
 

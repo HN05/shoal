@@ -178,11 +178,11 @@ impl Spaces {
         // directory, so the merges write nothing into a worktree (#2277).
         let git_dir = git::common_dir(&repository.path).await?;
         let elsewhere = pass.elsewhere(daemon).await;
-        let (default, sides) = sides::with_heads(&repository, &git_dir, own, elsewhere).await?;
+        let sides = sides::with_heads(&repository, &git_dir, own, elsewhere).await?;
         let sensitive = Sensitive::of(&settings.conflicts.sensitive);
         let mut merges = Merges::new();
         let mut checked = Vec::new();
-        for pair in sides::pairs(&default, &sides) {
+        for pair in sides::pairs(&sides) {
             let outcome = match pass.covers(&pair, &sensitive) {
                 true => Outcome::Unchanged,
                 false => {

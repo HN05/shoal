@@ -1,6 +1,6 @@
-//! The files each branch head changed since its fork point, kept until the
-//! head moves, which tell two branches that cannot conflict apart from
-//! those a trial merge checks.
+//! The paths each branch head changed since its merge base with another,
+//! kept until the head moves, which tell two branches that cannot conflict
+//! apart from those a trial merge checks.
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,92 +11,49 @@ use shoal_refs::CommitId;
 use super::sides::Pair;
 use crate::git::{self, conflicts::ChangedPaths};
 
-/// Where a head's branch forked from the default branch, and the paths it
-/// changed since.
-struct Changes {
-    fork: CommitId,
-    paths: ChangedPaths,
-}
-
-/// The paths the default branch changed between two fork points, by the
-/// pair of fork points in order.
-type Between = HashMap<(CommitId, CommitId), Arc<ChangedPaths>>;
-
-/// The changes of each checked head, and the files the default branch
-/// changed between two fork points.
+/// The paths each checked head changed since a base, by the base and the
+/// head.
 #[derive(Default)]
-pub struct ChangedFiles {
-    heads: Mutex<HashMap<CommitId, Arc<Changes>>>,
-    between: Mutex<Between>,
-}
+pub struct ChangedFiles(Mutex<HashMap<(CommitId, CommitId), Arc<ChangedPaths>>>);
 
 impl ChangedFiles {
     /// Whether the pair's branches, in the repository whose Git directory
-    /// is `path`, may conflict, as [`overlap`] decides. Measured from the
-    /// older fork point, a branch that forked later also carries what the
-    /// default branch changed in between.
+    /// is `path`, may conflict, as [`overlap`] decides of what each changed
+    /// since their merge base, which a merge of them compares. Two branches
+    /// forked from the same commit share that base with every other such
+    /// branch, so each head's paths are listed once.
     pub(super) async fn may_conflict(&self, path: &Path, pair: &Pair<'_>) -> Result<bool> {
-        let ours = self.of(path, &pair.side.head, pair.default).await?;
-        let theirs = self.of(path, &pair.other.head, pair.default).await?;
-        if overlap(&ours.paths, &theirs.paths) {
-            return Ok(true);
-        }
-        if ours.fork == theirs.fork {
-            return Ok(false);
-        }
-        let between = self.between(path, &ours.fork, &theirs.fork).await?;
-        Ok(overlap(&ours.paths, &between) || overlap(&between, &theirs.paths))
+        let (head, other) = (&pair.side.head, &pair.other.head);
+        let base = git::diff::merge_base_of(path, head.as_str(), other.as_str()).await?;
+        let ours = self.since(path, &base, head).await?;
+        let theirs = self.since(path, &base, other).await?;
+        Ok(overlap(&ours, &theirs))
     }
 
-    /// Forget the heads not in `heads`, which moved on or went, and what
-    /// the default branch changed between forks none of them has.
+    /// Forget the paths of heads not in `heads`, which moved on or went.
     pub(super) fn keep_only(&self, heads: &HashSet<CommitId>) {
-        let mut kept = self.lock_heads();
-        kept.retain(|head, _| heads.contains(head));
-        let forks: HashSet<&CommitId> = kept.values().map(|changes| &changes.fork).collect();
-        (self.lock_between())
-            .retain(|(one, other), _| forks.contains(one) && forks.contains(other));
+        self.lock().retain(|(_, head), _| heads.contains(head));
     }
 
-    /// What `head` changed since its fork point from `default`. A head's
-    /// branch forked where it forked, so this holds while the head does.
-    async fn of(&self, path: &Path, head: &CommitId, default: &CommitId) -> Result<Arc<Changes>> {
-        if let Some(changes) = self.lock_heads().get(head) {
-            return Ok(changes.clone());
-        }
-        let fork = git::diff::merge_base_of(path, head.as_str(), default.as_str()).await?;
-        let paths = git::conflicts::changed_between(path, fork.as_str(), head.as_str()).await?;
-        let changes = Arc::new(Changes { fork, paths });
-        self.lock_heads().insert(head.clone(), changes.clone());
-        Ok(changes)
-    }
-
-    /// The paths that differ between the fork points `one` and `other`.
-    async fn between(
+    /// What `head` changed since `base`.
+    async fn since(
         &self,
         path: &Path,
-        one: &CommitId,
-        other: &CommitId,
+        base: &CommitId,
+        head: &CommitId,
     ) -> Result<Arc<ChangedPaths>> {
-        let key = match one.as_str() <= other.as_str() {
-            true => (one.clone(), other.clone()),
-            false => (other.clone(), one.clone()),
-        };
-        if let Some(files) = self.lock_between().get(&key) {
-            return Ok(files.clone());
+        let key = (base.clone(), head.clone());
+        if let Some(paths) = self.lock().get(&key) {
+            return Ok(paths.clone());
         }
-        let files = git::conflicts::changed_between(path, key.0.as_str(), key.1.as_str()).await?;
-        let files = Arc::new(files);
-        self.lock_between().insert(key, files.clone());
-        Ok(files)
+        let paths = git::conflicts::changed_between(path, base.as_str(), head.as_str()).await?;
+        let paths = Arc::new(paths);
+        self.lock().insert(key, paths.clone());
+        Ok(paths)
     }
 
-    fn lock_heads(&self) -> std::sync::MutexGuard<'_, HashMap<CommitId, Arc<Changes>>> {
-        self.heads.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn lock_between(&self) -> std::sync::MutexGuard<'_, Between> {
-        self.between.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(CommitId, CommitId), Arc<ChangedPaths>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

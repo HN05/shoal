@@ -47,12 +47,10 @@ pub(super) struct Side {
 }
 
 /// Two sides the check merges: `side`, which runs here and hears what the
-/// check finds, and `other`. `default` is the default branch's head, from
-/// which each branch's changed files count.
+/// check finds, and `other`.
 pub(super) struct Pair<'a> {
     pub(super) side: &'a Side,
     pub(super) other: &'a Side,
-    pub(super) default: &'a CommitId,
 }
 
 impl Spaces {
@@ -94,8 +92,8 @@ pub(super) fn listed(view: Option<HubView>) -> Vec<Listed> {
         .collect()
 }
 
-/// The default branch's head in `repository`, and the sides of `own` and
-/// of those of `elsewhere` in the same repository whose branch has commits
+/// The sides of `own` and of those of `elsewhere` in `repository` whose
+/// branch has commits
 /// the default branch lacks. Another machine's side needs its branch
 /// pushed, and this machine's its local branch. Each read runs in `path`,
 /// the repository's common Git directory.
@@ -104,7 +102,7 @@ pub(super) async fn with_heads(
     path: &Path,
     own: Vec<Own>,
     elsewhere: &[Listed],
-) -> Result<(CommitId, Vec<Side>)> {
+) -> Result<Vec<Side>> {
     let lookup = git::default_branch::DefaultBranchLookup::Cached;
     let default = git::default_branch::resolve(&repository.path, lookup).await?;
     let default = git::resolve_commit(path, &git::local_ref(&default), git::run_isolated).await?;
@@ -129,7 +127,7 @@ pub(super) async fn with_heads(
             });
         }
     }
-    Ok((default, sides))
+    Ok(sides)
 }
 
 /// The head of `branch` in the repository at `path`: the local branch of a
@@ -146,16 +144,12 @@ async fn branch_head(path: &Path, branch: &BranchName, here: bool) -> Option<Com
 
 /// Each side here paired with each other side, leaving out a pair where
 /// one records the other as its base, which cannot conflict that way.
-pub(super) fn pairs<'a>(default: &'a CommitId, sides: &'a [Side]) -> Vec<Pair<'a>> {
+pub(super) fn pairs(sides: &[Side]) -> Vec<Pair<'_>> {
     let here = sides.iter().filter(|side| side.here);
     here.flat_map(|side| {
         (sides.iter())
             .filter(move |other| other.workspace.id != side.workspace.id && !based(side, other))
-            .map(move |other| Pair {
-                side,
-                other,
-                default,
-            })
+            .map(move |other| Pair { side, other })
     })
     .collect()
 }
