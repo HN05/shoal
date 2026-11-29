@@ -32,6 +32,7 @@ mod answer;
 mod apps;
 mod auto_update;
 pub(crate) mod blockers;
+mod branch_conflicts;
 mod caffeine;
 pub mod cleanup;
 mod config_values;
@@ -279,6 +280,12 @@ pub async fn run(
         lost_reports::run(manager.agents.clone(), manager)
     });
     spawn_supervised(&mut background, &manager, "turn ends", turn_ends::run);
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "branch conflicts",
+        branch_conflicts::run,
+    );
     spawn_supervised(
         &mut background,
         &manager,

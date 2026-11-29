@@ -222,6 +222,44 @@ says.
 Ordinary changes rarely break the default branch this way, so Shoal has no
 merge queue.
 
+### Conflicts between spaces
+
+Parallel work in one repository may collide long before either side merges,
+and each late collision costs a rebase, a push, a CI run and a review. A
+repository that pays much for that turns on `[conflicts] between_spaces`, and
+Shoal checks its unfinished workspaces' branches against each other. It is off
+by default, so a repository whose conflicts cost little pays nothing.
+
+A workspace is unfinished while it is ready, not done and on a branch with
+commits the default branch lacks. A pair where one side builds on the other,
+by its recorded base or its history, cannot conflict that way and is left out.
+
+Each machine checks only its own workspaces, at their local branches, and asks
+no other machine. The other machines' workspaces come from the hub's
+[directory](hub.md#the-directory-of-spaces), whose summary of a workspace
+carries its unfinished branch, base, PR and start. Shoal checks those at their
+pushed branches, which the default branch's sync brings in. Without the hub,
+the check covers this machine's workspaces alone.
+
+A background pass every 30 seconds checks each pair whose heads moved since
+its last check, in two stages that keep it cheap:
+
+1. Shoal lists the files each head changed since its fork point from the
+   default branch, and keeps the list while the head stays. Two branches that
+   share no changed file cannot conflict and get no merge.
+2. The others get the trial merge of [Conflicts](#conflicts), with the
+   [files changed on both sides](#files-changed-on-both-sides). Both run in the
+   repository's common directory, never in a worktree.
+
+The store keeps each pair's last check, by this machine's workspace and the
+other, with the heads it covered and the paths it found. A pair is therefore
+checked, and reported, once per pair of heads. A pass forgets the pairs whose
+side is done, removed or merged.
+
+A conflict goes to each side's agent as [links](links.md#merge-conflicts)
+says. The workspace started later stacks on the other, or stops until the
+other merges. Its agent decides: Shoal changes no branch.
+
 ## Merges
 
 Git already merges and rebases a workspace onto the default branch, so Shoal

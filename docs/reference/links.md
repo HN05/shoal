@@ -401,6 +401,10 @@ deliveries then report only the
 Once the assignment is done, the work is finished and Shoal checks the branch
 no more.
 
+A workspace whose branch conflicts with another unfinished workspace's also
+receives a `merge_conflict` update on its branch, as
+[conflicts between spaces](branches.md#conflicts-between-spaces) says.
+
 ### CI run updates
 
 A run delivers a `ci_completed` update each time it finishes, with:

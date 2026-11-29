@@ -1387,12 +1387,17 @@ See [local merges](../../../../../../docs/reference/branches.md#local-merges).
 ```toml
 [conflicts]
 sensitive = ["src/version.rs", "migrations/**"] # Default: []
+between_spaces = true # Default: false
 ```
 
 `sensitive` lists the files that hold a number each change picks for itself,
 such as a schema migration or a protocol version. It takes paths and globs
 relative to the repository root. See
 [files changed on both sides](../../../../../../docs/reference/branches.md#files-changed-on-both-sides).
+
+`between_spaces = true` checks the branches of the repository's unfinished
+workspaces against each other and tells their agents when two conflict. See
+[conflicts between spaces](../../../../../../docs/reference/branches.md#conflicts-between-spaces).
 
 ### Runner
 

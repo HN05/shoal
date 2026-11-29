@@ -285,6 +285,13 @@ the branch. The work is finished, and a failed check would only wake its agent.
 Each check against the default target is kept per workspace with its head and
 target commits.
 
+A conflict with another unfinished workspace's branch, which
+[conflicts between spaces](git.md#conflicts-between-spaces) finds outside any
+watch, is queued as a `merge_conflict` update on the workspace's branch. It
+thus reaches the workspace's agent, or the coordinator that receives its
+activity, through the same delivery. A workspace with an agent of its own also
+alerts the agent of the nearest space above it, which coordinates the work.
+
 ### Failed lookups
 
 An unavailable activity source is an explicit failure, never a passing check or

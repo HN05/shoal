@@ -371,6 +371,37 @@ the target already has HEAD's changes, as [removal](removal.md#branches) decides
 To fix one, update the branch from the target and pick a number past the
 target's.
 
+### Conflicts between spaces
+
+With
+[`[conflicts] between_spaces = true`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#conflicts),
+Shoal checks the branches of the repository's unfinished workspaces against
+each other, so work learns of a collision before either side merges. A
+workspace is unfinished while it is not done and its branch has commits the
+default branch lacks. The check skips two branches when one builds on the
+other, by [`shoal branch base`](workspaces.md#stacked-workspaces) or by history.
+
+Each machine checks its own workspaces' committed branches within about 30
+seconds of a commit. It checks them against the other machines' unfinished
+workspaces too, as the hub lists them, at their pushed branches. Without a hub
+it checks this machine's alone.
+
+A pair that conflicts, or whose branches both changed a
+[sensitive file](#files-changed-on-both-sides), reaches the agent of each
+workspace as a `merge_conflict` update on its branch. A workspace without an
+agent passes the update up as it does its other activity. The agent of the
+nearest space above a workspace with its own agent hears of it too. The update
+names the other space, its branch, its PR and the paths, such as:
+
+```text
+Conflicts with space 37 (Pin stored JSON), branch 3814-pin-json, PR https://git.example.com/o/r/pulls/12: src/model.rs. This workspace started later: stack it on space 37 with `shoal branch base set 37` and rebase onto 3814-pin-json, or stop until space 37 merges
+```
+
+The workspace started later stacks on the other or stops until it merges, as
+its agent decides; Shoal changes no branch. A commit on either side that leaves
+the pair conflicting reports it again, and one that resolves it reports
+nothing.
+
 ## Branches on the forge
 
 ```sh
