@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::forge::numbers::PullNumber;
 use anyhow::{Context, Result};
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
@@ -285,7 +286,7 @@ impl Spaces {
             .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)
             .await?;
         let result = self
-            .replace_pull_head(daemon, repo, workspace, at.commit.as_str(), head)
+            .replace_pull_head(repo, workspace, at.commit.as_str(), head)
             .await;
         self.set_state(&workspace.id, reserved, workspace.error.clone())
             .await?;
@@ -296,7 +297,6 @@ impl Spaces {
     /// its own, as a branch workspace that diverged from its PR is refused.
     async fn replace_pull_head(
         &self,
-        daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
         start: &str,
@@ -308,7 +308,7 @@ impl Spaces {
             workspace.name,
             head.number
         );
-        let current = daemon.current_head(workspace).await?;
+        let current = current_head(workspace).await?;
         anyhow::ensure!(
             current == start && git::status::porcelain(&workspace.path).await?.is_empty(),
             "workspace {} has commits or changes of its own since PR #{}'s earlier head; remove it to open the PR's new head",
@@ -354,7 +354,7 @@ impl Spaces {
         reference: Option<&str>,
     ) -> Result<()> {
         self.verify_worktree(daemon, workspace).await?;
-        if daemon.current_head(workspace).await? == *commit {
+        if current_head(workspace).await? == *commit {
             return Ok(());
         }
         fetch_job_commit(repo, commit, reference).await?;

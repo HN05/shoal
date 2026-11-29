@@ -24,6 +24,7 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Result, bail, ensure};
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
 use std::{
@@ -319,7 +320,7 @@ impl Spaces {
         }
         if let Removal::Merged { head } | Removal::Completed { head, .. } = removal {
             ensure!(
-                daemon.current_head(workspace).await? == head,
+                current_head(workspace).await? == head,
                 "HEAD changed {}",
                 stage.change()
             );

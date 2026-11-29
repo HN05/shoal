@@ -17,13 +17,12 @@ use shoal_links::issue::{Assignment, Sharing, assignees::AssignerOf};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{
     Assigner, MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks,
-    Workspace, WorkspaceRef,
+    WorkspaceRef,
 };
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::{ItemContext, RepoTarget};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::IssueStatus;
-use shoal_refs::CommitId;
 use shoal_spaces::daemon::{Dropped, Onto, OpenIssue, PushedMerge, Restack};
 
 use crate::config::Effective;
@@ -39,10 +38,6 @@ impl Manager {
 }
 
 impl shoal_spaces::daemon::Links for Manager {
-    fn current_head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>> {
-        Box::pin(shoal_links::pr::current_head(workspace))
-    }
-
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>> {
         Box::pin(async move {
             let space = self.link_space_of(space).await?;

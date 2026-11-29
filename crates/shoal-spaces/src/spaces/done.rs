@@ -5,6 +5,7 @@ use crate::model::EventCause;
 use crate::opened_elsewhere::Followed;
 use anyhow::{Context, Result, ensure};
 use rusqlite::OptionalExtension;
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use std::path::{Path, PathBuf};
@@ -157,7 +158,7 @@ impl Spaces {
     ) -> Result<CommitId> {
         if let Some(workspace) = space.to_workspace() {
             self.verify_worktree(daemon, &workspace).await?;
-            return daemon.current_head(&workspace).await;
+            return current_head(&workspace).await;
         }
         ensure!(
             !integrated,

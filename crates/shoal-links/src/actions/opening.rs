@@ -49,7 +49,7 @@ impl Links {
         let (workspace, _gate) = self.lock_pr_gate(daemon, selector).await?;
         let branch = workspace.require_branch("shoal pr open")?.clone();
         daemon.verify_worktree(&workspace).await?;
-        let head = crate::pr::current_head(&workspace).await?;
+        let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;
         let push = match push_held {
             true => Some(
                 self.held_push(daemon, &workspace, proposer.as_ref(), caller)
@@ -165,7 +165,7 @@ impl Links {
         match existing {
             Some(_) => Ok(()),
             None => {
-                let head = crate::pr::current_head(&workspace).await?;
+                let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;
                 daemon.require_pr_review(&workspace, &head, caller).await
             }
         }

@@ -4,7 +4,7 @@ use crate::forge::items::link::LinkKind;
 use crate::forge::items::link::Selection;
 use crate::model::ReadyMarks;
 use rusqlite::params;
-use shoal_links::pr::current_head;
+use shoal_daemon_base::workspace_heads::current_head;
 
 use crate::{
     daemon::{

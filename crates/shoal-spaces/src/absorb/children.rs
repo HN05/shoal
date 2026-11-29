@@ -5,6 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_forge::transport::account::Account;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::{BranchName, CommitId};
@@ -104,7 +105,7 @@ impl Spaces {
         if base.stacked_workspaces.is_empty() {
             return Ok(None);
         }
-        let head = daemon.current_head(&base).await?;
+        let head = current_head(&base).await?;
         // A workspace built on it rebases past exactly what merged.
         if let Some(source) = &folded.source {
             ensure!(

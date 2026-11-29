@@ -47,7 +47,7 @@ impl Links for Manager {
     }
 
     fn current_head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>> {
-        Box::pin(shoal_links::pr::current_head(workspace))
+        Box::pin(shoal_daemon_base::workspace_heads::current_head(workspace))
     }
 
     fn link_item<'a>(

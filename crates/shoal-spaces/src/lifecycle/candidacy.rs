@@ -65,7 +65,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<CleanupReason>> {
-        if let Some(ancestor) = self.completed_ancestor(daemon, id).await? {
+        if let Some(ancestor) = self.completed_ancestor(id).await? {
             return Ok(Some(CleanupReason::AncestorCompleted {
                 workspace: ancestor.name,
             }));

@@ -50,7 +50,9 @@ impl Fixture {
         let workspace = (manager.create_workspace(&repo_id, "topic".into(), None, None, None))
             .await
             .unwrap();
-        let head = shoal_links::pr::current_head(&workspace).await.unwrap();
+        let head = shoal_daemon_base::workspace_heads::current_head(&workspace)
+            .await
+            .unwrap();
         let (sha, branch) = (head.to_string(), head_branch.to_owned());
         let head_repository = head_repository.to_owned();
         let server = shoal_forge::test_support::Server::start(move |_| {

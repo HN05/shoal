@@ -365,7 +365,7 @@ pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<
         remote: git::push_remote(&workspace.path, &branch).await?,
         url: None,
         destination: git::local_ref(&branch),
-        commit: Some(crate::pr::current_head(workspace).await?),
+        commit: Some(shoal_daemon_base::workspace_heads::current_head(workspace).await?),
         replaces: None,
         agent,
     })
@@ -387,7 +387,7 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
     }
     match &push.commit {
         Some(commit) if push.destination == git::local_ref(&branch.into()) => {
-            Ok(crate::pr::current_head(workspace).await? == *commit)
+            Ok(shoal_daemon_base::workspace_heads::current_head(workspace).await? == *commit)
         }
         _ => Ok(true),
     }

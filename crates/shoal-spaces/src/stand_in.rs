@@ -816,10 +816,6 @@ impl Operations for StandIn {
 }
 
 impl Links for StandIn {
-    fn current_head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>> {
-        Box::pin(async move { Ok(crate::git::head_and_branch(&workspace.path).await?.0) })
-    }
-
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>> {
         let repository = space.repository_id.clone();
         Box::pin(async { repository.context("a chat without a repository acts in none here") })

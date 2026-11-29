@@ -652,7 +652,7 @@ impl Spaces {
                 );
                 // A chat's worker may have been opened elsewhere since; the
                 // reservation keeps it where it is from here on.
-                let nearest = self.completed_ancestor(daemon, id).await?;
+                let nearest = self.completed_ancestor(id).await?;
                 ensure!(
                     nearest.is_some_and(|nearest| nearest.id == ancestor.id),
                     "{} withdrew its completion, changed or no longer has the {} below it; retaining it",

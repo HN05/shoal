@@ -79,10 +79,6 @@ pub trait Operations: Send + Sync {
 /// The forges of the spaces' repositories, and the issues, PRs and CI runs
 /// spaces link on them.
 pub trait Links: Send + Sync {
-    /// Checks that the workspace is still on its branch, or still detached
-    /// for a workspace at a commit.
-    fn current_head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>>;
-
     /// The space's own repository, or for a chat without one the registered
     /// repository it acts in.
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>>;

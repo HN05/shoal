@@ -845,7 +845,8 @@ async fn pull_current(
     let Some(branch) = workspace.branch().cloned() else {
         return Ok(false);
     };
-    if proposed.pull.head != branch || crate::pr::current_head(workspace).await? != proposed.commit
+    if proposed.pull.head != branch
+        || shoal_daemon_base::workspace_heads::current_head(workspace).await? != proposed.commit
     {
         return Ok(false);
     }

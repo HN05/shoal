@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use crate::model::EventCause;
 use anyhow::{Result, ensure};
 use rusqlite::OptionalExtension;
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
@@ -17,11 +18,7 @@ impl Spaces {
     /// A completion without cleanup also blocks older PR watches. A
     /// completion must never authorize removal of a later revision of the
     /// assignment.
-    pub async fn completion_allows_cleanup(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-    ) -> Result<bool> {
+    pub async fn completion_allows_cleanup(&self, workspace: &Workspace) -> Result<bool> {
         let Some(completion) = self.completion(&workspace.id).await? else {
             return Ok(true);
         };
@@ -29,7 +26,7 @@ impl Spaces {
             return Ok(false);
         }
         ensure!(
-            daemon.current_head(workspace).await? == completion.head,
+            current_head(workspace).await? == completion.head,
             "HEAD changed after the assignment was marked done; retaining workspace"
         );
         Ok(true)
@@ -60,7 +57,7 @@ impl Spaces {
         }
         // An ancestor's completion that takes the space changes under the
         // ancestor's gate, so hold that one too.
-        let gated = self.completed_ancestor(daemon, &listed.id).await?;
+        let gated = self.completed_ancestor(&listed.id).await?;
         let gates = std::iter::once(&listed.id).chain(gated.as_ref().map(|a| &a.id));
         let _guard = self.gates.lock_prs(gates).await;
         let Some(space) = self.find_space(&listed.id).await? else {
@@ -73,7 +70,7 @@ impl Spaces {
         {
             return Ok(());
         }
-        if let Some(ancestor) = self.completed_ancestor(daemon, &space.id).await? {
+        if let Some(ancestor) = self.completed_ancestor(&space.id).await? {
             // Another ancestor's completion waits for the next sweep, which
             // holds its gate.
             if gated.is_some_and(|gated| gated.id == ancestor.id) {

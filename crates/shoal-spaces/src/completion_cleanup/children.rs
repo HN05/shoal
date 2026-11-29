@@ -1,25 +1,21 @@
 //! The spaces below a completed space: an ancestor's completion with
 //! cleanup takes them whatever their own work, while it stands.
 use crate::Spaces;
-use crate::daemon::Daemon;
 use anyhow::Result;
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{lifecycle::CompletedAncestor, model::Space};
 
 impl Spaces {
     /// The nearest such space above, which takes the space.
-    pub async fn completed_ancestor(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-    ) -> Result<Option<CompletedAncestor>> {
+    pub async fn completed_ancestor(&self, id: &SpaceId) -> Result<Option<CompletedAncestor>> {
         for ancestor in self.ancestors(id).await? {
             // One removed meanwhile leaves the tree with what is below it.
             let Some(space) = self.find_space(&ancestor.id).await? else {
                 return Ok(None);
             };
-            if self.completion_stands(daemon, &space).await? {
+            if self.completion_stands(&space).await? {
                 return Ok(Some(CompletedAncestor {
                     id: ancestor.id,
                     name: ancestor.name,
@@ -34,7 +30,7 @@ impl Spaces {
     /// file access stalled, is not that HEAD. The read runs under
     /// `FileAccess::checked`, so a stall holds it no longer than file access
     /// may take.
-    pub async fn completion_stands(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
+    pub async fn completion_stands(&self, space: &Space) -> Result<bool> {
         let Some(completion) = self.completion(&space.id).await? else {
             return Ok(false);
         };
@@ -47,7 +43,7 @@ impl Spaces {
         if self.file_access.stalled(&workspace.path).is_some() {
             return Ok(false);
         }
-        let head = daemon.current_head(&workspace);
+        let head = current_head(&workspace);
         Ok((self
             .file_access
             .checked(&self.notifications, &workspace.path, head)

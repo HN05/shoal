@@ -33,7 +33,7 @@ impl Spaces {
         if parties.forced {
             self.stop_absorbed(&**daemon, &parties).await?;
         }
-        let unsaved = self.removal_consent(&**daemon, &parties).await?;
+        let unsaved = self.removal_consent(&parties).await?;
         let (folded, children) = (self.while_target_reserved(&parties, async {
             let folded = self.fold_code(&**daemon, &parties, request).await?;
             let children = self

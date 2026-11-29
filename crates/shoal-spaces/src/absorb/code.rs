@@ -3,6 +3,7 @@
 //! uncommitted changes, under the repository's Git gate.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_daemon_base::workspace_heads::current_head;
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -157,11 +158,11 @@ impl Spaces {
                 .repository(crate::repository::Selector::from(target.repository()))
                 .await?
                 .path,
-            head: daemon.current_head(target).await?,
+            head: current_head(target).await?,
             method,
             message,
             into: into.require_branch("taking another branch")?.clone(),
-            into_head: daemon.current_head(into).await?,
+            into_head: current_head(into).await?,
             into_path: into.path.clone(),
             carry_from: (!request.discard_uncommitted).then(|| target.path.clone()),
             branch,

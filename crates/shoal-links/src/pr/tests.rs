@@ -1,7 +1,7 @@
 use shoal_store::test_support::seeds;
 use std::sync::Arc;
 
-use shoal_core::test_support::{global_config, repository};
+use shoal_core::test_support::global_config;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
 use shoal_daemon_base::{
@@ -37,18 +37,6 @@ async fn service(root: &std::path::Path) -> Arc<Links> {
         Arc::new(Operations::new(Paths::for_test(root), gates.clone())),
         Arc::new(StandInRecords),
     ))
-}
-
-#[tokio::test]
-async fn a_failed_branch_check_does_not_claim_another_branch() {
-    let root = tempfile::tempdir().unwrap();
-    let path = repository(root.path(), "repo");
-    let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "main", &path);
-    current_head(&workspace).await.unwrap();
-    // A worktree whose Git directory is gone, as a linked one's can be.
-    std::fs::remove_dir_all(workspace.path.join(".git")).unwrap();
-    std::fs::write(workspace.path.join(".git"), "gitdir: missing\n").unwrap();
-    assert!(current_head(&workspace).await.is_err());
 }
 
 #[tokio::test]

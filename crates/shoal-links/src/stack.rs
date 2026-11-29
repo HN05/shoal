@@ -1,6 +1,7 @@
 //! Moving stacked workspaces onto the branch their base's work merged into.
 use anyhow::{Result, ensure};
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_forge::{
     RepoRequests, items::retarget::RetargetRequests, transport::account::Account, updates::Edited,
 };
@@ -20,7 +21,6 @@ use shoal_store::Write;
 use crate::{
     Links,
     daemon::{Daemon, Records},
-    pr::current_head,
     wait::changes::{OwnChange, queue_update, record_own_change},
 };
 

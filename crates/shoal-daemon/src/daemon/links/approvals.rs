@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{Approvals, Reviews};
-use shoal_links::pr::current_head;
 use shoal_refs::CommitId;
 use shoal_reviews::required::{Gate, Unreviewed};
 

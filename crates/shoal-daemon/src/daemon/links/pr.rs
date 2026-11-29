@@ -1,8 +1,8 @@
 //! The PR watches spaces opt into, and the merges the user acknowledged.
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::forge_access::ForgeHosts;
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
-use shoal_links::pr::current_head;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
@@ -165,10 +165,7 @@ impl Manager {
                 .keep_reason(self, &workspace.id)
                 .await?
                 .is_some()
-                || !self
-                    .spaces
-                    .completion_allows_cleanup(self, workspace)
-                    .await?
+                || !self.spaces.completion_allows_cleanup(workspace).await?
                 || self.links.merge_unseen(self, &workspace.id).await?
             {
                 return Ok(false);

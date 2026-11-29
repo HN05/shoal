@@ -13,6 +13,7 @@ use rusqlite::params;
 use shoal_daemon_base::ownership::{
     clear_owner, mark_owner, marked_owner, paths::matches_recorded_worktree_path, verify_owner,
 };
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
@@ -162,7 +163,7 @@ impl Spaces {
         let workspace = self.workspace(selector).await?;
         self.verify_worktree(daemon, &workspace).await?;
         if on_branch {
-            daemon.current_head(&workspace).await?;
+            current_head(&workspace).await?;
         }
         Ok(workspace)
     }

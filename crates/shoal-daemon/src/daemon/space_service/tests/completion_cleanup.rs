@@ -344,7 +344,7 @@ async fn a_worker_opened_outside_its_done_chat_after_the_sweep_chose_it_stays() 
         .unwrap();
     let ancestor = manager
         .spaces
-        .completed_ancestor(&*manager, &worker.id)
+        .completed_ancestor(&worker.id)
         .await
         .unwrap()
         .unwrap();
@@ -416,7 +416,7 @@ async fn a_removal_under_a_done_chat_keeps_the_chats_workspaces_below_it() {
     let split = manager.spaces.workspace_by_id(&split.id).await.unwrap();
     let ancestor = manager
         .spaces
-        .completed_ancestor(&*manager, &split.id)
+        .completed_ancestor(&split.id)
         .await
         .unwrap()
         .unwrap();

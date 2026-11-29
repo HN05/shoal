@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 
 use super::{code::Folded, records::TakenOver};
@@ -84,9 +85,7 @@ impl Spaces {
         let chats = self.chats_in(&target.id).await?;
         let going = self.going_with(&chats).await?;
         self.ensure_outside(&target, &into, &going).await?;
-        let forced = self
-            .ensure_done(daemon, &target, &chats, request.force)
-            .await?;
+        let forced = self.ensure_done(&target, &chats, request.force).await?;
         self.ensure_settled(&target, &into).await?;
         let code = self.code_of(daemon, &target, &into, request.force).await?;
         let release_holds = self.absorb_holds(daemon, &target, &going, caller).await?;
@@ -104,13 +103,9 @@ impl Spaces {
     /// Read before the work moves: the target's files, which moved or its
     /// checkpoint keeps, the commits of a detached HEAD, which a forced
     /// absorb leaves behind, and the spaces that go with it.
-    pub(super) async fn removal_consent(
-        &self,
-        daemon: &dyn Daemon,
-        parties: &Parties,
-    ) -> Result<UnsavedWork> {
+    pub(super) async fn removal_consent(&self, parties: &Parties) -> Result<UnsavedWork> {
         let detached_head = match parties.target.to_workspace() {
-            Some(target) if target.branch().is_none() => Some(daemon.current_head(&target).await?),
+            Some(target) if target.branch().is_none() => Some(current_head(&target).await?),
             _ => None,
         };
         Ok(UnsavedWork::Confirmed {
@@ -209,15 +204,9 @@ impl Spaces {
 
     /// Forced when the target, or one of the `chats` in its worktree, is not
     /// done, which only `force` absorbs.
-    async fn ensure_done(
-        &self,
-        daemon: &dyn Daemon,
-        target: &Space,
-        chats: &[SpaceRef],
-        force: bool,
-    ) -> Result<bool> {
+    async fn ensure_done(&self, target: &Space, chats: &[SpaceRef], force: bool) -> Result<bool> {
         let mut undone = Vec::new();
-        if !self.done_at_head(daemon, target).await? {
+        if !self.done_at_head(target).await? {
             undone.push(target.label());
         }
         for chat in chats {
@@ -237,12 +226,12 @@ impl Spaces {
     }
 
     /// For a workspace, the completion must be at its current HEAD.
-    async fn done_at_head(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
+    async fn done_at_head(&self, space: &Space) -> Result<bool> {
         let Some(completion) = self.completion(&space.id).await? else {
             return Ok(false);
         };
         Ok(match space.to_workspace() {
-            Some(workspace) => daemon.current_head(&workspace).await? == completion.head,
+            Some(workspace) => current_head(&workspace).await? == completion.head,
             None => true,
         })
     }

@@ -4,6 +4,7 @@ use crate::config::hooks::HookCommand;
 use crate::daemon::Daemon;
 use crate::forge::items::reference::ItemRef;
 use crate::model::Space;
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use std::path::Path;
@@ -144,7 +145,7 @@ impl Spaces {
         };
         let workspace = &workspace;
         self.verify_worktree(daemon, workspace).await?;
-        let head = daemon.current_head(workspace).await?;
+        let head = current_head(workspace).await?;
         daemon
             .require_review(workspace, ReviewGate::Ready, &head, caller)
             .await?;

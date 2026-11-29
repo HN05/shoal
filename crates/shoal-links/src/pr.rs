@@ -2,13 +2,12 @@
 use shoal_store::Write;
 use std::sync::Arc;
 
+use crate::{Links, daemon::Daemon, space::LinkSpace};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension};
-use shoal_core::{
-    git,
-    refusal::{Reason, Refusal},
-};
+use shoal_core::refusal::{Reason, Refusal};
 use shoal_daemon_base::events::{self, EventKind};
+use shoal_daemon_base::workspace_heads::current_head;
 use shoal_forge::RepoRequests;
 use shoal_forge_types::items::{
     link::ItemKind,
@@ -17,12 +16,9 @@ use shoal_forge_types::items::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::pr::{Action, Registration, RegistrationKind},
-    model::{Relation, Workspace},
+    model::Relation,
     space_names::SpaceSelector,
 };
-use shoal_refs::CommitId;
-
-use crate::{Links, daemon::Daemon, space::LinkSpace};
 
 pub mod titles;
 
@@ -316,26 +312,6 @@ impl Links {
         self.records.require_ready_space(tx, id)?;
         change.apply(self, tx, id)
     }
-}
-
-/// The workspace's HEAD: its branch's commit, checking it is still on the
-/// branch, or for a workspace at a commit its detached HEAD, checking it is
-/// still detached.
-pub async fn current_head(workspace: &Workspace) -> Result<CommitId> {
-    let (head, branch) = git::head_and_branch(&workspace.path)
-        .await
-        .context("cannot check the workspace's branch")?;
-    match workspace.branch() {
-        Some(recorded) => ensure!(
-            branch.is_some_and(|branch| branch == *recorded),
-            "workspace is not on its recorded branch"
-        ),
-        None => ensure!(
-            branch.is_none(),
-            "workspace is at a commit but its worktree is on a branch"
-        ),
-    }
-    Ok(head)
 }
 
 #[cfg(test)]
