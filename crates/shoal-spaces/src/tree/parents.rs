@@ -206,7 +206,7 @@ fn assign(
 ) -> Result<()> {
     // A removal decided by the space the workspace is below keeps it there.
     ensure!(
-        !crate::workspace::is_in_state(tx, workspace, crate::state::WorkspaceState::Removing)?,
+        !crate::store::lifecycle::in_state(tx, workspace, crate::state::WorkspaceState::Removing)?,
         "the workspace is being removed"
     );
     let current = super::parent_id(tx, workspace)?;

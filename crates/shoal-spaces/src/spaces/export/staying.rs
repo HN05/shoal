@@ -15,7 +15,6 @@ use crate::{
     model::{Space, SpaceRef},
     removing::Removing,
     state::WorkspaceState,
-    workspace,
 };
 use shoal_ids::space_ids::SpaceId;
 
@@ -171,7 +170,7 @@ fn staying(
         .chain(staying.iter().map(|(space, _)| &space.id));
     for id in involved {
         ensure!(
-            !reserved(id) && !workspace::is_in_state(tx, id, WorkspaceState::Removing)?,
+            !reserved(id) && !crate::store::lifecycle::in_state(tx, id, WorkspaceState::Removing)?,
             "a removal holds the spaces it would leave here; export it once that ends"
         );
     }

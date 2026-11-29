@@ -15,6 +15,15 @@ pub struct Lifecycle {
     pub generation: Generation,
 }
 
+/// Whether the workspace `id` is recorded in `state`.
+pub fn in_state(db: &Connection, id: &SpaceId, state: WorkspaceState) -> Result<bool> {
+    crate::exists(
+        db,
+        "SELECT 1 FROM workspaces WHERE id=?1 AND state=?2",
+        rusqlite::params![id, state],
+    )
+}
+
 /// Where the lifecycle of the workspace `id` stands, while it exists.
 pub fn lifecycle(db: &Connection, id: &SpaceId) -> Result<Option<Lifecycle>> {
     Ok(db
