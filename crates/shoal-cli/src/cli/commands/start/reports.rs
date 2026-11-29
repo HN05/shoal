@@ -6,7 +6,9 @@ use crate::{
     model::{QueueEntry, Space},
     state::QueueState,
 };
-use shoal_protocol::hub::placement::{Decision, Unanswered};
+use std::borrow::Cow;
+
+use shoal_protocol::hub::placement::{Decision, Unanswered, missing_agent};
 use shoal_protocol::protocol::{self as launches, Launched};
 use shoal_schedule::placement::{Reason, SkippedBy, snapshot::Lifetime};
 
@@ -58,11 +60,8 @@ pub(in crate::cli::commands) fn report_queued_in(
 pub(in crate::cli::commands) fn report_placement(ctx: &Context, decision: &Decision) -> Result<()> {
     let text = std::iter::once(placed(decision))
         .chain(decision.skipped.iter().map(|skipped| {
-            format!(
-                "Skipped machine {}: {}",
-                skipped.name,
-                skipped_why(skipped.why)
-            )
+            let why = skipped_why(skipped.why, decision.agent.as_deref());
+            format!("Skipped machine {}: {why}", skipped.name)
         }))
         .collect::<Vec<_>>()
         .join("\n");
@@ -123,12 +122,16 @@ fn unanswered_why(unanswered: Unanswered) -> &'static str {
     }
 }
 
-fn skipped_why(why: SkippedBy) -> &'static str {
-    match why {
+/// Why a start of `agent` skipped a machine as `why`.
+fn skipped_why(why: SkippedBy, agent: Option<&str>) -> Cow<'static, str> {
+    Cow::Borrowed(match why {
         SkippedBy::NoRepository => "repository not registered; `shoal repo add` there registers it",
-        SkippedBy::NoAgent => "cannot launch the agent there",
+        SkippedBy::NoAgent => match agent {
+            Some(agent) => return Cow::Owned(missing_agent(agent)),
+            None => "cannot launch the agent there",
+        },
         SkippedBy::Undescribed => "has not described itself yet",
         SkippedBy::Away => "its user is away; it starts nothing new until they return",
         SkippedBy::Paused => "paused; it starts nothing new until `shoal unpause` there",
-    }
+    })
 }

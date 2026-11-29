@@ -148,7 +148,11 @@ fn the_log_names_where_a_start_goes_and_each_machine_it_skips() {
     };
     let line = logged(&snapshot.request, &placement, Policy::Balanced, &[]);
     assert!(line.contains("goes to machine laptop (Local)"), "{line}");
-    assert!(line.contains("skipped: server (no_agent)"), "{line}");
+    // A machine without the start's agent names the tool it lacks.
+    assert!(
+        line.contains("skipped: server (no_agent: its daemon cannot find agent tool claude"),
+        "{line}"
+    );
     let line = logged(&snapshot.request, &Placement::default(), Policy::Local, &[]);
     assert!(line.contains("goes to no machine"), "{line}");
 }

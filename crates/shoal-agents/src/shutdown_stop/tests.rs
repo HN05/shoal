@@ -107,6 +107,7 @@ fn the_notification_names_where_each_space_went_and_continues_only_those_left() 
         policy: Policy::Balanced,
         unanswered: None,
         skipped: Vec::new(),
+        agent: None,
     };
     let (unsure, kept) = (
         workspace(root.path(), "unsure", false),

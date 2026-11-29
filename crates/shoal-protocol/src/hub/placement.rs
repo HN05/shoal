@@ -22,6 +22,26 @@ pub struct Decision {
     /// The connected machines the start could not go to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
+    /// The agent the start launches, which a `no_agent` skip names; none
+    /// for work that launches none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+}
+
+impl Decision {
+    /// The machines it skipped as `no_agent`, each with why it cannot
+    /// launch the start's agent.
+    pub fn missing_agents(&self) -> impl Iterator<Item = (&str, String)> {
+        let agent = self.agent.as_deref();
+        (self.skipped.iter())
+            .filter(|skipped| skipped.why == SkippedBy::NoAgent)
+            .filter_map(move |skipped| Some((skipped.name.as_str(), missing_agent(agent?))))
+    }
+}
+
+/// Why a machine cannot launch `agent`, which placement matches by name.
+pub fn missing_agent(agent: &str) -> String {
+    format!("its daemon cannot find agent tool {agent} on its PATH")
 }
 
 /// A connected machine a start could not go to, by name, and why.
@@ -51,3 +71,6 @@ pub struct Asked {
     pub number: u64,
     pub snapshot: shoal_schedule::placement::snapshot::Snapshot,
 }
+
+#[cfg(test)]
+mod tests;

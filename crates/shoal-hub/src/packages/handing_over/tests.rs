@@ -12,6 +12,7 @@ fn desk() -> Destination {
         policy: Policy::Balanced,
         unanswered: None,
         skipped: Vec::new(),
+        agent: None,
     })
 }
 

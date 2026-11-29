@@ -157,6 +157,7 @@ async fn a_chat_in_a_workspace_s_worktree_follows_that_workspace() {
         policy: shoal_schedule::placement::Policy::Balanced,
         unanswered: None,
         skipped: Vec::new(),
+        agent: None,
     };
     let desk = Destination::Machine(decision);
     hub.handovers
@@ -268,6 +269,7 @@ async fn a_space_the_hub_keeps_stays_on_its_machine_once_that_machine_is_back() 
         policy: shoal_schedule::placement::Policy::Balanced,
         unanswered: None,
         skipped: Vec::new(),
+        agent: None,
     };
     assert!(!hub.handovers.placed_later((&plan, &laptop), desk, || None));
 }
@@ -316,6 +318,7 @@ async fn another_machine_s_claim_is_refused_once_the_hub_placed_a_space_it_kept(
         policy: shoal_schedule::placement::Policy::Balanced,
         unanswered: None,
         skipped: Vec::new(),
+        agent: None,
     };
     assert!(hub.handovers.placed_later((&plan, &laptop), desk, || None));
     // A restore on the server while the desk continues it.
@@ -343,6 +346,7 @@ async fn a_placement_after_the_machine_registered_a_new_link_sends_its_space_now
         policy: shoal_schedule::placement::Policy::Balanced,
         unanswered: None,
         skipped: Vec::new(),
+        agent: None,
     };
     let link = || hub.links.token(&laptop);
     assert!(!hub.handovers.placed_later((&plan, &laptop), desk, link));

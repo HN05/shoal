@@ -128,6 +128,9 @@ impl Spaces {
                 return Ok(None);
             }
         };
+        if let Some(decision) = &decision {
+            log_missing_agents(decision);
+        }
         let elsewhere = decision
             .as_ref()
             .filter(|decision| decision.machine != this.id);
@@ -246,6 +249,14 @@ impl Spaces {
         }
         let elsewhere = daemon.machine_of(&parent).await?;
         Ok(elsewhere.map(|(machine, _)| machine.id))
+    }
+}
+
+/// Record why each machine `decision` skipped could not launch the start's
+/// agent, since that machine's user has to install it.
+fn log_missing_agents(decision: &Decision) {
+    for (machine, why) in decision.missing_agents() {
+        log!("the hub skipped machine {machine} for a start: {why}");
     }
 }
 

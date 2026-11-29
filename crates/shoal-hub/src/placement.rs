@@ -12,10 +12,10 @@ use shoal_protocol::hub::{
     availability::Availability,
     directory::Report,
     link::{Call, Reply},
-    placement::{Decision, Skipped, Unanswered},
+    placement::{Decision, Skipped, Unanswered, missing_agent},
 };
 use shoal_schedule::placement::{
-    Balanced, Local, Placement, Placer, Policy,
+    Balanced, Local, Placement, Placer, Policy, SkippedBy,
     snapshot::{Capacity, Exclusive, Machine, Request, Snapshot},
     speeds::{self, Medians, Speed},
 };
@@ -167,7 +167,7 @@ impl Hub {
             "hub: {}",
             logged(&snapshot.request, &placement, decided.0, &members)
         );
-        Ok(decision(placement, decided, &members))
+        Ok(decision(placement, decided, &snapshot.request, &members))
     }
 
     /// The snapshot of `request` among the connected machines that are
@@ -359,7 +359,7 @@ fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[M
         None => "goes to no machine".to_owned(),
     };
     let skipped: Vec<String> = (placement.skipped.iter())
-        .map(|skipped| format!("{} ({})", name(&skipped.machine), skipped.why))
+        .map(|skipped| format!("{} ({})", name(&skipped.machine), why(skipped, request)))
         .collect();
     let skipped = match skipped.is_empty() {
         true => "none".to_owned(),
@@ -368,12 +368,25 @@ fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[M
     format!("{start} {chosen} by {policy}; skipped: {skipped}")
 }
 
-/// The decision `placement` makes, which the policy `decided` made, after
-/// the placer it names left it `unanswered`, naming the machines by their
-/// names among `members`; none without a machine to go to.
+/// Why the log says a start of `request` skipped a machine: what `skipped`
+/// records, and for `no_agent` the agent tool that machine lacks.
+fn why(skipped: &shoal_schedule::placement::Skipped, request: &Request) -> String {
+    match (skipped.why, &request.agent) {
+        (SkippedBy::NoAgent, Some(start)) => {
+            format!("{}: {}", skipped.why, missing_agent(&start.agent))
+        }
+        (why, _) => why.to_string(),
+    }
+}
+
+/// The decision `placement` of a start of `request` makes, which the policy
+/// `decided` made, after the placer it names left it `unanswered`, naming
+/// the machines by their names among `members`; none without a machine to
+/// go to.
 fn decision(
     placement: Placement,
     (decided, unanswered): Decided,
+    request: &Request,
     members: &[Member],
 ) -> Option<Decision> {
     let name = |id: &MemberId| machine_name(members, id);
@@ -390,6 +403,7 @@ fn decision(
                 why: skipped.why,
             })
             .collect(),
+        agent: (request.agent.as_ref()).map(|start| start.agent.clone()),
     })
 }
 
