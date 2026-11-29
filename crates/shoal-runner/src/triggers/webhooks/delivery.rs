@@ -155,7 +155,7 @@ impl Runner {
     ) -> Result<Secret> {
         let (mut secrets, file) = match &trigger.repository {
             Some(repository) => {
-                let layers = daemon.repository_layers(repository).await?;
+                let layers = daemon.settings().repository_layers(repository).await?;
                 (layers.local_config.secrets, "the repository's local config")
             }
             None => (
@@ -217,7 +217,7 @@ async fn repository_named(
     daemon: &dyn Daemon,
     name: &str,
 ) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
-    let repositories = daemon.repositories().await?;
+    let repositories = daemon.repositories().repositories().await?;
     let mut named =
         (repositories.into_iter()).filter(|repository| repository.display_name() == name);
     Ok(match (named.next(), named.next()) {

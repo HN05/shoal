@@ -75,6 +75,7 @@ impl Runner {
         // they may change.
         if took.awaits {
             daemon
+                .workspaces()
                 .move_job_workspace(
                     &job.workspace_id,
                     &record.run.commit,

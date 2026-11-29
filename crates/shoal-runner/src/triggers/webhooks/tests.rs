@@ -129,7 +129,7 @@ async fn a_signed_delivery_starts_its_run_once() {
         outcomes(&runs),
         [RunOutcome::Started, RunOutcome::Duplicate]
     );
-    let tasks = fixture.daemon.tasks();
+    let tasks = fixture.recorded.tasks();
     assert_eq!(tasks.len(), 1);
     assert!(tasks[0][0].contains(">Crash</data-"), "{:?}", tasks[0]);
 }
@@ -218,7 +218,7 @@ async fn a_delivery_accepted_before_a_pause_never_fires() {
     .unwrap();
 
     assert!(runs(&fixture, "labelled").await.is_empty());
-    assert!(fixture.daemon.tasks().is_empty());
+    assert!(fixture.recorded.tasks().is_empty());
 }
 
 #[tokio::test]
@@ -232,7 +232,7 @@ async fn a_filtered_delivery_is_accepted_like_any_other() {
 
     let runs = runs_once(&fixture, 1).await;
     assert_eq!(outcomes(&runs), [RunOutcome::Started]);
-    assert_eq!(fixture.daemon.tasks().len(), 1);
+    assert_eq!(fixture.recorded.tasks().len(), 1);
 }
 
 #[tokio::test]

@@ -68,7 +68,7 @@ async fn claim_admitted_jobs(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> 
             let _operation = operation;
             runner.claim_job(&*daemon, &entry).await;
             runner.jobs.end_claim(&entry.id);
-            daemon.wake_admission();
+            daemon.queue().wake_admission();
         });
     }
     Ok(())

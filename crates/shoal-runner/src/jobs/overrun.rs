@@ -26,9 +26,12 @@ impl Runner {
         let Some(run) = self.outlived_run(job).await? else {
             return Ok(false);
         };
-        let stopped = daemon.stop_job_processes(&job.workspace_id).await?;
+        let stopped = daemon.stops().stop_job_processes(&job.workspace_id).await?;
         let reason = "its CI job's run finished on the forge".to_owned();
-        daemon.stop_job_runner(&job.workspace_id, reason).await?;
+        daemon
+            .stops()
+            .stop_job_runner(&job.workspace_id, reason)
+            .await?;
         self.log_job_stop(job, JobStop::Overrun, "its run had finished");
         let reason = "its runner outlived its finished run".into();
         let ended = ended_job(job.job.job.name.clone(), run, reason, stopped);

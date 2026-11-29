@@ -4,12 +4,12 @@
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_runner::daemon::Repositories;
+use shoal_runner::daemon::{Repositories, Settings};
 
 use crate::{
     config::{Config, Effective, repo::ConfigLayers},
     daemon::manager::Manager,
-    model::Repository,
+    model::{Repository, Workspace},
     protocol::{ConfigTarget, ItemContext},
 };
 
@@ -22,6 +22,29 @@ impl Repositories for Manager {
         Box::pin(self.repositories.repository(id))
     }
 
+    fn context_repository(
+        &self,
+        context: Option<ItemContext>,
+    ) -> BoxFuture<'_, Result<Option<RepositoryId>>> {
+        Box::pin(self.context_repository(context))
+    }
+
+    fn ensure_repository_available<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.repositories.ensure_available(id))
+    }
+}
+
+impl Settings for Manager {
+    fn workspace_settings<'a>(
+        &'a self,
+        workspace: &'a Workspace,
+    ) -> BoxFuture<'a, Result<Effective>> {
+        Box::pin(self.repositories.workspace_settings(self, workspace))
+    }
+
     fn repository_layers<'a>(
         &'a self,
         id: &'a RepositoryId,
@@ -30,26 +53,12 @@ impl Repositories for Manager {
         Box::pin(self.repositories.config_layers_for(self, target))
     }
 
-    fn context_repository(
-        &self,
-        context: Option<ItemContext>,
-    ) -> BoxFuture<'_, Result<Option<RepositoryId>>> {
-        Box::pin(self.context_repository(context))
-    }
-
     fn repository_settings_from<'a>(
         &'a self,
         config: &'a Config,
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<Effective>> {
         Box::pin(self.repositories.repository_settings_from(config, id))
-    }
-
-    fn ensure_repository_available<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.repositories.ensure_available(id))
     }
 
     fn acts_on_global_config(&self) -> bool {

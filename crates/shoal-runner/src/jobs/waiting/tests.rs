@@ -52,7 +52,7 @@ async fn waiting_jobs_are_read_every_interval_while_none_could_start() {
         })
         .await
         .unwrap();
-    fixture.daemon.could_start.store(false, Ordering::Relaxed);
+    fixture.recorded.could_start.store(false, Ordering::Relaxed);
     let reads = || {
         (server.received().iter())
             .filter(|request| {

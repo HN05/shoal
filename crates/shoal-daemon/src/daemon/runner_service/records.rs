@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
-use shoal_runner::daemon::{RecordedExecutions, WaitingEntry};
+use shoal_runner::daemon::{ExecutionRecords, QueueRecords, RecordedExecutions, WaitingEntry};
 
 use crate::daemon::agent_queue::jobs::{self, JobEntry};
 use crate::daemon::agent_service::AgentRecords;
@@ -16,6 +16,16 @@ use crate::{model::QueuedJob, state::QueueState};
 pub(crate) struct RunnerRecords;
 
 impl shoal_runner::daemon::Records for RunnerRecords {
+    fn queue(&self) -> &dyn QueueRecords {
+        self
+    }
+
+    fn executions(&self) -> &dyn ExecutionRecords {
+        self
+    }
+}
+
+impl QueueRecords for RunnerRecords {
     fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId) -> Result<()> {
         jobs::forget_all(db, repository)
     }
@@ -49,15 +59,6 @@ impl shoal_runner::daemon::Records for RunnerRecords {
         jobs_in(db, QueueState::Starting)
     }
 
-    fn recorded_executions(&self, db: &Connection) -> Result<RecordedExecutions> {
-        let mut recorded = RecordedExecutions::default();
-        for (id, space) in shoal_store::execution_spaces(db)? {
-            recorded.ids.insert(id);
-            recorded.spaces.insert(space);
-        }
-        Ok(recorded)
-    }
-
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
         jobs::remove(db, id)
     }
@@ -81,6 +82,17 @@ impl shoal_runner::daemon::Records for RunnerRecords {
 
     fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
         jobs::queue(db, repository, job)
+    }
+}
+
+impl ExecutionRecords for RunnerRecords {
+    fn recorded_executions(&self, db: &Connection) -> Result<RecordedExecutions> {
+        let mut recorded = RecordedExecutions::default();
+        for (id, space) in shoal_store::execution_spaces(db)? {
+            recorded.ids.insert(id);
+            recorded.spaces.insert(space);
+        }
+        Ok(recorded)
     }
 }
 

@@ -1,0 +1,49 @@
+//! An agent queue that is never suspended, whose live entries and opened
+//! launches a test records.
+use std::collections::HashSet;
+use std::sync::atomic::Ordering;
+
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::Absent;
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::model::QueueEntry;
+
+use super::Recorded;
+use crate::daemon::Queue;
+
+impl Queue for Recorded {
+    fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
+        Absent.queue_entries()
+    }
+
+    fn live_queue_entries(&self) -> BoxFuture<'_, Result<HashSet<QueueEntryId>>> {
+        let queue = self.queue.lock().unwrap().clone();
+        Box::pin(async move { Ok(queue) })
+    }
+
+    fn started_launch<'a>(
+        &'a self,
+        entry: &'a QueueEntryId,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        let opened = self.opened.lock().unwrap().get(entry).cloned();
+        Box::pin(async move { Ok(opened) })
+    }
+
+    fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {
+        let could = self.could_start.load(Ordering::Relaxed);
+        Box::pin(async move { Ok(could) })
+    }
+
+    fn wake_admission(&self) {
+        Absent.wake_admission()
+    }
+
+    fn queue_suspended(&self) -> bool {
+        Absent.queue_suspended()
+    }
+
+    fn lock_admission(&self) -> BoxFuture<'_, Box<dyn Send + '_>> {
+        Absent.lock_admission()
+    }
+}

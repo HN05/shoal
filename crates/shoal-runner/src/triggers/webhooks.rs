@@ -74,7 +74,7 @@ impl Runner {
     /// a daemon that leaves the user's config to the installed Shoal.
     pub(super) fn webhook_address(&self, daemon: &dyn Daemon) -> Option<SocketAddr> {
         let address = self.config().machine.webhooks.listen;
-        address.filter(|_| daemon.acts_on_global_config())
+        address.filter(|_| daemon.settings().acts_on_global_config())
     }
 
     /// A listener on `address`, none without one or when it cannot bind,

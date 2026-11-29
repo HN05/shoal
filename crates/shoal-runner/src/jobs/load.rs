@@ -56,8 +56,8 @@ impl Runner {
         let (admitted, claimed, executions) = self
             .store
             .read(move |tx| {
-                let admitted = records.admitted_jobs(tx)?;
-                let executions = records.recorded_executions(tx)?;
+                let admitted = records.queue().admitted_jobs(tx)?;
+                let executions = records.executions().recorded_executions(tx)?;
                 Ok((admitted, super::claimed::claims(tx)?, executions))
             })
             .await?;
@@ -94,7 +94,10 @@ impl Runner {
 fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {
     match shoal_core::process::work_slice::space_working_set(id) {
         Ok(Some(working_set)) => Some(working_set),
-        Ok(None) | Err(_) => daemon.workspace_usage(id).map(|usage| usage.memory_bytes),
+        Ok(None) | Err(_) => daemon
+            .usage()
+            .workspace_usage(id)
+            .map(|usage| usage.memory_bytes),
     }
 }
 

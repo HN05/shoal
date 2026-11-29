@@ -8,6 +8,7 @@ use futures_util::future::BoxFuture;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_runner::daemon::Stops;
 
 use crate::{
     daemon::{
@@ -22,34 +23,6 @@ use crate::{
 };
 
 impl shoal_runner::daemon::Executions for Manager {
-    fn stop_job_processes<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>> {
-        Box::pin(async move {
-            let workspace = self.spaces.workspace_by_id(id).await?;
-            (self
-                .spaces
-                .stop_workspace_untracked(self, &workspace, Selection::Processes, None))
-            .await
-        })
-    }
-
-    fn interrupt_job_processes<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        first: BoxFuture<'a, Result<()>>,
-    ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>> {
-        Box::pin(async move {
-            let workspace = self.spaces.workspace_by_id(id).await?;
-            let processes = Selection::Processes;
-            (self
-                .spaces
-                .stop_workspace_untracked_after(self, &workspace, processes, None, first))
-            .await
-        })
-    }
-
     fn execution_recorded<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<bool>> {
         let id = id.to_owned();
         Box::pin(self.store.read(move |db| {
@@ -86,6 +59,36 @@ impl shoal_runner::daemon::Executions for Manager {
         command: shoal_forge::ci::runner::JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>> {
         Box::pin(Manager::launch_job_command(self, workspace, log, command))
+    }
+}
+
+impl Stops for Manager {
+    fn stop_job_processes<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>> {
+        Box::pin(async move {
+            let workspace = self.spaces.workspace_by_id(id).await?;
+            (self
+                .spaces
+                .stop_workspace_untracked(self, &workspace, Selection::Processes, None))
+            .await
+        })
+    }
+
+    fn interrupt_job_processes<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        first: BoxFuture<'a, Result<()>>,
+    ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>> {
+        Box::pin(async move {
+            let workspace = self.spaces.workspace_by_id(id).await?;
+            let processes = Selection::Processes;
+            (self
+                .spaces
+                .stop_workspace_untracked_after(self, &workspace, processes, None, first))
+            .await
+        })
     }
 
     fn stop_job_runner<'a>(&'a self, id: &'a SpaceId, reason: String) -> BoxFuture<'a, Result<()>> {

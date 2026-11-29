@@ -12,7 +12,7 @@ impl Runner {
     pub async fn forget_job_entries(&self, repository_id: &RepositoryId) -> Result<()> {
         let (records, id) = (self.records.clone(), repository_id.to_owned());
         self.store
-            .write(move |db| records.forget_job_entries(db, &id))
+            .write(move |db| records.queue().forget_job_entries(db, &id))
             .await
     }
 
@@ -29,7 +29,7 @@ impl Runner {
             (id.to_owned(), repository.to_owned(), job.job.handle.clone());
         self.store
             .write(move |tx| {
-                let deleted = records.delete_waiting_entry(tx, &id)?;
+                let deleted = records.queue().delete_waiting_entry(tx, &id)?;
                 if deleted {
                     tx.execute(
                         "INSERT OR IGNORE INTO ci_passed_jobs(repository_id,handle) VALUES (?1,?2)",

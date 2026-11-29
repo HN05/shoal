@@ -31,8 +31,10 @@ impl Runner {
     /// leaves that repository for the next pass and tells the user once.
     pub async fn reconcile_runners(&self, daemon: &dyn Daemon) -> Result<()> {
         let config = self.config();
-        for repository in daemon.repositories().await? {
-            let settings = daemon.repository_settings_from(&config, &repository.id);
+        for repository in daemon.repositories().repositories().await? {
+            let settings = daemon
+                .settings()
+                .repository_settings_from(&config, &repository.id);
             let enabled = match settings.await {
                 Ok(settings) => settings.runner.enabled,
                 // A config that does not resolve leaves the runner as it is.
@@ -140,10 +142,16 @@ impl Runner {
         repository: &Repository,
     ) -> Result<()> {
         let _registry = self.gates.lock_registry().await;
-        if daemon.repository(&repository.id).await.is_err()
-            || (daemon.ensure_repository_available(&repository.id))
-                .await
-                .is_err()
+        if daemon
+            .repositories()
+            .repository(&repository.id)
+            .await
+            .is_err()
+            || (daemon
+                .repositories()
+                .ensure_repository_available(&repository.id))
+            .await
+            .is_err()
         {
             return Ok(());
         }

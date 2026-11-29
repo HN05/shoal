@@ -18,7 +18,7 @@ impl Runner {
     /// [`INTERVAL`](super::INTERVAL) while none can, so that new jobs show
     /// in the queue and those another runner took leave it.
     pub async fn poll_waiting_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
-        if self.jobs.waiting_jobs_due() || daemon.job_could_start().await? {
+        if self.jobs.waiting_jobs_due() || daemon.queue().job_could_start().await? {
             self.refresh_waiting_jobs(daemon).await?;
         }
         Ok(())
@@ -29,8 +29,10 @@ impl Runner {
     pub async fn refresh_waiting_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         self.jobs.read_waiting_jobs();
         let config = self.config();
-        for repository in daemon.repositories().await? {
-            let settings = daemon.repository_settings_from(&config, &repository.id);
+        for repository in daemon.repositories().repositories().await? {
+            let settings = daemon
+                .settings()
+                .repository_settings_from(&config, &repository.id);
             let Ok(settings) = settings.await else {
                 continue;
             };
@@ -93,7 +95,7 @@ impl Runner {
                 on_branch(&job.run, default_branch.as_ref().map(BranchName::as_str));
             let (records, id) = (self.records.clone(), repository.id.clone());
             self.store
-                .write(move |tx| records.queue_job(tx, &id, &job))
+                .write(move |tx| records.queue().queue_job(tx, &id, &job))
                 .await?;
         }
         (self.pass_over_superseded_jobs(daemon, &repository.id, &forge)).await
@@ -114,7 +116,9 @@ fn forget_unlisted_jobs(
     repository_id: &RepositoryId,
     listed: &HashSet<String>,
 ) -> Result<HashSet<String>> {
-    let mut known = records.forget_unlisted_job_entries(tx, repository_id, listed)?;
+    let mut known = records
+        .queue()
+        .forget_unlisted_job_entries(tx, repository_id, listed)?;
     // The forge lists a claimed job until its runner takes it.
     let claimed = tx
         .prepare("SELECT handle FROM ci_jobs WHERE repository_id=?1")?

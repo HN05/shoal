@@ -88,7 +88,7 @@ impl Runner {
     /// `repository`: 0, which claims at once, where the hub cannot give it
     /// within [`RANK_WAIT`].
     pub async fn job_rank(&self, daemon: &dyn Daemon, repository: &Repository) -> usize {
-        let ranked = tokio::time::timeout(RANK_WAIT, daemon.rank_job(repository)).await;
+        let ranked = tokio::time::timeout(RANK_WAIT, daemon.hub().rank_job(repository)).await;
         let error = match ranked {
             Ok(Ok(rank)) => return rank,
             Ok(Err(error)) => format!("{error:#}"),
@@ -102,7 +102,7 @@ impl Runner {
     /// Have admission look again at the jobs whose claim no longer waits.
     pub fn admit_lapsed_claims(&self, daemon: &dyn Daemon) {
         if self.jobs.deferrals.take_lapsed() {
-            daemon.wake_admission();
+            daemon.queue().wake_admission();
         }
     }
 }

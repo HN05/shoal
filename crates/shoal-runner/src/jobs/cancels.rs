@@ -26,7 +26,7 @@ impl Runner {
         selector: &SpaceSelector,
         cause: JobStop,
     ) -> Result<Option<String>> {
-        let space = daemon.select_space_id(selector).await?;
+        let space = daemon.spaces().select_space_id(selector).await?;
         let Some(job) = self.workspace_claim(&space).await? else {
             return Ok(None);
         };
@@ -49,8 +49,13 @@ impl Runner {
         // The runner may run before its claim records its execution, so
         // any execution of the workspace counts.
         let running = match &job.execution_id {
-            Some(execution) => daemon.execution_recorded(execution).await,
-            None => daemon.workspace_has_executions(workspace_id).await,
+            Some(execution) => daemon.executions().execution_recorded(execution).await,
+            None => {
+                daemon
+                    .executions()
+                    .workspace_has_executions(workspace_id)
+                    .await
+            }
         };
         if !running.unwrap_or(true) {
             return true;

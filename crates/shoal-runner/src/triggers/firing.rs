@@ -171,7 +171,7 @@ impl Runner {
         let Started::Entry(entry) = &started else {
             return Ok(started);
         };
-        let Some(space) = daemon.started_launch(entry).await? else {
+        let Some(space) = daemon.queue().started_launch(entry).await? else {
             return Ok(started);
         };
         let opened = space.clone();
@@ -192,16 +192,16 @@ impl Runner {
         let space = match started {
             Started::Space(space) => space.clone(),
             Started::Entry(entry) => {
-                if daemon.live_queue_entries().await?.contains(entry) {
+                if daemon.queue().live_queue_entries().await?.contains(entry) {
                     return Ok(true);
                 }
-                match daemon.started_launch(entry).await? {
+                match daemon.queue().started_launch(entry).await? {
                     Some(space) => space,
                     None => return Ok(false),
                 }
             }
         };
-        Ok(daemon.agent_spaces().await?.contains(&space))
+        Ok(daemon.agents().agent_spaces().await?.contains(&space))
     }
 
     /// Launch what `waiting` names for the trigger as the user, keeping its
@@ -217,7 +217,7 @@ impl Runner {
         let source = LaunchSource::Trigger {
             name: trigger.name.clone(),
         };
-        let launched = match daemon.clone().launch(launch, source).await {
+        let launched = match daemon.clone().launches().launch(launch, source).await {
             Ok(launched) => launched,
             Err(error) => return Ok(run(firing, RunOutcome::Failed, Some(format!("{error:#}")))),
         };

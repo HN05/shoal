@@ -38,7 +38,7 @@ impl Runner {
     /// whose config cannot be read has none until it can.
     pub(crate) async fn configured_triggers(&self, daemon: &dyn Daemon) -> Vec<Configured> {
         let mut triggers = global(&self.config().triggers());
-        let repositories = match daemon.repositories().await {
+        let repositories = match daemon.repositories().repositories().await {
             Ok(repositories) => repositories.into_iter().map(|repository| repository.id),
             Err(error) => {
                 log!("cannot list the repositories whose triggers fire: {error:#}");
@@ -103,8 +103,13 @@ impl Runner {
         daemon: &dyn Daemon,
         repository: &RepositoryId,
     ) -> Result<Vec<Configured>> {
-        let mut layers = daemon.repository_layers(repository).await?;
-        if daemon.repository(repository).await?.contribution {
+        let mut layers = daemon.settings().repository_layers(repository).await?;
+        if daemon
+            .repositories()
+            .repository(repository)
+            .await?
+            .contribution
+        {
             layers.worktree_file.triggers.clear();
         }
         let settings = self.config().resolve(&layers)?;

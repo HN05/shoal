@@ -86,13 +86,16 @@ async fn the_runner_follows_the_setting_and_goes_with_its_repository() {
     reconcile(&fixture).await;
     assert_eq!(registration(&fixture).await, None);
     // Its waiting jobs leave the queue for other runners.
-    let forgotten = fixture.daemon.forgotten.lock().unwrap().clone();
+    let forgotten = fixture.recorded.forgotten.lock().unwrap().clone();
     assert_eq!(forgotten.last(), Some(fixture.repository()));
 
     fixture.configure(&settings(&server.host, true));
     reconcile(&fixture).await;
     let daemon = fixture.daemon();
-    let repository = daemon.repository(fixture.repository()).await.unwrap();
+    let repository = (daemon.repositories())
+        .repository(fixture.repository())
+        .await
+        .unwrap();
     (fixture.runner.delete_runner_of_removed(&repository))
         .await
         .unwrap();
@@ -114,7 +117,7 @@ async fn a_repository_being_removed_registers_no_runner() {
     let (server, changes) = forgejo();
     on_forge(&fixture, &server, ForgeKind::Forgejo, "forgejo-runner");
     fixture.configure(&settings(&server.host, true));
-    fixture.daemon.removing.store(true, Ordering::Relaxed);
+    fixture.recorded.removing.store(true, Ordering::Relaxed);
 
     reconcile(&fixture).await;
 

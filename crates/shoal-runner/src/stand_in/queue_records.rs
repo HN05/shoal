@@ -1,0 +1,67 @@
+//! The agent queue's rows, of which the fixture records the admitted jobs
+//! and the repositories whose job entries left.
+use std::collections::HashSet;
+
+use anyhow::Result;
+use rusqlite::Connection;
+use shoal_daemon_base::Absent;
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
+use shoal_protocol::model::QueuedJob;
+use shoal_store::Write;
+
+use super::Recorded;
+use crate::daemon::{QueueRecords, WaitingEntry};
+
+impl QueueRecords for Recorded {
+    fn forget_job_entries(&self, _: &Write<'_>, repository: &RepositoryId) -> Result<()> {
+        self.forgotten.lock().unwrap().push(repository.clone());
+        Ok(())
+    }
+
+    fn waiting_jobs(
+        &self,
+        db: &Connection,
+    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
+        Absent.waiting_jobs(db)
+    }
+
+    fn waiting_job_entries(
+        &self,
+        db: &Connection,
+        repository: &RepositoryId,
+    ) -> Result<Vec<WaitingEntry>> {
+        Absent.waiting_job_entries(db, repository)
+    }
+
+    fn admitted_jobs(
+        &self,
+        _: &Connection,
+    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
+        Ok(self.admitted.lock().unwrap().clone())
+    }
+
+    fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
+        Absent.remove_queue_entry(db, id)
+    }
+
+    fn return_job_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
+        Absent.return_job_entry(db, id)
+    }
+
+    fn delete_waiting_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<bool> {
+        Absent.delete_waiting_entry(db, id)
+    }
+
+    fn forget_unlisted_job_entries(
+        &self,
+        db: &Write<'_>,
+        repository: &RepositoryId,
+        listed: &HashSet<String>,
+    ) -> Result<HashSet<String>> {
+        Absent.forget_unlisted_job_entries(db, repository, listed)
+    }
+
+    fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
+        Absent.queue_job(db, repository, job)
+    }
+}

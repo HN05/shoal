@@ -24,7 +24,7 @@ impl Runner {
         job: WaitingJob,
         run: JobRun,
     ) -> Result<QueuedJob> {
-        let spaces = daemon.present_spaces().await?;
+        let spaces = daemon.spaces().present_spaces().await?;
         let space_ids = run_spaces(&spaces, forge, repository_id, &run);
         Ok(QueuedJob {
             job,
@@ -40,12 +40,15 @@ impl Runner {
         daemon: &dyn Daemon,
     ) -> Result<HashMap<QueueEntryId, Vec<SpaceId>>> {
         let records = self.records.clone();
-        let waiting = self.store.read(move |tx| records.waiting_jobs(tx)).await?;
+        let waiting = self
+            .store
+            .read(move |tx| records.queue().waiting_jobs(tx))
+            .await?;
         let mut linked = HashMap::new();
         if waiting.is_empty() {
             return Ok(linked);
         }
-        let spaces = daemon.present_spaces().await?;
+        let spaces = daemon.spaces().present_spaces().await?;
         for (id, repository, mut job) in waiting {
             self.relink_job(&spaces, &repository, &mut job).await;
             linked.insert(id, job.space_ids);

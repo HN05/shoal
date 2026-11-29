@@ -7,7 +7,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::{Launch, LaunchSource};
-use shoal_runner::daemon::Agents;
+use shoal_runner::daemon::{Agents, Launches, Queue};
 
 use crate::{
     daemon::{capacity::Activity, manager::Manager},
@@ -16,6 +16,16 @@ use crate::{
 };
 
 impl Agents for Manager {
+    fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+        Box::pin(async move {
+            let mut spaces = self.agents.recorded_agent_spaces().await?;
+            spaces.extend(self.agents.queued_agent_workspaces().await?);
+            Ok(spaces)
+        })
+    }
+}
+
+impl Queue for Manager {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
         Box::pin(self.agents.queue_entries(self))
     }
@@ -37,6 +47,10 @@ impl Agents for Manager {
         Box::pin(self.agents.started_launch(entry))
     }
 
+    fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(self.agents.job_could_start(self))
+    }
+
     fn wake_admission(&self) {
         self.agents.agent_queue().wake();
     }
@@ -52,19 +66,9 @@ impl Agents for Manager {
             guard
         })
     }
+}
 
-    fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {
-        Box::pin(self.agents.job_could_start(self))
-    }
-
-    fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(async move {
-            let mut spaces = self.agents.recorded_agent_spaces().await?;
-            spaces.extend(self.agents.queued_agent_workspaces().await?);
-            Ok(spaces)
-        })
-    }
-
+impl Launches for Manager {
     fn launch(
         self: Arc<Self>,
         launch: Launch,

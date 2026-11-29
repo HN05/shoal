@@ -1,5 +1,15 @@
 //! What `shoal-runner` needs of the rest of the daemon for its triggers and
 //! the CI jobs it runs, which the daemon implements here.
+use std::sync::Arc;
+
+use shoal_daemon_base::notifications::Coordinators;
+use shoal_runner::daemon::{
+    Agents, Daemon, Executions, Hub, Launches, Leases, Permissions, Queue, Repositories, Settings,
+    Spaces, Stops, Usage, Workspaces,
+};
+
+use crate::daemon::manager::Manager;
+
 mod agents;
 mod executions;
 mod hub;
@@ -11,6 +21,64 @@ mod spaces;
 
 pub(crate) use records::RunnerRecords;
 pub(crate) use shoal_daemon_base::jobs::JobStop;
+
+impl Daemon for Manager {
+    fn repositories(&self) -> &dyn Repositories {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        self
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        self
+    }
+
+    fn launches(self: Arc<Self>) -> Arc<dyn Launches> {
+        self
+    }
+
+    fn permissions(&self) -> &dyn Permissions {
+        self
+    }
+
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn usage(&self) -> &dyn Usage {
+        self
+    }
+
+    fn executions(&self) -> &dyn Executions {
+        self
+    }
+
+    fn stops(&self) -> &dyn Stops {
+        self
+    }
+
+    fn workspaces(&self) -> &dyn Workspaces {
+        self
+    }
+
+    fn leases(&self) -> &dyn Leases {
+        self
+    }
+
+    fn hub(&self) -> &dyn Hub {
+        self
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        self
+    }
+}
 
 #[cfg(test)]
 mod tests;

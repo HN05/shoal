@@ -50,10 +50,10 @@ impl Runner {
                 continue;
             }
             // A job that ended meanwhile is gone with its workspace.
-            let Ok(mut workspace) = daemon.workspace_by_id(&job.workspace_id).await else {
+            let Ok(mut workspace) = daemon.spaces().workspace_by_id(&job.workspace_id).await else {
                 continue;
             };
-            workspace.usage = daemon.workspace_usage(&workspace.id);
+            workspace.usage = daemon.usage().workspace_usage(&workspace.id);
             workspace.job = Some(Box::new(job.job));
             workspaces.push(workspace);
         }
@@ -76,12 +76,12 @@ impl Runner {
     /// The entries of the jobs waiting to start, each linked to the spaces
     /// its run is for now.
     async fn linked_waiting_entries(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
-        let mut entries = daemon.queue_entries().await?;
+        let mut entries = daemon.queue().queue_entries().await?;
         entries.retain(|entry| entry.kind == QueueKind::Job && entry.state == QueueState::Queued);
         if entries.is_empty() {
             return Ok(entries);
         }
-        let spaces = daemon.present_spaces().await?;
+        let spaces = daemon.spaces().present_spaces().await?;
         for entry in &mut entries {
             if let (Some(job), Some(repository)) =
                 (entry.job.as_deref_mut(), entry.repository_id.as_ref())
@@ -98,7 +98,7 @@ impl Runner {
         if claimed.is_empty() {
             return Ok(claimed);
         }
-        let spaces = daemon.present_spaces().await?;
+        let spaces = daemon.spaces().present_spaces().await?;
         for job in &mut claimed {
             (self.relink_job(&spaces, &job.repository_id, &mut job.job)).await;
         }

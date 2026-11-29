@@ -22,7 +22,10 @@ impl Runner {
         for job in jobs {
             let running = match &job.execution_id {
                 Some(execution) => {
-                    (daemon.job_execution_runs(&job.workspace_id, execution)).await?
+                    (daemon
+                        .executions()
+                        .job_execution_runs(&job.workspace_id, execution))
+                    .await?
                 }
                 None if self.jobs.claiming(&job.id) => true,
                 None => self.adopt_job_execution(daemon, &job).await?,
@@ -59,7 +62,11 @@ impl Runner {
         if let Err(error) = self.delete_job_runner(job).await {
             log!("runner: {error:#}");
         }
-        if let Err(error) = daemon.remove_job_workspace(&job.workspace_id).await {
+        if let Err(error) = daemon
+            .workspaces()
+            .remove_job_workspace(&job.workspace_id)
+            .await
+        {
             let message = format!(
                 "The workspace of the ended CI job {} could not be removed: {error:#}",
                 job.job.job.name
@@ -74,7 +81,7 @@ impl Runner {
     /// workspace, naming it in the workspace's log; a stop that fails is
     /// logged, and the workspace's removal stops what it left.
     async fn stop_job_leftovers(&self, daemon: &dyn Daemon, job: &ClaimedJob) {
-        let stopped = match daemon.stop_job_processes(&job.workspace_id).await {
+        let stopped = match daemon.stops().stop_job_processes(&job.workspace_id).await {
             Ok(stopped) if stopped.is_empty() => return,
             Ok(stopped) => stopped,
             Err(error) => {
@@ -102,7 +109,11 @@ impl Runner {
     /// a restart cut short after its command started but before its
     /// execution was recorded, returning whether there is one.
     async fn adopt_job_execution(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<bool> {
-        let Some(execution) = daemon.workspace_execution(&job.workspace_id).await? else {
+        let Some(execution) = daemon
+            .executions()
+            .workspace_execution(&job.workspace_id)
+            .await?
+        else {
             return Ok(false);
         };
         self.record_job_execution(&job.id, execution).await?;

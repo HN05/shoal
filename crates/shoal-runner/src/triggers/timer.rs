@@ -35,7 +35,7 @@ impl Runner {
     ) -> Option<UnixTime> {
         let _firing = self.triggers.firing.lock().await;
         let mut next: Option<UnixTime> = None;
-        let fires_global = daemon.acts_on_global_config();
+        let fires_global = daemon.settings().acts_on_global_config();
         let triggers = self.configured_triggers(&**daemon).await.into_iter();
         for trigger in triggers.filter(|trigger| trigger.repository.is_some() || fires_global) {
             // A queued run whose wait ended launches before a new firing,

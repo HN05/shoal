@@ -4,7 +4,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_runner::daemon::Spaces;
+use shoal_runner::daemon::{Spaces, Usage};
 
 use crate::{
     daemon::manager::Manager,
@@ -16,10 +16,6 @@ impl Spaces for Manager {
         Box::pin(self.spaces.present_spaces(self))
     }
 
-    fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage> {
-        self.spaces.workspace_usage(id)
-    }
-
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>> {
         Box::pin(self.spaces.workspace_by_id(id))
     }
@@ -29,5 +25,11 @@ impl Spaces for Manager {
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, Result<SpaceId>> {
         Box::pin(async move { Ok(self.spaces.space(selector).await?.id) })
+    }
+}
+
+impl Usage for Manager {
+    fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage> {
+        self.spaces.workspace_usage(id)
     }
 }

@@ -19,7 +19,7 @@ use crate::{
     model::{QueueEntry, QueuedJob},
 };
 use shoal_forge::test_support::Server;
-use shoal_runner::daemon::Records as _;
+use shoal_runner::daemon::QueueRecords as _;
 use shoal_store::test_support::seeds;
 
 /// A Forgejo whose waiting jobs are `jobs`, each in the run its `run_id`

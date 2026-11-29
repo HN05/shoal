@@ -90,7 +90,10 @@ impl Runner {
         let (stopped, cancelled) =
             (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause)).await?;
         let reason = format!("stopped for {cause}");
-        (daemon.stop_job_runner(&job.workspace_id, reason.clone())).await?;
+        (daemon
+            .stops()
+            .stop_job_runner(&job.workspace_id, reason.clone()))
+        .await?;
         let (name, run) = match &taken {
             Ok(taken) => (taken.name.clone(), taken.run.to_string()),
             Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),
@@ -140,7 +143,7 @@ impl Runner {
             .filter_map(|job| Some((job.cut_off()?, job)))
             .collect();
         let handed = cut_off.iter().map(|(handed, _)| handed.clone()).collect();
-        if !daemon.hand_cut_off_jobs(handed).await? {
+        if !daemon.hub().hand_cut_off_jobs(handed).await? {
             return Ok(());
         }
         for (_, job) in &cut_off {
@@ -242,7 +245,10 @@ impl Runner {
             }
             Ok(())
         };
-        let stopped = (daemon.interrupt_job_processes(&job.workspace_id, first.boxed())).await?;
+        let stopped = (daemon
+            .stops()
+            .interrupt_job_processes(&job.workspace_id, first.boxed()))
+        .await?;
         Ok((stopped, cancelled))
     }
 
@@ -274,7 +280,7 @@ impl Runner {
     /// the job runs, whatever its claim's removal waits for.
     async fn job_execution_recorded(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<bool> {
         match &job.execution_id {
-            Some(execution) => daemon.execution_recorded(execution).await,
+            Some(execution) => daemon.executions().execution_recorded(execution).await,
             None => Ok(false),
         }
     }

@@ -1,5 +1,5 @@
-//! The interfaces through which the triggers and the runner reach the rest
-//! of the daemon.
+//! What the triggers and the runner need of the rest of the daemon, one
+//! interface per capability of the subsystem that provides it.
 use shoal_store::Write;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -16,6 +16,7 @@ use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
 };
+use shoal_interface_derive::interface;
 use shoal_protocol::{
     config::permissions::PermissionKey,
     events::StoppedProcess,
@@ -27,13 +28,32 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 
+/// The rest of the daemon, which each operation that reaches beyond the
+/// triggers and the runner takes, as one interface per capability.
+pub trait Daemon: Send + Sync {
+    fn repositories(&self) -> &dyn Repositories;
+    fn settings(&self) -> &dyn Settings;
+    fn queue(&self) -> &dyn Queue;
+    fn agents(&self) -> &dyn Agents;
+    /// The launches, which take the daemon they run in along.
+    fn launches(self: Arc<Self>) -> Arc<dyn Launches>;
+    fn permissions(&self) -> &dyn Permissions;
+    fn spaces(&self) -> &dyn Spaces;
+    fn usage(&self) -> &dyn Usage;
+    fn executions(&self) -> &dyn Executions;
+    fn stops(&self) -> &dyn Stops;
+    fn workspaces(&self) -> &dyn Workspaces;
+    fn leases(&self) -> &dyn Leases;
+    fn hub(&self) -> &dyn Hub;
+    fn coordinators(&self) -> &dyn Coordinators;
+}
+
+/// The registered repositories.
+#[interface]
 pub trait Repositories: Send + Sync {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
 
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>>;
-
-    fn repository_layers<'a>(&'a self, id: &'a RepositoryId)
-    -> BoxFuture<'a, Result<ConfigLayers>>;
 
     /// The repository a request made in `context` acts in: none without a
     /// context, or for a chat without a repository.
@@ -42,22 +62,36 @@ pub trait Repositories: Send + Sync {
         context: Option<ItemContext>,
     ) -> BoxFuture<'_, Result<Option<RepositoryId>>>;
 
+    /// Refuse the registered repository `id` while it is being removed.
+    fn ensure_repository_available<'a>(&'a self, id: &'a RepositoryId)
+    -> BoxFuture<'a, Result<()>>;
+}
+
+/// The settings of repositories and workspaces, after their config layers.
+#[interface]
+pub trait Settings: Send + Sync {
+    fn repository_layers<'a>(&'a self, id: &'a RepositoryId)
+    -> BoxFuture<'a, Result<ConfigLayers>>;
+
     fn repository_settings_from<'a>(
         &'a self,
         config: &'a Config,
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<Effective>>;
 
-    /// Refuse the registered repository `id` while it is being removed.
-    fn ensure_repository_available<'a>(&'a self, id: &'a RepositoryId)
-    -> BoxFuture<'a, Result<()>>;
+    fn workspace_settings<'a>(
+        &'a self,
+        workspace: &'a Workspace,
+    ) -> BoxFuture<'a, Result<Effective>>;
 
     /// Whether this daemon acts on what the global config sets up for the
     /// machine, such as its global triggers and its webhook listener.
     fn acts_on_global_config(&self) -> bool;
 }
 
-pub trait Agents: Send + Sync {
+/// The agent queue, which admits agents and CI jobs.
+#[interface]
+pub trait Queue: Send + Sync {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>>;
 
     /// The agent queue's entries that wait or start, not those that failed.
@@ -68,9 +102,6 @@ pub trait Agents: Send + Sync {
         &'a self,
         entry: &'a QueueEntryId,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
-
-    /// The spaces whose agent runs or waits in the agent queue.
-    fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 
     /// Whether some CI job could start now beside the agents and jobs in
     /// use.
@@ -86,7 +117,18 @@ pub trait Agents: Send + Sync {
     /// Hold the agent queue's admission until the guard drops, so a
     /// suspension waits for what admission records meanwhile.
     fn lock_admission(&self) -> BoxFuture<'_, Box<dyn Send + '_>>;
+}
 
+/// The agents the daemon tracks.
+#[interface]
+pub trait Agents: Send + Sync {
+    /// The spaces whose agent runs or waits in the agent queue.
+    fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+}
+
+/// The launches of agents, as `shoal start` makes them.
+#[interface]
+pub trait Launches: Send + Sync {
     /// Launch `launch` as the user, through the operation `shoal start`
     /// uses, from `source`: the space it opens.
     fn launch(
@@ -96,6 +138,8 @@ pub trait Agents: Send + Sync {
     ) -> BoxFuture<'static, Result<SpaceId>>;
 }
 
+/// The permissions that decide what callers may do.
+#[interface]
 pub trait Permissions: Send + Sync {
     /// Let `caller` take `action`, which `key` governs, in `repository`:
     /// an error refuses it, or makes it an approval request.
@@ -108,12 +152,11 @@ pub trait Permissions: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
+/// The spaces of this machine.
+#[interface]
 pub trait Spaces: Send + Sync {
     /// The spaces this machine has.
     fn present_spaces(&self) -> BoxFuture<'_, Result<Vec<Space>>>;
-
-    /// What the workspace `id` used at its latest usage sample.
-    fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage>;
 
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>>;
 
@@ -121,14 +164,16 @@ pub trait Spaces: Send + Sync {
     -> BoxFuture<'a, Result<SpaceId>>;
 }
 
-pub trait Executions: Send + Sync {
-    /// Stop every process of the job workspace `id` but its runner,
-    /// leftovers whose parent is gone included, returning what it stopped.
-    fn stop_job_processes<'a>(
-        &'a self,
-        id: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>>;
+/// What workspaces use, as the daemon samples it.
+#[interface]
+pub trait Usage: Send + Sync {
+    /// What the workspace `id` used at its latest usage sample.
+    fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage>;
+}
 
+/// The executions that run jobs.
+#[interface]
+pub trait Executions: Send + Sync {
     /// Whether the execution `id` of a job in the workspace `workspace` may
     /// still run, which the daemon proves from its processes.
     fn job_execution_runs<'a>(
@@ -159,6 +204,17 @@ pub trait Executions: Send + Sync {
         log: PathBuf,
         command: JobCommand,
     ) -> BoxFuture<'a, Result<ExecutionId>>;
+}
+
+/// The stops of jobs' executions and of their processes.
+#[interface]
+pub trait Stops: Send + Sync {
+    /// Stop every process of the job workspace `id` but its runner,
+    /// leftovers whose parent is gone included, returning what it stopped.
+    fn stop_job_processes<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Vec<StoppedProcess>>>;
 
     /// Stop every process of the job workspace `id` but its runner, as
     /// [`Self::stop_job_processes`] does. It reserves the workspace's lifecycle
@@ -175,6 +231,8 @@ pub trait Executions: Send + Sync {
     fn stop_job_runner<'a>(&'a self, id: &'a SpaceId, reason: String) -> BoxFuture<'a, Result<()>>;
 }
 
+/// The workspaces jobs run in.
+#[interface]
 pub trait Workspaces: Send + Sync {
     /// Move the job workspace `id` to `commit`, fetched by `reference` when
     /// it is not there yet.
@@ -200,12 +258,19 @@ pub trait Workspaces: Send + Sync {
         commit: &'a CommitId,
         reference: Option<&'a str>,
     ) -> BoxFuture<'a, Result<Box<dyn RecordedJobWorkspace<'a> + 'a>>>;
+}
 
-    fn workspace_settings<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<Effective>>;
+/// A job workspace recorded and not yet checked out, which holds its
+/// repository's Git gate until it is or it drops.
+pub trait RecordedJobWorkspace<'a>: Send {
+    fn id(&self) -> &SpaceId;
 
+    fn check_out(self: Box<Self>) -> BoxFuture<'a, Result<Workspace>>;
+}
+
+/// The leases of resource pools, which jobs hold.
+#[interface]
+pub trait Leases: Send + Sync {
     /// Take one lease named `name` from `pool` for the job workspace `id`,
     /// returning whether the pool had one; a pool that needs approval
     /// fails, since a job cannot ask for it.
@@ -217,14 +282,8 @@ pub trait Workspaces: Send + Sync {
     ) -> BoxFuture<'a, Result<bool>>;
 }
 
-/// A job workspace recorded and not yet checked out, which holds its
-/// repository's Git gate until it is or it drops.
-pub trait RecordedJobWorkspace<'a>: Send {
-    fn id(&self) -> &SpaceId;
-
-    fn check_out(self: Box<Self>) -> BoxFuture<'a, Result<Workspace>>;
-}
-
+/// The hub, which reruns and ranks the CI jobs of its machines.
+#[interface]
 pub trait Hub: Send + Sync {
     /// Hand the hub `jobs`, which this machine cut off, to rerun in its
     /// place, returning whether it keeps them now: false on the hub's own
@@ -235,16 +294,6 @@ pub trait Hub: Send + Sync {
     /// CI job of `repository`: 0 in no hub. It fails while the hub cannot
     /// be asked.
     fn rank_job<'a>(&'a self, repository: &'a Repository) -> BoxFuture<'a, Result<usize>>;
-}
-
-pub trait Daemon:
-    Repositories + Agents + Permissions + Spaces + Workspaces + Executions + Hub + Coordinators
-{
-}
-
-impl<T> Daemon for T where
-    T: Repositories + Agents + Permissions + Spaces + Workspaces + Executions + Hub + Coordinators
-{
 }
 
 /// The executions the daemon records: their IDs and the spaces they run in.
@@ -260,9 +309,17 @@ pub struct WaitingEntry {
     pub job: QueuedJob,
 }
 
-/// The agent queue's rows the runner changes in its own transaction. Its
-/// methods run on the store's thread, so they return no futures.
+/// The records of other subsystems the runner reads and writes in its own
+/// transactions, one interface per subsystem. Their methods run on the
+/// store's thread, so they return no futures.
 pub trait Records: Send + Sync {
+    fn queue(&self) -> &dyn QueueRecords;
+    fn executions(&self) -> &dyn ExecutionRecords;
+}
+
+/// The agent queue's rows the runner changes.
+#[interface]
+pub trait QueueRecords: Send + Sync {
     fn forget_job_entries(&self, db: &Write<'_>, repository: &RepositoryId) -> Result<()>;
 
     fn waiting_jobs(&self, db: &Connection)
@@ -278,10 +335,6 @@ pub trait Records: Send + Sync {
         &self,
         db: &Connection,
     ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>;
-
-    /// The executions the daemon records, running or awaiting
-    /// reattachment.
-    fn recorded_executions(&self, db: &Connection) -> Result<RecordedExecutions>;
 
     fn remove_queue_entry(&self, db: &Write<'_>, id: &QueueEntryId) -> Result<()>;
 
@@ -304,4 +357,12 @@ pub trait Records: Send + Sync {
     /// Queue `job` of `repository` behind the work already waiting; its
     /// rank decides when it starts.
     fn queue_job(&self, db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()>;
+}
+
+/// The executions' records.
+#[interface]
+pub trait ExecutionRecords: Send + Sync {
+    /// The executions the daemon records, running or awaiting
+    /// reattachment.
+    fn recorded_executions(&self, db: &Connection) -> Result<RecordedExecutions>;
 }

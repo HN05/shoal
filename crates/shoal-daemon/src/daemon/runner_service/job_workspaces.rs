@@ -8,10 +8,9 @@ use shoal_protocol::{
     space_names::{SpaceName, SpaceSelector},
 };
 use shoal_refs::CommitId;
-use shoal_runner::daemon::{RecordedJobWorkspace, Workspaces};
+use shoal_runner::daemon::{Leases, RecordedJobWorkspace, Workspaces};
 
 use crate::{
-    config::Effective,
     daemon::{allocation::Allocation, manager::Manager, workspace::commits},
     model::Workspace,
     removal::{InspectionPolicy, UnsavedWork},
@@ -60,14 +59,9 @@ impl Workspaces for Manager {
             Ok(recorded)
         })
     }
+}
 
-    fn workspace_settings<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<Effective>> {
-        Box::pin(self.repositories.workspace_settings(self, workspace))
-    }
-
+impl Leases for Manager {
     fn hold_permit<'a>(
         &'a self,
         id: &'a SpaceId,

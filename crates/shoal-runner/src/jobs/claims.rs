@@ -63,7 +63,7 @@ struct Claimed<'a> {
 impl Runner {
     /// The job entries admission admitted, which the runner claims.
     pub async fn admitted_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
-        Ok((daemon.queue_entries().await?)
+        Ok((daemon.queue().queue_entries().await?)
             .into_iter()
             .filter(|entry| entry.kind == QueueKind::Job && entry.state == QueueState::Starting)
             .collect())
@@ -95,7 +95,9 @@ impl Runner {
             );
             let about = About::named(Some(&entry.name));
             let alert = NewAlert::shoal(AlertKind::RunnerFailed, about, message);
-            self.notifications.notify(daemon, alert).await;
+            self.notifications
+                .notify(daemon.coordinators(), alert)
+                .await;
         }
     }
 
@@ -103,11 +105,14 @@ impl Runner {
         let job = entry.job.as_deref().context("the entry names no job")?;
         let repository = entry.job_repository()?;
         let config = self.config();
-        let settings = daemon.repository_settings_from(&config, repository).await?;
+        let settings = daemon
+            .settings()
+            .repository_settings_from(&config, repository)
+            .await?;
         if !settings.runner.enabled {
             return Ok(Claim::Withdrawn);
         }
-        if daemon.queue_suspended() {
+        if daemon.queue().queue_suspended() {
             return Ok(Claim::Suspended);
         }
         let registration = (self.runner_registration(repository).await?)
@@ -163,8 +168,12 @@ impl Runner {
     ) -> Result<Box<dyn RecordedJobWorkspace<'a> + 'a>> {
         let names = (entry.name.as_str(), SpaceName::derive(&job.job.name, "ci"));
         let reference = job.run.reference.as_deref();
-        let recorded =
-            daemon.record_job_workspace(entry.job_repository()?, names, &job.run.commit, reference);
+        let recorded = daemon.workspaces().record_job_workspace(
+            entry.job_repository()?,
+            names,
+            &job.run.commit,
+            reference,
+        );
         let recorded = recorded.await?;
         let id = recorded.id().clone();
         if let Err(error) = self.record_claim(daemon, entry, &id, forge, job).await {
@@ -179,6 +188,7 @@ impl Runner {
     async fn start_claimed(&self, daemon: &dyn Daemon, claim: Claimed<'_>) -> Result<Claim> {
         if let Some(pool) = &claim.runner.permit
             && !daemon
+                .leases()
                 .hold_permit(&claim.workspace.id, pool, PERMIT)
                 .await?
         {
@@ -188,8 +198,8 @@ impl Runner {
         // Held until the launch is recorded, so a system shutdown, which
         // suspends the queue under the same gate, either stops the job with
         // the rest or finds it not started.
-        let _admission = daemon.lock_admission().await;
-        if daemon.queue_suspended() {
+        let _admission = daemon.queue().lock_admission().await;
+        if daemon.queue().queue_suspended() {
             return Ok(Claim::Suspended);
         }
         self.take_over_entry(&claim.entry.id).await?;
@@ -227,6 +237,7 @@ impl Runner {
         let log = self.job_directory(&claim.entry.id).join("job.log");
         let command = at_low_priority(command);
         let execution = daemon
+            .executions()
             .launch_job_command(claim.workspace, log, command)
             .await?;
         self.record_job_execution(&claim.entry.id, execution).await
@@ -272,7 +283,7 @@ impl Runner {
     async fn take_over_entry(&self, id: &shoal_ids::queue_entry_ids::QueueEntryId) -> Result<()> {
         let (records, id) = (self.records.clone(), id.to_owned());
         self.store
-            .write(move |db| records.remove_queue_entry(db, &id))
+            .write(move |db| records.queue().remove_queue_entry(db, &id))
             .await
     }
 
@@ -335,7 +346,7 @@ impl Runner {
         let (records, id) = (self.records.clone(), entry.id.clone());
         let returned = self
             .store
-            .write(move |db| records.return_job_entry(db, &id));
+            .write(move |db| records.queue().return_job_entry(db, &id));
         if let Err(error) = returned.await {
             log!("runner: {error:#}");
         }
@@ -353,7 +364,7 @@ impl Runner {
         );
         self.store
             .write(move |tx| {
-                records.remove_queue_entry(tx, &id)?;
+                records.queue().remove_queue_entry(tx, &id)?;
                 tx.execute(
                     "INSERT OR IGNORE INTO ci_passed_jobs(repository_id,handle) VALUES (?1,?2)",
                     params![repository, handle],
@@ -367,7 +378,7 @@ impl Runner {
 /// Remove the job workspace `id` that a claim could not use, logging a
 /// removal that fails.
 async fn discard_job_workspace(daemon: &dyn Daemon, id: &SpaceId) {
-    if let Err(error) = daemon.remove_job_workspace(id).await {
+    if let Err(error) = daemon.workspaces().remove_job_workspace(id).await {
         log!("runner: {error:#}");
     }
 }
@@ -380,7 +391,7 @@ async fn preset_job_environment(
     daemon: &dyn Daemon,
     workspace: &Workspace,
 ) -> Result<BTreeMap<String, String>> {
-    let settings = daemon.workspace_settings(workspace).await?;
+    let settings = daemon.settings().workspace_settings(workspace).await?;
     let names = settings.setup.presets.as_deref().unwrap_or_default();
     Ok(presets::job_environment(names, &settings.env))
 }

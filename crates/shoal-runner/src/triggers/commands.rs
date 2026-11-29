@@ -20,7 +20,7 @@ impl Runner {
         daemon: &dyn Daemon,
         context: Option<ItemContext>,
     ) -> Result<Vec<TriggerStatus>> {
-        let repository = daemon.context_repository(context).await?;
+        let repository = daemon.repositories().context_repository(context).await?;
         let now = UnixTime::now();
         let mut statuses = Vec::new();
         for trigger in self.triggers_of(daemon, repository.as_ref()).await? {
@@ -93,11 +93,14 @@ impl Runner {
         action: TriggerAction,
         caller: Option<&Caller>,
     ) -> Result<Configured> {
-        let repository = daemon.context_repository(context).await?;
+        let repository = daemon.repositories().context_repository(context).await?;
         let trigger = (self.named_trigger(daemon, repository.as_ref(), name)).await?;
         let described = format!("{action} the {}", trigger.label());
         let acts_in = trigger.repository.clone().or(repository);
-        (daemon.authorize(caller, PermissionKey::Triggers, described, acts_in)).await?;
+        (daemon
+            .permissions()
+            .authorize(caller, PermissionKey::Triggers, described, acts_in))
+        .await?;
         Ok(trigger)
     }
 

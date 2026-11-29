@@ -7,9 +7,9 @@ use crate::stand_in::Fixture;
 /// runner first saw it with the hub ranking this machine at `rank`, none for
 /// a hub that never answers.
 async fn deferred_at(fixture: &Fixture, rank: Option<Result<usize, String>>) -> Option<usize> {
-    *fixture.daemon.rank.lock().unwrap() = rank;
+    *fixture.recorded.rank.lock().unwrap() = rank;
     let daemon = fixture.daemon();
-    let repository = &fixture.daemon.repository;
+    let repository = &fixture.recorded.repository;
     let ahead = fixture.runner.job_rank(&*daemon, repository).await;
     let deferrals = &fixture.runner.jobs.deferrals;
     deferrals.defer(&repository.id, "h1", ahead);

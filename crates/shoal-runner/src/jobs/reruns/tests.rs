@@ -31,11 +31,11 @@ async fn the_hub_takes_the_jobs_cut_off_and_this_machine_forgets_them() {
     let fixture = Fixture::new("").await;
     record(&fixture, 1, Some("the machine going to sleep")).await;
     record(&fixture, 2, None).await;
-    *fixture.daemon.handed.lock().unwrap() = Some(Vec::new());
+    *fixture.recorded.handed.lock().unwrap() = Some(Vec::new());
     (fixture.runner.hand_over_cut_off_jobs(&*fixture.daemon))
         .await
         .unwrap();
-    let handed = fixture.daemon.handed.lock().unwrap().clone().unwrap();
+    let handed = fixture.recorded.handed.lock().unwrap().clone().unwrap();
     let handed: Vec<_> = handed.into_iter().map(|job| job.name).collect();
     assert_eq!(handed, ["job 1"]);
     assert_eq!(waiting(&fixture).await, ["job 2"]);

@@ -1,33 +1,26 @@
-//! A stand-in for the rest of the daemon, which the tests of the triggers
-//! and the runner build the service over, with one registered repository.
+//! The service over stand-ins for the rest of the daemon, which the tests
+//! of the triggers and the runner build, with one registered repository.
+//! Each interface is `Absent` unless the fixture's records stand in for it.
 use shoal_core::test_support::git;
 use shoal_daemon_base::forge_access::ForgeAccess;
-use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use futures_util::future::BoxFuture;
-use rusqlite::Connection;
-use shoal_core::config::{
-    Config, Effective,
-    repo::{self, ConfigLayers},
-};
+use shoal_core::config::repo::{self, ConfigLayers};
 use shoal_daemon_base::{
-    alerts::{NewAlert, Sent},
-    callers::Caller,
+    Absent,
     config_state::ConfigState,
     gates::Gates,
-    notifications::{Coordinators, Notifications, Source},
+    notifications::{Coordinators, Notifications},
 };
 use shoal_forge_types::backends::ForgeKind;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    config::permissions::PermissionKey,
     hub::reruns::CutOffJob,
-    launches::{Launch, LaunchSource},
-    model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
+    launches::Launch,
+    model::{QueuedJob, Repository, Space},
     paths::Paths,
     protocol::ItemContext,
 };
@@ -36,21 +29,40 @@ use shoal_store::test_support::seeds;
 
 use crate::{
     Runner,
-    daemon::{Agents, Daemon, Permissions, Records, Repositories, Spaces, WaitingEntry},
+    daemon::{
+        Agents, Daemon, ExecutionRecords, Executions, Hub, Launches, Leases, Permissions, Queue,
+        QueueRecords, Records, Repositories, Settings, Spaces, Stops, Usage, Workspaces,
+    },
 };
 
-/// The service over a stand-in daemon with one registered repository.
+mod agents;
+mod coordinators;
+mod execution_records;
+mod hub;
+mod launches;
+mod permissions;
+mod queue;
+mod queue_records;
+mod repositories;
+mod settings;
+mod spaces;
+mod usage;
+
+/// The service over the stand-ins of the fixture's records, with one
+/// registered repository.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) runner: Arc<Runner>,
-    pub(crate) daemon: Arc<StandIn>,
+    pub(crate) daemon: Arc<Supplied>,
+    /// What the stand-ins record of the rest of the daemon.
+    pub(crate) recorded: Recorded,
 }
 
 impl Fixture {
     /// Make the repository's checkout one whose `origin` is the forge
     /// repository at `url`, on a host that serves `kind`.
     pub(crate) fn place_on_forge(&self, url: &str, kind: ForgeKind) {
-        let path = &self.daemon.repository.path;
+        let path = &self.recorded.repository.path;
         std::fs::create_dir_all(path).unwrap();
         git(path, &["init", "-q"]);
         git(path, &["remote", "add", "origin", url]);
@@ -61,6 +73,12 @@ impl Fixture {
     /// A registered repository whose local config is `local`, under a
     /// global config without triggers.
     pub(crate) async fn new(local: &str) -> Self {
+        Self::supplying(local, |_| {}).await
+    }
+
+    /// [`Self::new`] over the stand-ins `supply` puts in place of the
+    /// fixture's own.
+    pub(crate) async fn supplying(local: &str, supply: impl FnOnce(&mut Supplied)) -> Self {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("repo");
         let repository = Repository {
@@ -74,7 +92,7 @@ impl Fixture {
             shared_url: None,
         };
         let config = shoal_core::test_support::global_config("");
-        let daemon = Arc::new(StandIn {
+        let recorded = Recorded(Arc::new(State {
             repository,
             config: Arc::new(ConfigState::new(config)),
             tracked: Mutex::new(String::new()),
@@ -92,9 +110,12 @@ impl Fixture {
             executions: Mutex::default(),
             handed: Mutex::default(),
             rank: Mutex::new(Some(Ok(0))),
-        });
-        let runner = runner(&root, &daemon).await;
-        let record = daemon.repository.clone();
+        }));
+        let mut daemon = Supplied::recorded(&recorded);
+        supply(&mut daemon);
+        let daemon = Arc::new(daemon);
+        let runner = runner(&root, &recorded).await;
+        let record = recorded.repository.clone();
         (runner.store)
             .write(move |tx| seeds::repository(tx, &record))
             .await
@@ -103,17 +124,18 @@ impl Fixture {
             root,
             runner,
             daemon,
+            recorded,
         }
     }
 
     /// The service as a daemon started again over the same store has it.
     pub(crate) async fn restarted(&self) -> Arc<Runner> {
-        runner(&self.root, &self.daemon).await
+        runner(&self.root, &self.recorded).await
     }
 
     pub(crate) fn configure(&self, text: &str) {
         let config = shoal_core::test_support::global_config(text);
-        self.daemon.config.publish(config);
+        self.recorded.config.publish(config);
     }
 
     pub(crate) fn daemon(&self) -> Arc<dyn Daemon> {
@@ -122,11 +144,11 @@ impl Fixture {
 
     /// The context of a request made in the repository's checkout.
     pub(crate) fn context(&self) -> Option<ItemContext> {
-        Some(ItemContext::Checkout(self.daemon.repository.id.clone()))
+        Some(ItemContext::Checkout(self.recorded.repository.id.clone()))
     }
 
     pub(crate) fn repository(&self) -> &RepositoryId {
-        &self.daemon.repository.id
+        &self.recorded.repository.id
     }
 
     /// Record the claim `id` of `job` in a workspace of its own named
@@ -192,28 +214,27 @@ impl Fixture {
     }
 }
 
-/// The service over the store in `root`, reading the config of `daemon`
-/// and changing its queue rows.
-async fn runner(root: &tempfile::TempDir, daemon: &Arc<StandIn>) -> Arc<Runner> {
+/// The service over the store in `root`, reading the config `recorded`
+/// holds and changing the queue rows it records.
+async fn runner(root: &tempfile::TempDir, recorded: &Recorded) -> Arc<Runner> {
     let path = root.path().join("state.sqlite3");
     let store = shoal_store::test_support::unsynced_store(path)
         .await
         .unwrap();
     let gates = Arc::new(Gates::default());
-    let forges = ForgeAccess::new(store.clone(), gates.clone(), daemon.config.clone());
+    let forges = ForgeAccess::new(store.clone(), gates.clone(), recorded.config.clone());
     Arc::new(Runner::new(
         store.clone(),
         gates,
-        daemon.config.clone(),
+        recorded.config.clone(),
         Arc::new(Notifications::new(store)),
         Arc::new(forges),
-        daemon.clone(),
+        Arc::new(SuppliedRecords::recorded(recorded)),
         Paths::for_test(root.path()),
     ))
 }
 
-/// A daemon with one registered repository.
-pub(crate) struct StandIn {
+pub(crate) struct State {
     pub(crate) repository: Repository,
     config: Arc<ConfigState>,
     pub(crate) tracked: Mutex<String>,
@@ -244,7 +265,7 @@ pub(crate) struct StandIn {
     pub(crate) rank: Mutex<Option<Result<usize, String>>>,
 }
 
-impl StandIn {
+impl State {
     pub(crate) fn tasks(&self) -> Vec<Vec<String>> {
         let launched = self.launched.lock().unwrap();
         launched
@@ -277,333 +298,148 @@ impl StandIn {
     }
 }
 
-impl Repositories for StandIn {
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        let mut repository = self.repository.clone();
-        repository.contribution = self.contribution.load(Ordering::Relaxed);
-        Box::pin(async move { Ok(vec![repository]) })
-    }
+/// What the fixture records of the rest of the daemon, which its own
+/// stand-ins read.
+#[derive(Clone)]
+pub(crate) struct Recorded(Arc<State>);
 
-    fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>> {
-        Box::pin(async move {
-            let repositories = self.repositories().await?;
-            (repositories.into_iter())
-                .find(|repository| repository.id == *id)
-                .ok_or_else(|| anyhow::anyhow!("no repository {id}"))
-        })
-    }
+impl std::ops::Deref for Recorded {
+    type Target = State;
 
-    fn repository_layers<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<ConfigLayers>> {
-        let layers = self.layers();
-        Box::pin(async move { layers })
-    }
-
-    fn repository_settings_from<'a>(
-        &'a self,
-        config: &'a Config,
-        _: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Effective>> {
-        let layers = self.layers();
-        Box::pin(async move { config.resolve(&layers?) })
-    }
-
-    fn ensure_repository_available<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<()>> {
-        let removing = self.removing.load(Ordering::Relaxed);
-        Box::pin(async move {
-            anyhow::ensure!(!removing, "repository {id} is being removed");
-            Ok(())
-        })
-    }
-
-    /// Every request made with a context acts in the repository.
-    fn context_repository(
-        &self,
-        context: Option<ItemContext>,
-    ) -> BoxFuture<'_, Result<Option<RepositoryId>>> {
-        let repository = context.map(|_| self.repository.id.clone());
-        Box::pin(async move { Ok(repository) })
-    }
-
-    fn acts_on_global_config(&self) -> bool {
-        true
+    fn deref(&self) -> &State {
+        &self.0
     }
 }
 
-impl Agents for StandIn {
-    /// The stand-in's queue lists no entries.
-    fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
+/// One stand-in per interface the triggers and the runner take of the rest
+/// of the daemon.
+pub(crate) struct Supplied {
+    repositories: Box<dyn Repositories>,
+    settings: Box<dyn Settings>,
+    queue: Box<dyn Queue>,
+    agents: Box<dyn Agents>,
+    launches: Arc<dyn Launches>,
+    permissions: Box<dyn Permissions>,
+    spaces: Box<dyn Spaces>,
+    pub(crate) usage: Box<dyn Usage>,
+    executions: Box<dyn Executions>,
+    stops: Box<dyn Stops>,
+    workspaces: Box<dyn Workspaces>,
+    leases: Box<dyn Leases>,
+    hub: Box<dyn Hub>,
+    coordinators: Box<dyn Coordinators>,
+}
 
-    fn live_queue_entries(&self) -> BoxFuture<'_, Result<HashSet<QueueEntryId>>> {
-        let queue = self.queue.lock().unwrap().clone();
-        Box::pin(async move { Ok(queue) })
-    }
-
-    fn started_launch<'a>(
-        &'a self,
-        entry: &'a QueueEntryId,
-    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        let opened = self.opened.lock().unwrap().get(entry).cloned();
-        Box::pin(async move { Ok(opened) })
-    }
-
-    fn wake_admission(&self) {}
-
-    /// The stand-in's queue is never suspended.
-    fn queue_suspended(&self) -> bool {
-        false
-    }
-
-    fn lock_admission(&self) -> BoxFuture<'_, Box<dyn Send + '_>> {
-        Box::pin(async { Box::new(()) as Box<dyn Send> })
-    }
-
-    fn job_could_start(&self) -> BoxFuture<'_, Result<bool>> {
-        let could = self.could_start.load(Ordering::Relaxed);
-        Box::pin(async move { Ok(could) })
-    }
-
-    fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        let agents = self.agents.lock().unwrap().clone();
-        Box::pin(async move { Ok(agents) })
-    }
-
-    fn launch(
-        self: Arc<Self>,
-        launch: Launch,
-        _: LaunchSource,
-    ) -> BoxFuture<'static, Result<SpaceId>> {
-        Box::pin(async move {
-            let space = SpaceId::generate();
-            self.launched.lock().unwrap().push((space.clone(), launch));
-            self.run_agent(&space);
-            Ok(space)
-        })
+impl Supplied {
+    /// The fixture's records for the repository, its settings, the agent
+    /// queue, the agents, their launches, the spaces and the hub; the user
+    /// as every caller; no coordinator; and `Absent` for the rest.
+    fn recorded(recorded: &Recorded) -> Self {
+        Self {
+            repositories: Box::new(recorded.clone()),
+            settings: Box::new(recorded.clone()),
+            queue: Box::new(recorded.clone()),
+            agents: Box::new(recorded.clone()),
+            launches: Arc::new(recorded.clone()),
+            permissions: Box::new(permissions::User),
+            spaces: Box::new(recorded.clone()),
+            usage: Box::new(Absent),
+            executions: Box::new(Absent),
+            stops: Box::new(Absent),
+            workspaces: Box::new(Absent),
+            leases: Box::new(Absent),
+            hub: Box::new(recorded.clone()),
+            coordinators: Box::new(coordinators::Uncoordinated),
+        }
     }
 }
 
-/// The user, whose every action goes ahead.
-impl Permissions for StandIn {
-    fn authorize<'a>(
-        &'a self,
-        _: Option<&'a Caller>,
-        _: PermissionKey,
-        _: String,
-        _: Option<RepositoryId>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+/// Supply usage samples of no workspace.
+pub(crate) fn unsampled(daemon: &mut Supplied) {
+    daemon.usage = Box::new(usage::Unsampled);
+}
+
+impl Daemon for Supplied {
+    fn repositories(&self) -> &dyn Repositories {
+        &*self.repositories
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        &*self.settings
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        &*self.queue
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        &*self.agents
+    }
+
+    fn launches(self: Arc<Self>) -> Arc<dyn Launches> {
+        self.launches.clone()
+    }
+
+    fn permissions(&self) -> &dyn Permissions {
+        &*self.permissions
+    }
+
+    fn spaces(&self) -> &dyn Spaces {
+        &*self.spaces
+    }
+
+    fn usage(&self) -> &dyn Usage {
+        &*self.usage
+    }
+
+    fn executions(&self) -> &dyn Executions {
+        &*self.executions
+    }
+
+    fn stops(&self) -> &dyn Stops {
+        &*self.stops
+    }
+
+    fn workspaces(&self) -> &dyn Workspaces {
+        &*self.workspaces
+    }
+
+    fn leases(&self) -> &dyn Leases {
+        &*self.leases
+    }
+
+    fn hub(&self) -> &dyn Hub {
+        &*self.hub
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        &*self.coordinators
     }
 }
 
-impl crate::daemon::Hub for StandIn {
-    fn hand_cut_off_jobs(&self, jobs: Vec<CutOffJob>) -> BoxFuture<'_, Result<bool>> {
-        let mut handed = self.handed.lock().unwrap();
-        let kept = handed.as_mut().map(|handed| handed.extend(jobs)).is_some();
-        Box::pin(async move { Ok(kept) })
-    }
+/// One stand-in per subsystem whose records the runner reads and writes.
+struct SuppliedRecords {
+    queue: Box<dyn QueueRecords>,
+    executions: Box<dyn ExecutionRecords>,
+}
 
-    fn rank_job<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, Result<usize>> {
-        let rank = self.rank.lock().unwrap().clone();
-        Box::pin(async move {
-            match rank {
-                Some(rank) => rank.map_err(anyhow::Error::msg),
-                None => std::future::pending().await,
-            }
-        })
+impl SuppliedRecords {
+    /// The fixture's records of the agent queue's rows and the executions.
+    fn recorded(recorded: &Recorded) -> Self {
+        Self {
+            queue: Box::new(recorded.clone()),
+            executions: Box::new(recorded.clone()),
+        }
     }
 }
 
-impl Spaces for StandIn {
-    fn present_spaces(&self) -> BoxFuture<'_, Result<Vec<Space>>> {
-        let spaces = self.spaces.lock().unwrap().clone();
-        Box::pin(async move { Ok(spaces) })
+impl Records for SuppliedRecords {
+    fn queue(&self) -> &dyn QueueRecords {
+        &*self.queue
     }
 
-    /// No workspace has a usage sample.
-    fn workspace_usage(&self, _: &SpaceId) -> Option<WorkspaceUsage> {
-        None
-    }
-
-    fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>> {
-        Box::pin(async move { anyhow::bail!("no workspace {id}") })
-    }
-
-    /// A selector by ID names that space.
-    fn select_space_id<'a>(
-        &'a self,
-        selector: &'a shoal_protocol::space_names::SpaceSelector,
-    ) -> BoxFuture<'a, Result<SpaceId>> {
-        Box::pin(async move {
-            (selector.given_id().cloned()).ok_or_else(|| anyhow::anyhow!("no space {selector}"))
-        })
-    }
-}
-
-/// The stand-in runs no job processes.
-impl crate::daemon::Executions for StandIn {
-    fn stop_job_processes<'a>(
-        &'a self,
-        _: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Vec<shoal_protocol::events::StoppedProcess>>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-
-    fn launch_job_command<'a>(
-        &'a self,
-        _: &'a Workspace,
-        _: std::path::PathBuf,
-        _: shoal_forge::ci::runner::JobCommand,
-    ) -> BoxFuture<'a, Result<shoal_ids::execution_ids::ExecutionId>> {
-        Box::pin(async { anyhow::bail!("the stand-in launches no job commands") })
-    }
-
-    fn interrupt_job_processes<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        first: BoxFuture<'a, Result<()>>,
-    ) -> BoxFuture<'a, Result<Vec<shoal_protocol::events::StoppedProcess>>> {
-        Box::pin(async {
-            first.await?;
-            Ok(Vec::new())
-        })
-    }
-
-    fn stop_job_runner<'a>(&'a self, _: &'a SpaceId, _: String) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn execution_recorded<'a>(
-        &'a self,
-        _: &'a shoal_ids::execution_ids::ExecutionId,
-    ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(false) })
-    }
-
-    fn workspace_has_executions<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(false) })
-    }
-
-    fn job_execution_runs<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a shoal_ids::execution_ids::ExecutionId,
-    ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(false) })
-    }
-
-    fn workspace_execution<'a>(
-        &'a self,
-        _: &'a SpaceId,
-    ) -> BoxFuture<'a, Result<Option<shoal_ids::execution_ids::ExecutionId>>> {
-        Box::pin(async { Ok(None) })
-    }
-}
-
-/// The stand-in's job workspaces never move.
-impl crate::daemon::Workspaces for StandIn {
-    fn move_job_workspace<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        _: &'a shoal_refs::CommitId,
-        _: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move { anyhow::bail!("job workspace {id} cannot move") })
-    }
-
-    fn remove_job_workspace<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn record_job_workspace<'a>(
-        &'a self,
-        _: &'a RepositoryId,
-        _: (&'a str, shoal_protocol::space_names::SpaceName),
-        _: &'a shoal_refs::CommitId,
-        _: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<Box<dyn crate::daemon::RecordedJobWorkspace<'a> + 'a>>> {
-        Box::pin(async { anyhow::bail!("the stand-in records no job workspaces") })
-    }
-
-    fn workspace_settings<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, Result<Effective>> {
-        Box::pin(async move { self.config.current().resolve(&self.layers()?) })
-    }
-
-    fn hold_permit<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a str,
-        _: &'a str,
-    ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(true) })
-    }
-}
-
-/// No space has a coordinator, so every event reaches the user.
-impl Coordinators for StandIn {
-    fn tell<'a>(&'a self, _: NewAlert, _: bool, _: Source) -> BoxFuture<'a, Option<Sent>> {
-        Box::pin(async { None })
-    }
-}
-
-/// The agent queue's rows, which the stand-in only records the runner
-/// changing.
-impl Records for StandIn {
-    fn forget_job_entries(&self, _: &Write<'_>, repository: &RepositoryId) -> Result<()> {
-        self.forgotten.lock().unwrap().push(repository.clone());
-        Ok(())
-    }
-
-    /// The stand-in's queue holds no jobs.
-    fn waiting_job_entries(&self, _: &Connection, _: &RepositoryId) -> Result<Vec<WaitingEntry>> {
-        Ok(Vec::new())
-    }
-
-    fn admitted_jobs(
-        &self,
-        _: &Connection,
-    ) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-        Ok(self.admitted.lock().unwrap().clone())
-    }
-
-    fn recorded_executions(&self, _: &Connection) -> Result<crate::daemon::RecordedExecutions> {
-        Ok(self.executions.lock().unwrap().clone())
-    }
-
-    fn remove_queue_entry(&self, _: &Write<'_>, _: &QueueEntryId) -> Result<()> {
-        Ok(())
-    }
-
-    fn return_job_entry(&self, _: &Write<'_>, _: &QueueEntryId) -> Result<()> {
-        Ok(())
-    }
-
-    /// Every entry still waits.
-    fn delete_waiting_entry(&self, _: &Write<'_>, _: &QueueEntryId) -> Result<bool> {
-        Ok(true)
-    }
-
-    /// The stand-in's queue holds no jobs.
-    fn forget_unlisted_job_entries(
-        &self,
-        _: &Write<'_>,
-        _: &RepositoryId,
-        _: &HashSet<String>,
-    ) -> Result<HashSet<String>> {
-        Ok(HashSet::new())
-    }
-
-    /// The stand-in's queue keeps no jobs.
-    fn queue_job(&self, _: &Write<'_>, _: &RepositoryId, _: &QueuedJob) -> Result<()> {
-        Ok(())
-    }
-
-    /// The stand-in's queue holds no jobs.
-    fn waiting_jobs(&self, _: &Connection) -> Result<Vec<(QueueEntryId, RepositoryId, QueuedJob)>> {
-        Ok(Vec::new())
+    fn executions(&self) -> &dyn ExecutionRecords {
+        &*self.executions
     }
 }
 

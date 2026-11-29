@@ -73,7 +73,7 @@ impl Runner {
         let (records, id) = (self.records.clone(), repository_id.to_owned());
         let entries = self
             .store
-            .read(move |tx| records.waiting_job_entries(tx, &id))
+            .read(move |tx| records.queue().waiting_job_entries(tx, &id))
             .await?;
         let mut by_pull = BTreeMap::<_, Vec<_>>::new();
         for entry in entries {
@@ -129,7 +129,9 @@ impl Runner {
         );
         let (about, kind) = (About::named(Some(name)), AlertKind::RunnerFailed);
         let alert = NewAlert::shoal(kind, about, message);
-        self.notifications.notify(daemon, alert).await;
+        self.notifications
+            .notify(daemon.coordinators(), alert)
+            .await;
     }
 }
 

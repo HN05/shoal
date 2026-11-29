@@ -244,6 +244,7 @@ dependencies = [
     "shoal-forge",
     "shoal-forge-types",
     "shoal-ids",
+    "shoal-interface-derive",
     "shoal-protocol",
     "shoal-refs",
     "shoal-store",

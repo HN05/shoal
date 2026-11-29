@@ -19,7 +19,7 @@ impl Runner {
     /// usage sample shows.
     pub async fn sample_job_usage(&self, daemon: &dyn Daemon) -> Result<()> {
         for job in self.claimed_jobs().await? {
-            let Some(usage) = daemon.workspace_usage(&job.workspace_id) else {
+            let Some(usage) = daemon.usage().workspace_usage(&job.workspace_id) else {
                 continue;
             };
             self.raise_job_peak(&job.id, usage.memory_bytes).await?;

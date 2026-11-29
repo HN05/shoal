@@ -4,7 +4,7 @@ use serde_json::json;
 use shoal_ids::execution_ids::ExecutionId;
 
 use super::*;
-use crate::stand_in::Fixture;
+use crate::stand_in::{self, Fixture};
 
 fn queued() -> QueuedJob {
     serde_json::from_value(json!({
@@ -16,7 +16,7 @@ fn queued() -> QueuedJob {
 
 /// Record `execution` as one the daemon runs in `workspace`.
 fn record_execution(fixture: &Fixture, execution: &ExecutionId, workspace: &SpaceId) {
-    let mut executions = fixture.daemon.executions.lock().unwrap();
+    let mut executions = fixture.recorded.executions.lock().unwrap();
     executions.ids.insert(execution.clone());
     executions.spaces.insert(workspace.clone());
 }
@@ -29,11 +29,11 @@ async fn ages(fixture: &Fixture) -> Vec<Duration> {
 
 #[tokio::test]
 async fn a_job_counts_as_just_started_until_its_runner_starts() {
-    let fixture = Fixture::new("").await;
+    let fixture = Fixture::supplying("", stand_in::unsampled).await;
     let admitted = ("admitted".into(), fixture.repository().clone(), queued());
-    fixture.daemon.admitted.lock().unwrap().push(admitted);
+    fixture.recorded.admitted.lock().unwrap().push(admitted);
     assert_eq!(ages(&fixture).await, [Duration::ZERO]);
-    fixture.daemon.admitted.lock().unwrap().clear();
+    fixture.recorded.admitted.lock().unwrap().clear();
 
     // Its age counts from its runner's start, however long ago it was admitted.
     let execution = ExecutionId::generate();
@@ -59,7 +59,7 @@ async fn a_job_counts_as_just_started_until_its_runner_starts() {
 
 #[tokio::test]
 async fn a_job_whose_runner_ended_reserves_nothing_while_its_workspace_remains() {
-    let fixture = Fixture::new("").await;
+    let fixture = Fixture::supplying("", stand_in::unsampled).await;
     let execution = ExecutionId::generate();
     let job = queued();
     fixture
