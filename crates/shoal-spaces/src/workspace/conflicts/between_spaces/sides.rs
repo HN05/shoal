@@ -143,23 +143,25 @@ async fn branch_head(path: &Path, branch: &BranchName, here: bool) -> Option<Com
         .ok()
 }
 
-/// The base each unfinished workspace records, here or elsewhere, which
-/// stacks of them follow.
+/// The bases unfinished workspaces build on, here or elsewhere, as each
+/// one's stack records them, which pairs of them follow.
 pub(super) struct Bases(HashMap<SpaceId, SpaceId>);
 
 impl Bases {
     /// Of `own` and of `elsewhere`, whether or not their branches have
-    /// commits of their own: a stack runs through such a workspace too.
+    /// commits of their own, with every workspace each stack holds: a
+    /// stack runs through a done workspace too.
     pub(super) fn of(own: &[Own], elsewhere: &[Listed]) -> Self {
         let workspaces = (own.iter().map(|own| &own.workspace))
             .chain(elsewhere.iter().map(|listed| &listed.workspace));
-        Self(
-            workspaces
-                .filter_map(|workspace| {
-                    Some((workspace.id.clone(), workspace.branch.base.clone()?))
-                })
-                .collect(),
-        )
+        let edges = workspaces.flat_map(|workspace| {
+            let stack = &workspace.branch.stack;
+            let above = std::iter::once(&workspace.id).chain(stack.iter());
+            above
+                .zip(stack.iter())
+                .map(|(id, base)| (id.clone(), base.clone()))
+        });
+        Self(edges.collect())
     }
 
     /// Whether one of `one` and `other` builds on the other, through any

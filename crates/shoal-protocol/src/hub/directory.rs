@@ -108,9 +108,10 @@ pub struct SpaceSummary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UnfinishedBranch {
     pub branch: BranchName,
-    /// The workspace whose branch it builds on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base: Option<SpaceId>,
+    /// The workspaces its branch builds on, nearest first, as its machine
+    /// records them: a done one stays in the stack until it merges.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack: Vec<SpaceId>,
     /// The URL of its assigned PR, else of a PR it opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<String>,

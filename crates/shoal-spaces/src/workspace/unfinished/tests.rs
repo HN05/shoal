@@ -32,7 +32,7 @@ async fn an_unfinished_branch_names_its_base_and_start_until_its_work_is_done() 
     let branches = fixture.spaces.unfinished_branches().await.unwrap();
     let branch = &branches[&stacked.id];
     assert_eq!(branch.branch.as_str(), "stacked");
-    assert_eq!(branch.base.as_ref(), Some(&base.id));
+    assert_eq!(branch.stack, std::slice::from_ref(&base.id));
     assert_eq!(branch.started_at.seconds(), 2_000_000_000);
 
     (fixture.spaces)

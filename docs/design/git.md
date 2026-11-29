@@ -238,9 +238,12 @@ conflict that way and is left out.
 Each machine checks only its own workspaces, at their local branches, and asks
 no other machine. The other machines' workspaces come from the hub's
 [directory](hub.md#the-directory-of-spaces), whose summary of a workspace
-carries its unfinished branch, base, PR and start. Shoal checks those at their
-pushed branches, which the default branch's sync brings in. Without the hub,
-the check covers this machine's workspaces alone.
+carries its unfinished branch, the stack below it, its PR and its start.
+Shoal checks those at their pushed branches, which the default branch's sync
+brings in. Without the hub, the check covers this machine's workspaces alone.
+
+A stack holds every workspace a branch builds on, done ones included, since a
+done workspace's stack stays until it merges.
 
 A background pass every 30 seconds checks each pair whose heads moved since
 its last check, in two stages that keep it cheap:

@@ -25,12 +25,13 @@ impl Spaces {
     pub(crate) async fn unfinished_records(&self) -> Result<Vec<(Workspace, UnfinishedBranch)>> {
         let workspaces = self.list_workspaces().await?;
         let started = self.store.read(started_at).await?;
+        let bases = Bases::of(&workspaces);
         Ok((workspaces.into_iter())
             .filter(|workspace| {
                 !workspace.done() && workspace.worktree.state == WorkspaceState::Ready
             })
             .filter_map(|workspace| {
-                let branch = unfinished_branch(&workspace, &started)?;
+                let branch = unfinished_branch(&workspace, &started, &bases)?;
                 Some((workspace, branch))
             })
             .collect())
@@ -45,11 +46,36 @@ fn started_at(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The branch of `workspace`, with its base, its PR and when it started;
-/// none for a workspace at a commit.
+/// The base each of this machine's workspaces records, done or not.
+struct Bases(HashMap<SpaceId, SpaceId>);
+
+impl Bases {
+    fn of(workspaces: &[Workspace]) -> Self {
+        let based = workspaces.iter().filter_map(|workspace| {
+            let base = workspace.worktree.base_workspace.as_ref()?;
+            Some((workspace.id.clone(), base.id.clone()))
+        });
+        Self(based.collect())
+    }
+
+    /// The workspaces `id` builds on, nearest first.
+    fn stack(&self, id: &SpaceId) -> Vec<SpaceId> {
+        let mut stack: Vec<SpaceId> = Vec::new();
+        let mut below = self.0.get(id);
+        while let Some(base) = below.filter(|base| *base != id && !stack.contains(base)) {
+            stack.push(base.clone());
+            below = self.0.get(base);
+        }
+        stack
+    }
+}
+
+/// The branch of `workspace`, with the stack below it, its PR and when it
+/// started; none for a workspace at a commit.
 fn unfinished_branch(
     workspace: &Workspace,
     started: &HashMap<SpaceId, UnixTime>,
+    bases: &Bases,
 ) -> Option<UnfinishedBranch> {
     let links = &workspace.links;
     let pr = (links.prs.iter())
@@ -63,11 +89,7 @@ fn unfinished_branch(
         .map(|item| item.url.to_string());
     Some(UnfinishedBranch {
         branch: workspace.branch()?.clone(),
-        base: workspace
-            .worktree
-            .base_workspace
-            .as_ref()
-            .map(|base| base.id.clone()),
+        stack: bases.stack(&workspace.id),
         pr,
         started_at: started.get(&workspace.id).copied().unwrap_or_default(),
     })
