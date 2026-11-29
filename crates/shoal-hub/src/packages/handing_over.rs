@@ -233,6 +233,9 @@ impl Hub {
         calls: &Calls,
         (space, within): (&Space, Option<&SpaceId>),
     ) -> Result<Option<Destination>> {
+        // A regular upload the walk-away's risk woke goes first, so the final
+        // package arrives last.
+        let _upload = self.uploads.one_at_a_time(&space.id).await;
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
         let built_at = UnixTime::now();
