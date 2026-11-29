@@ -58,6 +58,7 @@ const UNPINNED: &[(&str, &str)] = &[
     ("reviews", "model"),
     ("reviews", "posted"),
     ("reviews", "target"),
+    ("run_usage", "family"),
     ("run_usage", "key"),
     ("session_cleanup", "origin"),
     ("session_cleanup", "owner"),

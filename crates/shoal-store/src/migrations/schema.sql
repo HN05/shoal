@@ -991,7 +991,7 @@ CREATE TABLE "run_usage" (
     duration INTEGER,
     whole INTEGER NOT NULL CHECK(whole IN (0,1)),
     oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1))
-, family TEXT);
+, family TEXT CHECK (json_valid(family)));
 
 CREATE TABLE "session_cleanup" (
     id TEXT PRIMARY KEY,
