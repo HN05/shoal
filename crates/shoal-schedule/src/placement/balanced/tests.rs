@@ -154,6 +154,30 @@ fn a_heavy_start_goes_to_the_fastest_machine_and_a_light_one_to_the_slowest() {
 }
 
 #[test]
+fn a_heavy_start_goes_to_a_slower_machine_that_starts_it_now_over_a_faster_one_where_it_waits() {
+    let machines = vec![
+        laptop(),
+        Machine {
+            speed: Some(200),
+            ..machine("fast", true, capacity(1, 64, 1))
+        },
+        Machine {
+            speed: Some(50),
+            ..machine("slow", true, capacity(1, 8, 0))
+        },
+    ];
+    let ranked = ranked(request(true), machines);
+    let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
+    assert_eq!(order, ["slow", "fast", "laptop"]);
+    assert_eq!(
+        ranked[0].1,
+        Reason::HeavySlot {
+            memory_free: Some(8)
+        }
+    );
+}
+
+#[test]
 fn lasting_work_leaves_a_caller_whose_memory_is_unhealthy_for_a_machine_with_room() {
     let mut request = request(true);
     request.caller = "workstation".into();

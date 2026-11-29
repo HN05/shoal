@@ -696,14 +696,20 @@ shows what it read. The stages, in order:
    10% of the week. A share below the first step costs nothing, so a rarely
    used repository leaves its machine ranked as usual. The window and the
    step are fixed values, not settings.
-6. A heavy start prefers the machine fastest at its repository, and a light
+6. A heavy start avoids a machine where it would wait: one where at least as
+   many heavy agents wait as its admission would start now, since they take
+   the free slots ahead of it. Starting now on a slower machine beats
+   waiting on a faster one: the wait can outlast what the speed saves. A
+   light start needs no slot, so this stage ranks every machine alike for
+   it.
+7. A heavy start prefers the machine fastest at its repository, and a light
    start the slowest, since a light agent mostly waits on its model and
    keeps the fast machines free. A machine without a speed there ranks as
    an average one, not a slow one. Speeds rank in steps of a factor of 1.25
    from the average, so a machine less than 1.25 times faster or slower
    ranks as average, and the noise of medians leaves the choice to room.
-7. A heavy start goes where a heavy agent is admitted now, with the most
-   spare memory. A light start goes where it takes the least from heavy
+8. A heavy start goes where the most memory is spare, then where the least
+   heavy work waits. A light start goes where it takes the least from heavy
    agents, since dynamic admission gives them the same memory: first to a
    machine that runs no heavy agents, then to one where no heavy work waits,
    by spare memory, then to the one where the least heavy work waits.

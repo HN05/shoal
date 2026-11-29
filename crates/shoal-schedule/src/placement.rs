@@ -78,7 +78,7 @@ pub enum Reason {
     /// A machine that does the start's repository's work at `speed`, slow
     /// enough to lead for light work, which mostly waits on its model.
     Slower { speed: speeds::Speed },
-    /// An `always_on` machine whose admission lets a heavy agent in now,
+    /// An `always_on` machine whose admission lets the heavy start in now,
     /// with `memory_free` bytes spare, none while it reads none.
     HeavySlot {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,7 +93,8 @@ pub enum Reason {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         memory_free: Option<u64>,
     },
-    /// An `always_on` machine where `waiting` heavy entries wait.
+    /// An `always_on` machine where `waiting` heavy entries wait, which a
+    /// heavy start would wait behind.
     HeavyWaiting { waiting: u32 },
     /// The caller's machine, once no machine work of `lifetime` may go to
     /// has room: an `always_on` one for lasting work, any for disposable.

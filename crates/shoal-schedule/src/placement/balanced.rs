@@ -55,6 +55,7 @@ struct Rank<'a> {
     lifetime: bool,
     caller: bool,
     exclusive_demand: u64,
+    waits: bool,
     speed: i32,
     room: RoomKey,
     name: &'a str,
@@ -73,6 +74,7 @@ fn rank<'a>(request: &Request, machine: &'a Machine) -> Option<(Rank<'a>, Placed
     let lifetime = lifetime(request, machine);
     let caller = caller(request, machine);
     let exclusive_demand = exclusive_demand(request, machine);
+    let waits = waits(request, machine);
     let speed = speed(request, machine);
     let (room, room_reason) = room.unzip();
     let rank = Rank {
@@ -81,6 +83,7 @@ fn rank<'a>(request: &Request, machine: &'a Machine) -> Option<(Rank<'a>, Placed
         lifetime: lifetime.0,
         caller: caller.0,
         exclusive_demand: exclusive_demand.0,
+        waits: waits.0,
         speed: speed.0,
         room: room.unwrap_or_default(),
         name: &machine.name,
@@ -91,6 +94,7 @@ fn rank<'a>(request: &Request, machine: &'a Machine) -> Option<(Rank<'a>, Placed
         lifetime.1,
         caller.1,
         exclusive_demand.1,
+        waits.1,
         speed.1,
         room_reason,
     ];
@@ -159,6 +163,21 @@ fn exclusive_demand(request: &Request, machine: &Machine) -> Stage<u64> {
     (percent / DEMAND_STEP_PERCENT, None)
 }
 
+/// A heavy start avoids a machine where it would wait, since the heavy work
+/// waiting there takes the slots free ahead of it, so it starts now on a
+/// slower machine over waiting on a faster one.
+fn waits(request: &Request, machine: &Machine) -> Stage<bool> {
+    let capacity = machine.capacity.as_ref();
+    let waits = request.heavy && !capacity.is_some_and(admits_heavy_now);
+    (waits, None)
+}
+
+/// Whether a machine of `capacity` starts a heavy agent placed there now:
+/// more heavy slots are free than heavy agents wait there.
+fn admits_heavy_now(capacity: &Capacity) -> bool {
+    capacity.heavy_free > capacity.heavy_waiting
+}
+
 /// Heavy work prefers the machines fastest at its repository, and light
 /// work the slowest, which keeps the fast ones free. A machine without a
 /// speed there ranks as one of average speed.
@@ -191,10 +210,12 @@ type RoomKey = (u8, Reverse<Option<u64>>, u32);
 /// heavy slot free.
 fn heavy_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     let memory_free = capacity.memory_free;
-    (capacity.heavy_free > 0).then_some((
-        (0, Reverse(memory_free), 0),
-        Reason::HeavySlot { memory_free },
-    ))
+    let waiting = capacity.heavy_waiting;
+    let reason = match admits_heavy_now(capacity) {
+        true => Reason::HeavySlot { memory_free },
+        false => Reason::HeavyWaiting { waiting },
+    };
+    (capacity.heavy_free > 0).then_some(((0, Reverse(memory_free), waiting), reason))
 }
 
 /// How a light start ranks on a machine of `capacity`, by how little heavy
