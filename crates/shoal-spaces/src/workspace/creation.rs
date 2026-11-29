@@ -2,8 +2,10 @@
 //! worktree.
 
 use super::super::{
-    restore, tree,
-    workspace::{NewWorktreeOptions, availability, branches, ownership::claims_git_dir, stack},
+    tree,
+    workspace::{
+        NewWorktreeOptions, availability, branches, checkpoints, ownership::claims_git_dir, stack,
+    },
 };
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -476,7 +478,7 @@ impl Spaces {
         repo: &crate::model::Repository,
         workspace: &Workspace,
         source: WorkspaceSource,
-        files: Option<&restore::RestoredFiles>,
+        files: Option<&checkpoints::RestoredFiles>,
         git_profile: Option<&str>,
     ) -> Result<Configured> {
         if let WorkspaceSource::Existing { branch, .. } = &source {
@@ -503,12 +505,12 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        files: Option<&restore::RestoredFiles>,
+        files: Option<&checkpoints::RestoredFiles>,
         git_profile: Option<&str>,
     ) -> Result<Configured> {
         self.record_worktree_identity(workspace).await?;
         if let Some(files) = files {
-            restore::write_files(&workspace.path, files).await?;
+            checkpoints::write_files(&workspace.path, files).await?;
         }
         let config = self.config.current();
         let settings = daemon.workspace_settings_from(&config, workspace).await?;

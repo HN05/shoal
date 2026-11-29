@@ -1,11 +1,11 @@
 //! Pending worktrees: how a recorded workspace without a worktree yet gets
 //! one, which its preparation or the creation that recorded it creates.
 
+use super::super::checkpoints::RestoredFiles;
 use super::{Configured, WorkspaceSource, stack};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
-use crate::restore::RestoredFiles;
 use crate::workspace::ownership::CommonDir;
 use crate::{
     config::modes::ModeName,

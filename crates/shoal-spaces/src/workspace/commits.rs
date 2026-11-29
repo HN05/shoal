@@ -8,12 +8,10 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 
-use super::super::{
-    restore::RestoredFiles,
-    workspace::{
-        NewWorkspace,
-        creation::{Configured, PendingWorktree},
-    },
+use super::super::workspace::{
+    NewWorkspace,
+    checkpoints::RestoredFiles,
+    creation::{Configured, PendingWorktree},
 };
 use crate::{
     git,
