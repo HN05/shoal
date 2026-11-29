@@ -246,9 +246,12 @@ fill the columns and tables the SQL adds.
 Each pinned column also has a migration sample: rows in the shape the column
 held at the floor, or at the migration that created a newer table. A test
 migrates a database to that version, inserts the rows, applies the remaining
-migrations, and requires the column to hold its golden samples. A change to a
-record's shape therefore fails its pin, and once the golden files are written
-anew, fails that test until a migration rewrites the old rows. A new sample
+migrations, and requires the column to hold its golden samples. Rows of a
+shape that a later migration first allowed, such as a kind its `CHECK` added,
+follow a line `-- At migration N`, and go in once the database reaches that
+migration. A change to a record's shape therefore fails its pin, and once the
+golden files are written anew, fails that test until a migration rewrites the
+old rows. A new sample
 needs its row in the migration sample too. Raising the floor rewrites each
 migration sample in the floor's shape.
 

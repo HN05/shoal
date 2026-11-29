@@ -53,8 +53,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("reviews", "model"),
     ("reviews", "posted"),
     ("reviews", "target"),
-    ("run_usage", "family"),
-    ("run_usage", "key"),
     ("session_cleanup", "origin"),
     ("session_cleanup", "owner"),
     ("shared_items", "value"),
@@ -87,6 +85,9 @@ const UNPINNED: &[(&str, &str)] = &[
 const SCHEMA_FILE: &str = ".schema.json";
 const SAMPLES_FILE: &str = ".samples.json";
 const MIGRATION_SAMPLE: &str = ".sql";
+/// What begins the line of a migration sample after which its rows wait
+/// for a later migration, whose version follows.
+const LATER: &str = "-- At migration ";
 
 /// The columns whose file in `dir` ends in `suffix`: none before the first
 /// pin.
@@ -203,9 +204,14 @@ fn migrated_sample(dir: &Path, (table, column): &Column) -> Result<()> {
         dir.join(format!("{name}{SAMPLES_FILE}")),
     )?)?;
     let mut db = holding(table)?;
-    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    db.execute_batch(&sample)
-        .with_context(|| format!("insert the migration sample at version {version}"))?;
+    for (later, rows) in stages(&sample)? {
+        if let Some(later) = later {
+            migrate_until(&mut db, later)?;
+        }
+        let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        db.execute_batch(&rows)
+            .with_context(|| format!("insert the migration sample at version {version}"))?;
+    }
     migrate_until(&mut db, SCHEMA_VERSION)?;
     let migrated = sorted(column_values(&db, table, column)?);
     let golden = sorted(golden.as_array().cloned().unwrap_or_default());
@@ -228,6 +234,26 @@ fn migrated_sample(dir: &Path, (table, column): &Column) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// The rows of a migration `sample`, each with the later migration it
+/// waits for: a line [`LATER`] and a version begins rows of a shape that
+/// migration first allowed.
+fn stages(sample: &str) -> Result<Vec<(Option<i64>, String)>> {
+    let mut stages = vec![(None, String::new())];
+    for line in sample.lines() {
+        if let Some(version) = line.strip_prefix(LATER) {
+            let digits = version.split(|c: char| !c.is_ascii_digit()).next();
+            let version = (digits.unwrap_or_default().parse())
+                .with_context(|| format!("{line} names no migration"))?;
+            stages.push((Some(version), String::new()));
+        } else {
+            let rows = &mut stages.last_mut().expect("a first stage").1;
+            rows.push_str(line);
+            rows.push('\n');
+        }
+    }
+    Ok(stages)
 }
 
 /// A database at the first version that has `table`: the floor, or the
