@@ -28,8 +28,8 @@ impl Reviews {
         agent: Option<Agent>,
         model: ModelChoice,
     ) -> Result<Review> {
-        let workspace = daemon.workspace(selector).await?;
-        let settings = daemon.settings(&workspace).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
+        let settings = daemon.settings().settings(&workspace).await?;
         let agent = reviewing_agent(&settings, agent)?;
         let (id, now) = (workspace.id.clone(), UnixTime::now());
         // A repository move, which refuses while a review is queued, holds
@@ -91,7 +91,7 @@ impl Reviews {
         if let Some(id) = self.pending_of(daemon, selector, writer).await? {
             return Ok(Some(id));
         }
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         self.active(&workspace.id).await
     }
 

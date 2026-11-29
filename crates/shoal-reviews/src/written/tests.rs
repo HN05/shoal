@@ -86,7 +86,7 @@ impl Fixture {
 
     /// Whether a review gate lets work at the workspace's HEAD through.
     async fn covered(&self) -> bool {
-        let head = crate::daemon::Spaces::head(&*self.daemon, &self.workspace);
+        let head = crate::daemon::Daemon::worktrees(&*self.daemon).head(&self.workspace);
         let head = head.await.unwrap();
         let checked = self
             .reviews
@@ -105,10 +105,10 @@ async fn submitting_delivers_the_comments_together_and_the_gate_waits_for_their_
     assert_eq!(submitted.verdict, Some(Verdict::RequestChanges));
     assert!(submitted.head.is_some());
     assert!(!submitted.threads[0].held);
-    let messages = fixture.daemon.messages.lock().unwrap().clone();
+    let messages = fixture.recorded.messages.lock().unwrap().clone();
     assert_eq!(messages.len(), 1, "{messages:?}");
     assert!(messages[0].contains("Unclear name"), "{messages:?}");
-    assert_eq!(fixture.daemon.notices.lock().unwrap().len(), 1);
+    assert_eq!(fixture.recorded.notices.lock().unwrap().len(), 1);
     assert!(!fixture.covered().await);
     fixture.records.resolve(comment, Some(Outcome::Fixed));
     assert!(fixture.covered().await);
@@ -132,7 +132,7 @@ async fn a_review_without_comments_covers_its_commit_only_when_it_approves() {
     fixture.submit(parent, false).await.unwrap();
     assert!(fixture.covered().await);
     // A space above wrote it, so no coordinator is told of it.
-    assert!(fixture.daemon.notices.lock().unwrap().is_empty());
+    assert!(fixture.recorded.notices.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

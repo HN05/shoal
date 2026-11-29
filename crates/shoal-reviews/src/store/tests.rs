@@ -1,5 +1,5 @@
 use super::*;
-use crate::daemon::{FindingCode, FindingThread};
+use crate::daemon::{FindingCode, FindingThread, ThreadRecords as _};
 use crate::reviews::{Severity, Verdict};
 use crate::stand_in::StandInRecords;
 use shoal_ids::space_ids::SpaceId;

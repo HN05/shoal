@@ -70,7 +70,7 @@ async fn submit(
     pull: &ItemRef,
     head: &CommitId,
 ) -> Result<String> {
-    let (forge, account) = daemon.forge_account(workspace).await?;
+    let (forge, account) = daemon.forge().forge_account(workspace).await?;
     pull.belongs_to(&forge)?;
     let current = forge
         .read(&account, ItemKind::Pr, pull.pull()?.get())
@@ -86,12 +86,12 @@ async fn submit(
     };
     let url = pull.to_string();
     let posted = new_review(review, shows, moved.then_some(head));
-    match daemon.post(workspace, pull, posted).await {
+    match daemon.forge().post(workspace, pull, posted).await {
         Ok(()) => Ok(url),
         // Nothing was sent, and the lines no longer match.
         Err(error) if error.downcast_ref::<HeadMoved>().is_some() => {
             let posted = new_review(review, |_| false, Some(head));
-            daemon.post(workspace, pull, posted).await?;
+            daemon.forge().post(workspace, pull, posted).await?;
             Ok(url)
         }
         Err(error) => Err(error),

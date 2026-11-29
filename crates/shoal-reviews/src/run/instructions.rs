@@ -67,7 +67,7 @@ pub(super) async fn pull_discussion(
     workspace: &Workspace,
     url: &crate::forge::items::reference::ItemRef,
 ) -> Option<crate::forge::activity::view::Details> {
-    let (forge, account) = match daemon.forge_account(workspace).await {
+    let (forge, account) = match daemon.forge().forge_account(workspace).await {
         Ok(found) => found,
         Err(error) => {
             log!("the discussion of {url}: {error:#}");

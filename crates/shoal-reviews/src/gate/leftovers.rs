@@ -20,7 +20,7 @@ impl Reviews {
         daemon: &dyn Daemon,
         id: &RepositoryId,
     ) -> Result<()> {
-        let repository = daemon.repository(id).await?;
+        let repository = daemon.repositories().repository(id).await?;
         let dir = ShoalDir::of(&repository, Contents::GateRuns);
         let running = tokio::task::spawn_blocking(move || -> Result<bool> {
             let entries = match dir.check_own()? {
@@ -42,7 +42,7 @@ impl Reviews {
     /// Stop and remove the gate runs a stopped daemon left in each
     /// repository's directory; the requests they decided run again.
     pub async fn recover_gate_runs(&self, daemon: &dyn Daemon) -> Result<()> {
-        for repository in daemon.repositories().await? {
+        for repository in daemon.repositories().repositories().await? {
             let dir = ShoalDir::of(&repository, Contents::GateRuns);
             if !dir.check_own()? {
                 continue;
@@ -60,7 +60,7 @@ impl Reviews {
                     Err(error) => {
                         log!("{}: {error:#}", files.display());
                         self.runs.track(&files);
-                        daemon.hold_admission(&repository.id);
+                        daemon.queue().hold_admission(&repository.id);
                     }
                 }
             }

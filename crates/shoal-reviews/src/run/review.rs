@@ -94,7 +94,10 @@ impl Reviews {
         let Some(review) = self.queued_review(id).await? else {
             return Ok(Pass::Ended);
         };
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await?;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await?;
         let Some(admission) =
             (self.await_admission(daemon, id, &workspace, cancel, cancelled)).await?
         else {
@@ -102,13 +105,22 @@ impl Reviews {
         };
         // The workspace may have moved while the review waited, as a fork
         // PR's moves to the PR's new head.
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await?;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await?;
         // Its configuration and commits are read only from the worktree
         // that is this workspace's.
-        daemon.verify_worktree(&workspace).await?;
-        let settings = daemon.settings_with_templates(&workspace).await?;
+        daemon.worktrees().verify_worktree(&workspace).await?;
+        let settings = daemon
+            .settings()
+            .settings_with_templates(&workspace)
+            .await?;
         let commits = review_commits(daemon, &workspace, &review.target).await?;
-        let repository = daemon.repository(workspace.repository()).await?;
+        let repository = daemon
+            .repositories()
+            .repository(workspace.repository())
+            .await?;
         let place = run_files(&repository, &review)?;
         let held = self.hold_run(id, &repository.id, place).await?;
         if !self.start_review(id, &commits).await? {
@@ -154,7 +166,10 @@ impl Reviews {
             stop.send_replace(true);
         });
         let repository = workspace.repository();
-        let mut admission = (daemon.admit(repository, &workspace.id, after_stop, stop)).await?;
+        let mut admission = (daemon
+            .queue()
+            .admit(repository, &workspace.id, after_stop, stop))
+        .await?;
         tokio::select! {
             () = admission.admitted() => Ok(Some(admission)),
             _ = cancelled.wait_for(|cancelled| *cancelled) => Ok(None),

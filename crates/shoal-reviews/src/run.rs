@@ -71,7 +71,7 @@ enum Job {
 async fn waiting(reviews: &Reviews) -> Result<Vec<Job>> {
     let records = reviews.records.clone();
     let (queued, awaited) = (reviews.store)
-        .read(move |db| Ok((store::queued(db)?, records.awaiting_answers(db)?)))
+        .read(move |db| Ok((store::queued(db)?, records.threads().awaiting_answers(db)?)))
         .await?;
     let unanswered = reviews.unanswered(&awaited);
     let queued = queued.into_iter().map(Job::Review);

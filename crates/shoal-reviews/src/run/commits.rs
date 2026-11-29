@@ -26,7 +26,10 @@ pub(super) async fn prepare_checkout(
     head: &CommitId,
     files: &Files,
 ) -> Result<()> {
-    let repository = daemon.repository(workspace.repository()).await?;
+    let repository = daemon
+        .repositories()
+        .repository(workspace.repository())
+        .await?;
     review_runs(&repository).create()?;
     std::fs::create_dir_all(&files.directory)
         .with_context(|| format!("create {}", files.directory.display()))?;
@@ -43,8 +46,8 @@ pub(crate) async fn review_commits(
 ) -> Result<Commits> {
     match target {
         ReviewTarget::Workspace => {
-            let head = daemon.head(workspace).await?;
-            let base = daemon.diff_base(&workspace.id).await?;
+            let head = daemon.worktrees().head(workspace).await?;
+            let base = daemon.worktrees().diff_base(&workspace.id).await?;
             Ok(Commits { head, base })
         }
         ReviewTarget::Pr { head, base, .. } => {

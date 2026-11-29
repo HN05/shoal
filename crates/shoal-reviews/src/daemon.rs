@@ -1,4 +1,5 @@
-//! What reviews and the gate need of the rest of the daemon.
+//! What reviews and the gate need of the rest of the daemon, one interface
+//! per capability of the subsystem that provides it.
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::hub::Member;
 use shoal_protocol::protocol::{Body, Operation};
@@ -14,10 +15,11 @@ use shoal_daemon_base::notifications::About;
 use shoal_forge::transport::account::Account;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_interface_derive::interface;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::code::CodeAt;
-use shoal_protocol::config::permissions::Permissions;
+use shoal_protocol::config::permissions;
 use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::repository::Selector;
 use shoal_protocol::reviews::{ReviewId, Severity};
@@ -32,7 +34,30 @@ use crate::{
     model::{Repository, Space, Workspace},
 };
 
-/// The workspaces reviews are of.
+/// The rest of the daemon, which each operation of reviews and the gate
+/// that reaches beyond them takes, as one interface per capability.
+pub trait Daemon: Send + Sync {
+    fn spaces(&self) -> &dyn Spaces;
+    fn worktrees(&self) -> &dyn Worktrees;
+    fn repositories(&self) -> &dyn Repositories;
+    fn local_config(&self) -> &dyn LocalConfig;
+    fn settings(&self) -> &dyn Settings;
+    fn environments(&self) -> &dyn Environments;
+    fn threads(&self) -> &dyn Threads;
+    fn queue(&self) -> &dyn Queue;
+    fn messages(&self) -> &dyn Messages;
+    fn alerts(&self) -> &dyn Alerts;
+    fn forge(&self) -> &dyn Forge;
+    fn machines(&self) -> &dyn Machines;
+    fn links(&self) -> &dyn Links;
+    fn permissions(&self) -> &dyn Permissions;
+    fn notices(&self) -> &dyn Notices;
+    fn approvals(&self) -> &dyn Approvals;
+    fn proposals(&self) -> &dyn Proposals;
+}
+
+/// The spaces reviews are of and whose requests the gate decides.
+#[interface]
 pub trait Spaces: Send + Sync {
     /// The workspace `selector` names, refusing a chat.
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>>;
@@ -40,6 +65,13 @@ pub trait Spaces: Send + Sync {
     /// The workspace `id`, as it is now.
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>>;
 
+    /// The space `id`, a workspace or a chat.
+    fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
+}
+
+/// The worktrees of the workspaces reviews are of.
+#[interface]
+pub trait Worktrees: Send + Sync {
     /// Prove that the worktree of `workspace` is still its own, before its
     /// configuration and commits are read there.
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>>;
@@ -53,6 +85,7 @@ pub trait Spaces: Send + Sync {
 }
 
 /// The registered repositories reviews run in.
+#[interface]
 pub trait Repositories: Send + Sync {
     /// The registered repository `id`.
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>>;
@@ -62,7 +95,11 @@ pub trait Repositories: Send + Sync {
 
     /// Every registered repository.
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
+}
 
+/// The repositories' local config, which keeps their false positives.
+#[interface]
+pub trait LocalConfig: Send + Sync {
     /// Where the false positives of the repository `id` are kept, while its
     /// local config has a place.
     fn false_positives_path<'a>(
@@ -80,6 +117,7 @@ pub trait Repositories: Send + Sync {
 }
 
 /// The settings reviews run under.
+#[interface]
 pub trait Settings: Send + Sync {
     /// The settings of `workspace` after every layer.
     fn settings<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<Effective>>;
@@ -94,7 +132,11 @@ pub trait Settings: Send + Sync {
     /// The settings of the repository `id` itself, which no branch's own
     /// config file changes.
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>>;
+}
 
+/// The environments of the processes of workspaces.
+#[interface]
+pub trait Environments: Send + Sync {
     /// The variables `settings` configure for the processes of
     /// `workspace`.
     fn environment<'a>(
@@ -106,6 +148,7 @@ pub trait Settings: Send + Sync {
 
 /// The threads of a review's findings, which the daemon follows once their
 /// records commit.
+#[interface]
 pub trait Threads: Send + Sync {
     /// Wake what waits for threads after a review of `workspace` opened,
     /// reopened, delivered or dropped its threads, and keep the versions of
@@ -122,9 +165,9 @@ pub trait Threads: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
-/// The agent queue that admits a review's run, and the agents that hear
-/// of a review.
-pub trait Agents: Send + Sync {
+/// The agent queue, which admits a review's run.
+#[interface]
+pub trait Queue: Send + Sync {
     /// Ask for admission in `repository` for a one-shot run serving the
     /// space `space`, which waits in the queue at that space's rank. The
     /// request and the admission end with the returned value. Protection
@@ -142,25 +185,6 @@ pub trait Agents: Send + Sync {
     /// run a stopped daemon left whose processes could not be proven
     /// stopped.
     fn hold_admission(&self, repository: &RepositoryId);
-
-    /// Queue `message`, an alert of `kind`, for the agents of the space
-    /// `id`.
-    fn message<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// Tell the coordinator of the space `id`, named `name`, about one of
-    /// its reviews or gate decisions, in an alert of `kind`.
-    fn tell_coordinator<'a>(
-        &'a self,
-        name: &'a SpaceName,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, ()>;
 }
 
 /// A one-shot run's admission in the agent queue, until it is dropped.
@@ -173,7 +197,45 @@ pub trait Admission: Send {
     fn keep(self: Box<Self>);
 }
 
+/// The messages queued for agents.
+#[interface]
+pub trait Messages: Send + Sync {
+    /// Queue `message`, an alert of `kind`, for the agents of the space
+    /// `id`.
+    fn message<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The alerts coordination routes to a space's agents, wherever it runs,
+/// and to its coordinator.
+#[interface]
+pub trait Alerts: Send + Sync {
+    /// Tell the agents of the space `id`, wherever it runs, `message`, an
+    /// alert of `kind`; whether it was queued for them.
+    fn tell_space<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, bool>;
+
+    /// Tell the coordinator of the space `id`, named `name`, about one of
+    /// its reviews or gate decisions, in an alert of `kind`.
+    fn tell_coordinator<'a>(
+        &'a self,
+        name: &'a SpaceName,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, ()>;
+}
+
 /// The forge a PR's review is read from and posted on.
+#[interface]
 pub trait Forge: Send + Sync {
     /// The forge of `workspace`'s repository and the account its agents
     /// act as there.
@@ -194,6 +256,7 @@ pub trait Forge: Send + Sync {
 
 /// The other machines of the hub, which keep the reviews of the spaces
 /// they run.
+#[interface]
 pub trait Machines: Send + Sync {
     /// The other machines that run a space `caller` sees; none outside a
     /// hub.
@@ -211,40 +274,34 @@ pub trait Machines: Send + Sync {
     ) -> BoxFuture<'a, Result<Body>>;
 }
 
-pub trait Daemon: Spaces + Repositories + Settings + Agents + Forge + Threads + Machines {}
-
-impl<T: Spaces + Repositories + Settings + Agents + Forge + Threads + Machines> Daemon for T {}
-
-/// The spaces whose approval requests the gate decides.
-pub trait Requesters: Send + Sync {
-    /// The space `id`, a workspace or a chat.
-    fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
-
+/// The issues and PRs linked to spaces.
+#[interface]
+pub trait Links: Send + Sync {
     /// The issues and PRs linked to the space `id` as `shoal view` reads
     /// them, without their comments.
     fn view_items<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Viewed>>;
+}
 
+/// The permissions of spaces.
+#[interface]
+pub trait Permissions: Send + Sync {
     /// The permissions of the space `id` for an action in `repository`.
     fn permissions<'a>(
         &'a self,
         id: &'a SpaceId,
         repository: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<Permissions>>;
+    ) -> BoxFuture<'a, Result<permissions::Permissions>>;
+}
 
-    /// Tell the agents of the space `id`, wherever it runs, `message`, an
-    /// alert of `kind`; whether it was queued for them.
-    fn tell_space<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool>;
-
+/// The notifications the user receives.
+#[interface]
+pub trait Notices: Send + Sync {
     /// Tell the user `message`, of `kind`, about what `about` names.
     fn notify(&self, about: About, kind: AlertKind, message: String) -> BoxFuture<'_, ()>;
 }
 
 /// The approvals that carry out the gate's verdicts.
+#[interface]
 pub trait Approvals: Send + Sync {
     /// Approve `allowed`, which the gate allowed, as the user's approval
     /// would.
@@ -252,19 +309,20 @@ pub trait Approvals: Send + Sync {
 
     /// Tell whoever decides the pending `request` about it.
     fn announce<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
+}
 
+/// The links' proposals, which keep the files they attach.
+#[interface]
+pub trait Proposals: Send + Sync {
     /// Remove the files a denied proposal attached.
     fn prune_proposal_files<'a>(&'a self, denied: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
 }
-
-pub trait GateDaemon: Daemon + Requesters + Approvals {}
-
-impl<T: Daemon + Requesters + Approvals> GateDaemon for T {}
 
 /// The approval requests the gate decides, which it reads and changes in
 /// the transactions that record its verdicts, so a verdict and the
 /// request's state change as one. Its methods run on the store's thread,
 /// so they are not futures.
+#[interface]
 pub trait Requests: Send + Sync {
     /// The request stored under `key`.
     fn request(&self, db: &Connection, key: &str) -> Result<Option<ApprovalRequest>>;
@@ -339,12 +397,18 @@ pub struct AwaitedPost {
     pub post: i64,
 }
 
-/// The records of the spaces reviews are of and of the threads of their
-/// findings, which reviews read and write in the connection or transaction
-/// that reads or records the reviews, so a review, its workspace and its
-/// threads change as one. Its methods run on the store's thread, so they
-/// are not futures.
+/// The records of other subsystems reviews read and write in the connection
+/// or transaction that reads or records the reviews, so a review, its
+/// workspace and its threads change as one, one interface per subsystem.
+/// Their methods run on the store's thread, so they are not futures.
 pub trait Records: Send + Sync {
+    fn spaces(&self) -> &dyn SpaceRecords;
+    fn threads(&self) -> &dyn ThreadRecords;
+}
+
+/// The records of the spaces reviews are of.
+#[interface]
+pub trait SpaceRecords: Send + Sync {
     /// The name of the space `id`, while it exists.
     fn space_name(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>>;
 
@@ -358,7 +422,11 @@ pub trait Records: Send + Sync {
         db: &Connection,
         repository: Option<&RepositoryId>,
     ) -> Result<Vec<SpaceId>>;
+}
 
+/// The records of the threads of reviews' findings.
+#[interface]
+pub trait ThreadRecords: Send + Sync {
     /// Open the `review` thread of `finding` from Shoal, held by its
     /// workspace, with its body as the opening post, holding its posts
     /// until its review is submitted; the thread's record ID. It tells no

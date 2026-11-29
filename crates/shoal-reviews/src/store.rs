@@ -127,7 +127,7 @@ pub fn active_in(
     records: &dyn Records,
     repository_id: &RepositoryId,
 ) -> Result<Vec<ReviewId>> {
-    let workspaces = records.workspaces(db, Some(repository_id))?;
+    let workspaces = records.spaces().workspaces(db, Some(repository_id))?;
     Ok(db
         .prepare(
             "SELECT id FROM reviews WHERE workspace_id IN (SELECT value FROM json_each(?1))
@@ -302,7 +302,7 @@ pub fn submit_run(
     approve: bool,
     now: UnixTime,
 ) -> Result<bool> {
-    let comments = records.review_threads(tx, id)?.len();
+    let comments = records.threads().review_threads(tx, id)?.len();
     let verdict = verdict(approve, comments);
     let submitted = tx.execute(
         "UPDATE reviews SET state=?2,summary=?3,verdict=?4,ended_at=?5 WHERE id=?1 AND state=?6",
@@ -319,7 +319,7 @@ pub fn submit_run(
         return Ok(false);
     }
     post_held_reopens(tx, records, id, workspace)?;
-    records.release_review_threads(tx, id)?;
+    records.threads().release_review_threads(tx, id)?;
     Ok(true)
 }
 
@@ -339,7 +339,10 @@ fn post_held_reopens(
         .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (thread, reason) in held {
-        let sql = match records.reopen_finding(tx, workspace, thread, &reason)? {
+        let sql = match records
+            .threads()
+            .reopen_finding(tx, workspace, thread, &reason)?
+        {
             true => "UPDATE review_reopens SET reason=NULL WHERE review_id=?1 AND thread_id=?2",
             false => "DELETE FROM review_reopens WHERE review_id=?1 AND thread_id=?2",
         };
@@ -358,7 +361,7 @@ pub fn drop_run_writes(tx: &Write<'_>, records: &dyn Records, id: ReviewId) -> R
         |row| row.get(0),
     )?;
     if unfinished {
-        records.drop_review_threads(tx, id)?;
+        records.threads().drop_review_threads(tx, id)?;
         tx.execute("DELETE FROM review_reopens WHERE review_id=?1", [id])?;
     }
     Ok(unfinished)
@@ -501,12 +504,12 @@ fn load_record(db: &Connection, records: &dyn Records, id: ReviewId) -> Result<O
 /// `review` with its workspace's name, and the number and name of the
 /// space that wrote it, or none once the workspace is gone.
 fn named(db: &Connection, records: &dyn Records, mut review: Review) -> Result<Option<Review>> {
-    let Some(name) = records.space_name(db, &review.workspace_id)? else {
+    let Some(name) = records.spaces().space_name(db, &review.workspace_id)? else {
         return Ok(None);
     };
     review.workspace = name;
     if let Author::Space { space } = &mut review.author {
-        *space = records.thread_space(db, &space.id)?;
+        *space = records.spaces().thread_space(db, &space.id)?;
     }
     Ok(Some(review))
 }
@@ -681,12 +684,12 @@ fn author(row: &Row) -> rusqlite::Result<Author> {
 
 /// `review` with the threads it opened and those it reopened.
 fn with_threads(db: &Connection, records: &dyn Records, mut review: Review) -> Result<Review> {
-    review.threads = records.review_threads(db, review.id)?;
+    review.threads = records.threads().review_threads(db, review.id)?;
     let reopened: Vec<i64> = db
         .prepare("SELECT thread_id FROM review_reopens WHERE review_id=?1 ORDER BY rowid")?
         .query_map([review.id], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    review.reopened = records.threads(db, &reopened)?;
+    review.reopened = records.threads().threads(db, &reopened)?;
     Ok(review)
 }
 

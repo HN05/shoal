@@ -183,7 +183,7 @@ impl Fixture {
     }
 
     pub(crate) fn messages(&self) -> Vec<String> {
-        self.daemon.messages.lock().unwrap().clone()
+        self.recorded.messages.lock().unwrap().clone()
     }
 
     /// Record a review of the workspace that started running and left its
@@ -359,7 +359,7 @@ async fn a_review_whose_admission_is_taken_back_is_queued_again() {
     let fixture = fixture(&[("slow", &until_tests_end())], "agent = 'slow'").await;
     let queued = fixture.queue(None).await.unwrap();
     fixture.until(queued.id, ReviewState::Running).await;
-    let stop = fixture.daemon.stops.lock().unwrap().pop().unwrap();
+    let stop = fixture.recorded.stops.lock().unwrap().pop().unwrap();
     stop();
     fixture.until(queued.id, ReviewState::Queued).await;
     let review = fixture.shown(queued.id).await.unwrap();
@@ -369,7 +369,7 @@ async fn a_review_whose_admission_is_taken_back_is_queued_again() {
     let waits = (fixture.reviews.store).write(move |db| store::waits_for_recovery(db, id));
     assert!(waits.await.unwrap());
     // Once load recovers, it runs again.
-    fixture.daemon.recovered.send_replace(true);
+    fixture.recorded.recovered.send_replace(true);
     fixture.until(queued.id, ReviewState::Running).await;
     let mut ended = fixture.reviews.ends();
     let cancelled = (fixture.reviews)
@@ -385,7 +385,7 @@ async fn a_review_whose_admission_is_taken_back_is_queued_again() {
 #[tokio::test]
 async fn a_review_the_machines_sleep_stops_runs_again() {
     let fixture = fixture(&[("slow", &until_tests_end())], "agent = 'slow'").await;
-    let mut admissions = fixture.daemon.admissions.subscribe();
+    let mut admissions = fixture.recorded.admissions.subscribe();
     let queued = fixture.queue(None).await.unwrap();
     fixture.until(queued.id, ReviewState::Running).await;
     fixture.reviews.stop_to_run_later().await;
@@ -579,7 +579,7 @@ async fn the_reviewer_answers_a_post_in_its_finding_s_thread() {
     (fixture.records).post_as_shoal(thread.number, "It is reachable from parse.");
     std::fs::write(fixture.written("answered"), "").unwrap();
     ended.changed().await.unwrap();
-    assert!(fixture.daemon.answered.borrow().is_empty());
+    assert!(fixture.recorded.answered.borrow().is_empty());
     let prompt = written(&fixture, "prompt");
     assert!(prompt.contains("Author: Is this reachable?"), "{prompt}");
     assert!(prompt.contains("### Finding 1.1 should-fix"), "{prompt}");
@@ -610,7 +610,7 @@ async fn an_answer_no_longer_waited_for_runs_no_other_reviewer() {
     std::fs::write(fixture.written("resolved"), "").unwrap();
     ended.changed().await.unwrap();
     assert_eq!(written(&fixture, "runs"), "run\n");
-    assert!(fixture.daemon.answered.borrow().is_empty());
+    assert!(fixture.recorded.answered.borrow().is_empty());
 }
 
 #[tokio::test]
@@ -634,7 +634,7 @@ async fn removing_the_workspace_stops_an_answer_being_made() {
         .stop_in_workspace(daemon, &fixture.workspace.id)
         .await;
     ended.changed().await.unwrap();
-    assert!(fixture.daemon.answered.borrow().is_empty());
+    assert!(fixture.recorded.answered.borrow().is_empty());
     assert!(!fixture.run().exists());
 }
 
@@ -645,10 +645,10 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again() {
     let fixture = fixture(&[("fake", script)], "agent = 'fake'").await;
     let thread = fixture.review().await.threads.remove(0);
     fixture
-        .daemon
+        .recorded
         .answer_fails
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    let mut answered = fixture.daemon.answered.subscribe();
+    let mut answered = fixture.recorded.answered.subscribe();
     fixture.records.post_as_holder(thread.number, "Really?");
     fixture.reviews.answer_posts();
     let answered = answered.wait_for(|answered| !answered.is_empty()).await;
@@ -663,7 +663,7 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again() {
     let awaited = (fixture.reviews.store)
         .write({
             let records = fixture.records.clone();
-            move |db| crate::daemon::Records::awaiting_answers(&*records, db)
+            move |db| crate::daemon::ThreadRecords::awaiting_answers(&*records, db)
         })
         .await
         .unwrap();
@@ -673,7 +673,7 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again() {
     fixture.records.post_as_holder(thread.number, "Still?");
     let records = fixture.records.clone();
     let awaited = (fixture.reviews.store)
-        .write(move |db| crate::daemon::Records::awaiting_answers(&*records, db))
+        .write(move |db| crate::daemon::ThreadRecords::awaiting_answers(&*records, db))
         .await
         .unwrap();
     assert_eq!(fixture.reviews.unanswered(&awaited), awaited);
@@ -749,7 +749,7 @@ async fn the_workspace_hears_its_reviews_except_its_own_cancels() {
     fixture.review().await;
     assert_eq!(fixture.messages().len(), 1, "{:?}", fixture.messages());
     // Its coordinator hears one line of each.
-    let notices = daemon.notices.lock().unwrap().clone();
+    let notices = fixture.recorded.notices.lock().unwrap().clone();
     let [notice] = notices.as_slice() else {
         panic!("{notices:?}");
     };
@@ -786,7 +786,8 @@ async fn a_gate_waits_for_a_review_of_head_with_every_finding_resolved() {
         vouched: None,
     };
     let agent = Some(&caller);
-    let head = crate::daemon::Spaces::head(daemon, workspace)
+    let head = crate::daemon::Daemon::worktrees(daemon)
+        .head(workspace)
         .await
         .unwrap();
     let require = |gate, caller| reviews.require(daemon, workspace, gate, &head, caller);
@@ -977,7 +978,7 @@ async fn a_run_that_cannot_be_removed_fails_its_review_instead_of_starting_over(
     reviews.recover(daemon).await.unwrap();
     assert_eq!(fixture.messages().len(), 1);
     // Nothing runs there, so only the checkout is held, not a slot.
-    assert!(daemon.held.lock().unwrap().is_empty());
+    assert!(fixture.recorded.held.lock().unwrap().is_empty());
     assert!(reviews.ensure_none_in(daemon, &repository).await.is_err());
     std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o700)).unwrap();
     let review = fixture.shown(stuck).await.unwrap();
@@ -1019,7 +1020,7 @@ async fn a_run_recovery_cannot_stop_keeps_its_checkout_and_admission() {
         (id, held)
     });
     assert_eq!(held, both.collect());
-    let slots = daemon.held.lock().unwrap().clone();
+    let slots = fixture.recorded.held.lock().unwrap().clone();
     assert_eq!(slots, [repository.clone(), repository]);
 }
 

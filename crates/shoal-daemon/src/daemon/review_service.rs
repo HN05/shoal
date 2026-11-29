@@ -3,7 +3,9 @@
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::hub::Member;
 use shoal_protocol::protocol::{Body, Operation};
-use shoal_reviews::daemon::Machines;
+use shoal_reviews::daemon::{
+    Alerts, Approvals, Daemon, Links, Machines, Notices, Permissions, Proposals,
+};
 use shoal_store::Write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -22,8 +24,8 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 use shoal_reviews::daemon::{
-    Admission, Agents, AwaitedPost, FindingThread, Forge, Records, Repositories, Settings, Spaces,
-    Threads,
+    Admission, AwaitedPost, Environments, FindingThread, Forge, LocalConfig, Messages, Queue,
+    Records, Repositories, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
 };
 
 use super::{
@@ -38,10 +40,80 @@ use crate::{
         ForgeRepo,
         items::{action::Action, link::ItemKind, reference::ItemRef, review::NewReview},
     },
-    model::{Repository, Workspace},
+    model::{Repository, Space, Workspace},
     protocol::ItemContext,
 };
 use shoal_forge::transport::account::Account;
+
+impl Daemon for Manager {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn worktrees(&self) -> &dyn Worktrees {
+        self
+    }
+
+    fn repositories(&self) -> &dyn Repositories {
+        self
+    }
+
+    fn local_config(&self) -> &dyn LocalConfig {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn environments(&self) -> &dyn Environments {
+        self
+    }
+
+    fn threads(&self) -> &dyn Threads {
+        self
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        self
+    }
+
+    fn messages(&self) -> &dyn Messages {
+        self
+    }
+
+    fn alerts(&self) -> &dyn Alerts {
+        self
+    }
+
+    fn forge(&self) -> &dyn Forge {
+        self
+    }
+
+    fn machines(&self) -> &dyn Machines {
+        self
+    }
+
+    fn links(&self) -> &dyn Links {
+        self
+    }
+
+    fn permissions(&self) -> &dyn Permissions {
+        self
+    }
+
+    fn notices(&self) -> &dyn Notices {
+        self
+    }
+
+    fn approvals(&self) -> &dyn Approvals {
+        self
+    }
+
+    fn proposals(&self) -> &dyn Proposals {
+        self
+    }
+}
 
 impl Spaces for Manager {
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>> {
@@ -52,6 +124,12 @@ impl Spaces for Manager {
         Box::pin(self.spaces.workspace_by_id(id))
     }
 
+    fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
+        Box::pin(self.spaces.space_by_id(id))
+    }
+}
+
+impl Worktrees for Manager {
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.verify_worktree(self, workspace))
     }
@@ -80,7 +158,9 @@ impl Repositories for Manager {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
         Box::pin(self.repositories.list())
     }
+}
 
+impl LocalConfig for Manager {
     fn false_positives_path<'a>(
         &'a self,
         id: &'a RepositoryId,
@@ -114,7 +194,9 @@ impl Settings for Manager {
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>> {
         Box::pin(self.repositories.space_settings_in(Some(id)))
     }
+}
 
+impl Environments for Manager {
     fn environment<'a>(
         &'a self,
         workspace: &'a Workspace,
@@ -129,7 +211,7 @@ impl Settings for Manager {
     }
 }
 
-impl Agents for Manager {
+impl Queue for Manager {
     fn admit<'a>(
         &'a self,
         repository: &'a RepositoryId,
@@ -152,7 +234,9 @@ impl Agents for Manager {
     fn hold_admission(&self, repository: &RepositoryId) {
         self.agents.agent_queue().hold_oneshot(repository);
     }
+}
 
+impl Messages for Manager {
     fn message<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -160,6 +244,17 @@ impl Agents for Manager {
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.agents.queue_agent_message(id, kind, message))
+    }
+}
+
+impl Alerts for Manager {
+    fn tell_space<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(self.coordination.tell_space(self, id, kind, message))
     }
 
     fn tell_coordinator<'a>(
@@ -279,6 +374,16 @@ impl Forge for Manager {
 pub(crate) struct ReviewRecords;
 
 impl Records for ReviewRecords {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+
+    fn threads(&self) -> &dyn ThreadRecords {
+        self
+    }
+}
+
+impl SpaceRecords for ReviewRecords {
     fn space_name(&self, db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
         super::spaces::space_name(db, id)
     }
@@ -294,7 +399,9 @@ impl Records for ReviewRecords {
     ) -> Result<Vec<SpaceId>> {
         super::spaces::workspace_ids(db, repository)
     }
+}
 
+impl ThreadRecords for ReviewRecords {
     fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
         let code = (finding.code.iter())
             .map(|code| super::threads::findings::FindingCode {

@@ -131,7 +131,7 @@ impl<'a> Pending<'a> {
     /// The other machines that run a space the caller sees, which keep the
     /// reviews of those spaces; none while the hub cannot be asked.
     async fn machines(&self) -> Vec<Member> {
-        let machines = self.daemon.machines_seen(self.caller);
+        let machines = self.daemon.machines().machines_seen(self.caller);
         machines.await.unwrap_or_else(|error| {
             log!("could not ask the hub which machines keep pending reviews: {error:#}");
             Vec::new()
@@ -164,7 +164,10 @@ impl<'a> Pending<'a> {
     /// What `machine` answers the caller's review request `method`.
     async fn ask<T: DeserializeOwned>(&self, machine: &Member, method: ReviewMethod) -> Result<T> {
         let operation = Operation::Review(method);
-        let asked = self.daemon.ask_machine(machine, operation, self.caller);
+        let asked = self
+            .daemon
+            .machines()
+            .ask_machine(machine, operation, self.caller);
         let Body::ReviewPieces(pieces) = asked.await? else {
             bail!(
                 "machine {} answered a review request unexpectedly",

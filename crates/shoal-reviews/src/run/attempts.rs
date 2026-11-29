@@ -136,7 +136,10 @@ impl Reviews {
             daemon,
             workspace,
             settings,
-            configured: daemon.environment(workspace, settings).await?,
+            configured: daemon
+                .environments()
+                .environment(workspace, settings)
+                .await?,
             instructions,
             files,
         };
@@ -313,7 +316,12 @@ impl Reviews {
         let records = self.records.clone();
         let dropped = (self.store).write(move |tx| store::drop_run_writes(tx, &*records, id));
         match dropped.await {
-            Ok(true) => run.daemon.review_threads_changed(run.workspace).await,
+            Ok(true) => {
+                run.daemon
+                    .threads()
+                    .review_threads_changed(run.workspace)
+                    .await
+            }
             Ok(false) => {}
             Err(error) => log!("review {id}: {error:#}"),
         }

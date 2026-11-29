@@ -7,7 +7,7 @@ use super::{
     store::{self, Session},
     verdict::Verdict,
 };
-use crate::{Reviews, agent::Agent, daemon::GateDaemon, log};
+use crate::{Reviews, agent::Agent, daemon::Daemon, log};
 use shoal_daemon_base::events;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::{
@@ -31,7 +31,7 @@ impl Reviews {
     /// Carry out what the gate made of `request`.
     pub(super) async fn conclude_gate(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: &Case,
         consulted: Consulted,
@@ -81,7 +81,7 @@ impl Reviews {
     /// such a denial does not count toward the ones that stop asking.
     pub(super) async fn conclude_gate_failure(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: Option<&Case>,
         failure: String,
@@ -131,7 +131,7 @@ impl Reviews {
     /// would.
     async fn gate_allows(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: &Case,
         recorded: Recorded<'_>,
@@ -159,10 +159,10 @@ impl Reviews {
     /// would; false when that failed, which hands it to the normal route.
     pub(super) async fn carry_out_allow(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         allowed: &ApprovalRequest,
     ) -> bool {
-        match daemon.approve(allowed).await {
+        match daemon.approvals().approve(allowed).await {
             Ok(()) => true,
             Err(error) => {
                 self.pass_on_unapplied(daemon, allowed, error).await;
@@ -176,7 +176,7 @@ impl Reviews {
     /// the failure outdated was answered already.
     async fn pass_on_unapplied(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         allowed: &ApprovalRequest,
         error: anyhow::Error,
     ) {
@@ -193,8 +193,11 @@ impl Reviews {
             Err(error) => return log!("approval {}: {error:#}", allowed.number),
         };
         let message = unapplied_message(&pending, &error);
-        (daemon.tell_space(&pending.space_id, AlertKind::GateDecided, message)).await;
-        daemon.announce(&pending).await;
+        (daemon
+            .alerts()
+            .tell_space(&pending.space_id, AlertKind::GateDecided, message))
+        .await;
+        daemon.approvals().announce(&pending).await;
     }
 
     /// End `request` as the gate denied it, or as its failure did, and tell
@@ -202,7 +205,7 @@ impl Reviews {
     /// reason names.
     async fn gate_denies(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         action: &str,
         recorded: Recorded<'_>,
@@ -222,10 +225,13 @@ impl Reviews {
             Err(error) => return log!("approval {}: {error:#}", request.number),
         };
         if denied.target.is_proposal() {
-            daemon.prune_proposal_files(&denied).await;
+            daemon.proposals().prune_proposal_files(&denied).await;
         }
         let message = denial_message(&denied, &recorded);
-        (daemon.tell_space(&denied.space_id, AlertKind::GateDecided, message)).await;
+        (daemon
+            .alerts()
+            .tell_space(&denied.space_id, AlertKind::GateDecided, message))
+        .await;
         let verb = denial_verb(recorded.kind);
         self.tell_gate_coordinator(daemon, &denied, verb, recorded.reason)
             .await;
@@ -235,7 +241,7 @@ impl Reviews {
     /// normal route, to the nearest space above with an agent or the user.
     async fn gate_escalates(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         action: &str,
         recorded: Recorded<'_>,
@@ -259,16 +265,19 @@ impl Reviews {
             Ok(escalated) => escalated,
             Err(error) => return log!("approval {}: {error:#}", request.number),
         };
-        daemon.announce(&escalated).await;
+        daemon.approvals().announce(&escalated).await;
         let message = escalation_message(&escalated, recorded.reason);
-        (daemon.tell_space(&escalated.space_id, AlertKind::GateDecided, message)).await;
+        (daemon
+            .alerts()
+            .tell_space(&escalated.space_id, AlertKind::GateDecided, message))
+        .await;
     }
 
     /// Tell the coordinator of the request's space, in one line, that the
     /// gate `did` the request for `reason`.
     async fn tell_gate_coordinator(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         did: &str,
         reason: &str,
@@ -282,7 +291,10 @@ impl Reviews {
             request.subject()
         );
         let kind = AlertKind::GateDecided;
-        (daemon.tell_coordinator(name, &request.space_id, kind, line)).await;
+        (daemon
+            .alerts()
+            .tell_coordinator(name, &request.space_id, kind, line))
+        .await;
     }
 }
 

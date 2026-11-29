@@ -46,7 +46,7 @@ impl Reviews {
         if thread.kind != ThreadKind::Review || thread.opener != Sender::Shoal {
             return Ok(None);
         }
-        let Ok(workspace) = daemon.workspace_by_id(&thread.space_id).await else {
+        let Ok(workspace) = daemon.spaces().workspace_by_id(&thread.space_id).await else {
             return Ok(None);
         };
         let finding = self.finding_of(thread).await?;
@@ -54,8 +54,18 @@ impl Reviews {
         let entry = false_positives::kept(&finding, thread, outcome);
         let repository_id = workspace.repository();
         let path = match entry {
-            Some(_) => Some(daemon.writable_false_positives_path(repository_id).await?),
-            None => daemon.false_positives_path(repository_id).await?,
+            Some(_) => Some(
+                daemon
+                    .local_config()
+                    .writable_false_positives_path(repository_id)
+                    .await?,
+            ),
+            None => {
+                daemon
+                    .local_config()
+                    .false_positives_path(repository_id)
+                    .await?
+            }
         };
         let previous = match path {
             Some(path) => false_positives::keep(path, finding, entry).await?,
@@ -74,7 +84,7 @@ impl Reviews {
             .with_context(|| format!("thread {} names no review", thread.number))?;
         let records = self.records.clone();
         let threads = (self.store)
-            .read(move |db| records.review_threads(db, review))
+            .read(move |db| records.threads().review_threads(db, review))
             .await?;
         let place = (threads.iter().position(|found| found.id == thread.id))
             .with_context(|| format!("review {review} did not open thread {}", thread.number))?;
@@ -88,5 +98,11 @@ pub(crate) async fn listed(
     daemon: &dyn Daemon,
     repository_id: &RepositoryId,
 ) -> Result<Vec<FalsePositive>> {
-    false_positives::listed(daemon.false_positives_path(repository_id).await?).await
+    false_positives::listed(
+        daemon
+            .local_config()
+            .false_positives_path(repository_id)
+            .await?,
+    )
+    .await
 }

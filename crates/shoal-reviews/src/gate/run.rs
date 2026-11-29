@@ -20,7 +20,7 @@ use super::{
 use crate::{
     Reviews,
     agent::Agent,
-    daemon::{Admission, GateDaemon},
+    daemon::{Admission, Daemon},
     log, oneshot,
     reviews::{FailureReason, output},
     scope::RunScope,
@@ -77,7 +77,7 @@ impl Reviews {
     /// agent, then its fallback once when that fails.
     pub(super) async fn consult_gate(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: &Case,
     ) -> Consulted {
@@ -119,7 +119,7 @@ impl Reviews {
     /// none.
     async fn ask_gate_agent(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: &Case,
         prompts: &Prompts,
@@ -157,7 +157,7 @@ impl Reviews {
     /// the case's agent failed for `failure`.
     async fn ask_fallback(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: &Case,
         fallback: &Agent,
@@ -196,7 +196,7 @@ impl Reviews {
     /// or `resumed`, else in a new run of the `full` prompt.
     async fn read_verdict(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: &Case,
         returned: Returned,
@@ -269,7 +269,7 @@ impl Reviews {
     /// once load recovers.
     async fn ask_gate(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         case: &Case,
         agent: &Agent,
@@ -311,7 +311,7 @@ impl Reviews {
     /// a run it stopped asks again `after_stop`.
     async fn admit_gate<'a>(
         &self,
-        daemon: &'a dyn GateDaemon,
+        daemon: &'a dyn Daemon,
         request: &'a ApprovalRequest,
         case: &'a Case,
         after_stop: bool,
@@ -322,7 +322,10 @@ impl Reviews {
             stop.send_replace(true);
         });
         let (repository, space) = (&case.repository.id, &request.space_id);
-        let mut admission = daemon.admit(repository, space, after_stop, stop).await?;
+        let mut admission = daemon
+            .queue()
+            .admit(repository, space, after_stop, stop)
+            .await?;
         admission.admitted().await;
         Ok((admission, cancelled))
     }

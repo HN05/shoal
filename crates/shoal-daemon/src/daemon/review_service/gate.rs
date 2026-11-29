@@ -7,23 +7,19 @@ use shoal_daemon_base::notifications::About;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
-use shoal_protocol::config::permissions::Permissions;
+use shoal_protocol::config::permissions;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::views::Viewed;
-use shoal_reviews::daemon::{Approvals, Requesters, Requests};
+use shoal_reviews::daemon::{Approvals, Links, Notices, Permissions, Proposals, Requests};
 use shoal_store::Write;
 
 use crate::daemon::{
     Manager,
     approvals::{ApprovalRequest, by_key, gated, proposals::ProposalDecision},
 };
-use crate::{forge::items::link::Selection, model::Space, protocol::ItemContext};
+use crate::{forge::items::link::Selection, protocol::ItemContext};
 
-impl Requesters for Manager {
-    fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
-        Box::pin(self.spaces.space_by_id(id))
-    }
-
+impl Links for Manager {
     fn view_items<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Viewed>> {
         Box::pin(async move {
             let target = ItemContext::space(SpaceSelector::id(id)).into();
@@ -36,24 +32,19 @@ impl Requesters for Manager {
                 .await
         })
     }
+}
 
+impl Permissions for Manager {
     fn permissions<'a>(
         &'a self,
         id: &'a SpaceId,
         repository: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<Permissions>> {
+    ) -> BoxFuture<'a, Result<permissions::Permissions>> {
         Box::pin(self.coordination.space_permissions(self, id, repository))
     }
+}
 
-    fn tell_space<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool> {
-        Box::pin(self.coordination.tell_space(self, id, kind, message))
-    }
-
+impl Notices for Manager {
     fn notify(&self, about: About, kind: AlertKind, message: String) -> BoxFuture<'_, ()> {
         Box::pin(self.coordination.notify_about(self, about, kind, message))
     }
@@ -75,7 +66,9 @@ impl Approvals for Manager {
     fn announce<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()> {
         Box::pin(self.coordination.notify_approval(self, request))
     }
+}
 
+impl Proposals for Manager {
     fn prune_proposal_files<'a>(&'a self, denied: &'a ApprovalRequest) -> BoxFuture<'a, ()> {
         Box::pin(self.links.prune_proposal_files(self, denied))
     }

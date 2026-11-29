@@ -104,7 +104,7 @@ impl Fixture {
             Lifetime::Lease,
             None,
         );
-        let daemon: &dyn GateDaemon = &*self.daemon;
+        let daemon: &dyn Daemon = &*self.daemon;
         self.reviews.ensure_gate_hears(daemon, &request).await?;
         let request = self.requests.add(request);
         assert!(self.reviews.give_gate(daemon, &request).await?);
@@ -136,7 +136,7 @@ impl Fixture {
         let mut changed = self.requests.changes();
         loop {
             let next = {
-                let mut messages = self.daemon.messages.lock().unwrap();
+                let mut messages = self.recorded.messages.lock().unwrap();
                 (!messages.is_empty()).then(|| messages.remove(0))
             };
             if let Some(next) = next {
@@ -151,7 +151,7 @@ impl Fixture {
     async fn announced(&self) -> Vec<String> {
         let mut changed = self.requests.changes();
         loop {
-            let announced = self.daemon.announced.lock().unwrap().clone();
+            let announced = self.recorded.announced.lock().unwrap().clone();
             if !announced.is_empty() {
                 return announced;
             }
@@ -161,7 +161,7 @@ impl Fixture {
 
     /// What the user was told that the gate could not be set up.
     fn unavailable(&self) -> usize {
-        let notified = self.daemon.notified.lock().unwrap();
+        let notified = self.recorded.notified.lock().unwrap();
         (notified.iter())
             .filter(|(kind, _)| *kind == AlertKind::GateUnavailable)
             .count()
@@ -203,7 +203,7 @@ async fn an_allowed_request_is_approved_without_the_user() {
         .await;
     assert_eq!(approved.gate, Some(GateStep::Allowed));
     assert_eq!(fixture.logged_verdicts().await, ["allow"]);
-    assert!(fixture.daemon.announced.lock().unwrap().is_empty());
+    assert!(fixture.recorded.announced.lock().unwrap().is_empty());
 }
 
 /// A run's `shoal` commands reach the daemon with a read-only scope of the
@@ -240,7 +240,7 @@ async fn a_run_holds_a_read_only_scope_of_the_space_until_it_ends() {
 async fn an_allow_that_cannot_be_carried_out_takes_the_normal_route() {
     let fixture = fixture().await;
     fixture.verdict("allow", "", "");
-    fixture.daemon.approve_fails.store(true, Ordering::SeqCst);
+    fixture.recorded.approve_fails.store(true, Ordering::SeqCst);
     let request = fixture.push_branch().await;
     let message = fixture.message().await;
     assert!(message.contains("carrying it out failed"), "{message}");
@@ -262,7 +262,7 @@ async fn an_allow_a_restart_cut_short_is_carried_out() {
         .store
         .write(move |tx| requests.allow(tx, &key));
     allowed.await.unwrap();
-    let daemon: &dyn GateDaemon = &*fixture.daemon;
+    let daemon: &dyn Daemon = &*fixture.daemon;
     fixture.reviews.carry_out_stranded_allows(daemon).await;
     let stored = fixture.requests.get(&request.key).unwrap();
     assert_eq!(stored.status, DecisionStatus::Approved);
@@ -309,7 +309,7 @@ async fn a_request_whose_space_is_gone_takes_the_normal_route() {
     let fixture = fixture().await;
     fixture.mark("hold", true);
     let request = fixture.push_branch().await;
-    fixture.daemon.space_gone.store(true, Ordering::SeqCst);
+    fixture.recorded.space_gone.store(true, Ordering::SeqCst);
     fixture.mark("hold", false);
     let passed = fixture
         .request_when(&request.key, |stored| {
@@ -362,7 +362,7 @@ async fn a_denial_reaches_the_agent_and_the_third_of_one_commit_stops_asking() {
     fixture.push_branch().await;
     fixture.message().await;
     assert_eq!(fixture.runs().len(), 2 + DENIALS as usize);
-    assert!(fixture.daemon.announced.lock().unwrap().is_empty());
+    assert!(fixture.recorded.announced.lock().unwrap().is_empty());
     let logged = fixture.logged_verdicts().await;
     assert_eq!(logged.first().map(String::as_str), Some("failed"));
     assert_eq!(logged.len(), 2 + DENIALS as usize);
@@ -400,7 +400,7 @@ async fn an_escalation_quoting_no_case_is_asked_again_then_denied() {
     assert!(denied.contains("could not decide"), "{denied}");
     // The second run continued the first's session, told why.
     assert_eq!(fixture.runs(), ["new", "resume s1"]);
-    assert!(fixture.daemon.announced.lock().unwrap().is_empty());
+    assert!(fixture.recorded.announced.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

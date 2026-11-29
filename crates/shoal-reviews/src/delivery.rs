@@ -38,6 +38,7 @@ impl Reviews {
         };
         if cancelled_by.as_deref() != Some(review.workspace_id.as_str())
             && let Err(error) = daemon
+                .messages()
                 .message(
                     &review.workspace_id,
                     AlertKind::ReviewFinished,
@@ -51,7 +52,7 @@ impl Reviews {
             return;
         }
         let kind = AlertKind::ReviewFinished;
-        (daemon.tell_coordinator(
+        (daemon.alerts().tell_coordinator(
             &review.workspace,
             &review.workspace_id,
             kind,

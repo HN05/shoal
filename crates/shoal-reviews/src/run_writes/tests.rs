@@ -150,7 +150,7 @@ async fn a_run_that_exits_without_submitting_drops_its_findings_and_says_so() {
         .open_run_finding(daemon, review.id, opening, None)
         .await
         .unwrap();
-    let changed = daemon.threads_changed.load(Ordering::SeqCst);
+    let changed = fixture.recorded.threads_changed.load(Ordering::SeqCst);
     // The reviewer exits without submitting.
     let mut ended = reviews.ends();
     std::fs::write(fixture.written("written"), "").unwrap();
@@ -158,5 +158,5 @@ async fn a_run_that_exits_without_submitting_drops_its_findings_and_says_so() {
     let failed = fixture.shown(review.id).await.unwrap();
     assert_eq!(failed.failure, Some(FailureReason::NotSubmitted));
     assert!(failed.threads.is_empty(), "{:?}", failed.threads);
-    assert!(daemon.threads_changed.load(Ordering::SeqCst) > changed);
+    assert!(fixture.recorded.threads_changed.load(Ordering::SeqCst) > changed);
 }

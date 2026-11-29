@@ -48,7 +48,7 @@ impl Reviews {
         selector: &SpaceSelector,
         writer: Writer,
     ) -> Result<Review> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         ensure_below(&workspace, &writer)?;
         let (id, now) = (workspace.id.clone(), UnixTime::now());
         let review = (self.store)
@@ -97,14 +97,17 @@ impl Reviews {
             format!("no pending review of {selector} is yours; start one with shoal review start")
         })?;
         let review = self.stored(id).await?;
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await?;
-        let head = daemon.head(&workspace).await?;
-        let base = daemon.diff_base(&workspace.id).await?;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await?;
+        let head = daemon.worktrees().head(&workspace).await?;
+        let base = daemon.worktrees().diff_base(&workspace.id).await?;
         let (records, now) = (self.records.clone(), UnixTime::now());
         let submitted = self
             .store
             .write(move |tx| {
-                let comments = records.review_threads(tx, id)?.len();
+                let comments = records.threads().review_threads(tx, id)?.len();
                 let submitted = store::Submitted {
                     head: &head,
                     base: &base,
@@ -113,13 +116,13 @@ impl Reviews {
                 };
                 let submitted = store::submit(tx, id, &submitted, now)?;
                 if submitted {
-                    records.release_review_threads(tx, id)?;
+                    records.threads().release_review_threads(tx, id)?;
                 }
                 Ok(submitted)
             })
             .await?;
         ensure!(submitted, "review {id} is no longer pending");
-        daemon.review_threads_changed(&workspace).await;
+        daemon.threads().review_threads_changed(&workspace).await;
         self.deliver(daemon, id).await;
         self.review(daemon, id).await
     }
@@ -131,7 +134,7 @@ impl Reviews {
         selector: &SpaceSelector,
         writer: &Writer,
     ) -> Result<Option<ReviewId>> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let writer = writer.clone();
         (self.store)
             .read(move |db| store::pending_of(db, &workspace.id, &writer))
@@ -159,14 +162,17 @@ impl Reviews {
             .write(move |tx| {
                 let cancelled = store::cancel(tx, id, now)?;
                 if cancelled {
-                    records.drop_review_threads(tx, id)?;
+                    records.threads().drop_review_threads(tx, id)?;
                 }
                 Ok(cancelled)
             })
             .await?;
         ensure!(cancelled, "review {id} is no longer pending");
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await?;
-        daemon.review_threads_changed(&workspace).await;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await?;
+        daemon.threads().review_threads_changed(&workspace).await;
         self.review(daemon, id).await
     }
 }
@@ -196,7 +202,7 @@ pub fn drop_pending_of_removed(
     let now = UnixTime::now();
     for id in pending {
         store::cancel(tx, id, now)?;
-        records.drop_review_threads(tx, id)?;
+        records.threads().drop_review_threads(tx, id)?;
     }
     Ok(())
 }

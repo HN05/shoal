@@ -104,7 +104,10 @@ impl Reviews {
         thread: &Thread,
     ) -> Result<Option<Ended>> {
         let review = self.review_of(thread).await?;
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await?;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await?;
         let (cancel, mut cancelled) = watch::channel(false);
         let cancel = Arc::new(cancel);
         let run = AnswerRun {
@@ -122,11 +125,20 @@ impl Reviews {
         let Some(thread) = self.awaiting(awaited).await? else {
             return Ok(None);
         };
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await?;
-        daemon.verify_worktree(&workspace).await?;
-        let settings = daemon.settings_with_templates(&workspace).await?;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await?;
+        daemon.worktrees().verify_worktree(&workspace).await?;
+        let settings = daemon
+            .settings()
+            .settings_with_templates(&workspace)
+            .await?;
         let commits = run::review_commits(daemon, &workspace, &review.target).await?;
-        let repository = daemon.repository(workspace.repository()).await?;
+        let repository = daemon
+            .repositories()
+            .repository(workspace.repository())
+            .await?;
         let place = run::run_files(&repository, &review)?;
         let held = self.hold_run(review.id, &repository.id, place).await?;
         let in_place = InPlace {
@@ -225,7 +237,7 @@ impl Reviews {
     /// reviewer's answer is.
     pub(crate) async fn posted_answer(&self, awaited: AwaitedPost) -> bool {
         let records = self.records.clone();
-        let threads = (self.store).read(move |db| records.threads(db, &[awaited.thread]));
+        let threads = (self.store).read(move |db| records.threads().threads(db, &[awaited.thread]));
         match threads.await {
             Ok(threads) => (threads.iter().flat_map(|thread| &thread.posts))
                 .any(|post| post.id > awaited.post && post.sender == Sender::Shoal),
@@ -254,10 +266,10 @@ impl Reviews {
         let records = self.records.clone();
         let threads = (self.store)
             .read(move |db| {
-                if !records.awaiting_answers(db)?.contains(&awaited) {
+                if !records.threads().awaiting_answers(db)?.contains(&awaited) {
                     return Ok(Vec::new());
                 }
-                records.threads(db, &[awaited.thread])
+                records.threads().threads(db, &[awaited.thread])
             })
             .await?;
         Ok(threads.into_iter().next())
@@ -287,7 +299,11 @@ async fn post_why(daemon: &dyn Daemon, unanswered: Unanswered) {
         access: Access::Answer(thread.id),
         ..Caller::of_space(thread.space_id.clone())
     };
-    if let Err(error) = daemon.post_in_thread(&caller, thread.number, why).await {
+    if let Err(error) = daemon
+        .threads()
+        .post_in_thread(&caller, thread.number, why)
+        .await
+    {
         log!("answering thread {}: {error:#}", thread.number);
     }
 }

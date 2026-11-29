@@ -1,32 +1,24 @@
-//! A stand-in for the rest of the daemon, which the tests of reviews build
-//! the service over, with one workspace in a worktree of a real repository.
-use shoal_daemon_base::callers::Caller;
+//! The service over stand-ins for the rest of the daemon, which the tests
+//! of reviews build, with one workspace in a worktree of a real repository.
+//! Each interface is `Absent` unless the fixture's records stand in for it.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
-use shoal_protocol::hub::Member;
-use shoal_protocol::protocol::{Body, Operation};
 use shoal_store::Write;
-use std::collections::BTreeMap;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Result, bail};
-use futures_util::future::BoxFuture;
+use anyhow::{Context, Result};
 use rusqlite::Connection;
-use shoal_daemon_base::{gates::Gates, notifications::About};
-use shoal_forge::transport::account::Account;
+use shoal_daemon_base::{Absent, gates::Gates};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, GateStep};
 use shoal_protocol::code::{CodeAt, CodeRef, CodeState};
-use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::paths::Paths;
-use shoal_protocol::repository::Selector;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::threads::{
@@ -34,8 +26,6 @@ use shoal_protocol::threads::{
     ThreadSpace,
 };
 use shoal_protocol::time::UnixTime;
-use shoal_protocol::views::Viewed;
-use shoal_refs::CommitId;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 use tokio::sync::watch;
@@ -44,22 +34,40 @@ use crate::{
     Reviews,
     config::{Config, Effective, repo::ConfigLayers},
     daemon::{
-        Admission, Agents, Approvals, AwaitedPost, FindingCode, FindingThread, Forge, Machines,
-        Records, Repositories, Requesters, Requests, Settings, Spaces, Threads,
+        Alerts, Approvals, AwaitedPost, Daemon, Environments, FindingCode, FindingThread, Forge,
+        Links, LocalConfig, Machines, Messages, Notices, Permissions, Proposals, Queue, Records,
+        Repositories, Requests, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
     },
-    forge::{ForgeRepo, items::reference::ItemRef, items::review::NewReview},
-    git,
-    model::{Repository, Space, Workspace},
+    model::{Repository, Workspace},
     shoal_dirs::{self, Contents, ShoalDir},
     test_support,
 };
 
-/// The service over a stand-in daemon with one workspace.
+mod alerts;
+mod approvals;
+mod environments;
+mod links;
+mod local_config;
+mod messages;
+mod notices;
+mod permissions;
+mod proposals;
+mod queue;
+mod repositories;
+mod settings;
+mod spaces;
+mod threads;
+mod worktrees;
+
+/// The service over the stand-ins of the fixture's records, with one
+/// workspace.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) reviews: Arc<Reviews>,
     pub(crate) records: Arc<StandInRecords>,
-    pub(crate) daemon: Arc<StandIn>,
+    pub(crate) daemon: Arc<Supplied>,
+    /// What the stand-ins record of the rest of the daemon.
+    pub(crate) recorded: Recorded,
     pub(crate) requests: Arc<StandInRequests>,
     pub(crate) workspace: Workspace,
     pub(crate) repository: Repository,
@@ -116,7 +124,7 @@ impl Fixture {
             requests.clone(),
             paths,
         );
-        let daemon = StandIn {
+        let recorded = Recorded(Arc::new(State {
             requests: requests.clone(),
             notified: Mutex::default(),
             announced: Mutex::default(),
@@ -135,12 +143,13 @@ impl Fixture {
             answered: watch::channel(Vec::new()).0,
             answer_fails: AtomicBool::new(false),
             threads_changed: Default::default(),
-        };
+        }));
         Self {
             root,
             records,
             reviews: Arc::new(reviews),
-            daemon: Arc::new(daemon),
+            daemon: Arc::new(Supplied::recorded(&recorded)),
+            recorded,
             requests,
             workspace,
             runs: ShoalDir::of(&repository, Contents::ReviewRuns),
@@ -156,13 +165,13 @@ impl Fixture {
 
     /// Run the gate on the requests it decides in the background.
     pub(crate) fn run_gate(&self) {
-        let daemon: Arc<dyn crate::daemon::GateDaemon> = self.daemon.clone();
+        let daemon: Arc<dyn crate::daemon::Daemon> = self.daemon.clone();
         tokio::spawn(crate::gate::run(self.reviews.clone(), daemon));
     }
 
     /// Make `config` the global config later operations read.
     pub(crate) fn configure(&self, config: &str) {
-        *self.daemon.config.lock().unwrap() = test_support::global_config(config);
+        *self.recorded.config.lock().unwrap() = test_support::global_config(config);
     }
 
     pub(crate) fn selector(&self) -> SpaceSelector {
@@ -227,8 +236,9 @@ pub(crate) async fn store(path: PathBuf, id: &'static str) -> Store {
     store
 }
 
-/// The rest of the daemon as the fixture's workspace sees it.
-pub(crate) struct StandIn {
+/// What the fixture records of the rest of the daemon, as its workspace
+/// sees it, which its own stand-ins read.
+pub(crate) struct State {
     requests: Arc<StandInRequests>,
     /// What the user was told, by kind.
     pub(crate) notified: Mutex<Vec<(AlertKind, String)>>,
@@ -265,185 +275,140 @@ pub(crate) struct StandIn {
     pub(crate) threads_changed: std::sync::atomic::AtomicUsize,
 }
 
-impl StandIn {
+impl State {
     fn settings_now(&self) -> Result<Effective> {
         let config = self.config.lock().unwrap();
         config.resolve(&ConfigLayers::default())
     }
 }
 
-impl Spaces for StandIn {
-    fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>> {
-        Box::pin(async move {
-            let selected = *selector == SpaceSelector::id(&self.workspace.id);
-            selected
-                .then(|| self.workspace.clone())
-                .with_context(|| format!("no workspace {selector}"))
-        })
-    }
+/// What the fixture records of the rest of the daemon.
+#[derive(Clone)]
+pub(crate) struct Recorded(Arc<State>);
 
-    fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>> {
-        Box::pin(async move { Spaces::workspace(self, &SpaceSelector::id(id)).await })
-    }
+impl std::ops::Deref for Recorded {
+    type Target = State;
 
-    fn verify_worktree<'a>(&'a self, _workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>> {
-        Box::pin(revision(&workspace.path, &["rev-parse", "HEAD"]))
-    }
-
-    fn diff_base<'a>(&'a self, _id: &'a SpaceId) -> BoxFuture<'a, Result<CommitId>> {
-        let base = ["merge-base", "main", "HEAD"];
-        Box::pin(async move { revision(&self.workspace.path, &base).await })
+    fn deref(&self) -> &State {
+        &self.0
     }
 }
 
-/// The commit Git prints for `args` in `path`.
-async fn revision(path: &Path, args: &[&str]) -> Result<CommitId> {
-    Ok(git::run(path, args).await?.trim().into())
+/// One stand-in per interface reviews and the gate take of the rest of the
+/// daemon.
+pub(crate) struct Supplied {
+    spaces: Box<dyn Spaces>,
+    worktrees: Box<dyn Worktrees>,
+    repositories: Box<dyn Repositories>,
+    local_config: Box<dyn LocalConfig>,
+    settings: Box<dyn Settings>,
+    environments: Box<dyn Environments>,
+    threads: Box<dyn Threads>,
+    queue: Box<dyn Queue>,
+    messages: Box<dyn Messages>,
+    alerts: Box<dyn Alerts>,
+    forge: Box<dyn Forge>,
+    machines: Box<dyn Machines>,
+    links: Box<dyn Links>,
+    permissions: Box<dyn Permissions>,
+    notices: Box<dyn Notices>,
+    approvals: Box<dyn Approvals>,
+    proposals: Box<dyn Proposals>,
 }
 
-impl Repositories for StandIn {
-    fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>> {
-        Box::pin(async move {
-            (*id == self.repository.id)
-                .then(|| self.repository.clone())
-                .with_context(|| format!("no repository {id}"))
-        })
-    }
-
-    fn select_repository(&self, _selector: Selector) -> BoxFuture<'_, Result<Repository>> {
-        Box::pin(async { Ok(self.repository.clone()) })
-    }
-
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(async { Ok(vec![self.repository.clone()]) })
-    }
-
-    fn false_positives_path<'a>(
-        &'a self,
-        _id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Option<PathBuf>>> {
-        let path = crate::config::repo::false_positives_path(&self.repository.workspaces_dir);
-        Box::pin(async move { Ok(Some(path)) })
-    }
-
-    fn writable_false_positives_path<'a>(
-        &'a self,
-        _id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<PathBuf>> {
-        let path = crate::config::repo::false_positives_path(&self.repository.workspaces_dir);
-        Box::pin(async move { Ok(path) })
-    }
-}
-
-impl Settings for StandIn {
-    fn settings<'a>(&'a self, _workspace: &'a Workspace) -> BoxFuture<'a, Result<Effective>> {
-        let settings = self.settings_now();
-        Box::pin(async move { settings })
-    }
-
-    fn settings_with_templates<'a>(
-        &'a self,
-        _workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<Effective>> {
-        let settings = self.settings_now();
-        Box::pin(async move { settings })
-    }
-
-    fn repository_settings<'a>(
-        &'a self,
-        _id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Effective>> {
-        let settings = self.settings_now();
-        Box::pin(async move { settings })
-    }
-
-    fn environment<'a>(
-        &'a self,
-        _workspace: &'a Workspace,
-        _settings: &'a Effective,
-    ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>> {
-        Box::pin(async { Ok(BTreeMap::new()) })
+impl Supplied {
+    /// The fixture's records for every interface but the forge and the
+    /// other machines, which are `Absent`.
+    fn recorded(recorded: &Recorded) -> Self {
+        Self {
+            spaces: Box::new(recorded.clone()),
+            worktrees: Box::new(recorded.clone()),
+            repositories: Box::new(recorded.clone()),
+            local_config: Box::new(recorded.clone()),
+            settings: Box::new(recorded.clone()),
+            environments: Box::new(recorded.clone()),
+            threads: Box::new(recorded.clone()),
+            queue: Box::new(recorded.clone()),
+            messages: Box::new(recorded.clone()),
+            alerts: Box::new(recorded.clone()),
+            forge: Box::new(Absent),
+            machines: Box::new(Absent),
+            links: Box::new(recorded.clone()),
+            permissions: Box::new(recorded.clone()),
+            notices: Box::new(recorded.clone()),
+            approvals: Box::new(recorded.clone()),
+            proposals: Box::new(recorded.clone()),
+        }
     }
 }
 
-/// A run is admitted at once, or one protection stopped once load
-/// recovered.
-impl Agents for StandIn {
-    fn admit<'a>(
-        &'a self,
-        _repository: &'a RepositoryId,
-        _space: &'a SpaceId,
-        after_stop: bool,
-        stop: Box<dyn FnOnce() + Send + Sync>,
-    ) -> BoxFuture<'a, Result<Box<dyn Admission + 'a>>> {
-        self.stops.lock().unwrap().push(stop);
-        self.admissions
-            .send_modify(|admissions| admissions.push(after_stop));
-        let waits = after_stop.then(|| self.recovered.subscribe());
-        Box::pin(async { Ok(Box::new(Admitted(waits)) as Box<dyn Admission>) })
+impl Daemon for Supplied {
+    fn spaces(&self) -> &dyn Spaces {
+        &*self.spaces
     }
 
-    fn hold_admission(&self, repository: &RepositoryId) {
-        self.held.lock().unwrap().push(repository.clone());
+    fn worktrees(&self) -> &dyn Worktrees {
+        &*self.worktrees
     }
 
-    fn message<'a>(
-        &'a self,
-        _id: &'a SpaceId,
-        _kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        self.messages.lock().unwrap().push(message);
-        Box::pin(async { Ok(()) })
+    fn repositories(&self) -> &dyn Repositories {
+        &*self.repositories
     }
 
-    fn tell_coordinator<'a>(
-        &'a self,
-        _name: &'a SpaceName,
-        _id: &'a SpaceId,
-        _kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, ()> {
-        self.notices.lock().unwrap().push(message);
-        Box::pin(async {})
-    }
-}
-
-/// An admission granted at once, or once load recovered.
-struct Admitted(Option<watch::Receiver<bool>>);
-
-impl Admission for Admitted {
-    fn admitted(&mut self) -> BoxFuture<'_, ()> {
-        Box::pin(async {
-            if let Some(recovered) = &mut self.0 {
-                let _ = recovered.wait_for(|recovered| *recovered).await;
-            }
-        })
+    fn local_config(&self) -> &dyn LocalConfig {
+        &*self.local_config
     }
 
-    fn keep(self: Box<Self>) {}
-}
-
-/// The workspace's repository has no forge.
-impl Forge for StandIn {
-    fn forge_account<'a>(
-        &'a self,
-        _workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<(ForgeRepo, Account)>> {
-        Box::pin(async { bail!("the repository has no forge") })
+    fn settings(&self) -> &dyn Settings {
+        &*self.settings
     }
 
-    fn post<'a>(
-        &'a self,
-        _workspace: &'a Workspace,
-        _pull: &'a ItemRef,
-        _review: NewReview,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { bail!("the repository has no forge") })
+    fn environments(&self) -> &dyn Environments {
+        &*self.environments
+    }
+
+    fn threads(&self) -> &dyn Threads {
+        &*self.threads
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        &*self.queue
+    }
+
+    fn messages(&self) -> &dyn Messages {
+        &*self.messages
+    }
+
+    fn alerts(&self) -> &dyn Alerts {
+        &*self.alerts
+    }
+
+    fn forge(&self) -> &dyn Forge {
+        &*self.forge
+    }
+
+    fn machines(&self) -> &dyn Machines {
+        &*self.machines
+    }
+
+    fn links(&self) -> &dyn Links {
+        &*self.links
+    }
+
+    fn permissions(&self) -> &dyn Permissions {
+        &*self.permissions
+    }
+
+    fn notices(&self) -> &dyn Notices {
+        &*self.notices
+    }
+
+    fn approvals(&self) -> &dyn Approvals {
+        &*self.approvals
+    }
+
+    fn proposals(&self) -> &dyn Proposals {
+        &*self.proposals
     }
 }
 
@@ -554,6 +519,16 @@ impl StandInRecords {
 }
 
 impl Records for StandInRecords {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+
+    fn threads(&self) -> &dyn ThreadRecords {
+        self
+    }
+}
+
+impl SpaceRecords for StandInRecords {
     /// The workspace's name, or the name of the space `parent` above it.
     fn space_name(&self, _db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
         Ok(match id.as_str() {
@@ -578,7 +553,9 @@ impl Records for StandInRecords {
         let listed = repository.is_none_or(|repository| repository.as_str() == "repo");
         Ok(listed.then(|| self.workspace.into()).into_iter().collect())
     }
+}
 
+impl ThreadRecords for StandInRecords {
     fn open_finding(&self, tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
         let mut threads = self.threads.lock().unwrap();
         let item = u32::try_from(threads.len()).unwrap() + 1;
@@ -749,121 +726,6 @@ pub(crate) fn finding(item: u32, path: &str, severity: Severity, body: &str) -> 
         code: std::slice::from_ref(&code),
     };
     finding_thread(item, "fix-login", &finding)
-}
-
-/// A machine in no hub.
-impl Machines for StandIn {
-    fn machines_seen<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Vec<Member>>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-
-    fn ask_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        _: Operation,
-        _: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Body>> {
-        Box::pin(async move { anyhow::bail!("no machine {} in a hub", machine.name) })
-    }
-}
-
-/// Shoal's posts go into the stand-in's records.
-impl Threads for StandIn {
-    fn review_threads_changed<'a>(&'a self, _workspace: &'a Workspace) -> BoxFuture<'a, ()> {
-        self.threads_changed.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async {})
-    }
-
-    fn post_in_thread<'a>(
-        &'a self,
-        caller: &'a Caller,
-        thread: ItemNumber,
-        text: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        let answered = caller
-            .access
-            .answer()
-            .expect("Shoal posts for an answer run");
-        self.answered
-            .send_modify(|posts| posts.push((answered, text.clone())));
-        if self.answer_fails.load(Ordering::SeqCst) {
-            return Box::pin(async { bail!("the thread is too long") });
-        }
-        self.records.post_as_shoal(thread, &text);
-        Box::pin(async { Ok(()) })
-    }
-}
-
-/// The workspace asks the gate, while it exists.
-impl Requesters for StandIn {
-    fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
-        Box::pin(async move {
-            let gone = self.space_gone.load(Ordering::SeqCst);
-            let found = (*id == self.workspace.id && !gone).then(|| self.workspace.clone().into());
-            found.with_context(|| format!("no space {id}"))
-        })
-    }
-
-    fn view_items<'a>(&'a self, _id: &'a SpaceId) -> BoxFuture<'a, Result<Viewed>> {
-        Box::pin(async {
-            Ok(Viewed {
-                items: Vec::new(),
-                views: Vec::new(),
-            })
-        })
-    }
-
-    fn permissions<'a>(
-        &'a self,
-        _id: &'a SpaceId,
-        _repository: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<Permissions>> {
-        let permissions = (self.settings_now())
-            .and_then(|settings| crate::config::permissions::resolve(&settings, None));
-        Box::pin(async move { permissions })
-    }
-
-    fn tell_space<'a>(
-        &'a self,
-        _id: &'a SpaceId,
-        _kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool> {
-        self.messages.lock().unwrap().push(message);
-        self.requests.changed();
-        Box::pin(async { true })
-    }
-
-    fn notify(&self, _about: About, kind: AlertKind, message: String) -> BoxFuture<'_, ()> {
-        self.notified.lock().unwrap().push((kind, message));
-        Box::pin(async {})
-    }
-}
-
-/// Approving a request records it as approved, unless approvals fail.
-impl Approvals for StandIn {
-    fn approve<'a>(&'a self, allowed: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            if self.approve_fails.load(Ordering::SeqCst) {
-                bail!("the push cannot run");
-            }
-            (self.requests).change(&allowed.key, |request| {
-                request.status = DecisionStatus::Approved;
-                Ok(())
-            })?;
-            Ok(())
-        })
-    }
-
-    fn announce<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()> {
-        self.announced.lock().unwrap().push(request.key.clone());
-        self.requests.changed();
-        Box::pin(async {})
-    }
-
-    fn prune_proposal_files<'a>(&'a self, _denied: &'a ApprovalRequest) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
 }
 
 /// Approval requests in memory, in the order they were made.

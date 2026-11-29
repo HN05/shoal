@@ -55,11 +55,11 @@ impl Reviews {
                     body: opening.body.as_deref().unwrap_or(&opening.name),
                     code: &code,
                 };
-                let thread = records.open_finding(tx, &finding)?;
-                records.threads(tx, &[thread])
+                let thread = records.threads().open_finding(tx, &finding)?;
+                records.threads().threads(tx, &[thread])
             })
             .await?;
-        daemon.review_threads_changed(&workspace).await;
+        daemon.threads().review_threads_changed(&workspace).await;
         thread
             .into_iter()
             .next()
@@ -88,7 +88,7 @@ impl Reviews {
             .store
             .write(move |tx| {
                 ensure_running(store::state(tx, id)?, id)?;
-                let thread = records.fixed_finding(tx, &workspace_id, number)?;
+                let thread = records.threads().fixed_finding(tx, &workspace_id, number)?;
                 let thread = thread.with_context(|| {
                     format!(
                         "thread {number} is no finding resolved fixed; a review posts only to \
@@ -96,7 +96,7 @@ impl Reviews {
                     )
                 })?;
                 store::hold_reopen(tx, id, thread, &post.text)?;
-                records.threads(tx, &[thread])
+                records.threads().threads(tx, &[thread])
             })
             .await?;
         thread
@@ -133,7 +133,7 @@ impl Reviews {
             })
             .await?;
         ensure!(submitted, "review {id} is no longer running");
-        daemon.review_threads_changed(&workspace).await;
+        daemon.threads().review_threads_changed(&workspace).await;
         let review = self.stored(id).await?;
         self.post(daemon, &review, &workspace).await;
         self.deliver(daemon, id).await;
@@ -150,9 +150,12 @@ impl Reviews {
     ) -> Result<(Review, Workspace)> {
         let review = self.stored(id).await?;
         ensure_running(Some(review.state), id)?;
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await?;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await?;
         if let Some(to) = to {
-            let named = daemon.workspace(to).await?;
+            let named = daemon.spaces().workspace(to).await?;
             ensure!(
                 named.id == workspace.id,
                 "review {id} writes only of the workspace it reviews"

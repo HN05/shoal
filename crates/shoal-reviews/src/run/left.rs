@@ -53,8 +53,16 @@ impl Reviews {
     /// repository's directory, while the workspace exists.
     async fn running_run(&self, daemon: &dyn Daemon, id: ReviewId) -> Option<LeftRun> {
         let review = self.load(id).await.ok()??;
-        let workspace = daemon.workspace_by_id(&review.workspace_id).await.ok()?;
-        let repository = daemon.repository(workspace.repository()).await.ok()?;
+        let workspace = daemon
+            .spaces()
+            .workspace_by_id(&review.workspace_id)
+            .await
+            .ok()?;
+        let repository = daemon
+            .repositories()
+            .repository(workspace.repository())
+            .await
+            .ok()?;
         let place = run_files(&repository, &review).ok()?;
         let beside = run_beside(&place, id);
         Some(LeftRun {
@@ -81,7 +89,7 @@ impl Reviews {
         let repository = &left.repository;
         (self.hold_checkout(run.id, repository, &left.files.directory)).keep();
         if run.left_running {
-            daemon.hold_admission(repository);
+            daemon.queue().hold_admission(repository);
         }
     }
 
@@ -120,7 +128,7 @@ impl Reviews {
     /// whose reviewer's processes may still run: a worktree of the
     /// repository whose link a move would break.
     pub(crate) async fn runs_left(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<bool> {
-        let repository = daemon.repository(id).await?;
+        let repository = daemon.repositories().repository(id).await?;
         let dir = review_runs(&repository);
         tokio::task::spawn_blocking(move || {
             Ok(dir.check_own()? && !run_directories(dir.root())?.is_empty())
@@ -132,7 +140,7 @@ impl Reviews {
 /// The runs stopped daemons may have left, in each repository's directory.
 pub(super) async fn left_runs(daemon: &dyn Daemon) -> Result<Vec<LeftRun>> {
     let mut runs = Vec::new();
-    for repository in daemon.repositories().await? {
+    for repository in daemon.repositories().repositories().await? {
         let dir = review_runs(&repository);
         if !dir.check_own()? {
             continue;

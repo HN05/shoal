@@ -23,7 +23,7 @@ impl Reviews {
 
     /// The workspace's newest review.
     pub async fn latest(&self, daemon: &dyn Daemon, selector: &SpaceSelector) -> Result<Review> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let (id, records) = (workspace.id.clone(), self.records.clone());
         let latest = (self.store)
             .read(move |db| store::latest(db, &*records, &id))
@@ -47,15 +47,21 @@ impl Reviews {
         repository: Option<Selector>,
     ) -> Result<Vec<SpaceId>> {
         if let Some(workspace) = workspace {
-            return Ok(vec![daemon.workspace(workspace).await?.id]);
+            return Ok(vec![daemon.spaces().workspace(workspace).await?.id]);
         }
         let repository = match repository {
-            Some(repository) => Some(daemon.select_repository(repository).await?.id),
+            Some(repository) => Some(
+                daemon
+                    .repositories()
+                    .select_repository(repository)
+                    .await?
+                    .id,
+            ),
             None => None,
         };
         let records = self.records.clone();
         self.store
-            .read(move |db| records.workspaces(db, repository.as_ref()))
+            .read(move |db| records.spaces().workspaces(db, repository.as_ref()))
             .await
     }
 
@@ -114,8 +120,8 @@ pub(crate) async fn annotate(daemon: &dyn Daemon, reviews: &mut [Review]) {
             continue;
         };
         if !heads.contains_key(&review.workspace_id) {
-            let head = match daemon.workspace_by_id(&review.workspace_id).await {
-                Ok(workspace) => daemon.head(&workspace).await.ok(),
+            let head = match daemon.spaces().workspace_by_id(&review.workspace_id).await {
+                Ok(workspace) => daemon.worktrees().head(&workspace).await.ok(),
                 Err(_) => None,
             };
             heads.insert(review.workspace_id.clone(), head);

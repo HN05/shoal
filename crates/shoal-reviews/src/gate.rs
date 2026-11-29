@@ -12,7 +12,7 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, GateStep};
 use tokio::task::{Id, JoinError, JoinSet};
 
-use crate::{Reviews, daemon::GateDaemon, log};
+use crate::{Reviews, daemon::Daemon, log};
 
 mod context;
 mod leftovers;
@@ -65,7 +65,7 @@ impl Gatekeeper {
 /// Run the gate on every request it is deciding, now and whenever one goes
 /// to it, as after a restart, which first carries out the allows it cut
 /// short.
-pub async fn run(reviews: Arc<Reviews>, daemon: Arc<dyn GateDaemon>) {
+pub async fn run(reviews: Arc<Reviews>, daemon: Arc<dyn Daemon>) {
     reviews.carry_out_stranded_allows(&*daemon).await;
     let mut runs = Runs::default();
     loop {
@@ -99,7 +99,7 @@ impl Runs {
     fn start(
         &mut self,
         reviews: &Arc<Reviews>,
-        daemon: &Arc<dyn GateDaemon>,
+        daemon: &Arc<dyn Daemon>,
         requests: Vec<ApprovalRequest>,
     ) {
         for request in requests {
@@ -125,7 +125,7 @@ impl Runs {
     async fn end(
         &mut self,
         reviews: &Reviews,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         ended: Result<(Id, ()), JoinError>,
     ) {
         let id = match &ended {
@@ -150,11 +150,7 @@ impl Reviews {
     /// requesting space's permissions for what governs it narrow to `gate`;
     /// false leaves it to the normal route. A request the gate has is the
     /// gate's until it decides or passes it on.
-    pub async fn give_gate(
-        &self,
-        daemon: &dyn GateDaemon,
-        request: &ApprovalRequest,
-    ) -> Result<bool> {
+    pub async fn give_gate(&self, daemon: &dyn Daemon, request: &ApprovalRequest) -> Result<bool> {
         match &request.gate {
             Some(GateStep::Deciding) => return Ok(true),
             Some(
@@ -176,7 +172,7 @@ impl Reviews {
 
     /// Carry out the requests the gate allowed whose approval a stopped
     /// daemon never started.
-    pub async fn carry_out_stranded_allows(&self, daemon: &dyn GateDaemon) {
+    pub async fn carry_out_stranded_allows(&self, daemon: &dyn Daemon) {
         let requests = self.requests.clone();
         let stranded = self.store.read(move |tx| requests.stranded(tx)).await;
         match stranded {
@@ -194,7 +190,7 @@ impl Reviews {
     /// changes, asking again would not change the answer.
     pub async fn ensure_gate_hears(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
     ) -> Result<()> {
         if !is_gated(daemon, request).await? {
@@ -217,8 +213,8 @@ impl Reviews {
 
     /// Have the gate decide `request`, after the requests of its session
     /// that came first, unless it was decided or withdrawn meanwhile.
-    async fn decide_by_gate(&self, daemon: &dyn GateDaemon, request: ApprovalRequest) {
-        let Ok(space) = daemon.space(&request.space_id).await else {
+    async fn decide_by_gate(&self, daemon: &dyn Daemon, request: ApprovalRequest) {
+        let Ok(space) = daemon.spaces().space(&request.space_id).await else {
             return self.pass_on_unjudged(daemon, &request).await;
         };
         let branch = space.worktree().and_then(|workspace| workspace.branch());
@@ -236,9 +232,9 @@ impl Reviews {
     /// case, ask the gate and carry out the verdict, or deny it when the
     /// case cannot be read; one whose space is gone, before or after the
     /// gate ran, takes the normal route.
-    async fn decide_in_session(&self, daemon: &dyn GateDaemon, request: &ApprovalRequest) {
+    async fn decide_in_session(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         // The space may have gone while the session's earlier requests ran.
-        if daemon.space(&request.space_id).await.is_err() {
+        if daemon.spaces().space(&request.space_id).await.is_err() {
             return self.pass_on_unjudged(daemon, request).await;
         }
         let case = match context::case(daemon, &self.forges, request).await {
@@ -247,7 +243,7 @@ impl Reviews {
         };
         let consulted = self.consult_gate(daemon, request, &case).await;
         // The space may have gone while the gate ran.
-        match daemon.space(&request.space_id).await {
+        match daemon.spaces().space(&request.space_id).await {
             Ok(_) => self.conclude_gate(daemon, request, &case, consulted).await,
             Err(_) => self.pass_on_unjudged(daemon, request).await,
         }
@@ -258,7 +254,7 @@ impl Reviews {
     /// the denial reaches the space's agent.
     async fn deny_unreadable(
         &self,
-        daemon: &dyn GateDaemon,
+        daemon: &dyn Daemon,
         request: &ApprovalRequest,
         error: anyhow::Error,
     ) {
@@ -276,14 +272,14 @@ impl Reviews {
     /// Give `request`, whose space is gone, as an issue proposal outlives it,
     /// to the normal route: the gate judges a space's work, and nobody is
     /// left to tell about a denial.
-    async fn pass_on_unjudged(&self, daemon: &dyn GateDaemon, request: &ApprovalRequest) {
+    async fn pass_on_unjudged(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let (key, requests) = (request.key.clone(), self.requests.clone());
         let unjudged = self
             .store
             .write(move |tx| requests.unjudged(tx, &key, "its space is gone"))
             .await;
         match unjudged {
-            Ok(unjudged) => daemon.announce(&unjudged).await,
+            Ok(unjudged) => daemon.approvals().announce(&unjudged).await,
             Err(error) => log!("approval {}: {error:#}", request.number),
         }
     }
@@ -308,14 +304,17 @@ impl Reviews {
 
 /// Whether the narrowest of the requesting space's permissions that govern
 /// `request` is `gate`, in the repository of its action.
-async fn is_gated(daemon: &dyn GateDaemon, request: &ApprovalRequest) -> Result<bool> {
+async fn is_gated(daemon: &dyn Daemon, request: &ApprovalRequest) -> Result<bool> {
     let governing = request.governing();
     if governing.is_empty() {
         return Ok(false);
     }
-    let space = daemon.space(&request.space_id).await?;
+    let space = daemon.spaces().space(&request.space_id).await?;
     let repository = (request.repository_id.as_ref()).or(space.repository_id.as_ref());
-    let permissions = daemon.permissions(&request.space_id, repository).await?;
+    let permissions = daemon
+        .permissions()
+        .permissions(&request.space_id, repository)
+        .await?;
     Ok(permissions.gated(&governing))
 }
 
@@ -323,7 +322,7 @@ async fn is_gated(daemon: &dyn GateDaemon, request: &ApprovalRequest) -> Result<
 /// of the configuration only the user fixes; a run that fails is the
 /// agent's to report.
 async fn report_unavailable_gate(
-    daemon: &dyn GateDaemon,
+    daemon: &dyn Daemon,
     request: &ApprovalRequest,
     error: &anyhow::Error,
 ) {
@@ -338,7 +337,7 @@ async fn report_unavailable_gate(
         request.number
     );
     let kind = AlertKind::GateUnavailable;
-    daemon.notify(about, kind, message).await;
+    daemon.notices().notify(about, kind, message).await;
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use super::{
 use crate::{
     agent::Agent,
     config::{Effective, gate::GateRules},
-    daemon::GateDaemon,
+    daemon::Daemon,
     forge::items::link::ItemKind,
     git, log,
     model::{Repository, Space},
@@ -63,18 +63,18 @@ pub(super) struct Case {
 
 /// The case of `request` for the gate.
 pub(super) async fn case(
-    daemon: &dyn GateDaemon,
+    daemon: &dyn Daemon,
     forges: &ForgeAccess,
     request: &ApprovalRequest,
 ) -> Result<Case> {
-    let space = daemon.space(&request.space_id).await?;
+    let space = daemon.spaces().space(&request.space_id).await?;
     let repository_id = (request.repository_id.as_ref())
         .or(space.repository_id.as_ref())
         .context("the request names no registered repository")?
         .clone();
-    let repository = daemon.repository(&repository_id).await?;
+    let repository = daemon.repositories().repository(&repository_id).await?;
     // The checkout's config, which the requesting agent cannot write.
-    let settings = (daemon.repository_settings(&repository_id).await)
+    let settings = (daemon.settings().repository_settings(&repository_id).await)
         .map_err(|error| error.context(Unavailable))?;
     let (agent, fallback) = gate_agents(&settings).map_err(|error| error.context(Unavailable))?;
     let rules = settings.gate.rules(&request.governing());
@@ -95,7 +95,7 @@ pub(super) async fn case(
         },
     );
     let base = match workspace {
-        Some(_) => daemon.diff_base(&space.id).await.ok(),
+        Some(_) => daemon.worktrees().diff_base(&space.id).await.ok(),
         None => None,
     };
     let warnings = warnings(forges, request, &repository, &settings).await;
@@ -120,8 +120,8 @@ pub(super) async fn case(
 
 /// The space's linked issues and PRs as the opening lists them; a failed
 /// lookup leaves them out.
-async fn items(daemon: &dyn GateDaemon, space: &Space) -> Vec<String> {
-    let viewed = match daemon.view_items(&space.id).await {
+async fn items(daemon: &dyn Daemon, space: &Space) -> Vec<String> {
+    let viewed = match daemon.links().view_items(&space.id).await {
         Ok(viewed) => viewed,
         Err(error) => {
             log!("the gate's view of {}: {error:#}", &space.name);
