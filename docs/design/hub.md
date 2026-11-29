@@ -636,9 +636,10 @@ machine, never the hub's or a daemon's state. It ranks the machines with a
 reason each, so a start and an app can say why a space went where it did.
 The hub's log records every placement, under every policy: the machine it
 chose and why, and each machine it skipped and why. A machine skipped as
-`no_agent` names the agent the start asked for, whose tool that machine's
-daemon cannot find on its `PATH`. The start's report says the same, and the
-daemon that placed the start logs it. Shoal reports a missing agent tool only
+`no_agent` names the agent the start asked for: that machine's daemon cannot
+find the agent's tool on its `PATH`, or its config turns the agent off. The
+capacity report does not say which. The start's report says the same, and
+the daemon that placed the start logs it. Shoal reports a missing agent tool only
 for a start that needs it, never as a standing list: a config shared across
 machines defines tools that some machines are not meant to have.
 

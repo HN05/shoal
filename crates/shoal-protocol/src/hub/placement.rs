@@ -40,8 +40,12 @@ impl Decision {
 }
 
 /// Why a machine cannot launch `agent`, which placement matches by name.
+/// Its capacity report lists only the agents its config leaves on whose
+/// tools its daemon's `PATH` finds, so either cause may hold.
 pub fn missing_agent(agent: &str) -> String {
-    format!("its daemon cannot find agent tool {agent} on its PATH")
+    format!(
+        "cannot launch agent {agent}: its daemon cannot find the agent's tool on its PATH, or its config turns the agent off"
+    )
 }
 
 /// A connected machine a start could not go to, by name, and why.
