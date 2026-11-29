@@ -9,7 +9,7 @@ use super::handoff::Taking;
 use crate::{
     agent::Agent,
     config::{Effective, modes::ModeName, permissions::PermissionsConfig},
-    model::{Space, SpaceKind},
+    model::{ModeSpace, Space},
     protocol::{AgentChange, AgentSwitch, operations::QueuedLaunch},
     scope::Caller,
 };
@@ -47,10 +47,9 @@ impl Spaces {
             .settings()
             .space_settings_with_templates(&space, None))
         .await?;
-        let place = (space.kind(), space.repository_id.is_some());
         let taking = taking(
             space.narrowing,
-            (&settings, place),
+            (&settings, space.mode_space()),
             to.clone(),
             mode,
             change,
@@ -183,12 +182,12 @@ impl Spaces {
     }
 }
 
-/// Refused as a start under `settings` in a space of the kind `place` says
+/// Refused as a start under `settings` in the space `place` describes
 /// refuses it. Takes the permissions `change` gives over `narrowing`, those
 /// of the space's agent.
 pub(super) fn taking(
     narrowing: PermissionsConfig,
-    (settings, place): (&Effective, (SpaceKind, bool)),
+    (settings, place): (&Effective, ModeSpace),
     agent: Agent,
     mode: ModeName,
     change: AgentChange,
@@ -211,7 +210,7 @@ pub(super) fn taking(
 /// its session and takes no note.
 pub(super) fn switching(
     narrowing: PermissionsConfig,
-    place: (&Effective, (SpaceKind, bool)),
+    place: (&Effective, ModeSpace),
     mode: &ModeName,
     change: &AgentChange,
     current: Option<&Agent>,

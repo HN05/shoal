@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     config::{Settings, modes},
-    model::{ChatHome, Head, SpaceKind, Workspace},
+    model::{ChatHome, Head, ModeSpace, SpaceKind, Workspace},
     subject::{IssueFields, Subject},
 };
 
@@ -150,17 +150,20 @@ pub enum Place<'a> {
 
 impl Place<'_> {
     /// The mode `name` of an agent here, as [`modes::resolve`] finds it for
-    /// this kind of space.
+    /// what this space has.
     fn mode<'a>(
         self,
         settings: &'a Settings,
         name: &modes::ModeName,
     ) -> Result<Cow<'a, modes::Mode>> {
-        let (kind, repository) = match self {
-            Self::Workspace { .. } => (SpaceKind::Workspace, true),
-            Self::Chat { repo, .. } => (SpaceKind::Chat, repo.is_some()),
+        let space = match self {
+            Self::Workspace { .. } => ModeSpace::WORKSPACE,
+            Self::Chat { repo, .. } => ModeSpace {
+                worktree: false,
+                repository: repo.is_some(),
+            },
         };
-        modes::resolve(&settings.modes, name, kind, repository)
+        modes::resolve(&settings.modes, name, space)
     }
 }
 

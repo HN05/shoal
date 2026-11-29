@@ -4,7 +4,7 @@ use super::super::{
     AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, WorkspaceRef,
     Worktree,
 };
-use super::{RefWorktree, SpaceKind, SpaceMode, SpaceRef};
+use super::{ModeSpace, RefWorktree, SpaceKind, SpaceMode, SpaceRef};
 use crate::config::modes::ModeName;
 use crate::config::permissions::PermissionsConfig;
 use crate::space_names::SpaceName;
@@ -342,13 +342,20 @@ impl<W: WorktreePart> Space<W> {
         }
     }
 
-    /// The mode its agent started in, with what its worktree and
-    /// repository tell of it; none for a space that has had no agent.
+    /// What it has that decides how a mode resolves in it.
+    pub fn mode_space(&self) -> ModeSpace {
+        ModeSpace {
+            worktree: self.worktree().is_some(),
+            repository: self.repository_id.is_some(),
+        }
+    }
+
+    /// The mode its agent started in, with what the space has; none for a
+    /// space that has had no agent.
     pub fn space_mode(&self) -> Option<SpaceMode<'_>> {
         (self.mode.as_ref()).map(|name| SpaceMode {
             name,
-            kind: self.kind(),
-            repository: self.repository_id.is_some(),
+            space: self.mode_space(),
         })
     }
 }

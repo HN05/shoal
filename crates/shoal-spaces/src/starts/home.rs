@@ -59,11 +59,17 @@ pub struct Recorded {
 }
 
 impl Home<'_> {
-    pub(super) fn kind(&self) -> SpaceKind {
+    /// Whether the start opens a worktree of its own here.
+    pub(super) fn opens_worktree(&self) -> bool {
         match self {
-            Self::Checkout(_) | Self::Worktree(_) | Self::Root => SpaceKind::Chat,
-            Self::Opening(..) | Self::Child(..) => SpaceKind::Workspace,
+            Self::Checkout(_) | Self::Worktree(_) | Self::Root => false,
+            Self::Opening(..) | Self::Child(..) => true,
         }
+    }
+
+    /// The kind people read of the space the start opens.
+    pub(super) fn kind(&self) -> SpaceKind {
+        SpaceKind::of(self.opens_worktree())
     }
 }
 

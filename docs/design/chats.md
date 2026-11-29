@@ -8,10 +8,13 @@ command does.
 
 What a space gets follows from what it has: a worktree, a branch, a
 repository or an agent of its own. Code asks the space's record for what it
-needs. A command that needs a worktree refuses a space without one and names
-what it lacks, not a kind. Code reads a space's kind only to show it to a
-user, as a label, a filter such as `shoal list --chats`, or a message. A
-mode's `kind` says whether a start opens a worktree.
+needs, and a mode resolves by what its space has. A command that needs a
+worktree refuses a space without one and names what it lacks, not a kind.
+Code reads a space's kind only to show it to a user, as a label, a filter
+such as `shoal list --chats`, or a message. The one decision it makes by the
+kind is the agent's clean exit, which turns on what the user sees, as
+[The chat's agent](#the-chats-agent) says. A mode's `kind` says whether a
+start opens a worktree.
 
 A chat gets every feature that coordinates or communicates, such as alerts,
 threads, links and requests to the forge, including starting CI runs. Those

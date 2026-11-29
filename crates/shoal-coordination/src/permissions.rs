@@ -10,7 +10,7 @@ use crate::{
         Config,
         permissions::{self, PermissionChange, Permissions, PermissionsConfig},
     },
-    model::{Space, SpaceKind, SpaceMode, Workspace},
+    model::{ModeSpace, Space, SpaceMode, Workspace},
     scope::Caller,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -103,8 +103,10 @@ impl Coordination {
         for link in chain {
             let mode = (link.mode.as_ref()).map(|name| SpaceMode {
                 name,
-                kind: SpaceKind::Chat,
-                repository: false,
+                space: ModeSpace {
+                    worktree: false,
+                    repository: false,
+                },
             });
             let permissions = permissions::resolve(&settings, mode)
                 .context("the permissions of a chat on another machine")?;
@@ -219,8 +221,7 @@ impl Coordination {
         let repository = workspace.repository().clone();
         let mode = SpaceMode {
             name: mode,
-            kind: SpaceKind::Workspace,
-            repository: true,
+            space: ModeSpace::WORKSPACE,
         };
         let space = Space::from(workspace);
         let config = self.config.current();

@@ -16,7 +16,7 @@ use crate::{
     agents::{check_queued_launch, resolve_launch},
     config::{Effective, modes::ModeName},
     forge::items::reference::ItemInput,
-    model::{Space, SpaceKind, Workspace},
+    model::{ModeSpace, Space, SpaceKind, Workspace},
     protocol::operations::{LaunchIssue, LaunchRequest, QueuedLaunch},
     scope::Caller,
 };
@@ -46,11 +46,11 @@ pub struct Preparing<L = QueuedLaunch> {
 }
 
 impl Preparing<LaunchRequest> {
-    /// Resolves under the `settings` a space of the kind `place` says
-    /// launches with, read only when the start has an agent.
+    /// Resolves under the `settings` the space `space` describes launches
+    /// with, read only when the start has an agent.
     pub(super) async fn resolved(
         self,
-        place: (SpaceKind, bool),
+        space: ModeSpace,
         settings: impl AsyncFnOnce() -> Result<Effective>,
     ) -> Result<Preparing> {
         let Self {
@@ -69,9 +69,9 @@ impl Preparing<LaunchRequest> {
             (agent, waiting) => {
                 let settings = settings().await?;
                 if let Some(waiting) = waiting {
-                    check_queued_launch(waiting, &settings, place)?;
+                    check_queued_launch(waiting, &settings, space)?;
                 }
-                let resolved = agent.map(|agent| resolve_launch(*agent, &settings, place));
+                let resolved = agent.map(|agent| resolve_launch(*agent, &settings, space));
                 resolved.transpose()?.map(Box::new)
             }
         };
@@ -120,8 +120,11 @@ impl Spaces {
         ),
         preparing: Preparing<LaunchRequest>,
     ) -> Result<Preparing> {
-        let place = (home.kind(), repository.is_some());
-        (preparing.resolved(place, async || {
+        let space = ModeSpace {
+            worktree: home.opens_worktree(),
+            repository: repository.is_some(),
+        };
+        (preparing.resolved(space, async || {
             self.home_settings(daemon, home, repository, parent).await
         }))
         .await

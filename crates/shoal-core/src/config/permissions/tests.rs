@@ -3,7 +3,7 @@ use crate::config::{
     Config, Effective,
     repo::{ConfigLayers, parse},
 };
-use crate::model::SpaceKind;
+use crate::model::ModeSpace;
 
 /// The settings of a repository whose local config is `repository`, under
 /// the global config `global`.
@@ -18,8 +18,10 @@ fn settings(global: &str, repository: &str) -> Effective {
 fn mode(name: &crate::config::modes::ModeName) -> Option<SpaceMode<'_>> {
     Some(SpaceMode {
         name,
-        kind: SpaceKind::Chat,
-        repository: true,
+        space: ModeSpace {
+            worktree: false,
+            repository: true,
+        },
     })
 }
 
@@ -61,8 +63,10 @@ fn a_setup_mode_has_the_permissions_of_its_base() {
     let settings = settings("[modes.orchestrate.permissions]\npush = 'deny'\n", "");
     let global = SpaceMode {
         name: &modes::ModeName::SETUP,
-        kind: SpaceKind::Chat,
-        repository: false,
+        space: ModeSpace {
+            worktree: false,
+            repository: false,
+        },
     };
     let orchestrate = SpaceMode {
         name: &modes::ModeName::ORCHESTRATE,

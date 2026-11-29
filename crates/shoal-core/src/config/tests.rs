@@ -398,27 +398,27 @@ fn a_launch_focuses_as_its_mode_then_the_terminal_says() {
 
 #[test]
 fn only_a_mode_that_sets_idle_wake_minutes_wakes_its_idle_agents() {
-    use crate::{config::modes::ModeName, model::SpaceKind, model::SpaceMode};
-    let minutes = |global: &str, name: ModeName, kind: SpaceKind| {
+    use crate::{config::modes::ModeName, model::ModeSpace, model::SpaceMode};
+    let minutes = |global: &str, name: ModeName, worktree: bool| {
         let global = Config::from_toml(global).unwrap();
         let effective = global.effective(&RepoConfig::default()).unwrap();
-        let mode = SpaceMode {
-            name: &name,
-            kind,
+        let space = ModeSpace {
+            worktree,
             repository: true,
         };
+        let mode = SpaceMode { name: &name, space };
         effective.idle_wake_minutes(mode)
     };
-    let workspace = SpaceKind::Workspace;
+    let workspace = true;
     assert_eq!(minutes("", ModeName::DEFAULT, workspace), Some(60));
-    assert_eq!(minutes("", ModeName::CHAT, SpaceKind::Chat), None);
+    assert_eq!(minutes("", ModeName::CHAT, false), None);
     // A mode the settings lack, such as one only a Markdown file names.
     assert_eq!(minutes("", "triage".into(), workspace), None);
     // Setup waits for the user, whatever the worker's setting.
     assert_eq!(minutes("", ModeName::SETUP, workspace), None);
     let changed = "[modes.worker]\nidle_wake_minutes = 15\n[modes.chat]\nidle_wake_minutes = 5\n";
     assert_eq!(minutes(changed, ModeName::DEFAULT, workspace), Some(15));
-    assert_eq!(minutes(changed, ModeName::CHAT, SpaceKind::Chat), Some(5));
+    assert_eq!(minutes(changed, ModeName::CHAT, false), Some(5));
     let off = "[modes.worker]\nidle_wake_minutes = 0\n";
     assert_eq!(minutes(off, ModeName::DEFAULT, workspace), None);
     // Another option of a built-in mode keeps its setting.

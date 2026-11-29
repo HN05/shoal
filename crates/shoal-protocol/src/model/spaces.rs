@@ -196,13 +196,28 @@ impl SpaceKind {
     }
 }
 
-/// The mode an agent of a space started in, which resolves as a space of
-/// `kind` with or without a repository.
+/// The mode an agent of a space started in, which resolves for the space
+/// `space` describes.
 #[derive(Debug, Clone, Copy)]
 pub struct SpaceMode<'a> {
     pub name: &'a crate::config::modes::ModeName,
-    pub kind: SpaceKind,
+    pub space: ModeSpace,
+}
+
+/// What a space has that decides how a mode resolves there: the setup
+/// mode takes its base from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModeSpace {
+    pub worktree: bool,
     pub repository: bool,
+}
+
+impl ModeSpace {
+    /// A workspace's, which has a worktree in its repository.
+    pub const WORKSPACE: Self = Self {
+        worktree: true,
+        repository: true,
+    };
 }
 
 /// A space after it took a new name, with the name it had before, which

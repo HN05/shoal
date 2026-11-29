@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig},
-    model::{SpaceKind, SpaceMode},
+    model::{ModeSpace, SpaceKind, SpaceMode},
 };
 
 pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
@@ -226,20 +226,18 @@ pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
         .collect()
 }
 
-/// The mode `name` of a space of `kind`, with a repository or without one
-/// as `repository` says: a setup space's [`setup_base`] with the setup
-/// instructions, never woken while idle since it waits for the user, else
-/// the mode `modes` defines.
+/// The mode `name` of the space `space` describes: a setup space's
+/// [`setup_base`] with the setup instructions, never woken while idle
+/// since it waits for the user, else the mode `modes` defines.
 pub(crate) fn resolve<'a>(
     modes: &'a BTreeMap<String, Mode>,
     name: &ModeName,
-    kind: SpaceKind,
-    repository: bool,
+    space: ModeSpace,
 ) -> Result<Cow<'a, Mode>> {
     if *name != ModeName::SETUP {
         return get(modes, name).map(Cow::Borrowed);
     }
-    let base = get(modes, &setup_base(kind, repository)?)?;
+    let base = get(modes, &setup_base(space)?)?;
     Ok(Cow::Owned(Mode {
         instructions: SETUP_INSTRUCTIONS.to_owned(),
         idle_wake_minutes: 0,
@@ -247,15 +245,15 @@ pub(crate) fn resolve<'a>(
     }))
 }
 
-/// The mode whose kind, reach, rules and permissions a setup space of
-/// `kind` takes: the worker's for a repository's workspace, the
-/// orchestrator's for a chat without a repository, which sets up the
-/// global config.
-pub(crate) fn setup_base(kind: SpaceKind, repository: bool) -> Result<ModeName> {
-    match (kind, repository) {
-        (SpaceKind::Workspace, _) => Ok(ModeName::DEFAULT),
-        (SpaceKind::Chat, false) => Ok(ModeName::ORCHESTRATE),
-        (SpaceKind::Chat, true) => bail!(
+/// The mode whose kind, reach, rules and permissions a setup space takes,
+/// by what `space` has: the worker's for one with a worktree, the
+/// orchestrator's for one without a repository, which sets up the global
+/// config.
+pub(crate) fn setup_base(space: ModeSpace) -> Result<ModeName> {
+    match (space.worktree, space.repository) {
+        (true, _) => Ok(ModeName::DEFAULT),
+        (false, false) => Ok(ModeName::ORCHESTRATE),
+        (false, true) => bail!(
             "mode {} runs in a workspace or in a chat without a repository",
             ModeName::SETUP
         ),
@@ -271,7 +269,7 @@ pub(crate) fn permission_layers(
     mode: SpaceMode,
 ) -> Result<(PermissionsConfig, PermissionsConfig)> {
     let name = match *mode.name == ModeName::SETUP {
-        true => setup_base(mode.kind, mode.repository)?,
+        true => setup_base(mode.space)?,
         false => mode.name.clone(),
     };
     // A mode only a Markdown file names, which the daemon's settings leave

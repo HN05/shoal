@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use super::pending::{Carrying, ConvertedChat};
 use crate::{
     config::modes::ModeName,
-    model::{CheckpointCause, HoldPlacer, SpaceKind, Workspace},
+    model::{CheckpointCause, HoldPlacer, ModeSpace, Workspace},
     protocol::AgentChange,
     removal::InspectionPolicy,
     scope::Caller,
@@ -36,7 +36,13 @@ impl Spaces {
         .await?;
         crate::config::modes::ensure_startable_in(&settings.modes, &mode)?;
         let current = self.agent_of(&workspace.id).await?;
-        let place = (&settings, (SpaceKind::Chat, true));
+        let place = (
+            &settings,
+            ModeSpace {
+                worktree: false,
+                repository: true,
+            },
+        );
         let narrowing = workspace.narrowing;
         let taking =
             super::to_agent::switching(narrowing, place, &mode, &change, current.as_ref())?;

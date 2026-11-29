@@ -33,8 +33,8 @@ impl Agents {
     ) -> Result<QueueEntry> {
         let workspace = daemon.workspace(workspace).await?;
         let settings = daemon.workspace_settings_with_templates(&workspace).await?;
-        let place = (crate::model::SpaceKind::Workspace, true);
-        let mut launch = resolve_launch(launch, &settings, place)?;
+        let space = crate::model::ModeSpace::WORKSPACE;
+        let mut launch = resolve_launch(launch, &settings, space)?;
         if let Some(issue) = assigned_issue(&workspace) {
             launch.default_issue(issue);
         }
