@@ -415,6 +415,10 @@ break is `main`'s, and gets one issue:
    --reason "main is broken"`: Shoal stops you and restores you once it
    closes, to rebase and rerun.
 
+Shoal starts an urgent agent on a `main-broken` issue that no space has taken
+within the delay of `.shoal.toml`'s `fix-main` trigger, so a blocked agent
+needs to do nothing more.
+
 Any other failure outside the change gets an issue of its own with the failing
 test and log excerpt. Rerun a failed check only once its fix or issue exists,
 never instead of them.

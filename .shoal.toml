@@ -12,3 +12,10 @@ watch_merge_runs = true
 [resources.main-broken]
 capacity = 1
 reason = "Searching for and opening the issue for a break of main, one agent at a time"
+
+# Start an urgent fixer on a main-broken issue nobody has taken for a while.
+[triggers.fix-main]
+on = "unowned_issue"
+label = "main-broken"
+delay = "10m"
+priority = "urgent"
