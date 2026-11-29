@@ -488,9 +488,18 @@ fn advice(updates: Updates, newer: bool) -> Advice {
     let advice = |update: String, grace| Advice { update, grace };
     match (updates, newer) {
         // It installs an older release only where that reads its state.
-        (Updates::Follows, true) => advice("run shoal hub update".into(), FOLLOW_GRACE),
+        (Updates::Follows | Updates::HomebrewFollows, true) => {
+            advice("run shoal hub update".into(), FOLLOW_GRACE)
+        }
         (Updates::Follows, false) => advice(
             format!("it did not install that one; run shoal update --version {OWN_VERSION} on it"),
+            FOLLOW_GRACE,
+        ),
+        (Updates::HomebrewFollows, false) => advice(
+            format!(
+                "it did not install that one; run {} on it",
+                shoal_core::update::HOMEBREW_UPGRADE
+            ),
             FOLLOW_GRACE,
         ),
         (_, true) => advice("run shoal hub update".into(), Duration::ZERO),

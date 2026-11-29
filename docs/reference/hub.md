@@ -171,9 +171,11 @@ suggests such a release either.
 [`[machine.hub] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
 turns following off.
 
-A Homebrew installation never updates on its own. Its machine tells you to run
-`brew upgrade hn05/tap/shoal` there. When the hub runs an older release, which
-Homebrew never installs, the machine tells you to update the hub instead.
+A Homebrew installation follows through Homebrew. It runs `brew update`, and
+`brew upgrade hn05/tap/shoal` once the tap offers exactly the hub's release.
+Until the tap offers it, the machine tries again each hour. When the tap
+offers only a newer release, or the hub runs an older one, which Homebrew
+never installs, the machine tells you to update the hub instead.
 
 A machine that does not follow, or fails to, stays off the hub and tells you
 what to run. So does the hub's alert about it. For a machine that follows, the

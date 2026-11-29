@@ -32,7 +32,7 @@ fn homebrew_never_reaches_a_release_older_than_this_one() {
 }
 
 #[test]
-fn only_a_downloaded_release_build_following_the_hub_installs_its_version() {
+fn a_downloaded_release_build_following_the_hub_installs_its_version() {
     let downloaded = || Installed::Downloaded(Installation::Binary(PathBuf::from("/bin/shoal")));
     assert_eq!(
         way(true, false, downloaded()),
@@ -43,12 +43,11 @@ fn only_a_downloaded_release_build_following_the_hub_installs_its_version() {
         Way::Manual { .. }
     ));
     assert!(matches!(way(true, true, downloaded()), Way::Manual { .. }));
-    assert_eq!(
-        way(
-            true,
-            false,
-            Installed::of(Path::new("/opt/homebrew/Cellar/shoal/0.9.5/bin/shoal"))
-        ),
-        Way::Homebrew
-    );
+}
+
+#[test]
+fn homebrew_installs_the_hubs_version_while_the_machine_follows_the_hub() {
+    let homebrew = || Installed::of(Path::new("/opt/homebrew/Cellar/shoal/0.9.5/bin/shoal"));
+    assert!(matches!(way(true, false, homebrew()), Way::Upgrade(_)));
+    assert_eq!(way(false, false, homebrew()), Way::Homebrew);
 }

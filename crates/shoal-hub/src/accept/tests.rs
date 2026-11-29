@@ -45,6 +45,9 @@ fn the_alert_names_the_update_by_how_the_member_updates() {
     let follows = advice(Updates::Follows, false);
     assert_eq!(follows.grace, FOLLOW_GRACE);
     assert!(follows.update.contains(&format!("--version {OWN_VERSION}")));
+    let homebrew_follows = advice(Updates::HomebrewFollows, false);
+    assert_eq!(homebrew_follows.grace, FOLLOW_GRACE);
+    assert!(homebrew_follows.update.contains("brew upgrade"));
     let homebrew = advice(Updates::Homebrew, false);
     assert_eq!(homebrew.grace, Duration::ZERO);
     assert!(homebrew.update.contains("brew upgrade"));

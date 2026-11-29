@@ -93,6 +93,9 @@ states! {
     Updates {
         /// It installs the hub's version itself.
         Follows => "follows",
+        /// Homebrew installed it, which it upgrades once the tap offers the
+        /// hub's version.
+        HomebrewFollows => "homebrew_follows",
         /// Homebrew installed it, which the user upgrades.
         Homebrew => "homebrew",
         /// The user installs the hub's version with `shoal update`.

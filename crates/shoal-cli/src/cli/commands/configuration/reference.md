@@ -400,7 +400,8 @@ These options configure the [hub](../../../../../../docs/reference/hub.md).
   at. The command ends in `shoal daemon connect` on the hub, such as over
   `ssh` or `docker exec`.
 - `auto_update`, on a joined machine, installs the hub's release when the hub
-  refuses this machine for running another version.
+  refuses this machine for running another version. Where Homebrew installed
+  Shoal, Homebrew installs it.
 - `escalate_after_minutes` is how long a thread or approval request waits for
   a coordinator whose machine is offline. Then it passes to the next space
   above with an agent on a connected machine, or to you.

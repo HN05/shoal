@@ -95,8 +95,10 @@ carries its agents through. The signature also covers the state's schema, so
 a member never installs a release too old to read its state. `[machine.hub]
 auto_update` turns following off.
 
-A Homebrew installation is only told to upgrade, since one package manager
-owns each installation.
+A Homebrew installation follows through Homebrew, since one package manager
+owns each installation. Homebrew installs only its tap's newest release, so
+the member upgrades only once the tap offers exactly the hub's version. An
+upgrade past the hub would leave it refused just the same.
 
 ## The directory of spaces
 
