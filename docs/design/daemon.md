@@ -215,6 +215,14 @@ column alone, the one use of `json_valid` the check accepts. SQLite then
 refuses text that is no JSON, and the schema tells the tests which columns
 hold records.
 
+Each such column holds one record, which its crate declares once with
+`stored_record!`: its type and its columns. The declaration's `Json` is the
+only `ToSql` that writes the record and the `FromSql` that reads it, so no
+code binds serialized JSON into a column. A column whose rows take several
+shapes by a kind, such as the journal's events, holds one enum of them. The
+declaration's test pins the record's schema and samples in golden files under
+the store's `tests/fixtures/records`, one pair per column.
+
 ### Migrations
 
 Shoal makes its earlier versions no compatibility promise, and the store
@@ -225,6 +233,19 @@ the shapes this release reads.
 A migration rewrites in Rust what SQL cannot, in the same transaction as its
 SQL: before it, to check or change the rows the SQL reads, or after it, to
 fill the columns and tables the SQL adds.
+
+Each pinned column also has a migration sample: rows in the shape the column
+held at the floor, or at the migration that created a newer table. A test
+migrates a database to that version, inserts the rows, applies the remaining
+migrations, and requires the column to hold its golden samples. A change to a
+record's shape therefore fails its pin, and once the golden files are written
+anew, fails that test until a migration rewrites the old rows. A new sample
+needs its row in the migration sample too. Raising the floor rewrites each
+migration sample in the floor's shape.
+
+Another test keeps the columns the schema marks, the pinned columns and those
+with a migration sample one set. Its list of marked columns whose records are
+not pinned yet empties as each crate pins its own.
 
 The store refuses, unchanged, a database below its floor, naming the release
 to start once first. It refuses a database a newer release wrote the same way.

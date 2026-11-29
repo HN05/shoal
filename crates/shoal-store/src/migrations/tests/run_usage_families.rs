@@ -5,14 +5,7 @@ use super::*;
 /// `version`.
 fn migrated_to(version: i64) -> Result<Connection> {
     let mut db = at_floor()?;
-    for batch in batches_after(FLOOR) {
-        let batch: Vec<_> = (batch.into_iter())
-            .filter(|(target, ..)| *target <= version)
-            .collect();
-        if !batch.is_empty() {
-            apply_batch(&mut db, &batch)?;
-        }
-    }
+    migrate_until(&mut db, version)?;
     Ok(db)
 }
 

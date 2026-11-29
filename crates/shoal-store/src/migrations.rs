@@ -308,8 +308,14 @@ pub(super) fn migrate(db: &mut Connection) -> Result<()> {
     if is_new(db)? {
         return create_current(db);
     }
+    migrate_until(db, SCHEMA_VERSION)
+}
+
+/// Apply the migrations of `db` up to the version `target`. Tests stop at
+/// a version to give it rows in that version's shape.
+fn migrate_until(db: &mut Connection, target: i64) -> Result<()> {
     let version = migratable_version(db)?;
-    for batch in batches_after(version) {
+    for batch in batches_between(version, target) {
         apply_batch(db, &batch)?;
     }
     Ok(())
@@ -350,10 +356,10 @@ fn migratable_version(db: &Connection) -> Result<i64> {
     Ok(version)
 }
 
-/// The migrations after `version`, in batches that each share a
-/// transaction; a rebuild runs on its own.
-fn batches_after(version: i64) -> Vec<Vec<&'static Migration>> {
-    let pending = MIGRATIONS.iter().filter(|(target, ..)| *target > version);
+/// The migrations after `version` up to `until`, in batches that each share
+/// a transaction; a rebuild runs on its own.
+fn batches_between(version: i64, until: i64) -> Vec<Vec<&'static Migration>> {
+    let pending = (MIGRATIONS.iter()).filter(|(target, ..)| (version + 1..=until).contains(target));
     let mut batches: Vec<Vec<&Migration>> = Vec::new();
     for migration in pending {
         match batches.last_mut() {

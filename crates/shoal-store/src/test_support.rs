@@ -8,6 +8,7 @@ use crate::{Store, Write};
 
 pub mod queries;
 pub mod queue;
+pub mod records;
 pub mod rows;
 pub mod seeds;
 

@@ -80,6 +80,10 @@ should take another shape, change it now, while that is cheap.
   table's writer fills from the typed value, and Rust decodes the rest. CI's
   `scripts/check_stored_json.py` refuses SQL that reads, writes or builds such
   a path, and `docs/design/daemon.md` says why.
+- Declare each record a JSON column holds once with `stored_record!`, and
+  write and read it through the declaration's `Json`. Never bind serialized
+  JSON into a column directly. `docs/design/daemon.md`, under Stored JSON,
+  says how its pins prove the migrations.
 - A scope token is a `ScopeToken`, whose `Debug` redacts it, never a bare
   string. Code reads its text with `expose` only where it sends it.
 - The daemon decides what a caller may do, and which account it acts as, from

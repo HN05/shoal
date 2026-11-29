@@ -12,12 +12,13 @@ workspace = true
 
 [features]
 # Fixtures for the tests of crates over the store.
-test-support = ["shoal-protocol/test-support"]
+test-support = ["shoal-core/test-support", "shoal-protocol/test-support"]
 
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
 rusqlite = { workspace = true, features = ["bundled", "functions"] }
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shoal-core.workspace = true

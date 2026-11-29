@@ -10,6 +10,7 @@ pub mod lifecycle;
 mod migrations;
 pub mod origins;
 mod ports;
+pub mod records;
 mod rows;
 pub mod spaces;
 pub mod split;
@@ -35,3 +36,8 @@ pub use rows::{REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, repository, workspace};
 pub use sql::{exists, json_column, json_text, narrowing_column};
 pub use store::Store;
 pub use write::Write;
+
+#[doc(hidden)]
+pub mod __private {
+    pub use anyhow;
+}
