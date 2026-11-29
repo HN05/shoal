@@ -1,0 +1,75 @@
+# Space states
+
+This file covers the state of a space and its own agent taken as a whole: the
+regions it is made of, the events that move it, the rules that hold across
+them, and the Quint spec that checks those rules. Each subsystem's file says
+how its own records change.
+
+## Regions
+
+A space's state is a statechart. Its presence is a lifecycle, and three
+regions change independently inside it:
+
+- Presence says whether the space exists on a machine and what its worktree
+  does, such as preparing, ready, held by a lifecycle operation, being
+  removed, removed or moving to another machine.
+- Agent follows the space's own agent from its queue entry to its process and
+  turn, through sleeps and stops.
+- Work says whether the assignment is open, blocked or done at a HEAD.
+- Retention says whether anything keeps the space from unattended removal.
+
+A chat has the same regions. Its presence has no setup and no worktree
+operation.
+
+Retention is derived from the other regions and the claims on the space, such
+as holds and waiting threads. No event moves it.
+
+## Rules across regions
+
+The design files of the subsystems state rules that tie the regions together,
+such as that [a child never outlives its parent](spaces.md#a-childs-lifetime)
+and that [only the user's choice leaves an agent
+stopped](agent-lifecycle.md#asleep-and-stopped). The spec states each such
+rule once, as an invariant of the whole state or as a guard or effect of an
+event, so a model checker tests every order of events against it.
+
+An unattended removal takes no space that something keeps. When a claim, such
+as a hold, appears on a child while its parent's unattended removal runs, the
+child stays and the parent's removal fails, since a child that cannot go
+retains its parent.
+
+## The spec
+
+`specs/spaces.qnt` models the regions of a small tree of spaces on two
+machines in [Quint](https://quint-lang.org). Its `step` is every event the
+model knows, such as commands, agent reports, a daemon restart and the stages
+of a move. Its `invariants` are the rules across regions. Its runs whose names
+end in `Test` are scenarios that pin an outcome, such as a user's resume
+reopening a done space's work.
+
+The spec models a space as its regions and leaves out what does not move
+them, such as a worktree's files, a PR or the forge. It moves only a
+top-level space with nothing below it.
+
+CI's `spec (quint)` job typechecks each spec, runs its tests and simulates it
+against its invariants. A violation prints the trace and the seed that
+repeats it.
+
+The simulator samples random traces, so it finds a deep violation only with
+some probability. A race the design names, such as a claim that appears
+during an unattended removal, therefore gets a scenario test as well, which
+fails on every run.
+
+## Proposals
+
+These are not decided yet:
+
+- One function in `shoal-store` derives a space's composite state from its
+  records. Lists, status, the inbox and cleanup's reasons read it, and each
+  writer derives it inside its own transaction, so no command acts on a stale
+  read, as [#3945](https://git.henriknordvik.com/HN05/shoal/issues/3945)
+  requires for single columns.
+- The daemon's dispatch checks each request's event against the derived state
+  and refuses it with the reason the event's table gives.
+- Rust tests replay traces of the spec's simulator against a temporary daemon
+  and compare the derived state after each step.
