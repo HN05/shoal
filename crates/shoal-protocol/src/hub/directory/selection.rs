@@ -4,7 +4,7 @@
 use shoal_ids::space_ids::SpaceId;
 
 use super::{HubView, Listed, SpaceSummary};
-use crate::{list_status::ListStatus, model::SpaceKind, space_names::SpaceSelector};
+use crate::{list_status::ListStatus, space_names::SpaceSelector, state::SpaceKind};
 
 /// Which of the other machines' spaces a picker offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -15,6 +15,7 @@ use crate::resources::{Overview, ResourceLease};
 use crate::sim::{AuditEntry, Simulator, SimulatorCatalog};
 use crate::status::Inspection;
 use crate::status::SpaceStatus;
+use crate::status::StatusAnswer;
 use anyhow::{Context as _, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -611,6 +612,18 @@ impl Body {
         Self::Error {
             code,
             message: error.to_string(),
+        }
+    }
+}
+
+impl TryFrom<Body> for StatusAnswer {
+    type Error = anyhow::Error;
+
+    fn try_from(body: Body) -> anyhow::Result<Self> {
+        match body {
+            Body::SpaceStatus(status) => Ok(StatusAnswer::Live(status)),
+            Body::ReportedStatus(reported) => Ok(StatusAnswer::Reported(reported)),
+            body => Err(body.unexpected("SpaceStatus")),
         }
     }
 }

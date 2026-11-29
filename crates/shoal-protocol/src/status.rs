@@ -102,18 +102,6 @@ pub enum StatusAnswer {
     Reported(Box<ReportedStatus>),
 }
 
-impl TryFrom<crate::protocol::Body> for StatusAnswer {
-    type Error = anyhow::Error;
-
-    fn try_from(body: crate::protocol::Body) -> anyhow::Result<Self> {
-        match body {
-            crate::protocol::Body::SpaceStatus(status) => Ok(Self::Live(status)),
-            crate::protocol::Body::ReportedStatus(reported) => Ok(Self::Reported(reported)),
-            body => Err(body.unexpected("SpaceStatus")),
-        }
-    }
-}
-
 /// What awaits the user about a space.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Attention {

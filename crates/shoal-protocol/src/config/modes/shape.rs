@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::model::SpaceKind;
+use crate::state::SpaceKind;
 
 /// Each mode by name, with the space it starts and its label.
 pub type ModeShapes = BTreeMap<String, ModeShape>;

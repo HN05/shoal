@@ -12,7 +12,7 @@ use shoal_states::states;
 use crate::{
     code::{CodeAt, CodeState},
     item_numbers::ItemNumber,
-    threads::ThreadSpace,
+    space_names::ThreadSpace,
 };
 
 mod entries;

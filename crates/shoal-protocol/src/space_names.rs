@@ -433,5 +433,37 @@ impl rusqlite::types::FromSql for SpaceName {
     }
 }
 
+/// A space a thread names: by its ID, and by its name and number while it
+/// exists here, or as Shoal found them when the thread named a space of
+/// another machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ThreadSpace {
+    pub id: SpaceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<SpaceName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<SpaceNumber>,
+}
+
+impl ThreadSpace {
+    /// The space `id` of this machine, which its record here names.
+    pub fn here(id: SpaceId) -> Self {
+        Self {
+            id,
+            name: None,
+            number: None,
+        }
+    }
+
+    /// The space as text names it: its number and name while it has them.
+    pub fn label(&self) -> String {
+        match (self.number, &self.name) {
+            (Some(number), Some(name)) => label(number, name),
+            (None, Some(name)) => name.to_string(),
+            _ => self.id.to_string(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

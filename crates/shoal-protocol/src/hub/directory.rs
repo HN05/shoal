@@ -10,8 +10,14 @@ use shoal_ids::{
 
 use super::Member;
 use crate::{
-    approvals::ApprovalRequest, config::modes::ModeName, list_status::ListStatus, model::SpaceKind,
-    progress::Progress, space_names::SpaceName, state::AgentState, threads::Thread, time::UnixTime,
+    approvals::ApprovalRequest,
+    config::modes::ModeName,
+    list_status::ListStatus,
+    progress::Progress,
+    space_names::SpaceName,
+    state::{AgentState, SpaceKind},
+    threads::Thread,
+    time::UnixTime,
 };
 
 mod selection;

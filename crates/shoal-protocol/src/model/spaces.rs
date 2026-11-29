@@ -3,6 +3,7 @@ use super::{Chat, Workspace};
 
 mod record;
 use crate::space_names::{SpaceName, SpaceSelector};
+use crate::state::SpaceKind;
 pub use record::{ByKind, Part, Space, SpacePart, Workdir};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -149,21 +150,6 @@ impl SpaceRef {
             RefPart::Workspace { branch } => branch.as_ref(),
             RefPart::Chat => None,
         }
-    }
-}
-
-shoal_states::states!(
-    /// Whether a space is a workspace, with a worktree, or a chat.
-    SpaceKind {
-        Workspace => "workspace",
-        Chat => "chat",
-    }
-);
-
-impl SpaceKind {
-    /// Whether a space of the kind has a worktree, as a workspace does.
-    pub fn has_worktree(self) -> bool {
-        matches!(self, Self::Workspace)
     }
 }
 

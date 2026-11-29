@@ -279,7 +279,7 @@ pub struct AttachedTo {
     pub id: SpaceId,
     /// Its name when the file was attached, or its last once it is removed.
     pub name: SpaceName,
-    pub kind: crate::model::SpaceKind,
+    pub kind: crate::state::SpaceKind,
 }
 
 /// A file attached to a workspace or chat: Shoal's copy and how it came.

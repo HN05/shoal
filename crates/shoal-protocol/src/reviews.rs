@@ -1,16 +1,16 @@
 //! Local reviews, by a reviewer agent or written by the user or a space,
 //! whose findings and comments are `review` threads.
 use shoal_ids::space_ids::SpaceId;
-use std::{fmt, str::FromStr};
 
-use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 use shoal_states::states;
 
+pub use crate::threads::Severity;
 use crate::space_names::SpaceName;
 use crate::threads::{Thread, ThreadSpace};
+pub use shoal_ids::review_ids::ReviewId;
 
 states!(
     /// Where a review is in its run.
@@ -36,16 +36,6 @@ impl ReviewState {
         matches!(self, Self::Queued | Self::Running | Self::Pending)
     }
 }
-
-states!(
-    /// How much a finding matters, as the reviewer judged it.
-    Severity: ValueEnum {
-        /// Must change before merging.
-        Blocker => "blocker",
-        ShouldFix => "should-fix",
-        Nit => "nit",
-    }
-);
 
 states!(
     /// What a submitted review says of the work: it approves when its
@@ -94,46 +84,6 @@ impl FailureReason {
                 "the repository's .shoal/false-positives.toml is invalid; fix or delete it, then review again"
             }
         }
-    }
-}
-
-/// A review's ID, which the daemon numbers from 1 and the protocol and the
-/// store carry as an integer.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(transparent)]
-pub struct ReviewId(pub i64);
-
-impl fmt::Display for ReviewId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
-    }
-}
-
-impl FromStr for ReviewId {
-    type Err = anyhow::Error;
-
-    fn from_str(text: &str) -> Result<Self> {
-        text.parse()
-            .ok()
-            .filter(|id| *id > 0)
-            .map(Self)
-            .with_context(|| format!("{text:?} is not a review ID; reviews are numbers"))
-    }
-}
-
-#[cfg(feature = "rusqlite")]
-impl rusqlite::types::ToSql for ReviewId {
-    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
-        self.0.to_sql()
-    }
-}
-
-#[cfg(feature = "rusqlite")]
-impl rusqlite::types::FromSql for ReviewId {
-    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
-        i64::column_result(value).map(Self)
     }
 }
 

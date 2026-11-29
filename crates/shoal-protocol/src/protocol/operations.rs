@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
+pub use crate::model::{LaunchIssue, LaunchRequest, QueuedLaunch};
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{CreationOptions, ErrorCode, Forwarding, Lifetime, PullHead, Target};
 use crate::space_names::SpaceSelector;
 use crate::{
-    agent::ModelChoice,
     approvals::{ApprovalRequest, DecisionStatus},
     forge::items::create::PullOptions,
     links::OpenOutcome,
@@ -291,150 +292,6 @@ pub struct Preparation {
     /// The agent the caller starts itself once setup succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<Box<QueuedLaunch>>,
-}
-
-/// An agent to queue in a ready workspace. A request names it as a
-/// [`LaunchRequest`], which the daemon resolves into the launch it queues.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct QueuedLaunch<A = crate::agent::Agent> {
-    pub agent: A,
-    /// Its first message when no issue gives it one.
-    pub prompt: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<crate::config::modes::ModeName>,
-    /// The permissions `--permission` gives its agent, whatever its mode's.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"
-    )]
-    pub narrowing: crate::config::permissions::PermissionsConfig,
-    /// The model and effort requested over the configured ones.
-    #[serde(default, skip_serializing_if = "ModelChoice::is_empty")]
-    pub model: ModelChoice,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub args: Vec<String>,
-    /// The session the agent starts from a fork of.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fork: Option<shoal_ids::agent_session_ids::AgentSessionId>,
-    /// The issue the agent works on, which prompts it instead of `prompt`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue: Option<LaunchIssue>,
-    /// The CI run the agent starts on where no issue prompts it, which
-    /// prompts it instead of `prompt`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub run: Option<crate::forge::items::reference::ItemRef>,
-    /// The variables that place its start beside the caller's terminal;
-    /// without them it starts as one from no terminal does.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub env: Option<BTreeMap<String, String>>,
-    /// Start at once regardless of the limits, which a scoped caller does as
-    /// its `limits` permission allows.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub now: bool,
-    /// The caller runs the agent in its own terminal or process. The queue
-    /// leaves the agent's entry to it while the caller holds it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub here: bool,
-    /// Discard the stopped or asleep agent of the workspace it starts in as
-    /// it queues, so it takes that agent's place.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub replace: bool,
-    /// What made the launch, which its agent's start records.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<crate::launches::LaunchSource>,
-}
-
-impl<A> QueuedLaunch<A> {
-    pub fn new(agent: A) -> Self {
-        Self {
-            agent,
-            prompt: None,
-            mode: None,
-            narrowing: Default::default(),
-            model: ModelChoice::default(),
-            args: Vec::new(),
-            fork: None,
-            issue: None,
-            run: None,
-            env: None,
-            now: false,
-            here: false,
-            replace: false,
-            source: None,
-        }
-    }
-}
-
-impl<A> QueuedLaunch<A> {
-    /// Work on `issue` unless the launch names an issue, a run or a task
-    /// of its own.
-    pub fn default_issue(&mut self, issue: LaunchIssue) {
-        let own = self.issue.is_some() || self.run.is_some() || self.prompt.is_some();
-        if !own && self.args.is_empty() {
-            self.issue = Some(issue);
-        }
-    }
-
-    fn map_agent<B>(self, agent: impl FnOnce(A) -> B) -> QueuedLaunch<B> {
-        let Self {
-            agent: own,
-            prompt,
-            mode,
-            narrowing,
-            model,
-            args,
-            fork,
-            issue,
-            run,
-            env,
-            now,
-            here,
-            replace,
-            source,
-        } = self;
-        QueuedLaunch {
-            agent: agent(own),
-            prompt,
-            mode,
-            narrowing,
-            model,
-            args,
-            fork,
-            issue,
-            run,
-            env,
-            now,
-            here,
-            replace,
-            source,
-        }
-    }
-}
-
-/// A launch a client asks for: the agent it names, else the space's
-/// `agent.default`.
-pub type LaunchRequest = QueuedLaunch<Option<crate::agent::Agent>>;
-
-impl LaunchRequest {
-    pub fn run_by(self, agent: crate::agent::Agent) -> QueuedLaunch {
-        self.map_agent(|_| agent)
-    }
-}
-
-impl From<QueuedLaunch> for LaunchRequest {
-    fn from(launch: QueuedLaunch) -> Self {
-        launch.map_agent(Some)
-    }
-}
-
-/// The issue a queued agent works on. The start looks up its URL for the
-/// prompt; the queue shows its title and ranks by its labels.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct LaunchIssue {
-    pub url: crate::forge::items::reference::ItemRef,
-    pub title: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub labels: Vec<String>,
 }
 
 impl OperationSpec {

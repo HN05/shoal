@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
 use super::{Change, ChangeKind};
-use crate::threads::ThreadSpace;
+use crate::space_names::ThreadSpace;
 
 /// Most bytes a thread's change entries take as JSON.
 pub const MAX_ENTRIES_BYTES: usize = 8 * 1024;

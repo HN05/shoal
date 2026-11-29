@@ -10,4 +10,5 @@ pub mod move_tickets;
 pub mod queue_entry_ids;
 pub mod report_ids;
 pub mod repository_ids;
+pub mod review_ids;
 pub mod space_ids;

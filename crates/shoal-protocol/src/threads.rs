@@ -12,6 +12,7 @@ pub use crate::alerts::Sender;
 use crate::item_numbers::ItemNumber;
 use crate::model::{Located, Space};
 use crate::space_names::SpaceName;
+pub use crate::space_names::ThreadSpace;
 use crate::surfaces::Surface;
 
 /// Longest post, in bytes; posts may span lines.
@@ -19,6 +20,16 @@ pub const MAX_POST_LEN: usize = crate::validate::MAX_AGENT_MESSAGE_LEN;
 /// Most bytes a thread takes as JSON, which keeps it, with the response
 /// around it, to one protocol frame.
 pub const MAX_THREAD_BYTES: usize = crate::protocol::MAX_FRAME - 8 * 1024;
+
+states!(
+    /// How much a finding matters, as the reviewer judged it.
+    Severity: ValueEnum {
+        /// Must change before merging.
+        Blocker => "blocker",
+        ShouldFix => "should-fix",
+        Nit => "nit",
+    }
+);
 
 states!(
     /// What a thread is for, which decides the outcomes it takes.
@@ -225,28 +236,7 @@ impl ThreadKind {
     }
 }
 
-/// A space a thread names: by its ID, and by its name and number while it
-/// exists here, or as Shoal found them when the thread named a space of
-/// another machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ThreadSpace {
-    pub id: SpaceId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<SpaceName>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<SpaceNumber>,
-}
-
 impl ThreadSpace {
-    /// The space `id` of this machine, which its record here names.
-    pub fn here(id: SpaceId) -> Self {
-        Self {
-            id,
-            name: None,
-            number: None,
-        }
-    }
-
     /// The space `space` of this machine, by its number and name.
     pub fn of(space: &Space) -> Self {
         Self {
@@ -265,15 +255,6 @@ impl ThreadSpace {
                 name: Some(space.space.name),
                 number: Some(space.space.number),
             },
-        }
-    }
-
-    /// The space as text names it: its number and name while it has them.
-    pub fn label(&self) -> String {
-        match (self.number, &self.name) {
-            (Some(number), Some(name)) => crate::space_names::label(number, name),
-            (None, Some(name)) => name.to_string(),
-            _ => self.id.to_string(),
         }
     }
 }
@@ -441,7 +422,7 @@ pub struct ThreadOpening {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub code: Vec<crate::code::NewCodeRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub severity: Option<crate::reviews::Severity>,
+    pub severity: Option<Severity>,
 }
 
 impl ThreadOpening {
@@ -468,9 +449,9 @@ impl ThreadOpening {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Finding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub severity: Option<crate::reviews::Severity>,
+    pub severity: Option<Severity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub review: Option<crate::reviews::ReviewId>,
+    pub review: Option<shoal_ids::review_ids::ReviewId>,
 }
 
 /// How a thread was settled, by whom and when.

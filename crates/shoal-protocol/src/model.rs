@@ -41,8 +41,8 @@ pub use merges::{
 };
 pub use ports::{PortCatalog, PortOverview, PortRequest, PortReservation, PortSuggestion};
 pub use queue::{
-    HeldBy, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan, QueuedStart,
-    StoppedSpace,
+    HeldBy, LaunchIssue, LaunchRequest, QueueAdmission, QueueEntry, QueueRequest, QueuedJob,
+    QueuedLaunch, QueuedPlan, QueuedStart, StoppedSpace,
 };
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
 pub use removal::{
@@ -57,8 +57,9 @@ pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};
 pub use spaces::{
     ByKind, Everywhere, EverywherePart, Located, Offer, Part, RefPart, RenamedSpace, Space,
-    SpaceKind, SpaceMode, SpaceOffer, SpacePart, SpaceRef, SpaceTarget, Spaces, Workdir,
+    SpaceMode, SpaceOffer, SpacePart, SpaceRef, SpaceTarget, Spaces, Workdir,
 };
+pub use crate::state::SpaceKind;
 pub use sync::{CheckoutSync, SyncedRepository};
 pub use workspaces::{
     Base, Branch, Checkout, CopiedFrom, Head, MadeFor, OpenedWorkspace, PreparationWait, Refreshed,

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 use shoal_states::states;
 
-use crate::threads::ThreadSpace;
+use crate::space_names::ThreadSpace;
 
 mod lines;
 
