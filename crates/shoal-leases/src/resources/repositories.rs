@@ -30,7 +30,7 @@ pub(super) async fn related(daemon: &dyn Daemon, definition: &Definition) -> Res
     if selectors.is_empty() {
         return Ok(Related::new());
     }
-    let repositories = daemon.repositories().await?;
+    let repositories = daemon.repositories().repositories().await?;
     let mut related = Related::new();
     for selector in selectors {
         let repo = repository::select(&repositories, selector)
@@ -51,7 +51,7 @@ pub(super) fn resolve(
     let repo = related
         .remove(selector)
         .with_context(|| format!("related repository was not resolved: {selector}"))??;
-    let unborrowable = records.unborrowable(db, &repo)?;
+    let unborrowable = records.repositories().unborrowable(db, &repo)?;
     let refusal = |reason| match reason {
         Unborrowable::Registration => "registration changed",
         Unborrowable::Removal => "removal is incomplete",
@@ -121,7 +121,7 @@ pub fn borrowed(
         .query_map([repository_id], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for holder in holders {
-        let repository = records.space_repository(db, &holder)?;
+        let repository = records.spaces().space_repository(db, &holder)?;
         if repository.is_some_and(|repository| repository != *repository_id) {
             return Ok(true);
         }

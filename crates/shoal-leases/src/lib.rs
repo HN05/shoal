@@ -89,7 +89,10 @@ impl Leases {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<config::Effective> {
-        daemon.settings(&self.config.current(), workspace).await
+        daemon
+            .settings()
+            .settings(&self.config.current(), workspace)
+            .await
     }
 
     /// Record `request` unless a grant covers it, in a transaction of its
@@ -97,7 +100,7 @@ impl Leases {
     async fn request_approval(&self, request: ApprovalRequest) -> Result<Option<ApprovalRequest>> {
         let records = self.records.clone();
         (self.store)
-            .write(move |tx| records.check_approval(tx, request))
+            .write(move |tx| records.approvals().check_approval(tx, request))
             .await
     }
 
@@ -108,7 +111,7 @@ impl Leases {
         selector: Option<&SpaceSelector>,
     ) -> Result<Option<SpaceId>> {
         match selector {
-            Some(selector) => Ok(Some(daemon.workspace(selector).await?.id)),
+            Some(selector) => Ok(Some(daemon.spaces().workspace(selector).await?.id)),
             None => Ok(None),
         }
     }
@@ -124,7 +127,9 @@ impl Leases {
     ) {
         let about = notifications::About::space(name, id);
         let alert = shoal_daemon_base::alerts::NewAlert::shoal(kind, about, message);
-        self.notifications.notify(daemon, alert).await;
+        self.notifications
+            .notify(daemon.coordinators(), alert)
+            .await;
     }
 }
 

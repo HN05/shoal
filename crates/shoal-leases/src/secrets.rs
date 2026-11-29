@@ -17,7 +17,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<SecretCatalog> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let settings = self.settings(daemon, &workspace).await?;
         let secrets = (settings.agent_secrets.into_iter())
             .map(|(name, secret)| CatalogSecret {
@@ -94,8 +94,8 @@ impl Leases {
                 approved: false,
             }));
         }
-        let workspace = daemon.workspace(selector).await?;
-        daemon.touch(&workspace.id).await;
+        let workspace = daemon.spaces().workspace(selector).await?;
+        daemon.spaces().touch(&workspace.id).await;
         let approval = grant_request(&workspace, &name, secret, reason);
         let pending = self.request_approval(approval).await.map_err(|error| {
             if error.is::<ReasonRequired>() {
@@ -127,13 +127,16 @@ impl Leases {
         selector: &SpaceSelector,
         name: String,
     ) -> Result<()> {
-        let workspace = daemon.workspace(selector).await?;
-        daemon.touch(&workspace.id).await;
+        let workspace = daemon.spaces().workspace(selector).await?;
+        daemon.spaces().touch(&workspace.id).await;
         let records = self.records.clone();
         let released = self.store.write(move |tx| {
             store::require_ready(tx, &workspace.id)?;
             let target = Target::Secret(name.clone());
-            let released = records.release_approval(tx, &workspace.id, &target, &name)?;
+            let released =
+                records
+                    .approvals()
+                    .release_approval(tx, &workspace.id, &target, &name)?;
             ensure!(released, "no secret grant or approval request {name}");
             Ok(())
         });
@@ -151,8 +154,10 @@ impl Leases {
         name: &str,
         source: Option<&SecretSpecification>,
     ) -> Result<Secret> {
+        let space = daemon.spaces().space(selector).await?;
         let settings = daemon
-            .space_settings(&self.config.current(), selector)
+            .settings()
+            .space_settings(&self.config.current(), &space)
             .await?;
         let secret = (settings.agent_secrets.clone())
             .remove(name)

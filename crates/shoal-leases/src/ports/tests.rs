@@ -149,7 +149,7 @@ async fn a_reservation_takes_its_preferred_port_and_repeating_it_returns_the_sam
     assert_eq!(reserved(&fixture).await, [port]);
     release(&fixture).await;
     assert!(reserved(&fixture).await.is_empty());
-    assert_eq!(fixture.daemon.touched.lock().unwrap().len(), 3);
+    assert_eq!(fixture.recorded.touched.lock().unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -187,7 +187,7 @@ async fn a_scoped_reservation_waits_for_its_approval_and_the_user_needs_none() {
         panic!("a scoped reservation did not ask for approval");
     };
     assert_eq!(request.target, Target::Port("web".into()));
-    assert_eq!(fixture.daemon.announced.lock().unwrap().len(), 1);
+    assert_eq!(fixture.recorded.announced.lock().unwrap().len(), 1);
     assert!(reserved(&fixture).await.is_empty());
 
     let target = Target::Port("web".into());

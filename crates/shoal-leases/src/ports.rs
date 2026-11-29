@@ -130,12 +130,12 @@ impl Leases {
         request: PortRequest,
         caller: Option<&Caller>,
     ) -> Result<Acquisition> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let ports = (self.settings(daemon, &workspace).await?)
             .into_settings()
             .ports;
         let claim = PortClaim::resolve(workspace.id.clone(), name, request, ports, caller)?;
-        daemon.touch(&workspace.id).await;
+        daemon.spaces().touch(&workspace.id).await;
         let records = self.records.clone();
         let (outcome, conflict) = (self.store)
             .write(move |tx| claim_port(tx, &*records, claim))
@@ -156,7 +156,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<PortOverview> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let reserved = self.reserved_ports(Some(&workspace.id)).await?;
         Ok(PortOverview {
             workspace,
@@ -169,7 +169,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<PortCatalog> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let ports = (self.settings(daemon, &workspace).await?)
             .into_settings()
             .ports;
@@ -197,14 +197,17 @@ impl Leases {
         selector: &SpaceSelector,
         name: String,
     ) -> Result<()> {
-        let workspace = daemon.workspace(selector).await?;
-        daemon.touch(&workspace.id).await;
+        let workspace = daemon.spaces().workspace(selector).await?;
+        daemon.spaces().touch(&workspace.id).await;
         let records = self.records.clone();
         self.store
             .write(move |tx| {
                 store::require_ready(tx, &workspace.id)?;
                 let target = Target::Port(name.clone());
-                let released = records.release_approval(tx, &workspace.id, &target, &name)?;
+                let released =
+                    records
+                        .approvals()
+                        .release_approval(tx, &workspace.id, &target, &name)?;
                 ensure!(
                     tx.execute(
                         "DELETE FROM ports WHERE workspace_id=?1 AND name=?2",
@@ -319,7 +322,7 @@ fn claim_port(
             lifetime,
             claim.request.reason.as_deref(),
         );
-        if let Some(approval) = records.check_approval(tx, approval)? {
+        if let Some(approval) = records.approvals().check_approval(tx, approval)? {
             return Ok((
                 Acquisition::Allocation(Allocation::Approval(Box::new(approval))),
                 None,

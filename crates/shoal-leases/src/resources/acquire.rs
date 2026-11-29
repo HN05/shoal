@@ -47,13 +47,14 @@ impl Leases {
             validate::lowercase_name("resource", resource)?;
         }
         validate::reason("resource", request.reason.as_deref())?;
-        let workspace = daemon.workspace(selector).await?;
-        daemon.touch(&workspace.id).await;
+        let workspace = daemon.spaces().workspace(selector).await?;
+        daemon.spaces().touch(&workspace.id).await;
         let mut definitions = self.resource_definitions(daemon, &workspace).await?;
         let (scope, definition) = definitions
             .remove(&request.pool)
             .ok_or_else(|| anyhow::anyhow!("unknown resource or pool: {}", request.pool))?;
         let hook = daemon
+            .hooks()
             .hook(&workspace, HookKind::PostResourceAcquire)
             .await?;
         let target = Target::Resource {
@@ -94,11 +95,11 @@ impl Leases {
         if let Allocation::Granted(lease) = &acquisition
             && let Some(command) = hook
         {
-            (daemon.run_hook(&workspace, Hook::PostResourceAcquire(lease), &command))
-                .await
-                .context(
-                    "resource lease retained; repeat acquire to retry the hook, or release it",
-                )?;
+            (daemon
+                .hooks()
+                .run_hook(&workspace, Hook::PostResourceAcquire(lease), &command))
+            .await
+            .context("resource lease retained; repeat acquire to retry the hook, or release it")?;
         }
         let space = (&workspace.name, &workspace.id);
         (self.notify_allocation(daemon, space, &acquisition, "")).await;
@@ -130,7 +131,7 @@ impl Leases {
             Err(error) => return Err(error),
         };
         if claim.hooked {
-            daemon.verify_worktree(workspace).await?;
+            daemon.hooks().verify_worktree(workspace).await?;
         }
         let claimant = Claimant {
             workspace_id: workspace.id.clone(),
@@ -161,7 +162,7 @@ pub(super) fn holders(
     let ids: BTreeSet<&SpaceId> = active.iter().map(|l| &l.workspace_id).collect();
     let mut names = Vec::with_capacity(ids.len());
     for id in ids {
-        let name = records.space_name(db, id)?;
+        let name = records.spaces().space_name(db, id)?;
         names.push(name.map_or_else(|| id.to_string(), |name| name.to_string()));
     }
     Ok(if names.is_empty() {
@@ -262,7 +263,9 @@ pub(super) fn acquire_lease(
     };
     if caller.is_some()
         && let Some(pending) =
-            records.current_approval(&tx, &workspace_id, &target, &request.name)?
+            records
+                .approvals()
+                .current_approval(&tx, &workspace_id, &target, &request.name)?
     {
         let Specification::Resource(bound) = &pending.specification else {
             bail!(
@@ -322,7 +325,7 @@ pub(super) fn acquire_lease(
             settings.approval_lifetime,
             request.reason.as_deref(),
         );
-        if let Some(approval) = records.check_approval(&tx, approval)? {
+        if let Some(approval) = records.approvals().check_approval(&tx, approval)? {
             tx.commit()?;
             return Ok(Allocation::Approval(Box::new(approval)).into());
         }

@@ -93,9 +93,9 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<ContainerCatalog> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let config = self.config.current();
-        let settings = (daemon.settings(&config, &workspace).await?)
+        let settings = (daemon.settings().settings(&config, &workspace).await?)
             .into_settings()
             .containers;
         let (runtime, unavailable) = match compose::find_runtime(config.machine.containers.runtime)
@@ -149,8 +149,8 @@ impl Leases {
         reason: Option<String>,
         caller: Option<&Caller>,
     ) -> Result<ContainerAcquisition> {
-        let workspace = daemon.workspace(selector).await?;
-        daemon.touch(&workspace.id).await;
+        let workspace = daemon.spaces().workspace(selector).await?;
+        daemon.spaces().touch(&workspace.id).await;
         let starter = Starter {
             acquirer: self.acquirer(daemon, caller).await,
             for_agent: false,
@@ -171,9 +171,9 @@ impl Leases {
         caller: Option<&Caller>,
     ) -> Result<ContainerAcquisition> {
         let _gate = self.gates.lock_containers(&workspace.id).await;
-        let workspace = &daemon.workspace_by_id(&workspace.id).await?;
+        let workspace = &daemon.spaces().workspace_by_id(&workspace.id).await?;
         let config = self.config.current();
-        let settings = (daemon.settings(&config, workspace).await?)
+        let settings = (daemon.settings().settings(&config, workspace).await?)
             .into_settings()
             .containers;
         let compose = configured_compose(workspace, settings.compose)?;
@@ -298,12 +298,12 @@ impl Leases {
         selector: &SpaceSelector,
         holder: Option<&Acquirer>,
     ) -> Result<bool> {
-        let id = daemon.workspace(selector).await?.id;
+        let id = daemon.spaces().workspace(selector).await?.id;
         let _gate = self.gates.lock_containers(&id).await;
-        let workspace = daemon.workspace_by_id(&id).await?;
+        let workspace = daemon.spaces().workspace_by_id(&id).await?;
         crate::ensure_ready(&workspace)?;
         if holder.is_none() {
-            daemon.touch(&workspace.id).await;
+            daemon.spaces().touch(&workspace.id).await;
         }
         let recorded = self.container_project(&workspace.id).await?;
         if let Some(holder) = holder
@@ -360,7 +360,7 @@ impl Leases {
             if recorded.project.state != ContainerState::Failed {
                 return Ok(());
             }
-            let worktree = daemon.workspace_by_id(workspace).await?.part.path;
+            let worktree = daemon.spaces().workspace_by_id(workspace).await?.part.path;
             self.compose(&recorded.project, Some(&worktree))
                 .await?
                 .stop()
@@ -408,7 +408,7 @@ impl Leases {
         daemon: &dyn Daemon,
         project: ContainerProject,
     ) -> Containers {
-        let workspace = daemon.workspace_by_id(&project.workspace_id).await;
+        let workspace = daemon.spaces().workspace_by_id(&project.workspace_id).await;
         let worktree = workspace
             .as_ref()
             .ok()

@@ -11,7 +11,8 @@ license.workspace = true
 workspace = true
 
 [features]
-# The fixtures the daemon's tests of leases share.
+# The fixtures the daemon's tests of leases share, and the `Absent`
+# stand-in of each interface.
 test-support = []
 
 [dependencies]
@@ -24,6 +25,7 @@ serde_json.workspace = true
 shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }
+shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 shoal-subprocess.workspace = true

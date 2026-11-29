@@ -1,7 +1,7 @@
 use super::*;
 use crate::hooks::HookKind;
 use crate::resources::ResourceRequest;
-use crate::stand_in::{Fixture, StandInHook};
+use crate::stand_in::{self, Fixture, StandInHook};
 
 const POOL: &str = "[resources.lock]\ncapacity = 4\n";
 
@@ -50,12 +50,12 @@ async fn permits(fixture: &Fixture) -> Vec<(String, Acquirer)> {
 /// left, keeps those of an agent that has not ended and the user's.
 #[tokio::test]
 async fn the_sweep_releases_the_permits_of_ended_agents_alone() {
-    let fixture = Fixture::new(POOL, "").await;
+    let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;
     let [ended, live] = [(); 2].map(|()| SpaceId::generate());
     acquire(&fixture, "ended", Some(&agent(&ended))).await;
     acquire(&fixture, "live", Some(&agent(&live))).await;
     acquire(&fixture, "user", None).await;
-    *fixture.daemon.agents.lock().unwrap() = [live.clone()].into();
+    *fixture.recorded.agents.lock().unwrap() = [live.clone()].into();
 
     (fixture
         .leases
@@ -74,14 +74,14 @@ async fn the_sweep_releases_the_permits_of_ended_agents_alone() {
 /// release it, so a later pass does not run the failing hook again.
 #[tokio::test]
 async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user() {
-    let fixture = Fixture::new(POOL, "").await;
+    let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;
     let space = SpaceId::generate();
     acquire(&fixture, "agent", Some(&agent(&space))).await;
     let hook = StandInHook {
         executable: "release.sh".into(),
         fails: true,
     };
-    let hooks = &fixture.daemon.hooks;
+    let hooks = &fixture.recorded.hooks;
     hooks
         .lock()
         .unwrap()
@@ -96,7 +96,7 @@ async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user
     }
 
     assert_eq!(permits(&fixture).await, [("agent".into(), Acquirer::User)]);
-    assert_eq!(fixture.daemon.hooks_run.lock().unwrap().len(), 1);
+    assert_eq!(fixture.recorded.hooks_run.lock().unwrap().len(), 1);
     let notified = fixture.notified().await;
     let failed: Vec<_> = (notified.iter())
         .filter(|(kind, _)| *kind == AlertKind::ReleaseFailed)
@@ -113,7 +113,7 @@ async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user
 /// has taken it over since.
 #[tokio::test]
 async fn a_release_decided_for_an_agent_leaves_a_lease_the_user_took_over_since() {
-    let fixture = Fixture::new(POOL, "").await;
+    let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;
     let space = fixture.workspace.id.clone();
     let its_agent = Acquirer::Agent {
         space_id: space.clone(),

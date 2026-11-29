@@ -21,13 +21,13 @@ impl Leases {
         for_agent: bool,
         caller: Option<&Caller>,
     ) -> Result<()> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         if !self.starts_with_setup(daemon, &workspace).await?
             || self.containers_run(&workspace).await?
         {
             return Ok(());
         }
-        let for_agent = for_agent || daemon.has_queued_launch(&workspace.id).await?;
+        let for_agent = for_agent || daemon.queue().has_queued_launch(&workspace.id).await?;
         // The agent takes the project over when it starts.
         let acquirer = match for_agent {
             true => Acquirer::User,
@@ -45,7 +45,7 @@ impl Leases {
         if let Err(error) = started.and_then(started_or_refused) {
             self.stop_failed_containers(daemon, &workspace.id).await;
             let message = format!("containers did not start: {error:#}; retry with shoal setup");
-            daemon.fail_setup(&workspace.id, message).await?;
+            daemon.spaces().fail_setup(&workspace.id, message).await?;
             return Err(error);
         }
         Ok(())
@@ -61,7 +61,7 @@ impl Leases {
         selector: &SpaceSelector,
         caller: Option<&Caller>,
     ) -> Result<()> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         if !self.starts_with_setup(daemon, &workspace).await? {
             return Ok(());
         }

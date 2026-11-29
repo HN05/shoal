@@ -125,7 +125,7 @@ impl Leases {
                 execution_id: execution.to_owned(),
             };
         }
-        match daemon.caller_agent(caller).await {
+        match daemon.agents().caller_agent(caller).await {
             Some(space_id) => Acquirer::Agent { space_id },
             None => Acquirer::User,
         }
@@ -187,8 +187,8 @@ impl Leases {
         // acquirers read after hold every lease read here that is live.
         let leases = self.acquired_leases().await?;
         let live = Live {
-            executions: daemon.recorded_executions().await?,
-            agents: daemon.agent_spaces().await?,
+            executions: daemon.agents().recorded_executions().await?,
+            agents: daemon.agents().agent_spaces().await?,
         };
         let ended = leases
             .into_iter()
@@ -244,7 +244,7 @@ impl Leases {
         lease: &Acquired,
         device: Device,
     ) -> Option<Workspace> {
-        let workspace = match daemon.workspace_by_id(&lease.workspace).await {
+        let workspace = match daemon.spaces().workspace_by_id(&lease.workspace).await {
             Ok(workspace) if workspace.state == WorkspaceState::Ready => workspace,
             Ok(_) => return None,
             Err(error) => {
@@ -333,10 +333,14 @@ impl Leases {
 /// Whether `execution` runs a demo; one that cannot be read is taken for
 /// none, so its lease falls to the agent that started it.
 async fn runs_demo(daemon: &dyn Daemon, execution: &ExecutionId) -> bool {
-    daemon.runs_demo(execution).await.unwrap_or_else(|error| {
-        log!("demo of execution {execution} unreadable: {error:#}");
-        false
-    })
+    daemon
+        .demos()
+        .runs_demo(execution)
+        .await
+        .unwrap_or_else(|error| {
+            log!("demo of execution {execution} unreadable: {error:#}");
+            false
+        })
 }
 
 /// Whether a release that failed with `error` can succeed once what holds

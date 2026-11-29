@@ -54,7 +54,7 @@ async fn an_agent_asleep_past_its_limit_loses_its_simulator_and_keeps_its_permit
     acquire_permit(&fixture, "kept", &overslept).await;
     fixture.lease_simulator("short", agent(&napping)).await;
     let minutes = |n: u64| Duration::from_secs(n * 60);
-    *fixture.daemon.sleepers.lock().unwrap() = vec![
+    *fixture.recorded.sleepers.lock().unwrap() = vec![
         sleeper(&overslept, minutes(31), minutes(30)),
         sleeper(&napping, minutes(29), minutes(30)),
     ];
@@ -67,7 +67,7 @@ async fn an_agent_asleep_past_its_limit_loses_its_simulator_and_keeps_its_permit
     assert_eq!(fixture.simulators().await, ["short"]);
     let permits = fixture.leases.list_resources(&fixture.daemon, None).await;
     assert_eq!(permits.unwrap().len(), 1);
-    let told = fixture.daemon.told.lock().unwrap().clone();
+    let told = fixture.recorded.told.lock().unwrap().clone();
     assert_eq!(told.len(), 1);
     let (space, message) = &told[0];
     assert_eq!(space, &overslept);
@@ -87,7 +87,7 @@ async fn memory_pressure_stops_one_running_lease_of_the_lowest_ranked_sleeper() 
     fixture.lease_simulator("lowest", agent(&lowest)).await;
     fixture.lease_simulator("higher", agent(&higher)).await;
     let long = Duration::from_secs(3600);
-    *fixture.daemon.sleepers.lock().unwrap() = vec![
+    *fixture.recorded.sleepers.lock().unwrap() = vec![
         sleeper(&lowest, Duration::ZERO, long),
         sleeper(&higher, Duration::ZERO, long),
     ];
@@ -101,7 +101,7 @@ async fn memory_pressure_stops_one_running_lease_of_the_lowest_ranked_sleeper() 
     assert_eq!(fixture.simulators().await, ["higher"]);
     assert!(stop().await.unwrap());
     assert!(!stop().await.unwrap());
-    let told = fixture.daemon.told.lock().unwrap().clone();
+    let told = fixture.recorded.told.lock().unwrap().clone();
     assert!(told[0].1.contains("to free memory"), "{}", told[0].1);
 }
 
@@ -165,7 +165,7 @@ async fn a_busy_request_takes_the_lowest_ranked_asleep_agents_permit() {
     acquire_permit(&fixture, "higher", &higher).await;
     acquire_permit(&fixture, "lowest", &lowest).await;
     let long = Duration::from_secs(3600);
-    *fixture.daemon.sleepers.lock().unwrap() = vec![
+    *fixture.recorded.sleepers.lock().unwrap() = vec![
         sleeper(&lowest, Duration::ZERO, long),
         sleeper(&higher, Duration::ZERO, long),
     ];
@@ -177,7 +177,7 @@ async fn a_busy_request_takes_the_lowest_ranked_asleep_agents_permit() {
         holders(&fixture).await,
         [higher, permit_of("mine", Acquirer::User)]
     );
-    let told = fixture.daemon.told.lock().unwrap().clone();
+    let told = fixture.recorded.told.lock().unwrap().clone();
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, lowest);
     assert!(told[0].1.contains("given to space 1"), "{}", told[0].1);
@@ -208,13 +208,13 @@ async fn a_writer_takes_readers_leases_only_when_every_reader_sleeps() {
     agent_lock(&fixture, "asleep", &asleep, read).await;
     agent_lock(&fixture, "running", &running, read).await;
     let long = Duration::from_secs(3600);
-    *fixture.daemon.sleepers.lock().unwrap() = vec![sleeper(&asleep, Duration::ZERO, long)];
+    *fixture.recorded.sleepers.lock().unwrap() = vec![sleeper(&asleep, Duration::ZERO, long)];
 
     assert!(!request_lock(&fixture, "writer", Some(LockMode::Write)).await);
     assert_eq!(holders(&fixture).await.len(), 2);
 
     fixture
-        .daemon
+        .recorded
         .sleepers
         .lock()
         .unwrap()
@@ -242,7 +242,7 @@ async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it()
         .record_simulator("booting", agent(&asleep), booting)
         .await;
     let long = Duration::from_secs(3600);
-    *fixture.daemon.sleepers.lock().unwrap() = vec![sleeper(&asleep, Duration::ZERO, long)];
+    *fixture.recorded.sleepers.lock().unwrap() = vec![sleeper(&asleep, Duration::ZERO, long)];
     let held = fixture.leases.list_simulators(None).await.unwrap();
     let freeing = vec![held.into_iter().filter_map(Acquired::simulator).collect()];
     let _lock = fixture.leases.gates.lock_simulators().await;
@@ -274,7 +274,7 @@ async fn an_asleep_agent_keeps_its_permit_and_its_simulator_until_its_limit() {
     let keeps = Duration::from_secs(30 * 60);
     let asleep = sleeper(&space, Duration::ZERO, keeps);
     let since = asleep.since;
-    *fixture.daemon.sleepers.lock().unwrap() = vec![asleep];
+    *fixture.recorded.sleepers.lock().unwrap() = vec![asleep];
 
     let mut kept = kept().await.unwrap();
     kept.sort_by_key(|kept| kept.kind.to_string());

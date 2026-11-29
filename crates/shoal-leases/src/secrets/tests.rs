@@ -81,7 +81,7 @@ async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
         tools: vec!["agent-browser".into()],
     };
     assert_eq!(asked.specification, Specification::Secret(token.clone()));
-    assert_eq!(fixture.daemon.announced.lock().unwrap().len(), 1);
+    assert_eq!(fixture.recorded.announced.lock().unwrap().len(), 1);
     // The launcher's check names the same request until the user decides.
     assert_eq!(
         pending(request(&fixture, scoped, "GATED", None).await?).key,

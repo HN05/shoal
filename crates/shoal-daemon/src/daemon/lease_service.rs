@@ -9,10 +9,14 @@ use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_agents::messages::Delivery;
+use shoal_daemon_base::notifications::Coordinators;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_leases::daemon::{Agents, Approvals, Records, Settings, Sleeper, Spaces, Unborrowable};
+use shoal_leases::daemon::{
+    Agents, ApprovalRecords, Approvals, Daemon, Demos, Hooks, Messages, Queue, Records,
+    Repositories, RepositoryRecords, Settings, Sleeper, SpaceRecords, Spaces, Unborrowable,
+};
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
@@ -26,11 +30,57 @@ use super::{
 use crate::{
     config::{Config, Effective},
     hooks::{self, Hook, HookKind},
-    model::{Repository, Workspace},
+    model::{Repository, Space, Workspace},
     state::WorkspaceState,
 };
 
+impl Daemon for Manager {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn hooks(&self) -> &dyn Hooks {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn repositories(&self) -> &dyn Repositories {
+        self
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        self
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        self
+    }
+
+    fn demos(&self) -> &dyn Demos {
+        self
+    }
+
+    fn messages(&self) -> &dyn Messages {
+        self
+    }
+
+    fn approvals(&self) -> &dyn Approvals {
+        self
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        self
+    }
+}
+
 impl Spaces for Manager {
+    fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
+        Box::pin(self.spaces.space(selector))
+    }
+
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>> {
         Box::pin(self.spaces.workspace(selector))
     }
@@ -41,10 +91,6 @@ impl Spaces for Manager {
 
     fn touch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
         Box::pin(self.spaces.touch(id))
-    }
-
-    fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.verify_worktree(self, workspace))
     }
 
     fn fail_setup<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, Result<()>> {
@@ -68,22 +114,26 @@ impl Settings for Manager {
     fn space_settings<'a>(
         &'a self,
         config: &'a Config,
-        selector: &'a SpaceSelector,
+        space: &'a Space,
     ) -> BoxFuture<'a, Result<Effective>> {
-        Box::pin(async move {
-            let space = self.spaces.space(selector).await?;
-            (self.repositories)
-                .space_settings_from(self, config, &space, None)
-                .await
-        })
+        Box::pin(
+            self.repositories
+                .space_settings_from(self, config, space, None),
+        )
     }
+}
 
+impl Hooks for Manager {
     fn hook<'a>(
         &'a self,
         workspace: &'a Workspace,
         kind: HookKind,
     ) -> BoxFuture<'a, Result<Option<PathBuf>>> {
         Box::pin(self.spaces.workspace_hook(self, workspace, kind))
+    }
+
+    fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.verify_worktree(self, workspace))
     }
 
     fn run_hook<'a>(
@@ -106,7 +156,9 @@ impl Settings for Manager {
             hooks::run_detached(hook, workspace, executable, &self.paths, &environment).await
         })
     }
+}
 
+impl Repositories for Manager {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
         Box::pin(self.repositories.list())
     }
@@ -117,14 +169,6 @@ impl Agents for Manager {
         Box::pin(async move { Some(self.agents.caller_agent(caller).await?.space_id) })
     }
 
-    fn runs_demo<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, Result<bool>> {
-        let execution = execution.to_owned();
-        Box::pin(
-            self.store
-                .read(move |db| shoal_demos::records::runs_demo(db, &execution)),
-        )
-    }
-
     fn recorded_executions(&self) -> BoxFuture<'_, Result<HashSet<ExecutionId>>> {
         Box::pin(self.store.read(recorded_executions))
     }
@@ -133,17 +177,31 @@ impl Agents for Manager {
         Box::pin(self.agents.agent_spaces())
     }
 
-    fn has_queued_launch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.agents.has_queued_launch(id))
-    }
-
     fn sleepers<'a>(
         &'a self,
         yielding_to: Option<&'a SpaceId>,
     ) -> BoxFuture<'a, Result<Vec<Sleeper>>> {
         Box::pin(self.sleepers(yielding_to))
     }
+}
 
+impl Queue for Manager {
+    fn has_queued_launch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.agents.has_queued_launch(id))
+    }
+}
+
+impl Demos for Manager {
+    fn runs_demo<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, Result<bool>> {
+        let execution = execution.to_owned();
+        Box::pin(
+            self.store
+                .read(move |db| shoal_demos::records::runs_demo(db, &execution)),
+        )
+    }
+}
+
+impl Messages for Manager {
     fn tell_agent<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let kind = AlertKind::LeaseTaken;
@@ -210,6 +268,20 @@ impl Approvals for Manager {
 pub(super) struct DaemonRecords;
 
 impl Records for DaemonRecords {
+    fn approvals(&self) -> &dyn ApprovalRecords {
+        self
+    }
+
+    fn repositories(&self) -> &dyn RepositoryRecords {
+        self
+    }
+
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+}
+
+impl ApprovalRecords for DaemonRecords {
     fn check_approval(
         &self,
         tx: &Write<'_>,
@@ -237,7 +309,9 @@ impl Records for DaemonRecords {
     ) -> Result<Option<ApprovalRequest>> {
         approvals::current(db, owner, target, name)
     }
+}
 
+impl RepositoryRecords for DaemonRecords {
     fn unborrowable(
         &self,
         db: &Connection,
@@ -261,7 +335,9 @@ impl Records for DaemonRecords {
         let worktree = "SELECT 1 FROM workspaces WHERE path=?1";
         Ok(store::exists(db, worktree, [path])?.then_some(Unborrowable::Worktree))
     }
+}
 
+impl SpaceRecords for DaemonRecords {
     fn space_name(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
         super::spaces::space_name(db, id)
     }

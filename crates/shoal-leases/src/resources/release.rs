@@ -45,11 +45,12 @@ impl Leases {
         name: String,
         holder: Option<&Acquirer>,
     ) -> Result<bool> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         if holder.is_none() {
-            daemon.touch(&workspace.id).await;
+            daemon.spaces().touch(&workspace.id).await;
         }
         let hook = daemon
+            .hooks()
             .hook(&workspace, HookKind::PreResourceRelease)
             .await?;
         let mode = if hook.is_some() {
@@ -111,10 +112,12 @@ impl Leases {
         command: Option<&std::path::Path>,
     ) -> Result<()> {
         if let Some(command) = command {
-            daemon.verify_worktree(workspace).await?;
-            (daemon.run_hook(workspace, Hook::PreResourceRelease(lease), command))
-                .await
-                .context("resource lease retained; retry release after fixing its hook")?;
+            daemon.hooks().verify_worktree(workspace).await?;
+            (daemon
+                .hooks()
+                .run_hook(workspace, Hook::PreResourceRelease(lease), command))
+            .await
+            .context("resource lease retained; retry release after fixing its hook")?;
         }
         Ok(())
     }
@@ -156,7 +159,9 @@ pub(super) fn release_lease(
             scope,
             pool: pool.to_owned(),
         };
-        released |= records.release_approval(tx, &workspace.id, &target, name)?;
+        released |= records
+            .approvals()
+            .release_approval(tx, &workspace.id, &target, name)?;
     }
     ensure!(
         tx.execute(

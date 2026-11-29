@@ -22,7 +22,7 @@ impl Leases {
         workspace: &Workspace,
     ) -> Result<BTreeMap<String, (Scope, Definition)>> {
         let config = self.config.current();
-        let repo = daemon.settings(&config, workspace).await?;
+        let repo = daemon.settings().settings(&config, workspace).await?;
         let global = config.global_settings()?;
         let global = definitions(&global.resources, &global.resource_pools)?;
         let local = definitions(&repo.resources, &repo.resource_pools)?;
@@ -65,7 +65,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Catalog> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let pools = self
             .resource_definitions(daemon, &workspace)
             .await?
@@ -84,7 +84,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Overview> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let definitions = self.resource_definitions(daemon, &workspace).await?;
         self.store
             .read(move |tx| {

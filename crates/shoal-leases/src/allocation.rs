@@ -21,7 +21,7 @@ impl Leases {
                 let message = format!("{busy_prefix}{message}");
                 (self.notify(daemon, space, AlertKind::ResourceBusy, message)).await;
             }
-            Allocation::Approval(request) => daemon.announce(request).await,
+            Allocation::Approval(request) => daemon.approvals().announce(request).await,
         }
     }
 }

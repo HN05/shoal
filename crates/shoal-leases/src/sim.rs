@@ -165,9 +165,10 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<SimulatorCatalog> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let config = self.config.current();
         let preferred = daemon
+            .settings()
             .settings(&config, &workspace)
             .await?
             .into_settings()
@@ -285,7 +286,7 @@ impl Leases {
         caller: Option<&Caller>,
     ) -> Result<Allocation<Box<Simulator>>> {
         // Join before the gate: waiting behind another boot keeps the place.
-        let workspace_id = daemon.workspace(selector).await?.id;
+        let workspace_id = daemon.spaces().workspace(selector).await?.id;
         let mut place = self.queues.enter(
             approvals::Target::Simulator,
             &workspace_id,
@@ -293,7 +294,7 @@ impl Leases {
             request.queue,
         );
         let _guard = self.gates.lock_simulators().await;
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let execution_id = caller.and_then(|c| c.execution_id().cloned());
         let mut audit = if request.clean {
             Some(
@@ -360,7 +361,7 @@ impl Leases {
             "--clean requires --reason explaining why a clean device is necessary"
         );
         crate::ensure_ready(&workspace)?;
-        daemon.touch(&workspace.id).await;
+        daemon.spaces().touch(&workspace.id).await;
         let config = self.config.current();
         let limits = &config.machine.simulators;
         let mut records = self.list_simulators(None).await?;
@@ -624,7 +625,7 @@ impl Leases {
         // Removal may have started while simctl was running. Its cleanup waits
         // for our gate, so retain the claim and let that path remove it.
         ensure!(
-            daemon.workspace_by_id(&workspace.id).await?.state == WorkspaceState::Ready,
+            daemon.spaces().workspace_by_id(&workspace.id).await?.state == WorkspaceState::Ready,
             "workspace removal started during simulator boot"
         );
         Ok(())
@@ -639,7 +640,7 @@ impl Leases {
         inventory: &Inventory,
         existing_runtime: Option<&str>,
     ) -> Result<Profile> {
-        let settings = daemon.settings(config, workspace).await?;
+        let settings = daemon.settings().settings(config, workspace).await?;
         planning::resolve_request(
             &config.machine.simulators,
             &settings.simulators,
@@ -719,10 +720,10 @@ impl Leases {
         name: String,
         holder: Option<&Acquirer>,
     ) -> Result<SimRelease> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         crate::ensure_ready(&workspace)?;
         if holder.is_none() {
-            daemon.touch(&workspace.id).await;
+            daemon.spaces().touch(&workspace.id).await;
         }
         let sim = self
             .list_simulators(Some(&workspace.id))
@@ -764,7 +765,12 @@ impl Leases {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                records.release_approval(tx, &owner, &approvals::Target::Simulator, &name)
+                records.approvals().release_approval(
+                    tx,
+                    &owner,
+                    &approvals::Target::Simulator,
+                    &name,
+                )
             })
             .await
     }
