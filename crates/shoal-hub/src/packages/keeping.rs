@@ -19,7 +19,7 @@ use tokio::sync::OwnedRwLockReadGuard;
 
 use shoal_core::fsutil::off_runtime;
 use shoal_daemon_base::notifications::About;
-use shoal_protocol::alerts::AlertKind;
+use shoal_protocol::{alerts::AlertKind, hub::availability::Availability};
 
 use crate::{
     Hub,
@@ -232,6 +232,27 @@ impl Hub {
         bail!("{message}")
     }
 
+    /// Forget the packages of `member` once it reported that it is not at
+    /// risk, when it is an `always_on` machine that is not dark: such a
+    /// machine keeps packages on the hub only while it is at risk.
+    pub(crate) async fn forget_packages_out_of_risk(&self, member: &MemberId) {
+        let id = member.clone();
+        let kept = self.store.read(move |tx| keeps_any(tx, &id)).await;
+        if !kept.unwrap_or(false) {
+            return;
+        }
+        let id = member.clone();
+        match self
+            .store
+            .write(move |tx| forget_out_of_risk(tx, &id))
+            .await
+        {
+            Ok(0) => {}
+            Ok(_) => self.delete_ended_packages().await,
+            Err(error) => log!("hub: could not forget the packages of machine {member}: {error:#}"),
+        }
+    }
+
     /// Delete the files of the packages whose records went, as with their
     /// spaces.
     pub(crate) async fn delete_ended_packages(&self) {
@@ -294,6 +315,27 @@ fn record(
         ],
     )?;
     Ok(())
+}
+
+/// Whether the hub keeps any package `member` sent.
+fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
+    let kept = "SELECT EXISTS(SELECT 1 FROM hub_packages WHERE member_id=?1)";
+    Ok(tx.query_row(kept, [member], |row| row.get(0))?)
+}
+
+/// Forget every package `member` sent, when it is an `always_on` machine
+/// that is not dark, returning how many it forgot.
+fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
+    let availability = crate::availability::of_member(tx, member, UnixTime::now())?;
+    let dark: Option<UnixTime> = tx.query_row(
+        "SELECT dark_at FROM hub_members WHERE id=?1",
+        [member],
+        |row| row.get(0),
+    )?;
+    if availability.availability != Availability::AlwaysOn || dark.is_some() {
+        return Ok(0);
+    }
+    Ok(tx.execute("DELETE FROM hub_packages WHERE member_id=?1", [member])?)
 }
 
 /// Forget every package `member` sent, as once the hub revoked it.

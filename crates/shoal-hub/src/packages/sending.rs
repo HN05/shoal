@@ -1,5 +1,6 @@
 //! A machine's side of packages: sending the hub a new package of each
-//! space that changed while the machine is intermittent.
+//! space that changed while the machine is intermittent, at once while it
+//! is at risk.
 use rusqlite::Connection;
 use shoal_store::Write;
 use std::{collections::HashMap, convert::Infallible, time::Duration};
@@ -17,11 +18,12 @@ use shoal_protocol::{
 
 use crate::{Hub, daemon::Daemon, log, session::Calls, time::UnixTime};
 
-/// How often a machine looks at every space, for what changed without a
-/// turn of its agent ending.
-const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
+mod schedule;
 
-/// The least time between two packages of one space.
+use schedule::Wakes;
+
+/// The least time between two packages of one space while its machine is
+/// not at risk.
 const SEND_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// What a machine recorded of the packages of one of its spaces.
@@ -49,47 +51,45 @@ enum Look {
 impl Hub {
     /// Keep the hub's packages of this machine's spaces current while the
     /// hub tells it it is intermittent, for as long as the link `calls`
-    /// stays open: at once, then as turns end and every [`CHECK_EVERY`].
+    /// stays open: at once, then as [`Wakes`] wakes it. At risk, it sends a
+    /// space that changed without waiting [`SEND_EVERY`]. While it announces
+    /// a sleep or a shutdown, the announcement sends them instead.
     pub(crate) async fn keep_packaging(&self, daemon: &dyn Daemon, calls: &Calls) -> Infallible {
-        let mut agents = daemon.signals().watch_agents();
-        let mut every = tokio::time::interval(CHECK_EVERY);
-        every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut wakes = Wakes::new(daemon.signals().watch_agents(), self.risk.watch());
         let mut turns = HashMap::new();
-        let mut due = None;
         loop {
-            let held = async {
-                match due {
-                    Some(due) => tokio::time::sleep_until(due).await,
-                    None => std::future::pending().await,
-                }
-            };
-            let every_space = tokio::select! {
-                _ = every.tick() => true,
-                () = held => true,
-                changed = agents.changed() => {
-                    if changed.is_err() {
-                        std::future::pending::<()>().await;
-                    }
-                    false
-                }
-            };
-            if !self.member.has_availability(Availability::Intermittent) {
+            let woke = wakes.next().await;
+            let announcing = self.risk.causes().going;
+            if announcing || !self.member.has_availability(Availability::Intermittent) {
                 // Nothing is held back while no package is sent.
-                due = None;
+                wakes.release();
                 continue;
             }
-            let found = match self
-                .spaces_to_package(daemon, every_space, &mut turns)
-                .await
-            {
-                Ok(spaces) => self.send_changed_packages(daemon, calls, spaces).await,
-                Err(error) => {
-                    log!("hub: could not look at the spaces to send: {error:#}");
-                    None
-                }
-            };
-            let found = found.map(|wait| Instant::now() + wait);
-            due = next_due(due, found, every_space);
+            let at_risk = self.at_risk();
+            let every_space = wakes.every_space(woke, at_risk, Instant::now());
+            let looked = (every_space, !at_risk);
+            let found = (self.package_changed(daemon, calls, looked, &mut turns)).await;
+            wakes.held_back(found.map(|wait| Instant::now() + wait), every_space);
+        }
+    }
+
+    /// Send the hub a new package of each space that changed, of every
+    /// space when `every_space`, else of those whose turns ended since
+    /// `turns` last looked, held back as recent while `spaced`. Returns how
+    /// long until the first package held back can go.
+    async fn package_changed(
+        &self,
+        daemon: &dyn Daemon,
+        calls: &Calls,
+        (every_space, spaced): (bool, bool),
+        turns: &mut HashMap<SpaceId, UnixTime>,
+    ) -> Option<Duration> {
+        match self.spaces_to_package(daemon, every_space, turns).await {
+            Ok(spaces) => (self.send_changed_packages(daemon, calls, spaces, spaced)).await,
+            Err(error) => {
+                log!("hub: could not look at the spaces to send: {error:#}");
+                None
+            }
         }
     }
 
@@ -120,18 +120,20 @@ impl Hub {
 
     /// Look at each of `spaces` and send the hub a new package of each that
     /// changed, all at once over `calls`. Returns how long until the first
-    /// package held back, since its space sent one lately, can go.
+    /// package held back, since its space sent one lately, can go; while
+    /// `spaced`, as otherwise none is held back.
     async fn send_changed_packages(
         &self,
         daemon: &dyn Daemon,
         calls: &Calls,
         spaces: Vec<Space>,
+        spaced: bool,
     ) -> Option<Duration> {
         let now = UnixTime::now();
         let mut sending = Vec::new();
         let mut due: Option<Duration> = None;
         for space in spaces {
-            match self.look_at_package(daemon, &space, now).await {
+            match self.look_at_package(daemon, &space, now, spaced).await {
                 Ok(Look::Current) => {}
                 Ok(Look::Send(state)) => sending.push((space, state)),
                 Ok(Look::Wait(wait)) => due = Some(due.map_or(wait, |due| due.min(wait))),
@@ -147,26 +149,33 @@ impl Hub {
         due
     }
 
-    /// What `space` needs at `now`, recording since when it has changes
-    /// the hub's package lacks.
+    /// What `space` needs at `now`, its packages `spaced` or not,
+    /// recording since when it has changes the hub's package lacks.
     async fn look_at_package(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         now: UnixTime,
+        spaced: bool,
     ) -> Result<Look> {
         let state = daemon.packages().package_state(space).await?;
-        self.record_look(&space.id, state, now).await
+        self.record_look(&space.id, state, now, spaced).await
     }
 
     /// What the space `id`, which a package taken now would hold as
-    /// `state`, needs at `now`, recording since when it has changes the
-    /// hub's package lacks.
-    async fn record_look(&self, id: &SpaceId, state: String, now: UnixTime) -> Result<Look> {
+    /// `state`, needs at `now`, its packages `spaced` or not, recording
+    /// since when it has changes the hub's package lacks.
+    async fn record_look(
+        &self,
+        id: &SpaceId,
+        state: String,
+        now: UnixTime,
+        spaced: bool,
+    ) -> Result<Look> {
         let id = id.clone();
         let look = move |tx: &Write<'_>| {
             let recorded = load(tx, &id)?;
-            let look = look(&recorded, state, now);
+            let look = look(&recorded, state, now, spaced);
             let unsent_since = match look {
                 Look::Current => None,
                 _ => recorded.unsent_since.or(Some(now)),
@@ -287,18 +296,6 @@ impl Hub {
     }
 }
 
-/// When to look at every space again for the packages held back as recent.
-/// A pass over every space sets it to what it `found`. A pass over only the
-/// spaces whose turns ended keeps the earlier of that and the time `due`
-/// before.
-fn next_due(due: Option<Instant>, found: Option<Instant>, every_space: bool) -> Option<Instant> {
-    match (every_space, due, found) {
-        (true, _, found) => found,
-        (false, Some(due), Some(found)) => Some(due.min(found)),
-        (false, due, found) => due.or(found),
-    }
-}
-
 /// Whether a package can hold `space`: a chat, or a workspace whose
 /// worktree is ready.
 pub(super) fn packageable(space: &Space) -> bool {
@@ -308,13 +305,13 @@ pub(super) fn packageable(space: &Space) -> bool {
 }
 
 /// What a space that `recorded` holds of needs at `now` while its state is
-/// `state`.
-fn look(recorded: &Recorded, state: String, now: UnixTime) -> Look {
+/// `state`; its packages `spaced` [`SEND_EVERY`] apart or not.
+fn look(recorded: &Recorded, state: String, now: UnixTime, spaced: bool) -> Look {
     if recorded.sent.as_ref() == Some(&state) {
         return Look::Current;
     }
     match recorded.tried_at {
-        Some(tried) if now.duration_since(tried) < SEND_EVERY => {
+        Some(tried) if spaced && now.duration_since(tried) < SEND_EVERY => {
             Look::Wait(SEND_EVERY - now.duration_since(tried))
         }
         _ => Look::Send(state),

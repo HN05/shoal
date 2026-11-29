@@ -699,6 +699,12 @@ files or records changed since its last package. Records include its links,
 threads and queued work. It sends each space at most once every 5 minutes. A
 space that did not change sends nothing.
 
+While an `intermittent` machine is [at risk](#at-risk), it also looks at every
+space every minute and as it becomes at risk, and sends a space that changed
+at once. An announced sleep or shutdown sends its own packages. An `always_on`
+machine sends packages only as it announces one. The hub deletes them once it
+reports that it is no longer at risk, unless it went dark.
+
 The hub keeps one package per space in its state directory. It replaces a
 package only once the new one has arrived whole. It deletes the package once
 the space ends on its machine, as by removal or a move, or once the machine is

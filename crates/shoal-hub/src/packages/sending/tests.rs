@@ -16,23 +16,34 @@ fn a_space_needs_a_package_only_once_it_changed_and_the_last_try_is_old_enough()
     let now = UnixTime::now();
     let state = || "b".to_owned();
     assert_eq!(
-        look(&recorded(Some("b"), Some(now)), state(), now),
+        look(&recorded(Some("b"), Some(now)), state(), now, true),
         Look::Current
     );
     assert_eq!(
-        look(&recorded(None, None), state(), now),
+        look(&recorded(None, None), state(), now, true),
         Look::Send(state())
     );
     let lately = now - Duration::from_secs(60);
     assert_eq!(
-        look(&recorded(Some("a"), Some(lately)), state(), now),
+        look(&recorded(Some("a"), Some(lately)), state(), now, true),
         Look::Wait(SEND_EVERY - Duration::from_secs(60))
     );
     let long_ago = now - SEND_EVERY;
     assert_eq!(
-        look(&recorded(Some("a"), Some(long_ago)), state(), now),
+        look(&recorded(Some("a"), Some(long_ago)), state(), now, true),
         Look::Send(state())
     );
+}
+
+#[test]
+fn a_machine_at_risk_sends_a_changed_space_without_waiting() {
+    let now = UnixTime::now();
+    let lately = recorded(Some("a"), Some(now - Duration::from_secs(60)));
+    assert_eq!(
+        look(&lately, "b".into(), now, false),
+        Look::Send("b".into())
+    );
+    assert_eq!(look(&lately, "a".into(), now, false), Look::Current);
 }
 
 /// What the machine recorded of the packages of the space `id`.
@@ -47,7 +58,7 @@ async fn an_unchanged_space_needs_no_package_and_a_change_records_since_when() {
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
     let id = SpaceId::from("plan".to_owned());
     let first = UnixTime::now();
-    let look = hub.record_look(&id, "a".into(), first).await.unwrap();
+    let look = hub.record_look(&id, "a".into(), first, true).await.unwrap();
     assert_eq!(look, Look::Send("a".into()));
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, Some(first));
     let sent = id.clone();
@@ -55,11 +66,11 @@ async fn an_unchanged_space_needs_no_package_and_a_change_records_since_when() {
         .write(move |tx| record_sent(tx, &sent, "a"))
         .await
         .unwrap();
-    let look = hub.record_look(&id, "a".into(), first).await.unwrap();
+    let look = hub.record_look(&id, "a".into(), first, true).await.unwrap();
     assert_eq!(look, Look::Current);
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, None);
     let later = first + Duration::from_secs(1);
-    let look = hub.record_look(&id, "b".into(), later).await.unwrap();
+    let look = hub.record_look(&id, "b".into(), later, true).await.unwrap();
     assert_eq!(look, Look::Send("b".into()));
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, Some(later));
 }
@@ -71,7 +82,7 @@ async fn only_an_intermittent_machine_reports_since_when_a_package_lacks_changes
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
     let id = SpaceId::from("plan".to_owned());
     let now = UnixTime::now();
-    hub.record_look(&id, "a".into(), now).await.unwrap();
+    hub.record_look(&id, "a".into(), now, true).await.unwrap();
     assert!(hub.unsent_changes().await.unwrap().is_empty());
     hub.member.told(Classified {
         availability: Availability::Intermittent,
@@ -79,16 +90,4 @@ async fn only_an_intermittent_machine_reports_since_when_a_package_lacks_changes
     });
     let unsent = hub.unsent_changes().await.unwrap();
     assert_eq!(unsent.get(&id), Some(&now));
-}
-
-#[test]
-fn a_pass_over_ended_turns_keeps_an_earlier_held_back_send() {
-    let now = Instant::now();
-    let (soon, later) = (now + Duration::from_secs(60), now + SEND_EVERY);
-    assert_eq!(next_due(Some(soon), None, false), Some(soon));
-    assert_eq!(next_due(Some(later), Some(soon), false), Some(soon));
-    assert_eq!(next_due(Some(soon), Some(later), false), Some(soon));
-    // A pass over every space finds every send held back.
-    assert_eq!(next_due(Some(soon), Some(later), true), Some(later));
-    assert_eq!(next_due(Some(soon), None, true), None);
 }

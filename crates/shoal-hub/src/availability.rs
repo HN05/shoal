@@ -104,7 +104,7 @@ fn there_for(spans: &[presence::Span], window: UnixTime, now: UnixTime) -> Durat
 }
 
 /// The availability of the machine `member` at `now`.
-fn of_member(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<Classified> {
+pub(crate) fn of_member(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<Classified> {
     let (battery, setting) = members::description(tx, member)?;
     let history = presence::history(tx, member, now)?;
     Ok(classify(battery, setting, &history, now))

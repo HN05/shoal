@@ -32,6 +32,11 @@ pub(crate) struct Risk {
 }
 
 impl Risk {
+    /// Changes as a cause starts or ends.
+    pub(crate) fn watch(&self) -> watch::Receiver<Causes> {
+        self.causes.subscribe()
+    }
+
     /// The causes now.
     pub(crate) fn causes(&self) -> Causes {
         *self.causes.borrow()

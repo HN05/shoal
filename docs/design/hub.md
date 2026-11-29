@@ -489,10 +489,18 @@ the times [packages on the hub](../reference/hub.md#packages-on-the-hub)
 gives, each over a stream of its own. It reports with each space since when it
 has changes the hub's package lacks. These times are fixed, not settings.
 
-The hub keeps one package per space, with the start its agent would make,
-which places a takeover. It replaces a package only once the new one arrived
-whole. It keeps the package until the space ends on its machine or the machine
-is revoked. It refuses new packages while its disk is below the overload
+A machine [at risk](#at-risk) sends a changed space's package at once, without
+the spacing, so the hub's copy lags its work as little as it can. While it
+announces a sleep or a shutdown, the announcement sends them, and the regular
+look stands aside so no package goes twice in the platform's short window. An
+`always_on` machine keeps packages on the hub only while it is at risk or
+dark, since it otherwise stays reachable.
+
+The hub keeps one package per space, the latest, with the start its agent
+would make, which places a takeover. So frequent packages leave its disk as
+it was. It replaces a package only once the new one arrived whole. It keeps the
+package until the space ends on its machine or the machine is revoked, or for
+an `always_on` machine, until it is out of risk. It refuses new packages while its disk is below the overload
 warning threshold.
 
 The hub's own machine sends no packages, since it has nowhere else to keep

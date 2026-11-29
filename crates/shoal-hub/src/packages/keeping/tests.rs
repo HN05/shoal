@@ -35,6 +35,38 @@ async fn a_package_goes_once_its_space_ends_on_its_machine() {
 }
 
 #[tokio::test]
+async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_dark() {
+    use shoal_protocol::hub::availability::{AvailabilitySetting, Description};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk", "server"]).await;
+    for (member, availability) in [
+        ("laptop", AvailabilitySetting::Intermittent),
+        ("desk", AvailabilitySetting::AlwaysOn),
+        ("server", AvailabilitySetting::AlwaysOn),
+    ] {
+        report(&hub, member, &[member]).await;
+        send(&hub, member, member, member.as_bytes()).await.unwrap();
+        let description = Description {
+            battery: false,
+            availability,
+            takeover_after_minutes: Default::default(),
+        };
+        let member = MemberId::from(member.to_owned());
+        hub.describe_member(&member, description).await.unwrap();
+    }
+    let server = MemberId::from("server".to_owned());
+    hub.hear_going_dark(&server, Vec::new()).await.unwrap();
+    for member in ["laptop", "desk", "server"] {
+        let member = MemberId::from(member.to_owned());
+        hub.forget_packages_out_of_risk(&member).await;
+    }
+    assert_eq!(kept(&hub, "laptop").as_deref(), Some(&b"laptop"[..]));
+    assert_eq!(kept(&hub, "desk"), None);
+    assert_eq!(kept(&hub, "server").as_deref(), Some(&b"server"[..]));
+}
+
+#[tokio::test]
 async fn revoking_a_machine_deletes_its_packages() {
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop"]).await;
