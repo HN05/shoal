@@ -59,8 +59,9 @@ impl ChangedFiles {
 
 /// Whether a change of `one` may collide with a change of `other`: they
 /// changed the same path, a file one changed is a directory the other
-/// changed something in, or one changed something in a directory the other
-/// deleted a file from, which a directory rename on its side moves.
+/// changed something in, or one changed something in a directory that holds
+/// a file the other deleted, which a rename of that directory, or of one
+/// above it, moves.
 fn overlap(one: &ChangedPaths, other: &ChangedPaths) -> bool {
     let (one, other) = (Index::of(one), Index::of(other));
     one.paths.iter().any(|path| other.collides(path))
@@ -68,7 +69,7 @@ fn overlap(one: &ChangedPaths, other: &ChangedPaths) -> bool {
 }
 
 /// The paths of one side's changes, with the directories above them and
-/// those it deleted a file from.
+/// those above a file it deleted.
 struct Index<'a> {
     paths: HashSet<&'a str>,
     above: HashSet<&'a str>,
@@ -79,8 +80,8 @@ impl<'a> Index<'a> {
     fn of(changed: &'a ChangedPaths) -> Self {
         let paths = changed.paths.iter().map(String::as_str);
         let above = paths.clone().flat_map(directories);
-        // A file deleted at the top level empties no directory a rename moves.
-        let emptied = (changed.deleted.iter()).filter_map(|path| directories(path).last());
+        // A file deleted at the top level lies in no directory a rename moves.
+        let emptied = (changed.deleted.iter()).flat_map(|path| directories(path));
         Self {
             paths: paths.collect(),
             above: above.collect(),
@@ -96,7 +97,7 @@ impl<'a> Index<'a> {
             || self.emptied_holds(path)
     }
 
-    /// Whether `path` lies in a directory these deleted a file from.
+    /// Whether `path` lies in a directory above a file these deleted.
     fn emptied_holds(&self, path: &str) -> bool {
         directories(path).any(|directory| self.emptied.contains(directory))
     }

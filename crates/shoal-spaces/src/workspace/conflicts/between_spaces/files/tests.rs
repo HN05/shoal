@@ -29,3 +29,10 @@ fn a_file_in_a_directory_the_other_side_deleted_from_overlaps() {
     assert!(overlap(&renamed, &changed(&["old/b"])));
     assert!(overlap(&changed(&["old/b"]), &renamed));
 }
+
+#[test]
+fn a_file_in_a_directory_above_one_the_other_side_deleted_from_overlaps() {
+    let mut renamed = changed(&["old/sub/a", "new/sub/a"]);
+    renamed.deleted.push("old/sub/a".into());
+    assert!(overlap(&renamed, &changed(&["old/b"])));
+}

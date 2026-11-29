@@ -399,3 +399,17 @@ async fn a_rename_on_the_default_branch_between_the_forks_conflicts_with_a_file_
     change(&younger, "younger", "younger\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }
+
+#[tokio::test]
+async fn a_file_added_above_a_directory_the_other_side_renamed_conflicts() {
+    let Pair {
+        fixture,
+        queued: _,
+        older,
+        younger,
+    } = pair_around(ON, &[("old/sub/a", "a\n")], |_| {}).await;
+    git(&older.path, &["mv", "old", "new"]);
+    git_with_identity(&older.path, &["commit", "-qm", "Rename old"]);
+    change(&younger, "old/b", "b\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+}

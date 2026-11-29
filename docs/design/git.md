@@ -249,9 +249,9 @@ its last check, in two stages that keep it cheap:
    Branches forked from the same commit share that base, so a head's list
    serves every such pair. Two branches can conflict only where they changed
    the same path, where a file one changed is a directory the other changed,
-   or where one changed something in a directory the other deleted a file
-   from, as a directory rename does. Two branches that collide nowhere get no
-   merge.
+   or where one changed something in a directory that holds a file the other
+   deleted, as a rename of that directory or one above it does. Two branches
+   that collide nowhere get no merge.
 2. The others get the trial merge of [Conflicts](#conflicts), with the
    [files changed on both sides](#files-changed-on-both-sides).
 
