@@ -1,0 +1,21 @@
+[
+  {
+    "status": "Reproduced",
+    "steps": [
+      {
+        "key": "1",
+        "name": "Read",
+        "state": "done"
+      },
+      {
+        "name": "Fix",
+        "state": "active"
+      },
+      {
+        "name": "Test",
+        "state": "pending"
+      }
+    ]
+  },
+  {}
+]

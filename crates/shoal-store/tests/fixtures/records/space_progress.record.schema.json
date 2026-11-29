@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "PlanStep": {
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/StepState"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "StepState": {
+      "enum": [
+        "pending",
+        "active",
+        "done"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/PlanStep"
+      },
+      "type": "array"
+    }
+  },
+  "title": "Plan",
+  "type": "object"
+}

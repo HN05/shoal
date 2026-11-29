@@ -13,6 +13,7 @@ use shoal_protocol::{
     threads::ThreadNumber,
 };
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::{model::Space, scope::Caller};
 
@@ -24,6 +25,12 @@ mod alerts;
 mod unsent;
 
 use alerts::MarkedAlert;
+
+shoal_store::stored_record! {
+    /// The alert a turn's mark sends, as the mark's row keeps it.
+    MarkedAlertRecord(MarkedAlert) in chat_marks.alert;
+    samples = tests::marked_alerts();
+}
 
 enum Mark {
     /// A post in the thread of this record ID.
@@ -39,7 +46,7 @@ fn put(tx: &Write<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Option<Ch
     };
     let (thread, alert) = match mark {
         Mark::Post(thread) => (Some(*thread), None),
-        Mark::Alert(alert) => (None, Some(serde_json::to_string(alert)?)),
+        Mark::Alert(alert) => (None, Some(Json::<MarkedAlertRecord>::new(alert.clone()))),
     };
     tx.execute(
         "INSERT INTO chat_marks(execution_id,thread_id,alert) VALUES (?1,?2,?3)",
@@ -49,7 +56,7 @@ fn put(tx: &Write<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Option<Ch
 }
 
 fn take(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<Mark>> {
-    let row: Option<(Option<i64>, Option<String>)> = tx
+    let row: Option<(Option<i64>, Option<Json<MarkedAlertRecord>>)> = tx
         .query_row(
             "SELECT thread_id,alert FROM chat_marks WHERE execution_id=?1",
             [execution],
@@ -60,7 +67,7 @@ fn take(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<Mark>> {
     Ok(match row {
         None => None,
         Some((Some(thread), _)) => Some(Mark::Post(thread)),
-        Some((None, Some(alert))) => Some(Mark::Alert(serde_json::from_str(&alert)?)),
+        Some((None, Some(alert))) => Some(Mark::Alert(alert.into_inner())),
         Some((None, None)) => bail!("a turn's mark names neither a thread nor an alert"),
     })
 }

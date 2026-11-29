@@ -2,6 +2,30 @@ use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_protocol::protocol::AlertTarget;
 
+use super::MarkedAlert;
+
+/// Alerts as turns' marks keep them, which take every part of their shape.
+pub(super) fn marked_alerts() -> Vec<MarkedAlert> {
+    let samples = serde_json::json!([
+        {"to": "up", "recipients": {"kind": "user"},
+            "attachments": [{"path": "/work/report.md", "title": "Report"}, {"path": "/work/b"}]},
+        {"to": "up", "recipients": {"kind": "coordinator",
+            "space": {"number": 2, "id": "parent", "name": "parent"}}},
+        {"to": "up", "recipients": {"kind": "above"}},
+        {"to": {"space": {"space": "child"}}, "recipients": {"kind": "space",
+            "space": {"number": 3, "id": "child", "name": "child"}, "machine": "laptop"}},
+        {"to": {"space": {"space": "child"}}, "recipients": {"kind": "space",
+            "space": {"number": 3, "id": "child", "name": "child"}}},
+        {"to": {"all": {"repository": {"id": "repo"}}},
+            "recipients": {"kind": "all", "repository": "repo"}},
+        {"to": {"all": {"repository": "shoal"}}, "recipients": {"kind": "all"}},
+        {"to": {"all": {"repository": {"value": "../shoal", "path": "/work/shoal"}}},
+            "recipients": {"kind": "all"}},
+        {"to": {"all": {}}, "recipients": {"kind": "all"}},
+    ]);
+    serde_json::from_value(samples).unwrap()
+}
+
 #[tokio::test]
 async fn only_the_agent_of_a_space_marks_its_turn() {
     let manager = Fixture::new().await;

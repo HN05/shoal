@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "user",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "kind": {
+          "const": "agent",
+          "type": "string"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "execution"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "StoredAttacher"
+}

@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
@@ -29,7 +30,7 @@ pub use clearing::Cleared;
 pub use publish::{Publications, run};
 use rows::stored;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Plan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,

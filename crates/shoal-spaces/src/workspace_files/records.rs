@@ -13,6 +13,23 @@ use super::{
     AttachedFile, AttachedTo, Attacher, FileSource, HomeKey, KeptCopy, Space, layout::Copy,
 };
 use shoal_protocol::{files::SentFile, model::SpaceKind};
+use shoal_store::records::Json;
+
+mod stored;
+
+use stored::{StoredAttacher, StoredSessionCopy};
+
+shoal_store::stored_record! {
+    /// Who attached a file, as its row keeps it.
+    AttacherRecord(StoredAttacher) in space_files.attached_by;
+    samples = tests::attachers();
+}
+
+shoal_store::stored_record! {
+    /// The session file a handoff's copy copies, as its row keeps it.
+    SessionCopyRecord(StoredSessionCopy) in space_files.session;
+    samples = tests::session_copies();
+}
 
 const COLUMNS: &str = "id,space,source,name,title,path,bytes,created_at,attached_by,
     (SELECT expires_at FROM removed_space_files r WHERE r.space_id=space_files.space_id),
@@ -39,20 +56,10 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
         },
         bytes: row.get::<_, i64>(6)?.try_into().unwrap_or_default(),
         created_at: row.get(7)?,
-        attached_by: serde_json::from_str(&row.get::<_, String>(8)?).map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, error.into())
-        })?,
+        attached_by: row.get::<_, Json<AttacherRecord>>(8)?.into_inner().into(),
         expires_at: row.get(9)?,
-        session: (row.get::<_, Option<String>>(12)?)
-            .map(|session| serde_json::from_str(&session))
-            .transpose()
-            .map_err(|error| {
-                rusqlite::Error::FromSqlConversionFailure(
-                    12,
-                    rusqlite::types::Type::Text,
-                    error.into(),
-                )
-            })?,
+        session: (row.get::<_, Option<Json<SessionCopyRecord>>>(12)?)
+            .map(|session| session.into_inner().into()),
     })
 }
 
@@ -78,16 +85,15 @@ pub fn record(
     attacher: &Attacher,
     copies: &[Copy],
 ) -> Result<()> {
-    let attacher = serde_json::to_string(attacher)?;
+    let attacher = Json::<AttacherRecord>::new(attacher.clone().into());
     for copy in copies {
         let name = copy
             .path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let session = (copy.session.as_ref())
-            .map(serde_json::to_string)
-            .transpose()?;
+        let session =
+            (copy.session.clone()).map(|session| Json::<SessionCopyRecord>::new(session.into()));
         tx.execute(
             "INSERT INTO space_files
                 (space_id,space,parent_id,repository_id,root_dir,source,name,title,path,bytes,
@@ -385,3 +391,6 @@ pub fn rebase(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

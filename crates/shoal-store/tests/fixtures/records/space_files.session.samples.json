@@ -1,0 +1,21 @@
+[
+  {
+    "agent": "claude",
+    "file": "/sessions/s1.jsonl",
+    "integration": "claude",
+    "session": "s1",
+    "transcript": true
+  },
+  {
+    "agent": "codex",
+    "file": "/sessions/s2/agent.jsonl",
+    "integration": "codex",
+    "session": "s2"
+  },
+  {
+    "agent": "other",
+    "file": "/sessions/s3",
+    "integration": "none",
+    "session": "s3"
+  }
+]

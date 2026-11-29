@@ -1,0 +1,109 @@
+[
+  {
+    "attachments": [
+      {
+        "path": "/work/report.md",
+        "title": "Report"
+      },
+      {
+        "path": "/work/b"
+      }
+    ],
+    "recipients": {
+      "kind": "user"
+    },
+    "to": "up"
+  },
+  {
+    "recipients": {
+      "kind": "coordinator",
+      "space": {
+        "id": "parent",
+        "name": "parent",
+        "number": 2
+      }
+    },
+    "to": "up"
+  },
+  {
+    "recipients": {
+      "kind": "above"
+    },
+    "to": "up"
+  },
+  {
+    "recipients": {
+      "kind": "space",
+      "machine": "laptop",
+      "space": {
+        "id": "child",
+        "name": "child",
+        "number": 3
+      }
+    },
+    "to": {
+      "space": {
+        "space": "child"
+      }
+    }
+  },
+  {
+    "recipients": {
+      "kind": "space",
+      "space": {
+        "id": "child",
+        "name": "child",
+        "number": 3
+      }
+    },
+    "to": {
+      "space": {
+        "space": "child"
+      }
+    }
+  },
+  {
+    "recipients": {
+      "kind": "all",
+      "repository": "repo"
+    },
+    "to": {
+      "all": {
+        "repository": {
+          "id": "repo"
+        }
+      }
+    }
+  },
+  {
+    "recipients": {
+      "kind": "all"
+    },
+    "to": {
+      "all": {
+        "repository": "shoal"
+      }
+    }
+  },
+  {
+    "recipients": {
+      "kind": "all"
+    },
+    "to": {
+      "all": {
+        "repository": {
+          "path": "/work/shoal",
+          "value": "../shoal"
+        }
+      }
+    }
+  },
+  {
+    "recipients": {
+      "kind": "all"
+    },
+    "to": {
+      "all": {}
+    }
+  }
+]

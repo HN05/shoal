@@ -1,0 +1,248 @@
+{
+  "$defs": {
+    "AlertTarget": {
+      "oneOf": [
+        {
+          "const": "up",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "space": {
+              "properties": {
+                "space": {
+                  "$ref": "#/$defs/SpaceSelector"
+                }
+              },
+              "required": [
+                "space"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "properties": {
+                "repository": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Selector"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MarkedRecipients": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "coordinator",
+              "type": "string"
+            },
+            "space": {
+              "$ref": "#/$defs/Recipient"
+            }
+          },
+          "required": [
+            "kind",
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "above",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "space",
+              "type": "string"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "space": {
+              "$ref": "#/$defs/Recipient"
+            }
+          },
+          "required": [
+            "kind",
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "all",
+              "type": "string"
+            },
+            "repository": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "NewFile": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "Recipient": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "number",
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "Selector": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RepositoryId"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "path"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceSelector": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "attachments": {
+      "items": {
+        "$ref": "#/$defs/NewFile"
+      },
+      "type": "array"
+    },
+    "recipients": {
+      "$ref": "#/$defs/MarkedRecipients"
+    },
+    "to": {
+      "$ref": "#/$defs/AlertTarget"
+    }
+  },
+  "required": [
+    "to",
+    "recipients"
+  ],
+  "title": "MarkedAlert",
+  "type": "object"
+}

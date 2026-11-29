@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "IntegrationKind": {
+      "enum": [
+        "claude",
+        "codex",
+        "none"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "file": {
+      "type": "string"
+    },
+    "integration": {
+      "$ref": "#/$defs/IntegrationKind"
+    },
+    "session": {
+      "$ref": "#/$defs/AgentSessionId"
+    },
+    "transcript": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "agent",
+    "session",
+    "integration",
+    "file"
+  ],
+  "title": "StoredSessionCopy",
+  "type": "object"
+}

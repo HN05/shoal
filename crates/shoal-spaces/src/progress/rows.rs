@@ -9,17 +9,24 @@ use super::Plan;
 use super::blockers::{StepRef, Stored};
 use crate::time::UnixTime;
 use shoal_protocol::progress::RecordedBlocker;
+use shoal_store::records::Json;
+
+shoal_store::stored_record! {
+    /// A space's plan without its blockers, as its progress row keeps it.
+    PlanRecord(Plan) in space_progress.record;
+    samples = tests::plans();
+}
 
 /// The plan with its blockers, and when it last changed.
 pub(super) fn stored(db: &Connection, id: &SpaceId) -> Result<Option<(Plan, UnixTime)>> {
-    let row: Option<(String, UnixTime)> = db
+    let row: Option<(Json<PlanRecord>, UnixTime)> = db
         .prepare_cached("SELECT record,updated_at FROM space_progress WHERE space_id=?1")?
         .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?;
     let Some((record, updated_at)) = row else {
         return Ok(None);
     };
-    let mut plan: Plan = serde_json::from_str(&record)?;
+    let mut plan = record.into_inner();
     plan.blockers = db
         .prepare_cached(
             "SELECT kind,target,name,reason,lookup_failed,step_key,step_name
@@ -36,7 +43,7 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) ->
         "INSERT INTO space_progress(space_id,record,updated_at) VALUES (?1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE
          SET record=excluded.record,updated_at=excluded.updated_at,published_at=NULL",
-        params![id, serde_json::to_string(plan)?, now],
+        params![id, Json::<PlanRecord>::new(plan.clone()), now],
     )?;
     db.execute("DELETE FROM space_blockers WHERE space_id=?1", [id])?;
     let mut inserting = db.prepare_cached(

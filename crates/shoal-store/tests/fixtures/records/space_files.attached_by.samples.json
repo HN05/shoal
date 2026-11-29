@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "user"
+  },
+  {
+    "agent": "claude",
+    "execution": "run-1",
+    "kind": "agent",
+    "session": "s1"
+  },
+  {
+    "agent": "codex",
+    "execution": "run-2",
+    "kind": "agent"
+  }
+]
