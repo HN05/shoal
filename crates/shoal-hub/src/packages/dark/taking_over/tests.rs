@@ -257,14 +257,19 @@ async fn a_dark_machine_is_due_once_it_stayed_away_the_wait_it_reported() {
         takeover_after_minutes: TakeoverAfter::from_minutes(30),
     };
     hub.describe_member(&laptop, description).await.unwrap();
-    hub.hear_going_dark(&laptop, Default::default())
-        .await
-        .unwrap();
-    hub.hear_going_dark(&desk, Default::default())
+    // Both went dark at one moment, which the waits count from.
+    let dark_at = UnixTime::from_seconds(10_000);
+    let dark_ones = [laptop.clone(), desk.clone()];
+    (hub.store)
+        .write(move |tx| {
+            for member in &dark_ones {
+                super::super::record(tx, member, dark_at, (&[], &[]))?;
+            }
+            Ok(())
+        })
         .await
         .unwrap();
     let dark = hub.store.read(dark_machines).await.unwrap();
-    let dark_at = dark[0].dark_at;
     let due_after = |minutes: u64, connected: &[&MemberId]| {
         let connected = connected.iter().map(|member| (*member).clone()).collect();
         let now = dark_at + Duration::from_secs(minutes * 60);
