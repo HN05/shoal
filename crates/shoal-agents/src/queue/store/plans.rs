@@ -4,11 +4,11 @@
 //! rest as the JSON of a [`StoredStart`].
 use std::collections::BTreeMap;
 
-use anyhow::Result;
 use rusqlite::Row;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
-use shoal_store::json_column;
+use shoal_protocol::launches::LaunchSource;
 use shoal_store::narrowings::NarrowingRecord;
 use shoal_store::records::Json;
 
@@ -18,20 +18,46 @@ use crate::forge::items::reference::{ItemInput, ItemRef};
 use crate::model::QueuedStart;
 use crate::protocol::operations::{LaunchIssue, QueuedLaunch};
 
+shoal_store::stored_record! {
+    /// The start a launch plans, as its row keeps it beside the columns the
+    /// queue reads.
+    pub PlanRecord(StoredStart) in agent_queue.plan, failed_launches.plan;
+    samples = tests::plans();
+}
+
+shoal_store::stored_record! {
+    /// The labels of the issue a launch works on.
+    pub IssueLabels(Vec<String>) in agent_queue.issue_labels, failed_launches.issue_labels;
+    samples = vec![vec!["bug".into(), "area/daemon".into()], Vec::new()];
+}
+
+shoal_store::stored_record! {
+    /// The variables a launch's caller ran with, which its agent starts
+    /// with.
+    pub LaunchEnv(BTreeMap<String, String>) in agent_queue.env, failed_launches.env;
+    samples = vec![[("TERM".to_owned(), "xterm".to_owned())].into(), BTreeMap::new()];
+}
+
+shoal_store::stored_record! {
+    /// What made a launch.
+    pub SourceRecord(StoredSource) in agent_queue.source, failed_launches.source;
+    samples = vec![StoredSource::Manual, StoredSource::Trigger { name: "nightly".into() }];
+}
+
 /// The columns of a launch's row that hold the start it plans.
 pub struct PlannedColumns {
     pub agent: Agent,
     pub mode: Option<ModeName>,
     pub narrowing: Option<Json<NarrowingRecord>>,
     pub issue_title: Option<String>,
-    pub issue_labels: String,
-    pub source: Option<String>,
-    pub plan: String,
+    pub issue_labels: Json<IssueLabels>,
+    pub source: Option<Json<SourceRecord>>,
+    pub plan: Json<PlanRecord>,
 }
 
 impl PlannedColumns {
     /// The columns that keep `start`.
-    pub fn of(start: &QueuedStart) -> Result<Self> {
+    pub fn of(start: &QueuedStart) -> Self {
         let QueuedStart { launch, pr } = start;
         let QueuedLaunch {
             agent,
@@ -65,22 +91,26 @@ impl PlannedColumns {
             pr: pr.clone(),
         };
         let labels = issue.as_ref().map_or(&[][..], |issue| &issue.labels);
-        Ok(Self {
+        Self {
             agent: agent.clone(),
             mode: mode.clone(),
             narrowing: shoal_store::narrowing_column(narrowing),
             issue_title: issue.as_ref().map(|issue| issue.title.clone()),
-            issue_labels: serde_json::to_string(labels)?,
-            source: source.as_ref().map(serde_json::to_string).transpose()?,
-            plan: serde_json::to_string(&stored)?,
-        })
+            issue_labels: Json::new(labels.to_vec()),
+            source: source
+                .as_ref()
+                .map(|source| Json::new(StoredSource::of(source))),
+            plan: Json::new(stored),
+        }
     }
 }
 
 /// The start the launch's `row` plans, from its columns and its plan,
 /// which a restore's or a job's lacks.
 pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
-    let stored: StoredStart = json_column(row, "plan")?.ok_or_else(|| missing(row, "plan"))?;
+    let stored = (row.get::<_, Option<Json<PlanRecord>>>("plan")?)
+        .ok_or_else(|| missing(row, "plan"))?
+        .into_inner();
     let StoredLaunch {
         prompt,
         model,
@@ -93,7 +123,9 @@ pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
         here,
         replace,
     } = stored.launch;
-    let labels: Vec<String> = json_column(row, "issue_labels")?.unwrap_or_default();
+    let labels = (row.get::<_, Option<Json<IssueLabels>>>("issue_labels")?)
+        .map(Json::into_inner)
+        .unwrap_or_default();
     let issue = match issue {
         Some(url) => Some(LaunchIssue {
             url,
@@ -117,7 +149,7 @@ pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
         now,
         here,
         replace,
-        source: json_column(row, "source")?,
+        source: (row.get::<_, Option<Json<SourceRecord>>>("source")?).map(StoredSource::source),
     };
     Ok(QueuedStart {
         launch,
@@ -132,15 +164,15 @@ fn missing(row: &Row<'_>, column: &str) -> rusqlite::Error {
 }
 
 /// What a launch's row keeps as JSON of the start it plans.
-#[derive(Serialize, Deserialize)]
-struct StoredStart {
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredStart {
     launch: StoredLaunch,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pr: Option<ItemInput>,
 }
 
 /// What a launch's row keeps as JSON of its [`QueuedLaunch`].
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct StoredLaunch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prompt: Option<String>,
@@ -164,6 +196,30 @@ struct StoredLaunch {
     here: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     replace: bool,
+}
+
+/// What a launch's row keeps of its [`LaunchSource`].
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StoredSource {
+    Manual,
+    Trigger { name: String },
+}
+
+impl StoredSource {
+    fn of(source: &LaunchSource) -> Self {
+        match source.clone() {
+            LaunchSource::Manual => Self::Manual,
+            LaunchSource::Trigger { name } => Self::Trigger { name },
+        }
+    }
+
+    fn source(stored: Json<SourceRecord>) -> LaunchSource {
+        match stored.into_inner() {
+            Self::Manual => LaunchSource::Manual,
+            Self::Trigger { name } => LaunchSource::Trigger { name },
+        }
+    }
 }
 
 #[cfg(test)]

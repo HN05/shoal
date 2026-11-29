@@ -4,9 +4,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 mod plans;
 
+pub use plans::LaunchEnv;
 use plans::PlannedColumns;
 pub use plans::planned_start;
 
@@ -294,7 +296,7 @@ pub fn insert_launch(
         super::failures::replace(tx, space)?;
     }
     let request = &launch.request;
-    let planned = PlannedColumns::of(&request.start)?;
+    let planned = PlannedColumns::of(&request.start);
     let now = UnixTime::now();
     tx.execute(
         "INSERT INTO agent_queue(id,kind,repository_id,name,agent,issue_title,plan,env,state,created_at,seen_at,space_id,mode,narrowing,scope_space_id,priority,issue_labels,source,starts_at_once)
@@ -307,7 +309,7 @@ pub fn insert_launch(
             planned.agent,
             planned.issue_title,
             planned.plan,
-            serde_json::to_string(&request.env)?,
+            Json::<plans::LaunchEnv>::new(request.env.clone()),
             launch.state,
             now,
             (launch.state == QueueState::Starting).then_some(now),

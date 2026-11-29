@@ -75,3 +75,23 @@ async fn a_launch_row_gives_back_the_start_it_keeps_in_its_columns_and_plan() {
     }
     assert_eq!(launch["issue"], "https://forge.example/team/repo/issues/7");
 }
+
+/// Plans as launches' rows keep them, which take every part of their shape.
+pub(super) fn plans() -> Vec<super::StoredStart> {
+    let plans = serde_json::json!([
+        {
+            "launch": {
+                "prompt": "Fix the login", "model": {"model": "opus", "effort": "high"},
+                "args": ["--fast"], "fork": "parent-session",
+                "issue": "https://forge.example/team/repo/issues/7",
+                "run": "https://forge.example/team/repo/actions/runs/3",
+                "env": {"TERM": "xterm"}, "now": true, "here": true, "replace": true,
+            },
+            "pr": "12",
+        },
+        {"launch": {"model": {"model": "sonnet"}}},
+        {"launch": {"model": {"effort": "low"}}},
+        {"launch": {}},
+    ]);
+    serde_json::from_value(plans).unwrap()
+}

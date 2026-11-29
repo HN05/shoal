@@ -1,0 +1,9 @@
+[
+  {
+    "kind": "manual"
+  },
+  {
+    "kind": "trigger",
+    "name": "nightly"
+  }
+]

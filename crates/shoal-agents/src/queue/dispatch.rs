@@ -10,6 +10,7 @@ use std::{
 use anyhow::{Context, Result};
 use rusqlite::params;
 
+use super::store::LaunchEnv;
 use super::{
     Grant, blockers,
     carrier::Carrier,
@@ -27,6 +28,7 @@ use crate::state::QueueState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::time::UnixTime;
+use shoal_store::records::Json;
 
 /// How long a starting entry keeps its slot without a holder: long enough for
 /// a launch to hand over to the place a host opens or reconnect after a
@@ -477,7 +479,7 @@ impl Agents {
                         "UPDATE agent_queue SET state=?2,seen_at=?3,base_branch=?4 WHERE id=?1",
                         params![id, QueueState::Starting, now, bases.remove(&id)],
                     )?;
-                    let (name, env): (SpaceName, Option<String>) = tx.query_row(
+                    let (name, env): (SpaceName, Option<Json<LaunchEnv>>) = tx.query_row(
                         "SELECT name,env FROM agent_queue WHERE id=?1",
                         [&id],
                         |row| Ok((row.get(0)?, row.get(1)?)),
@@ -486,7 +488,7 @@ impl Agents {
                         starts.push(Start {
                             id,
                             name,
-                            env: serde_json::from_str(&env).context("read queued environment")?,
+                            env: env.into_inner(),
                         });
                     }
                 }

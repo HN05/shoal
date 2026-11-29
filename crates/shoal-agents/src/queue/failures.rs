@@ -11,7 +11,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-use super::store::{Awaits, Launch, LaunchRequest, entry, insert_launch, planned_start};
+use super::store::{Awaits, Launch, LaunchEnv, LaunchRequest, entry, insert_launch, planned_start};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
@@ -20,7 +20,6 @@ use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::time::UnixTime;
 use shoal_daemon_base::alerts::AlertKind;
-use shoal_store::json_column;
 
 /// A starting entry that failed: its name, and the space it was to start
 /// its agent in, if it named one, which keeps it as its failed launch when
@@ -159,7 +158,9 @@ fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
     let request = LaunchRequest {
         name: row.get("name")?,
         start: planned_start(row)?,
-        env: json_column(row, "env")?.unwrap_or_default(),
+        env: (row.get::<_, Option<Json<LaunchEnv>>>("env")?)
+            .map(Json::into_inner)
+            .unwrap_or_default(),
         blockers: Vec::new(),
         priority: row.get("priority")?,
     };
