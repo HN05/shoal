@@ -8,7 +8,7 @@ use crate::cli::commands::resume::reports::Reporting;
 use crate::client::output::{restore::Reopened, resume::Queued};
 use crate::{
     cli::{
-        context::Context,
+        context::{CommandContext, Context},
         output::{Palette, Style},
         shell,
     },
@@ -142,6 +142,17 @@ impl reopening::Reopening for Context {
         if !self.json {
             outln!("{}", reopened.message(self, "Imported"));
         }
+    }
+}
+
+/// A typed context reopens as its command's context does.
+impl<C> reopening::Reopening for CommandContext<C> {
+    fn resuming(&self) -> impl shoal_workers::resume::Resuming + '_ {
+        Reporting(self)
+    }
+
+    fn carried(&self, reopened: &Reopened) {
+        (**self).carried(reopened)
     }
 }
 

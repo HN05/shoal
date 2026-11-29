@@ -10,7 +10,7 @@ use crate::{
     client::{
         assignments,
         connection::CommandPaths,
-        output::{self, spaces::workspace_done},
+        output::spaces::workspace_done,
         preparation::{self, NewChild},
     },
     model::Workspace,
@@ -50,8 +50,11 @@ pub async fn create(paths: &CommandPaths, json: bool) -> Result<i32> {
 /// Mark the child at the worktree's path done, so Shoal removes it once its
 /// work is pushed or merged and keeps unfinished work. Exiting 0 tells Claude
 /// Code the worktree is gone, which is what it needs: Shoal owns the removal.
-/// `json` says whether to print the completion as JSON.
-pub async fn remove(paths: &CommandPaths, json: bool) -> Result<i32> {
+/// `printer` prints the completion as its command declares it.
+pub async fn remove(
+    paths: &CommandPaths,
+    printer: &impl crate::report::Report<shoal_protocol::model::Completion>,
+) -> Result<i32> {
     let input: Remove = hook_input()?;
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
     match rooted_at(&workspaces, &input.worktree_path) {
@@ -63,7 +66,7 @@ pub async fn remove(paths: &CommandPaths, json: bool) -> Result<i32> {
                 .send(paths)
                 .await?;
             let message = workspace_done(&completion);
-            shoal_core::outln!("{}", output::line(json, &message, &completion)?);
+            printer.report(&message, completion)?;
             Ok(0)
         }
         // Already removed, so nothing is left to clean up.

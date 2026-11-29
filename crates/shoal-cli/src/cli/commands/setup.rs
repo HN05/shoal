@@ -145,6 +145,25 @@ impl Frontend for Context {
     }
 }
 
+/// A typed context follows preparations as its command's context does.
+impl<C> Frontend for CommandContext<C> {
+    fn json(&self) -> bool {
+        (**self).json()
+    }
+
+    fn display(&self) -> impl Display {
+        (**self).display()
+    }
+
+    fn settle(&self, failed: &FailedSetup<'_>) -> Result<Option<Settling>> {
+        (**self).settle(failed)
+    }
+
+    fn unverified(&self, message: String) -> Result<()> {
+        (**self).unverified(message)
+    }
+}
+
 /// Whether the user confirms deleting the workspace whose setup `failed`
 /// with its setup's changes, naming the machine its worktree is on when
 /// another runs it.

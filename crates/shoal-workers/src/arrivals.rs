@@ -21,7 +21,7 @@ use shoal_ids::space_ids::SpaceId;
 /// went as the last line of standard output.
 pub async fn import_moved(
     paths: &CommandPaths,
-    reopening: &impl Reopening,
+    reopening: &(impl Reopening + crate::report::Report<ImportedMove>),
     claim: Claim,
     restore: bool,
 ) -> Result<i32> {
@@ -38,7 +38,7 @@ pub async fn import_moved(
         },
         Err(error) => failed(&error),
     };
-    shoal_core::outln!("{}", crate::client::output::json(&imported)?);
+    reopening.report_json(imported)?;
     Ok(0)
 }
 

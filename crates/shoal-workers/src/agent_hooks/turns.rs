@@ -1,4 +1,5 @@
 //! `shoal internal agent-state` and `turn-failed`.
+use crate::report::Report as Printing;
 use std::time::SystemTime;
 
 use anyhow::Result;
@@ -14,7 +15,7 @@ use crate::{
         integration,
     },
     ai::IntegrationKind,
-    client::{agents, connection::CommandPaths, output},
+    client::{agents, connection::CommandPaths},
     model::AgentStatus,
     protocol::TurnEnd,
     state::{AgentState, TurnFailure},
@@ -23,10 +24,10 @@ use crate::{
 
 /// Report `state` for the agent of the space `space` names, else the one
 /// this runs in, which ends a turn of an agent with integration `ends_turn`
-/// when one is named. `json` says whether to print the status as JSON.
+/// when one is named, and print the status as `printer` declares it.
 pub async fn report_state(
     paths: &CommandPaths,
-    json: bool,
+    printer: &impl Printing<AgentStatus>,
     space: Option<SpaceSelector>,
     (state, ends_turn): (AgentState, Option<IntegrationKind>),
 ) -> Result<i32> {
@@ -39,7 +40,7 @@ pub async fn report_state(
             ..turn_end(paths, integration)
         }),
     };
-    print(json, send_kept(paths, space, report).await?)
+    print(printer, send_kept(paths, space, report).await?)
 }
 
 /// Report the turn that the hook event of an agent with `integration`
@@ -48,7 +49,7 @@ pub async fn report_state(
 /// failure.
 pub async fn report_failure(
     paths: &CommandPaths,
-    json: bool,
+    printer: &impl Printing<AgentStatus>,
     space: Option<SpaceSelector>,
     integration: IntegrationKind,
 ) -> Result<i32> {
@@ -62,7 +63,7 @@ pub async fn report_failure(
         session: session_of(&event),
         turn_end: turn_end(paths, integration),
     };
-    print(json, send_kept(paths, space, report).await?)
+    print(printer, send_kept(paths, space, report).await?)
 }
 
 /// Send `report` for the agent of the space `space` selects. The report
@@ -137,10 +138,10 @@ fn turn_end(paths: &CommandPaths, integration: IntegrationKind) -> TurnEnd {
     }
 }
 
-fn print(json: bool, status: AgentStatus) -> Result<i32> {
+fn print(printer: &impl Printing<AgentStatus>, status: AgentStatus) -> Result<i32> {
     let label = ListStatus::agent(status.state).label();
     let message = format!("Agent state: {label}");
-    shoal_core::outln!("{}", output::line(json, &message, &status)?);
+    printer.report(&message, status)?;
     Ok(0)
 }
 

@@ -84,6 +84,21 @@ impl<C: LeafCommand> CommandContext<C> {
     }
 }
 
+/// A worker reports through the context of the command that runs it, so it
+/// prints only what that command declares.
+impl<C: Prints<T>, T> shoal_workers::report::Report<T> for CommandContext<C> {
+    fn report(&self, text: &str, value: T) -> Result<()> {
+        self.emit(text, value)
+    }
+
+    fn report_json(&self, value: T) -> Result<()> {
+        match self.json {
+            true => self.emit("", value),
+            false => Ok(()),
+        }
+    }
+}
+
 /// `value` as the JSON line `C` prints for it, for a command that prints
 /// before it has a context.
 pub(in crate::cli) fn json_line<C: Prints<T>, T>(value: T) -> Result<String> {

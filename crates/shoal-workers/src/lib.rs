@@ -21,6 +21,7 @@ pub mod push_gate;
 pub mod queued_launches;
 pub mod queued_starts;
 pub mod reopening;
+pub mod report;
 pub mod resume;
 pub mod secrets;
 pub mod settings;

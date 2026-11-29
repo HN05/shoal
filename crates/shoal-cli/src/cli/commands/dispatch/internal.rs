@@ -33,13 +33,10 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
         InternalCommand::ProxyReport(ProxyReportArgs { report }) => {
             shoal_workers::proxy::send_relayed(&ctx.paths, &report).await
         }
-        InternalCommand::AgentState(AgentStateArgs {
-            state,
-            ends_turn,
-            space,
-        }) => {
-            let report = (state, ends_turn);
-            agent_hooks::turns::report_state(&ctx.paths, ctx.json, space, report).await
+        InternalCommand::AgentState(args) => {
+            let ctx = ctx.typed(&args);
+            let report = (args.state, args.ends_turn);
+            agent_hooks::turns::report_state(&ctx.paths, &ctx, args.space, report).await
         }
         InternalCommand::Change(ChangeArgs { integration }) => {
             agent_hooks::changes::report(&ctx.paths, integration).await
@@ -47,8 +44,9 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
         InternalCommand::Plan(PlanArgs { integration, space }) => {
             agent_hooks::plan::report(&ctx.paths, space, integration).await
         }
-        InternalCommand::TurnFailed(TurnFailedArgs { integration, space }) => {
-            agent_hooks::turns::report_failure(&ctx.paths, ctx.json, space, integration).await
+        InternalCommand::TurnFailed(args) => {
+            let ctx = ctx.typed(&args);
+            agent_hooks::turns::report_failure(&ctx.paths, &ctx, args.space, args.integration).await
         }
         InternalCommand::Wake(WakeArgs {
             agent,
@@ -68,8 +66,9 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
         InternalCommand::WorktreeCreate(WorktreeCreateArgs {}) => {
             agent_hooks::worktrees::create(&ctx.paths, ctx.json).await
         }
-        InternalCommand::WorktreeRemove(WorktreeRemoveArgs {}) => {
-            agent_hooks::worktrees::remove(&ctx.paths, ctx.json).await
+        InternalCommand::WorktreeRemove(args) => {
+            let ctx = ctx.typed(&args);
+            agent_hooks::worktrees::remove(&ctx.paths, &ctx).await
         }
         InternalCommand::PlaceWatch(PlaceWatchArgs {
             host,
@@ -143,17 +142,14 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             crate::queued_starts::run(&ctx.paths, entry).await
         }
         InternalCommand::Operation(OperationArgs {}) => crate::operations::run(&ctx.paths).await,
-        InternalCommand::ImportMoved(ImportMovedArgs {
-            ticket,
-            takeover,
-            no_resume,
-        }) => {
-            let claim = match (ticket, takeover) {
+        InternalCommand::ImportMoved(args) => {
+            let ctx = ctx.typed(&args);
+            let claim = match (args.ticket, args.takeover) {
                 (Some(ticket), _) => Claim::Move(ticket),
                 (None, true) => Claim::Takeover,
                 (None, false) => Claim::Plain,
             };
-            shoal_workers::arrivals::import_moved(&ctx.paths, &ctx, claim, !no_resume).await
+            shoal_workers::arrivals::import_moved(&ctx.paths, &ctx, claim, !args.no_resume).await
         }
         InternalCommand::PlaceSessions(PlaceSessionsArgs { repository }) => {
             shoal_workers::launch::place_forked_sessions(&ctx.paths, repository).await
