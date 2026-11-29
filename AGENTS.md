@@ -548,6 +548,13 @@ blocker on it. When merges cross and the runs of both fail, each merging agent
 does this, which puts them on one issue that the first fix closes. The others
 then close their fix PRs.
 
+## Coordinating
+
+Plan the sub-issues you start so that they cause as few merge conflicts as
+possible, with each other and with the repository's other unfinished work,
+which `shoal list` shows. Start sub-issues that touch the same files stacked,
+with `--add-blocker <space>`, instead of side by side.
+
 ## Shoal feedback
 
 When Shoal misbehaves, or something would make your workflow with it better,
