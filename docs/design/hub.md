@@ -508,12 +508,12 @@ from it.
 The hub keeps one package per space, the latest, with the start its agent would
 make, which places a takeover. So frequent packages leave its disk as it was.
 It replaces a package only once the new one arrived whole, and refuses one its
-machine built before the one it keeps, so an upload that finishes late never
-replaces a newer package, such as a shutdown's final one. It keeps the package
-until the space ends on its machine or the machine is revoked, or for an
-`always_on` machine's package that no hand-over sent, until the machine is out
-of risk. It refuses new packages while its disk is below the overload warning
-threshold.
+machine built before the one it keeps. A machine uploads one package of a space
+at a time, so a package it builds later, such as a shutdown's final one, also
+arrives later, though both name the same second. It keeps the package until the
+space ends on its machine or the machine is revoked, or for an `always_on`
+machine's package that no hand-over sent, until the machine is out of risk. It
+refuses new packages while its disk is below the overload warning threshold.
 
 The hub's own machine sends no packages, since it has nowhere else to keep
 them. It counts as connected, so no other machine takes its spaces over from

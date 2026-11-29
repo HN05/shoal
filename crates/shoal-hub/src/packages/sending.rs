@@ -22,8 +22,10 @@ use shoal_protocol::{
 use crate::{Hub, daemon::Daemon, log, session::Calls, time::UnixTime};
 
 mod schedule;
+mod uploads;
 
 use schedule::Wakes;
+pub(crate) use uploads::Uploads;
 
 /// The least time between two packages of one space while its machine is
 /// not at risk.
@@ -228,6 +230,9 @@ impl Hub {
     /// Send the hub a package of `space`, which holds `state`, over a
     /// stream of `calls`, recording that the hub has it once it kept it.
     async fn send_package(&self, daemon: &dyn Daemon, calls: &Calls, space: &Space, state: &str) {
+        // A shutdown's final package waits for an upload under way, so it
+        // arrives last whatever the second its build time names.
+        let _upload = self.uploads.one_at_a_time(&space.id).await;
         let id = space.id.clone();
         let tried = self.store.write(move |tx| record_tried(tx, &id));
         if let Err(error) = tried.await {

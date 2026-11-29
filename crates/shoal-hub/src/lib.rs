@@ -123,6 +123,8 @@ pub struct Hub {
     dark: packages::DarkMachines,
     /// As a member: what may take this machine dark soon.
     risk: risk::Risk,
+    /// As a member: the package uploads of its spaces under way.
+    uploads: packages::Uploads,
     /// As a member: the tree across machines it last learned, as its store
     /// keeps it.
     known_tree: std::sync::Mutex<Option<known_tree::Known>>,
@@ -186,6 +188,7 @@ impl Hub {
             own_releases: Default::default(),
             dark: Default::default(),
             risk: Default::default(),
+            uploads: Default::default(),
             known_tree: Default::default(),
             waiting: Default::default(),
             parent_permissions: Default::default(),
