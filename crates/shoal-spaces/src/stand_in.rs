@@ -2036,22 +2036,19 @@ impl LinkRecords for StandInRecords {
 }
 
 impl TurnRecords for StandInRecords {
-    fn agent_record(&self, _: &Connection, _: &SpaceId) -> Result<AgentRecord> {
+    fn agent_record(&self, _: &Connection, id: &SpaceId) -> Result<AgentRecord> {
+        let status = |state| shoal_protocol::model::AgentStatus {
+            state,
+            since: shoal_protocol::time::UnixTime::EPOCH,
+            prompt_cache_expires_at: None,
+        };
         Ok(AgentRecord {
-            state: None,
+            state: self.agents.state(id).map(status),
             sleep: None,
             wake_at: None,
             asleep: None,
             restart: None,
         })
-    }
-
-    fn agent_state(
-        &self,
-        _: &Connection,
-        id: &SpaceId,
-    ) -> Result<Option<shoal_protocol::state::AgentState>> {
-        Ok(self.agents.state(id))
     }
 }
 

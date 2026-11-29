@@ -1125,12 +1125,6 @@ pub trait LinkRecords: Send + Sync {
 pub trait TurnRecords: Send + Sync {
     /// What the agents' records hold of the agent of the space `id`.
     fn agent_record(&self, db: &Connection, id: &SpaceId) -> Result<AgentRecord>;
-
-    fn agent_state(
-        &self,
-        db: &Connection,
-        id: &SpaceId,
-    ) -> Result<Option<shoal_protocol::state::AgentState>>;
 }
 
 /// The wakes Shoal has set for spaces' agents: their timers and turn retries.

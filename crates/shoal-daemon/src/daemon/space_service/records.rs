@@ -14,7 +14,6 @@ use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::TurnRetry;
 use shoal_protocol::model::{LinkedItem, Relation, Repository, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
-use shoal_protocol::state::AgentState;
 use shoal_spaces::daemon::{
     AgentRecord, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords, NumberRecords,
     QueueRecords, RepositoryRecords, ReviewRecords, TurnRecords, WakeRecords,
@@ -138,10 +137,6 @@ impl TurnRecords for SpaceRecords {
             asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
             restart: restarts::record::current(db, id)?,
         })
-    }
-
-    fn agent_state(&self, db: &Connection, id: &SpaceId) -> Result<Option<AgentState>> {
-        Ok(turn_state::current(db, id)?.map(|status| status.state))
     }
 }
 
