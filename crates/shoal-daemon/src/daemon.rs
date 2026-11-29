@@ -557,7 +557,11 @@ async fn serve(
     operation_guard: OperationGuard,
 ) -> Result<()> {
     match read_request(&mut stream).await? {
-        Some(request) => serve_request(stream, server, request, operation_guard).await,
+        Some(request) => {
+            let span = request_span(&request);
+            let served = serve_request(stream, server, request, operation_guard);
+            crate::profile::within(&span, served).await
+        }
         None => Ok(()),
     }
 }
@@ -570,7 +574,6 @@ async fn serve_request(
     request: Request,
     operation_guard: OperationGuard,
 ) -> Result<()> {
-    let _span = request_span(&request);
     let Some(_slot) = admit(&mut stream, &server, &request).await? else {
         return Ok(());
     };

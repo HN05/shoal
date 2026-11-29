@@ -8,20 +8,6 @@ use super::{
     },
 };
 
-/// The calls a daemon makes on its link while it handles a request, as
-/// opposed to those it keeps making on its own, such as its reports.
-const REQUEST_CALLS: &[&str] = &[
-    "directory",
-    "repositories",
-    "owner",
-    "members",
-    "kept",
-    "forward",
-    "stream",
-    "route",
-    "route_stream",
-];
-
 /// A machine that joins the hub, whose daemon prints timing lines.
 fn profiled() -> Base {
     Base::start_with_env(home(), ("", &[("SHOAL_PROFILE", "1")]), "app", &[])
@@ -41,15 +27,17 @@ fn timed(machine: &Base, from: usize, kind: &str) -> Vec<String> {
         .collect()
 }
 
-/// The link calls of [`REQUEST_CALLS`] `machine`'s daemon made after the
-/// first `from` bytes of its stderr.
-fn request_calls(machine: &Base, from: usize) -> Vec<String> {
-    let calls = timed(machine, from, "link");
-    let named = |call: &String| {
-        let name = call.split(' ').next().unwrap_or_default();
-        REQUEST_CALLS.contains(&name)
-    };
-    calls.into_iter().filter(named).collect()
+/// The link calls `machine`'s daemon made after the first `from` bytes of
+/// its stderr as the work of one of the spans `of`, such as
+/// `request space_log`, and not of its own.
+fn calls_within(machine: &Base, from: usize, of: &[&str]) -> Vec<String> {
+    let calls = timed(machine, from, "link").into_iter();
+    calls
+        .filter_map(|call| {
+            let (call, outer) = call.split_once(" within ")?;
+            of.contains(&outer).then(|| call.to_owned())
+        })
+        .collect()
 }
 
 #[test]
@@ -68,6 +56,9 @@ fn a_request_for_another_machine_s_space_makes_one_link_call_and_none_there() {
             .contains(&"serve space_log".to_owned())
             .then_some(())
     });
-    assert_eq!(request_calls(&desk, desk_from), ["route space_log"]);
-    assert_eq!(request_calls(&laptop, laptop_from), Vec::<String>::new());
+    let asked = calls_within(&desk, desk_from, &["request space_log"]);
+    assert_eq!(asked, ["route space_log"]);
+    let answering = ["request space_log", "answer serve space_log"];
+    let answered = calls_within(&laptop, laptop_from, &answering);
+    assert_eq!(answered, Vec::<String>::new());
 }

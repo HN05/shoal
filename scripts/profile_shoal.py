@@ -90,9 +90,12 @@ def settled(lines, caller, cli_lines):
         kind, _, subject = timing(line) or (None, None, None)
         if kind == "request" and machine == caller:
             requests += 1
-        # A call that forwards a request names it after its own name.
-        elif kind == "link" and " " in subject:
-            forwarded[subject] += 1
+        elif kind == "link":
+            # A call that forwards a request names it after its own name,
+            # and the span it is part of after " within ".
+            call = subject.split(" within ")[0]
+            if " " in call:
+                forwarded[call] += 1
         elif kind == "answer":
             answers[subject] += 1
     return requests >= calls and all(answers[subject] >= count

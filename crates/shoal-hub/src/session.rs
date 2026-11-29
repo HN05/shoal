@@ -277,7 +277,8 @@ where
                         // Detached: an answer that changes something finishes,
                         // and drops what it holds, even once the link ends.
                         tokio::spawn(async move {
-                            let (reply, held) = answer.await;
+                            let (reply, held) =
+                                shoal_protocol::profile::within(&span, answer).await;
                             let reply = Frame::Reply { id, reply };
                             let _ = crate::pieces::send(&sender, &reply, true).await;
                             drop((held, span));

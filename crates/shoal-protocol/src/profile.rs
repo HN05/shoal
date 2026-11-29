@@ -19,13 +19,32 @@ pub struct Span {
     started: Instant,
 }
 
-/// A span for `subject`, or none when not profiling.
+tokio::task_local! {
+    /// The `kind subject` of the span whose work the task does, if any.
+    static WITHIN: Option<String>;
+}
+
+/// A span for `subject`, or none when not profiling. Within the work of
+/// another span, its subject names that span.
 pub fn span(kind: &'static str, subject: impl FnOnce() -> String) -> Option<Span> {
-    enabled().then(|| Span {
-        kind,
-        subject: subject(),
-        started: Instant::now(),
+    enabled().then(|| {
+        let subject = match WITHIN.try_with(Option::clone).ok().flatten() {
+            Some(outer) => format!("{} within {outer}", subject()),
+            None => subject(),
+        };
+        Span {
+            kind,
+            subject,
+            started: Instant::now(),
+        }
     })
+}
+
+/// Do `work` as the work of `span`, so that the spans it opens on this task
+/// name it. A task it spawns does work of its own.
+pub async fn within<F: Future>(span: &Option<Span>, work: F) -> F::Output {
+    let outer = (span.as_ref()).map(|span| format!("{} {}", span.kind, span.subject));
+    WITHIN.scope(outer, work).await
 }
 
 impl Drop for Span {

@@ -22,6 +22,10 @@ each it answers there (`answer`), so the caller, the hub and the owning
 machine each time their part of a forwarded request. A call that forwards a
 request names the call, then the request, such as `serve space_log`.
 
+A line for work a daemon does as part of a request or an answer names that
+line's kind and subject after `within`, such as `directory within request
+list_spaces`. The daemon's own work, such as its reports, names none.
+
 ## Tests
 
 `python3 scripts/profile_tests.py suite` runs each test binary whole, one after
