@@ -11,6 +11,8 @@ use tokio::{sync::watch, time::Instant};
 use crate::{
     Agents,
     daemon::Daemon,
+    execution::recovery,
+    model::Space,
     queue::store::queued_rows,
     shutdown_stop::{HandoverWindow, Shutdown},
     state::{AgentState, QueueKind},
@@ -173,12 +175,26 @@ impl Agents {
         daemon: &dyn Daemon,
     ) -> Result<HashSet<SpaceId>> {
         let mut spaces = self.spaces_with_work().await?;
-        let worktrees: Vec<SpaceId> = (daemon.present_spaces().await?.iter())
+        let present = daemon.present_spaces().await?;
+        spaces.extend(self.restores_requested(&present));
+        let worktrees: Vec<SpaceId> = (present.iter())
             .filter(|space| spaces.contains(&space.id))
             .filter_map(|space| space.within().cloned())
             .collect();
         spaces.extend(worktrees);
         Ok(spaces)
+    }
+
+    /// Those of `spaces` whose agent's restore a wrapper requested and the
+    /// queue has yet to take, as once a stop saved it.
+    fn restores_requested(&self, spaces: &[Space]) -> Vec<SpaceId> {
+        (spaces.iter())
+            .filter(|space| {
+                let requested = recovery::restore_requests(&self.paths, &space.id);
+                requested.is_ok_and(|requested| !requested.is_empty())
+            })
+            .map(|space| space.id.clone())
+            .collect()
     }
 
     /// The spaces with something to do: an agent working on a turn, or

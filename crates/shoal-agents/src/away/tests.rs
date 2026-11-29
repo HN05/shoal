@@ -226,3 +226,19 @@ async fn a_working_chat_takes_the_workspace_whose_worktree_it_runs_in() {
     let chat: shoal_ids::space_ids::SpaceId = "chat".into();
     assert_eq!(spaces, [chat, idle.id, working.id].into());
 }
+
+#[tokio::test]
+async fn a_space_whose_restore_waits_for_the_queue_has_something_to_do() {
+    let (fixture, working, idle) = handing_over().await;
+    crate::execution::recovery::request_restore(
+        &fixture.agents.paths,
+        &idle.id,
+        &shoal_ids::execution_ids::ExecutionId::from("stopped"),
+        &Default::default(),
+    )
+    .unwrap();
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
+    assert_eq!(spaces, [working.id, idle.id].into());
+}
