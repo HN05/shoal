@@ -65,6 +65,9 @@ module spaces {
     removal: str -> Removal,
     // Whether the destination of the space's recorded move has imported it.
     delivered: str -> bool,
+    // Whether its completion closed a thread that waited, which withdrawing
+    // the completion reopens.
+    closedByDone: str -> bool,
   }
 
   // ---- The world the model explores
@@ -153,6 +156,7 @@ module spaces {
     waitingThread: SPACES.mapBy(s => false),
     removal: SPACES.mapBy(s => NotRemoving),
     delivered: SPACES.mapBy(s => false),
+    closedByDone: SPACES.mapBy(s => false),
   }
 
   // ---- Presence
@@ -264,6 +268,7 @@ module spaces {
       presence: setPresence(m, s, Removed),
       held: st.held.set(s, false),
       waitingThread: st.waitingThread.set(s, false),
+      closedByDone: st.closedByDone.set(s, false),
       removal: st.removal.set(s, NotRemoving),
     },
   }
@@ -416,12 +421,21 @@ module spaces {
 
   // What wakes an asleep agent arrives: an update, a message, recovered load,
   // or for a blocked one the last blocker clearing.
-  action wakes(s: str): bool = all {
+  // A done space's agent needs a resume that names the space, except after
+  // an idle sleep, which Shoal rather than the agent chose.
+  def mayWake(s: str): bool = and {
     match agentOf(s) {
-      | Asleep(r) => r != SleptBlocked or st.work.get(s) != Blocked
+      | Asleep(r) => and {
+          r != SleptBlocked or st.work.get(s) != Blocked,
+          r == SleptIdle or not(isDone(st.work.get(s))),
+        }
       | _ => false
     },
     isOpenAnywhere(s),
+  }
+
+  action wakes(s: str): bool = all {
+    mayWake(s),
     st' = { ...st, agent: setAgent(s, Queued) },
   }
 
@@ -444,10 +458,8 @@ module spaces {
   action userResumes(s: str): bool = all {
     isStopped(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchFailed,
     isOpenAnywhere(s),
-    st' = { ...st,
-      agent: setAgent(s, Queued),
-      work: if (isDone(st.work.get(s))) setWork(s, Open) else st.work,
-    },
+    val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
+    st' = { ...withdrawn, agent: setAgent(s, Queued) },
   }
 
   action restartBegins(s: str): bool = all {
@@ -501,20 +513,34 @@ module spaces {
     st' = { ...st, work: setWork(s, Open) },
   }
 
-  // `shoal done` removes the blockers and cancels the restore that waited
-  // for them.
+  // `shoal done` removes the blockers, cancels the restore that waited for
+  // them and closes the threads that wait. Another `done` may change the
+  // cleanup it requests; one that changes nothing fails.
   action done(s: str, cleanup: bool): bool = all {
     isOpenAnywhere(s),
-    not(isDone(st.work.get(s))),
+    st.work.get(s) != Done(cleanup),
+    val closes = st.waitingThread.get(s)
     st' = { ...st,
       work: setWork(s, Done(cleanup)),
       agent: if (agentOf(s) == Asleep(SleptBlocked)) setAgent(s, Stopped(WorkDone)) else st.agent,
+      waitingThread: st.waitingThread.set(s, false),
+      closedByDone: st.closedByDone.set(s, st.closedByDone.get(s) or closes),
     },
   }
 
+  // Withdrawing a completion reopens the threads it closed.
+  def withdrawCompletion(s: str): State = { ...st,
+    work: setWork(s, Open),
+    waitingThread: st.waitingThread.set(s, st.waitingThread.get(s) or st.closedByDone.get(s)),
+    closedByDone: st.closedByDone.set(s, false),
+  }
+
+  // Like `done`, its undo acts only on a space that takes commands, so it
+  // reopens no thread on a space being removed.
   action undoDone(s: str): bool = all {
+    isOpenAnywhere(s),
     isDone(st.work.get(s)),
-    st' = { ...st, work: setWork(s, Open) },
+    st' = withdrawCompletion(s),
   }
 
   // ---- Claims that keep a space
@@ -799,4 +825,48 @@ module spaces {
       .then(removalEnds("m2", "solo"))
       .then(sourceEnds("solo", "m1"))
       .expect(gone("solo"))
+
+  // Completing the work keeps a protection stop's restore from waking the
+  // agent; an idle sleep's still wakes it.
+  run doneHoldsBackAProtectionRestoreTest =
+    init
+      .then(create("m1", "solo", true))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(stopsFromOutside("solo", Protection))
+      .then(done("solo", false))
+      .expect(not(mayWake("solo")))
+
+  run doneLetsAnIdleSleepWakeTest =
+    init
+      .then(create("m1", "solo", true))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .then(sleepsBetweenTurns("solo", SleptIdle))
+      .then(done("solo", false))
+      .then(wakes("solo"))
+      .expect(agentOf("solo") == Queued)
+
+  // Completion closes a waiting thread, so cleanup may go ahead, and
+  // withdrawing the completion reopens it.
+  run doneClosesWaitingThreadsTest =
+    init
+      .then(create("m1", "solo", false))
+      .then(setupEnds("m1", "solo"))
+      .then(threadOpens("solo"))
+      .then(done("solo", true))
+      .expect(not(st.waitingThread.get("solo")) and not(ownKept("solo")))
+      .then(undoDone("solo"))
+      .expect(st.waitingThread.get("solo"))
+
+  // Another completion may request cleanup the first did not.
+  run doneChangesItsCleanupTest =
+    init
+      .then(create("m1", "solo", false))
+      .then(setupEnds("m1", "solo"))
+      .then(done("solo", false))
+      .then(done("solo", true))
+      .expect(st.work.get("solo") == Done(true))
 }
