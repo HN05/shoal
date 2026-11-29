@@ -243,7 +243,7 @@ impl shoal_spaces::daemon::Links for Manager {
         parent: Option<&'a SpaceId>,
         claim: Claim,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.links.check_new_claim(url, parent, claim))
+        Box::pin(self.links.check_new_claim(self, url, parent, claim))
     }
 
     fn set_pr<'a>(

@@ -14,6 +14,7 @@ use shoal_daemon_base::{
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    hub::directory::Directory,
     model::{Repository, Workspace},
     paths::Paths,
     space_names::SpaceSelector,
@@ -31,6 +32,7 @@ use crate::{
 
 mod agents;
 mod coordinators;
+mod hub;
 pub mod ready_marks;
 mod records;
 mod repositories;
@@ -102,6 +104,9 @@ pub struct StandIn {
     pub repository_files: HashMap<RepositoryId, String>,
     /// The spaces whose agent runs.
     pub agents: Mutex<HashSet<SpaceId>>,
+    /// The hub's directory of the other machines' spaces; none for a
+    /// machine that joined no hub, an error for a hub it cannot reach.
+    pub hub: Option<Result<Directory, String>>,
 }
 
 impl StandIn {
@@ -172,7 +177,7 @@ impl Daemon for StandIn {
     }
 
     fn hub(&self) -> &dyn Hub {
-        &Absent
+        self
     }
 
     fn relay(&self) -> &dyn Relay {

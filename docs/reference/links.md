@@ -103,8 +103,12 @@ fails without it. `shoal start`, `shoal create` and `shoal convert
 workspace` make the same check for the issue they assign, before they
 create anything. A restore or a move never refuses.
 
-When two spaces come to work one issue, both spaces' agents hear of it, and
-so does each one's coordinator, or else the user.
+On a machine joined to a hub, other machines' spaces count too. While the hub
+cannot be reached, the command assigns the issue with a warning that it checked
+this machine's spaces only.
+
+When two spaces come to work one issue, on one machine or two, both spaces'
+agents hear of it, and so does each one's coordinator, or else the user.
 
 ### Assignees on the forge
 

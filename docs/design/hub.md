@@ -145,6 +145,25 @@ on while the hub cannot be asked, since a lost hub must not keep the user from
 their work. When that machine is offline and the hub keeps a package of the
 space, the restore [takes the space over](#taking-over-a-space) instead.
 
+### Issues across machines
+
+A space's summary carries the issues it works, none once it is done, and its
+assigned PRs. A claim of an issue on a joined machine thus counts the other
+machines' workers from the directory, as
+[Workers of an issue](links.md#workers-of-an-issue) says. Spaces on one
+ancestor line never count, whichever machines run them. While the hub cannot
+be reached, the claim counts this machine's spaces only and warns that it did,
+as a restore goes on without the hub.
+
+The hub finds what a claim cannot prevent: claims on two machines that cross,
+a restore or a move, and a machine that comes back with spaces it made offline.
+As a report arrives, the hub looks for spaces of other machines that work an
+issue a reported space works. It tells both spaces' agents, and whoever
+coordinates each, or else the user, through its routing, which holds an alert
+for an offline machine. The hub records each pair it told, so a pair hears once
+per issue however often its machines report. Each machine finds the overlaps
+among its own spaces itself.
+
 ### Space numbers
 
 Space numbers form one sequence across the hub's machines, which the hub

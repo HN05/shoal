@@ -1,0 +1,95 @@
+use serde_json::json;
+use shoal_core::refusal::Reason;
+use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{hub::directory::Directory, links::issue::Claim};
+
+use super::super::workers::Claimant;
+use crate::stand_in::{StandIn, service};
+
+const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
+
+fn issue() -> ItemRef {
+    ISSUE.parse().unwrap()
+}
+
+/// A directory of machine `desktop`, named "Desktop", with `spaces`: each
+/// an ID, the space above it and whether it works issue 7.
+fn directory(spaces: &[(&str, Option<&str>, bool)]) -> Directory {
+    let spaces: Vec<_> = (spaces.iter())
+        .map(|(id, parent, works)| {
+            let issues: &[&str] = if *works { &[ISSUE] } else { &[] };
+            json!({
+                "machine": "desktop", "reported_at": 0,
+                "id": id, "number": 9, "name": id, "kind": "chat", "status": "working",
+                "parent": parent, "issues": issues,
+            })
+        })
+        .collect();
+    serde_json::from_value(json!({
+        "machines": [{
+            "id": "desktop", "number": 2, "kind": "machine", "name": "Desktop",
+            "version": null, "joined_at": 0, "last_seen": null, "connected": true, "hub": false,
+        }],
+        "spaces": spaces,
+    }))
+    .unwrap()
+}
+
+/// What a sole claim of issue 7 by a new space below `parent` gives, with
+/// the hub as `hub` gives it.
+async fn claim(
+    hub: Option<Result<Directory, String>>,
+    parent: Option<&str>,
+) -> anyhow::Result<Vec<String>> {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    let links = service(root.path(), store, "");
+    let daemon = StandIn {
+        hub,
+        ..StandIn::default()
+    };
+    let parent = parent.map(|id| SpaceId::from(id.to_owned()));
+    let claimant = Claimant::Below(parent.as_ref());
+    (links.check_claim_elsewhere(&daemon, &issue(), claimant, Claim::Sole)).await
+}
+
+#[tokio::test]
+async fn a_space_of_another_machine_refuses_a_sole_claim_naming_its_machine() {
+    let hub = Some(Ok(directory(&[("remote", None, true)])));
+
+    let error = claim(hub, None).await.unwrap_err();
+
+    assert_eq!(Reason::of(&error), Some(Reason::IssueWorked));
+    assert!(
+        error.to_string().contains("\"remote\" on Desktop"),
+        "{error:#}"
+    );
+}
+
+#[tokio::test]
+async fn a_space_above_the_claimant_on_another_machine_never_counts() {
+    let spaces = [("top", None, true), ("middle", Some("top"), false)];
+    let hub = Some(Ok(directory(&spaces)));
+
+    assert!(claim(hub, Some("middle")).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_sibling_on_another_machine_counts() {
+    let spaces = [("parent", None, false), ("sibling", Some("parent"), true)];
+    let hub = Some(Ok(directory(&spaces)));
+
+    assert!(claim(hub, Some("parent")).await.is_err());
+}
+
+#[tokio::test]
+async fn a_hub_that_cannot_be_reached_lets_the_claim_go_ahead_with_a_warning() {
+    let hub = Some(Err("link down".to_owned()));
+
+    let warnings = claim(hub, None).await.unwrap();
+
+    assert!(warnings[0].contains("cannot be reached"), "{warnings:?}");
+}

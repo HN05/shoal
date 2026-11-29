@@ -2,6 +2,7 @@
 pub mod agent_settles;
 pub mod agents;
 pub mod assignees;
+mod elsewhere;
 mod overlaps;
 pub mod workers;
 
@@ -96,7 +97,8 @@ impl Links {
     }
 
     /// [`Self::set_issue`] for a caller already holding the space's PR gate.
-    /// Tells both sides where the space now shares the issue with others.
+    /// Tells both sides where the space now shares the issue with others on
+    /// this machine; the hub tells those of other machines.
     pub async fn set_issue_gated(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -107,6 +109,7 @@ impl Links {
         let space = self.link_space(daemon, selector).await?;
         daemon.spaces().verify_space(&space).await?;
         let (forge, url) = self.issue_forge(space.origin_path(), input).await?;
+        let mut warnings = (self.claim_elsewhere(daemon, &space.id, &url, &assignment)).await?;
         let sharing = assignment.sharing.clone();
         let assigned = self
             .persist_issue_assignment(&space.id, &url, assignment)
@@ -115,27 +118,58 @@ impl Links {
         if !assigned.shared.is_empty() {
             (self.tell_overlaps(daemon, &space.id, &url, &assigned.shared, &sharing)).await;
         }
-        Ok(self
-            .assign_linked(daemon, &space, &forge, &url, assigned.fresh)
-            .await)
+        warnings.extend(
+            self.assign_linked(daemon, &space, &forge, &url, assigned.fresh)
+                .await,
+        );
+        Ok(warnings)
     }
 
     /// Refuse a claim of the issue `url` by a new space below `parent`
-    /// that other spaces work, unless `claim` shares it, before the space
-    /// is recorded.
+    /// that other spaces work, on any machine, unless `claim` shares it,
+    /// before the space is recorded.
     pub async fn check_new_claim(
         &self,
+        daemon: &dyn Daemon,
         url: &ItemRef,
         parent: Option<&SpaceId>,
         claim: Claim,
     ) -> Result<()> {
-        let (url, parent) = (url.clone(), parent.cloned());
+        let (owned_url, owned_parent) = (url.clone(), parent.cloned());
         self.store
             .read(move |db| {
-                let claimant = Claimant::Below(parent.as_ref());
-                workers::check_claim(db, &url, claimant, claim).map(drop)
+                let claimant = Claimant::Below(owned_parent.as_ref());
+                workers::check_claim(db, &owned_url, claimant, claim).map(drop)
             })
+            .await?;
+        let claimant = Claimant::Below(parent);
+        (self.check_claim_elsewhere(daemon, url, claimant, claim))
             .await
+            .map(drop)
+    }
+
+    /// Refuse a sole claim of `url` new to the space `id` that a space of
+    /// another machine works; a restore's or a move's goes ahead, which the
+    /// hub reports instead. Returns why only this machine's spaces were
+    /// checked.
+    async fn claim_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        url: &ItemRef,
+        assignment: &Assignment,
+    ) -> Result<Vec<String>> {
+        let Sharing::Asked(claim) = assignment.sharing else {
+            return Ok(Vec::new());
+        };
+        let owned = id.to_owned();
+        let assigned = (self.store)
+            .read(move |db| Ok(crate::linked::assigned_urls(db, &owned)?))
+            .await?;
+        if assigned.contains(url) {
+            return Ok(Vec::new());
+        }
+        (self.check_claim_elsewhere(daemon, url, Claimant::Space(id), claim)).await
     }
 
     /// Put the accounts its `[issue] assign` names on the issue `url`, of

@@ -1,10 +1,11 @@
-//! The hub, as links pass the item activity of this machine's spaces up
-//! through it to their coordinators on other machines.
+//! The hub, as links read its directory of the other machines' spaces and
+//! pass the item activity of this machine's spaces up through it to their
+//! coordinators on other machines.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{Hub, Relay};
-use shoal_protocol::model::SpaceRef;
+use shoal_protocol::{hub::directory::Directory, model::SpaceRef};
 
 use crate::daemon::{Manager, alerts::AlertKind, hub_service::Event};
 
@@ -15,6 +16,13 @@ impl Hub for Manager {
 
     fn coordinator_elsewhere<'a>(&'a self, below: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(self.hub.coordinator_elsewhere(self, below))
+    }
+
+    fn other_machines(&self) -> BoxFuture<'_, Result<Option<Directory>>> {
+        Box::pin(async move {
+            let view = self.hub.hub_view(self, None).await?;
+            Ok(view.map(|view| view.directory))
+        })
     }
 }
 

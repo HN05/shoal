@@ -119,6 +119,12 @@ between two claims.
 A restore or a move never refuses the issues the space brings back, since
 the space already worked them.
 
+On a machine joined to a hub, the claim also counts the other machines'
+workers, which the hub's directory lists, as
+[Issues across machines](hub.md#issues-across-machines) says. A hub that cannot
+be reached never blocks a claim: the claim then counts this machine's spaces
+and warns that it did.
+
 ### Shared issues
 
 Once a space comes to share an issue with other workers, through a confirmed
@@ -127,7 +133,7 @@ reach each other, so each space's agent hears of it, and so does its
 coordinator, or else the user. Two spaces with the same coordinator tell it
 once. The alert names the issue, the other space's number, name and PR, and
 what made the overlap. A space hears once of each new link that makes an
-overlap.
+overlap. The hub tells the spaces of two machines that work one issue.
 
 ## Assignees on the forge
 

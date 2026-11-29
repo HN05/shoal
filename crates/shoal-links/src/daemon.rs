@@ -21,6 +21,7 @@ use shoal_protocol::{
     agent::Agent,
     approvals::ApprovalRequest,
     config::permissions::{self, PermissionKey},
+    hub::directory::Directory,
     model::{
         ChangedOnBothSides, ConflictCheck, EventCause, Repository, Selected, Space, SpaceRef,
         Workspace,
@@ -257,6 +258,11 @@ pub trait Hub: Send + Sync {
     /// Whether a space above `below`, a space directly below one on
     /// another machine, has an agent there.
     fn coordinator_elsewhere<'a>(&'a self, below: &'a SpaceId) -> BoxFuture<'a, bool>;
+
+    /// The other machines' spaces the hub's directory lists, with its
+    /// machines; none on a machine that joined no hub. Fails while the hub
+    /// cannot be reached.
+    fn other_machines(&self) -> BoxFuture<'_, Result<Option<Directory>>>;
 }
 
 /// What reaches the other machines of the hub through it.

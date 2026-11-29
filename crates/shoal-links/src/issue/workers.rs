@@ -50,7 +50,7 @@ pub fn check_claim(
 }
 
 /// The refusal of a claim of `url` that `workers` work.
-fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
+pub(super) fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
     let names: Vec<_> = workers.iter().map(Worker::to_string).collect();
     let message = format!("{url} is already worked by {}", names.join(", "));
     Refusal::new(Reason::IssueWorked, message)
