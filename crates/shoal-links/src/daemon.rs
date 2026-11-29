@@ -35,7 +35,6 @@ use shoal_protocol::{
 };
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::tree::{OwnAgents, Receiver};
-use tokio::sync::watch;
 
 use crate::space::LinkSpace;
 
@@ -92,9 +91,6 @@ pub trait Spaces: Send + Sync {
 
     /// What the daemon records of the agent of the space `id`.
     fn space_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<SpaceAgent>>;
-
-    /// Run the cleanup sweep now, as after a change to what keeps a space.
-    fn wake_cleanup(&self);
 
     /// The registered repository `named` names, as OWNER/NAME on its forge
     /// or by URL; none for another repository or without a name.
@@ -164,15 +160,6 @@ pub trait Spaces: Send + Sync {
 
 /// What the daemon wakes for the watches of linked items.
 pub trait Watches: Send + Sync {
-    /// Wake the agents whose watches just queued updates.
-    fn item_updates_queued(&self);
-
-    /// A receiver that changes whenever watches queue updates.
-    fn watch_item_updates(&self) -> watch::Receiver<u64>;
-
-    /// Tell those waiting on agents that one's deliveries changed.
-    fn agent_changed(&self);
-
     /// An item of the repository `id` merged, as a poll or Shoal's own
     /// merge saw.
     fn item_merged(&self, id: &RepositoryId);
@@ -212,12 +199,6 @@ pub trait Messages: Send + Sync {
     /// Whether the updates of the space `id` wake its agent for no turn for
     /// now, since one would fail as its last did.
     fn wakes_held<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
-    /// A receiver that changes whenever a message is queued for an agent.
-    fn watch_messages(&self) -> watch::Receiver<u64>;
-
-    /// Wake the agents a transaction just queued messages for.
-    fn message_queued(&self);
 }
 
 /// The hub, through which item activity goes up to coordinators on other

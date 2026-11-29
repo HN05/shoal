@@ -201,7 +201,7 @@ impl Links {
             .await?;
         self.start_linked_watches_gated(daemon, &space.id, added)
             .await;
-        daemon.wake_cleanup();
+        self.signals.wake_cleanup();
         Ok(())
     }
 

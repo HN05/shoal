@@ -6,7 +6,6 @@ use shoal_daemon_base::alerts::Unread;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::Messages;
 use shoal_protocol::processes::Leftover;
-use tokio::sync::watch;
 
 use crate::{
     daemon::{Manager, alerts::Alert},
@@ -41,13 +40,5 @@ impl Messages for Manager {
 
     fn wakes_held<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.wakes_held(id))
-    }
-
-    fn watch_messages(&self) -> watch::Receiver<u64> {
-        self.signals.watch_messages()
-    }
-
-    fn message_queued(&self) {
-        self.signals.message_queued();
     }
 }

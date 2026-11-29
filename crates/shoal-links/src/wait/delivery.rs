@@ -73,8 +73,8 @@ impl Links {
         // takes it.
         let wait = self.waits().start(&space.id);
         // Subscribe before reading, so a message queued in between still wakes.
-        let mut queued = daemon.watch_messages();
-        let mut background = daemon.watch_item_updates();
+        let mut queued = self.signals.watch_messages();
+        let mut background = self.signals.watch_item_updates();
         if wakes {
             tokio::select! {
                 held = held_wakes(daemon, &space.id, &mut queued) => held?,

@@ -32,6 +32,7 @@ async fn service(root: &std::path::Path) -> Arc<Links> {
         gates.clone(),
         config,
         Arc::new(Notifications::new(store)),
+        Arc::new(shoal_daemon_base::signals::Signals::default()),
         Arc::new(FileAccess::default()),
         Arc::new(forges),
         Arc::new(Operations::new(Paths::for_test(root), gates.clone())),

@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, forge_access::ForgeAccess, gates::Gates,
-    notifications::Notifications,
+    notifications::Notifications, signals::Signals,
 };
 use shoal_store::Store;
 
@@ -46,6 +46,7 @@ pub struct Links {
     gates: Arc<Gates>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
+    signals: Arc<Signals>,
     file_access: Arc<FileAccess>,
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
@@ -65,6 +66,7 @@ impl Links {
         gates: Arc<Gates>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
+        signals: Arc<Signals>,
         file_access: Arc<FileAccess>,
         forges: Arc<ForgeAccess>,
         operations: Arc<Operations>,
@@ -75,6 +77,7 @@ impl Links {
             gates,
             config,
             notifications,
+            signals,
             file_access,
             forges,
             operations,

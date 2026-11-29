@@ -203,7 +203,7 @@ impl Links {
             .store
             .write(move |tx| links.unlink(tx, &id, selected.as_ref().map(ItemRef::url)))
             .await?;
-        daemon.wake_cleanup();
+        self.signals.wake_cleanup();
         let mut warnings = self.release_assignees(dropped).await;
         warnings.extend(self.settle_issue_agents(daemon, &space, &removed).await);
         Ok(warnings)

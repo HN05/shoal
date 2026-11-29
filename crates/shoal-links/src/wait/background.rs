@@ -175,7 +175,7 @@ impl Links {
         let report = BranchReport::ChangedOnBothSides;
         let updates = (self.record_observed(daemon, id, observations, &all, report, start)).await?;
         if !updates.is_empty() {
-            daemon.item_updates_queued();
+            self.signals.item_updates_queued();
         }
         Ok(())
     }

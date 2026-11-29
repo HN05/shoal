@@ -61,11 +61,13 @@ impl Manager {
                 ),
                 config: config_state.clone(),
             });
+        let signals = Arc::new(super::signals::Signals::default());
         let links = Arc::new(shoal_links::Links::new(
             store.clone(),
             gates.clone(),
             config_state.clone(),
             notifications.clone(),
+            signals.clone(),
             file_access.clone(),
             forges.clone(),
             operations.clone(),
@@ -83,7 +85,6 @@ impl Manager {
                 space_records.clone(),
             )),
         ));
-        let signals = Arc::new(super::signals::Signals::default());
         let agents = Arc::new(shoal_agents::Agents::new(
             store.clone(),
             gates.clone(),

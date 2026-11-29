@@ -190,7 +190,7 @@ impl Links {
             .write(move |tx| record_restack(&*records, tx, &stacked, tell))
             .await?;
         if told {
-            daemon.message_queued();
+            self.signals.message_queued();
         }
         Ok(())
     }

@@ -71,6 +71,7 @@ async fn a_list_of_every_branchs_runs_names_no_branch() {
         gates.clone(),
         config,
         Arc::new(Notifications::new(store)),
+        Arc::new(shoal_daemon_base::signals::Signals::default()),
         Arc::new(FileAccess::default()),
         Arc::new(forges),
         Arc::new(Operations::new(Paths::for_test(root.path()), gates)),

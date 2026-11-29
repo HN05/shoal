@@ -113,7 +113,7 @@ impl Links {
                 })
             })
             .await?;
-        daemon.agent_changed();
+        self.signals.agent_changed();
         Ok(())
     }
 }

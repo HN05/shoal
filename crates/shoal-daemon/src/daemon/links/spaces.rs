@@ -90,10 +90,6 @@ impl Spaces for Manager {
         Box::pin(Manager::issue_agent(self, id))
     }
 
-    fn wake_cleanup(&self) {
-        self.signals.wake_cleanup();
-    }
-
     fn registered_named<'a>(
         &'a self,
         named: Option<&'a str>,
@@ -180,18 +176,6 @@ impl Spaces for Manager {
 }
 
 impl Watches for Manager {
-    fn item_updates_queued(&self) {
-        self.signals.item_updates_queued();
-    }
-
-    fn watch_item_updates(&self) -> tokio::sync::watch::Receiver<u64> {
-        self.signals.watch_item_updates()
-    }
-
-    fn agent_changed(&self) {
-        self.signals.agent_changed();
-    }
-
     // Other workspaces' conflict checks read the default branch.
     fn item_merged(&self, id: &RepositoryId) {
         self.repositories.request_sync(id);

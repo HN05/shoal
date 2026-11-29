@@ -138,7 +138,7 @@ impl Links {
             .write(move |tx| start_followed(&*records, tx, &owned, reads, &starting))
             .await?;
         if started.iter().any(|(_, queued)| *queued) {
-            daemon.item_updates_queued();
+            self.signals.item_updates_queued();
         }
         let urls = started.into_iter().map(|(url, _)| url).collect();
         self.watch_starts().started(id, urls, began.read());

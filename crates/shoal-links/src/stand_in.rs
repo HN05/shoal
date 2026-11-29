@@ -48,7 +48,6 @@ use shoal_store::Store;
 use shoal_store::test_support::seeds;
 use shoal_store::tree::OwnAgents;
 use shoal_store::tree::Receiver;
-use tokio::sync::watch;
 
 use crate::{
     Links,
@@ -73,6 +72,7 @@ pub fn service(root: &std::path::Path, store: Store, text: &str) -> Arc<Links> {
         gates.clone(),
         config,
         Arc::new(Notifications::new(store)),
+        Arc::new(shoal_daemon_base::signals::Signals::default()),
         Arc::new(FileAccess::default()),
         Arc::new(forges),
         Arc::new(Operations::new(Paths::for_test(root), gates)),
@@ -226,8 +226,6 @@ impl Spaces for StandIn {
         })
     }
 
-    fn wake_cleanup(&self) {}
-
     fn registered_named<'a>(
         &'a self,
         _: Option<&'a str>,
@@ -309,14 +307,6 @@ impl Spaces for StandIn {
 }
 
 impl Watches for StandIn {
-    fn item_updates_queued(&self) {}
-
-    fn watch_item_updates(&self) -> watch::Receiver<u64> {
-        watch::channel(0).1
-    }
-
-    fn agent_changed(&self) {}
-
     fn item_merged(&self, _: &RepositoryId) {}
 
     fn draft_changed(&self, _: &SpaceId) {}
@@ -350,12 +340,6 @@ impl Messages for StandIn {
     fn wakes_held<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(false) })
     }
-
-    fn watch_messages(&self) -> watch::Receiver<u64> {
-        watch::channel(0).1
-    }
-
-    fn message_queued(&self) {}
 }
 
 impl Elsewhere for StandIn {
