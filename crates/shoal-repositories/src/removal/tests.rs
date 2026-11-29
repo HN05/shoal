@@ -4,11 +4,11 @@ use shoal_daemon_base::ownership::paths::real_directory_identity;
 use std::fs;
 
 use super::verify_directory;
-use crate::stand_in::Fixture;
+use crate::stand_in::{self, Fixture};
 
 #[tokio::test]
 async fn removal_refuses_a_checkout_whose_config_sets_bare() -> Result<()> {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unused).await;
     let (root, repositories) = (&fixture.root, &fixture.repositories);
     let checkout = repository(root.path(), "repo");
     let repo = repositories
@@ -18,14 +18,14 @@ async fn removal_refuses_a_checkout_whose_config_sets_bare() -> Result<()> {
 
     assert!(
         repositories
-            .remove(&fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id)
             .await
             .is_err()
     );
     assert!(repo.path.exists());
 
     git(&repo.path, &["config", "core.bare", "false"]);
-    repositories.remove(&fixture.daemon, &repo.id).await?;
+    repositories.remove(&*fixture.daemon, &repo.id).await?;
     assert!(!repo.path.exists());
     Ok(())
 }
@@ -53,7 +53,7 @@ fn recorded_identity_verifies_and_refuses_a_replaced_directory() -> Result<()> {
 
 #[tokio::test]
 async fn removal_refuses_a_checkout_holding_another_repositorys_directory() {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unused).await;
     let (root, repositories) = (&fixture.root, &fixture.repositories);
     let checkout = repository(root.path(), "project");
     let elsewhere = repository(root.path(), "elsewhere");
@@ -85,7 +85,7 @@ async fn removal_refuses_a_checkout_holding_another_repositorys_directory() {
         .unwrap();
     assert!(
         repositories
-            .remove(&fixture.daemon, &project.id)
+            .remove(&*fixture.daemon, &project.id)
             .await
             .is_err()
     );
@@ -94,7 +94,7 @@ async fn removal_refuses_a_checkout_holding_another_repositorys_directory() {
 
 #[tokio::test]
 async fn removal_refuses_a_repository_inside_its_local_config_directory() {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unused).await;
     let root = fixture.root.path();
     let parent = fixture.register(repository(root, "parent").display()).await;
     let repositories = &fixture.repositories;
@@ -117,7 +117,7 @@ async fn removal_refuses_a_repository_inside_its_local_config_directory() {
 
     assert!(
         repositories
-            .remove(&fixture.daemon, &parent.id)
+            .remove(&*fixture.daemon, &parent.id)
             .await
             .is_err()
     );

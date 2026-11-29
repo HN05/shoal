@@ -47,7 +47,7 @@ impl Repositories {
             held.write(&path, text.as_deref(), keep)
         })
         .await?;
-        daemon.local_config_changed();
+        daemon.followers().local_config_changed();
         Ok(kept)
     }
 }

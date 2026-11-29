@@ -57,7 +57,7 @@ impl Repositories {
             })
         })
         .await??;
-        daemon.local_config_changed();
+        daemon.followers().local_config_changed();
         Ok(LocalConfigEdit { config, backup })
     }
 
@@ -151,7 +151,7 @@ impl Repositories {
         match target {
             ConfigTarget::Global => Ok(ConfigLayers::default()),
             ConfigTarget::Space(selector) => {
-                let space = daemon.space(&selector).await?;
+                let space = daemon.spaces().space(&selector).await?;
                 self.space_layers(daemon, &space, None).await
             }
             ConfigTarget::Repository(selector) => self.checkout_layers(selector).await,
@@ -259,7 +259,7 @@ impl Repositories {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<String> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let id =
             (space.repository_id).with_context(|| format!("{} has no repository", space.name))?;
         self.tracked_config(&self.repository(&id).await?).await

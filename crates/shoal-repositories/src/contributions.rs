@@ -59,7 +59,9 @@ impl Repositories {
         if let Some(removal) = self.remove_finished_contribution(daemon, &repo.id).await? {
             let message = removal_notice(repo, &removal.path, fork.as_deref());
             let alert = NewAlert::shoal(AlertKind::RepositoryRemoved, About::named(None), message);
-            self.notifications.notify(daemon, alert).await;
+            self.notifications
+                .notify(daemon.coordinators(), alert)
+                .await;
         }
         Ok(())
     }
@@ -82,7 +84,7 @@ impl Repositories {
         }
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
-            .read(move |db| records.repository_in_use(db, &id))
+            .read(move |db| records.uses().repository_in_use(db, &id))
             .await
     }
 
@@ -98,7 +100,7 @@ impl Repositories {
         let directory = real_directory_identity(&repo.path)?;
         self.store
             .write(move |tx| {
-                if records.repository_in_use(tx, &id)? {
+                if records.uses().repository_in_use(tx, &id)? {
                     return Ok(false);
                 }
                 tx.execute(

@@ -10,7 +10,7 @@ use shoal_agents::queue::{
 };
 use shoal_daemon_base::run_usage::{RunKey, RunUsage, expected_memory, record_run};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_repositories::daemon::{Host, SeedAdmission};
+use shoal_repositories::daemon::{Host, Queue, SeedAdmission};
 use tokio::sync::watch;
 
 use crate::daemon::{
@@ -31,7 +31,9 @@ impl Host for Manager {
         sample.memory == MemoryState::Healthy
             && sample.disk_free.is_some_and(|free| free >= disk_floor)
     }
+}
 
+impl Queue for Manager {
     fn admit_seed_build<'a>(
         &'a self,
         repository: &'a RepositoryId,

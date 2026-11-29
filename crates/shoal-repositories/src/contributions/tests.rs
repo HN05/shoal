@@ -1,11 +1,11 @@
 use shoal_core::test_support::{git, repository};
 use shoal_protocol::{alerts::AlertKind, model::Repository};
 
-use crate::stand_in::Fixture;
+use crate::stand_in::{self, Fixture};
 
 /// A fixture whose contributions go as soon as nothing keeps them.
 async fn fixture() -> Fixture {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unused).await;
     fixture.configure("[cleanup]\ngrace_minutes = 0\n");
     fixture
 }
@@ -38,7 +38,7 @@ async fn registered(fixture: &Fixture, repo: &Repository) -> bool {
 async fn sweep(fixture: &Fixture) {
     let repositories = &fixture.repositories;
     repositories
-        .sweep_contributions(&fixture.daemon)
+        .sweep_contributions(&*fixture.daemon)
         .await
         .unwrap();
 }

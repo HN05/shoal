@@ -64,6 +64,8 @@ impl Repositories {
             About::space(&workspace.name, &workspace.id),
             format!("Config file ignored until fixed: {error}"),
         );
-        self.notifications.notify(daemon, alert).await;
+        self.notifications
+            .notify(daemon.coordinators(), alert)
+            .await;
     }
 }

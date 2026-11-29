@@ -100,7 +100,7 @@ impl Repositories {
                         serde_json::to_string(&states)?
                     ],
                 )?;
-                records.reconcile_workspaces(tx, &id)
+                records.spaces().reconcile_workspaces(tx, &id)
             })
             .await
     }
@@ -131,7 +131,9 @@ impl Repositories {
                     ),
                     params![id, from, to],
                 )?;
-                records.rebase_paths(tx, &id, &source, &destination)?;
+                records
+                    .uses()
+                    .rebase_paths(tx, &id, &source, &destination)?;
                 tx.execute(
                     "UPDATE repository_moves SET switched=1 WHERE repository_id=?1",
                     [&id],
@@ -192,7 +194,7 @@ impl Repositories {
         match records.await {
             Ok((repo, workspaces)) => {
                 let moves = moved_paths(intent, &repo, &workspaces);
-                daemon.trust_moved(&repo, moves).await;
+                daemon.agents().trust_moved(&repo, moves).await;
             }
             Err(error) => log!(
                 "agent trust not moved to {}: {error:#}",
@@ -219,7 +221,7 @@ impl Repositories {
         }
         git::repair_worktrees(&repo.path, &paths).await?;
         for workspace in &present {
-            daemon.record_moved_worktree(workspace).await?;
+            daemon.worktrees().record_moved_worktree(workspace).await?;
         }
         Ok(())
     }
@@ -272,7 +274,9 @@ impl Repositories {
         self.store
             .write(move |tx| {
                 for (workspace, state) in states {
-                    records.restore_workspace_state(tx, &workspace, state)?;
+                    records
+                        .spaces()
+                        .restore_workspace_state(tx, &workspace, state)?;
                 }
                 tx.execute("DELETE FROM repository_moves WHERE repository_id=?1", [id])?;
                 Ok(())
@@ -326,7 +330,7 @@ fn movable_records(
     id: &RepositoryId,
     running: Running,
 ) -> Result<BTreeMap<SpaceId, WorkspaceState>> {
-    let activity = records.repository_activity(db, id)?;
+    let activity = records.uses().repository_activity(db, id)?;
     ensure!(
         !activity.checkout_leased,
         "the repository checkout is leased as a resource; release it first"

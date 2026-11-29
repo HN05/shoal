@@ -1,54 +1,57 @@
-//! A stand-in for the rest of the daemon, which the repositories' tests
-//! build the service over. It has no coordinators, reviews, runner, agents
-//! or forge.
-use shoal_daemon_base::forge_access::ForgeAccess;
-use shoal_store::Write;
+//! The service over stand-ins for the rest of the daemon, which the
+//! repositories' tests build. Each interface is `Absent` unless the
+//! fixture's records stand in for it or a test supplies it.
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
-use anyhow::{Context, Result, bail};
-use futures_util::future::BoxFuture;
-use rusqlite::Connection;
-use shoal_core::shoal_dirs::ShoalDir;
 use shoal_daemon_base::{
-    alerts::{NewAlert, Sent},
-    config_state::ConfigState,
-    file_access::FileAccess,
-    gates::Gates,
-    notifications::{Coordinators, Notifications, Source},
-    run_usage::RunUsage,
+    Absent, config_state::ConfigState, file_access::FileAccess, forge_access::ForgeAccess,
+    gates::Gates, notifications::Coordinators, notifications::Notifications,
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    model::{
-        Base, Chat, Checkout, Repository, RepositoryRemoval, Space, SyncedRepository, Workspace,
-    },
+    model::{Base, Chat, Checkout, Repository, Space, Workspace},
     paths::Paths,
-    space_names::SpaceSelector,
-    state::WorkspaceState,
 };
-use shoal_refs::BranchName;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 
 use crate::{
     Repositories,
     daemon::{
-        Activity, Agents, Branches, Followers, Host, Occupants, Records, SeedAdmission, Spaces,
+        Agents, Branches, Daemon, Followers, Gate, Host, Imports, KeptFiles, LeaseRecords,
+        OutsideChats, Queue, Records, Removals, Reviews, Runner, SpaceRecords, Spaces, UseRecords,
+        Worktrees,
     },
-    moves::{Running, chats::OutsideChat},
 };
 
-/// The service over a stand-in daemon.
+mod agents;
+mod followers;
+mod gate;
+mod host;
+mod imports;
+mod kept_files;
+mod lease_records;
+mod outside_chats;
+mod queue;
+mod removals;
+mod reviews;
+mod runner;
+mod space_records;
+mod spaces;
+mod use_records;
+mod worktrees;
+
+pub(crate) use queue::SeedBuilds;
+
+/// The service over the stand-ins a test supplies.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) repositories: Repositories,
-    pub(crate) daemon: StandIn,
+    pub(crate) daemon: Arc<Supplied>,
+    pub(crate) recorded: Recorded,
     pub(crate) file_access: Arc<FileAccess>,
     store: Store,
     config: Arc<ConfigState>,
@@ -56,21 +59,28 @@ pub(crate) struct Fixture {
 
 impl Fixture {
     pub(crate) async fn new() -> Self {
-        Self::in_root(tempfile::tempdir().unwrap()).await
+        Self::supplying(|_| {}).await
     }
 
-    /// [`Self::new`] in a home whose name Spotlight indexes, unlike
+    /// The service over the stand-ins `supply` puts in place of the
+    /// fixture's own.
+    pub(crate) async fn supplying(supply: impl FnOnce(&mut Supplied)) -> Self {
+        Self::in_root(tempfile::tempdir().unwrap(), supply).await
+    }
+
+    /// [`Self::supplying`] in a home whose name Spotlight indexes, unlike
     /// `tempfile`'s `.tmp` directories, so the excluded root layout has
     /// something to change.
-    pub(crate) async fn indexed() -> Self {
+    pub(crate) async fn indexed(supply: impl FnOnce(&mut Supplied)) -> Self {
         let root = tempfile::Builder::new()
             .prefix("indexed")
             .tempdir_in("/tmp");
-        Self::in_root(root.unwrap()).await
+        Self::in_root(root.unwrap(), supply).await
     }
 
-    /// The service in a home under `root`.
-    async fn in_root(root: tempfile::TempDir) -> Self {
+    /// The service in a home under `root`, over the stand-ins `supply` puts
+    /// in place of the fixture's own.
+    async fn in_root(root: tempfile::TempDir, supply: impl FnOnce(&mut Supplied)) -> Self {
         let paths = Paths::for_test(std::fs::canonicalize(root.path()).unwrap());
         std::fs::create_dir_all(&paths.state).unwrap();
         let store = shoal_store::test_support::unsynced_store(paths.state.join("state.sqlite3"))
@@ -80,7 +90,10 @@ impl Fixture {
         let gates = Arc::new(Gates::default());
         let config = Arc::new(ConfigState::new(config));
         let forges = ForgeAccess::new(store.clone(), gates.clone(), config.clone());
-        let daemon = StandIn::default();
+        let recorded = Recorded::default();
+        let mut daemon = Supplied::recorded(&recorded);
+        supply(&mut daemon);
+        let daemon = Arc::new(daemon);
         let file_access = Arc::new(FileAccess::default());
         let repositories = Repositories::new(
             store.clone(),
@@ -90,12 +103,13 @@ impl Fixture {
             file_access.clone(),
             Arc::new(forges),
             paths,
-            Arc::new(daemon.clone()),
+            daemon.clone(),
         );
         Self {
             root,
             repositories,
             daemon,
+            recorded,
             file_access,
             store,
             config,
@@ -141,7 +155,7 @@ impl Fixture {
         let worktree = Worktree::add(repo, name, &path);
         let workspace = self.insert_workspace(repo, name, worktree).await;
         let space = Space::from(workspace.clone());
-        self.daemon.spaces.lock().unwrap().push(space);
+        self.recorded.spaces.lock().unwrap().push(space);
         workspace
     }
 
@@ -192,7 +206,11 @@ impl Fixture {
             "started_at": 0,
         }))
         .unwrap();
-        self.daemon.spaces.lock().unwrap().push(chat.clone().into());
+        self.recorded
+            .spaces
+            .lock()
+            .unwrap()
+            .push(chat.clone().into());
         chat
     }
 }
@@ -224,261 +242,162 @@ impl Worktree {
     }
 }
 
-/// A daemon whose spaces are those a test records, whose host is clear of
-/// overload until a test strains it, and which admits every seed build at
-/// once, keeping its runs, until a test stops it.
+/// What the fixture records of the rest of the daemon, which its own
+/// stand-ins read: the spaces a test records, whether a test strains the
+/// host, and the seed builds the agent queue admitted.
 #[derive(Clone, Default)]
-pub(crate) struct StandIn {
+pub(crate) struct Recorded {
     spaces: Arc<Mutex<Vec<Space>>>,
     strained: Arc<AtomicBool>,
     pub(crate) seed_builds: SeedBuilds,
 }
 
-/// The seed builds the stand-in admitted: whether protection stops the
-/// running one, the process groups they said they ran in, and the runs they
-/// reported.
-#[derive(Clone)]
-pub(crate) struct SeedBuilds {
-    pub(crate) stop: Arc<tokio::sync::watch::Sender<bool>>,
-    pub(crate) groups: Arc<Mutex<Vec<Option<u32>>>>,
-    pub(crate) runs: Arc<Mutex<Vec<RunUsage>>>,
+/// One stand-in per interface the repositories take of the rest of the
+/// daemon and of its records.
+pub(crate) struct Supplied {
+    pub(crate) spaces: Box<dyn Spaces>,
+    pub(crate) removals: Box<dyn Removals>,
+    pub(crate) worktrees: Box<dyn Worktrees>,
+    pub(crate) outside_chats: Box<dyn OutsideChats>,
+    pub(crate) imports: Box<dyn Imports>,
+    pub(crate) followers: Box<dyn Followers>,
+    pub(crate) reviews: Box<dyn Reviews>,
+    pub(crate) gate: Box<dyn Gate>,
+    pub(crate) runner: Box<dyn Runner>,
+    pub(crate) kept_files: Box<dyn KeptFiles>,
+    pub(crate) agents: Box<dyn Agents>,
+    pub(crate) branches: Box<dyn Branches>,
+    pub(crate) host: Box<dyn Host>,
+    pub(crate) queue: Box<dyn Queue>,
+    pub(crate) coordinators: Box<dyn Coordinators>,
+    pub(crate) space_records: Box<dyn SpaceRecords>,
+    pub(crate) lease_records: Box<dyn LeaseRecords>,
+    pub(crate) use_records: Box<dyn UseRecords>,
 }
 
-impl Default for SeedBuilds {
-    fn default() -> Self {
+impl Supplied {
+    /// The fixture's records for the spaces, the host and the agent queue,
+    /// the store's workspaces, and `Absent` for the rest.
+    fn recorded(recorded: &Recorded) -> Self {
         Self {
-            stop: Arc::new(tokio::sync::watch::channel(false).0),
-            groups: Default::default(),
-            runs: Default::default(),
+            spaces: Box::new(recorded.clone()),
+            removals: Box::new(Absent),
+            worktrees: Box::new(Absent),
+            outside_chats: Box::new(Absent),
+            imports: Box::new(Absent),
+            followers: Box::new(Absent),
+            reviews: Box::new(Absent),
+            gate: Box::new(Absent),
+            runner: Box::new(Absent),
+            kept_files: Box::new(Absent),
+            agents: Box::new(Absent),
+            branches: Box::new(Absent),
+            host: Box::new(recorded.clone()),
+            queue: Box::new(recorded.clone()),
+            coordinators: Box::new(Absent),
+            space_records: Box::new(space_records::Stored),
+            lease_records: Box::new(Absent),
+            use_records: Box::new(Absent),
         }
     }
 }
 
-impl SeedAdmission for SeedBuilds {
-    fn admitted(&mut self) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
+/// The stand-ins of a repository nothing else uses, which a test that
+/// removes or moves one supplies: no review, gate run or import works in it,
+/// no runner, agent's trust, lease, kept file or chat holds it, its
+/// workspaces own their worktrees, and no conversion hands a space over
+/// meanwhile.
+pub(crate) fn unused(daemon: &mut Supplied) {
+    daemon.removals = Box::new(removals::NoHandovers);
+    daemon.worktrees = Box::new(worktrees::Owned);
+    daemon.outside_chats = Box::new(outside_chats::NoChats);
+    daemon.imports = Box::new(imports::NoImports);
+    daemon.reviews = Box::new(reviews::NoReviews);
+    daemon.gate = Box::new(gate::Idle);
+    daemon.runner = Box::new(runner::NoRunners);
+    daemon.kept_files = Box::new(kept_files::NoKeptFiles);
+    daemon.agents = Box::new(agents::Untrusted);
+    daemon.lease_records = Box::new(lease_records::NoLeases);
+    daemon.use_records = Box::new(use_records::Unused);
+}
+
+/// Supply no follower of a repository's local config.
+pub(crate) fn unfollowed(daemon: &mut Supplied) {
+    daemon.followers = Box::new(followers::NoFollowers);
+}
+
+impl Daemon for Supplied {
+    fn spaces(&self) -> &dyn Spaces {
+        &*self.spaces
     }
 
-    fn stopped(&self) -> tokio::sync::watch::Receiver<bool> {
-        self.stop.subscribe()
+    fn removals(&self) -> &dyn Removals {
+        &*self.removals
     }
 
-    fn using(&self, _: u64) {}
-
-    fn runs_in(&self, group: Option<u32>) {
-        self.groups.lock().unwrap().push(group);
+    fn worktrees(&self) -> &dyn Worktrees {
+        &*self.worktrees
     }
 
-    fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()> {
-        self.runs.lock().unwrap().push(run);
-        Box::pin(async {})
+    fn outside_chats(&self) -> &dyn OutsideChats {
+        &*self.outside_chats
+    }
+
+    fn imports(&self) -> &dyn Imports {
+        &*self.imports
+    }
+
+    fn followers(&self) -> &dyn Followers {
+        &*self.followers
+    }
+
+    fn reviews(&self) -> &dyn Reviews {
+        &*self.reviews
+    }
+
+    fn gate(&self) -> &dyn Gate {
+        &*self.gate
+    }
+
+    fn runner(&self) -> &dyn Runner {
+        &*self.runner
+    }
+
+    fn kept_files(&self) -> &dyn KeptFiles {
+        &*self.kept_files
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        &*self.agents
+    }
+
+    fn branches(&self) -> &dyn Branches {
+        &*self.branches
+    }
+
+    fn host(&self) -> &dyn Host {
+        &*self.host
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        &*self.queue
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        &*self.coordinators
     }
 }
 
-impl StandIn {
-    /// Put the host over its overload thresholds, or clear it.
-    pub(crate) fn strain(&self, strained: bool) {
-        self.strained.store(strained, Ordering::Relaxed);
+impl Records for Supplied {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        &*self.space_records
     }
 
-    /// The recorded space `selector` names.
-    fn recorded(&self, selector: &SpaceSelector) -> Option<Space> {
-        let spaces = self.spaces.lock().unwrap();
-        (spaces.iter())
-            .find(|space| *selector == SpaceSelector::id(&space.id))
-            .cloned()
-    }
-}
-
-impl Spaces for StandIn {
-    fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
-        let space = self.recorded(selector);
-        Box::pin(async move { space.with_context(|| format!("no space {selector}")) })
+    fn leases(&self) -> &dyn LeaseRecords {
+        &*self.lease_records
     }
 
-    fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
-        let space = self.recorded(&SpaceSelector::id(id));
-        Box::pin(async { Ok(space) })
-    }
-
-    fn ensure_removable_workspace<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn ensure_movable_workspace<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn record_moved_worktree<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn outside_dirs(&self, _: &Path) -> Vec<PathBuf> {
-        Vec::new()
-    }
-
-    fn outside_chats_moving<'a>(
-        &'a self,
-        _: &'a Path,
-        _: &'a Path,
-        _: Running,
-    ) -> BoxFuture<'a, Result<Vec<OutsideChat>>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-
-    fn move_outside_chats<'a>(
-        &'a self,
-        _: Vec<OutsideChat>,
-        _: &'a Path,
-        _: &'a Path,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn remove_for_repository<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move { bail!("no space {id}") })
-    }
-
-    fn hold_handovers<'a>(
-        &'a self,
-        work: BoxFuture<'a, Result<Option<RepositoryRemoval>>>,
-    ) -> BoxFuture<'a, Result<Option<RepositoryRemoval>>> {
-        work
-    }
-}
-
-impl Followers for StandIn {
-    fn local_config_changed(&self) {}
-}
-
-impl Occupants for StandIn {
-    fn ensure_no_reviews_in<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn ensure_no_import_in(&self, _: ShoalDir) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn stop_reviews<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn ensure_no_review_runs_left<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn ensure_no_gate_runs_in<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn delete_runner_of_removed<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn delete_kept_files<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
-impl Agents for StandIn {
-    fn trust_removed<'a>(&'a self, _: &'a Repository, _: Vec<PathBuf>) -> BoxFuture<'a, bool> {
-        Box::pin(async { false })
-    }
-
-    fn trust_moved<'a>(
-        &'a self,
-        _: &'a Repository,
-        _: Vec<(PathBuf, PathBuf)>,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-
-    fn forget_agent_environments<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
-    }
-}
-
-impl Coordinators for StandIn {
-    fn tell(&self, _: NewAlert, _: bool, _: Source) -> BoxFuture<'_, Option<Sent>> {
-        Box::pin(async { None })
-    }
-}
-
-impl Branches for StandIn {
-    fn fetch_default_remotes<'a>(&'a self, _: &'a Repository) -> BoxFuture<'a, Result<BranchName>> {
-        Box::pin(async { bail!("no remotes") })
-    }
-
-    fn fast_forward_default<'a>(
-        &'a self,
-        _: &'a Repository,
-        _: &'a BranchName,
-    ) -> BoxFuture<'a, Result<SyncedRepository>> {
-        Box::pin(async { bail!("no remotes") })
-    }
-}
-
-impl Host for StandIn {
-    fn clear_of_overload(&self, _: &[&Path]) -> bool {
-        !self.strained.load(Ordering::Relaxed)
-    }
-
-    fn admit_seed_build<'a>(
-        &'a self,
-        _: &'a RepositoryId,
-        _: bool,
-    ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
-        let admission: Box<dyn SeedAdmission> = Box::new(self.seed_builds.clone());
-        Box::pin(async { Ok(admission) })
-    }
-}
-
-impl Records for StandIn {
-    fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>> {
-        let query = format!(
-            "SELECT {} FROM spaces JOIN workspaces USING(id) ORDER BY name",
-            shoal_store::WORKSPACE_COLUMNS
-        );
-        let mut statement = db.prepare(&query)?;
-        let rows = statement.query_map([], shoal_store::workspace)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    fn removal_depth(&self, _: &Connection, _: &SpaceId) -> Result<u32> {
-        Ok(0)
-    }
-
-    fn ensure_no_external_leases(&self, _: &Connection, _: &RepositoryId) -> Result<()> {
-        Ok(())
-    }
-
-    fn repository_in_use(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
-        Ok(false)
-    }
-
-    fn repository_activity(&self, _: &Connection, _: &RepositoryId) -> Result<Activity> {
-        Ok(Activity {
-            checkout_leased: false,
-            chats: false,
-            launches: false,
-            workspace_states: Default::default(),
-        })
-    }
-
-    fn reconcile_workspaces(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
-        Ok(())
-    }
-
-    fn restore_workspace_state(&self, _: &Write<'_>, _: &SpaceId, _: WorkspaceState) -> Result<()> {
-        Ok(())
-    }
-
-    fn rebase_paths(&self, _: &Write<'_>, _: &RepositoryId, _: &Path, _: &Path) -> Result<()> {
-        Ok(())
-    }
-
-    fn forget_repository_pools(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
-        Ok(())
+    fn uses(&self) -> &dyn UseRecords {
+        &*self.use_records
     }
 }

@@ -136,7 +136,9 @@ impl Repositories {
     /// Every workspace, as their records stand.
     pub(crate) async fn workspaces(&self) -> Result<Vec<Workspace>> {
         let records = self.records.clone();
-        self.store.read(move |db| records.workspaces(db)).await
+        self.store
+            .read(move |db| records.spaces().workspaces(db))
+            .await
     }
 
     /// The workspaces of the repository `id`.

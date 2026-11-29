@@ -62,7 +62,7 @@ impl Repositories {
             let (repo, _held) = self.lock_for_removal(daemon, selector).await?;
             self.remove_locked(daemon, repo).await.map(Some)
         };
-        let removed = daemon.hold_handovers(removal.boxed()).await?;
+        let removed = daemon.removals().hold_handovers(removal.boxed()).await?;
         removed.context("the repository's removal removed nothing")
     }
 
@@ -86,7 +86,7 @@ impl Repositories {
             }
             self.remove_locked(daemon, repo).await.map(Some)
         };
-        daemon.hold_handovers(removal.boxed()).await
+        daemon.removals().hold_handovers(removal.boxed()).await
     }
 
     /// The repository `selector` names, with the gates its removal holds
@@ -99,7 +99,7 @@ impl Repositories {
         let registry = self.gates.lock_registry().await;
         let repo = self.repository(selector).await?;
         let seed = self.pause_seed_build(&repo.id).await;
-        daemon.stop_reviews(&repo.id).await;
+        daemon.reviews().stop_reviews(&repo.id).await;
         let fetch = self.gates.lock_fetch(&repo.id).await;
         let git = self.gates.lock_git(&repo.id).await;
         let seed = self.settle_creations(&repo.id, seed).await?;
@@ -137,10 +137,13 @@ impl Repositories {
         self.check_repository_boundaries(&repo, &workspaces).await?;
         // A run its review left may still have its reviewer's processes in
         // the directory `.reviews` would delete.
-        daemon.ensure_no_review_runs_left(&repo.id).await?;
+        daemon
+            .reviews()
+            .ensure_no_review_runs_left(&repo.id)
+            .await?;
         // A gate run works in the checkout and writes into `.gate`.
-        daemon.ensure_no_gate_runs_in(&repo.id).await?;
-        daemon.delete_runner_of_removed(&repo).await?;
+        daemon.gate().ensure_no_gate_runs_in(&repo.id).await?;
+        daemon.runner().delete_runner_of_removed(&repo).await?;
         let progress = self.removal_progress(&repo).await?;
         let workspace_paths = progress.with_paths_of(&workspaces);
         let identity = progress.directory_id.as_deref();
@@ -164,10 +167,13 @@ impl Repositories {
         self.delete_files(daemon, &repo).await?;
         // Before the registration goes, so a removal that stops meanwhile
         // cleans the entries when it is retried.
-        let cleaned = daemon.trust_removed(&repo, workspace_paths.clone()).await;
+        let cleaned = daemon
+            .agents()
+            .trust_removed(&repo, workspace_paths.clone())
+            .await;
         self.unregister(&repo.id).await?;
         if cleaned {
-            daemon.forget_agent_environments(&repo).await;
+            daemon.agents().forget_agent_environments(&repo).await;
         }
         Ok(RepositoryRemoval {
             removed: true,
@@ -185,7 +191,7 @@ impl Repositories {
         self.store
             .read(move |db| {
                 store::ensure_repository_not_moving(db, &id)?;
-                records.ensure_no_external_leases(db, &id)
+                records.leases().ensure_no_external_leases(db, &id)
             })
             .await
     }
@@ -255,21 +261,28 @@ impl Repositories {
         }
         // Establish ownership for every workspace before deleting any of them.
         for workspace in workspaces {
-            daemon.ensure_removable_workspace(workspace).await?;
+            daemon
+                .removals()
+                .ensure_removable_workspace(workspace)
+                .await?;
         }
         (self.record_removal(&repo.id, identity, workspace_paths)).await?;
         for id in self.spaces_deepest_first(&repo.id).await? {
             // Another removal took it meanwhile, or that of one before it.
-            let Some(space) = daemon.find_space(&id).await? else {
+            let Some(space) = daemon.spaces().find_space(&id).await? else {
                 continue;
             };
-            daemon.remove_for_repository(&id).await.with_context(|| {
-                format!(
-                    "remove {} {}; repository retained for retry",
-                    space.kind(),
-                    space.name
-                )
-            })?;
+            daemon
+                .removals()
+                .remove_for_repository(&id)
+                .await
+                .with_context(|| {
+                    format!(
+                        "remove {} {}; repository retained for retry",
+                        space.kind(),
+                        space.name
+                    )
+                })?;
         }
         verify_directory(&repo.path, identity, false)?;
         if identity.is_some() {
@@ -289,7 +302,7 @@ impl Repositories {
             .read(move |tx| {
                 let mut ordered = crate::contents::repository_spaces(tx, &id)?
                     .into_iter()
-                    .map(|space| Ok((records.removal_depth(tx, &space)?, space)))
+                    .map(|space| Ok((records.spaces().removal_depth(tx, &space)?, space)))
                     .collect::<Result<Vec<_>>>()?;
                 ordered.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
                 Ok(ordered.into_iter().map(|(_, space)| space).collect())
@@ -342,7 +355,7 @@ impl Repositories {
                     !crate::contents::repository_has_spaces(tx, &id)?,
                     "repository still has spaces"
                 );
-                records.forget_repository_pools(tx, &id)?;
+                records.leases().forget_repository_pools(tx, &id)?;
                 ensure!(
                     tx.execute("DELETE FROM repositories WHERE id=?1", [&id])? == 1,
                     "repository registration disappeared during removal"
@@ -386,7 +399,7 @@ impl Repositories {
         );
         self.store
             .write(move |tx| {
-                records.ensure_no_external_leases(tx, &id)?;
+                records.leases().ensure_no_external_leases(tx, &id)?;
                 tx.execute(
                     "INSERT INTO repository_removals(repository_id,directory_id,workspace_paths) VALUES (?1,?2,?3) ON CONFLICT(repository_id) DO UPDATE SET directory_id=excluded.directory_id, workspace_paths=excluded.workspace_paths",
                     params![id, recorded_identity, workspace_paths],

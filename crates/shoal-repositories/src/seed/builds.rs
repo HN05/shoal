@@ -244,7 +244,10 @@ impl Repositories {
         slot: &SeedSlot,
     ) -> Result<Box<dyn SeedAdmission + 'a>> {
         let after_stop = self.seeds.stopped_last(repository);
-        let mut admission = daemon.admit_seed_build(repository, after_stop).await?;
+        let mut admission = daemon
+            .queue()
+            .admit_seed_build(repository, after_stop)
+            .await?;
         let (mut cancel, mut stopped) = (slot.cancelled(), admission.stopped());
         tokio::select! {
             () = admission.admitted() => Ok(admission),
@@ -347,7 +350,9 @@ impl Repositories {
     /// Whether memory and disk space are clear of their overload warning
     /// thresholds, so a seed build or spare adds no load to a strained host.
     fn seed_headroom(&self, daemon: &dyn Daemon, layout: &Layout) -> bool {
-        daemon.clear_of_overload(&[self.paths.state.as_path(), layout.root()])
+        daemon
+            .host()
+            .clear_of_overload(&[self.paths.state.as_path(), layout.root()])
     }
 
     /// Tell the user, or the coordinator of the space `about` names, that a
@@ -359,7 +364,9 @@ impl Repositories {
         message: String,
     ) {
         let alert = NewAlert::shoal(AlertKind::SeedFailed, about, message);
-        self.notifications.notify(daemon, alert).await;
+        self.notifications
+            .notify(daemon.coordinators(), alert)
+            .await;
     }
 }
 

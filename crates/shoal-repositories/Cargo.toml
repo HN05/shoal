@@ -12,7 +12,8 @@ workspace = true
 
 [features]
 # What the daemon's tests drive of the service directly: the steps of a
-# move and the alerts about failing syncs.
+# move and the alerts about failing syncs; and the `Absent` stand-in of
+# each interface.
 test-support = []
 
 [dependencies]
@@ -26,6 +27,7 @@ shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-forge.workspace = true
 shoal-ids = { workspace = true, features = ["rusqlite"] }
+shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs.workspace = true
 shoal-store.workspace = true

@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, path::Path, sync::Arc};
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_repositories::daemon::{Activity, Records};
+use shoal_repositories::daemon::{Activity, LeaseRecords, Records, SpaceRecords, UseRecords};
 
 use crate::{
     daemon::{
@@ -25,6 +25,20 @@ use crate::{
 pub(crate) struct RepositoryRecords(pub(crate) Arc<dyn shoal_spaces::daemon::Records>);
 
 impl Records for RepositoryRecords {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+
+    fn leases(&self) -> &dyn LeaseRecords {
+        self
+    }
+
+    fn uses(&self) -> &dyn UseRecords {
+        self
+    }
+}
+
+impl SpaceRecords for RepositoryRecords {
     fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>> {
         super::super::workspace::workspaces_within(db, &*self.0, None)
     }
@@ -33,10 +47,47 @@ impl Records for RepositoryRecords {
         super::super::tree::removal_depth(db, id)
     }
 
+    fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+        tx.execute(
+            "UPDATE workspaces SET state=?2 WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1)",
+            params![id, WorkspaceState::Reconciling],
+        )?;
+        Ok(())
+    }
+
+    fn restore_workspace_state(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        state: WorkspaceState,
+    ) -> Result<()> {
+        // A daemon restart quarantined it with an error that no longer
+        // applies once the move finished.
+        tx.execute(
+            "UPDATE workspaces SET state=?2,
+                error=CASE WHEN ?2=?3 THEN NULL ELSE error END
+                WHERE id=?1",
+            params![id, state, WorkspaceState::Ready],
+        )?;
+        Ok(())
+    }
+}
+
+impl LeaseRecords for RepositoryRecords {
     fn ensure_no_external_leases(&self, db: &Connection, id: &RepositoryId) -> Result<()> {
         resources::ensure_no_external_leases(db, &DaemonRecords, id)
     }
 
+    fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+        tx.execute(
+            "DELETE FROM resource_pools WHERE scope=?1",
+            [Scope::Repo(id.clone())],
+        )?;
+        Ok(())
+    }
+}
+
+impl UseRecords for RepositoryRecords {
     fn repository_in_use(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
         Ok(recorded_use(db, id)? || resources::borrowed(db, &DaemonRecords, id)?)
     }
@@ -69,31 +120,6 @@ impl Records for RepositoryRecords {
         })
     }
 
-    fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-        tx.execute(
-            "UPDATE workspaces SET state=?2 WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1)",
-            params![id, WorkspaceState::Reconciling],
-        )?;
-        Ok(())
-    }
-
-    fn restore_workspace_state(
-        &self,
-        tx: &Write<'_>,
-        id: &SpaceId,
-        state: WorkspaceState,
-    ) -> Result<()> {
-        // A daemon restart quarantined it with an error that no longer
-        // applies once the move finished.
-        tx.execute(
-            "UPDATE workspaces SET state=?2,
-                error=CASE WHEN ?2=?3 THEN NULL ELSE error END
-                WHERE id=?1",
-            params![id, state, WorkspaceState::Ready],
-        )?;
-        Ok(())
-    }
-
     fn rebase_paths(
         &self,
         tx: &Write<'_>,
@@ -114,14 +140,6 @@ impl Records for RepositoryRecords {
         crate::daemon::alerts::rebase_attachments(tx, source, destination)?;
         crate::daemon::workspace_files::rebase(tx, id, source, destination)?;
         crate::daemon::approvals::proposals::rebase_files(tx, source, destination)
-    }
-
-    fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-        tx.execute(
-            "DELETE FROM resource_pools WHERE scope=?1",
-            [Scope::Repo(id.clone())],
-        )?;
-        Ok(())
     }
 }
 

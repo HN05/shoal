@@ -8,7 +8,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_repositories::{
-    daemon::Spaces,
+    daemon::{OutsideChats, Removals, Spaces, Worktrees},
     moves::{Running, chats::OutsideChat},
 };
 
@@ -27,7 +27,9 @@ impl Spaces for Manager {
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
         Box::pin(self.spaces.find_space(id))
     }
+}
 
+impl Removals for Manager {
     fn ensure_removable_workspace<'a>(
         &'a self,
         workspace: &'a Workspace,
@@ -35,6 +37,22 @@ impl Spaces for Manager {
         Box::pin(ensure_removable(self, workspace))
     }
 
+    fn remove_for_repository<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            self.spaces.remove_for_repository(self, id).await?;
+            Ok(())
+        })
+    }
+
+    fn hold_handovers<'a>(
+        &'a self,
+        work: BoxFuture<'a, Result<Option<RepositoryRemoval>>>,
+    ) -> BoxFuture<'a, Result<Option<RepositoryRemoval>>> {
+        Box::pin(self.spaces.conversion_handovers.hold(work))
+    }
+}
+
+impl Worktrees for Manager {
     fn ensure_movable_workspace<'a>(
         &'a self,
         workspace: &'a Workspace,
@@ -57,7 +75,9 @@ impl Spaces for Manager {
             Ok(())
         })
     }
+}
 
+impl OutsideChats for Manager {
     fn outside_dirs(&self, root: &Path) -> Vec<PathBuf> {
         self.spaces.outside_dirs(root)
     }
@@ -81,20 +101,6 @@ impl Spaces for Manager {
         destination: &'a Path,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.move_outside_chats(chats, root_dir, destination))
-    }
-
-    fn remove_for_repository<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            self.spaces.remove_for_repository(self, id).await?;
-            Ok(())
-        })
-    }
-
-    fn hold_handovers<'a>(
-        &'a self,
-        work: BoxFuture<'a, Result<Option<RepositoryRemoval>>>,
-    ) -> BoxFuture<'a, Result<Option<RepositoryRemoval>>> {
-        Box::pin(self.spaces.conversion_handovers.hold(work))
     }
 }
 

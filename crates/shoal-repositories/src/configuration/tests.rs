@@ -23,7 +23,7 @@ async fn an_unrecorded_worktree_where_the_local_config_belongs_is_never_local_co
         directory.to_str().unwrap(),
     ];
     git(&repo.path, &added);
-    let edit = repositories.edit_local_config(&fixture.daemon, &repo.id, Vec::new());
+    let edit = repositories.edit_local_config(&*fixture.daemon, &repo.id, Vec::new());
     assert!(edit.await.is_err());
     assert!(!directory.join("config.toml").exists());
     repositories.repository_settings(&repo.id).await.unwrap();
@@ -82,7 +82,7 @@ async fn a_workspace_in_a_stalled_directory_refuses_its_layers_without_reading_t
     // the read never ran.
     std::fs::write(workspace.path.join(".shoal.toml"), "not toml [").unwrap();
     fixture.file_access.stall_rechecking(&workspace.path);
-    let (repositories, daemon) = (&fixture.repositories, &fixture.daemon);
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
     let target = || ConfigTarget::Space(SpaceSelector::id(&workspace.id));
 
     let error = (repositories.config_layers_for(daemon, target()).await).unwrap_err();
@@ -132,7 +132,7 @@ async fn a_worktree_file_the_format_rejects_is_ignored_and_reported_once_per_err
     let workspace = fixture.record_workspace(&repo, "old", None).await;
     let file = workspace.path.join(".shoal.toml");
     std::fs::write(&file, "setup_cmd = \"scripts/setup.sh\"\n").unwrap();
-    let settings = || (fixture.repositories).workspace_settings(&fixture.daemon, &workspace);
+    let settings = || (fixture.repositories).workspace_settings(&*fixture.daemon, &workspace);
 
     // The other layers still apply.
     assert_eq!(settings().await.unwrap().cleanup.auto.idle_minutes, 3);
@@ -174,7 +174,7 @@ async fn a_chats_layers_are_its_repositorys() {
 
     let read = |id: &shoal_ids::space_ids::SpaceId| {
         let target = ConfigTarget::Space(SpaceSelector::id(id));
-        (fixture.repositories).config_layers_for(&fixture.daemon, target)
+        (fixture.repositories).config_layers_for(&*fixture.daemon, target)
     };
     let chat = read(&chat.id).await.unwrap();
     let workspace = read(&workspace.id).await.unwrap();

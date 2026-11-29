@@ -233,7 +233,10 @@ impl Repositories {
         let synced = async {
             // A move may have finished while the fetch ran.
             let repo = self.repository(repository_id).await?;
-            daemon.fast_forward_default(&repo, &default).await
+            daemon
+                .branches()
+                .fast_forward_default(&repo, &default)
+                .await
         };
         Synced::Fetched(synced.await)
     }
@@ -245,7 +248,7 @@ impl Repositories {
         repository_id: &RepositoryId,
     ) -> Result<BranchName> {
         let repo = self.repository(repository_id).await?;
-        daemon.fetch_default_remotes(&repo).await
+        daemon.branches().fetch_default_remotes(&repo).await
     }
 
     /// Every registered repository, forgetting the syncs of those removed.
@@ -285,7 +288,9 @@ impl Repositories {
             let name = repo.name.unwrap_or_else(|| repo.path.display().to_string());
             let message = failure_message(&name, sync.failing_since, &error);
             let alert = NewAlert::shoal(AlertKind::SyncFailed, About::named(None), message);
-            self.notifications.notify(daemon, alert).await;
+            self.notifications
+                .notify(daemon.coordinators(), alert)
+                .await;
         }
     }
 }

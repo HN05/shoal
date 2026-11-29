@@ -25,7 +25,7 @@ impl Repositories {
         delete_shoal_dir(repo, Contents::GateRuns).await?;
         delete_shoal_dir(repo, Contents::Imports).await?;
         delete_shoal_dir(repo, Contents::Fetched).await?;
-        daemon.delete_kept_files(repo).await?;
+        daemon.kept_files().delete_kept_files(repo).await?;
         delete_checkout(repo.path.clone()).await?;
         delete_local_config(repo.workspaces_dir.clone()).await?;
         delete_empty_workspaces_dir(repo.workspaces_dir.clone()).await

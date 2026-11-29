@@ -1,5 +1,13 @@
 //! What the repositories' service needs of the rest of the daemon, which
 //! the daemon implements here.
+use shoal_daemon_base::notifications::Coordinators;
+use shoal_repositories::daemon::{
+    Agents, Branches, Daemon, Followers, Gate, Host, Imports, KeptFiles, OutsideChats, Queue,
+    Removals, Reviews, Runner, Spaces, Worktrees,
+};
+
+use crate::daemon::manager::Manager;
+
 mod agents;
 mod branches;
 mod followers;
@@ -10,6 +18,68 @@ mod retention;
 mod spaces;
 
 pub(crate) use records::RepositoryRecords;
+
+impl Daemon for Manager {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn removals(&self) -> &dyn Removals {
+        self
+    }
+
+    fn worktrees(&self) -> &dyn Worktrees {
+        self
+    }
+
+    fn outside_chats(&self) -> &dyn OutsideChats {
+        self
+    }
+
+    fn imports(&self) -> &dyn Imports {
+        self
+    }
+
+    fn followers(&self) -> &dyn Followers {
+        self
+    }
+
+    fn reviews(&self) -> &dyn Reviews {
+        self
+    }
+
+    fn gate(&self) -> &dyn Gate {
+        self
+    }
+
+    fn runner(&self) -> &dyn Runner {
+        self
+    }
+
+    fn kept_files(&self) -> &dyn KeptFiles {
+        self
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        self
+    }
+
+    fn branches(&self) -> &dyn Branches {
+        self
+    }
+
+    fn host(&self) -> &dyn Host {
+        self
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        self
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        self
+    }
+}
 
 #[cfg(test)]
 mod tests;

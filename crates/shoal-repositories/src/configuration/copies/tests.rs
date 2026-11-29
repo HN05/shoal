@@ -1,10 +1,10 @@
 use shoal_core::test_support::repository;
 
-use crate::stand_in::Fixture;
+use crate::stand_in::{self, Fixture};
 
 #[tokio::test]
 async fn a_copy_replaces_the_local_config_only_while_it_reads_what_was_compared() {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unfollowed).await;
     let repositories = &fixture.repositories;
     let checkout = repository(fixture.root.path(), "repo");
     let repo = repositories
@@ -14,7 +14,7 @@ async fn a_copy_replaces_the_local_config_only_while_it_reads_what_was_compared(
     let path = repositories.local_config_path(&repo.id).await.unwrap();
     let take = |expected: Option<&str>, text: Option<&str>, keep| {
         let (expected, text) = (expected.map(str::to_owned), text.map(str::to_owned));
-        repositories.take_local_config_copy(&fixture.daemon, &repo.id, expected, text, keep)
+        repositories.take_local_config_copy(&*fixture.daemon, &repo.id, expected, text, keep)
     };
     assert_eq!(take(None, Some("first\n"), true).await.unwrap(), None);
     let read = || repositories.local_config_text(&repo.id);

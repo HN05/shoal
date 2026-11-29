@@ -11,21 +11,21 @@ use shoal_protocol::{
 
 use crate::{
     seed::{Layout, Snapshot},
-    stand_in::Fixture,
+    stand_in::{self, Fixture},
 };
 
 /// Record the workspace `name` of `repo` and start it from the seed build,
 /// as its creation does.
 async fn start(fixture: &Fixture, repo: &Repository, name: &str) -> Workspace {
     let workspace = fixture.record_workspace(repo, name, None).await;
-    let (repositories, daemon) = (&fixture.repositories, &fixture.daemon);
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
     let settings = repositories.workspace_settings(daemon, &workspace).await;
     (repositories.apply_seed(daemon, repo, &workspace, &settings.unwrap())).await;
     workspace
 }
 
 async fn refresh(fixture: &Fixture) {
-    fixture.repositories.refresh_seeds(&fixture.daemon).await;
+    fixture.repositories.refresh_seeds(&*fixture.daemon).await;
 }
 
 /// The messages of the unread seed failures.
@@ -67,10 +67,10 @@ async fn a_failed_build_is_reported_once_per_commit() {
     let (checkout, repo) = seeded(&fixture, "#!/bin/sh\necho broken\nexit 3\n").await;
     let layout = Layout::of(&repo);
     // A strained host defers the build.
-    fixture.daemon.strain(true);
+    fixture.recorded.strain(true);
     refresh(&fixture).await;
     assert!(!layout.log().exists(), "the build waits for headroom");
-    fixture.daemon.strain(false);
+    fixture.recorded.strain(false);
     refresh(&fixture).await;
     let log = fs::read_to_string(layout.log()).unwrap();
     assert!(log.contains("broken\n"), "{log}");
@@ -244,7 +244,7 @@ async fn new_workspaces_take_the_spare_which_is_then_refilled() {
     // The new snapshot asked for its spare.
     let wanted = repositories.seeds().spare_wanted();
     (tokio::time::timeout(Duration::from_secs(60), wanted).await).expect("the build wants a spare");
-    repositories.refill_spares(&fixture.daemon).await;
+    repositories.refill_spares(&*fixture.daemon).await;
     assert!(layout.has_spare());
     let workspace = start(&fixture, &repo, "feature").await;
     assert_eq!(
@@ -255,13 +255,13 @@ async fn new_workspaces_take_the_spare_which_is_then_refilled() {
     let wanted = repositories.seeds().spare_wanted();
     (tokio::time::timeout(Duration::from_secs(60), wanted).await)
         .expect("taking the spare wants another");
-    repositories.refill_spares(&fixture.daemon).await;
+    repositories.refill_spares(&*fixture.daemon).await;
     assert!(layout.has_spare());
 }
 
 #[tokio::test]
 async fn repository_removal_cancels_a_running_build() {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unused).await;
     let script = "#!/bin/sh\ntouch started\nexec sleep 600\n";
     let (_, repo) = seeded(&fixture, script).await;
     let layout = Layout::of(&repo);
@@ -277,7 +277,7 @@ async fn repository_removal_cancels_a_running_build() {
         (tokio::time::timeout(Duration::from_secs(60), wait).await).expect("the build starts");
         let repositories = &fixture.repositories;
         repositories
-            .remove(&fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id)
             .await
             .unwrap();
         assert!(!layout.root().exists());
@@ -318,7 +318,7 @@ async fn a_removed_seed_is_neither_applied_nor_kept() {
 
 #[tokio::test]
 async fn removal_keeps_a_seed_worktree_shoal_did_not_create() {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unused).await;
     let (_, repo) = seeded(&fixture, "#!/bin/sh\n").await;
     let layout = Layout::of(&repo);
     fs::create_dir_all(layout.worktree()).unwrap();
@@ -326,7 +326,7 @@ async fn removal_keeps_a_seed_worktree_shoal_did_not_create() {
     let repositories = &fixture.repositories;
     assert!(
         repositories
-            .remove(&fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id)
             .await
             .is_err()
     );
@@ -367,7 +367,7 @@ async fn processes_a_build_leaves_behind_are_stopped() {
 
 #[tokio::test]
 async fn removal_keeps_a_symlinked_seed_worktree() {
-    let fixture = Fixture::new().await;
+    let fixture = Fixture::supplying(stand_in::unused).await;
     let (_, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
     refresh(&fixture).await;
     let layout = Layout::of(&repo);
@@ -382,7 +382,7 @@ async fn removal_keeps_a_symlinked_seed_worktree() {
     let repositories = &fixture.repositories;
     assert!(
         repositories
-            .remove(&fixture.daemon, &repo.id)
+            .remove(&*fixture.daemon, &repo.id)
             .await
             .is_err()
     );
@@ -420,7 +420,7 @@ async fn a_build_protection_stops_is_no_failure_and_builds_again() {
                   touch stopped\nwhile :; do sleep 1; done\n";
     let (_checkout, repo) = seeded(&fixture, script).await;
     let layout = Layout::of(&repo);
-    let builds = fixture.daemon.seed_builds.clone();
+    let builds = fixture.recorded.seed_builds.clone();
     let stopping = tokio::spawn(async move {
         while !layout_started(&Layout::of(&repo)) {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -431,15 +431,15 @@ async fn a_build_protection_stops_is_no_failure_and_builds_again() {
     stopping.await.unwrap();
     assert!(seed_failures(&fixture).await.is_empty());
     assert!(Snapshot::open(&layout).unwrap().is_none());
-    let runs = fixture.daemon.seed_builds.runs.lock().unwrap().clone();
+    let runs = fixture.recorded.seed_builds.runs.lock().unwrap().clone();
     assert_eq!(
         runs.iter().map(|run| run.whole).collect::<Vec<_>>(),
         [false]
     );
-    fixture.daemon.seed_builds.stop.send_replace(false);
+    fixture.recorded.seed_builds.stop.send_replace(false);
     refresh(&fixture).await;
     assert!(Snapshot::open(&layout).unwrap().is_some() || !native_cloning(layout.root()));
-    let runs = fixture.daemon.seed_builds.runs.lock().unwrap().clone();
+    let runs = fixture.recorded.seed_builds.runs.lock().unwrap().clone();
     assert_eq!(
         runs.iter().map(|run| run.whole).collect::<Vec<_>>(),
         [false, true]
@@ -456,7 +456,7 @@ async fn a_build_whose_step_a_signal_ended_is_kept_as_cut_short() {
     let fixture = Fixture::new().await;
     let (_checkout, _repo) = seeded(&fixture, "#!/bin/sh\nkill -TERM $$\n").await;
     refresh(&fixture).await;
-    let runs = fixture.daemon.seed_builds.runs.lock().unwrap().clone();
+    let runs = fixture.recorded.seed_builds.runs.lock().unwrap().clone();
     assert_eq!(
         runs.iter().map(|run| run.whole).collect::<Vec<_>>(),
         [false]
@@ -469,7 +469,7 @@ async fn a_build_runs_in_no_process_group_once_its_step_ended() {
     let fixture = Fixture::new().await;
     let (_checkout, _repo) = seeded(&fixture, "#!/bin/sh\nexit 0\n").await;
     refresh(&fixture).await;
-    let groups = fixture.daemon.seed_builds.groups.lock().unwrap().clone();
+    let groups = fixture.recorded.seed_builds.groups.lock().unwrap().clone();
     let [Some(_), .., None] = groups.as_slice() else {
         panic!("the build's groups were {groups:?}");
     };

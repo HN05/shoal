@@ -53,7 +53,11 @@ impl Repositories {
         for repo in &repositories {
             executions.extend(self.repository_executions(&repo.id).await?);
         }
-        let chats = daemon.outside_chats_moving(&target.path, &directory, Running::StoppedFirst);
+        let chats = daemon.outside_chats().outside_chats_moving(
+            &target.path,
+            &directory,
+            Running::StoppedFirst,
+        );
         let mut chats = chats.await?;
         for chat in &mut chats {
             executions.append(&mut chat.running);
@@ -81,7 +85,10 @@ impl Repositories {
         target.layout = layout;
         let (plan, moving) = (self.movable_repositories(daemon, &target, Running::Refused)).await?;
         let root = plan.destination()?;
-        let chats = daemon.outside_chats_moving(&target.path, &root, Running::Refused);
+        let chats =
+            daemon
+                .outside_chats()
+                .outside_chats_moving(&target.path, &root, Running::Refused);
         let chats = chats.await?;
         plan.apply()?;
         let mut moved = Vec::with_capacity(moving.len());
@@ -89,7 +96,10 @@ impl Repositories {
             moved.push(self.move_repository(daemon, &repo, &root).await?);
         }
         let _files = self.gates.lock_outside_message_files().await;
-        (daemon.move_outside_chats(chats, &target.path, &root)).await?;
+        (daemon
+            .outside_chats()
+            .move_outside_chats(chats, &target.path, &root))
+        .await?;
         self.root_plan(&target, &self.list().await?)
             .await?
             .apply()?;
@@ -118,7 +128,7 @@ impl Repositories {
         for repo in &moving {
             self.check_movable(daemon, repo, running).await?;
         }
-        let outside = daemon.outside_dirs(&target.path);
+        let outside = daemon.outside_chats().outside_dirs(&target.path);
         let directories: Vec<_> = (moving.iter())
             .map(|repo| repo.workspaces_dir.as_path())
             .chain(outside.iter().map(PathBuf::as_path))
@@ -175,10 +185,10 @@ impl Repositories {
         );
         self.ensure_only_its_own(repo, directory).await?;
         self.movable_states(&repo.id, running).await?;
-        daemon.ensure_no_reviews_in(&repo.id).await?;
-        daemon.ensure_no_gate_runs_in(&repo.id).await?;
+        daemon.reviews().ensure_no_reviews_in(&repo.id).await?;
+        daemon.gate().ensure_no_gate_runs_in(&repo.id).await?;
         let imports = ShoalDir::of(repo, Contents::Imports);
-        daemon.ensure_no_import_in(imports).await?;
+        daemon.imports().ensure_no_import_in(imports).await?;
         let stopping = self.stopping_processes(&repo.id, running);
         let processes = process::in_directory_besides(directory, stopping).await?;
         ensure!(
@@ -188,7 +198,10 @@ impl Repositories {
             processes.join(", ")
         );
         for workspace in self.repository_workspaces(&repo.id).await? {
-            daemon.ensure_movable_workspace(&workspace).await?;
+            daemon
+                .worktrees()
+                .ensure_movable_workspace(&workspace)
+                .await?;
         }
         Ok(())
     }
