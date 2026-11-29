@@ -90,6 +90,7 @@ fn reason(reason: Reason) -> String {
     match reason {
         Reason::Local => "placement is local".into(),
         Reason::Intermittent => "intermittent, takes disposable work".into(),
+        Reason::Overflow => "intermittent, no always_on machine starts it now".into(),
         Reason::CallerHasRoom => "the machine it was made on has room".into(),
         Reason::Faster { speed } => {
             format!("faster than the others at its repository, {speed}% of their speed")
@@ -107,7 +108,7 @@ fn reason(reason: Reason) -> String {
         Reason::HeavyWaiting { waiting } => format!("always_on, {waiting} heavy agents waiting"),
         Reason::Caller {
             lifetime: Lifetime::Lasting,
-        } => "no always_on machine has room".into(),
+        } => "no always_on machine has room, nor an intermittent one now".into(),
         Reason::Caller {
             lifetime: Lifetime::Disposable,
         } => "no other machine has room".into(),

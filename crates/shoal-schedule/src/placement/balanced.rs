@@ -29,6 +29,7 @@ impl Placer for Balanced {
     fn place(&self, snapshot: &Snapshot) -> Placement {
         let request = &snapshot.request;
         let mut placement = Placement::default();
+        let overflow = overflows(request, &snapshot.machines);
         let mut ranked = Vec::new();
         for machine in &snapshot.machines {
             match request.unfit(machine) {
@@ -36,7 +37,7 @@ impl Placer for Balanced {
                     machine: machine.id.clone(),
                     why,
                 }),
-                None => ranked.extend(rank(request, machine)),
+                None => ranked.extend(rank(request, machine, overflow)),
             }
         }
         ranked.sort_by(|(first, _), (second, _)| first.cmp(second));
@@ -67,9 +68,9 @@ type Stage<K> = (K, Option<Reason>);
 
 /// Where `machine` ranks, with the reason of the first stage that prefers
 /// it. None for a machine the hard rules keep the start from.
-fn rank<'a>(request: &Request, machine: &'a Machine) -> Option<(Rank<'a>, Placed)> {
+fn rank<'a>(request: &Request, machine: &'a Machine, overflow: bool) -> Option<(Rank<'a>, Placed)> {
     let room = room(request, machine);
-    let fit = fit(request, machine, room.is_some())?;
+    let fit = fit(request, machine, room.is_some(), overflow)?;
     let exclusive_waiting = exclusive_waiting(request, machine);
     let lifetime = lifetime(request, machine);
     let caller = caller(request, machine);
@@ -106,21 +107,37 @@ fn rank<'a>(request: &Request, machine: &'a Machine) -> Option<(Rank<'a>, Placed
 }
 
 /// Whether a start may go to a machine by the hard rules: one with room it
-/// may go to before the caller's without.
+/// may go to, then one where it would wait while it overflows, before the
+/// caller's without room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Fit {
     Room,
+    Waits,
     Caller,
 }
 
+/// Whether lasting work overflows to the `intermittent` machines: no
+/// `always_on` machine among `machines` that fits it admits it now.
+fn overflows(request: &Request, machines: &[Machine]) -> bool {
+    let admits = |machine: &Machine| {
+        machine.always_on && request.unfit(machine).is_none() && admits_now(request, machine)
+    };
+    request.lifetime == Lifetime::Lasting && !machines.iter().any(admits)
+}
+
 /// The hard rules, past `Request::unfit`: lasting work goes only to an
-/// `always_on` machine with room, disposable work to any with room, and
-/// otherwise the start stays on the caller's machine. None for any other
-/// machine.
-fn fit(request: &Request, machine: &Machine, room: bool) -> Option<Stage<Fit>> {
+/// `always_on` machine with room, or while it `overflow`s to an
+/// `intermittent` one that admits it now ahead of those where it would
+/// wait. Disposable work goes to any with room. Otherwise the start stays
+/// on the caller's machine. None for any other machine.
+fn fit(request: &Request, machine: &Machine, room: bool, overflow: bool) -> Option<Stage<Fit>> {
     let lifetime = request.lifetime;
+    if overflow && !machine.always_on && admits_now(request, machine) {
+        return Some((Fit::Room, Some(Reason::Overflow)));
+    }
     let may_go = room && (machine.always_on || lifetime == Lifetime::Disposable);
     match (may_go, machine.id == request.caller) {
+        (true, _) if overflow => Some((Fit::Waits, None)),
         (true, _) => Some((Fit::Room, None)),
         (false, true) => Some((Fit::Caller, Some(Reason::Caller { lifetime }))),
         (false, false) => None,
@@ -167,9 +184,17 @@ fn exclusive_demand(request: &Request, machine: &Machine) -> Stage<u64> {
 /// waiting there takes the slots free ahead of it, so it starts now on a
 /// slower machine over waiting on a faster one.
 fn waits(request: &Request, machine: &Machine) -> Stage<bool> {
+    (request.heavy && !admits_now(request, machine), None)
+}
+
+/// Whether `machine` starts `request` now: a heavy start where it admits a
+/// heavy agent now, a light one where it admits a light agent.
+fn admits_now(request: &Request, machine: &Machine) -> bool {
     let capacity = machine.capacity.as_ref();
-    let waits = request.heavy && !capacity.is_some_and(admits_heavy_now);
-    (waits, None)
+    match request.heavy {
+        true => capacity.is_some_and(admits_heavy_now),
+        false => capacity.is_some_and(|capacity| capacity.light_free),
+    }
 }
 
 /// Whether a machine of `capacity` starts a heavy agent placed there now:

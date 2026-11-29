@@ -222,17 +222,21 @@ fn a_speed_less_than_a_step_from_average_leaves_the_order_to_room() {
 }
 
 #[test]
-fn a_lasting_start_stays_on_the_callers_machine_without_an_always_on_machine_with_room() {
+fn a_lasting_start_stays_on_the_callers_machine_without_a_machine_that_starts_it_now() {
+    // An intermittent machine where heavy work waits, and a light agent
+    // would wait too.
+    let waiting = Capacity {
+        light_free: false,
+        ..capacity(1, 64, 1)
+    };
     let machines = vec![
-        machine("desk", false, capacity(4, 64, 0)),
-        laptop(),
+        machine("desk", false, waiting),
+        held("laptop", false),
         held("server", true),
     ];
     let caller = Reason::Caller {
         lifetime: Lifetime::Lasting,
     };
-    // An intermittent machine other than the caller's never takes lasting
-    // work, whatever its room.
     let all = |heavy| ranked(request(heavy), machines.clone());
     assert_eq!(all(true), [("laptop".into(), caller)]);
     assert_eq!(all(false), [("laptop".into(), caller)]);
@@ -244,6 +248,64 @@ fn a_lasting_start_stays_on_the_callers_machine_without_an_always_on_machine_wit
         capacity.agents.clear();
     });
     assert_eq!(ranked(request(true), machines), []);
+}
+
+#[test]
+fn a_lasting_start_overflows_to_an_intermittent_machine_while_every_always_on_one_makes_it_wait() {
+    let mut request = request(true);
+    request.caller = "server".into();
+    let machines = vec![
+        machine("server", true, capacity(1, 64, 2)),
+        held("mini", true),
+        machine("desk", false, capacity(1, 8, 0)),
+    ];
+    let ranked = ranked(request.clone(), machines.clone());
+    let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
+    // The intermittent machine goes ahead even of the caller, where the
+    // start would wait.
+    assert_eq!(order, ["desk", "server"]);
+    assert_eq!(ranked[0].1, Reason::Overflow);
+    // A light start overflows only past every always_on machine that holds
+    // light agents back.
+    let light = Request {
+        heavy: false,
+        ..request
+    };
+    assert_eq!(self::ranked(light.clone(), machines.clone())[0].0, "server");
+    let mut held_back = machines;
+    held_back[0] = held("server", true);
+    let ranked = self::ranked(light, held_back);
+    assert_eq!(ranked[0], ("desk".into(), Reason::Overflow));
+}
+
+#[test]
+fn an_always_on_machine_that_starts_lasting_work_now_keeps_it_from_intermittent_ones() {
+    let machines = vec![
+        laptop(),
+        machine("desk", false, capacity(4, 64, 0)),
+        machine("server", true, capacity(1, 64, 2)),
+        machine("mini", true, capacity(1, 4, 0)),
+    ];
+    let order = order(request(true), machines);
+    assert_eq!(order, ["mini", "server", "laptop"]);
+}
+
+#[test]
+fn overflow_prefers_the_callers_intermittent_machine_then_speed() {
+    let fast = Machine {
+        speed: Some(200),
+        ..machine("desk", false, capacity(1, 8, 0))
+    };
+    let machines = vec![
+        held("server", true),
+        laptop(),
+        machine("tablet", false, capacity(1, 64, 0)),
+        fast,
+    ];
+    let ranked = ranked(request(true), machines);
+    let order: Vec<&str> = ranked.iter().map(|(machine, _)| machine.as_str()).collect();
+    assert_eq!(order, ["laptop", "desk", "tablet"]);
+    assert!(ranked.iter().all(|(_, reason)| *reason == Reason::Overflow));
 }
 
 #[test]
@@ -353,10 +415,11 @@ fn a_start_skips_machines_without_its_repository_or_agent_tool() {
         request: request(true),
         machines: vec![caller],
     };
-    let caller = Reason::Caller {
-        lifetime: Lifetime::Lasting,
-    };
-    assert_eq!(Balanced.place(&snapshot).ranked[0].reason, caller);
+    let chosen = Balanced.place(&snapshot).chosen().cloned();
+    assert_eq!(
+        chosen.map(|placed| placed.machine.to_string()),
+        Some("laptop".into())
+    );
     // A chat without a repository needs none.
     let mut chat = request(true);
     chat.origin = None;
@@ -465,6 +528,7 @@ fn work_of_another_repository_avoids_a_machine_whose_exclusive_work_waits() {
         ["linux", "mac", "laptop"]
     );
     // While no other machine fits, the start still goes there.
+    let laptop = || held("laptop", false);
     assert_eq!(
         order(
             request(true),

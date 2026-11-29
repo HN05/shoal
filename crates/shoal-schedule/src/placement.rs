@@ -69,6 +69,9 @@ pub enum Reason {
     /// An `intermittent` machine with room for disposable work, which
     /// leaves the `always_on` machines' room to lasting work.
     Intermittent,
+    /// An `intermittent` machine that admits lasting work now, while no
+    /// `always_on` machine that fits it does.
+    Overflow,
     /// The caller's machine, beside the start's parent and unpushed work,
     /// which has room for the start.
     CallerHasRoom,
@@ -97,7 +100,8 @@ pub enum Reason {
     /// heavy start would wait behind.
     HeavyWaiting { waiting: u32 },
     /// The caller's machine, once no machine work of `lifetime` may go to
-    /// has room: an `always_on` one for lasting work, any for disposable.
+    /// has room: an `always_on` one for lasting work, or an `intermittent`
+    /// one that starts it now, and any for disposable.
     Caller { lifetime: Lifetime },
 }
 

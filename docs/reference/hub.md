@@ -566,9 +566,13 @@ it rank equal:
 
 1. The machine has the start's repository, can launch its agent there and
    has reported since its link opened, and its user has neither walked away
-   nor paused it. Lasting work goes only to an
-   `always_on` machine with room, and disposable work to any machine with
-   room. Without one, the start stays on your machine.
+   nor paused it. Lasting work goes to an `always_on` machine with room,
+   and disposable work to any machine with room. Without one, the start
+   stays on your machine.
+
+   When no `always_on` machine that fits would start lasting work now, it
+   goes to an `intermittent` machine that would, ahead of the `always_on`
+   ones where it would wait. The start names `overflow` as the reason.
 2. A start of another repository avoids a machine where heavy work of a
    repository it alone serves waits, while another machine fits.
 3. Disposable work goes to an `intermittent` machine first, leaving the room

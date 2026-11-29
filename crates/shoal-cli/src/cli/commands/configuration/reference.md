@@ -419,8 +419,9 @@ it needs its machine, as
 - `local` keeps every start on the machine it was made on. A space a machine
   hands over goes to the hub's own machine, when that machine can launch its
   agent.
-- `balanced` sends lasting work to an `always_on` machine with room, and
-  disposable work, a start with `--disposable`, to any machine with room,
+- `balanced` sends lasting work to an `always_on` machine with room, or to
+  an `intermittent` one that starts it now while no `always_on` one would,
+  and disposable work, a start with `--disposable`, to any machine with room,
   `intermittent` ones first. The machine the start was made on comes next,
   then the machine with the most room for the start's weight. The machine
   must have the start's repository registered, matched by origin, and launch

@@ -712,15 +712,24 @@ A stage that only ranks a machine later gives no reason; `hub ls --json`
 shows what it read. The stages, in order:
 
 1. The hard rules. The machine must fit the start: not paused or away, with
-   its repository and agent tool. Lasting work goes only to an `always_on`
+   its repository and agent tool. Lasting work goes to an `always_on`
    machine with room, since its user comes back to it. Disposable work goes to
    any connected machine with room, since nothing keeps it. Otherwise the
    start stays on the caller's machine.
+
+   Lasting work overflows to an `intermittent` machine that admits it now,
+   when no `always_on` machine that fits the start does. Such a machine then
+   ranks ahead of the `always_on` ones where the start would wait, since
+   waiting while a connected machine sits idle helps no one. Its reason is
+   the overflow. An `always_on` machine that admits the start now keeps it
+   from every `intermittent` one. Overflow work keeps no machine awake: when
+   the machine goes away, its work goes on elsewhere as any away machine's
+   does.
 2. Work of another repository avoids a machine where heavy work of a
    repository it alone serves waits now, while another machine fits. No other
    machine can take the waiting work, so the start would only delay it.
-3. Disposable work prefers an `intermittent` machine. Only `always_on`
-   machines take lasting work, so they keep their room for it.
+3. Disposable work prefers an `intermittent` machine. Lasting work goes to
+   `always_on` machines first, so they keep their room for it.
 4. The caller's machine comes first, beside the start's parent and unpushed
    work. It follows the lifetime stage, so disposable work leaves an
    `always_on` caller for an `intermittent` machine.
