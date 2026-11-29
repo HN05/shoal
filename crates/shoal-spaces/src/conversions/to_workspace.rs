@@ -141,6 +141,7 @@ impl Spaces {
         });
         let preparing = Preparing {
             issue: None,
+            claim: Default::default(),
             pr: None,
             agent: None,
             waiting: None,

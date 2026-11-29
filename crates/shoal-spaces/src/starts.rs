@@ -28,7 +28,6 @@ use shoal_protocol::{
 use shoal_schedule::priority::Priority;
 
 use crate::{
-    forge::items::reference::ItemInput,
     model::{QueueEntry, Space},
     protocol::operations::{LaunchRequest, StartedWorkspace},
     repository::Selector,
@@ -216,8 +215,7 @@ impl Spaces {
         preparing: Preparing<LaunchRequest>,
         caller: Option<&Caller>,
     ) -> Result<StartedWorkspace> {
-        let issue =
-            (self.read_start_issue(&**daemon, &repository, preparing.issue.as_ref())).await?;
+        let issue = (self.read_start_issue(&**daemon, &repository, &preparing)).await?;
         let new = NewSpace {
             name: opening.new.options.name.take(),
             parent: opening.parent.take(),
@@ -249,8 +247,7 @@ impl Spaces {
             .child_parent(&**daemon, parent, child.copy.as_ref())
             .await?;
         let repository = (&repo.id).into();
-        let issue =
-            (self.read_start_issue(&**daemon, &repository, preparing.issue.as_ref())).await?;
+        let issue = (self.read_start_issue(&**daemon, &repository, &preparing)).await?;
         let new = NewSpace {
             name: child.options.name.take(),
             parent: Some(parent.id),
@@ -268,17 +265,22 @@ impl Spaces {
             .into_workspace()
     }
 
+    /// The issue `preparing` names, claimed as it says.
     async fn read_start_issue(
         &self,
         daemon: &dyn Daemon,
         repository: &Selector,
-        issue: Option<&ItemInput>,
+        preparing: &Preparing<LaunchRequest>,
     ) -> Result<Option<StartIssue>> {
-        let Some(issue) = issue else {
+        let Some(issue) = &preparing.issue else {
             return Ok(None);
         };
         let checkout = daemon.repository(repository.clone()).await?.path;
-        Ok(Some(daemon.read_open_issue(&checkout, issue).await?.into()))
+        let read = StartIssue::from(daemon.read_open_issue(&checkout, issue).await?);
+        Ok(Some(StartIssue {
+            claim: preparing.claim,
+            ..read
+        }))
     }
 }
 

@@ -11,6 +11,7 @@ use crate::daemon::test_support::{chat, manager, repository, workspace_below};
 fn bare() -> crate::daemon::starts::Preparing<crate::protocol::operations::LaunchRequest> {
     crate::daemon::starts::Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: None,
         waiting: None,

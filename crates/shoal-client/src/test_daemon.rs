@@ -59,6 +59,7 @@ pub(crate) fn start_workspace(daemon: &TestDaemon, start: WorkspaceStart) -> Ope
         parent: None,
         options: Default::default(),
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: None,
         waiting: None,

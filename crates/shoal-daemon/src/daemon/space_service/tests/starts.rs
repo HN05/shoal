@@ -75,6 +75,7 @@ async fn start_opening(
 fn without_agent() -> Preparing<LaunchRequest> {
     Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: None,
         waiting: None,
@@ -414,6 +415,7 @@ async fn a_scoped_start_reopening_a_workspace_keeps_what_its_agent_was_given() {
     };
     let preparing = Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: Some(Box::new(agent)),
         waiting: None,

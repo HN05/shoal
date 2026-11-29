@@ -1017,6 +1017,7 @@ async fn a_start_gives_its_queue_entry_the_workspace_it_reopens() {
     };
     let preparing = Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: None,
         waiting: None,

@@ -3,6 +3,7 @@
 //! hold.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_protocol::links::issue::Claim;
 use shoal_protocol::progress::Blocker;
 use std::collections::BTreeMap;
 
@@ -25,6 +26,8 @@ use crate::{
 pub struct Preparing<L = QueuedLaunch> {
     /// The start reads it open before the space is recorded.
     pub issue: Option<ItemInput>,
+    /// Whether it takes on `issue` while other spaces work it.
+    pub claim: Claim,
     pub pr: Option<ItemInput>,
     pub agent: Option<Box<L>>,
     /// The agent the caller starts itself once setup succeeds. It waits in
@@ -52,6 +55,7 @@ impl Preparing<LaunchRequest> {
     ) -> Result<Preparing> {
         let Self {
             issue,
+            claim,
             pr,
             agent,
             waiting,
@@ -73,6 +77,7 @@ impl Preparing<LaunchRequest> {
         };
         Ok(Preparing {
             issue,
+            claim,
             pr,
             agent,
             waiting,

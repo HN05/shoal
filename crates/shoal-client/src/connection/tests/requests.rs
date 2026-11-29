@@ -479,6 +479,7 @@ async fn creation_refuses_a_bad_agent_or_issue_without_leaving_a_workspace() {
         base: Some("HEAD".into()),
         options: Default::default(),
         issue: None,
+        claim: Default::default(),
         agent,
         env: None,
     };

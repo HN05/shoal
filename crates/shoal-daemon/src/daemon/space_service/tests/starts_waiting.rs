@@ -49,6 +49,7 @@ async fn start(
     };
     let preparing = Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: Some(Box::new(LaunchRequest::new(Some(
             "claude".parse().unwrap(),
@@ -407,6 +408,7 @@ async fn a_stopped_start_without_an_agent_stays_stopped_once_disk_allows() {
     };
     let preparing = Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: None,
         waiting: None,
@@ -476,6 +478,7 @@ async fn start_copy(
     };
     let preparing = Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: Some(Box::new(LaunchRequest::new(Some(
             "claude".parse().unwrap(),
@@ -553,6 +556,7 @@ async fn a_start_waiting_for_no_such_space_records_nothing() {
     };
     let preparing = Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: Some(Box::new(LaunchRequest::new(Some(
             "claude".parse().unwrap(),

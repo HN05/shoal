@@ -152,6 +152,7 @@ async fn a_refused_start_records_no_space() {
     };
     let preparing = Preparing {
         issue: Some("7".parse().unwrap()),
+        claim: Default::default(),
         pr: None,
         agent: None,
         waiting: None,

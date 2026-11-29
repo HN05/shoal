@@ -102,6 +102,7 @@ pub(super) async fn handle(
             parent,
             options,
             issue,
+            claim,
             pr,
             agent,
             waiting,
@@ -122,6 +123,7 @@ pub(super) async fn handle(
             };
             let preparing = Preparing {
                 issue,
+                claim,
                 pr,
                 agent,
                 waiting,
@@ -150,6 +152,7 @@ pub(super) async fn handle(
             base,
             options,
             issue,
+            claim,
             agent,
             env,
         } => {
@@ -161,6 +164,7 @@ pub(super) async fn handle(
             };
             let preparing = Preparing {
                 issue,
+                claim,
                 pr: None,
                 agent,
                 waiting: None,

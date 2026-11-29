@@ -2102,6 +2102,7 @@ fn an_apps_creation_rejects_a_closed_issue_before_creating_a_workspace() {
             options: Default::default(),
             env: None,
             issue: Some("316".parse().unwrap()),
+            claim: Default::default(),
             pr: None,
             agent: None,
             queue_entry: None,
@@ -2124,8 +2125,6 @@ fn an_apps_workspace_on_an_issue_takes_its_title_without_a_name() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let fixture = issue_fixture("github.com");
     write_issue_state(&fixture, "Open");
-    // The fixture's workspace on the issue works it no more.
-    fixture.ok(&["done", &fixture.id("issue-work")]);
     let app = fixture.connector();
     let create = OperationMethod::StartWorkspace {
         repository: fixture.repo.to_str().unwrap().into(),
@@ -2137,6 +2136,8 @@ fn an_apps_workspace_on_an_issue_takes_its_title_without_a_name() {
         options: Default::default(),
         env: None,
         issue: Some("316".parse().unwrap()),
+        // Beside the fixture's workspace on the issue.
+        claim: shoal_protocol::links::issue::Claim::Shared,
         pr: None,
         agent: None,
         queue_entry: None,
@@ -2209,6 +2210,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
             options: Default::default(),
             env: None,
             issue: None,
+            claim: Default::default(),
             pr: None,
             agent: agent.map(|agent| Box::new(agent.into())),
             waiting: None,
@@ -2298,6 +2300,7 @@ fn an_app_follows_the_setup_of_a_workspace_it_creates() {
             options: Default::default(),
             env: None,
             issue: None,
+            claim: Default::default(),
             pr: None,
             agent: None,
             queue_entry: None,

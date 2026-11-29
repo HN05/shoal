@@ -1,5 +1,6 @@
 //! Creating a workspace and following its preparation to the prepared
 //! workspace or its failure.
+use shoal_protocol::links::issue::Claim;
 use shoal_protocol::progress::Blocker;
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -38,6 +39,8 @@ pub struct NewWorkspace {
     pub parent: Option<SpaceSelector>,
     pub options: CreationOptions,
     pub issue: Option<ItemInput>,
+    /// Whether it takes on `issue` while other spaces work it.
+    pub claim: Claim,
     pub pr: Option<ItemInput>,
     /// The agent its preparation queues, resolved under the workspace's
     /// settings.
@@ -63,6 +66,7 @@ impl NewWorkspace {
             parent: None,
             options: CreationOptions::default(),
             issue: None,
+            claim: Claim::Sole,
             pr: None,
             agent: None,
             queue_entry: None,
@@ -81,6 +85,7 @@ impl NewWorkspace {
             parent,
             options,
             issue,
+            claim,
             pr,
             agent,
             queue_entry,
@@ -96,6 +101,7 @@ impl NewWorkspace {
             parent,
             options,
             issue,
+            claim,
             pr,
             agent,
             waiting,
@@ -119,6 +125,8 @@ pub struct NewChild {
     pub base: Option<String>,
     pub options: CreationOptions,
     pub issue: Option<ItemInput>,
+    /// Whether it takes on `issue` while other spaces work it.
+    pub claim: Claim,
     /// The agent its preparation queues, resolved under the parent's
     /// settings.
     pub agent: Option<Box<LaunchRequest>>,
@@ -133,6 +141,7 @@ impl NewChild {
             base: None,
             options: CreationOptions::default(),
             issue: None,
+            claim: Claim::Sole,
             agent: None,
         }
     }
@@ -145,6 +154,7 @@ impl NewChild {
             base,
             options,
             issue,
+            claim,
             agent,
         } = self;
         OperationMethod::StartChild {
@@ -154,6 +164,7 @@ impl NewChild {
             base,
             options,
             issue,
+            claim,
             agent,
             env: Some(env),
         }

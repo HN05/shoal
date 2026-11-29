@@ -64,6 +64,9 @@ pub enum OperationMethod {
         /// An issue number or URL of the repository.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
+        /// Whether it takes on `issue` while other spaces work it.
+        #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
+        claim: crate::links::issue::Claim,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pr: Option<crate::forge::items::reference::ItemInput>,
         /// The agent its preparation queues, working on `issue` unless it
@@ -113,6 +116,9 @@ pub enum OperationMethod {
         options: CreationOptions,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
+        /// Whether it takes on `issue` while other spaces work it.
+        #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
+        claim: crate::links::issue::Claim,
         /// The agent its preparation queues, as for [`Self::StartWorkspace`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<Box<LaunchRequest>>,

@@ -2573,6 +2573,7 @@ fn an_apps_workspace_linking_a_pr_takes_its_title_without_a_name() {
         parent: None,
         options: Default::default(),
         issue: None,
+        claim: Default::default(),
         pr: Some(
             "https://forge.example/team/project/pulls/7"
                 .parse()

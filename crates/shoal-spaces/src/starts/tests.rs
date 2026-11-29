@@ -55,6 +55,7 @@ async fn start_opening(
 fn without_agent() -> Preparing<LaunchRequest> {
     Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: None,
         waiting: None,
@@ -295,6 +296,7 @@ async fn a_scoped_start_gives_its_agent_only_permissions_the_caller_holds() {
     };
     let preparing = Preparing {
         issue: None,
+        claim: Default::default(),
         pr: None,
         agent: Some(Box::new(agent)),
         waiting: None,
