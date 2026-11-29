@@ -148,22 +148,12 @@ impl Hub {
     /// next link.
     async fn send_outbox(&self, calls: &Calls) {
         loop {
-            let next = match self.store.read(first_outbox).await {
+            let next = match self.store.write(next_outbox).await {
                 Ok(Some(next)) => next,
                 Ok(None) => return,
                 Err(error) => return log!("hub: could not read the outbox: {error:#}"),
             };
             let (seq, call) = next;
-            let call = match call {
-                Ok(call) => call,
-                Err(error) => {
-                    log!("hub: dropped an event from the outbox: {error:#}");
-                    if let Err(error) = self.store.write(move |tx| remove_outbox(tx, seq)).await {
-                        return log!("hub: could not drop an unreadable event: {error:#}");
-                    }
-                    continue;
-                }
-            };
             match calls.call(call).await {
                 Ok(_) => {}
                 // The hub answered, but could not deliver it, as for a space
@@ -320,6 +310,21 @@ fn push_outbox(tx: &Write<'_>, call: &Call, queued_at: UnixTime) -> Result<()> {
         params![kept_messages::column(call)?, queued_at],
     )?;
     Ok(())
+}
+
+/// The first call in the outbox that this release reads, with its place,
+/// dropping and logging those before it that another release kept.
+pub(super) fn next_outbox(tx: &Write<'_>) -> Result<Option<(i64, Call)>> {
+    while let Some((seq, call)) = first_outbox(tx)? {
+        match call {
+            Ok(call) => return Ok(Some((seq, call))),
+            Err(error) => {
+                log!("hub: dropped an event from the outbox: {error:#}");
+                remove_outbox(tx, seq)?;
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// The first call in the outbox, with its place, or why this release no

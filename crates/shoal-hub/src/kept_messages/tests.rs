@@ -9,3 +9,12 @@ pub(super) fn kept() -> Vec<Kept> {
     ]);
     serde_json::from_value(kept).unwrap()
 }
+
+#[test]
+fn only_this_release_reads_what_it_kept() {
+    let message = serde_json::json!({"name": "repo"});
+    let read = |release| super::read::<serde_json::Value>(super::of_release(release, &message));
+    assert_eq!(read(Some(super::RELEASE)).unwrap(), message);
+    assert!(read(Some("0.0.1")).is_err());
+    assert!(read(None).is_err());
+}

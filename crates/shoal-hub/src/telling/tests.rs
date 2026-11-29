@@ -108,3 +108,32 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
     let shown: Vec<_> = alert.files.iter().map(SentFile::shown).collect();
     assert_eq!(shown, ["/shoal/kept.md", "other.md on machine laptop"]);
 }
+
+#[test]
+fn the_outbox_drops_an_event_another_release_kept_and_sends_the_next() {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let event = |message: &str| {
+        let mut event = told(&[]);
+        event.record = ToldRecord::Alert {
+            kind: AlertKind::SpaceDone,
+            message: message.into(),
+            files: Vec::new(),
+        };
+        Call::Tell { told: event }
+    };
+    let stale = crate::kept_messages::of_release(None, &event("stale"));
+    (tx.execute(
+        "INSERT INTO hub_outbox(call, queued_at) VALUES (?1, ?2)",
+        rusqlite::params![stale, UnixTime::now()],
+    ))
+    .unwrap();
+    push_outbox(&tx, &event("current"), UnixTime::now()).unwrap();
+
+    let Some((seq, Call::Tell { told })) = next_outbox(&tx).unwrap() else {
+        panic!("the outbox sent nothing readable");
+    };
+    assert_eq!(told.record.texts().1, "current");
+    remove_outbox(&tx, seq).unwrap();
+    assert!(next_outbox(&tx).unwrap().is_none());
+}

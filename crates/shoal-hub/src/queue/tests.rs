@@ -171,3 +171,28 @@ fn the_sender_of_a_request_it_does_not_hear_of_is_told_nothing() {
     assert!(reported(&heard.call));
     assert!(!reported(&unheard.call));
 }
+
+#[test]
+fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    let (now, expires) = (UnixTime::now(), UnixTime::now() + LIFETIME);
+    push(&tx, &laptop, &held("stale"), now, expires).unwrap();
+    push(&tx, &laptop, &held("current"), now, expires).unwrap();
+    let stale = crate::kept_messages::of_release(Some("0.0.1"), &held("stale").call);
+    (tx.execute(
+        "UPDATE hub_queue SET call=?1 WHERE summary='stale'",
+        [stale],
+    ))
+    .unwrap();
+
+    let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
+    assert_eq!(message(&call.held.call), "current");
+    let left: Vec<String> = (tx.prepare("SELECT summary FROM hub_queue").unwrap())
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(left, ["current"]);
+}

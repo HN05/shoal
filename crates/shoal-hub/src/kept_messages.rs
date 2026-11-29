@@ -63,5 +63,15 @@ pub fn from_text<T: DeserializeOwned>(text: &str) -> T {
     read(Json::new(Json::<KeptMessage>::decode(text).unwrap())).unwrap()
 }
 
+/// `message` kept as `release` wrote it, or as a row written before
+/// releases were recorded without one.
+#[cfg(test)]
+pub fn of_release<T: Serialize>(release: Option<&str>, message: &T) -> Json<KeptMessage> {
+    Json::new(Kept {
+        release: release.map(str::to_owned),
+        message: serde_json::to_value(message).unwrap(),
+    })
+}
+
 #[cfg(test)]
 mod tests;
