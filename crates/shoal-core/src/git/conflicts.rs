@@ -51,10 +51,12 @@ pub struct ChangedPaths {
 
 /// The paths that differ between the commits `from` and `to`.
 pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<ChangedPaths> {
+    // Whatever the repository's config hides, a submodule's update can conflict.
     let args = [
         "diff",
         "--name-status",
         "--no-renames",
+        "--ignore-submodules=none",
         "-z",
         from,
         to,
