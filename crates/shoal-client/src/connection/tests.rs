@@ -225,6 +225,10 @@ async fn typed_requests_extract_payloads_and_acknowledgements() {
         cleanup_error: None,
         hub: None,
         paused: None,
+        keep_awake: shoal_protocol::caffeine::KeepAwakeState {
+            configured: shoal_protocol::keep_awake::KeepAwake::Off,
+            caffeine: None,
+        },
         work_memory: shoal_protocol::protocol::WorkMemoryLimit {
             bytes: None,
             percent: None,

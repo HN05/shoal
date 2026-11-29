@@ -66,7 +66,11 @@ impl Manager {
     /// What `machine` answers `method` with, as the user's, through the
     /// hub; it fails at once, naming the machine, while that machine is
     /// offline.
-    async fn ask_machine(&self, machine: &Member, method: MachineMethod) -> Result<Body> {
+    pub(super) async fn ask_machine(
+        &self,
+        machine: &Member,
+        method: MachineMethod,
+    ) -> Result<Body> {
         let operation = Operation::Machine(method);
         (self.hub.ask_machine(self, machine, operation, None)).await
     }

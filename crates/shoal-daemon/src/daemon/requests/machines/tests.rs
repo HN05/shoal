@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use shoal_protocol::keep_awake::KeepAwake;
+
 use super::handle;
 use crate::{
     daemon::{
@@ -43,4 +45,32 @@ async fn only_the_user_pauses_a_machine_which_admits_nothing_until_unpaused() {
     let unpaused = unpaused.await.unwrap();
     assert_eq!(unpaused.paused_since, Some(paused.since));
     assert!(!manager.agents.agent_queue().holds_admission());
+}
+
+#[tokio::test]
+async fn only_the_user_caffeinates_a_machine() {
+    let (_temp, manager) = manager().await;
+    let space = chat(&manager, "talk", "worker", None, None).await;
+    let caller = Caller {
+        space_id: space.id.clone(),
+        execution: None,
+        granted: None,
+        access: Access::Full,
+        vouched: None,
+    };
+    let until = Some(crate::time::UnixTime::now() + Duration::from_secs(3600));
+    let mut caffeinate = MachineMethod::CaffeinateMachine {
+        machine: None,
+        level: KeepAwake::Off,
+        until,
+    };
+    assert!(caffeinate.scope(&manager, &caller).await.is_err());
+    let Answer::Body(Body::MachineCaffeinated(caffeine)) =
+        handle(&manager, caffeinate).await.unwrap()
+    else {
+        panic!("not a caffeine's answer");
+    };
+    assert_eq!((caffeine.level, caffeine.until), (KeepAwake::Off, until));
+    assert_eq!(manager.agents.caffeine(), Some(caffeine));
+    assert_eq!(manager.agents.keep_awake(), KeepAwake::Off);
 }

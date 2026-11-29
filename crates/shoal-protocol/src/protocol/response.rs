@@ -275,6 +275,8 @@ response_bodies! {
     HubRevoked(crate::hub::Revoked),
     MachinePaused(crate::pause::Paused),
     MachineUnpaused(crate::pause::Unpaused),
+    MachineCaffeinated(crate::caffeine::Caffeine),
+    KeepAwake(crate::caffeine::KeepAwakeState),
     PlacementAsked(crate::hub::placement::Asked),
     Queued(crate::hub::routing::Queued),
     AppConfig(

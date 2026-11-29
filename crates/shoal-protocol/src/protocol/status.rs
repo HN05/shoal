@@ -23,6 +23,8 @@ pub struct DaemonStatus {
     /// Since when the user paused this machine, none while it is not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<crate::time::UnixTime>,
+    /// The `keep_awake` level of this machine and its caffeine.
+    pub keep_awake: crate::caffeine::KeepAwakeState,
     /// The limit on the memory Shoal's work holds together.
     pub work_memory: WorkMemoryLimit,
 }

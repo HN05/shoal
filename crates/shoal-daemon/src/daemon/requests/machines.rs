@@ -24,13 +24,24 @@ pub(super) async fn handle(manager: &Arc<Manager>, method: MachineMethod) -> Res
         MachineMethod::UnpauseMachine { machine } => {
             Body::MachineUnpaused(manager.unpause(machine.as_deref()).await?)
         }
+        MachineMethod::CaffeinateMachine {
+            machine,
+            level,
+            until,
+        } => Body::MachineCaffeinated(manager.caffeinate(machine.as_deref(), level, until).await?),
+        MachineMethod::ReadKeepAwake { machine } => {
+            Body::KeepAwake(manager.keep_awake(machine.as_deref()).await?)
+        }
     }))
 }
 
 impl Checked for MachineMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::PauseMachine { .. } | Self::UnpauseMachine { .. } => None,
+            Self::PauseMachine { .. }
+            | Self::UnpauseMachine { .. }
+            | Self::CaffeinateMachine { .. }
+            | Self::ReadKeepAwake { .. } => None,
         }
     }
 }
@@ -41,11 +52,19 @@ impl Scoped for MachineMethod {
         _manager: &Manager,
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        Err(Refusal::new(
-            Reason::NotReady,
-            "only the user pauses and unpauses a machine, since that acts on every space there",
-        )
-        .into())
+        Err(Refusal::new(Reason::NotReady, users_only(self)).into())
+    }
+}
+
+/// Why only the user sends `method`.
+fn users_only(method: &MachineMethod) -> &'static str {
+    match method {
+        MachineMethod::PauseMachine { .. } | MachineMethod::UnpauseMachine { .. } => {
+            "only the user pauses and unpauses a machine, since that acts on every space there"
+        }
+        MachineMethod::CaffeinateMachine { .. } | MachineMethod::ReadKeepAwake { .. } => {
+            "only the user caffeinates a machine, since a laptop kept awake in a bag drains its battery and heats up"
+        }
     }
 }
 

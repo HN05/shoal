@@ -32,6 +32,7 @@ mod answer;
 mod apps;
 mod auto_update;
 pub(crate) mod blockers;
+mod caffeine;
 pub mod cleanup;
 mod config_values;
 mod connections;

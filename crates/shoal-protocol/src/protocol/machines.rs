@@ -21,12 +21,32 @@ pub enum MachineMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
     },
+    /// Put `level` in effect as the machine's `keep_awake`, in place of an
+    /// earlier caffeine, `until` then, or until the machine next wakes.
+    /// Answers, once the machine applied it, with
+    /// [`super::Body::MachineCaffeinated`].
+    CaffeinateMachine {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
+        level: crate::keep_awake::KeepAwake,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<crate::time::UnixTime>,
+    },
+    /// The machine's `keep_awake` level and its caffeine. Answers with
+    /// [`super::Body::KeepAwake`].
+    ReadKeepAwake {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
+    },
 }
 
 impl MachineMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::PauseMachine { .. } | Self::UnpauseMachine { .. } => false,
+            Self::PauseMachine { .. }
+            | Self::UnpauseMachine { .. }
+            | Self::CaffeinateMachine { .. } => false,
+            Self::ReadKeepAwake { .. } => true,
         }
     }
 }
@@ -36,13 +56,19 @@ impl MachineMethod {
     /// goes to.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::PauseMachine { .. } | Self::UnpauseMachine { .. } => Forwarding::Never,
+            Self::PauseMachine { .. }
+            | Self::UnpauseMachine { .. }
+            | Self::CaffeinateMachine { .. }
+            | Self::ReadKeepAwake { .. } => Forwarding::Never,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::PauseMachine { .. } | Self::UnpauseMachine { .. } => None,
+            Self::PauseMachine { .. }
+            | Self::UnpauseMachine { .. }
+            | Self::CaffeinateMachine { .. }
+            | Self::ReadKeepAwake { .. } => None,
         }
     }
 }

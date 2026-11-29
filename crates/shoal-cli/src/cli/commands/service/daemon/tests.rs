@@ -1,3 +1,5 @@
+use shoal_protocol::{caffeine::KeepAwakeState, keep_awake::KeepAwake};
+
 use super::*;
 
 #[test]
@@ -12,6 +14,10 @@ fn status_names_failing_cleanup() {
         cleanup_error: Some("Automatic cleanup failed 2 consecutive passes".into()),
         hub: None,
         paused: None,
+        keep_awake: KeepAwakeState {
+            configured: KeepAwake::Off,
+            caffeine: None,
+        },
         work_memory: NO_LIMIT,
     };
     let message = status_message(&status);
@@ -47,6 +53,10 @@ fn status_names_why_the_link_to_the_hub_is_down() {
             availability: None,
         }),
         paused: None,
+        keep_awake: KeepAwakeState {
+            configured: KeepAwake::Off,
+            caffeine: None,
+        },
         work_memory: NO_LIMIT,
     };
     let message = status_message(&status);
@@ -71,6 +81,10 @@ fn status_says_since_when_the_machine_is_paused() {
         cleanup_error: None,
         hub: None,
         paused: Some(since),
+        keep_awake: KeepAwakeState {
+            configured: KeepAwake::Off,
+            caffeine: None,
+        },
         work_memory: NO_LIMIT,
     };
     let message = status_message(&status);
