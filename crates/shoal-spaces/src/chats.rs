@@ -481,7 +481,7 @@ fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
     mut chat: Chat,
-    parent: Option<(SpaceId, super::spaces::Removing)>,
+    parent: Option<(SpaceId, super::removing::Removing)>,
 ) -> Result<Chat> {
     let workspace = chat.workdir.workspace().map(|workspace| &workspace.id);
     ensure_place_free(tx, chat.repository_id.as_ref(), workspace)?;

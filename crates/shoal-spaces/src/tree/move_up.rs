@@ -10,7 +10,7 @@ use shoal_store::Write;
 
 use crate::daemon::Restack;
 
-use crate::{model::SpaceRef, spaces::Removing};
+use crate::{model::SpaceRef, removing::Removing};
 
 impl Spaces {
     /// Returns the space it is below now. A workspace whose branch builds on

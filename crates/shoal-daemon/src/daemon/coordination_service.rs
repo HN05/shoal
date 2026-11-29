@@ -35,7 +35,7 @@ use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use crate::{
     config::{Config, Effective},
-    daemon::{alerts::NewAlert, manager::Manager, scope::Caller, spaces::Removing},
+    daemon::{alerts::NewAlert, manager::Manager, removing::Removing, scope::Caller},
     repository::Selector,
 };
 

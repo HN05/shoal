@@ -16,7 +16,7 @@ pub(crate) use shoal_daemon_base::{
 pub(crate) use shoal_leases::{allocation, resources};
 pub(crate) use shoal_spaces::{
     conversions, holds, hub_moves, imported_sessions, moves, ownership, progress, ready_marks,
-    restore, space_processes, spaces, starts, tree,
+    removing, restore, space_processes, spaces, starts, tree,
 };
 pub use shoal_spaces::{workspace, workspace_files};
 // The daemon's tests reach the spaces' modules, and those of the services

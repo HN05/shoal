@@ -75,7 +75,7 @@ impl Manager {
             paths.clone(),
         ));
         let file_access = Arc::new(super::file_access::FileAccess::default());
-        let space_removals = crate::daemon::spaces::Removing::default();
+        let space_removals = crate::daemon::removing::Removing::default();
         let space_records: Arc<dyn shoal_spaces::daemon::Records> =
             Arc::new(super::space_service::SpaceRecords {
                 coordination: super::coordination_service::CoordinationRecords(
