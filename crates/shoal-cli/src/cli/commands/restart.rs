@@ -2,10 +2,15 @@
 use anyhow::Result;
 use futures_util::{StreamExt, stream::FuturesUnordered};
 
-use crate::client::output::agents::Restarted;
+use crate::client::output::agents::{Restart, Restarted};
 use crate::{
     agent::Agent,
-    cli::{args::SpaceTargets, context::Context, ui::Acting},
+    cli::{
+        args::{SpaceTargets, sessions::RestartArgs},
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
+        ui::Acting,
+    },
     config::permissions::PermissionChange,
     model::{AgentRestart, RestartOutcome},
 };
@@ -24,8 +29,13 @@ use progress::Progress;
 /// daemon's long-lived connections until the daemon answers.
 const PARALLEL_RESTARTS: usize = 16;
 
+impl LeafCommand for RestartArgs {
+    const PATH: &'static [&'static str] = &["restart"];
+    type Output = Restart;
+}
+
 pub(super) async fn run(
-    ctx: &Context,
+    ctx: &CommandContext<RestartArgs>,
     targets: SpaceTargets,
     agent: Option<Agent>,
     restart: AgentRestart,

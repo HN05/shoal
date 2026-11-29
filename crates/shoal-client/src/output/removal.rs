@@ -4,7 +4,7 @@ use shoal_protocol::space_names::SpaceName;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{batch::Failure, outputs};
+use crate::output::{batch::Failure, one_of, outputs};
 use shoal_protocol::{model::SpaceHold, removal::RemovalResult};
 
 /// A removed space, or one being removed, and the holds it had.
@@ -49,6 +49,17 @@ pub struct BackgroundRemoval {
 pub struct Removals {
     pub removed: Vec<Removed>,
     pub failed: Vec<Failure>,
+}
+
+one_of! {
+    /// What `shoal rm` prints: the space it removed, the spaces it removed
+    /// or failed to, or the queued launch it removed.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum Removal {
+        Several(Removals),
+        One(Removed),
+        Dequeued(shoal_protocol::model::QueueEntry),
+    }
 }
 
 outputs!(shoal_protocol::absorb::Absorbed, Removed, Removals);

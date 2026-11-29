@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RunOrigin": {
+      "enum": [
+        "source",
+        "manual"
+      ],
+      "type": "string"
+    },
+    "RunOutcome": {
+      "enum": [
+        "started",
+        "queued",
+        "skipped",
+        "duplicate",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "SourceKind": {
+      "enum": [
+        "timer",
+        "webhook"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "TriggerRun": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "origin": {
+          "$ref": "#/$defs/RunOrigin"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "queue_entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueEntryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "origin",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "TriggerStatus": {
+      "properties": {
+        "last_run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TriggerRun"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "next_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/SourceKind"
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "paused"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/TriggerStatus"
+  },
+  "title": "Array_of_TriggerStatus",
+  "type": "array"
+}

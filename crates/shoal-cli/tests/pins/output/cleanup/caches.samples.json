@@ -1,0 +1,295 @@
+[
+  {
+    "branches": [],
+    "caches": [
+      {
+        "caches": [],
+        "outcome": "emptied",
+        "repository": "repository 0",
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+      },
+      {
+        "caches": [],
+        "outcome": "busy",
+        "repository": "repository 1",
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+      },
+      {
+        "error": "error 2",
+        "outcome": "failed",
+        "repository": "repository 2",
+        "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+      }
+    ],
+    "dry_run": true,
+    "kept": [
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "preparing"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "completed"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "waiting_thread"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "pr_proposal"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "push_request"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "queued_agent"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "agent_running"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "chat_running"
+        },
+        "space": "laptop"
+      }
+    ],
+    "removed": [],
+    "removed_ids": [],
+    "retained": []
+  },
+  {
+    "branches": [],
+    "caches": [],
+    "dry_run": false,
+    "kept": [
+      {
+        "reason": {
+          "reason": "held"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "converting"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "merge_runs"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "pr_watch"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "ancestor_completed",
+          "workspace": "workspace 5"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "issue"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "recovering"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "running_commands"
+        },
+        "space": "Plan"
+      }
+    ],
+    "removed": [],
+    "removed_ids": [],
+    "retained": []
+  },
+  {
+    "branches": [],
+    "caches": [],
+    "dry_run": true,
+    "kept": [
+      {
+        "reason": {
+          "reason": "permits"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "simulators"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "containers"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "parent_agent_running"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "missing_directory"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "dirty"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "commits": 11,
+          "reason": "unpushed"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "processes": [],
+          "reason": "directory_processes"
+        },
+        "space": "fix-login"
+      }
+    ],
+    "removed": [],
+    "removed_ids": [],
+    "retained": []
+  },
+  {
+    "branches": [],
+    "caches": [],
+    "dry_run": false,
+    "kept": [
+      {
+        "reason": {
+          "reason": "idle_disabled"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "error": "error 4",
+          "reason": "inspection_failed"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "minutes": 8,
+          "reason": "idle"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "integrated": true,
+          "reason": "completed"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "ready"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "stopping"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "removing"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "reconciling"
+        },
+        "space": "laptop"
+      }
+    ],
+    "removed": [],
+    "removed_ids": [],
+    "retained": []
+  },
+  {
+    "branches": [],
+    "caches": [],
+    "dry_run": true,
+    "kept": [
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "restoring"
+        },
+        "space": "laptop"
+      },
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "updating"
+        },
+        "space": "Plan"
+      },
+      {
+        "reason": {
+          "reason": "not_ready",
+          "state": "failed"
+        },
+        "space": "fix-login"
+      }
+    ],
+    "removed": [],
+    "removed_ids": [],
+    "retained": []
+  }
+]

@@ -1,0 +1,351 @@
+[
+  [
+    {
+      "agent": "agent 0",
+      "created_at": 1795900000,
+      "execution": "execution 0",
+      "held_by": {
+        "limit": "rate_limited",
+        "reason": "upstream_limit",
+        "until": 1795900000
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "issue_title": "issue_title 0",
+      "job": {
+        "job": {
+          "handle": "handle 0",
+          "id": 3,
+          "labels": [],
+          "name": "fix-login",
+          "run": 3
+        },
+        "run": {
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+          "trigger": {
+            "pull": {
+              "number": 3
+            }
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2765"
+        }
+      },
+      "kind": "launch",
+      "mode": "mode 0",
+      "name": "fix-login",
+      "narrowing": {
+        "admin": "deny",
+        "api_writes": "propose",
+        "ci_approve": "direct",
+        "daemon": "deny",
+        "decide": "deny",
+        "issue_open": "propose",
+        "issue_other_repositories": "deny",
+        "limits": "deny",
+        "merge": "gate",
+        "notifications": "direct",
+        "pr_open": "direct",
+        "pr_review": "deny",
+        "push": "deny",
+        "triggers": "deny",
+        "user_holds": "deny"
+      },
+      "opens": "opens 0",
+      "position": 3,
+      "queued_by": "queued_by 0",
+      "rank": {
+        "priority": 3,
+        "priority_from": {
+          "dependency": "blocked",
+          "from": "from 0"
+        },
+        "tier": "new",
+        "tier_from": {
+          "dependency": "parent",
+          "from": "from 0"
+        }
+      },
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "state": "queued"
+    },
+    {
+      "agent": "agent 1",
+      "base": "base 1",
+      "blockers": [
+        "blockers 1"
+      ],
+      "command": "command 1",
+      "created_at": 1795900060,
+      "error": "error 1",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "issue_title": "issue_title 1",
+      "kind": "restore",
+      "name": "laptop",
+      "position": 4,
+      "repository_id": null,
+      "space_id": null,
+      "state": "starting",
+      "waits_for_update": true
+    },
+    {
+      "agent": "agent 2",
+      "created_at": 1795900120,
+      "held_by": {
+        "reason": "disk"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "issue_title": "issue_title 2",
+      "job": {
+        "default_branch": true,
+        "job": {
+          "handle": "handle 2",
+          "id": 5,
+          "labels": [],
+          "name": "Plan",
+          "run": 5
+        },
+        "run": {
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+          "reference": "reference 2",
+          "trigger": "other",
+          "url": "https://git.example.com/owner/repo/actions/runs/2767",
+          "workflow": "workflow 2"
+        },
+        "space_ids": [
+          "space_ids 2"
+        ]
+      },
+      "kind": "job",
+      "name": "Plan",
+      "narrowing": {
+        "admin": "direct"
+      },
+      "position": 5,
+      "rank": {
+        "priority": 5,
+        "shared_areas": [
+          {
+            "area": "area 2",
+            "spaces": []
+          }
+        ],
+        "tier": "started"
+      },
+      "repository_id": null,
+      "space_id": null,
+      "state": "failed"
+    },
+    {
+      "agent": "agent 3",
+      "created_at": 1795900180,
+      "held_by": {
+        "reason": "max_heavy_agents"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "issue_title": "issue_title 3",
+      "job": {
+        "job": {
+          "handle": "handle 3",
+          "id": 6,
+          "labels": [],
+          "name": "fix-login",
+          "run": 6
+        },
+        "run": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "trigger": {
+            "branch": "main"
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2768"
+        }
+      },
+      "kind": "command",
+      "name": "fix-login",
+      "narrowing": {
+        "issue_other_repositories": "propose",
+        "push": "propose"
+      },
+      "position": 6,
+      "rank": {
+        "priority": 6,
+        "priority_from": {
+          "dependency": "stacked",
+          "from": "from 3"
+        },
+        "tier": "finishing",
+        "tier_from": {
+          "dependency": "lease",
+          "from": "from 3"
+        }
+      },
+      "repository_id": null,
+      "space_id": null,
+      "state": "queued"
+    },
+    {
+      "agent": "agent 4",
+      "created_at": 1795900240,
+      "held_by": {
+        "reason": "max_jobs"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "issue_title": "issue_title 4",
+      "kind": "seed_build",
+      "name": "laptop",
+      "narrowing": {
+        "issue_other_repositories": "gate",
+        "push": "gate"
+      },
+      "position": 7,
+      "rank": {
+        "priority": 7,
+        "priority_from": {
+          "dependency": "serves",
+          "from": "from 4"
+        },
+        "tier": "started",
+        "tier_from": {
+          "dependency": "thread",
+          "from": "from 4"
+        }
+      },
+      "repository_id": null,
+      "space_id": null,
+      "state": "starting"
+    },
+    {
+      "agent": "agent 5",
+      "created_at": 1795900300,
+      "held_by": {
+        "reason": "repository_limit"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "issue_title": "issue_title 5",
+      "kind": "launch",
+      "name": "Plan",
+      "narrowing": {
+        "issue_other_repositories": "direct",
+        "push": "direct"
+      },
+      "position": 8,
+      "repository_id": null,
+      "space_id": null,
+      "state": "failed"
+    },
+    {
+      "agent": "agent 6",
+      "created_at": 1795900360,
+      "held_by": {
+        "reason": "permits"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "issue_title": "issue_title 6",
+      "kind": "restore",
+      "name": "fix-login",
+      "position": 9,
+      "repository_id": null,
+      "space_id": null,
+      "state": "queued"
+    },
+    {
+      "agent": "agent 7",
+      "created_at": 1795900420,
+      "held_by": {
+        "ahead": 10,
+        "reason": "ranked_behind"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "issue_title": "issue_title 7",
+      "kind": "job",
+      "name": "laptop",
+      "position": 10,
+      "repository_id": null,
+      "space_id": null,
+      "state": "starting"
+    }
+  ],
+  {
+    "agent": "agent 1",
+    "created_at": 1795900060,
+    "held_by": {
+      "behind": "behind 1",
+      "reason": "memory_kept"
+    },
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "issue_title": "issue_title 1",
+    "kind": "restore",
+    "name": "laptop",
+    "position": 4,
+    "repository_id": null,
+    "space_id": null,
+    "state": "starting"
+  },
+  [
+    {
+      "agent": "agent 2",
+      "created_at": 1795900120,
+      "held_by": {
+        "reason": "reading"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "issue_title": "issue_title 2",
+      "kind": "job",
+      "name": "Plan",
+      "position": 5,
+      "repository_id": null,
+      "space_id": null,
+      "state": "failed"
+    },
+    {
+      "agent": "agent 3",
+      "created_at": 1795900180,
+      "held_by": {
+        "busy": 6,
+        "level": 6,
+        "reason": "cpu"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "issue_title": "issue_title 3",
+      "kind": "command",
+      "name": "fix-login",
+      "position": 6,
+      "repository_id": null,
+      "space_id": null,
+      "state": "queued"
+    },
+    {
+      "agent": "agent 4",
+      "created_at": 1795900240,
+      "held_by": {
+        "left": 7,
+        "needed": 7,
+        "reason": "memory"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "issue_title": "issue_title 4",
+      "kind": "seed_build",
+      "name": "laptop",
+      "position": 7,
+      "repository_id": null,
+      "space_id": null,
+      "state": "starting"
+    },
+    {
+      "agent": "agent 5",
+      "created_at": 1795900300,
+      "held_by": {
+        "limit": "exhausted",
+        "reason": "upstream_limit",
+        "until": 1795900300
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "issue_title": "issue_title 5",
+      "kind": "launch",
+      "name": "Plan",
+      "position": 8,
+      "repository_id": null,
+      "space_id": null,
+      "state": "failed"
+    }
+  ]
+]

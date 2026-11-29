@@ -8,7 +8,11 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::client::output::agents::{Agent, Interrupted};
 use crate::{
-    cli::{context::Context, ui},
+    cli::{
+        args::lifecycle::StopArgs,
+        context::{CommandContext, Context},
+        ui,
+    },
     model::{RunningAgent, Space},
     protocol::ConfigTarget,
     sessions::Origin,
@@ -16,7 +20,10 @@ use crate::{
 };
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-pub(super) async fn interrupt(ctx: &Context, selected: Vec<SpaceSelector>) -> Result<i32> {
+pub(super) async fn interrupt(
+    ctx: &CommandContext<StopArgs>,
+    selected: Vec<SpaceSelector>,
+) -> Result<i32> {
     let selected = ui::select_spaces(ctx, selected, false, &typing()).await?;
     let spaces = super::stop::resolve(ctx, selected, false).await?;
     if crate::process::scoped::inherits_scope(&ctx.paths.state) {

@@ -7,12 +7,16 @@ use shoal_protocol::{
 };
 
 use crate::{
-    cli::{context::Context, output::Style},
+    cli::{args::lifecycle::StopArgs, context::CommandContext, output::Style},
     client::output::agents::SpaceStopped,
     protocol::{QueuedLaunches, UntrackedProcesses},
 };
 
-pub(super) async fn stop_one(ctx: &Context, space: &Listed, yes: bool) -> Result<Option<Queued>> {
+pub(super) async fn stop_one(
+    ctx: &CommandContext<StopArgs>,
+    space: &Listed,
+    yes: bool,
+) -> Result<Option<Queued>> {
     let selector = SpaceSelector::id(&space.space.id);
     // A process here is none of that machine's.
     let processes = UntrackedProcesses::Stop { requester: None };

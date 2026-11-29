@@ -1,0 +1,115 @@
+[
+  {
+    "failed": [],
+    "pending": [
+      {
+        "agent": "agent 0",
+        "space": "fix-login",
+        "waits": {
+          "kind": "turn"
+        }
+      },
+      {
+        "agent": "agent 1",
+        "machine": "laptop",
+        "space": "laptop",
+        "waits": {
+          "kind": "line"
+        }
+      },
+      {
+        "agent": "agent 2",
+        "space": "Plan",
+        "waits": {
+          "issue": "issue 2",
+          "kind": "processes"
+        }
+      }
+    ],
+    "restarted": [
+      {
+        "agent": "agent 0",
+        "place": {
+          "host": "herdr",
+          "nested": {
+            "data": {
+              "key0": "data 0"
+            },
+            "group": "group 0",
+            "host": "rex",
+            "instance": "instance 0"
+          },
+          "owned": true,
+          "place": "place 0"
+        },
+        "space": "fix-login"
+      },
+      {
+        "agent": null,
+        "machine": "laptop",
+        "space": "laptop"
+      },
+      {
+        "agent": null,
+        "place": {
+          "host": "zmx",
+          "nested": {
+            "host": "tmux"
+          }
+        },
+        "space": "Plan"
+      },
+      {
+        "agent": null,
+        "place": {
+          "host": "zellij",
+          "nested": {
+            "host": "terminal"
+          }
+        },
+        "space": "fix-login"
+      }
+    ],
+    "skipped": [
+      {
+        "agent": "agent 0",
+        "reason": "reason 0",
+        "space": "fix-login"
+      },
+      {
+        "agent": null,
+        "machine": "laptop",
+        "reason": "reason 1",
+        "space": "laptop"
+      }
+    ]
+  },
+  {
+    "cancelled": [
+      {
+        "space": "laptop"
+      },
+      {
+        "machine": "Plan",
+        "space": "Plan"
+      }
+    ],
+    "unrecorded": []
+  },
+  {
+    "failed": [],
+    "interrupted": true,
+    "restarted": [],
+    "skipped": []
+  },
+  {
+    "cancelled": [],
+    "failed": [
+      {
+        "error": "error 3",
+        "workspace": "workspace 3"
+      }
+    ],
+    "unrecorded": []
+  }
+]

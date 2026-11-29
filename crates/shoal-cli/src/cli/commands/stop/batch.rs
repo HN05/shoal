@@ -4,7 +4,11 @@ use futures_util::future::join_all;
 
 use crate::client::output::agents::{CancelledRun, StoppedSpaces};
 use crate::{
-    cli::{context::Context, ui},
+    cli::{
+        args::lifecycle::StopArgs,
+        context::{CommandContext, Context},
+        ui,
+    },
     model::{QueueEntry, Space},
     protocol::QueuedLaunches,
 };
@@ -17,7 +21,7 @@ use super::{
 
 /// The daemon selects the spaces while no restore or launch can move between
 /// the queue and its agent.
-pub(super) async fn stop_all(ctx: &Context) -> Result<i32> {
+pub(super) async fn stop_all(ctx: &CommandContext<StopArgs>) -> Result<i32> {
     let running = crate::client::stopping::targets(&ctx.paths).await?;
     // A scoped process that cleared its token gets every space from the
     // daemon, its own among them.
@@ -30,7 +34,7 @@ pub(super) async fn stop_all(ctx: &Context) -> Result<i32> {
     stop_each(ctx, &running, "--all", false).await
 }
 
-pub(super) fn nothing_to_stop(ctx: &Context) -> Result<i32> {
+pub(super) fn nothing_to_stop(ctx: &CommandContext<StopArgs>) -> Result<i32> {
     ctx.emit(
         "No running agents or commands",
         StoppedSpaces {
@@ -46,7 +50,7 @@ pub(super) fn nothing_to_stop(ctx: &Context) -> Result<i32> {
 /// One failure does not keep the others running. `restore` is what the hint to
 /// continue them passes `shoal resume`; empty, it names each one.
 pub(super) async fn stop_each(
-    ctx: &Context,
+    ctx: &CommandContext<StopArgs>,
     spaces: &[Space],
     restore: &str,
     acknowledge_unproven: bool,

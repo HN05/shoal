@@ -3,12 +3,26 @@ use anyhow::Result;
 use shoal_workers::hosting;
 
 use super::lookup::named;
-use crate::cli::context::Context;
+use crate::cli::{
+    args::sessions::{DemoScreenArgs, DemoSendArgs},
+    context::CommandContext,
+    leaf::LeafCommand,
+};
 use crate::client::output::demo::{Screen, Sent};
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for DemoScreenArgs {
+    const PATH: &'static [&'static str] = &["demo", "screen"];
+    type Output = Screen;
+}
+
+impl LeafCommand for DemoSendArgs {
+    const PATH: &'static [&'static str] = &["demo", "send"];
+    type Output = Sent;
+}
+
 pub(super) async fn screen(
-    ctx: &Context,
+    ctx: &CommandContext<DemoScreenArgs>,
     workspace: Option<SpaceSelector>,
     name: &str,
     lines: usize,
@@ -20,12 +34,12 @@ pub(super) async fn screen(
         name: name.to_owned(),
         screen: text.clone(),
     };
-    ctx.show(&shown, |_| outln!("{text}"))?;
+    ctx.show(shown, |_| outln!("{text}"))?;
     Ok(0)
 }
 
 pub(super) async fn send(
-    ctx: &Context,
+    ctx: &CommandContext<DemoSendArgs>,
     workspace: Option<SpaceSelector>,
     name: &str,
     keys: &str,

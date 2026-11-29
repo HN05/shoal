@@ -7,7 +7,9 @@ use super::lookup::{running, scope};
 use crate::client::output::demo::Listing;
 use crate::{
     cli::{
-        context::Context,
+        args::sessions::DemoLsArgs,
+        context::CommandContext,
+        leaf::LeafCommand,
         output::{Palette, Style},
         ui,
     },
@@ -16,7 +18,15 @@ use crate::{
 use shoal_protocol::demos::Preset;
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn list(ctx: &Context, workspace: Option<SpaceSelector>) -> Result<i32> {
+impl LeafCommand for DemoLsArgs {
+    const PATH: &'static [&'static str] = &["demo", "ls"];
+    type Output = Listing;
+}
+
+pub(super) async fn list(
+    ctx: &CommandContext<DemoLsArgs>,
+    workspace: Option<SpaceSelector>,
+) -> Result<i32> {
     let workspace = scope(ctx, workspace).await?;
     let configured = match &workspace {
         Some(workspace) => {
@@ -36,7 +46,7 @@ pub(super) async fn list(ctx: &Context, workspace: Option<SpaceSelector>) -> Res
         configured,
     };
     let rows = listing_rows(&listing, Palette::stdout(ctx.json));
-    ctx.show(&listing, |_| {
+    ctx.show(listing, |_| {
         for row in &rows {
             outln!("{row}");
         }

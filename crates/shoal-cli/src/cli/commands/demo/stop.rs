@@ -4,7 +4,9 @@ use anyhow::Result;
 use crate::client::output::demo::Stopping;
 use crate::{
     cli::{
-        context::Context,
+        args::sessions::DemoStopArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::Style,
         ui::{self, Acting, Fallback},
     },
@@ -13,8 +15,13 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for DemoStopArgs {
+    const PATH: &'static [&'static str] = &["demo", "stop"];
+    type Output = Stopping;
+}
+
 pub(super) async fn stop(
-    ctx: &Context,
+    ctx: &CommandContext<DemoStopArgs>,
     workspace: Option<SpaceSelector>,
     name: Option<String>,
 ) -> Result<i32> {

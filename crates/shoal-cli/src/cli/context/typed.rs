@@ -30,6 +30,18 @@ impl Context {
     }
 }
 
+#[cfg(test)]
+impl Context {
+    /// This context, typed by the leaf command `C`, for a test that has no
+    /// arguments to parse.
+    pub(in crate::cli) fn typed_as<C: LeafCommand>(self) -> CommandContext<C> {
+        CommandContext {
+            context: self,
+            command: PhantomData,
+        }
+    }
+}
+
 impl<C> Deref for CommandContext<C> {
     type Target = Context;
 

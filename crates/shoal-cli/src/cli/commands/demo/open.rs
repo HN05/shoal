@@ -8,8 +8,9 @@ use super::{
     presets,
 };
 use crate::cli::{
+    args::sessions::DemoArgs,
     commands::viewer::{self, Viewed},
-    context::Context,
+    context::{CommandContext, Context},
     output::Palette,
     ui,
 };
@@ -17,7 +18,7 @@ use shoal_protocol::demos::{Kind, Running};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn open(
-    ctx: &Context,
+    ctx: &CommandContext<DemoArgs>,
     name: Option<String>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
@@ -35,7 +36,11 @@ pub(super) async fn open(
     Ok(0)
 }
 
-async fn open_elsewhere(ctx: &Context, demo: Running, machine: &str) -> Result<i32> {
+async fn open_elsewhere(
+    ctx: &CommandContext<DemoArgs>,
+    demo: Running,
+    machine: &str,
+) -> Result<i32> {
     match demo.kind {
         Kind::Terminal => show_elsewhere(ctx, demo, machine).await,
         Kind::Server | Kind::Web | Kind::Simulator => forward(ctx, demo, machine).await,

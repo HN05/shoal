@@ -12,7 +12,7 @@ use crate::cli::{
         items::{ItemArgs, ItemWord, ItemsCommand, ViewArgs},
         lifecycle::{LifecycleCommand, RmArgs, StopArgs},
         repository::{RepoCommand, RepoMenuArgs, RepoSyncArgs, RepositoryCommand},
-        sessions::SessionsCommand,
+        sessions::{AttachArgs, DemoArgs, SessionsCommand},
         space::SpaceCommand,
         workspace::{AdoptArgs, CdArgs, WorkspaceCommand},
     },
@@ -149,10 +149,10 @@ fn chat_action(action: Action, chat: SpaceSelector) -> Result<Command> {
             confirmation: ConfirmationArgs::default(),
             wait: false,
         })),
-        Action::Attach => Command::Sessions(SessionsCommand::Attach {
+        Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
             target: chat,
             session: None,
-        }),
+        })),
         Action::Stop => stop(chat),
         _ => anyhow::bail!("this action acts only on workspaces"),
     })
@@ -176,10 +176,12 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                 approvals::decide_listed(ctx, number, created_at).await?,
             ));
         }
-        Row::NeedsInput(space) | Row::Asleep(space) => Command::Sessions(SessionsCommand::Attach {
-            target: Some(SpaceSelector::Id(space)),
-            session: None,
-        }),
+        Row::NeedsInput(space) | Row::Asleep(space) => {
+            Command::Sessions(SessionsCommand::Attach(AttachArgs {
+                target: Some(SpaceSelector::Id(space)),
+                session: None,
+            }))
+        }
         Row::Failed(space) | Row::Blocked(space) | Row::Elsewhere(space) => {
             Command::Space(SpaceCommand::Status {
                 space: Some(space.to_string()),
@@ -204,21 +206,21 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
         Row::Ready { space, url: None } => {
             match chat_id(ctx, Some(&SpaceSelector::id(&space))).await? {
                 // A chat marked itself, so its agent says what is ready.
-                Some(chat) => Command::Sessions(SessionsCommand::Attach {
+                Some(chat) => Command::Sessions(SessionsCommand::Attach(AttachArgs {
                     target: Some(SpaceSelector::Id(chat)),
                     session: None,
-                }),
+                })),
                 None => Command::Space(SpaceCommand::Status {
                     space: Some(space.to_string()),
                     item: None,
                 }),
             }
         }
-        Row::Demo { workspace, name } => Command::Sessions(SessionsCommand::Demo {
+        Row::Demo { workspace, name } => Command::Sessions(SessionsCommand::Demo(DemoArgs {
             command: None,
             name: Some(name),
             workspace: Some(SpaceSelector::Id(workspace)),
-        }),
+        })),
         Row::Untracked(path) => Command::Workspace(WorkspaceCommand::Adopt(AdoptArgs {
             path,
             repository: None,
@@ -283,10 +285,10 @@ async fn workspace_command(
             item: None,
         }),
         Action::Stop => stop(workspace),
-        Action::Attach => Command::Sessions(SessionsCommand::Attach {
+        Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
             target: workspace,
             session: None,
-        }),
+        })),
         Action::Diff => Command::Changes(ChangesCommand::Diff {
             workspace,
             thread: None,

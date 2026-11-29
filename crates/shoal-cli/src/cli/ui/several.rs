@@ -6,10 +6,11 @@ use anyhow::{Result, ensure};
 use super::{Entries, confirm, entry_id, picker_output};
 use crate::{
     cli::{
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::Prints,
         output::{Palette, Style},
     },
-    client::output::{Output, batch::Failure},
+    client::output::batch::Failure,
 };
 
 /// Tab and Shift-Tab select or clear the highlighted entry without moving
@@ -174,15 +175,15 @@ impl<T> Report<T> {
 
     /// Print `summary` unless it is empty, or with `--json` what `output`
     /// makes of the items acted on and failed on, exiting 1 when any failed.
-    pub fn finish<O: Output>(
+    pub(in crate::cli) fn finish<C: Prints<O>, O>(
         self,
-        ctx: &Context,
+        ctx: &CommandContext<C>,
         summary: &str,
         output: impl FnOnce(Vec<T>, Vec<Failure>) -> O,
     ) -> Result<i32> {
         let code = if self.failed.is_empty() { 0 } else { 1 };
         if ctx.json {
-            ctx.show(&output(self.done, self.failed), |_| {})?;
+            ctx.show(output(self.done, self.failed), |_| {})?;
         } else if !summary.is_empty() {
             outln!("{summary}");
         }

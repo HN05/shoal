@@ -1,0 +1,166 @@
+[
+  {
+    "children": [
+      {
+        "branch": "fix-login",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "fix-login"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "kind": "chat",
+        "name": "laptop"
+      },
+      {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "kind": "workspace",
+        "name": "Plan"
+      }
+    ],
+    "into": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "kind": "workspace",
+      "name": "fix-login"
+    },
+    "links": {
+      "assignees": [
+        {
+          "account": "user",
+          "added": true,
+          "url": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "account": "agent",
+          "added": false,
+          "url": "https://git.example.com/owner/repo/issues/13"
+        }
+      ],
+      "issues": [
+        {
+          "kind": "issue",
+          "url": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "kind": "pr",
+          "title": "title 1",
+          "url": "https://git.example.com/owner/repo/pulls/13"
+        },
+        {
+          "kind": "ci",
+          "url": "https://git.example.com/owner/repo/actions/runs/14"
+        }
+      ],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "merge": {
+      "branch": "fix-login",
+      "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+      "into": "into 0",
+      "method": "merge",
+      "updated": true
+    },
+    "space": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "kind": "workspace",
+      "name": "fix-login"
+    }
+  },
+  {
+    "carried": [
+      "carried 1"
+    ],
+    "discarded": true,
+    "files": [
+      "files 1"
+    ],
+    "into": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "kind": "chat",
+      "name": "laptop"
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "space": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "kind": "chat",
+      "name": "laptop"
+    },
+    "threads": [
+      {
+        "item": 4,
+        "number": "4.4",
+        "space_number": 4
+      }
+    ],
+    "warnings": [
+      "warnings 1"
+    ],
+    "withdrawn": [
+      {
+        "item": 4,
+        "number": "4.4",
+        "space_number": 4
+      }
+    ]
+  },
+  {
+    "into": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "workspace",
+      "name": "Plan"
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "merge": {
+      "branch": "fix-login",
+      "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+      "commits": [
+        "commits 2"
+      ],
+      "into": "into 2",
+      "method": "rebase",
+      "updated": true
+    },
+    "space": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "workspace",
+      "name": "Plan"
+    }
+  },
+  {
+    "into": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "kind": "chat",
+      "name": "fix-login"
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "merge": {
+      "branch": "main",
+      "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "into": "into 3",
+      "method": "squash",
+      "updated": false
+    },
+    "space": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "kind": "chat",
+      "name": "fix-login"
+    }
+  }
+]

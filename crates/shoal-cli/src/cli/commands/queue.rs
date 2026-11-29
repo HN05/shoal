@@ -7,20 +7,44 @@ mod selection;
 
 use anyhow::Result;
 
-use crate::cli::{args::sessions::QueueCommand, context::Context};
+use crate::cli::{
+    args::sessions::{QueueArgs, QueueCancelArgs, QueueCommand, QueueStartArgs},
+    context::Context,
+    leaf::LeafCommand,
+};
+use crate::client::output::queue::Queue;
+use crate::model::QueueEntry;
 
-pub(super) async fn run(
-    ctx: &Context,
-    command: Option<QueueCommand>,
-    repository: Option<String>,
-    print: bool,
-) -> Result<i32> {
-    match command {
-        None if repository.is_none() && !print && ctx.interactive_output() => {
-            menu::choose(ctx).await
+/// Its picker starts or cancels the entry picked, which prints that entry.
+impl LeafCommand for QueueArgs {
+    const PATH: &'static [&'static str] = &["queue"];
+    type Output = Queue;
+}
+
+impl LeafCommand for QueueStartArgs {
+    const PATH: &'static [&'static str] = &["queue", "start"];
+    type Output = QueueEntry;
+}
+
+impl LeafCommand for QueueCancelArgs {
+    const PATH: &'static [&'static str] = &["queue", "cancel"];
+    type Output = QueueEntry;
+}
+
+pub(super) async fn run(ctx: Context, args: QueueArgs) -> Result<i32> {
+    match args.command {
+        Some(QueueCommand::Start(start)) => {
+            changes::start(&ctx.typed(&start), start.entry, start.attach).await
         }
-        None => listing::list(ctx, repository).await,
-        Some(QueueCommand::Start { entry, attach }) => changes::start(ctx, entry, attach).await,
-        Some(QueueCommand::Cancel { entry }) => changes::cancel(ctx, entry).await,
+        Some(QueueCommand::Cancel(cancel)) => {
+            changes::cancel(&ctx.typed(&cancel), cancel.entry).await
+        }
+        None => {
+            let ctx = ctx.typed(&args);
+            match args.repository.is_none() && !args.print && ctx.interactive_output() {
+                true => menu::choose(&ctx).await,
+                false => listing::list(&ctx, args.repository).await,
+            }
+        }
     }
 }

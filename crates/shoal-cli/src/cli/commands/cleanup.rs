@@ -3,8 +3,11 @@ use anyhow::{Context as _, Result, ensure};
 
 use crate::{
     cli::{
-        args::lifecycle::{CleanupArgs, CleanupKind},
-        context::Context,
+        args::lifecycle::{
+            CleanupArgs, CleanupBranchesArgs, CleanupCachesArgs, CleanupKind, CleanupSpacesArgs,
+        },
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
         output::{Palette, Style},
         ui,
     },
@@ -16,37 +19,61 @@ use super::branches;
 use crate::client::output::cleanup::Report;
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn run(
-    ctx: &Context,
-    kind: Option<CleanupKind>,
-    args: CleanupArgs,
-) -> Result<i32> {
-    let report = match kind {
-        None => everything(ctx, &args).await?,
-        Some(CleanupKind::Spaces { spaces }) => {
-            let spaces = if spaces.is_empty() {
-                Pick::All
-            } else {
-                Pick::Only(space_ids(ctx, &spaces).await?)
+impl LeafCommand for CleanupArgs {
+    const PATH: &'static [&'static str] = &["cleanup"];
+    type Output = Report;
+}
+
+impl LeafCommand for CleanupSpacesArgs {
+    const PATH: &'static [&'static str] = &["cleanup", "spaces"];
+    type Output = Report;
+}
+
+impl LeafCommand for CleanupBranchesArgs {
+    const PATH: &'static [&'static str] = &["cleanup", "branches"];
+    type Output = Report;
+}
+
+impl LeafCommand for CleanupCachesArgs {
+    const PATH: &'static [&'static str] = &["cleanup", "caches"];
+    type Output = Report;
+}
+
+pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupArgs) -> Result<i32> {
+    match kind {
+        None => {
+            let ctx = ctx.typed(&args);
+            let report = everything(&ctx, &args).await?;
+            show(&ctx, report)
+        }
+        Some(CleanupKind::Spaces(spaces)) => {
+            let ctx = ctx.typed(&spaces);
+            let spaces = match spaces.spaces.is_empty() {
+                true => Pick::All,
+                false => Pick::Only(space_ids(&ctx, &spaces.spaces).await?),
             };
             let selection = selection(&args, spaces, Pick::None);
-            Report {
-                cleanup: clean(ctx, args.dry_run, selection).await?,
+            let report = Report {
+                cleanup: clean(&ctx, args.dry_run, selection).await?,
                 branches: Vec::new(),
-            }
+            };
+            show(&ctx, report)
         }
-        Some(CleanupKind::Caches) => {
+        Some(CleanupKind::Caches(caches)) => {
+            let ctx = ctx.typed(&caches);
             let selection = selection(&args, Pick::None, Pick::All);
-            Report {
-                cleanup: clean(ctx, args.dry_run, selection).await?,
+            let report = Report {
+                cleanup: clean(&ctx, args.dry_run, selection).await?,
                 branches: Vec::new(),
-            }
+            };
+            show(&ctx, report)
         }
-        Some(CleanupKind::Branches { names, all }) => {
-            delete_branches(ctx, &args, &names, all).await?
+        Some(CleanupKind::Branches(named)) => {
+            let ctx = ctx.typed(&named);
+            let report = delete_branches(&ctx, &args, &named.names, named.all).await?;
+            show(&ctx, report)
         }
-    };
-    show(ctx, &report)
+    }
 }
 
 fn selection(args: &CleanupArgs, spaces: Pick, caches: Pick) -> Selection {
@@ -204,13 +231,15 @@ fn choices(listing: &Report) -> Vec<(String, String)> {
     spaces.chain(branches).chain(caches).collect()
 }
 
-fn show(ctx: &Context, report: &Report) -> Result<i32> {
-    let cleanup = &report.cleanup;
-    let failed = cleanup
-        .caches
-        .iter()
+fn show<C: Prints<Report>>(ctx: &CommandContext<C>, report: Report) -> Result<i32> {
+    let failed = (report.cleanup.caches.iter())
         .any(|caches| matches!(caches.emptying, Emptying::Failed { .. }));
+    let code = match report.cleanup.retained.is_empty() && !failed {
+        true => 0,
+        false => 1,
+    };
     ctx.show(report, |report| {
+        let cleanup = &report.cleanup;
         if cleanup.dry_run {
             show_listing(report);
         } else {
@@ -239,11 +268,7 @@ fn show(ctx: &Context, report: &Report) -> Result<i32> {
             }
         }
     })?;
-    Ok(if cleanup.retained.is_empty() && !failed {
-        0
-    } else {
-        1
-    })
+    Ok(code)
 }
 
 fn show_listing(report: &Report) {

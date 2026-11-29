@@ -10,12 +10,19 @@ use tokio::net::{TcpListener, TcpStream};
 
 use super::presets;
 use crate::{
-    cli::context::Context,
+    cli::{
+        args::sessions::DemoArgs,
+        context::{CommandContext, Context},
+    },
     client::{connection::CommandPaths, output::demo::Forwarding},
     demos,
 };
 
-pub(super) async fn forward(ctx: &Context, demo: Running, machine: &str) -> Result<i32> {
+pub(super) async fn forward(
+    ctx: &CommandContext<DemoArgs>,
+    demo: Running,
+    machine: &str,
+) -> Result<i32> {
     let selector = SpaceSelector::id(&demo.workspace_id);
     let (demo, port) = forwarded(&ctx.paths, demo, machine).await?;
     let listener = listen(port).await?;
@@ -26,7 +33,7 @@ pub(super) async fn forward(ctx: &Context, demo: Running, machine: &str) -> Resu
         location: local_location(&demo, local)?,
         port: local,
     };
-    ctx.show(&forwarding, |forwarding| {
+    ctx.show(forwarding.clone(), |forwarding| {
         outln!("{}", forwarding.location);
         eprintln!(
             "Forwarding demo {} of machine {}; Ctrl-C stops",

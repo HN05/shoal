@@ -10,8 +10,14 @@ pub(super) use targets::moving;
 
 use anyhow::{Result, ensure};
 
-use crate::cli::{args::transfer::MoveArgs, context::Context, ui};
+use crate::cli::{
+    args::transfer::MoveArgs,
+    context::{CommandContext, Context},
+    leaf::LeafCommand,
+    ui,
+};
 use crate::client::operations::{Following, MoveStarted};
+use crate::client::output::transfer::Move;
 use crate::protocol::operations::{Ended, Failure, OperationRef};
 use crate::transfer::{Consent, DeferredMove, MoveDestination, MoveOrder, MoveReport};
 use shoal_protocol::space_names::SpaceSelector;
@@ -19,7 +25,13 @@ use shoal_workers::following::Lines;
 
 pub(super) const STANDARD_STREAM: &str = "-";
 
-pub(super) async fn run(ctx: &Context, args: MoveArgs) -> Result<i32> {
+/// `--output -` writes the package to stdout instead.
+impl LeafCommand for MoveArgs {
+    const PATH: &'static [&'static str] = &["move"];
+    type Output = Move;
+}
+
+pub(super) async fn run(ctx: &CommandContext<MoveArgs>, args: MoveArgs) -> Result<i32> {
     let (spaces, chosen) = destination::choose(ctx, &args).await?;
     // A space that stays here keeps a parent that moved to a joined
     // machine, which keeps its ID there.
@@ -88,15 +100,14 @@ async fn runs_in(ctx: &Context, order: &MoveOrder) -> Result<Option<SpaceSelecto
     Ok((order.spaces.first()).map(SpaceSelector::id))
 }
 
-fn after_turn(ctx: &Context, deferred: &DeferredMove) -> Result<i32> {
+fn after_turn(ctx: &CommandContext<MoveArgs>, deferred: &DeferredMove) -> Result<i32> {
     let message = "The move starts once this turn ends, since it stops your agent, whose session then continues where the space goes";
-    ctx.emit(message, deferred)?;
+    ctx.emit(message, deferred.clone())?;
     Ok(0)
 }
 
-fn finish(ctx: &Context, report: MoveReport) -> Result<i32> {
-    if ctx.json {
-        outln!("{}", crate::client::output::json(&report)?);
-    }
-    Ok(if report.failed.is_empty() { 0 } else { 1 })
+fn finish(ctx: &CommandContext<MoveArgs>, report: MoveReport) -> Result<i32> {
+    let code = if report.failed.is_empty() { 0 } else { 1 };
+    ctx.show(report, |_| {})?;
+    Ok(code)
 }

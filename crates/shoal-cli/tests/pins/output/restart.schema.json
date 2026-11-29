@@ -1,0 +1,314 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "CancelledRestarts": {
+      "properties": {
+        "cancelled": {
+          "items": {
+            "$ref": "#/$defs/RestartSpace"
+          },
+          "type": "array"
+        },
+        "failed": {
+          "items": {
+            "$ref": "#/$defs/Failure"
+          },
+          "type": "array"
+        },
+        "unrecorded": {
+          "items": {
+            "$ref": "#/$defs/RestartSpace"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "cancelled",
+        "unrecorded"
+      ],
+      "type": "object"
+    },
+    "Failure": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "error"
+      ],
+      "type": "object"
+    },
+    "HostName": {
+      "enum": [
+        "herdr",
+        "rex",
+        "zmx",
+        "tmux",
+        "zellij",
+        "terminal"
+      ],
+      "type": "string"
+    },
+    "Origin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "PendingAgent": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "waits": {
+          "$ref": "#/$defs/RestartWait"
+        }
+      },
+      "required": [
+        "space",
+        "agent",
+        "waits"
+      ],
+      "type": "object"
+    },
+    "RestartSpace": {
+      "properties": {
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "space"
+      ],
+      "type": "object"
+    },
+    "RestartWait": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "turn",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "line",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "issue": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "processes",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "issue"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Restarted": {
+      "properties": {
+        "failed": {
+          "items": {
+            "$ref": "#/$defs/Failure"
+          },
+          "type": "array"
+        },
+        "interrupted": {
+          "type": "boolean"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/PendingAgent"
+          },
+          "type": "array"
+        },
+        "restarted": {
+          "items": {
+            "$ref": "#/$defs/RestartedAgent"
+          },
+          "type": "array"
+        },
+        "skipped": {
+          "items": {
+            "$ref": "#/$defs/Skipped"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "restarted",
+        "failed",
+        "skipped"
+      ],
+      "type": "object"
+    },
+    "RestartedAgent": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "place": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "space",
+        "agent"
+      ],
+      "type": "object"
+    },
+    "Skipped": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "space",
+        "agent",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "SpaceName": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Restarted"
+    },
+    {
+      "$ref": "#/$defs/CancelledRestarts"
+    }
+  ],
+  "title": "Restart"
+}

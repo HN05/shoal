@@ -3,12 +3,18 @@ use anyhow::Result;
 
 use crate::cli::{
     args::lifecycle::AbsorbArgs,
-    context::Context,
+    context::CommandContext,
+    leaf::LeafCommand,
     output::{Palette, Style},
 };
 use shoal_protocol::absorb::{Absorb, Absorbed};
 
-pub(super) async fn run(ctx: &Context, args: AbsorbArgs) -> Result<i32> {
+impl LeafCommand for AbsorbArgs {
+    const PATH: &'static [&'static str] = &["absorb"];
+    type Output = Absorbed;
+}
+
+pub(super) async fn run(ctx: &CommandContext<AbsorbArgs>, args: AbsorbArgs) -> Result<i32> {
     let request = Absorb {
         space: args.space,
         into: args.into,
@@ -20,7 +26,7 @@ pub(super) async fn run(ctx: &Context, args: AbsorbArgs) -> Result<i32> {
     let absorbed = crate::client::removal::absorb(&ctx.paths, request).await?;
     super::links::print_warnings(&absorbed.warnings);
     let palette = Palette::stdout(ctx.json);
-    ctx.emit(&report(&absorbed, &palette), &absorbed)?;
+    ctx.emit(&report(&absorbed, &palette), absorbed)?;
     Ok(0)
 }
 

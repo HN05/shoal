@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::space_names::SpaceName;
 
-use crate::output::{batch::Failure, outputs};
+use crate::output::{batch::Failure, one_of, outputs};
 use shoal_protocol::{model::QueueEntry, processes::Stopped};
 
 /// An agent, by the name of its space, a workspace or a chat, and its own,
@@ -145,6 +145,29 @@ pub struct Skipped {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
     pub reason: String,
+}
+
+one_of! {
+    /// What `shoal stop` prints: the space it stopped, the spaces it stopped
+    /// or failed to, the processes it stopped, the turns it interrupted, or
+    /// the queued launch it removed.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum Stop {
+        Spaces(StoppedSpaces),
+        Processes(StoppedProcesses),
+        Interrupted(Interrupted),
+        Space(SpaceStopped),
+        Removed(shoal_protocol::model::QueueEntry),
+    }
+}
+
+one_of! {
+    /// What `shoal restart` prints: the agents it restarted, or the
+    /// restarts it cancelled.
+    pub enum Restart {
+        Restarted(Restarted),
+        Cancelled(CancelledRestarts),
+    }
 }
 
 outputs!(

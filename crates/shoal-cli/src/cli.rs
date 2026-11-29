@@ -201,10 +201,8 @@ impl Command {
     pub fn recent_name(&self) -> Option<String> {
         Some(match self {
             Command::Workspace(WorkspaceCommand::Cd(_)) => "cd".into(),
-            Command::Sessions(SessionsCommand::Attach { .. }) => {
-                shoal_workers::history::ATTACH.into()
-            }
-            Command::Sessions(SessionsCommand::Demo { .. }) => "demo".into(),
+            Command::Sessions(SessionsCommand::Attach(_)) => shoal_workers::history::ATTACH.into(),
+            Command::Sessions(SessionsCommand::Demo(_)) => "demo".into(),
             Command::Workspace(WorkspaceCommand::Edit(_)) => "edit".into(),
             Command::Space(SpaceCommand::Open { .. }) => "open".into(),
             Command::Changes(ChangesCommand::Diff { .. }) => "diff".into(),
@@ -326,20 +324,21 @@ impl Command {
                 command:
                     ConfigCommand::Install(_) | ConfigCommand::Reset(_) | ConfigCommand::Setup(_),
             }) => Some(PermissionKey::Admin),
-            Command::Sessions(SessionsCommand::Restore { import, .. })
-                if !import.from.is_empty() =>
-            {
-                Some(PermissionKey::Admin)
-            }
+            Command::Sessions(SessionsCommand::Restore(args::sessions::RestoreArgs {
+                import,
+                ..
+            })) if !import.from.is_empty() => Some(PermissionKey::Admin),
             // A move to a joined machine stays within the hub, so it takes
             // no permission, as a rename does.
             Command::Lifecycle(LifecycleCommand::Move(args)) if args.machine.is_none() => {
                 Some(PermissionKey::Admin)
             }
             Command::Create(CreateCommand::Start(args)) if args.now => Some(PermissionKey::Limits),
-            Command::Sessions(SessionsCommand::Restore { now, focus, .. }) if *now || *focus => {
-                Some(PermissionKey::Limits)
-            }
+            Command::Sessions(SessionsCommand::Restore(args::sessions::RestoreArgs {
+                now,
+                focus,
+                ..
+            })) if *now || *focus => Some(PermissionKey::Limits),
             _ => None,
         }
     }

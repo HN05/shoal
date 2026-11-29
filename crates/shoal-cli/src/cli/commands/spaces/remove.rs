@@ -2,12 +2,13 @@
 use anyhow::{Result, ensure};
 
 use super::super::removal::{ensure_batch_removable, leaving};
-use crate::client::output::removal::{BackgroundRemoval, Removals, Removed};
+use crate::client::output::removal::{BackgroundRemoval, Removal, Removals, Removed};
 use crate::{
     cli::{
         args::lifecycle::RmArgs,
         commands::queued_agents,
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::Style,
         ui::{self, Acting},
     },
@@ -16,7 +17,15 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{self, SpaceName, SpaceSelector};
 
-pub(in crate::cli::commands) async fn remove(ctx: &Context, args: RmArgs) -> Result<i32> {
+impl LeafCommand for RmArgs {
+    const PATH: &'static [&'static str] = &["rm"];
+    type Output = Removal;
+}
+
+pub(in crate::cli::commands) async fn remove(
+    ctx: &CommandContext<RmArgs>,
+    args: RmArgs,
+) -> Result<i32> {
     let RmArgs {
         space: names,
         confirmation,
@@ -76,7 +85,11 @@ async fn check_removals(
     Ok(checks)
 }
 
-async fn remove_one(ctx: &Context, check: SpaceRemovalCheck, wait: bool) -> Result<i32> {
+async fn remove_one(
+    ctx: &CommandContext<RmArgs>,
+    check: SpaceRemovalCheck,
+    wait: bool,
+) -> Result<i32> {
     let removed = remove_checked(ctx, &check, None, wait).await?;
     let message = removal_message(&check.space.name, &removed);
     ctx.emit_styled(Style::Success, &message, removed)?;
@@ -85,7 +98,11 @@ async fn remove_one(ctx: &Context, check: SpaceRemovalCheck, wait: bool) -> Resu
 
 /// A space below another named one goes after it, and one that a removal before
 /// it took, or takes in the background, is not removed again.
-async fn remove_each(ctx: &Context, checks: Vec<SpaceRemovalCheck>, wait: bool) -> Result<i32> {
+async fn remove_each(
+    ctx: &CommandContext<RmArgs>,
+    checks: Vec<SpaceRemovalCheck>,
+    wait: bool,
+) -> Result<i32> {
     let checks = ancestors_first(checks);
     // Names repeat, so what a removal took is told by ID.
     let mut taken: Vec<SpaceId> = Vec::new();

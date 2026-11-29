@@ -1,0 +1,301 @@
+{
+  "$defs": {
+    "AbsorbedCode": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "commits": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "into": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "updated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "branch",
+        "into",
+        "method",
+        "commit",
+        "updated"
+      ],
+      "type": "object"
+    },
+    "Assigner": {
+      "enum": [
+        "user",
+        "agent"
+      ],
+      "type": "string"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "IssueAssignee": {
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/Assigner"
+        },
+        "added": {
+          "type": "boolean"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "account",
+        "added"
+      ],
+      "type": "object"
+    },
+    "ItemNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number"
+      ],
+      "type": "object"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "LinkKind": {
+      "enum": [
+        "issue",
+        "pr",
+        "ci"
+      ],
+      "type": "string"
+    },
+    "LinkedItem": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LinkKind"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "type": "object"
+    },
+    "MergeMethod": {
+      "enum": [
+        "merge",
+        "rebase",
+        "squash"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceLinks": {
+      "properties": {
+        "assignees": {
+          "items": {
+            "$ref": "#/$defs/IssueAssignee"
+          },
+          "type": "array"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        },
+        "opened": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        },
+        "related": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "issues",
+        "prs",
+        "opened",
+        "related"
+      ],
+      "type": "object"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceRef": {
+      "oneOf": [
+        {
+          "properties": {
+            "branch": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BranchName"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "chat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "carried": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "children": {
+      "items": {
+        "$ref": "#/$defs/SpaceRef"
+      },
+      "type": "array"
+    },
+    "discarded": {
+      "type": "boolean"
+    },
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "into": {
+      "$ref": "#/$defs/SpaceRef"
+    },
+    "links": {
+      "$ref": "#/$defs/SpaceLinks"
+    },
+    "merge": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AbsorbedCode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceRef"
+    },
+    "threads": {
+      "items": {
+        "$ref": "#/$defs/ItemNumber"
+      },
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "withdrawn": {
+      "items": {
+        "$ref": "#/$defs/ItemNumber"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "space",
+    "into",
+    "links"
+  ],
+  "title": "Absorbed",
+  "type": "object"
+}

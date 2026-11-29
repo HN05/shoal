@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "location": {
+      "type": "string"
+    },
+    "machine": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "port": {
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "machine",
+    "location",
+    "port"
+  ],
+  "title": "Forwarding",
+  "type": "object"
+}

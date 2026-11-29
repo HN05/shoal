@@ -28,44 +28,7 @@ pub enum SessionsCommand {
     /// Without a space, resumes the current one when its agent can resume; otherwise picks among
     /// the spaces whose agent can resume, or lists them without a terminal. `--all` resumes every
     /// space with a stopped agent whose assignment is not done.
-    Resume {
-        #[command(flatten)]
-        targets: SpaceTargets,
-        /// Select a stopped execution when the space has several records.
-        #[arg(long, conflicts_with_all = ["all", "machines"])]
-        execution: Option<ExecutionId>,
-        /// Start at once regardless of the agent limits, where each agent
-        /// stopped or in the background.
-        #[arg(long)]
-        now: bool,
-        /// Resume one agent in this terminal at once, regardless of the
-        /// agent limits.
-        #[arg(short = 'f', long, conflicts_with_all = ["all", "machines"])]
-        focus: bool,
-        /// Set a permission of the resumed agents, as KEY=VALUE such as
-        /// push=direct, whatever their mode allows; KEY=mode drops the value
-        /// given before, and keys left out keep theirs. Repeatable. A
-        /// space's agent gives only what it holds itself.
-        #[arg(
-            long = "permission",
-            value_name = "KEY=VALUE",
-            value_parser = permission_assignment,
-            conflicts_with_all = ["all", "machines", "queue_entry"]
-        )]
-        permissions: Vec<crate::config::permissions::PermissionChange>,
-        /// The queue entry whose slot the resumed agent takes, for the
-        /// daemon's start of a queued restore.
-        #[arg(long, hide = true, requires_all = ["execution", "focus"])]
-        queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
-        /// The host that opened this place in the background for this
-        /// resume, which records it as the space's before resuming.
-        #[arg(long, hide = true, requires_all = ["execution", "focus"])]
-        opened_in: Option<HostName>,
-        /// The host whose place, opened in the background for this resume,
-        /// closes once the space is done.
-        #[arg(long, hide = true, requires_all = ["execution", "focus"])]
-        close_in: Option<HostName>,
-    },
+    Resume(ResumeArgs),
     /// Reopen removed spaces, return a workspace to a checkpoint, or discard a space's agent.
     ///
     /// A removed workspace or chat, named by its ID, opens again with its unsaved files and
@@ -82,105 +45,14 @@ pub enum SessionsCommand {
     /// session files go where the agents look for them; a session the file lacks continues only
     /// on the machine that wrote it, which --keep-sessions and --new-sessions override. `-`
     /// reads standard input, and a directory each .shoal file in it.
-    Restore {
-        #[arg(value_name = "SPACE")]
-        space: Vec<SpaceSelector>,
-        /// Discard the agents of every space with one, with --discard-agent.
-        #[arg(
-            short = 'A',
-            long,
-            conflicts_with = "space",
-            requires = "discard_agent"
-        )]
-        all: bool,
-        /// Discard the agents of the spaces of this joined machine instead, as --all does here,
-        /// with --discard-agent, by the number or name shoal hub ls shows, or its ID. Repeatable.
-        #[arg(
-            long = "machine",
-            value_name = "MACHINE",
-            conflicts_with_all = ["space", "all"],
-            requires = "discard_agent"
-        )]
-        machines: Vec<String>,
-        #[command(flatten)]
-        import: ImportArgs,
-        /// Return the workspace to this checkpoint after keeping its current state in a new
-        /// one; without a number, pick one of its checkpoints or list them.
-        #[arg(
-            long,
-            value_name = "N",
-            num_args = 0..=1,
-            conflicts_with_all = ["discard_agent", "no_resume", "now", "focus", "permissions"]
-        )]
-        checkpoint: Option<Option<CheckpointNumber>>,
-        /// Discard the stopped agent, last sessions, stopped commands and failed launch of the
-        /// space instead, which leaves its files, branch and worktree as they are.
-        #[arg(long, conflicts_with_all = ["no_resume", "now", "focus", "permissions"])]
-        discard_agent: bool,
-        /// Select a stopped execution to discard when the space has several records.
-        #[arg(long, requires = "discard_agent", conflicts_with_all = ["all", "machines"])]
-        execution: Option<ExecutionId>,
-        /// Reopen the spaces, or those --from reads, leaving their agents saved for a later shoal
-        /// resume.
-        #[arg(long, conflicts_with_all = ["now", "focus", "permissions"])]
-        no_resume: bool,
-        /// Start the agents at once regardless of the agent limits, where
-        /// each agent stopped or in the background.
-        #[arg(long)]
-        now: bool,
-        /// Resume the one agent in this terminal at once, regardless of the
-        /// agent limits.
-        #[arg(short = 'f', long)]
-        focus: bool,
-        /// Set a permission of the resumed agents, as shoal resume does.
-        #[arg(
-            long = "permission",
-            value_name = "KEY=VALUE",
-            value_parser = permission_assignment
-        )]
-        permissions: Vec<crate::config::permissions::PermissionChange>,
-    },
+    Restore(RestoreArgs),
     /// Restart running agents in new terminals, resuming their sessions.
     ///
     /// Agents restart together and run the agent's current binary; commands
     /// keep running. A chat restarts in a background place, as shoal resume
     /// resumes it. A newer restart of a space supersedes the earlier one,
     /// keeping the permissions that one set unless it sets them again.
-    Restart {
-        #[command(flatten)]
-        targets: SpaceTargets,
-        /// Restart only agents of this name, such as claude.
-        #[arg(short = 'a', long, value_parser = AgentParser)]
-        agent: Option<Agent>,
-        /// Restart each agent once its turn ends. The daemon keeps the
-        /// restart, so the command returns at once.
-        #[arg(long)]
-        wait: bool,
-        /// Restart one agent at a time, in turn with the other sequential
-        /// restarts, 10 seconds apart.
-        #[arg(long)]
-        sequential: bool,
-        /// Restart each agent in the terminal it runs in.
-        #[arg(long)]
-        in_place: bool,
-        /// Set a permission of the restarted agents, as KEY=VALUE such as
-        /// push=direct, whatever their mode allows; KEY=mode drops the value
-        /// given before, and keys left out keep theirs. Repeatable. A
-        /// space's agent gives only what it holds itself.
-        #[arg(
-            long = "permission",
-            value_name = "KEY=VALUE",
-            value_parser = permission_assignment
-        )]
-        permissions: Vec<crate::config::permissions::PermissionChange>,
-        /// Drop the restarts the daemon keeps for later, with their
-        /// permissions, instead of restarting.
-        #[arg(
-            long,
-            conflicts_with_all = ["agent", "wait", "sequential", "in_place", "permissions"]
-        )]
-        cancel: bool,
-    },
+    Restart(RestartArgs),
     /// Stop all work on this machine and send it to other machines, admitting nothing new.
     ///
     /// The pause lasts through daemon restarts until shoal unpause. Every agent stops as shoal
@@ -189,22 +61,12 @@ pub enum SessionsCommand {
     /// workspace's worktree with that workspace; the CI jobs this machine runs end to run again
     /// elsewhere, reviews wait in the queue, and demos stop. An alert names where each space went,
     /// or why it stays.
-    Pause {
-        /// Pause this joined machine instead, by the number or name shoal hub ls
-        /// shows, or its ID.
-        #[arg(long, value_name = "MACHINE")]
-        machine: Option<String>,
-    },
+    Pause(PauseArgs),
     /// Admit work on this machine again after shoal pause.
     ///
     /// The agent queue restores the agents the pause stopped here, and the machine retires its
     /// copies of the spaces that went to other machines.
-    Unpause {
-        /// Unpause this joined machine instead, by the number or name shoal hub ls
-        /// shows, or its ID.
-        #[arg(long, value_name = "MACHINE")]
-        machine: Option<String>,
-    },
+    Unpause(UnpauseArgs),
     /// Put a keep_awake level in effect on this machine for a while, whatever the config says.
     ///
     /// The level holds until the time --for or --until gives, or else until the machine next
@@ -219,16 +81,7 @@ pub enum SessionsCommand {
     /// waiting for a heavy slot under max_heavy_agents, named by workspace. Without a
     /// command on a terminal, choose an entry, then an action.
     #[command(args_conflicts_with_subcommands = true)]
-    Queue {
-        #[command(subcommand)]
-        command: Option<QueueCommand>,
-        /// List only this registered repository's entries.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-        /// Print the list instead of opening the picker, as filters and JSON do.
-        #[arg(short = 'p', long)]
-        print: bool,
-    },
+    Queue(QueueArgs),
     /// Attach this terminal to a workspace's or chat's agent session; Ctrl-\ detaches zmx.
     ///
     /// Terminal agents and chats run in sessions of a terminal host, such as
@@ -237,30 +90,13 @@ pub enum SessionsCommand {
     /// current workspace's session, else the current checkout's only running
     /// chat, else offers a picker. An agent that sleeps or is stopped wakes
     /// at once, whatever the agent limits, and attaches once it runs.
-    Attach {
-        /// Workspace or chat, by number or ID; `-` for the one
-        /// whose session this terminal last detached from.
-        #[arg(id = "workspace", value_name = "TARGET")]
-        target: Option<SpaceSelector>,
-        /// Session to attach when the workspace has several.
-        #[arg(long)]
-        session: Option<String>,
-    },
+    Attach(AttachArgs),
     /// Open a demo an agent started, or start, list and stop demos.
     ///
     /// A demo is a command Shoal keeps running in a workspace for you to try:
     /// a terminal app, a web server or a simulator app.
     #[command(args_conflicts_with_subcommands = true)]
-    Demo {
-        #[command(subcommand)]
-        command: Option<DemoCommand>,
-        /// Demo to open; without one, pick from the running demos.
-        name: Option<String>,
-        /// Workspace whose demos to offer; defaults to the current workspace,
-        /// otherwise every workspace.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Demo(DemoArgs),
     /// List, pause, resume and run triggers, which start agents on their own.
     ///
     /// A trigger is `[triggers.NAME]` config: a source, such as a timer,
@@ -272,6 +108,192 @@ pub enum SessionsCommand {
         #[command(subcommand)]
         command: TriggerCommand,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct ResumeArgs {
+    #[command(flatten)]
+    pub targets: SpaceTargets,
+    /// Select a stopped execution when the space has several records.
+    #[arg(long, conflicts_with_all = ["all", "machines"])]
+    pub execution: Option<ExecutionId>,
+    /// Start at once regardless of the agent limits, where each agent
+    /// stopped or in the background.
+    #[arg(long)]
+    pub now: bool,
+    /// Resume one agent in this terminal at once, regardless of the
+    /// agent limits.
+    #[arg(short = 'f', long, conflicts_with_all = ["all", "machines"])]
+    pub focus: bool,
+    /// Set a permission of the resumed agents, as KEY=VALUE such as
+    /// push=direct, whatever their mode allows; KEY=mode drops the value
+    /// given before, and keys left out keep theirs. Repeatable. A
+    /// space's agent gives only what it holds itself.
+    #[arg(
+        long = "permission",
+        value_name = "KEY=VALUE",
+        value_parser = permission_assignment,
+        conflicts_with_all = ["all", "machines", "queue_entry"]
+    )]
+    pub permissions: Vec<crate::config::permissions::PermissionChange>,
+    /// The queue entry whose slot the resumed agent takes, for the
+    /// daemon's start of a queued restore.
+    #[arg(long, hide = true, requires_all = ["execution", "focus"])]
+    pub queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
+    /// The host that opened this place in the background for this
+    /// resume, which records it as the space's before resuming.
+    #[arg(long, hide = true, requires_all = ["execution", "focus"])]
+    pub opened_in: Option<HostName>,
+    /// The host whose place, opened in the background for this resume,
+    /// closes once the space is done.
+    #[arg(long, hide = true, requires_all = ["execution", "focus"])]
+    pub close_in: Option<HostName>,
+}
+
+#[derive(Debug, Args)]
+pub struct RestoreArgs {
+    #[arg(value_name = "SPACE")]
+    pub space: Vec<SpaceSelector>,
+    /// Discard the agents of every space with one, with --discard-agent.
+    #[arg(
+        short = 'A',
+        long,
+        conflicts_with = "space",
+        requires = "discard_agent"
+    )]
+    pub all: bool,
+    /// Discard the agents of the spaces of this joined machine instead, as --all does here,
+    /// with --discard-agent, by the number or name shoal hub ls shows, or its ID. Repeatable.
+    #[arg(
+        long = "machine",
+        value_name = "MACHINE",
+        conflicts_with_all = ["space", "all"],
+        requires = "discard_agent"
+    )]
+    pub machines: Vec<String>,
+    #[command(flatten)]
+    pub import: ImportArgs,
+    /// Return the workspace to this checkpoint after keeping its current state in a new
+    /// one; without a number, pick one of its checkpoints or list them.
+    #[arg(
+        long,
+        value_name = "N",
+        num_args = 0..=1,
+        conflicts_with_all = ["discard_agent", "no_resume", "now", "focus", "permissions"]
+    )]
+    pub checkpoint: Option<Option<CheckpointNumber>>,
+    /// Discard the stopped agent, last sessions, stopped commands and failed launch of the
+    /// space instead, which leaves its files, branch and worktree as they are.
+    #[arg(long, conflicts_with_all = ["no_resume", "now", "focus", "permissions"])]
+    pub discard_agent: bool,
+    /// Select a stopped execution to discard when the space has several records.
+    #[arg(long, requires = "discard_agent", conflicts_with_all = ["all", "machines"])]
+    pub execution: Option<ExecutionId>,
+    /// Reopen the spaces, or those --from reads, leaving their agents saved for a later shoal
+    /// resume.
+    #[arg(long, conflicts_with_all = ["now", "focus", "permissions"])]
+    pub no_resume: bool,
+    /// Start the agents at once regardless of the agent limits, where
+    /// each agent stopped or in the background.
+    #[arg(long)]
+    pub now: bool,
+    /// Resume the one agent in this terminal at once, regardless of the
+    /// agent limits.
+    #[arg(short = 'f', long)]
+    pub focus: bool,
+    /// Set a permission of the resumed agents, as shoal resume does.
+    #[arg(
+        long = "permission",
+        value_name = "KEY=VALUE",
+        value_parser = permission_assignment
+    )]
+    pub permissions: Vec<crate::config::permissions::PermissionChange>,
+}
+
+#[derive(Debug, Args)]
+pub struct RestartArgs {
+    #[command(flatten)]
+    pub targets: SpaceTargets,
+    /// Restart only agents of this name, such as claude.
+    #[arg(short = 'a', long, value_parser = AgentParser)]
+    pub agent: Option<Agent>,
+    /// Restart each agent once its turn ends. The daemon keeps the
+    /// restart, so the command returns at once.
+    #[arg(long)]
+    pub wait: bool,
+    /// Restart one agent at a time, in turn with the other sequential
+    /// restarts, 10 seconds apart.
+    #[arg(long)]
+    pub sequential: bool,
+    /// Restart each agent in the terminal it runs in.
+    #[arg(long)]
+    pub in_place: bool,
+    /// Set a permission of the restarted agents, as KEY=VALUE such as
+    /// push=direct, whatever their mode allows; KEY=mode drops the value
+    /// given before, and keys left out keep theirs. Repeatable. A
+    /// space's agent gives only what it holds itself.
+    #[arg(
+        long = "permission",
+        value_name = "KEY=VALUE",
+        value_parser = permission_assignment
+    )]
+    pub permissions: Vec<crate::config::permissions::PermissionChange>,
+    /// Drop the restarts the daemon keeps for later, with their
+    /// permissions, instead of restarting.
+    #[arg(
+        long,
+        conflicts_with_all = ["agent", "wait", "sequential", "in_place", "permissions"]
+    )]
+    pub cancel: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct PauseArgs {
+    /// Pause this joined machine instead, by the number or name shoal hub ls shows, or its ID.
+    #[arg(long, value_name = "MACHINE")]
+    pub machine: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct UnpauseArgs {
+    /// Unpause this joined machine instead, by the number or name shoal hub ls shows, or its ID.
+    #[arg(long, value_name = "MACHINE")]
+    pub machine: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct QueueArgs {
+    #[command(subcommand)]
+    pub command: Option<QueueCommand>,
+    /// List only this registered repository's entries.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+    /// Print the list instead of opening the picker, as filters and JSON do.
+    #[arg(short = 'p', long)]
+    pub print: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct AttachArgs {
+    /// Workspace or chat, by number or ID; `-` for the one
+    /// whose session this terminal last detached from.
+    #[arg(id = "workspace", value_name = "TARGET")]
+    pub target: Option<SpaceSelector>,
+    /// Session to attach when the workspace has several.
+    #[arg(long)]
+    pub session: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct DemoArgs {
+    #[command(subcommand)]
+    pub command: Option<DemoCommand>,
+    /// Demo to open; without one, pick from the running demos.
+    pub name: Option<String>,
+    /// Workspace whose demos to offer; defaults to the current workspace,
+    /// otherwise every workspace.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
 }
 
 #[derive(Debug, Args)]
@@ -301,62 +323,80 @@ pub struct CaffeineArgs {
 pub enum TriggerCommand {
     /// List the triggers with their source, whether they are paused, their
     /// next firing and their last run's outcome and space.
-    Ls {
-        /// A registered repository other than the one this runs in.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-    },
+    Ls(TriggerLsArgs),
     /// Pause a trigger: its source fires it no more, and a run it queued
     /// waits, until resumed, through config edits and restarts.
-    Pause {
-        name: String,
-        /// A registered repository other than the one this runs in.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-    },
+    Pause(TriggerPauseArgs),
     /// Resume a paused trigger, counting its times from now, so the times
     /// it missed while paused never run.
-    Resume {
-        name: String,
-        /// A registered repository other than the one this runs in.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-    },
+    Resume(TriggerResumeArgs),
     /// Fire a trigger now, through its filter, templates, key and overlap,
     /// and print its run's outcome, or the filter condition that dropped it.
-    Run {
-        name: String,
-        /// A registered repository other than the one this runs in.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-        /// The body of the sample request a webhook trigger fires with,
-        /// whose signature is not checked; an empty one without it.
-        #[arg(long, value_name = "FILE")]
-        payload: Option<std::path::PathBuf>,
-        /// A header of the sample request; repeatable.
-        #[arg(long = "header", value_name = "NAME=VALUE")]
-        headers: Vec<String>,
-    },
+    Run(TriggerRunArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TriggerLsArgs {
+    /// A registered repository other than the one this runs in.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TriggerPauseArgs {
+    pub name: String,
+    /// A registered repository other than the one this runs in.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TriggerResumeArgs {
+    pub name: String,
+    /// A registered repository other than the one this runs in.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TriggerRunArgs {
+    pub name: String,
+    /// A registered repository other than the one this runs in.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+    /// The body of the sample request a webhook trigger fires with,
+    /// whose signature is not checked; an empty one without it.
+    #[arg(long, value_name = "FILE")]
+    pub payload: Option<std::path::PathBuf>,
+    /// A header of the sample request; repeatable.
+    #[arg(long = "header", value_name = "NAME=VALUE")]
+    pub headers: Vec<String>,
 }
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum QueueCommand {
     /// Start a waiting entry now, regardless of the agent limits.
-    Start {
-        /// Entry by its ID, or a space by number or ID for its queued
-        /// restore; omit to choose one.
-        entry: Option<String>,
-        /// Attach this terminal to the agent's session once it has one, as
-        /// shoal attach does.
-        #[arg(long)]
-        attach: bool,
-    },
+    Start(QueueStartArgs),
     /// Cancel a waiting entry; a cancelled restore leaves its agent stopped.
-    Cancel {
-        /// Entry by its ID; omit to choose one.
-        entry: Option<String>,
-    },
+    Cancel(QueueCancelArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct QueueStartArgs {
+    /// Entry by its ID, or a space by number or ID for its queued
+    /// restore; omit to choose one.
+    pub entry: Option<String>,
+    /// Attach this terminal to the agent's session once it has one, as
+    /// shoal attach does.
+    #[arg(long)]
+    pub attach: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct QueueCancelArgs {
+    /// Entry by its ID; omit to choose one.
+    pub entry: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -364,64 +404,79 @@ pub enum QueueCommand {
 pub enum DemoCommand {
     /// Start a demo and tell the user how to open it; replaces a running
     /// demo of the same name.
-    Start {
-        /// A configured demo, or the name for the command after `--`;
-        /// defaults to the only configured demo, or `demo` for a command.
-        name: Option<String>,
-        /// How the demo reaches the user, replacing the configured preset.
-        #[arg(long, value_enum)]
-        preset: Option<shoal_protocol::demos::Preset>,
-        /// A web demo's URL scheme, replacing the configured one; http by default.
-        #[arg(long, value_enum)]
-        scheme: Option<shoal_protocol::demos::Scheme>,
-        /// Shell command `shoal demo NAME` runs instead of opening the demo.
-        #[arg(long, value_name = "COMMAND")]
-        open: Option<String>,
-        /// Port to reserve before the demo starts; repeat for more.
-        #[arg(long = "port", value_name = "NAME")]
-        ports: Vec<String>,
-        /// Wait for a simulator when every one is busy.
-        #[arg(long)]
-        queue: bool,
-        /// Workspace to use; defaults to the current workspace or picker.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-        /// The command to run instead of the configured one.
-        #[arg(last = true)]
-        command: Vec<OsString>,
-    },
+    Start(DemoStartArgs),
     /// Stop a demo, or every demo of the workspace.
-    Stop {
-        name: Option<String>,
-        /// Workspace to use; defaults to the current workspace or picker.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Stop(DemoStopArgs),
     /// List configured and running demos.
-    Ls {
-        /// Workspace to list; defaults to the current workspace, otherwise
-        /// the running demos of every workspace.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Ls(DemoLsArgs),
     /// Print what a running demo shows.
-    Screen {
-        name: String,
-        /// Lines to print from the end.
-        #[arg(long, default_value_t = 50)]
-        lines: usize,
-        /// Workspace to use; defaults to the current workspace or picker.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Screen(DemoScreenArgs),
     /// Type text into a running demo, such as $'q' or $'\r' for Enter.
-    Send {
-        name: String,
-        keys: String,
-        /// Workspace to use; defaults to the current workspace or picker.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-    },
+    Send(DemoSendArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DemoStartArgs {
+    /// A configured demo, or the name for the command after `--`;
+    /// defaults to the only configured demo, or `demo` for a command.
+    pub name: Option<String>,
+    /// How the demo reaches the user, replacing the configured preset.
+    #[arg(long, value_enum)]
+    pub preset: Option<shoal_protocol::demos::Preset>,
+    /// A web demo's URL scheme, replacing the configured one; http by default.
+    #[arg(long, value_enum)]
+    pub scheme: Option<shoal_protocol::demos::Scheme>,
+    /// Shell command `shoal demo NAME` runs instead of opening the demo.
+    #[arg(long, value_name = "COMMAND")]
+    pub open: Option<String>,
+    /// Port to reserve before the demo starts; repeat for more.
+    #[arg(long = "port", value_name = "NAME")]
+    pub ports: Vec<String>,
+    /// Wait for a simulator when every one is busy.
+    #[arg(long)]
+    pub queue: bool,
+    /// Workspace to use; defaults to the current workspace or picker.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
+    /// The command to run instead of the configured one.
+    #[arg(last = true)]
+    pub command: Vec<OsString>,
+}
+
+#[derive(Debug, Args)]
+pub struct DemoStopArgs {
+    pub name: Option<String>,
+    /// Workspace to use; defaults to the current workspace or picker.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct DemoLsArgs {
+    /// Workspace to list; defaults to the current workspace, otherwise
+    /// the running demos of every workspace.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct DemoScreenArgs {
+    pub name: String,
+    /// Lines to print from the end.
+    #[arg(long, default_value_t = 50)]
+    pub lines: usize,
+    /// Workspace to use; defaults to the current workspace or picker.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct DemoSendArgs {
+    pub name: String,
+    pub keys: String,
+    /// Workspace to use; defaults to the current workspace or picker.
+    #[arg(short = 'w', long)]
+    pub workspace: Option<SpaceSelector>,
 }
 
 #[derive(Debug, Args)]

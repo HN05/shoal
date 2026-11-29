@@ -3,7 +3,11 @@ use anyhow::Result;
 
 use super::selection;
 use crate::cli::commands::space_selection::on_machine;
-use crate::cli::{args::SpaceTargets, context::Context, ui::Acting};
+use crate::cli::{
+    args::{SpaceTargets, sessions::RestartArgs},
+    context::CommandContext,
+    ui::Acting,
+};
 use crate::client::output::{
     agents::{CancelledRestarts, RestartSpace},
     batch::Failure,
@@ -11,7 +15,10 @@ use crate::client::output::{
 
 /// A space whose daemon cannot be asked, as on an offline machine, fails alone,
 /// exiting 1 once the others were asked.
-pub(in crate::cli::commands) async fn cancel(ctx: &Context, targets: SpaceTargets) -> Result<i32> {
+pub(in crate::cli::commands) async fn cancel(
+    ctx: &CommandContext<RestartArgs>,
+    targets: SpaceTargets,
+) -> Result<i32> {
     let selector = targets.all || !targets.machines.is_empty();
     let spaces = selection::spaces(ctx, targets, &cancelling()).await?;
     let spaces = selection::into_targets(spaces);

@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "RunOrigin": {
+      "enum": [
+        "source",
+        "manual"
+      ],
+      "type": "string"
+    },
+    "RunOutcome": {
+      "enum": [
+        "started",
+        "queued",
+        "skipped",
+        "duplicate",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "TriggerRun": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "origin": {
+          "$ref": "#/$defs/RunOrigin"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "queue_entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueEntryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "origin",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "result": {
+          "const": "ran",
+          "type": "string"
+        },
+        "run": {
+          "$ref": "#/$defs/TriggerRun"
+        }
+      },
+      "required": [
+        "result",
+        "run"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "condition": {
+          "type": "string"
+        },
+        "result": {
+          "const": "dropped",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result",
+        "condition"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Fired"
+}

@@ -1,0 +1,134 @@
+[
+  {
+    "configured": {
+      "key0": {
+        "cmd": [],
+        "preset": "server",
+        "scheme": "http",
+        "viewer": true
+      }
+    },
+    "running": [
+      {
+        "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "has_run": true,
+        "host": "herdr",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "terminal",
+        "machine": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "name": "fix-login"
+        },
+        "name": "fix-login",
+        "nested": {
+          "host": "rex",
+          "nested": {
+            "data": {
+              "key0": "data 0"
+            },
+            "group": "group 0",
+            "host": "zmx",
+            "instance": "instance 0"
+          },
+          "owned": true,
+          "place": "place 0"
+        },
+        "preset": "web",
+        "scheme": "https",
+        "started_at": 1795900000,
+        "viewer": {
+          "tool": "tool 0"
+        },
+        "workspace": "workspace 0",
+        "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+      },
+      {
+        "data": {
+          "key1": "data 1"
+        },
+        "environment": {
+          "key1": "environment 1"
+        },
+        "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "group": "group 1",
+        "has_run": false,
+        "host": "tmux",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "instance": "instance 1",
+        "kind": "server",
+        "name": "laptop",
+        "open": [
+          "open 1"
+        ],
+        "owned": true,
+        "place": "place 1",
+        "started_at": 1795900060,
+        "url": "https://git.example.com/owner/repo/actions/runs/2766",
+        "viewer_command": [
+          "viewer_command 1"
+        ],
+        "workspace": "workspace 1",
+        "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+      },
+      {
+        "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "has_run": true,
+        "host": "zellij",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+        "kind": "web",
+        "name": "Plan",
+        "nested": {
+          "host": "terminal"
+        },
+        "preset": "simulator",
+        "started_at": 1795900120,
+        "viewer": {
+          "port": 5,
+          "tool": "tool 2",
+          "url": "https://git.example.com/owner/repo/actions/runs/2767"
+        },
+        "workspace": "workspace 2",
+        "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+      },
+      {
+        "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "has_run": false,
+        "host": "tmux",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "kind": "simulator",
+        "name": "fix-login",
+        "started_at": 1795900180,
+        "workspace": "workspace 3",
+        "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+      }
+    ],
+    "workspace": "workspace 0"
+  },
+  {
+    "configured": {
+      "key1": {
+        "cmd": [],
+        "open": [
+          "open 1"
+        ],
+        "ports": [
+          "ports 1"
+        ]
+      }
+    },
+    "running": [],
+    "workspace": null
+  },
+  {
+    "configured": {
+      "key2": {
+        "cmd": [],
+        "viewer": [
+          "viewer 2"
+        ]
+      }
+    },
+    "running": [],
+    "workspace": null
+  }
+]

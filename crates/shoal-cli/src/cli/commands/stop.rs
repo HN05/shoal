@@ -1,12 +1,13 @@
 //! `shoal stop`.
 use anyhow::{Result, ensure};
 
-use crate::client::output::agents::SpaceStopped;
+use crate::client::output::agents::{SpaceStopped, Stop};
 use crate::{
     cli::{
         args::lifecycle::StopArgs,
         commands::{machines, queued_agents, space_selection},
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::Style,
         ui::{self, Acting},
     },
@@ -26,7 +27,12 @@ pub(super) use processes::{processes, stopping_processes};
 use targets::check_each;
 pub(super) use targets::{ensure_below, resolve};
 
-pub(super) async fn run(ctx: &Context, args: StopArgs) -> Result<i32> {
+impl LeafCommand for StopArgs {
+    const PATH: &'static [&'static str] = &["stop"];
+    type Output = Stop;
+}
+
+pub(super) async fn run(ctx: &CommandContext<StopArgs>, args: StopArgs) -> Result<i32> {
     let StopArgs {
         targets,
         yes,
@@ -67,7 +73,11 @@ pub(super) async fn run(ctx: &Context, args: StopArgs) -> Result<i32> {
 
 /// Each space goes after the one above it. The hub's held stops are reported
 /// once per offline machine.
-async fn stop_located(ctx: &Context, located: Vec<Located>, yes: bool) -> Result<i32> {
+async fn stop_located(
+    ctx: &CommandContext<StopArgs>,
+    located: Vec<Located>,
+    yes: bool,
+) -> Result<i32> {
     let mut code = 0;
     let mut here = Vec::new();
     let mut held = Vec::new();
@@ -85,7 +95,7 @@ async fn stop_located(ctx: &Context, located: Vec<Located>, yes: bool) -> Result
     Ok(code)
 }
 
-async fn stop_here(ctx: &Context, spaces: &[Space], yes: bool) -> Result<i32> {
+async fn stop_here(ctx: &CommandContext<StopArgs>, spaces: &[Space], yes: bool) -> Result<i32> {
     match spaces {
         [] => Ok(0),
         [space] => stop_one(ctx, space, yes).await,
@@ -93,7 +103,7 @@ async fn stop_here(ctx: &Context, spaces: &[Space], yes: bool) -> Result<i32> {
     }
 }
 
-async fn stop_one(ctx: &Context, space: &Space, yes: bool) -> Result<i32> {
+async fn stop_one(ctx: &CommandContext<StopArgs>, space: &Space, yes: bool) -> Result<i32> {
     let selector = SpaceSelector::id(&space.id);
     let launches = QueuedLaunches::Cancel;
     let stopped = stop(ctx, &selector, yes, launches, other_processes_stop()).await?;

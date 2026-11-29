@@ -10,7 +10,8 @@ use crate::cli::commands::space_selection::on_machine;
 use crate::client::output::agents::{PendingAgent, Restarted, RestartedAgent, Skipped};
 use crate::{
     cli::{
-        context::Context,
+        args::sessions::RestartArgs,
+        context::CommandContext,
         output::{Palette, Style},
         ui,
     },
@@ -20,7 +21,7 @@ use crate::{
 };
 
 pub(super) struct Progress<'a> {
-    ctx: &'a Context,
+    ctx: &'a CommandContext<RestartArgs>,
     report: ui::Report<RestartedAgent>,
     pending: Vec<PendingAgent>,
     skipped: Vec<Skipped>,
@@ -32,7 +33,11 @@ pub(super) struct Progress<'a> {
 }
 
 impl<'a> Progress<'a> {
-    pub(super) fn new(ctx: &'a Context, total: usize, places: HashMap<SpaceId, Origin>) -> Self {
+    pub(super) fn new(
+        ctx: &'a CommandContext<RestartArgs>,
+        total: usize,
+        places: HashMap<SpaceId, Origin>,
+    ) -> Self {
         Self {
             ctx,
             report: ui::Report::new("restart"),

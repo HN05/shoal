@@ -2,13 +2,17 @@
 use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
 
-use crate::cli::{context::Context, ui};
+use crate::cli::{
+    args::lifecycle::StopArgs,
+    context::{CommandContext, Context},
+    ui,
+};
 use crate::client::output::agents::StoppedProcesses;
 use shoal_protocol::processes::{Selection, Stopped};
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(in crate::cli::commands) async fn processes(
-    ctx: &Context,
+    ctx: &CommandContext<StopArgs>,
     selectors: Vec<SpaceSelector>,
     selection: Selection,
 ) -> Result<i32> {

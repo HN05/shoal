@@ -1,0 +1,596 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CacheCleanup": {
+      "oneOf": [
+        {
+          "properties": {
+            "caches": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "outcome": {
+              "const": "emptied",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "caches"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "caches": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "outcome": {
+              "const": "busy",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "caches"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "outcome": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "error"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        }
+      },
+      "required": [
+        "repository",
+        "repository_id"
+      ],
+      "type": "object"
+    },
+    "CleanupReason": {
+      "oneOf": [
+        {
+          "properties": {
+            "reason": {
+              "const": "not_ready",
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/WorkspaceState"
+            }
+          },
+          "required": [
+            "reason",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "held",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "waiting_thread",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "pr_proposal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "push_request",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "queued_agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "agent_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "chat_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "converting",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "merge_runs",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "pr_watch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "ancestor_completed",
+              "type": "string"
+            },
+            "workspace": {
+              "$ref": "#/$defs/SpaceName"
+            }
+          },
+          "required": [
+            "reason",
+            "workspace"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "integrated": {
+              "type": "boolean"
+            },
+            "reason": {
+              "const": "completed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "issue",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "recovering",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "running_commands",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "permits",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "simulators",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "containers",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "parent_agent_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "missing_directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "dirty",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "commits": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "unpushed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "commits"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "processes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "reason": {
+              "const": "directory_processes",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "processes"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "idle_disabled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "reason": {
+              "const": "inspection_failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "minutes": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "idle",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "minutes"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "Kept": {
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/CleanupReason"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "space",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "KeptBranch": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "committed_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "kept_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "unpushed_commits": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository_id",
+        "repository",
+        "branch",
+        "head",
+        "kept_at",
+        "unpushed_commits",
+        "committed_at",
+        "subject"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "Retained": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "space",
+        "error"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "WorkspaceState": {
+      "enum": [
+        "preparing",
+        "ready",
+        "stopping",
+        "removing",
+        "reconciling",
+        "restoring",
+        "updating",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branches": {
+      "items": {
+        "$ref": "#/$defs/KeptBranch"
+      },
+      "type": "array"
+    },
+    "caches": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CacheCleanup"
+      },
+      "type": "array"
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "kept": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Kept"
+      },
+      "type": "array"
+    },
+    "removed": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "removed_ids": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SpaceId"
+      },
+      "type": "array"
+    },
+    "retained": {
+      "items": {
+        "$ref": "#/$defs/Retained"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "dry_run",
+    "removed",
+    "removed_ids",
+    "retained",
+    "kept",
+    "caches",
+    "branches"
+  ],
+  "title": "Report",
+  "type": "object"
+}

@@ -84,21 +84,32 @@ pub enum CleanupKind {
     /// Applies where those rules are disabled; held, busy, unpushed or unmerged dirty workspaces and
     /// running chats are kept, and the unsaved files of merged ones go into their checkpoints.
     /// Spaces, by number or ID, limit it to those.
-    Spaces { spaces: Vec<SpaceSelector> },
+    Spaces(CleanupSpacesArgs),
     /// Delete branches Shoal kept when it removed their workspaces, with the commits only they have.
     ///
     /// Removal keeps a branch only while some of its commits are on no remote and not on the
     /// default branch, and deletes it once they are. Without names or --all, choose them in a
     /// picker, where Tab selects several.
-    Branches {
-        names: Vec<String>,
-        /// Delete every kept branch.
-        #[arg(short = 'A', long, conflicts_with = "names")]
-        all: bool,
-    },
+    Branches(CleanupBranchesArgs),
     /// Empty the shared caches of repositories without running executions.
-    Caches,
+    Caches(CleanupCachesArgs),
 }
+
+#[derive(Debug, Args)]
+pub struct CleanupSpacesArgs {
+    pub spaces: Vec<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct CleanupBranchesArgs {
+    pub names: Vec<String>,
+    /// Delete every kept branch.
+    #[arg(short = 'A', long, conflicts_with = "names")]
+    pub all: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CleanupCachesArgs {}
 
 #[derive(Debug, Args)]
 pub struct CleanupArgs {

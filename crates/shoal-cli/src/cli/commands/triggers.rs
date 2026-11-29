@@ -8,8 +8,11 @@ use shoal_protocol::triggers::{Fired, RunOutcome, TriggerRun, TriggerStatus, Web
 use super::items::{current_context, named_repository};
 use crate::{
     cli::{
-        args::sessions::TriggerCommand,
-        context::Context,
+        args::sessions::{
+            TriggerCommand, TriggerLsArgs, TriggerPauseArgs, TriggerResumeArgs, TriggerRunArgs,
+        },
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
         output::{Palette, Style},
         ui,
     },
@@ -18,31 +21,49 @@ use crate::{
     time::UnixTime,
 };
 
-pub(in crate::cli::commands) async fn run(ctx: &Context, command: TriggerCommand) -> Result<i32> {
+impl LeafCommand for TriggerLsArgs {
+    const PATH: &'static [&'static str] = &["trigger", "ls"];
+    type Output = Vec<TriggerStatus>;
+}
+
+impl LeafCommand for TriggerPauseArgs {
+    const PATH: &'static [&'static str] = &["trigger", "pause"];
+    type Output = TriggerStatus;
+}
+
+impl LeafCommand for TriggerResumeArgs {
+    const PATH: &'static [&'static str] = &["trigger", "resume"];
+    type Output = TriggerStatus;
+}
+
+impl LeafCommand for TriggerRunArgs {
+    const PATH: &'static [&'static str] = &["trigger", "run"];
+    type Output = Fired;
+}
+
+pub(in crate::cli::commands) async fn run(ctx: Context, command: TriggerCommand) -> Result<i32> {
     match command {
-        TriggerCommand::Ls { repository } => list(ctx, repository).await,
-        TriggerCommand::Pause { name, repository } => set_paused(ctx, name, repository, true).await,
-        TriggerCommand::Resume { name, repository } => {
-            set_paused(ctx, name, repository, false).await
+        TriggerCommand::Ls(args) => list(&ctx.typed(&args), args.repository).await,
+        TriggerCommand::Pause(args) => {
+            set_paused(&ctx.typed(&args), args.name, args.repository, true).await
         }
-        TriggerCommand::Run {
-            name,
-            repository,
-            payload,
-            headers,
-        } => {
-            let sample = sample_request(payload.as_deref(), &headers)?;
-            fire(ctx, name, repository, sample).await
+        TriggerCommand::Resume(args) => {
+            set_paused(&ctx.typed(&args), args.name, args.repository, false).await
+        }
+        TriggerCommand::Run(args) => {
+            let ctx = ctx.typed(&args);
+            let sample = sample_request(args.payload.as_deref(), &args.headers)?;
+            fire(&ctx, args.name, args.repository, sample).await
         }
     }
 }
 
-async fn list(ctx: &Context, repository: Option<String>) -> Result<i32> {
+async fn list(ctx: &CommandContext<TriggerLsArgs>, repository: Option<String>) -> Result<i32> {
     let context = trigger_context(ctx, repository).await?;
     let triggers = crate::client::triggers::list(&ctx.paths, context).await?;
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let rows = trigger_rows(&triggers, &repositories, Palette::stdout(ctx.json));
-    ctx.show(&triggers, |_| {
+    ctx.show(triggers, |_| {
         for row in &rows {
             outln!("{row}");
         }
@@ -53,8 +74,8 @@ async fn list(ctx: &Context, repository: Option<String>) -> Result<i32> {
     Ok(0)
 }
 
-async fn set_paused(
-    ctx: &Context,
+async fn set_paused<C: Prints<TriggerStatus>>(
+    ctx: &CommandContext<C>,
     name: String,
     repository: Option<String>,
     paused: bool,
@@ -70,13 +91,13 @@ async fn set_paused(
         ),
         None => format!("Resumed trigger {}", status.name),
     };
-    ctx.emit(&message, &status)?;
+    ctx.emit(&message, status)?;
     Ok(0)
 }
 
 /// A failed run exits 1.
 async fn fire(
-    ctx: &Context,
+    ctx: &CommandContext<TriggerRunArgs>,
     name: String,
     repository: Option<String>,
     sample: Option<WebhookRequest>,
@@ -91,8 +112,8 @@ async fn fire(
             )
         }
     };
-    ctx.emit(&message, &fired)?;
-    let failed = matches!(fired, Fired::Ran { run } if run.outcome == RunOutcome::Failed);
+    let failed = matches!(&fired, Fired::Ran { run } if run.outcome == RunOutcome::Failed);
+    ctx.emit(&message, fired)?;
     Ok(i32::from(failed))
 }
 

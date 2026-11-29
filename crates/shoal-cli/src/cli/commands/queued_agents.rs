@@ -5,7 +5,12 @@ use anyhow::Result;
 use super::listing::ListFilter;
 use crate::client::queue;
 use crate::{
-    cli::{context::Context, output::Palette, ui},
+    cli::{
+        context::{CommandContext, Context},
+        leaf::Prints,
+        output::Palette,
+        ui,
+    },
     model::QueueEntry,
     state::{QueueKind, QueueState},
 };
@@ -51,7 +56,10 @@ pub(super) async fn rows(ctx: &Context, entries: &[QueueEntry]) -> Result<Vec<St
 /// Remove `selector` from the queue when it is a waiting launch's ID; `None`
 /// leaves it to the space's removal or stop, which a starting entry belongs
 /// to.
-pub(super) async fn remove(ctx: &Context, selector: &str) -> Result<Option<i32>> {
+pub(super) async fn remove<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
+    selector: &str,
+) -> Result<Option<i32>> {
     let found = entries(ctx).await?.into_iter().any(|entry| {
         entry.kind == QueueKind::Launch && entry.state == QueueState::Queued && entry.id == selector
     });
@@ -61,7 +69,7 @@ pub(super) async fn remove(ctx: &Context, selector: &str) -> Result<Option<i32>>
     let entry = queue::remove(&ctx.paths, selector.to_owned()).await?;
     ctx.emit(
         &format!("Removed {} from the agent queue", entry.name),
-        &entry,
+        entry,
     )?;
     Ok(Some(0))
 }

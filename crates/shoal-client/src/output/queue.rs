@@ -102,5 +102,15 @@ pub fn size_label(bytes: u64) -> String {
     }
 }
 
+crate::output::one_of! {
+    /// What `shoal queue` prints: the queued agents, or the entry its picker
+    /// started or cancelled.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum Queue {
+        Entries(Vec<QueueEntry>),
+        Entry(QueueEntry),
+    }
+}
+
 #[cfg(test)]
 mod tests;

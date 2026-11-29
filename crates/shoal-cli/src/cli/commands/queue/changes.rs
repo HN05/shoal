@@ -3,10 +3,21 @@ use anyhow::{Result, ensure};
 
 use super::selection;
 use crate::client::queue;
-use crate::{cli::context::Context, model::QueueEntry, state::QueueKind};
+use crate::{
+    cli::{
+        context::{CommandContext, Context},
+        leaf::Prints,
+    },
+    model::QueueEntry,
+    state::QueueKind,
+};
 
 /// Start the entry now, regardless of the limits.
-pub(super) async fn start(ctx: &Context, entry: Option<String>, attach: bool) -> Result<i32> {
+pub(super) async fn start<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
+    entry: Option<String>,
+    attach: bool,
+) -> Result<i32> {
     require_scope_token(ctx)?;
     let limits = crate::config::permissions::PermissionKey::Limits;
     crate::cli::commands::authorization::authorize_key(ctx, limits).await?;
@@ -19,7 +30,7 @@ pub(super) async fn start(ctx: &Context, entry: Option<String>, attach: bool) ->
     let entry = queue::start(&ctx.paths, entry).await?;
     ctx.emit(
         &format!("Starting {} from the agent queue", entry.name),
-        &entry,
+        entry.clone(),
     )?;
     if attach {
         return super::attach::started(ctx, &entry).await;
@@ -28,7 +39,10 @@ pub(super) async fn start(ctx: &Context, entry: Option<String>, attach: bool) ->
 }
 
 /// A restore's agent stays stopped.
-pub(super) async fn cancel(ctx: &Context, entry: Option<String>) -> Result<i32> {
+pub(super) async fn cancel<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
+    entry: Option<String>,
+) -> Result<i32> {
     require_scope_token(ctx)?;
     let entry = selection::selected(ctx, entry, "Cancel> ").await?;
     let entry = queue::remove(&ctx.paths, entry).await?;
@@ -52,7 +66,7 @@ pub(super) async fn cancel(ctx: &Context, entry: Option<String>) -> Result<i32> 
             "Cancelled the seed build; it builds again once readings are healthy".into()
         }
     };
-    ctx.emit(&message, &entry)?;
+    ctx.emit(&message, entry)?;
     Ok(0)
 }
 

@@ -2,7 +2,7 @@
 use anyhow::Result;
 
 use super::{changes, listing, selection};
-use crate::cli::{context::Context, ui};
+use crate::cli::{args::sessions::QueueArgs, context::CommandContext, ui};
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -13,7 +13,7 @@ enum Action {
 
 /// Pick a waiting entry, then an action, starting one only where the
 /// `limits` permission lets; with nothing waiting, list the queue.
-pub(super) async fn choose(ctx: &Context) -> Result<i32> {
+pub(super) async fn choose(ctx: &CommandContext<QueueArgs>) -> Result<i32> {
     let waiting = selection::waiting(ctx).await?;
     if waiting.is_empty() {
         return listing::list(ctx, None).await;

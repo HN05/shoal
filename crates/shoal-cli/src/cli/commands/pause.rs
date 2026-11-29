@@ -2,19 +2,37 @@
 use anyhow::Result;
 use shoal_protocol::pause::{Paused, Unpaused};
 
-use crate::cli::{context::Context, output::Style};
+use crate::cli::{
+    args::sessions::{PauseArgs, UnpauseArgs},
+    context::CommandContext,
+    leaf::LeafCommand,
+    output::Style,
+};
 
-pub(super) async fn pause(ctx: &Context, machine: Option<String>) -> Result<i32> {
+impl LeafCommand for PauseArgs {
+    const PATH: &'static [&'static str] = &["pause"];
+    type Output = Paused;
+}
+
+impl LeafCommand for UnpauseArgs {
+    const PATH: &'static [&'static str] = &["unpause"];
+    type Output = Unpaused;
+}
+
+pub(super) async fn pause(ctx: &CommandContext<PauseArgs>, machine: Option<String>) -> Result<i32> {
     let paused = crate::client::pause::pause(&ctx.paths, machine.clone()).await?;
     let message = paused_message(&paused, machine.as_deref());
-    ctx.emit_styled(Style::Success, &message, &paused)?;
+    ctx.emit_styled(Style::Success, &message, paused)?;
     Ok(0)
 }
 
-pub(super) async fn unpause(ctx: &Context, machine: Option<String>) -> Result<i32> {
+pub(super) async fn unpause(
+    ctx: &CommandContext<UnpauseArgs>,
+    machine: Option<String>,
+) -> Result<i32> {
     let unpaused = crate::client::pause::unpause(&ctx.paths, machine.clone()).await?;
     let message = unpaused_message(&unpaused, machine.as_deref());
-    ctx.emit_styled(Style::Success, &message, &unpaused)?;
+    ctx.emit_styled(Style::Success, &message, unpaused)?;
     Ok(0)
 }
 
