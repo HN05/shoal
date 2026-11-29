@@ -282,6 +282,17 @@ impl Spaces {
         }
     }
 
+    /// The worktree's settings may differ from the checkout's on its branch.
+    async fn ensure_worktree_mode(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        mode: &ModeName,
+    ) -> Result<()> {
+        let settings = daemon.workspace_settings_with_templates(workspace).await?;
+        crate::config::modes::ensure_startable_in(&settings.modes, mode)
+    }
+
     /// Records the admin directory an earlier try left, once what a cut-short
     /// add left is gone.
     async fn prepared_creation(

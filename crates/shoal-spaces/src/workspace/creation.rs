@@ -8,7 +8,7 @@ use super::super::{
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
-    config::Config,
+    config::{Config, modes::ModeName},
     fsutil::off_runtime,
     git::{self, default_branch::DefaultBranchLookup},
     model::{Head, Repository, SpaceKind, Workspace},
@@ -23,6 +23,7 @@ use rusqlite::params;
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
+use shoal_store::Write;
 use tokio::sync::OwnedMutexGuard;
 
 #[derive(Debug, Default)]
@@ -35,7 +36,7 @@ pub struct NewWorkspace<'a> {
     pub parent: Option<SpaceId>,
     /// The chat it replaces, taking its ID, number, name and place in the
     /// tree, instead of going below `parent`.
-    pub converts: Option<crate::conversions::Converting>,
+    pub converts: Option<Box<dyn ReplacedChat>>,
     /// The new branch takes exactly the requested name: a taken name refuses
     /// instead of getting a suffix.
     pub exact_branch: bool,
@@ -49,6 +50,19 @@ pub struct NewWorkspace<'a> {
     /// The commit that keeps the unsaved files the new branch starts with,
     /// as a copy another joined machine carried here does.
     pub files: Option<CommitId>,
+}
+
+/// The chat a new workspace replaces, taking its ID, number, name and place
+/// in the tree, which conversions records.
+pub trait ReplacedChat: std::fmt::Debug + Send + Sync {
+    /// The mode the workspace's agent starts in.
+    fn mode(&self) -> &ModeName;
+
+    /// `record` as the workspace that replaces the chat.
+    fn workspace(&self, record: Workspace) -> Workspace;
+
+    /// Record the replacement in the transaction that records the workspace.
+    fn replace_chat(&self, tx: &Write<'_>) -> Result<()>;
 }
 
 pub(super) struct Configured {
@@ -218,9 +232,11 @@ impl Spaces {
         );
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
-        let mode = converts.as_ref().map(|converting| converting.mode.clone());
+        let mode = converts
+            .as_ref()
+            .map(|converting| converting.mode().clone());
         let placement = match converts {
-            Some(converting) => Placement::Replacing(Box::new(converting)),
+            Some(converting) => Placement::Replacing(converting),
             None => Placement::Below(parent),
         };
         let record = Inserted {
@@ -641,7 +657,7 @@ struct Inserted {
 
 enum Placement {
     Below(Option<SpaceId>),
-    Replacing(Box<crate::conversions::Converting>),
+    Replacing(Box<dyn ReplacedChat>),
 }
 
 /// Its removal would delete a branch the user had before.

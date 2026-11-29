@@ -200,6 +200,13 @@ pub fn ensure_startable(name: &ModeName) -> Result<()> {
     Ok(())
 }
 
+/// Refuse a start in mode `name` unless `modes` define it and a start may
+/// name it.
+pub fn ensure_startable_in<M>(modes: &BTreeMap<String, M>, name: &ModeName) -> Result<()> {
+    ensure_startable(name)?;
+    get(modes, name).map(drop)
+}
+
 /// The mode `name` of `modes`, or what is read of it, such as its
 /// [`ModeShape`], refused when no config defines it.
 pub fn get<'a, M>(modes: &'a BTreeMap<String, M>, name: &ModeName) -> Result<&'a M> {

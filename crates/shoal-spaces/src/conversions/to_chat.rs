@@ -31,7 +31,7 @@ impl Spaces {
         // The chat runs in the checkout, under its settings, not the
         // worktree's.
         let settings = (daemon.repository_settings_with_templates(workspace.repository())).await?;
-        super::ensure_mode(&settings, &mode)?;
+        crate::config::modes::ensure_startable_in(&settings.modes, &mode)?;
         let current = self.agent_of(&workspace.id).await?;
         let place = (&settings, (SpaceKind::Chat, true));
         let narrowing = workspace.narrowing;

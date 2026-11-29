@@ -30,7 +30,7 @@ pub struct NewWorktreeOptions<'a> {
     pub disposable: bool,
 }
 
-pub(super) enum OpenTarget {
+pub(crate) enum OpenTarget {
     Reopen(Box<Workspace>),
     Create(Branch),
 }
@@ -461,7 +461,7 @@ impl Spaces {
     }
 
     /// Reopening allows no new-worktree options.
-    pub(super) async fn open_target(
+    pub(crate) async fn open_target(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,

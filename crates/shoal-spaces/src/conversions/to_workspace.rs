@@ -53,7 +53,7 @@ impl Spaces {
         let settings = daemon
             .repository_settings_with_templates(&repository)
             .await?;
-        super::ensure_mode(&settings, &conversion.mode)?;
+        crate::config::modes::ensure_startable_in(&settings.modes, &conversion.mode)?;
         ensure!(
             !conversion.options.disposable,
             "a converted chat's workspace keeps its work; leave out --disposable"
@@ -241,6 +241,8 @@ impl Spaces {
         Ok(pending.is_some_and(|pending| pending.restarts_agent()))
     }
 }
+
+mod worktree;
 
 #[cfg(test)]
 mod tests;

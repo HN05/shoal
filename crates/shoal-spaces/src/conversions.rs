@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
-use crate::{config::modes::ModeName, model::Workspace};
+use crate::{config::modes::ModeName, model::Workspace, workspace::creation::ReplacedChat};
 
 pub mod handoff;
 pub mod handovers;
@@ -28,10 +28,14 @@ pub struct Converting {
     pub carrying: Carrying,
 }
 
-impl Converting {
+impl ReplacedChat for Converting {
+    fn mode(&self) -> &ModeName {
+        &self.mode
+    }
+
     /// Takes the chat's ID, number and name, and the mode and permissions the
     /// chat's agent was given.
-    pub fn workspace(&self, record: Workspace) -> Workspace {
+    fn workspace(&self, record: Workspace) -> Workspace {
         Workspace {
             id: self.chat.id.clone(),
             number: self.chat.number,
@@ -44,7 +48,7 @@ impl Converting {
 
     /// Records that the chat's agent restarts in the workspace once its turn
     /// ends.
-    pub fn replace_chat(&self, tx: &Write<'_>) -> Result<()> {
+    fn replace_chat(&self, tx: &Write<'_>) -> Result<()> {
         let switches = self.carrying.taking.is_some();
         let agent = (&self.mode, &self.chat.narrowing);
         let (chat, execution) = record::replace_chat(tx, &self.chat.id, agent, switches)?;
@@ -59,13 +63,6 @@ impl Converting {
         });
         pending::record(tx, &self.chat.id, &pending)
     }
-}
-
-/// `settings` are those of the space's repository. The mode must be defined
-/// there and one a start may name.
-pub fn ensure_mode(settings: &crate::config::Effective, mode: &ModeName) -> Result<()> {
-    crate::config::modes::ensure_startable(mode)?;
-    crate::config::modes::get(&settings.modes, mode).map(drop)
 }
 
 /// One whose agent has yet to start in the new place.
