@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::Workspace;
+use crate::model::{RefWorktree, Workspace};
 use shoal_ids::space_ids::SpaceId;
 
 #[test]
@@ -229,20 +229,24 @@ fn applied(command: &Command) -> BTreeMap<String, Option<String>> {
 #[test]
 fn every_space_names_itself_and_only_a_worktree_keeps_its_variables() {
     let paths = Paths::for_test(Path::new("/tmp/root"));
-    let space = |kind| ExecutionSpace {
+    let space = |worktree| ExecutionSpace {
         id: SpaceId::from("space"),
         number: Default::default(),
-        kind,
+        worktree,
         path: PathBuf::from("/work/fix-login"),
     };
     let mut command = Command::new("true");
-    apply_space_identity(&mut command, &space(SpaceKind::Workspace), &paths);
+    apply_space_identity(
+        &mut command,
+        &space(Some(RefWorktree { branch: None })),
+        &paths,
+    );
     let workspace = applied(&command);
     assert_eq!(workspace[SPACE].as_deref(), Some("space"));
     assert_eq!(workspace[WORKSPACE_NAME].as_deref(), Some("fix-login"));
     assert!(!workspace.contains_key(WORKSPACE_PATH));
     let mut command = Command::new("true");
-    apply_space_identity(&mut command, &space(SpaceKind::Chat), &paths);
+    apply_space_identity(&mut command, &space(None), &paths);
     let chat = applied(&command);
     assert_eq!(chat[SPACE].as_deref(), Some("space"));
     for dropped in [

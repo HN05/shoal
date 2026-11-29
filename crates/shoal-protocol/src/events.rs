@@ -227,10 +227,7 @@ impl EventDetails {
 
     /// The kind of the space that recorded it.
     pub fn space_kind(&self) -> SpaceKind {
-        match self.worktree {
-            Some(_) => SpaceKind::Workspace,
-            None => SpaceKind::Chat,
-        }
+        SpaceKind::of(self.worktree.is_some())
     }
 
     /// A workspace's branch; none for a chat and a detached HEAD.

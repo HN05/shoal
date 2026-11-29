@@ -72,9 +72,11 @@ pub struct ExecutionPlan {
 pub struct ExecutionSpace {
     pub id: SpaceId,
     pub number: SpaceNumber,
-    /// Whether it is a workspace or a chat, which gives its processes their
-    /// identity.
-    pub kind: super::SpaceKind,
+    /// The worktree it owns, which gives its processes a worktree's
+    /// identity; none for a chat.
+    #[serde(flatten, with = "super::spaces::ref_worktree")]
+    #[schemars(with = "super::spaces::ref_worktree::Tagged<super::RefWorktree>")]
+    pub worktree: Option<super::RefWorktree>,
     /// The directory its commands run in.
     pub path: PathBuf,
 }
@@ -84,6 +86,11 @@ impl ExecutionSpace {
     pub fn directory_name(&self) -> &str {
         super::workspaces::directory_name(&self.path)
     }
+
+    /// The kind people read: whether it has a worktree.
+    pub fn kind(&self) -> super::SpaceKind {
+        super::SpaceKind::of(self.worktree.is_some())
+    }
 }
 
 impl<W: super::WorktreePart> From<&super::Space<W>> for ExecutionSpace {
@@ -91,7 +98,7 @@ impl<W: super::WorktreePart> From<&super::Space<W>> for ExecutionSpace {
         Self {
             id: space.id.clone(),
             number: space.number,
-            kind: space.kind(),
+            worktree: space.space_ref().worktree,
             path: space.workdir.path().to_owned(),
         }
     }

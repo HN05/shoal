@@ -162,7 +162,7 @@ impl Home {
             Self::Chat { chat, path, .. } => ExecutionSpace {
                 id: chat.id.clone(),
                 number: chat.number,
-                kind: crate::model::SpaceKind::Chat,
+                worktree: None,
                 path: path.clone(),
             },
         }

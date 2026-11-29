@@ -12,7 +12,7 @@ use std::{
 use tokio::process::Command;
 
 use crate::{
-    model::{ExecutionSpace, PortReservation, Space, SpaceKind, WorktreePart},
+    model::{ExecutionSpace, PortReservation, Space, WorktreePart},
     paths::Paths,
     placeholders,
 };
@@ -267,7 +267,7 @@ fn space_identity(space: &ExecutionSpace, paths: &Paths) -> BTreeMap<String, OsS
         (SPACE.into(), space.id.clone().into()),
         (STATE_DIR.into(), paths.state.as_os_str().to_owned()),
     ]);
-    if space.kind == SpaceKind::Workspace {
+    if space.worktree.is_some() {
         values.insert(WORKSPACE_NAME.into(), space.directory_name().into());
     }
     values
@@ -277,9 +277,9 @@ fn space_identity(space: &ExecutionSpace, paths: &Paths) -> BTreeMap<String, OsS
 /// the shell's directive and the port exports it inherited, nor, for a
 /// space without a worktree, the worktree variables.
 pub fn apply_space_identity(command: &mut Command, space: &ExecutionSpace, paths: &Paths) {
-    let inherited = match space.kind {
-        SpaceKind::Workspace => inherited_port_exports(),
-        SpaceKind::Chat => not_worktree_identity(),
+    let inherited = match space.worktree {
+        Some(_) => inherited_port_exports(),
+        None => not_worktree_identity(),
     };
     for name in inherited {
         command.env_remove(name);
@@ -298,9 +298,9 @@ pub fn execution_environment(
     ports: &[PortReservation],
     token: &ScopeToken,
 ) -> BTreeMap<String, OsString> {
-    let mut values = match space.kind {
-        SpaceKind::Workspace => workspace_environment(space, paths, ports),
-        SpaceKind::Chat => BTreeMap::new(),
+    let mut values = match space.worktree {
+        Some(_) => workspace_environment(space, paths, ports),
+        None => BTreeMap::new(),
     };
     values.insert(SCOPE_TOKEN.into(), token.expose().into());
     values

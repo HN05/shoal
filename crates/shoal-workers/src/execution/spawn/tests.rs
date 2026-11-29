@@ -280,7 +280,7 @@ fn a_chats_agent_runs_with_its_chats_identity_and_scope() {
         space: crate::model::ExecutionSpace {
             id: "chat".into(),
             number: Default::default(),
-            kind: crate::model::SpaceKind::Chat,
+            worktree: None,
             path: "/checkout".into(),
         },
         scope_token: shoal_protocol::scope_tokens::ScopeToken::from("chat-token"),
@@ -319,7 +319,7 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
         space: crate::model::ExecutionSpace {
             id: "workspace".into(),
             number: Default::default(),
-            kind: crate::model::SpaceKind::Workspace,
+            worktree: Some(crate::model::RefWorktree { branch: None }),
             path: directory.path().to_owned(),
         },
         scope_token: shoal_protocol::scope_tokens::ScopeToken::from("token"),

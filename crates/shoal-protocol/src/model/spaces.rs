@@ -135,7 +135,7 @@ pub struct RefWorktree {
 
 /// A reference's worktree in its JSON: `kind`, with the worktree's branch
 /// for a workspace.
-mod ref_worktree {
+pub(crate) mod ref_worktree {
     use super::RefWorktree;
     use schemars::JsonSchema;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -143,7 +143,7 @@ mod ref_worktree {
     /// The schema of a reference's worktree beside its other fields.
     #[derive(Serialize, Deserialize, JsonSchema)]
     #[serde(tag = "kind", rename_all = "snake_case")]
-    pub(super) enum Tagged<T> {
+    pub(crate) enum Tagged<T> {
         Workspace(T),
         Chat,
     }
@@ -168,10 +168,7 @@ mod ref_worktree {
 
 impl SpaceRef {
     pub fn kind(&self) -> SpaceKind {
-        match self.worktree {
-            Some(_) => SpaceKind::Workspace,
-            None => SpaceKind::Chat,
-        }
+        SpaceKind::of(self.worktree.is_some())
     }
 
     /// The branch of a workspace on one.
@@ -189,6 +186,14 @@ shoal_states::states!(
 );
 
 impl SpaceKind {
+    /// The kind people read of a space that has a worktree or not.
+    pub fn of(worktree: bool) -> Self {
+        match worktree {
+            true => Self::Workspace,
+            false => Self::Chat,
+        }
+    }
+
     /// Whether a space of the kind has a worktree, as a workspace does.
     pub fn has_worktree(self) -> bool {
         matches!(self, Self::Workspace)

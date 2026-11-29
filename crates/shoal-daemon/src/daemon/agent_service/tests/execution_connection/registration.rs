@@ -157,7 +157,7 @@ async fn a_chats_agent_runs_as_an_execution_of_its_chat_with_the_chats_scope() {
     .unwrap();
 
     let plan = &registered.plan;
-    assert_eq!(plan.space.kind, crate::model::SpaceKind::Chat);
+    assert_eq!(plan.space.worktree, None);
     assert_eq!(plan.space.id, chat.id);
     let checkout = manager
         .spaces

@@ -321,10 +321,7 @@ impl<W: WorktreePart> Space<W> {
 
     /// The kind people read: whether it has a worktree.
     pub fn kind(&self) -> SpaceKind {
-        match self.worktree() {
-            Some(_) => SpaceKind::Workspace,
-            None => SpaceKind::Chat,
-        }
+        SpaceKind::of(self.worktree().is_some())
     }
 
     /// The workspace whose worktree a space without one runs in.

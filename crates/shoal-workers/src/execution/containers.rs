@@ -1,7 +1,7 @@
 //! The containers an agent's start brings up in its workspace.
 use crate::{
     client::connection::{CommandPaths, Connector},
-    model::{ExecutionPlan, SpaceKind},
+    model::ExecutionPlan,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -9,7 +9,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// starting them where its repository starts them with setup. A failure
 /// only warns: the agent starts, and `shoal acquire containers` retries.
 pub(super) async fn start_for_agent(paths: &CommandPaths, plan: &ExecutionPlan) {
-    if plan.space.kind != SpaceKind::Workspace {
+    if plan.space.worktree.is_none() {
         return;
     }
     // As the agent, which the containers then end with.
