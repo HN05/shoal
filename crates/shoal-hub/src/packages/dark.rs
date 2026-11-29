@@ -1,6 +1,6 @@
 //! The hub's record of the machines that went dark, as by an announced
-//! sleep or shutdown, kept in its store so a restart of the hub's daemon
-//! changes nothing.
+//! sleep or shutdown, or a link that dropped while at risk, kept in its
+//! store so a restart of the hub's daemon changes nothing.
 use rusqlite::Connection;
 use shoal_store::Write;
 use std::{
@@ -11,21 +11,14 @@ use std::{
 use anyhow::Result;
 use rusqlite::params;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::{
-    availability::Availability,
-    dark::{Lagging, Power},
-    directory::Directory,
-};
+use shoal_protocol::hub::{availability::Availability, dark::Lagging, directory::Directory};
 use tokio::sync::Notify;
 
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
-/// What the hub keeps in memory of the machines that may go dark.
+/// What the hub keeps in memory of the machines that went dark.
 #[derive(Default)]
 pub(crate) struct DarkMachines {
-    /// How each machine with a battery was powered as it last reported,
-    /// and when.
-    powers: Mutex<HashMap<MemberId, (Power, UnixTime)>>,
     /// Wakes the look for spaces to take over, as once the hub holds an
     /// update for a machine that went dark.
     look: Notify,
@@ -35,25 +28,6 @@ pub(crate) struct DarkMachines {
 }
 
 impl DarkMachines {
-    /// Keep how `member` is powered as it reports now, none without a
-    /// battery.
-    pub(crate) fn powered(&self, member: &MemberId, power: Option<Power>) {
-        let mut powers = self.powers.lock().unwrap();
-        match power {
-            Some(power) => drop(powers.insert(member.clone(), (power, UnixTime::now()))),
-            None => drop(powers.remove(member)),
-        }
-    }
-
-    /// When `member` last reported, while that report said its battery was
-    /// nearly empty.
-    fn ran_out_at(&self, member: &MemberId) -> Option<UnixTime> {
-        let powers = self.powers.lock().unwrap();
-        (powers.get(member))
-            .filter(|(power, _)| power.nearly_empty())
-            .map(|(_, at)| *at)
-    }
-
     /// Look for spaces to take over now.
     pub(crate) fn look(&self) {
         self.look.notify_one();
@@ -88,14 +62,15 @@ impl Hub {
         }
     }
 
-    /// As the hub: count the drop of `member`'s link as going dark at its
-    /// last report, when that report said its battery was nearly empty,
-    /// unless it went dark already. A machine that went dark may be due
-    /// for its takeover once its link is down.
+    /// As the hub: count the drop of `member`'s link as going dark now, when
+    /// its last report said it was at risk, unless it went dark already. A
+    /// machine that went dark may be due for its takeover once its link is
+    /// down.
     pub(crate) async fn hear_drop(&self, daemon: &dyn Daemon, member: &MemberId) {
-        let Some(at) = self.dark.ran_out_at(member) else {
+        if !self.capacities.at_risk(member) {
             return self.dark.look();
-        };
+        }
+        let at = UnixTime::now();
         let recorded = async {
             let directory = self.local_directory(daemon).await?;
             let lagging = reported_lags(&directory, member);
@@ -107,7 +82,7 @@ impl Hub {
         match recorded.await {
             Ok(()) => self.dark.look(),
             Err(error) => {
-                log!("hub: could not record that machine {member} ran out of battery: {error:#}")
+                log!("hub: could not record that machine {member} went dark at risk: {error:#}")
             }
         }
     }

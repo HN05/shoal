@@ -206,10 +206,12 @@ impl Hub {
     }
 
     /// Tell the hub this machine stays after all, as once its shutdown was
-    /// cancelled or its user came back or unpaused it. The hub then has it
-    /// retire the spaces other machines took over. As the hub, retire them
-    /// here. A machine in no hub does nothing.
+    /// cancelled or its user came back or unpaused it. It is no longer at
+    /// risk for a shutdown. The hub then has it retire the spaces other
+    /// machines took over. As the hub, retire them here. A machine in no
+    /// hub does nothing more.
     pub async fn stay(&self, daemon: &dyn Daemon) {
+        self.change_risk(|causes| causes.going = false);
         if self.is_hub(daemon) {
             return self.stay_own(daemon).await;
         }

@@ -48,7 +48,6 @@ fn measured(capacity: Result<Capacity>) -> Measurement {
     Measurement {
         capacity,
         medians: None,
-        power: None,
     }
 }
 

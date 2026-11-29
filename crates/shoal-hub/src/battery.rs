@@ -3,7 +3,26 @@
 //! such as a mouse.
 use std::sync::OnceLock;
 
-use shoal_protocol::hub::dark::Power;
+/// How a machine is powered now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Power {
+    /// Whether it runs on its battery, not on external power.
+    pub on_battery: bool,
+    /// How full its battery is, in whole percent.
+    pub percent: u8,
+}
+
+impl Power {
+    /// The battery level below which an `intermittent` machine on battery
+    /// is at risk of going dark.
+    const LOW: u8 = 20;
+
+    /// Whether the machine may soon run out: on battery below
+    /// [`Self::LOW`].
+    pub(crate) fn low(&self) -> bool {
+        self.on_battery && self.percent < Self::LOW
+    }
+}
 
 /// Whether this machine has a battery, read once.
 pub(crate) fn present() -> bool {

@@ -15,6 +15,7 @@
           "agents": [
             "agents 0"
           ],
+          "at_risk": true,
           "away": true,
           "heavy_free": 3,
           "heavy_waiting": 3,

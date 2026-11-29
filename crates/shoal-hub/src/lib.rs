@@ -57,6 +57,7 @@ mod queue;
 
 pub mod removal;
 mod reports;
+mod risk;
 mod role;
 pub mod routing;
 pub mod sealing;
@@ -117,9 +118,11 @@ pub struct Hub {
     /// As the hub: the spaces its own machine handed over as it was
     /// paused, to continue elsewhere.
     own_releases: packages::OwnReleases,
-    /// As the hub: how its machines are powered, and what it tried to take
-    /// over from those asleep.
+    /// As the hub: what it tried to take over from the machines that went
+    /// dark.
     dark: packages::DarkMachines,
+    /// As a member: what may take this machine dark soon.
+    risk: risk::Risk,
     /// As a member: the tree across machines it last learned, as its store
     /// keeps it.
     known_tree: std::sync::Mutex<Option<known_tree::Known>>,
@@ -182,6 +185,7 @@ impl Hub {
             handovers: Default::default(),
             own_releases: Default::default(),
             dark: Default::default(),
+            risk: Default::default(),
             known_tree: Default::default(),
             waiting: Default::default(),
             parent_permissions: Default::default(),

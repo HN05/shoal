@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use shoal_protocol::hub::dark::Power;
+use super::Power;
 
 use super::{powers_system_from_battery, system_battery_power};
 
@@ -72,4 +72,15 @@ fn a_machine_whose_battery_says_no_level_reports_no_power() {
     let class = tempfile::tempdir().unwrap();
     supply(class.path(), "BAT0", &[("type", "Battery")]);
     assert_eq!(system_battery_power(class.path()), None);
+}
+
+#[test]
+fn a_battery_is_low_only_while_it_runs_the_machine_below_a_fifth() {
+    let power = |on_battery, percent| Power {
+        on_battery,
+        percent,
+    };
+    assert!(power(true, 19).low());
+    assert!(!power(true, 20).low());
+    assert!(!power(false, 1).low());
 }

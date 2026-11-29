@@ -15,6 +15,9 @@
           },
           "type": "array"
         },
+        "at_risk": {
+          "type": "boolean"
+        },
         "away": {
           "type": "boolean"
         },

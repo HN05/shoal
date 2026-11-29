@@ -124,6 +124,9 @@ pub struct Capacity {
     /// unpause it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<UnixTime>,
+    /// Whether it may soon go dark, so it takes no lasting work.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_risk: bool,
 }
 
 /// A repository a machine registered.

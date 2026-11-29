@@ -4,8 +4,9 @@ use serde_json::json;
 use shoal_protocol::hub::{
     Member, MemberKind,
     availability::{AvailabilityReason, Classified},
-    directory::Listed,
+    directory::{Listed, Report},
 };
+use shoal_schedule::placement::snapshot::Capacity;
 
 use super::*;
 use crate::packages::tests::{hub, report, send_built};
@@ -69,23 +70,26 @@ async fn a_package_sent_after_the_notice_catches_its_space_up_until_the_link_ope
     assert_eq!(recorded(&hub, "laptop").await, (None, Vec::new()));
 }
 
-#[test]
-fn only_a_report_on_a_nearly_empty_battery_makes_a_drop_a_sleep() {
-    let dark = DarkMachines::default();
-    let laptop = MemberId::from("laptop".to_owned());
-    let reported = |on_battery, percent| {
-        let power = Power {
-            on_battery,
-            percent,
-        };
-        dark.powered(&laptop, Some(power));
-        dark.ran_out_at(&laptop).is_some()
+#[tokio::test]
+async fn only_a_drop_while_the_last_report_said_at_risk_goes_dark() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    let daemon = crate::stand_in::StandIn::default();
+    let changes = Report::Changes {
+        changed: Vec::new(),
+        removed: Vec::new(),
     };
-    assert!(!reported(true, 5));
-    assert!(!reported(false, 1));
-    assert!(reported(true, 4));
-    dark.powered(&laptop, None);
-    assert!(dark.ran_out_at(&laptop).is_none());
+    for (member, at_risk) in [("laptop", true), ("desk", false)] {
+        let capacity = Capacity {
+            at_risk,
+            ..Capacity::default()
+        };
+        let member = MemberId::from(member.to_owned());
+        (hub.capacities).keep((&member, Some(1)), &changes, Some(capacity), None);
+        hub.hear_drop(&daemon, &member).await;
+    }
+    assert!(recorded(&hub, "laptop").await.0.is_some());
+    assert!(recorded(&hub, "desk").await.0.is_none());
 }
 
 fn machine(name: &str, availability: Availability) -> Member {
@@ -119,7 +123,7 @@ fn listed(machine: &str, id: &str, unsent_since: Option<UnixTime>) -> Listed {
 }
 
 #[test]
-fn a_battery_drop_lags_as_the_last_report_said_and_unknown_where_no_package_is_kept_current() {
+fn a_drop_at_risk_lags_as_the_last_report_said_and_unknown_where_no_package_is_kept_current() {
     let behind = UnixTime::now() - Duration::from_secs(60);
     let directory = Directory {
         machines: vec![

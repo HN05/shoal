@@ -1,5 +1,5 @@
-//! What a machine's reports carry of its capacity, runs and power. The
-//! machine measures them beside its reports, so a report never waits for a
+//! What a machine's reports carry of its capacity and runs. The machine
+//! measures them beside its reports, so a report never waits for a
 //! measurement.
 use std::{collections::BTreeMap, convert::Infallible, time::Duration};
 
@@ -8,10 +8,7 @@ use anyhow::Result;
 use shoal_daemon_base::run_usage::{MedianDuration, median_durations};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
-    hub::{
-        dark::Power,
-        placement::{Unreportable, Unreported},
-    },
+    hub::placement::{Unreportable, Unreported},
     model::Repository,
 };
 use shoal_schedule::placement::{
@@ -34,13 +31,11 @@ const MEMORY_STEP: u64 = 1 << 30;
 const BUSY_STEP: Duration = Duration::from_secs(60 * 60);
 
 /// What a machine last measured of itself: its capacity and the medians of
-/// its runs, each none before it measured it, and how it is powered, none
-/// without a battery.
+/// its runs, each none before it measured it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Measured {
     pub capacity: Option<Capacity>,
     pub medians: Option<Medians>,
-    pub power: Option<Power>,
     /// Why the last measurement of the capacity failed, while the machine
     /// has none from before.
     pub unmeasured: Option<Unreported>,
@@ -50,15 +45,14 @@ pub(super) struct Measured {
 struct Measurement {
     capacity: Result<Capacity>,
     medians: Option<Medians>,
-    power: Option<Power>,
 }
 
 impl Hub {
-    /// Measure this machine's capacity, runs and power into `measured` every
+    /// Measure this machine's capacity and runs into `measured` every
     /// [`MEASURE_EVERY`], and at once when [told it changed](Self::capacity_changed).
     /// Receivers hear of a measurement when the capacity moved enough to place
-    /// by, when the medians or the power changed, and the first time. A failed
-    /// measurement of the capacity or the medians keeps the one before.
+    /// by, when the medians changed, and the first time. A failed measurement
+    /// of the capacity or the medians keeps the one before.
     pub(super) async fn keep_measuring(
         &self,
         daemon: &dyn Daemon,
@@ -76,25 +70,31 @@ impl Hub {
     }
 
     /// Measure this machine's capacity again at once, since its admission
-    /// changed, as once its user paused or unpaused it.
+    /// changed, as once its user paused or unpaused it, or whether it is at
+    /// risk.
     pub fn capacity_changed(&self) {
         self.remeasure.notify_one();
     }
 
     /// What this machine measures of itself now, logging what it could not.
+    /// It reads its battery first, which may put it at risk.
     async fn measure(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Measurement {
+        let low = off_runtime(battery::power)
+            .await
+            .is_some_and(|power| power.low());
+        self.risk.set(|causes| causes.low_battery = low);
         let capacity = self.measure_capacity(daemon, origins).await;
         let medians = self.measure_medians(daemon, origins).await;
         Measurement {
             capacity: logged(capacity, "queue"),
             medians: logged(medians, "runs").ok(),
-            power: off_runtime(battery::power).await,
         }
     }
 
     /// This machine's capacity now: its queue's room as `daemon` reads it,
-    /// with its repositories, the agents it can launch and what each
-    /// repository asks of it.
+    /// with its repositories, the agents it can launch, what each
+    /// repository asks of it and whether it is at risk, which the hub's own
+    /// machine never is.
     async fn measure_capacity(
         &self,
         daemon: &dyn Daemon,
@@ -109,6 +109,7 @@ impl Hub {
         Ok(Capacity {
             repositories: launchable.repositories,
             agents: launchable.agents,
+            at_risk: !self.is_hub(daemon) && self.at_risk(),
             ..room
         })
     }
@@ -146,11 +147,7 @@ impl Measured {
     /// Take `measurement` in, keeping what it lacks; whether receivers hear
     /// of it.
     fn take(&mut self, measurement: Measurement) -> bool {
-        let Measurement {
-            capacity,
-            medians,
-            power,
-        } = measurement;
+        let Measurement { capacity, medians } = measurement;
         let (capacity, unmeasured) = match capacity {
             Ok(capacity) => (Some(capacity), None),
             Err(error) => (None, Some(Unreported::new(Unreportable::Measure, &error))),
@@ -161,9 +158,8 @@ impl Measured {
         let ran = medians.is_some() && medians != self.medians;
         self.capacity = capacity.or(self.capacity.take());
         let unmeasured = unmeasured.filter(|_| self.capacity.is_none());
-        let changed = moved || ran || self.power != power || self.unmeasured != unmeasured;
+        let changed = moved || ran || self.unmeasured != unmeasured;
         self.medians = medians.or(self.medians.take());
-        self.power = power;
         self.unmeasured = unmeasured;
         changed
     }

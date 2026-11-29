@@ -49,6 +49,8 @@ impl Agents {
             heavy_waiting: self.heavy_waiting(daemon, &light).await?,
             away: self.agent_queue.held_away(),
             paused: self.agent_queue.paused_since(),
+            // The hub, which reads what may take the machine dark, fills it.
+            at_risk: false,
         })
     }
 

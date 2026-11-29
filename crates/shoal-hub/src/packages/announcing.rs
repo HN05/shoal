@@ -25,6 +25,7 @@ impl Hub {
     /// and on one in no hub, do nothing more.
     pub async fn announce_sleep(&self, daemon: &dyn Daemon, deadline: Instant) {
         self.member.sleeps(true);
+        self.change_risk(|causes| causes.going = true);
         (self.announce_going_dark(daemon, deadline, &HashSet::new())).await;
     }
 
@@ -39,6 +40,7 @@ impl Hub {
         deadline: Instant,
         gone: &HashSet<SpaceId>,
     ) {
+        self.change_risk(|causes| causes.going = true);
         self.announce_going_dark(daemon, deadline, gone).await;
     }
 
@@ -72,8 +74,9 @@ impl Hub {
     }
 
     /// Open the link again once the machine fully woke, which tells the
-    /// hub it is back.
+    /// hub it is back, and it is no longer at risk.
     pub fn woke(&self) {
+        self.change_risk(|causes| causes.going = false);
         self.member.sleeps(false);
         self.member.reread();
     }

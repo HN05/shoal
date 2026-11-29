@@ -5697,6 +5697,7 @@
         "agents": [
           "agents 10"
         ],
+        "at_risk": true,
         "away": true,
         "heavy_free": 13,
         "heavy_waiting": 13,

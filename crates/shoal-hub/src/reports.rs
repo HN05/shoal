@@ -58,8 +58,8 @@ type Sent = HashMap<SpaceId, (SpaceSummary, String)>;
 impl Hub {
     /// Report this machine's spaces to `sink` until a report fails: all of
     /// them, then each change, and at least every [`QUIET`], each with the
-    /// capacity and power this machine measures meanwhile. Tells `sink` why
-    /// a report failed, apart from the report.
+    /// capacity and runs this machine measures meanwhile. Tells `sink` why a
+    /// report failed, apart from the report.
     async fn report_spaces(&self, daemon: &dyn Daemon, sink: Sink<'_>) -> Result<()> {
         let (measuring, measured) = watch::channel(Measured::default());
         let reported = tokio::select! {
@@ -74,7 +74,7 @@ impl Hub {
     }
 
     /// Report this machine's spaces to `sink` as [`Self::report_spaces`]
-    /// does, with the latest capacity and power `measured` holds, and again
+    /// does, with the latest capacity and runs `measured` holds, and again
     /// whenever they change.
     async fn report_changes(
         &self,
@@ -223,7 +223,7 @@ impl Hub {
     }
 
     /// Send `report` to `sink`, with what this machine `measured` of its
-    /// capacity, runs and power, what it `held` of the spaces it does not
+    /// capacity and runs, what it `held` of the spaces it does not
     /// have, and its `repositories`, none when unchanged. Numbers this
     /// machine's spaces from the hub's answer. While the machine has no
     /// capacity to send, first tells `sink` why.
@@ -237,7 +237,6 @@ impl Hub {
         let Measured {
             capacity,
             medians,
-            power,
             unmeasured,
         } = measured;
         if let Some(unmeasured) = unmeasured {
@@ -258,7 +257,6 @@ impl Hub {
                     capacity,
                     medians,
                     repositories,
-                    power,
                     sent_at: crate::time::UnixTime::now(),
                 };
                 match calls.call(call).await? {

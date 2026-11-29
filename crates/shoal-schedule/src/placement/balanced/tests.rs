@@ -309,6 +309,22 @@ fn overflow_prefers_the_callers_intermittent_machine_then_speed() {
 }
 
 #[test]
+fn lasting_work_skips_an_always_on_machine_at_risk() {
+    let mut at_risk = machine("server", true, capacity(4, 64, 0));
+    (at_risk.capacity.as_mut().into_iter()).for_each(|capacity| capacity.at_risk = true);
+    let machines = vec![at_risk, machine("desk", true, capacity(1, 8, 0)), laptop()];
+    assert_eq!(ranked(request(true), machines.clone())[0].0, "desk");
+    // Disposable work may still go there.
+    let disposable = ranked(disposable(true), machines);
+    assert!(disposable.iter().any(|(machine, _)| machine == "server"));
+    // Nor does lasting work overflow to an intermittent machine at risk.
+    let mut desk = machine("desk", false, capacity(1, 8, 0));
+    (desk.capacity.as_mut().into_iter()).for_each(|capacity| capacity.at_risk = true);
+    let overflowing = ranked(request(true), vec![held("server", true), desk]);
+    assert!(overflowing.iter().all(|(machine, _)| machine != "desk"));
+}
+
+#[test]
 fn an_always_on_caller_with_room_keeps_its_start() {
     let mut request = request(true);
     request.caller = "home".into();

@@ -335,8 +335,6 @@ pub enum Call {
         /// for it; none when they are as it last reported them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repositories: Option<Vec<super::directory::RegisteredRepository>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        power: Option<super::dark::Power>,
         /// When the machine sent it, by its own clock, which the hub
         /// carries the report's times over to its own by.
         sent_at: UnixTime,

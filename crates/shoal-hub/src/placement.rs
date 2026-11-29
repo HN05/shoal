@@ -107,6 +107,17 @@ impl Capacities {
         on_link(&reported.unreported, member, link).cloned()
     }
 
+    /// Whether the machine `member` said it was at risk in its last report,
+    /// on whichever link.
+    pub fn at_risk(&self, member: &MemberId) -> bool {
+        let reported = self.reported.lock().unwrap();
+        let capacity = reported
+            .capacities
+            .get(member)
+            .map(|(_, capacity)| capacity);
+        capacity.is_some_and(|capacity| capacity.at_risk)
+    }
+
     /// Changes as each report is kept.
     pub fn watch(&self) -> watch::Receiver<u64> {
         self.kept.subscribe()

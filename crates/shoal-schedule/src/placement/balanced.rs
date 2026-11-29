@@ -120,22 +120,23 @@ enum Fit {
 /// `always_on` machine among `machines` that fits it admits it now.
 fn overflows(request: &Request, machines: &[Machine]) -> bool {
     let admits = |machine: &Machine| {
-        machine.always_on && request.unfit(machine).is_none() && admits_now(request, machine)
+        lasts(machine) && request.unfit(machine).is_none() && admits_now(request, machine)
     };
     request.lifetime == Lifetime::Lasting && !machines.iter().any(admits)
 }
 
 /// The hard rules, past `Request::unfit`: lasting work goes only to an
-/// `always_on` machine with room, or while it `overflow`s to an
-/// `intermittent` one that admits it now ahead of those where it would
-/// wait. Disposable work goes to any with room. Otherwise the start stays
-/// on the caller's machine. None for any other machine.
+/// `always_on` machine with room that is not at risk, or while it
+/// `overflow`s to an `intermittent` one not at risk that admits it now ahead
+/// of those where it would wait. Disposable work goes to any with room.
+/// Otherwise the start stays on the caller's machine. None for any other
+/// machine.
 fn fit(request: &Request, machine: &Machine, room: bool, overflow: bool) -> Option<Stage<Fit>> {
     let lifetime = request.lifetime;
-    if overflow && !machine.always_on && admits_now(request, machine) {
+    if overflow && !machine.always_on && !at_risk(machine) && admits_now(request, machine) {
         return Some((Fit::Room, Some(Reason::Overflow)));
     }
-    let may_go = room && (machine.always_on || lifetime == Lifetime::Disposable);
+    let may_go = room && (lasts(machine) || lifetime == Lifetime::Disposable);
     match (may_go, machine.id == request.caller) {
         (true, _) if overflow => Some((Fit::Waits, None)),
         (true, _) => Some((Fit::Room, None)),
@@ -189,6 +190,17 @@ fn waits(request: &Request, machine: &Machine) -> Stage<bool> {
 
 /// Whether `machine` starts `request` now: a heavy start where it admits a
 /// heavy agent now, a light one where it admits a light agent.
+/// Whether `machine` may go dark soon, so it takes no lasting work.
+fn at_risk(machine: &Machine) -> bool {
+    (machine.capacity.as_ref()).is_some_and(|capacity| capacity.at_risk)
+}
+
+/// Whether lasting work may count on `machine`: an `always_on` one that is
+/// not at risk.
+fn lasts(machine: &Machine) -> bool {
+    machine.always_on && !at_risk(machine)
+}
+
 fn admits_now(request: &Request, machine: &Machine) -> bool {
     let capacity = machine.capacity.as_ref();
     match request.heavy {

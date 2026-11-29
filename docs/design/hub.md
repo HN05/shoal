@@ -463,6 +463,22 @@ The hub keeps the history in its own state. It counts its own machine as
 connected while its daemon runs with the machine awake. The rule's numbers are
 fixed, not settings.
 
+## At risk
+
+A joined machine is at risk while it may soon go dark, as
+[at risk](../reference/hub.md#at-risk) lists. An announced sleep or shutdown
+puts any machine but the hub's own at risk. Walking away and a low battery put
+only an `intermittent` machine at risk: a headless `always_on` machine reads as
+idle nearly all the time. So an `intermittent` machine reads the lid and idle
+state whatever its `keep_awake`.
+
+The machine works the flag out itself, since only it reads its lid, idle state
+and battery, and reports it with its capacity. A false alarm moves nothing:
+the flag clears once its cause ends. A link that drops while the last report
+said the machine was at risk counts as going dark, since a machine can lose
+power or its network before it announces anything. A link that drops while
+the machine was not at risk is silence, which starts no second copy.
+
 ## Packages on the hub
 
 An `intermittent` machine keeps the latest package of each of its spaces on
@@ -586,21 +602,17 @@ sends every space with work instead.
 The machine then keeps its link closed and admits no queued work until it
 fully wakes. So a dark wake neither cancels the wait nor races a takeover.
 
-A machine may lose power before it can announce. So a link that drops while
-the last report said the machine ran on battery below 5% counts as a sleep
-announced at that report. That report carries whether the machine runs on
-battery, and its level.
-
 
 ## Takeover after going dark
 
-A machine goes dark once it announced a sleep or a shutdown. Once a dark
+A machine goes dark once it announced a sleep or a shutdown, or once its link
+dropped while it was [at risk](#at-risk). Once a dark
 machine has stayed away its `takeover_after_minutes`, the hub moves each of its
 spaces that
 [has something to do](../reference/hub.md#takeover-after-going-dark). An update
 the hub held for a space while the machine is dark takes the space over as it
 arrives. The hub moves only a space whose package is current, or lagged less
-than 15 minutes before the notice. It moves it as a [hand-over](#hand-over)
+than 15 minutes before it went dark. It moves it as a [hand-over](#hand-over)
 does, and holds what it held for the space for the machine it went to. A chat
 in a workspace's worktree goes only with that workspace.
 
@@ -628,8 +640,10 @@ did not go, as any [shutdown](#shutdown) does.
 A machine that admits nothing new says so in its capacity, which placement
 skips. The daemon reads the lid and idle state every few seconds, and only
 while the `keep_awake` in effect is `finish` or `handover`, the values that
-act on it. A [caffeine](../reference/machine.md#caffeinating-a-machine) puts
-another level in effect.
+act on it, or on an `intermittent` machine, which walking away puts
+[at risk](#at-risk). A
+[caffeine](../reference/machine.md#caffeinating-a-machine) puts another
+level in effect.
 
 ## Pauses
 
@@ -769,7 +783,8 @@ shows what it read. The stages, in order:
 
 1. The hard rules. The machine must fit the start: not paused or away, with
    its repository and agent tool. Lasting work goes to an `always_on`
-   machine with room, since its user comes back to it. Disposable work goes to
+   machine with room that is not [at risk](#at-risk), since its user comes
+   back to it. Disposable work goes to
    any connected machine with room, since nothing keeps it. Otherwise the
    start stays on the caller's machine.
 

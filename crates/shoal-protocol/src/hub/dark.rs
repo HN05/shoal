@@ -1,5 +1,5 @@
-//! What a machine tells the hub as it may go dark: its power, and the
-//! packages that lag as it goes.
+//! What a machine tells the hub as it may go dark: how long to wait for it,
+//! and the packages that lag as it goes.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -29,27 +29,6 @@ impl TakeoverAfter {
 impl Default for TakeoverAfter {
     fn default() -> Self {
         Self(15)
-    }
-}
-
-/// How a machine is powered as it reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Power {
-    /// Whether it runs on its battery, not on external power.
-    pub on_battery: bool,
-    /// How full its battery is, in whole percent.
-    pub percent: u8,
-}
-
-impl Power {
-    /// The battery level below which a machine on battery that drops
-    /// counts as one that announced its sleep, as it will have run out.
-    pub const NEARLY_EMPTY: u8 = 5;
-
-    /// Whether the machine is about to run out: on battery below
-    /// [`Self::NEARLY_EMPTY`].
-    pub fn nearly_empty(&self) -> bool {
-        self.on_battery && self.percent < Self::NEARLY_EMPTY
     }
 }
 

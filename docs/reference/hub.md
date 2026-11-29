@@ -311,6 +311,28 @@ from how reachable the machine was, never from what powers it:
 The hub tells each machine its availability when its link opens and whenever
 it changes.
 
+## At risk
+
+A joined machine other than the hub's own is at risk while it may soon go
+dark:
+
+- from its sleep's [announcement](#sleep-announcement) until it fully wakes;
+- from its [shutdown](#shutdown) until the shutdown is cancelled;
+- while its user has [walked away](machine.md#walking-away), on an
+  `intermittent` machine, whatever its `keep_awake`;
+- while it runs on its battery below 20%, on an `intermittent` machine.
+
+An `always_on` machine ignores walking away and its battery, since a machine
+without a user reads as idle nearly all the time. Once the cause ends, the
+machine is no longer at risk, and nothing moves. The battery level is fixed,
+not a setting.
+
+The machine reports whether it is at risk with its capacity, at once as that
+changes, and `hub ls --json` shows it as the capacity's `at_risk`. A machine
+whose link drops while its last report said it was at risk
+[goes dark](#takeover-after-going-dark) then. An at-risk machine takes no
+lasting work that placement sends it.
+
 ## Spaces of other machines
 
 Each machine keeps its own spaces. It reports a summary of each to the hub as
@@ -552,7 +574,8 @@ its spaces, which `hub ls --json` shows as `capacity`:
 - the heavy agents waiting in its queue;
 - whether its user [walked away](machine.md#walking-away) while its
   `keep_awake` admits nothing new then, or
-  [paused it](machine.md#pausing-a-machine).
+  [paused it](machine.md#pausing-a-machine);
+- whether it is [at risk](#at-risk).
 
 Each machine also reports, per repository, the median duration of each CI
 job, `shoal run` command and seed build it ran whole over the last 7 days.
@@ -575,13 +598,14 @@ it rank equal:
 
 1. The machine has the start's repository, can launch its agent there and
    has reported since its link opened, and its user has neither walked away
-   nor paused it. Lasting work goes to an `always_on` machine with room,
-   and disposable work to any machine with room. Without one, the start
-   stays on your machine.
+   nor paused it. Lasting work goes to an `always_on` machine with room that
+   is not [at risk](#at-risk), and disposable work to any machine with room.
+   Without one, the start stays on your machine.
 
    When no `always_on` machine that fits would start lasting work now, it
-   goes to an `intermittent` machine that would, ahead of the `always_on`
-   ones where it would wait. The start names `overflow` as the reason.
+   goes to an `intermittent` machine that would and is not at risk, ahead of
+   the `always_on` ones where it would wait. The start names `overflow` as
+   the reason.
 2. A start of another repository avoids a machine where heavy work of a
    repository it alone serves waits, while another machine fits.
 3. Disposable work goes to an `intermittent` machine first, leaving the room
@@ -798,14 +822,12 @@ sends until a second before the platform stops waiting: logind's
 The machine then closes its link. It admits no queued agent until it fully
 wakes, so a dark wake, such as Power Nap's, changes nothing.
 
-A machine whose link drops while its last report said it ran on battery below
-5% counts as having announced its sleep at that report.
-
 
 ## Takeover after going dark
 
-A machine goes dark once it announced its sleep or its shutdown. Once it has
-been away for its
+A machine goes dark once it announced its sleep or its shutdown, or once its
+link dropped while it was [at risk](#at-risk), as when its battery ran out.
+Once it has been away for its
 [`[machine] takeover_after_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine),
 the hub takes over each of its spaces that has something to do. A space has
 something to do when:
@@ -816,7 +838,7 @@ something to do when:
   hub takes over such a space as the event arrives.
 
 The hub takes over only a space whose package is current, or lacks only
-changes from less than 15 minutes before the notice. It places each space as
+changes from less than 15 minutes before it went dark. It places each space as
 a [hand-over](#hand-over) does. The machine it chose
 continues the space under its ID and queues its agents' restores. A chat in a
 workspace's worktree goes with that workspace, and only together.
@@ -830,7 +852,7 @@ The machine retires its copies of the spaces taken over once its link opens.
 A machine that comes back within its wait, as by waking or booting, keeps
 everything where it was.
 
-The lag limit and the battery level are fixed, not settings.
+The lag limit is fixed, not a setting.
 
 ## Unreachable machines
 
