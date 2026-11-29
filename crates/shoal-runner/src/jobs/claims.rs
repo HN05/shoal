@@ -246,7 +246,7 @@ impl Runner {
     ) -> Result<()> {
         let repository = entry.job_repository()?;
         let linked = self.link_job(daemon, forge, repository, job.job.clone(), job.run.clone());
-        let job = shoal_store::jobs::JobColumns::of(&linked.await?)?;
+        let job = shoal_store::jobs::JobColumns::of(&linked.await?);
         let (id, repository, workspace) =
             (entry.id.clone(), repository.clone(), workspace.to_owned());
         self.store

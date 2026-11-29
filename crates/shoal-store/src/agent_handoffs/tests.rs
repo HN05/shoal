@@ -5,7 +5,22 @@ use shoal_ids::{
 };
 use shoal_protocol::{integrations::IntegrationKind, transcripts::HandedOverSession};
 
-use super::{continued_from, record, started};
+use super::{Sides, continued_from, record, started};
+
+/// Handoffs as their rows keep them, which take every part of their shape.
+pub(super) fn samples() -> Vec<Sides> {
+    let samples = serde_json::json!([
+        {
+            "from": {"agent": "claude", "session": "before", "integration": "claude"},
+            "to": {"agent": "codex", "integration": "codex"},
+        },
+        {
+            "from": {"agent": "pi", "integration": "none"},
+            "to": {"agent": "claude", "session": "after", "integration": "claude"},
+        },
+    ]);
+    serde_json::from_value(samples).unwrap()
+}
 
 /// A chat without a repository, whose agent `codex` runs as `codex-run`.
 fn chat() -> Result<Connection> {

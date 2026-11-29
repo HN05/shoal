@@ -34,7 +34,7 @@ pub fn record_execution_place(
     workspace: &SpaceId,
     place: &ExecutionPlace,
 ) -> Result<()> {
-    let origin = OriginColumns::of(&place.origin)?;
+    let origin = OriginColumns::of(&place.origin);
     tx.execute(
         "UPDATE executions SET origin_host=?2,origin_place=?3,origin_instance=?4,origin=?5
          WHERE id=?1",
@@ -259,7 +259,7 @@ fn forget_owned(db: &Write<'_>, place: &Origin) -> Result<()> {
 /// that reuses IDs left, gives way to it.
 fn insert_owned(db: &Write<'_>, space: &SpaceId, origin: &Origin) -> Result<()> {
     let server = origin.server();
-    let columns = OriginColumns::of(origin)?;
+    let columns = OriginColumns::of(origin);
     db.execute(
         "INSERT INTO owned_places(origin_host,server,origin_place,origin_instance,space_id,origin)
          VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(origin_host,server,origin_place) DO UPDATE

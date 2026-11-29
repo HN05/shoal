@@ -196,7 +196,7 @@ async fn a_report_recorded_before_a_restart_still_moves_the_workspace() {
         .job_run(&manager.forges.user_account(), RunId::new(2))
         .await
         .unwrap();
-    let recorded = shoal_store::jobs::JobColumns::of(&recorded).unwrap();
+    let recorded = shoal_store::jobs::JobColumns::of(&recorded);
     let id = job.id.clone();
     (manager.store)
         .write(move |db| {

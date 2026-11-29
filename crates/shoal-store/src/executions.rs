@@ -11,7 +11,14 @@ use shoal_protocol::model::Execution;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::state::ExecutionState;
 
+use crate::records::Json;
 use crate::sql::json_column;
+
+crate::stored_record! {
+    /// A process of an execution, as its wrapper and its child are kept.
+    pub ProcessRecord(Identity) in executions.wrapper, executions.child;
+    samples = tests::processes();
+}
 
 pub const EXECUTION_COLUMNS: &str = "id,space_id,state,wrapper,child,group_id,origin_host,
     origin_place,origin_instance,origin,agent,model,effort,mode,narrowing";
@@ -21,8 +28,8 @@ pub fn execution(row: &Row<'_>) -> rusqlite::Result<Execution> {
         id: row.get("id")?,
         space_id: row.get("space_id")?,
         state: row.get("state")?,
-        wrapper: json_column(row, "wrapper")?,
-        child: json_column(row, "child")?,
+        wrapper: process(row, "wrapper")?,
+        child: process(row, "child")?,
         group_id: row.get("group_id")?,
         origin: crate::origins::origin(row)?,
         agent: row.get("agent")?,
@@ -34,6 +41,11 @@ pub fn execution(row: &Row<'_>) -> rusqlite::Result<Execution> {
         narrowing: json_column(row, "narrowing")?.unwrap_or_default(),
         stopped: None,
     })
+}
+
+/// The process `row` keeps in `column`, if it keeps one.
+fn process(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<Identity>> {
+    Ok((row.get::<_, Option<Json<ProcessRecord>>>(column)?).map(Json::into_inner))
 }
 
 fn executions_query() -> String {
@@ -76,7 +88,7 @@ pub fn agent_wrappers(db: &Connection) -> Result<Vec<Identity>> {
     let mut statement = db.prepare(
         "SELECT wrapper FROM executions WHERE agent IS NOT NULL AND wrapper IS NOT NULL",
     )?;
-    let wrappers = statement.query_map([], |row| json_column(row, "wrapper"))?;
+    let wrappers = statement.query_map([], |row| process(row, "wrapper"))?;
     Ok(wrappers
         .collect::<rusqlite::Result<Vec<_>>>()?
         .into_iter()

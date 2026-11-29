@@ -1,6 +1,6 @@
 //! The job that a runner registered for one job took, which the forge chose
 //! and its job-started hook reports.
-use anyhow::{Context, Result};
+use anyhow::Result;
 use rusqlite::params;
 use shoal_forge::ci::runner::{RunnerRequests, TookRun, answer_took_run, reported_run, took_run};
 use shoal_forge_types::{
@@ -131,10 +131,7 @@ impl Runner {
     }
 
     async fn record_taken_job(&self, id: &QueueEntryId, job: &QueuedJob) -> Result<()> {
-        let (id, job) = (
-            id.to_owned(),
-            JobColumns::of(job).context("record the job the runner took")?,
-        );
+        let (id, job) = (id.to_owned(), JobColumns::of(job));
         self.store
             .write(move |db| {
                 db.execute(

@@ -1,0 +1,58 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "HandedOverSession": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "integration": {
+          "$ref": "#/$defs/IntegrationKind"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "integration"
+      ],
+      "type": "object"
+    },
+    "IntegrationKind": {
+      "enum": [
+        "claude",
+        "codex",
+        "none"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/HandedOverSession"
+    },
+    "to": {
+      "$ref": "#/$defs/HandedOverSession"
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "title": "Sides",
+  "type": "object"
+}

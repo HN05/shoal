@@ -5,14 +5,23 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
 use shoal_protocol::transcripts::HandedOverSession;
 
+use crate::records::Json;
+
+crate::stored_record! {
+    /// A handoff, as its row keeps it.
+    HandoffRecord(Sides) in agent_handoffs.record;
+    samples = tests::samples();
+}
+
 /// The two sides of a handoff, as its record keeps them.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct Sides {
     from: HandedOverSession,
     to: HandedOverSession,
@@ -37,7 +46,7 @@ pub fn record(
     };
     tx.execute(
         "INSERT INTO agent_handoffs(space_id,agent,record) VALUES (?1,?2,?3)",
-        params![space_id, to.agent, serde_json::to_string(&sides)?],
+        params![space_id, to.agent, Json::<HandoffRecord>::new(sides)],
     )?;
     Ok(())
 }
@@ -65,19 +74,16 @@ pub fn continued_from(
     db: &Connection,
     space_id: &SpaceId,
 ) -> Result<HashMap<AgentSessionId, HandedOverSession>> {
-    let rows: Vec<(AgentSessionId, String)> = db
+    let rows: Vec<(AgentSessionId, Json<HandoffRecord>)> = db
         .prepare(
             "SELECT session,record FROM agent_handoffs
              WHERE space_id=?1 AND session IS NOT NULL ORDER BY id",
         )?
         .query_map([space_id], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    rows.into_iter()
-        .map(|(session, record)| {
-            let sides: Sides = serde_json::from_str(&record)?;
-            Ok((session, sides.from))
-        })
-        .collect()
+    Ok((rows.into_iter())
+        .map(|(session, record)| (session, record.into_inner().from))
+        .collect())
 }
 
 #[cfg(test)]

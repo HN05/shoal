@@ -149,7 +149,7 @@ impl Fixture {
             runner_id: None,
         };
         let row = claim.clone();
-        let job = shoal_store::jobs::JobColumns::of(job).unwrap();
+        let job = shoal_store::jobs::JobColumns::of(job);
         (self.runner.store)
             .write(move |tx| {
                 tx.execute(

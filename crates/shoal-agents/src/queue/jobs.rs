@@ -26,7 +26,7 @@ pub struct JobEntry {
 /// Queue `job` of `repository` behind the work already waiting.
 pub fn queue(db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
     let name = SpaceName::derive(&format!("ci-{}-{}", job.job.name, job.job.id), "workspace");
-    let columns = JobColumns::of(job)?;
+    let columns = JobColumns::of(job);
     db.execute(
         "INSERT INTO agent_queue(id,kind,repository_id,name,agent,state,created_at,job,handle)
          VALUES (?1,?2,?3,?4,'',?5,?6,?7,?8)",

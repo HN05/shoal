@@ -4,24 +4,30 @@
 //! `origin` as the JSON of a [`StoredOrigin`].
 use std::collections::BTreeMap;
 
-use anyhow::Result;
 use rusqlite::Row;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::sessions::{HostName, Origin};
 
-use crate::sql::json_column;
+use crate::records::Json;
+
+crate::stored_record! {
+    /// A place in a terminal host, as executions and owned places keep it.
+    pub OriginRecord(StoredOrigin) in executions.origin, owned_places.origin;
+    samples = tests::samples();
+}
 
 /// The columns that keep a place.
 pub struct OriginColumns {
     pub host: HostName,
     pub place: Option<String>,
     pub instance: Option<String>,
-    pub origin: String,
+    pub origin: Json<OriginRecord>,
 }
 
 impl OriginColumns {
     /// The columns that keep `origin`.
-    pub fn of(origin: &Origin) -> Result<Self> {
+    pub fn of(origin: &Origin) -> Self {
         let Origin {
             host,
             group,
@@ -37,18 +43,18 @@ impl OriginColumns {
             owned: *owned,
             nested: nested.clone(),
         };
-        Ok(Self {
+        Self {
             host: *host,
             place: place.clone(),
             instance: instance.clone(),
-            origin: serde_json::to_string(&stored)?,
-        })
+            origin: Json::new(stored),
+        }
     }
 }
 
 /// The place `row` keeps, if it keeps one.
 pub fn origin(row: &Row<'_>) -> rusqlite::Result<Option<Origin>> {
-    let Some(stored) = json_column::<StoredOrigin>(row, "origin")? else {
+    let Some(stored) = row.get::<_, Option<Json<OriginRecord>>>("origin")? else {
         return Ok(None);
     };
     let StoredOrigin {
@@ -56,7 +62,7 @@ pub fn origin(row: &Row<'_>) -> rusqlite::Result<Option<Origin>> {
         data,
         owned,
         nested,
-    } = stored;
+    } = stored.into_inner();
     Ok(Some(Origin {
         host: row.get("origin_host")?,
         group,
@@ -69,8 +75,8 @@ pub fn origin(row: &Row<'_>) -> rusqlite::Result<Option<Origin>> {
 }
 
 /// What a row keeps as JSON of an [`Origin`].
-#[derive(Serialize, Deserialize)]
-struct StoredOrigin {
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredOrigin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     group: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

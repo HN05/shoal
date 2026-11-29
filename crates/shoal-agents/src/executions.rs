@@ -41,8 +41,10 @@ use shoal_protocol::model::ByKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
+use shoal_store::ProcessRecord;
 use shoal_store::Write;
 use shoal_store::lifecycle::Generation;
+use shoal_store::records::Json;
 use std::{
     collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
@@ -582,7 +584,7 @@ impl Agents {
                         id,
                         space_id,
                         ExecutionState::Running,
-                        shoal_store::json_text(wrapper.as_ref())?,
+                        wrapper.clone().map(Json::<ProcessRecord>::new),
                         reattach_token,
                         agent_execution
                     ],
@@ -789,7 +791,7 @@ impl Agents {
             .write(move |tx| {
                 let updated = tx.execute(
                     "UPDATE executions SET child=?2,group_id=?3 WHERE id=?1 AND group_id IS NULL",
-                    params![id, shoal_store::json_text(child.as_ref())?, group_id],
+                    params![id, child.clone().map(Json::<ProcessRecord>::new), group_id],
                 )?;
                 ensure!(
                     updated == 1,

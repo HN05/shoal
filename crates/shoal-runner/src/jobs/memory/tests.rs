@@ -18,7 +18,7 @@ async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, 
     .unwrap();
     let id = QueueEntryId::from(format!("job-{execution}"));
     let row = (id.clone(), fixture.repository().clone(), workspace.clone());
-    let job = shoal_store::jobs::JobColumns::of(&job).unwrap();
+    let job = shoal_store::jobs::JobColumns::of(&job);
     let execution = execution.to_owned();
     (fixture.runner.store)
         .write(move |db| {

@@ -23,7 +23,8 @@ use shoal_protocol::{
 
 use crate::jobs::JobColumns;
 use crate::origins::OriginColumns;
-use crate::{json_text, narrowing_column};
+use crate::records::Json;
+use crate::{ProcessRecord, json_text, narrowing_column};
 
 /// Record `repository`, unless a repository of its ID is recorded.
 pub fn repository(db: &Connection, repository: &Repository) -> Result<()> {
@@ -146,9 +147,7 @@ pub fn execution(
     execution: &Execution,
     scope_token: Option<&ScopeToken>,
 ) -> Result<()> {
-    let origin = (execution.origin.as_ref())
-        .map(OriginColumns::of)
-        .transpose()?;
+    let origin = (execution.origin.as_ref()).map(OriginColumns::of);
     db.execute(
         "INSERT INTO executions(id,space_id,state,wrapper,child,group_id,origin_host,origin_place,
             origin_instance,origin,agent,model,effort,mode,narrowing,scope_token)
@@ -157,8 +156,8 @@ pub fn execution(
             execution.id,
             execution.space_id,
             execution.state,
-            json_text(execution.wrapper.as_ref())?,
-            json_text(execution.child.as_ref())?,
+            execution.wrapper.clone().map(Json::<ProcessRecord>::new),
+            execution.child.clone().map(Json::<ProcessRecord>::new),
             execution.group_id,
             origin.as_ref().map(|origin| origin.host),
             origin.as_ref().map(|origin| &origin.place),
@@ -227,7 +226,7 @@ impl QueueEntry {
 /// Record `entry`, whose launch plans nothing and whose launch or restore
 /// starts Claude Code, as a job's starts no agent.
 pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
-    let job = (entry.job.as_ref()).map(JobColumns::of).transpose()?;
+    let job = (entry.job.as_ref()).map(JobColumns::of);
     let (agent, plan) = match entry.kind {
         QueueKind::Launch => ("claude", Some(r#"{"launch":{}}"#)),
         QueueKind::Restore => ("claude", None),

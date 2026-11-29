@@ -2,25 +2,32 @@
 //! and the claimed jobs do: its handle in the column `handle`, which tells
 //! one attempt of the job from another, and the rest in `job` as the JSON of
 //! a [`StoredJob`].
-use anyhow::Result;
 use rusqlite::Row;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::ci::runner::{JobRun, WaitingJob};
 use shoal_forge_types::numbers::{JobId, RunId};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::QueuedJob;
 
-use crate::sql::json_column;
+use crate::records::Json;
+
+crate::stored_record! {
+    /// A job of the runner, as the agent queue's job entries and the
+    /// claimed jobs keep it.
+    pub JobRecord(StoredJob) in agent_queue.job, ci_jobs.job;
+    samples = tests::samples();
+}
 
 /// The columns that keep a job.
 pub struct JobColumns {
     pub handle: String,
-    pub job: String,
+    pub job: Json<JobRecord>,
 }
 
 impl JobColumns {
     /// The columns that keep `job`.
-    pub fn of(job: &QueuedJob) -> Result<Self> {
+    pub fn of(job: &QueuedJob) -> Self {
         let QueuedJob {
             job: waiting,
             run,
@@ -45,16 +52,16 @@ impl JobColumns {
             space_ids: space_ids.clone(),
             default_branch: *default_branch,
         };
-        Ok(Self {
+        Self {
             handle: handle.clone(),
-            job: serde_json::to_string(&stored)?,
-        })
+            job: Json::new(stored),
+        }
     }
 }
 
 /// The job `row` keeps, if it keeps one.
 pub fn queued_job(row: &Row<'_>) -> rusqlite::Result<Option<QueuedJob>> {
-    let Some(stored) = json_column::<StoredJob>(row, "job")? else {
+    let Some(stored) = row.get::<_, Option<Json<JobRecord>>>("job")? else {
         return Ok(None);
     };
     let StoredJob {
@@ -62,7 +69,7 @@ pub fn queued_job(row: &Row<'_>) -> rusqlite::Result<Option<QueuedJob>> {
         run,
         space_ids,
         default_branch,
-    } = stored;
+    } = stored.into_inner();
     let StoredWaitingJob {
         id,
         run: run_id,
@@ -92,8 +99,8 @@ pub fn job(row: &Row<'_>) -> rusqlite::Result<QueuedJob> {
 }
 
 /// What a row keeps as JSON of a [`QueuedJob`].
-#[derive(Serialize, Deserialize)]
-struct StoredJob {
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredJob {
     job: StoredWaitingJob,
     run: JobRun,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -103,7 +110,7 @@ struct StoredJob {
 }
 
 /// What a row keeps as JSON of a [`WaitingJob`].
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct StoredWaitingJob {
     id: JobId,
     run: RunId,

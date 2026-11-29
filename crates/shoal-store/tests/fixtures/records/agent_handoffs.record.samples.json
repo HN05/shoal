@@ -1,0 +1,24 @@
+[
+  {
+    "from": {
+      "agent": "claude",
+      "integration": "claude",
+      "session": "before"
+    },
+    "to": {
+      "agent": "codex",
+      "integration": "codex"
+    }
+  },
+  {
+    "from": {
+      "agent": "pi",
+      "integration": "none"
+    },
+    "to": {
+      "agent": "claude",
+      "integration": "claude",
+      "session": "after"
+    }
+  }
+]

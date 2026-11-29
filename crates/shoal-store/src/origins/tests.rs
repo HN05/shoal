@@ -2,7 +2,25 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use shoal_protocol::sessions::{HostName, Origin};
 
-use super::{OriginColumns, origin};
+use super::{OriginColumns, StoredOrigin, origin};
+
+/// Places as rows keep them, which take every part of their shape.
+pub(super) fn samples() -> Vec<StoredOrigin> {
+    let samples = json!([
+        {
+            "group": "session:01a1", "data": {"bin_dir": "/usr/bin"}, "owned": true,
+            "nested": {"host": "zmx", "group": "shoal", "place": "chat-b559",
+                "data": {"socket": "/run/zmx"}, "owned": true, "instance": "16435:1795721037",
+                "nested": {"host": "herdr"}},
+        },
+        {},
+        {"nested": {"host": "rex"}},
+        {"nested": {"host": "tmux"}},
+        {"nested": {"host": "zellij"}},
+        {"nested": {"host": "terminal"}},
+    ]);
+    serde_json::from_value(samples).unwrap()
+}
 
 /// A Rex block Shoal created, with a zmx session nested in it.
 fn nested_block() -> Origin {
@@ -21,7 +39,7 @@ fn nested_block() -> Origin {
 #[test]
 fn an_owned_place_gives_back_the_place_it_keeps_in_its_columns_and_json() -> anyhow::Result<()> {
     let db = crate::test_support::migrated()?;
-    let columns = OriginColumns::of(&nested_block())?;
+    let columns = OriginColumns::of(&nested_block());
     db.execute(
         "INSERT INTO owned_places(origin_host,server,origin_place,origin_instance,space_id,origin)
          VALUES (?1,'',?2,?3,'space',?4)",
