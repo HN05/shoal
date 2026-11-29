@@ -4,9 +4,16 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 
 use super::daemon::stop_daemon;
-use crate::client::output::daemon::Installed;
+use crate::client::output::daemon::{DaemonInstall, Installed};
 use crate::{
-    cli::{client, context::Context, output::Style, shell},
+    cli::{
+        args::service::DaemonInstallArgs,
+        client,
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
+        output::Style,
+        shell,
+    },
     protocol::{Exit, ExitRequest, ExitWhen},
     service::{self, Platform},
 };
@@ -14,16 +21,30 @@ use notes::Notes;
 
 mod notes;
 
+impl LeafCommand for DaemonInstallArgs {
+    const PATH: &'static [&'static str] = &["daemon", "install"];
+    type Output = DaemonInstall;
+}
+
 pub(super) async fn install(
-    ctx: &Context,
+    ctx: &CommandContext<DaemonInstallArgs>,
     dry_run: bool,
+    executable: Option<PathBuf>,
+) -> Result<i32> {
+    if !dry_run {
+        return set_up(ctx, executable).await;
+    }
+    let executable = service::executable(executable)?;
+    show_definition(ctx, &executable, Platform::current()?)
+}
+
+/// Install the daemon service and start it.
+pub(super) async fn set_up<C: Prints<Installed>>(
+    ctx: &CommandContext<C>,
     executable: Option<PathBuf>,
 ) -> Result<i32> {
     let executable = service::executable(executable)?;
     let platform = Platform::current()?;
-    if dry_run {
-        return show_definition(ctx, &executable, platform);
-    }
     let preserve_running = running_service(ctx, platform).await?;
     let (config, config_created) = crate::config::Config::install(&ctx.paths)?;
     let changed = ctx
@@ -58,9 +79,13 @@ pub(super) async fn install(
 }
 
 /// Print the definition install would write, writing nothing.
-fn show_definition(ctx: &Context, executable: &Path, platform: Platform) -> Result<i32> {
+fn show_definition(
+    ctx: &CommandContext<DaemonInstallArgs>,
+    executable: &Path,
+    platform: Platform,
+) -> Result<i32> {
     let definition = service::definition(&ctx.paths, executable, platform)?;
-    ctx.show(&definition, |definition| {
+    ctx.show(definition, |definition| {
         outln!("# {}\n{}", definition.path.display(), definition.content);
     })?;
     Ok(0)

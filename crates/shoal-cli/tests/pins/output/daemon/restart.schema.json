@@ -1,0 +1,188 @@
+{
+  "$defs": {
+    "Kept": {
+      "properties": {
+        "blocked_by": {
+          "items": {
+            "$ref": "#/$defs/Work"
+          },
+          "type": "array"
+        },
+        "running": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "running",
+        "blocked_by"
+      ],
+      "type": "object"
+    },
+    "OperationKind": {
+      "enum": [
+        "prepare",
+        "open_pull",
+        "merge",
+        "unmerge",
+        "push",
+        "move",
+        "finish_move"
+      ],
+      "type": "string"
+    },
+    "Running": {
+      "properties": {
+        "running": {
+          "type": "boolean"
+        },
+        "stopped_spaces": {
+          "items": {
+            "$ref": "#/$defs/SpaceNumber"
+          },
+          "type": "array"
+        },
+        "stopped_work": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "waited_for": {
+          "items": {
+            "$ref": "#/$defs/Work"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "running"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Work": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/WorkspaceState"
+            },
+            "workspace": {
+              "$ref": "#/$defs/WorkPlace"
+            }
+          },
+          "required": [
+            "kind",
+            "workspace",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "operation",
+              "type": "string"
+            },
+            "operation": {
+              "$ref": "#/$defs/OperationKind"
+            },
+            "workspace": {
+              "$ref": "#/$defs/WorkPlace"
+            }
+          },
+          "required": [
+            "kind",
+            "workspace",
+            "operation"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command",
+              "type": "string"
+            },
+            "workspace": {
+              "$ref": "#/$defs/WorkPlace"
+            }
+          },
+          "required": [
+            "kind",
+            "workspace"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "other",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "WorkPlace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
+    "WorkspaceState": {
+      "enum": [
+        "preparing",
+        "ready",
+        "stopping",
+        "removing",
+        "reconciling",
+        "restoring",
+        "updating",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Kept"
+    },
+    {
+      "$ref": "#/$defs/Running"
+    }
+  ],
+  "title": "DaemonExit"
+}

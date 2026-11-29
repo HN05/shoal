@@ -1,0 +1,26 @@
+[
+  {
+    "membership": {
+      "joined_at": 1795900000,
+      "member": "member 0",
+      "name": "fix-login",
+      "through": {
+        "url": "https://git.example.com/owner/repo/pulls/14"
+      }
+    },
+    "revoked": true
+  },
+  {
+    "membership": {
+      "joined_at": 1795900060,
+      "member": "member 1",
+      "name": "laptop",
+      "through": {
+        "command": [
+          "command 1"
+        ]
+      }
+    },
+    "revoked": false
+  }
+]

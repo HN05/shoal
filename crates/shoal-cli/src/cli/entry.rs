@@ -54,7 +54,9 @@ pub fn run(daemon: RunDaemon) {
             cli.command,
             Some(cli::Command::Service(
                 cli::args::service::ServiceCommand::Daemon {
-                    command: cli::args::service::DaemonCommand::Run { managed: true }
+                    command: cli::args::service::DaemonCommand::Run(
+                        cli::args::service::DaemonRunArgs { managed: true }
+                    )
                 }
             ))
         )

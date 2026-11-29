@@ -249,7 +249,7 @@ impl Command {
         matches!(
             self,
             Command::Service(ServiceCommand::Daemon {
-                command: DaemonCommand::Run { .. }
+                command: DaemonCommand::Run(_)
             })
         )
     }
@@ -260,7 +260,7 @@ impl Command {
         matches!(
             self,
             Command::Service(ServiceCommand::Config {
-                command: ConfigCommand::Install { .. } | ConfigCommand::Reset,
+                command: ConfigCommand::Install(_) | ConfigCommand::Reset(_),
             })
         )
     }
@@ -270,15 +270,15 @@ impl Command {
             self,
             Command::Service(
                 ServiceCommand::Config {
-                    command: ConfigCommand::Set { shared: true, .. }
-                        | ConfigCommand::Unset { shared: true, .. },
+                    command: ConfigCommand::Set(args::service::ConfigSetArgs { shared: true, .. })
+                        | ConfigCommand::Unset(args::service::ConfigUnsetArgs { shared: true, .. }),
                 } | ServiceCommand::Hub {
-                    command: HubCommand::Pair
+                    command: HubCommand::Pair(_)
                         | HubCommand::Join(_)
-                        | HubCommand::Leave
-                        | HubCommand::Revoke { .. },
+                        | HubCommand::Leave(_)
+                        | HubCommand::Revoke(_),
                 } | ServiceCommand::Daemon {
-                    command: DaemonCommand::Connect,
+                    command: DaemonCommand::Connect(_),
                 }
             )
         )
@@ -305,10 +305,10 @@ impl Command {
     pub fn permission(&self) -> Option<PermissionKey> {
         match self {
             Command::Service(
-                ServiceCommand::Update { .. }
+                ServiceCommand::Update(_)
                 | ServiceCommand::Daemon { .. }
                 | ServiceCommand::Hub {
-                    command: HubCommand::Update,
+                    command: HubCommand::Update(_),
                 },
             ) => Some(PermissionKey::Daemon),
             Command::Create(CreateCommand::Contribute(_))
@@ -327,7 +327,7 @@ impl Command {
             | Command::Lifecycle(LifecycleCommand::Cleanup { .. })
             | Command::Service(ServiceCommand::Config {
                 command:
-                    ConfigCommand::Install { .. } | ConfigCommand::Reset | ConfigCommand::Setup(_),
+                    ConfigCommand::Install(_) | ConfigCommand::Reset(_) | ConfigCommand::Setup(_),
             }) => Some(PermissionKey::Admin),
             Command::Sessions(SessionsCommand::Restore { import, .. })
                 if !import.from.is_empty() =>

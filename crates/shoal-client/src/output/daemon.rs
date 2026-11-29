@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
+use crate::output::{one_of, outputs};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
     protocol::{DaemonStatus, Work},
@@ -80,6 +80,33 @@ pub struct ConfigInstalled {
     /// The previous config, kept.
     pub backup: Option<PathBuf>,
     pub daemon_reloaded: bool,
+}
+
+one_of! {
+    /// What `shoal daemon install` prints: the service it installed, or the
+    /// definition a dry run would install.
+    pub enum DaemonInstall {
+        Installed(Installed),
+        Definition(shoal_protocol::service::Definition),
+    }
+}
+
+one_of! {
+    /// What `shoal daemon start` prints: the daemon it started, or the
+    /// service it installed first.
+    pub enum DaemonStart {
+        Installed(Installed),
+        Started(Running),
+    }
+}
+
+one_of! {
+    /// What `shoal daemon stop` and `restart` print: the daemon they stopped
+    /// or restarted, or left running.
+    pub enum DaemonExit {
+        Kept(Kept),
+        Exited(Running),
+    }
 }
 
 outputs!(Installed, Status, Running, Kept, Reloaded, ConfigInstalled);

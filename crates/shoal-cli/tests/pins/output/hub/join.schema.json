@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "HubUrl": {
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "Route": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "$ref": "#/$defs/HubUrl"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "joined_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "member": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "name": {
+      "type": "string"
+    },
+    "through": {
+      "$ref": "#/$defs/Route"
+    }
+  },
+  "required": [
+    "member",
+    "name",
+    "through",
+    "joined_at"
+  ],
+  "title": "Membership",
+  "type": "object"
+}

@@ -13,12 +13,7 @@ use shoal_core::test_support::pins::pin;
 use super::{LeafCommand, Printed};
 use crate::cli::{
     Cli,
-    args::{
-        approvals::{ApprovalsArgs, WithdrawArgs},
-        internal::*,
-        sessions::CaffeinateArgs,
-        space::LogArgs,
-    },
+    args::{approvals, hub, internal, service, sessions, space},
 };
 
 mod not_moved;
@@ -49,52 +44,78 @@ macro_rules! paths {
 }
 
 pins! {
-    approvals: ApprovalsArgs => samples::approvals::shown(),
-    approvals_withdraw: WithdrawArgs => samples::approvals::requests(),
-    caffeinate: CaffeinateArgs => samples::caffeinate::caffeines(),
-    internal_env: EnvArgs => samples::environment::exported(),
-    internal_events: EventsArgs => samples::events::items(),
-    log: LogArgs => samples::log::entries(),
+    approvals: approvals::ApprovalsArgs => samples::approvals::shown(),
+    approvals_withdraw: approvals::WithdrawArgs => samples::approvals::requests(),
+    caffeinate: sessions::CaffeinateArgs => samples::caffeinate::caffeines(),
+    config_install: service::ConfigInstallArgs => samples::config::installed(),
+    config_reference: service::ConfigReferenceArgs => samples::config::reference(),
+    config_reload: service::ConfigReloadArgs => samples::config::reloaded(),
+    config_reset: service::ConfigResetArgs => samples::config::installed(),
+    config_set: service::ConfigSetArgs => samples::config::edits(),
+    config_show: service::ConfigShowArgs => samples::config::entries(),
+    config_unset: service::ConfigUnsetArgs => samples::config::edits(),
+    daemon_install: service::DaemonInstallArgs => samples::daemon::installed(),
+    daemon_restart: service::DaemonRestartArgs => samples::daemon::exited(),
+    daemon_start: service::DaemonStartArgs => samples::daemon::started(),
+    daemon_stop: service::DaemonStopArgs => samples::daemon::exited(),
+    hub_join: hub::JoinArgs => samples::hub::memberships(),
+    hub_leave: hub::HubLeaveArgs => samples::hub::left(),
+    hub_ls: hub::HubLsArgs => samples::hub::overviews(),
+    hub_pair: hub::HubPairArgs => samples::hub::paired(),
+    hub_revoke: hub::HubRevokeArgs => samples::hub::revoked(),
+    hub_update: hub::HubUpdateArgs => samples::hub::updates(),
+    internal_env: internal::EnvArgs => samples::environment::exported(),
+    internal_events: internal::EventsArgs => samples::events::items(),
+    log: space::LogArgs => samples::log::entries(),
+    update: service::UpdateArgs => samples::daemon::updates(),
 }
 
-/// Commands whose output only Shoal processes of the same release read,
-/// which no pin holds.
+/// Commands whose JSON only Shoal processes of the same release read, which
+/// no pin holds.
 fn wire() -> BTreeSet<String> {
     paths![
-        AgentStateArgs,
-        ApprovalDecideArgs,
-        ApprovalRowsArgs,
-        AttachWorkerArgs,
-        ChangeArgs,
-        CopyIgnoredArgs,
-        DeliverArgs,
-        DemoWorkerArgs,
-        DetachedArgs,
-        GitCredentialArgs,
-        HerdrWatchArgs,
-        ImportMovedArgs,
-        LaunchArgs,
-        MenuNextArgs,
-        MenuRowsArgs,
-        MergeWorkerArgs,
-        OperationArgs,
-        PlaceSessionsArgs,
-        PlaceWatchArgs,
-        PlanArgs,
-        ProxyReportArgs,
-        PushGateArgs,
-        QueueStartArgs,
-        SecretToolArgs,
-        SessionArgs,
-        ShowDemoArgs,
-        SubagentArgs,
-        SubagentStartArgs,
-        TakeOverArgs,
-        TurnFailedArgs,
-        UnmergeWorkerArgs,
-        WakeArgs,
-        WorktreeCreateArgs,
-        WorktreeRemoveArgs,
+        internal::AgentStateArgs,
+        internal::ApprovalDecideArgs,
+        internal::DetachedArgs,
+        internal::ImportMovedArgs,
+        internal::TurnFailedArgs,
+        internal::WorktreeRemoveArgs,
+    ]
+}
+
+/// Commands that print no JSON, only text or nothing, which no pin holds.
+fn text() -> BTreeSet<String> {
+    paths![
+        internal::ApprovalRowsArgs,
+        internal::AttachWorkerArgs,
+        internal::ChangeArgs,
+        internal::CopyIgnoredArgs,
+        internal::DeliverArgs,
+        internal::DemoWorkerArgs,
+        internal::GitCredentialArgs,
+        internal::HerdrWatchArgs,
+        internal::LaunchArgs,
+        internal::MenuNextArgs,
+        internal::MenuRowsArgs,
+        internal::MergeWorkerArgs,
+        internal::OperationArgs,
+        internal::PlaceSessionsArgs,
+        internal::PlaceWatchArgs,
+        internal::PlanArgs,
+        internal::ProxyReportArgs,
+        internal::PushGateArgs,
+        internal::QueueStartArgs,
+        internal::SecretToolArgs,
+        internal::SessionArgs,
+        internal::ShowDemoArgs,
+        internal::SubagentArgs,
+        internal::SubagentStartArgs,
+        internal::TakeOverArgs,
+        internal::UnmergeWorkerArgs,
+        internal::WakeArgs,
+        internal::WorktreeCreateArgs,
+        service::DaemonConnectArgs,
+        service::DaemonRunArgs,
     ]
 }
 
@@ -129,6 +150,7 @@ fn every_leaf_command_declares_its_output() -> Result<()> {
     let declarations = Declarations {
         pinned: pinned(),
         wire: wire(),
+        text: text(),
         not_moved: not_moved::COMMANDS
             .iter()
             .map(ToString::to_string)
@@ -144,10 +166,11 @@ fn every_leaf_command_declares_its_output() -> Result<()> {
 #[test]
 fn a_leaf_command_needs_a_declaration_and_golden_files_its_own() {
     let paths = |paths: &[&str]| paths.iter().map(ToString::to_string).collect();
-    let leaves = paths(&["pinned", "wire", "listed", "bare", "moved"]);
+    let leaves = paths(&["pinned", "wire", "text", "listed", "bare", "moved"]);
     let declarations = Declarations {
         pinned: paths(&["pinned", "moved", "gone"]),
         wire: paths(&["wire"]),
+        text: paths(&["text"]),
         not_moved: paths(&["listed", "moved"]),
         golden: paths(&["pinned", "moved", "stray"]),
     };
@@ -166,6 +189,7 @@ fn a_leaf_command_needs_a_declaration_and_golden_files_its_own() {
 struct Declarations {
     pinned: BTreeSet<String>,
     wire: BTreeSet<String>,
+    text: BTreeSet<String>,
     not_moved: BTreeSet<String>,
     /// The commands whose golden files exist.
     golden: BTreeSet<String>,
@@ -173,7 +197,7 @@ struct Declarations {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
-    /// A leaf command neither pinned, wire, nor on the list not moved.
+    /// A leaf command neither pinned, wire, text, nor on the list not moved.
     Undeclared(String),
     /// A declared or listed path that names no leaf command.
     NoCommand(String),
@@ -189,7 +213,7 @@ impl fmt::Display for Refusal {
             Self::Undeclared(path) => write!(
                 f,
                 "`shoal {path}` declares no output: implement LeafCommand for its arguments, \
-                 and pin it or mark it as wire"
+                 and pin it or mark it as wire or text"
             ),
             Self::NoCommand(path) => write!(f, "`shoal {path}` is no leaf command"),
             Self::Moved(path) => write!(
@@ -205,10 +229,11 @@ fn refusals(leaves: &BTreeSet<String>, declarations: &Declarations) -> Vec<Refus
     let Declarations {
         pinned,
         wire,
+        text,
         not_moved,
         golden,
     } = declarations;
-    let declared: BTreeSet<_> = pinned.union(wire).cloned().collect();
+    let declared: BTreeSet<_> = (pinned.iter().chain(wire).chain(text)).cloned().collect();
     let named: BTreeSet<_> = declared.union(not_moved).cloned().collect();
     let undeclared = leaves.difference(&named).cloned().map(Refusal::Undeclared);
     let no_command = named.difference(leaves).cloned().map(Refusal::NoCommand);

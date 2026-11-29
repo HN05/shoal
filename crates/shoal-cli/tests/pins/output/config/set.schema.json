@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "Edited": {
+      "properties": {
+        "backup": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "type": "string"
+        },
+        "daemon_reloaded": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "config",
+        "backup",
+        "daemon_reloaded"
+      ],
+      "type": "object"
+    },
+    "LocalConfigEdit": {
+      "properties": {
+        "backup": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "config",
+        "backup"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Edited"
+    },
+    {
+      "$ref": "#/$defs/LocalConfigEdit"
+    }
+  ],
+  "title": "ConfigEdit"
+}

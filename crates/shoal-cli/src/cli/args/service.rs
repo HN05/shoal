@@ -22,11 +22,7 @@ pub enum ServiceCommand {
     ///
     /// --version installs exactly that release, older or newer, as a machine that joined a hub
     /// does to follow the hub's version.
-    Update {
-        /// The release to install, such as 0.40.2.
-        #[arg(long, short = 'V', value_name = "VERSION")]
-        version: Option<String>,
-    },
+    Update(UpdateArgs),
     /// Install, start, stop or restart the local daemon.
     Daemon {
         #[command(subcommand)]
@@ -39,57 +35,85 @@ pub enum ServiceCommand {
     },
 }
 
+#[derive(Debug, Args)]
+pub struct UpdateArgs {
+    /// The release to install, such as 0.40.2.
+    #[arg(long, short = 'V', value_name = "VERSION")]
+    pub version: Option<String>,
+}
+
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum ConfigCommand {
     /// Set config values using TOML dotted keys (global by default), saved together.
-    Set {
-        /// KEY VALUE pairs; each value is TOML, or an unquoted string.
-        #[arg(required = true, num_args = 2.., value_names = ["KEY", "VALUE"])]
-        assignments: Vec<String>,
-        /// Edit this repository's local config instead of the global file.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-        /// Edit the shared config, shared.toml, instead of the global file.
-        #[arg(long, conflicts_with = "repository")]
-        shared: bool,
-    },
+    Set(ConfigSetArgs),
     /// Remove config keys or tables, falling back to lower layers or defaults.
-    Unset {
-        #[arg(required = true)]
-        keys: Vec<String>,
-        /// Edit this repository's local config instead of the global file.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-        /// Edit the shared config, shared.toml, instead of the global file.
-        #[arg(long, conflicts_with = "repository")]
-        shared: bool,
-    },
+    Unset(ConfigUnsetArgs),
     /// Show effective repository settings and the layer each value came from.
-    Show {
-        workspace: Option<SpaceSelector>,
-        /// Show this repository's settings in its registered checkout instead of a workspace's.
-        #[arg(short = 'r', long = "repo", conflicts_with = "workspace")]
-        repository: Option<String>,
-    },
+    Show(ConfigShowArgs),
     /// Print the configuration reference for this release.
-    Reference,
+    Reference(ConfigReferenceArgs),
     /// Install a packaged global config, keeping the old file as config.toml.backup.
-    Install {
-        /// Packaged config; omit to choose one.
-        #[arg(value_parser = clap::builder::PossibleValuesParser::new(
-            crate::config::PACKAGED.iter().map(|(name, _)| *name)
-        ))]
-        name: Option<String>,
-    },
+    Install(ConfigInstallArgs),
     /// Rewrite the config with the defaults; the old file becomes config.toml.backup.
-    Reset,
+    Reset(ConfigResetArgs),
     /// Have the daemon reread the global config without stopping running agents.
-    Reload,
+    Reload(ConfigReloadArgs),
     /// Have an agent write the global config in a chat without a repository,
     /// installing the default config first when there is none.
     Setup(Box<ConfigSetupArgs>),
 }
+
+#[derive(Debug, Args)]
+pub struct ConfigSetArgs {
+    /// KEY VALUE pairs; each value is TOML, or an unquoted string.
+    #[arg(required = true, num_args = 2.., value_names = ["KEY", "VALUE"])]
+    pub assignments: Vec<String>,
+    /// Edit this repository's local config instead of the global file.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+    /// Edit the shared config, shared.toml, instead of the global file.
+    #[arg(long, conflicts_with = "repository")]
+    pub shared: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigUnsetArgs {
+    #[arg(required = true)]
+    pub keys: Vec<String>,
+    /// Edit this repository's local config instead of the global file.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+    /// Edit the shared config, shared.toml, instead of the global file.
+    #[arg(long, conflicts_with = "repository")]
+    pub shared: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigShowArgs {
+    pub workspace: Option<SpaceSelector>,
+    /// Show this repository's settings in its registered checkout instead of a workspace's.
+    #[arg(short = 'r', long = "repo", conflicts_with = "workspace")]
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigReferenceArgs {}
+
+#[derive(Debug, Args)]
+pub struct ConfigInstallArgs {
+    /// Packaged config; omit to choose one.
+    #[arg(value_parser = clap::builder::PossibleValuesParser::new(
+        crate::config::PACKAGED.iter().map(|(name, _)| *name)
+    ))]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigResetArgs {}
+
+#[derive(Debug, Args)]
+pub struct ConfigReloadArgs {}
 
 #[derive(Debug, Args)]
 pub struct ConfigSetupArgs {
@@ -110,31 +134,55 @@ pub struct ConfigSetupArgs {
 #[command(defer = true)]
 pub enum DaemonCommand {
     /// Install and start the per-user daemon service.
-    Install {
-        /// Preview the service definition without changing anything.
-        #[arg(long)]
-        dry_run: bool,
-        /// Executable path to register (preserves symlinks for package upgrades).
-        #[arg(long)]
-        executable: Option<PathBuf>,
-    },
-    Start,
+    Install(DaemonInstallArgs),
+    Start(DaemonStartArgs),
     /// Stop the daemon and every agent, once nothing the daemon runs itself
     /// would be cut off.
-    Stop(ExitWait),
+    Stop(DaemonStopArgs),
     /// Restart the daemon, once nothing it runs itself would be cut off;
     /// agents keep running.
-    Restart(ExitWait),
+    Restart(DaemonRestartArgs),
     /// Run in the foreground, without registering an OS service.
-    Run {
-        #[arg(long, hide = true)]
-        managed: bool,
-    },
+    Run(DaemonRunArgs),
     /// Relay standard input and output to the running daemon's socket, as
     /// a machine's link to the hub does through [machine.hub] connect.
     ///
     /// It never starts the daemon: without one it exits with an error.
-    Connect,
+    Connect(DaemonConnectArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DaemonInstallArgs {
+    /// Preview the service definition without changing anything.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Executable path to register (preserves symlinks for package upgrades).
+    #[arg(long)]
+    pub executable: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct DaemonStartArgs {}
+
+#[derive(Debug, Args)]
+pub struct DaemonRunArgs {
+    #[arg(long, hide = true)]
+    pub managed: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DaemonConnectArgs {}
+
+#[derive(Debug, Args)]
+pub struct DaemonStopArgs {
+    #[command(flatten)]
+    pub wait: ExitWait,
+}
+
+#[derive(Debug, Args)]
+pub struct DaemonRestartArgs {
+    #[command(flatten)]
+    pub wait: ExitWait,
 }
 
 #[derive(Debug, Args)]

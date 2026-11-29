@@ -2,9 +2,25 @@
 use anyhow::{Context as _, Result};
 use shoal_protocol::protocol::JoinVia;
 
-use crate::cli::{args::hub::JoinArgs, context::Context, output::Style};
+use crate::cli::{
+    args::hub::{HubLeaveArgs, JoinArgs},
+    context::CommandContext,
+    leaf::LeafCommand,
+    output::Style,
+};
+use shoal_protocol::hub::{Left, Membership};
 
-pub(super) async fn join(ctx: &Context, args: JoinArgs) -> Result<i32> {
+impl LeafCommand for JoinArgs {
+    const PATH: &'static [&'static str] = &["hub", "join"];
+    type Output = Membership;
+}
+
+impl LeafCommand for HubLeaveArgs {
+    const PATH: &'static [&'static str] = &["hub", "leave"];
+    type Output = Left;
+}
+
+pub(super) async fn join(ctx: &CommandContext<JoinArgs>, args: JoinArgs) -> Result<i32> {
     let JoinArgs {
         code,
         connect,
@@ -20,7 +36,7 @@ pub(super) async fn join(ctx: &Context, args: JoinArgs) -> Result<i32> {
         "Joined the hub as {} ({})",
         membership.name, membership.member
     );
-    ctx.emit_styled(Style::Success, &message, &membership)?;
+    ctx.emit_styled(Style::Success, &message, membership)?;
     Ok(0)
 }
 
@@ -30,7 +46,7 @@ fn command_words(command: &str) -> Result<Vec<String>> {
     Ok(words)
 }
 
-pub(super) async fn leave(ctx: &Context) -> Result<i32> {
+pub(super) async fn leave(ctx: &CommandContext<HubLeaveArgs>) -> Result<i32> {
     let left = crate::client::hub::leave(&ctx.paths).await?;
     let message = match left.revoked {
         true => "Left the hub, which revoked this machine's credential".to_owned(),
@@ -39,6 +55,6 @@ pub(super) async fn leave(ctx: &Context) -> Result<i32> {
             left.membership.member
         ),
     };
-    ctx.emit_styled(Style::Success, &message, &left)?;
+    ctx.emit_styled(Style::Success, &message, left)?;
     Ok(0)
 }

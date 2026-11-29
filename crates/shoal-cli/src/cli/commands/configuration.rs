@@ -3,13 +3,17 @@ use anyhow::{Context as _, Result, ensure};
 use std::path::PathBuf;
 
 use crate::client::output::{
-    config::{Edited, Reference},
+    config::{ConfigEdit, Edited, Reference},
     daemon::Reloaded,
 };
 use crate::{
     cli::{
+        args::service::{
+            ConfigReferenceArgs, ConfigReloadArgs, ConfigSetArgs, ConfigShowArgs, ConfigUnsetArgs,
+        },
         client,
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
         output::{Palette, Style},
         ui,
     },
@@ -20,11 +24,37 @@ use crate::{
     scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
+use shoal_protocol::model::LocalConfigEdit;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The configuration reference bundled with this release, readable without
 /// network access.
 const REFERENCE: &str = include_str!("configuration/reference.md");
+
+impl LeafCommand for ConfigSetArgs {
+    const PATH: &'static [&'static str] = &["config", "set"];
+    type Output = ConfigEdit;
+}
+
+impl LeafCommand for ConfigUnsetArgs {
+    const PATH: &'static [&'static str] = &["config", "unset"];
+    type Output = ConfigEdit;
+}
+
+impl LeafCommand for ConfigShowArgs {
+    const PATH: &'static [&'static str] = &["config", "show"];
+    type Output = Vec<Entry>;
+}
+
+impl LeafCommand for ConfigReferenceArgs {
+    const PATH: &'static [&'static str] = &["config", "reference"];
+    type Output = Reference;
+}
+
+impl LeafCommand for ConfigReloadArgs {
+    const PATH: &'static [&'static str] = &["config", "reload"];
+    type Output = Reloaded;
+}
 
 pub(super) fn sets(assignments: Vec<String>) -> Result<Vec<Change>> {
     ensure!(
@@ -65,7 +95,11 @@ impl EditedFile {
     }
 }
 
-pub(super) async fn edit(ctx: &Context, changes: Vec<Change>, file: EditedFile) -> Result<i32> {
+pub(super) async fn edit<C: Prints<Edited> + Prints<LocalConfigEdit>>(
+    ctx: &CommandContext<C>,
+    changes: Vec<Change>,
+    file: EditedFile,
+) -> Result<i32> {
     let (path, backup) = match file {
         EditedFile::Local(repository) => return edit_local(ctx, changes, repository).await,
         EditedFile::Global => edit_global(ctx, &changes).await?,
@@ -93,11 +127,15 @@ async fn edit_global(ctx: &Context, changes: &[Change]) -> Result<(PathBuf, Opti
 
 /// The daemon holds off moves and removal while it edits. It reads the file on
 /// each request, so nothing reloads.
-async fn edit_local(ctx: &Context, changes: Vec<Change>, repository: String) -> Result<i32> {
+async fn edit_local<C: Prints<LocalConfigEdit>>(
+    ctx: &CommandContext<C>,
+    changes: Vec<Change>,
+    repository: String,
+) -> Result<i32> {
     let repository = crate::cli::ui::repository_selector(repository)?;
     let edit =
         crate::client::repositories::edit_local_config(&ctx.paths, repository, changes).await?;
-    ctx.emit(&format!("Updated {}", edit.config.display()), &edit)?;
+    ctx.emit(&format!("Updated {}", edit.config.display()), edit)?;
     Ok(0)
 }
 
@@ -112,7 +150,7 @@ async fn ensure_edits_held(ctx: &Context, changes: &[Change]) -> Result<()> {
     crate::config_file::edits::ensure_permissions_held(changes, &held)
 }
 
-pub(super) async fn reload(ctx: &Context) -> Result<i32> {
+pub(super) async fn reload(ctx: &CommandContext<ConfigReloadArgs>) -> Result<i32> {
     ensure!(
         client::reload_config(&ctx.paths).await?,
         "the daemon is not running; it reads the config when it starts"
@@ -147,7 +185,7 @@ pub(super) fn reload_message(message: String, reloaded: bool) -> String {
 }
 
 pub(super) async fn show(
-    ctx: &Context,
+    ctx: &CommandContext<ConfigShowArgs>,
     workspace: Option<SpaceSelector>,
     repository: Option<String>,
 ) -> Result<i32> {
@@ -159,7 +197,7 @@ pub(super) async fn show(
     for warning in warnings {
         eprintln!("warning: {warning}");
     }
-    ctx.show(&entries, |entries| {
+    ctx.show(entries, |entries| {
         let palette = Palette::stdout(ctx.json);
         for entry in entries {
             let value = serde_json::to_string(&entry.value).expect("serialize config value");
@@ -178,11 +216,11 @@ pub(super) async fn show(
     Ok(0)
 }
 
-pub(super) fn reference(ctx: &Context) -> Result<i32> {
+pub(super) fn reference(ctx: &CommandContext<ConfigReferenceArgs>) -> Result<i32> {
     let reference = Reference {
         reference: REFERENCE.to_owned(),
     };
-    ctx.show(&reference, |_| out!("{REFERENCE}"))?;
+    ctx.show(reference, |_| out!("{REFERENCE}"))?;
     Ok(0)
 }
 

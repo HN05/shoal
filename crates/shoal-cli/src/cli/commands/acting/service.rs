@@ -11,36 +11,36 @@ use crate::cli::{
 pub(super) fn acting(command: &Service) -> Option<Acting> {
     match command {
         Service::Config {
-            command: Config::Show { .. },
+            command: Config::Show(_),
         } => Some(configuration::reading()),
         Service::Config {
             command:
-                Config::Set { .. }
-                | Config::Unset { .. }
-                | Config::Reference
-                | Config::Install { .. }
-                | Config::Reset
-                | Config::Reload
+                Config::Set(_)
+                | Config::Unset(_)
+                | Config::Reference(_)
+                | Config::Install(_)
+                | Config::Reset(_)
+                | Config::Reload(_)
                 | Config::Setup(_),
         } => None,
-        Service::Update { .. }
+        Service::Update(_)
         | Service::Daemon {
             command:
-                DaemonCommand::Install { .. }
-                | DaemonCommand::Start
+                DaemonCommand::Install(_)
+                | DaemonCommand::Start(_)
                 | DaemonCommand::Stop(_)
                 | DaemonCommand::Restart(_)
-                | DaemonCommand::Run { .. }
-                | DaemonCommand::Connect,
+                | DaemonCommand::Run(_)
+                | DaemonCommand::Connect(_),
         }
         | Service::Hub {
             command:
-                HubCommand::Pair
+                HubCommand::Pair(_)
                 | HubCommand::Join(_)
-                | HubCommand::Leave
-                | HubCommand::Ls
-                | HubCommand::Update
-                | HubCommand::Revoke { .. },
+                | HubCommand::Leave(_)
+                | HubCommand::Ls(_)
+                | HubCommand::Update(_)
+                | HubCommand::Revoke(_),
         } => None,
     }
 }

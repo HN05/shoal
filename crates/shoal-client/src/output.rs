@@ -88,6 +88,34 @@ macro_rules! outputs {
 }
 pub use outputs;
 
+/// Declare an untagged enum of the types a command prints, which each of
+/// them converts into. Put a type that another's JSON also reads as first.
+#[macro_export]
+macro_rules! one_of {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident { $($variant:ident($type:ty)),+ $(,)? }
+    ) => {
+        $(#[$meta])*
+        #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+        #[serde(untagged)]
+        pub enum $name {
+            $($variant($type)),+
+        }
+
+        $(
+            impl From<$type> for $name {
+                fn from(value: $type) -> Self {
+                    Self::$variant(value)
+                }
+            }
+        )+
+
+        $crate::output::outputs!($name);
+    };
+}
+pub use one_of;
+
 /// `value` as one line of JSON. A development build checks that it reads
 /// back as its type, as a program reading the output parses it.
 pub fn json<T: Output + ?Sized>(value: &T) -> serde_json::Result<String> {

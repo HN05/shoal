@@ -1,0 +1,32 @@
+[
+  [
+    {
+      "file": "/home/user/src/repo-0/file",
+      "key": "key 0",
+      "layer": "built_in_default",
+      "value": "value 0"
+    },
+    {
+      "key": "key 1",
+      "layer": "shared_config",
+      "value": "value 1"
+    },
+    {
+      "file": "/home/user/src/repo-2/file",
+      "key": "key 2",
+      "layer": "global_config",
+      "value": "value 2"
+    },
+    {
+      "key": "key 3",
+      "layer": "worktree_file",
+      "value": "value 3"
+    },
+    {
+      "file": "/home/user/src/repo-4/file",
+      "key": "key 4",
+      "layer": "local_config",
+      "value": "value 4"
+    }
+  ]
+]

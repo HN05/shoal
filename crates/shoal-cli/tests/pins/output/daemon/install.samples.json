@@ -1,0 +1,21 @@
+[
+  {
+    "config": "/home/user/src/repo-0/config",
+    "config_created": true,
+    "installed_terminal_hosts": [
+      "herdr",
+      "rex",
+      "zmx",
+      "tmux",
+      "zellij",
+      "terminal"
+    ],
+    "running": true,
+    "service_file": "/home/user/src/repo-0/service_file",
+    "shell_init": "shell_init 0"
+  },
+  {
+    "content": "content 1",
+    "path": "/home/user/src/repo-1/path"
+  }
+]

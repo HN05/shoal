@@ -3,13 +3,20 @@ use anyhow::Result;
 
 use crate::{
     cli::{
-        context::Context,
+        args::hub::HubPairArgs,
+        context::CommandContext,
+        leaf::LeafCommand,
         output::{Palette, Style},
     },
     client::output::hub::Paired,
 };
 
-pub(super) async fn pair(ctx: &Context) -> Result<i32> {
+impl LeafCommand for HubPairArgs {
+    const PATH: &'static [&'static str] = &["hub", "pair"];
+    type Output = Paired;
+}
+
+pub(super) async fn pair(ctx: &CommandContext<HubPairArgs>) -> Result<i32> {
     let pairing = crate::client::hub::pair(&ctx.paths).await?;
     let url = &pairing.code.url;
     let warnings = (url.unencrypted_remote())
@@ -28,7 +35,7 @@ pub(super) async fn pair(ctx: &Context) -> Result<i32> {
         installer,
         warnings,
     };
-    ctx.show(&paired, |paired| {
+    ctx.show(paired, |paired| {
         let palette = Palette::stdout(false);
         outln!(
             "On the machine to join, run this by {}; it admits one join:",

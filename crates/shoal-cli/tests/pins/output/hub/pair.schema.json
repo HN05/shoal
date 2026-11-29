@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "PairingCode": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "code": {
+      "$ref": "#/$defs/PairingCode"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "installer": {
+      "type": "string"
+    },
+    "join": {
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "code",
+    "expires_at",
+    "join",
+    "installer"
+  ],
+  "title": "Paired",
+  "type": "object"
+}

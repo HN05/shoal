@@ -1,8 +1,24 @@
 //! `shoal config install` and `shoal config reset`.
 use anyhow::Result;
 
-use crate::cli::{commands::configuration, context::Context, ui};
+use crate::cli::{
+    args::service::{ConfigInstallArgs, ConfigResetArgs},
+    commands::configuration,
+    context::{CommandContext, Context},
+    leaf::{LeafCommand, Prints},
+    ui,
+};
 use crate::client::output::daemon::ConfigInstalled;
+
+impl LeafCommand for ConfigInstallArgs {
+    const PATH: &'static [&'static str] = &["config", "install"];
+    type Output = ConfigInstalled;
+}
+
+impl LeafCommand for ConfigResetArgs {
+    const PATH: &'static [&'static str] = &["config", "reset"];
+    type Output = ConfigInstalled;
+}
 
 pub(in crate::cli::commands) fn packaged_config(
     ctx: &Context,
@@ -24,8 +40,8 @@ pub(in crate::cli::commands) fn packaged_config(
     }
 }
 
-pub(in crate::cli::commands) async fn install_config(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn install_config<C: Prints<ConfigInstalled>>(
+    ctx: &CommandContext<C>,
     name: Option<String>,
 ) -> Result<i32> {
     let (name, (config, backup)) = match name {

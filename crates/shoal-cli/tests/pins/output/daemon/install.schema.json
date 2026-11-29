@@ -1,0 +1,74 @@
+{
+  "$defs": {
+    "Definition": {
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "type": "object"
+    },
+    "HostName": {
+      "enum": [
+        "herdr",
+        "rex",
+        "zmx",
+        "tmux",
+        "zellij",
+        "terminal"
+      ],
+      "type": "string"
+    },
+    "Installed": {
+      "properties": {
+        "config": {
+          "type": "string"
+        },
+        "config_created": {
+          "type": "boolean"
+        },
+        "installed_terminal_hosts": {
+          "items": {
+            "$ref": "#/$defs/HostName"
+          },
+          "type": "array"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "service_file": {
+          "type": "string"
+        },
+        "shell_init": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "running",
+        "service_file",
+        "config",
+        "config_created",
+        "shell_init",
+        "installed_terminal_hosts"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Installed"
+    },
+    {
+      "$ref": "#/$defs/Definition"
+    }
+  ],
+  "title": "DaemonInstall"
+}

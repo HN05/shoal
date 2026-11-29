@@ -9,21 +9,36 @@ use anyhow::Result;
 pub(super) use config::{install_config, packaged_config};
 pub(super) use daemon::status as shoal_status;
 
-use crate::cli::{args::service::DaemonCommand, context::Context, entry::Daemon};
+use crate::cli::{
+    args::service::{DaemonCommand, DaemonConnectArgs, DaemonRunArgs},
+    context::Context,
+    entry::Daemon,
+    leaf::LeafCommand,
+};
+use crate::client::output::Text;
+
+impl LeafCommand for DaemonRunArgs {
+    const PATH: &'static [&'static str] = &["daemon", "run"];
+    type Output = Text;
+}
+
+impl LeafCommand for DaemonConnectArgs {
+    const PATH: &'static [&'static str] = &["daemon", "connect"];
+    type Output = Text;
+}
 
 pub(super) async fn run(ctx: Context, command: DaemonCommand, daemon: Daemon) -> Result<i32> {
     match command {
-        DaemonCommand::Install {
-            dry_run,
-            executable,
-        } => install::install(&ctx, dry_run, executable).await,
-        DaemonCommand::Run { managed } => {
-            (daemon.run)(ctx.paths.into(), managed, daemon.handoff).await?;
+        DaemonCommand::Install(args) => {
+            install::install(&ctx.typed(&args), args.dry_run, args.executable).await
+        }
+        DaemonCommand::Run(args) => {
+            (daemon.run)(ctx.paths.into(), args.managed, daemon.handoff).await?;
             Ok(0)
         }
-        DaemonCommand::Start => daemon::start(&ctx).await,
-        DaemonCommand::Stop(wait) => daemon::stop(&ctx, wait.when()).await,
-        DaemonCommand::Restart(wait) => daemon::restart(&ctx, wait.when()).await,
-        DaemonCommand::Connect => super::hub::relay(&ctx).await,
+        DaemonCommand::Start(args) => daemon::start(&ctx.typed(&args)).await,
+        DaemonCommand::Stop(args) => daemon::stop(&ctx.typed(&args), args.wait.when()).await,
+        DaemonCommand::Restart(args) => daemon::restart(&ctx.typed(&args), args.wait.when()).await,
+        DaemonCommand::Connect(_) => super::hub::relay(&ctx).await,
     }
 }

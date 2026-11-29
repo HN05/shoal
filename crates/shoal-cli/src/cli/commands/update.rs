@@ -2,12 +2,17 @@
 use anyhow::Result;
 
 use crate::{
-    cli::context::Context,
+    cli::{args::service::UpdateArgs, context::CommandContext, leaf::LeafCommand},
     client::output::update::Update,
     update::{Installed, RELEASES, Release, Target, platform},
 };
 
-pub(super) async fn run(ctx: &Context, version: Option<String>) -> Result<i32> {
+impl LeafCommand for UpdateArgs {
+    const PATH: &'static [&'static str] = &["update"];
+    type Output = Update;
+}
+
+pub(super) async fn run(ctx: &CommandContext<UpdateArgs>, version: Option<String>) -> Result<i32> {
     let installation = Installed::current()?.downloaded()?;
     let target = installation.path().to_owned();
     let current = env!("CARGO_PKG_VERSION");

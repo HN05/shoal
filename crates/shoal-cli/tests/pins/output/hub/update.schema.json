@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "installed": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "previous": {
+      "type": "string"
+    },
+    "restarts": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "previous",
+    "restarts"
+  ],
+  "title": "HubUpdate",
+  "type": "object"
+}

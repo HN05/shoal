@@ -2,12 +2,20 @@
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceNumber;
 
-use super::install::install;
+use super::install;
 use crate::cli::commands::caffeinate::keep_awake_line;
 use crate::client::connection::ExitAnswer;
-use crate::client::output::daemon::{Kept, Running, Status};
+use crate::client::output::daemon::{DaemonExit, DaemonStart, Kept, Running, Status};
 use crate::{
-    cli::{client, context::Context, output::Style, progress::Spinner, ui},
+    cli::{
+        args::service::{DaemonRestartArgs, DaemonStartArgs, DaemonStopArgs},
+        client,
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
+        output::Style,
+        progress::Spinner,
+        ui,
+    },
     client::connection::CommandPaths,
     paths::Paths,
     protocol::{Exit, ExitRequest, ExitWhen, MemoryLimitSource, Work, WorkMemoryLimit},
@@ -15,6 +23,21 @@ use crate::{
 };
 
 mod work;
+
+impl LeafCommand for DaemonStartArgs {
+    const PATH: &'static [&'static str] = &["daemon", "start"];
+    type Output = DaemonStart;
+}
+
+impl LeafCommand for DaemonStopArgs {
+    const PATH: &'static [&'static str] = &["daemon", "stop"];
+    type Output = DaemonExit;
+}
+
+impl LeafCommand for DaemonRestartArgs {
+    const PATH: &'static [&'static str] = &["daemon", "restart"];
+    type Output = DaemonExit;
+}
 
 pub(in crate::cli::commands) async fn status(ctx: &Context) -> Result<i32> {
     let status = client::status(&ctx.paths).await?;
@@ -90,14 +113,14 @@ fn work_memory_line(limit: &WorkMemoryLimit) -> String {
     format!("Work memory limit: {}, from {source}", parts.join(", "))
 }
 
-pub(super) async fn start(ctx: &Context) -> Result<i32> {
+pub(super) async fn start(ctx: &CommandContext<DaemonStartArgs>) -> Result<i32> {
     if !service::file(&ctx.paths, Platform::current()?).is_file()
         && ui::offer(
             ctx,
             "The daemon service is not installed. Install it with `shoal daemon install`?",
         )?
     {
-        return install(ctx, false, None).await;
+        return install::set_up(ctx, None).await;
     }
     start_service(ctx).await?;
     let started = Running {
@@ -110,7 +133,7 @@ pub(super) async fn start(ctx: &Context) -> Result<i32> {
     Ok(0)
 }
 
-pub(super) async fn stop(ctx: &Context, when: ExitWhen) -> Result<i32> {
+pub(super) async fn stop(ctx: &CommandContext<DaemonStopArgs>, when: ExitWhen) -> Result<i32> {
     match stop_showing_work(ctx, Exit::Stop, when).await? {
         Stopping::Stopped { left, waited_for } => {
             emit_stopped_work(ctx, "Daemon stopped", false, left, waited_for)?;
@@ -120,7 +143,10 @@ pub(super) async fn stop(ctx: &Context, when: ExitWhen) -> Result<i32> {
     }
 }
 
-pub(super) async fn restart(ctx: &Context, when: ExitWhen) -> Result<i32> {
+pub(super) async fn restart(
+    ctx: &CommandContext<DaemonRestartArgs>,
+    when: ExitWhen,
+) -> Result<i32> {
     // Service administration must still work after a protocol upgrade.
     if let Ok(Some(status)) = ctx
         .progress("Checking daemon", client::status(&ctx.paths))
@@ -165,8 +191,8 @@ impl Left {
     }
 }
 
-fn emit_stopped_work(
-    ctx: &Context,
+fn emit_stopped_work<C: Prints<Running>>(
+    ctx: &CommandContext<C>,
     message: &str,
     running: bool,
     left: Left,
@@ -192,7 +218,7 @@ fn emit_stopped_work(
     )
 }
 
-fn kept(ctx: &Context, exit: Exit, work: Vec<Work>) -> Result<i32> {
+fn kept<C: Prints<Kept>>(ctx: &CommandContext<C>, exit: Exit, work: Vec<Work>) -> Result<i32> {
     let (done, command) = match exit {
         Exit::Stop => ("stopped", "shoal daemon stop"),
         Exit::Restart => ("restarted", "shoal daemon restart"),

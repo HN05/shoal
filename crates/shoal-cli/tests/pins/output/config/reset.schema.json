@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "config": {
+      "type": "string"
+    },
+    "daemon_reloaded": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "config",
+    "backup",
+    "daemon_reloaded"
+  ],
+  "title": "ConfigInstalled",
+  "type": "object"
+}

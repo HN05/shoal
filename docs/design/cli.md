@@ -152,12 +152,15 @@ the declared type.
 
 Golden files pin each command's output, named by its path, such as
 `output/approvals/withdraw`: its JSON Schema and samples that take every part
-of it. A change to the shape fails the test that names the command. The
-commands of `shoal internal` are marked as wire instead, since only Shoal
-processes of the same release read them. The JSON error, which every command
-prints the same way, has one pin. A test walks the command tree and refuses a
-leaf command that is neither pinned nor wire, apart from a list of commands
-that do not declare their output yet.
+of it. A change to the shape fails the test that names the command. A
+command whose JSON only Shoal processes of the same release read, such as
+most of `shoal internal`, is marked as wire instead. `shoal internal events`
+and `env` are pinned, since programs outside Shoal read them. A command that
+prints no JSON, such as a hook or `shoal shell`, declares `Text`, which no
+value converts into, and is marked as text. The JSON error, which every
+command prints the same way, has one pin. A test walks the command tree and
+refuses a leaf command that is neither pinned, wire nor text, apart from a
+list of commands that do not declare their output yet.
 
 `shoal shell` prints text in every format, because a shell reads it, not a
 program. An agent's shell inherits `SHOAL_OUTPUT=json` and must still load

@@ -1,0 +1,17 @@
+[
+  {
+    "code": "https://hub.example.com/pair#code=Ab12&key=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+    "expires_at": 1795900000,
+    "installer": "curl -fsSL https://hub.example.com/install | sh -s -- 'https://hub.example.com/pair#code=Ab12'",
+    "join": "shoal hub join 'https://hub.example.com/pair#code=Ab12'",
+    "warnings": [
+      "http://desk.tailnet.ts.net:7474 is http:// to another machine"
+    ]
+  },
+  {
+    "code": "https://desk.tailnet.ts.net:7474/pair#code=Cd34&key=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+    "expires_at": 1795900060,
+    "installer": "installer 1",
+    "join": "join 1"
+  }
+]

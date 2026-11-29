@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "ConfigLayer": {
+      "enum": [
+        "built_in_default",
+        "shared_config",
+        "global_config",
+        "worktree_file",
+        "local_config"
+      ],
+      "type": "string"
+    },
+    "Entry": {
+      "properties": {
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "layer": {
+          "$ref": "#/$defs/ConfigLayer"
+        },
+        "value": true
+      },
+      "required": [
+        "key",
+        "value",
+        "layer"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/Entry"
+  },
+  "title": "Array_of_Entry",
+  "type": "array"
+}

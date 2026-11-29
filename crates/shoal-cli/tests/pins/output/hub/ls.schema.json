@@ -1,0 +1,349 @@
+{
+  "$defs": {
+    "Availability": {
+      "enum": [
+        "always_on",
+        "intermittent"
+      ],
+      "type": "string"
+    },
+    "Capacity": {
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "away": {
+          "type": "boolean"
+        },
+        "heavy_free": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "heavy_waiting": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "light_free": {
+          "type": "boolean"
+        },
+        "max_heavy_agents": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "memory_free": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "paused": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repositories": {
+          "items": {
+            "$ref": "#/$defs/Registered"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "heavy_free",
+        "light_free",
+        "heavy_waiting"
+      ],
+      "type": "object"
+    },
+    "Classified": {
+      "oneOf": [
+        {
+          "properties": {
+            "reason": {
+              "const": "set",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "battery": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "reason": {
+              "const": "new",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "battery"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "percent": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "connected",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "percent"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "availability": {
+          "$ref": "#/$defs/Availability"
+        }
+      },
+      "required": [
+        "availability"
+      ],
+      "type": "object"
+    },
+    "Demand": {
+      "properties": {
+        "busy_seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "heavy_waiting": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "busy_seconds",
+        "heavy_waiting"
+      ],
+      "type": "object"
+    },
+    "Exclusive": {
+      "properties": {
+        "busy_seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "heavy_waiting": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repositories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repositories",
+        "busy_seconds",
+        "heavy_waiting"
+      ],
+      "type": "object"
+    },
+    "HubUrl": {
+      "type": "string"
+    },
+    "Listener": {
+      "properties": {
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/HubUrl"
+        }
+      },
+      "required": [
+        "address",
+        "url"
+      ],
+      "type": "object"
+    },
+    "Member": {
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Classified"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capacity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Capacity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "exclusive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Exclusive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hub": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "joined_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "kind": {
+          "$ref": "#/$defs/MemberKind"
+        },
+        "last_seen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "speeds": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "version",
+        "joined_at",
+        "last_seen",
+        "connected",
+        "hub"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "MemberKind": {
+      "enum": [
+        "machine",
+        "device"
+      ],
+      "type": "string"
+    },
+    "Registered": {
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "demand": {
+          "$ref": "#/$defs/Demand"
+        },
+        "origin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "listener": {
+      "$ref": "#/$defs/Listener"
+    },
+    "members": {
+      "items": {
+        "$ref": "#/$defs/Member"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "listener",
+    "members"
+  ],
+  "title": "Overview",
+  "type": "object"
+}

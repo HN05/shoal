@@ -1,0 +1,14 @@
+[
+  {
+    "latest": "0.22.0",
+    "path": "/home/user/src/repo-0/path",
+    "previous": "0.22.0",
+    "updated": true,
+    "version": "0.22.0"
+  },
+  {
+    "path": "/home/user/src/repo-1/path",
+    "updated": false,
+    "version": "0.22.1"
+  }
+]

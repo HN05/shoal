@@ -1,0 +1,11 @@
+[
+  {
+    "backup": "/home/user/src/repo-0/backup",
+    "config": "/home/user/src/repo-0/config",
+    "daemon_reloaded": true
+  },
+  {
+    "backup": "/home/user/src/repo-1/backup",
+    "config": "/home/user/src/repo-1/config"
+  }
+]

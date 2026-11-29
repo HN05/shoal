@@ -1,9 +1,16 @@
 //! `shoal hub update`.
 use anyhow::Result;
 
-use crate::cli::{context::Context, output::Style};
+use crate::cli::{
+    args::hub::HubUpdateArgs, context::CommandContext, leaf::LeafCommand, output::Style,
+};
 
-pub(super) async fn update(ctx: &Context) -> Result<i32> {
+impl LeafCommand for HubUpdateArgs {
+    const PATH: &'static [&'static str] = &["hub", "update"];
+    type Output = shoal_protocol::hub::HubUpdate;
+}
+
+pub(super) async fn update(ctx: &CommandContext<HubUpdateArgs>) -> Result<i32> {
     let updated = ctx
         .progress("Updating the hub", crate::client::hub::update(&ctx.paths))
         .await?;
@@ -18,6 +25,6 @@ pub(super) async fn update(ctx: &Context) -> Result<i32> {
         ),
         None => format!("The hub's Shoal {} is up to date", updated.previous),
     };
-    ctx.emit_styled(Style::Success, &message, &updated)?;
+    ctx.emit_styled(Style::Success, &message, updated)?;
     Ok(0)
 }
