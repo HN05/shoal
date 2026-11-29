@@ -103,7 +103,7 @@ impl Hub {
             }
         };
         let spaces = (spaces.into_iter())
-            .filter(|space| !gone.contains(&space.id))
+            .filter(|space| !went(space, gone))
             .collect();
         (self.send_current_packages(daemon, calls, spaces, !intermittent)).await;
     }
@@ -161,6 +161,12 @@ fn lags<'a>(
         })
     })
     .collect()
+}
+
+/// Whether `space` went with a hand-over that sent the spaces `gone`: one
+/// of them, or a chat in the worktree of one, which follows it.
+fn went(space: &Space, gone: &HashSet<SpaceId>) -> bool {
+    gone.contains(&space.id) || space.within().is_some_and(|within| gone.contains(within))
 }
 
 /// Those of `spaces` with work, as [`has_work`] reads it with the `busy`

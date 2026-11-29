@@ -82,3 +82,10 @@ fn a_workspace_with_work_takes_its_chats_and_a_chat_with_work_its_workspace() {
     let expected = ["fix", "fix-chat", "plan", "plan-chat"].map(id);
     assert_eq!(going, HashSet::from(expected));
 }
+
+#[test]
+fn a_shutdown_leaves_out_a_chat_whose_workspace_a_hand_over_sent() {
+    let gone = HashSet::from([id("fix")]);
+    assert!(went(&chat_in("fix-chat", "fix"), &gone));
+    assert!(!went(&chat_in("plan-chat", "plan"), &gone));
+}
