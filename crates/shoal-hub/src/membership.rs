@@ -4,8 +4,16 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{Membership, PublicKey, Route};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::identity::KeyPair;
+
+shoal_store::stored_record! {
+    /// The command a membership reaches the hub through, `[machine.hub]
+    /// connect`.
+    ConnectCommand(Vec<String>) in hub_membership.connect;
+    samples = vec![vec!["ssh".into(), "hub".into(), "shoal".into(), "hub".into(), "relay".into()]];
+}
 
 /// The membership as the store holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,17 +52,9 @@ pub fn load(tx: &Connection) -> Result<Option<Joined>> {
 
 /// The route a membership's `row` joined through, its URL or command.
 fn through(row: &rusqlite::Row<'_>) -> rusqlite::Result<Route> {
-    let connect: Option<String> = row.get("connect")?;
+    let connect: Option<Json<ConnectCommand>> = row.get("connect")?;
     match connect {
-        Some(command) => serde_json::from_str(&command)
-            .map(Route::Command)
-            .map_err(|error| {
-                rusqlite::Error::FromSqlConversionFailure(
-                    0,
-                    rusqlite::types::Type::Text,
-                    error.into(),
-                )
-            }),
+        Some(command) => Ok(Route::Command(command.into_inner())),
         None => row.get("url").map(Route::Url),
     }
 }
@@ -70,7 +70,7 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
     } = &joined.membership;
     let (url, connect) = match through {
         Route::Url(url) => (Some(url), None),
-        Route::Command(command) => (None, Some(serde_json::to_string(command)?)),
+        Route::Command(command) => (None, Some(Json::<ConnectCommand>::new(command.clone()))),
     };
     tx.execute(
         "INSERT OR REPLACE INTO hub_membership(

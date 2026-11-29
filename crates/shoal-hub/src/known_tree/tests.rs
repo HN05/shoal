@@ -34,3 +34,39 @@ fn a_kept_tree_reads_back_with_its_machines_and_parents() {
         Some(SpaceId::from("coordinator".to_owned()))
     );
 }
+
+/// Trees as machines keep them, which take every part of their shape, a
+/// space unready in each status.
+pub(super) fn trees() -> Vec<Known> {
+    let unready = (ListStatus::ALL.iter()).enumerate().map(|(index, status)| {
+        json!({
+            "id": format!("space-{index}"), "number": index + 10, "name": "going",
+            "kind": "chat", "repository": null, "parent": null, "machine": "laptop",
+            "unready": status,
+        })
+    });
+    let ready = json!({
+        "id": "child", "number": 4, "name": "child", "kind": "workspace",
+        "repository": {"origin": "git@forge.example:team/repo.git",
+            "url": "https://forge.example/team/repo.git", "name": "repo"},
+        "parent": "coordinator", "machine": "laptop", "unready": null,
+    });
+    let bare_repository = json!({
+        "id": "other", "number": 5, "name": "other", "kind": "workspace",
+        "repository": {"name": "local"}, "parent": null, "machine": "desk",
+        "unready": null,
+    });
+    let spaces: Vec<_> = [ready, bare_repository]
+        .into_iter()
+        .chain(unready)
+        .collect();
+    let tree = json!({
+        "machine": "desk",
+        "machines": [
+            {"id": "laptop", "number": 0, "name": "laptop"},
+            {"id": "desk", "number": 0, "name": "desk"},
+        ],
+        "spaces": spaces,
+    });
+    vec![serde_json::from_value(tree).unwrap()]
+}

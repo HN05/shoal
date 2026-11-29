@@ -1,0 +1,7 @@
+[
+  "[pr]\nwatch_merge_runs = true\n",
+  {
+    "name": "repo",
+    "url": "https://forge.example/team/repo.git"
+  }
+]

@@ -1,0 +1,182 @@
+{
+  "$defs": {
+    "KnownMachine": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "$ref": "#/$defs/MemberNumber"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
+      ],
+      "type": "object"
+    },
+    "KnownSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "kind": {
+          "$ref": "#/$defs/SpaceKind"
+        },
+        "machine": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unready": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "kind",
+        "repository",
+        "parent",
+        "machine",
+        "unready"
+      ],
+      "type": "object"
+    },
+    "ListStatus": {
+      "enum": [
+        "working",
+        "process-running",
+        "parent-working",
+        "needs-input",
+        "ready",
+        "stopped",
+        "failed",
+        "starting",
+        "preparing",
+        "restoring",
+        "updating",
+        "reconciling",
+        "stopping",
+        "removing",
+        "queued",
+        "blocked",
+        "waiting",
+        "asleep",
+        "inactive",
+        "finished"
+      ],
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "MemberNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "RepositoryOrigin": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceKind": {
+      "enum": [
+        "workspace",
+        "chat"
+      ],
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "machines": {
+      "items": {
+        "$ref": "#/$defs/KnownMachine"
+      },
+      "type": "array"
+    },
+    "spaces": {
+      "items": {
+        "$ref": "#/$defs/KnownSpace"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "machine",
+    "machines",
+    "spaces"
+  ],
+  "title": "Known",
+  "type": "object"
+}

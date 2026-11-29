@@ -16,6 +16,7 @@ use shoal_protocol::{
     model::Repository,
 };
 
+use super::values::SharedValue;
 use crate::{
     Hub,
     daemon::Daemon,
@@ -42,6 +43,18 @@ impl Kind for SharedRepositories {
     type Value = SharedRepository;
 
     const NAME: &'static str = "repository";
+
+    fn stored(value: &SharedRepository) -> SharedValue {
+        let SharedRepository { url, name } = value.clone();
+        SharedValue::Repository { url, name }
+    }
+
+    fn from_stored(stored: SharedValue) -> Result<SharedRepository> {
+        match stored {
+            SharedValue::Repository { url, name } => Ok(SharedRepository { url, name }),
+            SharedValue::Text(_) => anyhow::bail!("a shared repository holds text"),
+        }
+    }
 
     fn sharing(hub: &Hub) -> &Sharing {
         &hub.shared_repositories.sharing

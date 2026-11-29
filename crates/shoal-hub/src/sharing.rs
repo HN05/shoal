@@ -84,6 +84,13 @@ pub(crate) trait Kind: Sized + Send + Sync + 'static {
 
     /// This machine has just read and taken every copy of the hub.
     fn read_copies(_: &Hub) {}
+
+    /// `value` as the store keeps it.
+    fn stored(value: &Self::Value) -> values::SharedValue;
+
+    /// The value the store keeps as `stored`; refused in another kind's
+    /// shape.
+    fn from_stored(stored: values::SharedValue) -> Result<Self::Value>;
 }
 
 /// A machine's edit of an item of `S`.

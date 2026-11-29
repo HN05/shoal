@@ -6,6 +6,7 @@ use crate::log;
 use anyhow::Result;
 use rusqlite::Connection;
 use rusqlite::OptionalExtension as _;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
     member_ids::{MemberId, MemberNumber},
@@ -21,12 +22,20 @@ use shoal_protocol::{
     space_names::SpaceName,
 };
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::{Hub, daemon::Daemon, time::UnixTime};
 
+shoal_store::stored_record! {
+    /// The tree of the hub's machines and spaces, as this machine last
+    /// learned it.
+    KnownTree(Known) in hub_known_tree.tree;
+    samples = tests::trees();
+}
+
 /// The tree as a machine keeps it: its own ID at the hub, the machines,
 /// and every space with the machine it runs on and the space above it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(super) struct Known {
     machine: MemberId,
     machines: Vec<KnownMachine>,
@@ -35,14 +44,14 @@ pub(super) struct Known {
 
 /// A machine as the tree keeps it, with its number, so a selector by
 /// number names it while the hub cannot be asked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct KnownMachine {
     id: MemberId,
     number: MemberNumber,
     name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct KnownSpace {
     id: SpaceId,
     number: SpaceNumber,
@@ -201,18 +210,18 @@ fn store(tx: &Write<'_>, known: &Known) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_known_tree (id, tree) VALUES (1, ?1)
             ON CONFLICT(id) DO UPDATE SET tree=excluded.tree",
-        [serde_json::to_string(known)?],
+        [Json::<KnownTree>::new(known.clone())],
     )?;
     Ok(())
 }
 
 fn load(tx: &Connection) -> Result<Option<Known>> {
-    let tree: Option<String> = tx
+    let tree = tx
         .query_row("SELECT tree FROM hub_known_tree WHERE id=1", [], |row| {
-            row.get(0)
+            row.get::<_, Json<KnownTree>>(0)
         })
         .optional()?;
-    Ok(tree.map(|tree| serde_json::from_str(&tree)).transpose()?)
+    Ok(tree.map(Json::into_inner))
 }
 
 #[cfg(test)]

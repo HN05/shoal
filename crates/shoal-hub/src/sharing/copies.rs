@@ -6,14 +6,18 @@ use shoal_store::Write;
 
 use shoal_protocol::hub::sharing;
 
-use super::{Copy, Edit, Kind, values};
+use super::{
+    Copy, Edit, Kind,
+    values::{self, SharedValueRecord},
+};
+use shoal_store::records::Json;
 
 /// Keep each of `edits` that changes an item's copy as its copy now,
 /// returning the copies it changed.
 pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec<Copy<S>>> {
     let mut changed = Vec::new();
     for sharing::Edit { key, value } in edits {
-        let current: Option<Option<String>> = tx
+        let current: Option<Option<Json<SharedValueRecord>>> = tx
             .query_row(
                 "SELECT value FROM hub_shared_items WHERE kind=?1 AND key=?2",
                 params![S::NAME, key.to_string()],
@@ -37,7 +41,7 @@ pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec
             params![
                 S::NAME,
                 key.to_string(),
-                values::encode::<S>(value.as_ref())?,
+                values::encode::<S>(value.as_ref()),
                 revision
             ],
         )?;

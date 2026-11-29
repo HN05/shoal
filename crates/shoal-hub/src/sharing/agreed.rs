@@ -31,7 +31,7 @@ pub(super) fn record<S: Kind>(tx: &Write<'_>, hub: &PublicKey, copies: &[Copy<S>
                 S::NAME,
                 copy.key.to_string(),
                 hub,
-                values::encode::<S>(copy.value.as_ref())?,
+                values::encode::<S>(copy.value.as_ref()),
                 copy.revision
             ],
         )?;

@@ -13,6 +13,7 @@ use shoal_protocol::{
     },
 };
 
+use super::values::SharedValue;
 use crate::{
     Hub,
     daemon::Daemon,
@@ -39,6 +40,19 @@ impl Kind for SharedFiles {
     type Value = String;
 
     const NAME: &'static str = "file";
+
+    fn stored(value: &String) -> SharedValue {
+        SharedValue::Text(value.clone())
+    }
+
+    fn from_stored(stored: SharedValue) -> anyhow::Result<String> {
+        match stored {
+            SharedValue::Text(text) => Ok(text),
+            SharedValue::Repository { .. } => {
+                anyhow::bail!("a shared {} holds a repository", Self::NAME)
+            }
+        }
+    }
 
     fn sharing(hub: &Hub) -> &Sharing {
         &hub.shared_files.sharing
