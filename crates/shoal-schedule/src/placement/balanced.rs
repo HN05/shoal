@@ -155,7 +155,7 @@ fn exclusive_waiting(request: &Request, machine: &Machine) -> Stage<bool> {
 }
 
 /// Disposable work prefers an `intermittent` machine, so the `always_on`
-/// machines keep their room for lasting work, which only they take.
+/// machines keep their room for lasting work, which goes to them first.
 fn lifetime(request: &Request, machine: &Machine) -> Stage<bool> {
     let preferred = request.lifetime == Lifetime::Disposable && !machine.always_on;
     (!preferred, preferred.then_some(Reason::Intermittent))

@@ -436,7 +436,8 @@ when it changes.
 machine's link history alone, never from what powers the machine, by the
 rules [availability](../reference/hub.md#availability) gives. For its first
 day the hub goes by whether the machine reports a battery. So a new portable
-machine takes no lasting work before the hub has seen it behave.
+machine takes lasting work only as overflow before the hub has seen it
+behave.
 
 The hub keeps the history in its own state. It counts its own machine as
 connected while its daemon runs with the machine awake. The rule's numbers are
