@@ -23,7 +23,7 @@ pub(crate) fn unexpected(reply: Reply) -> anyhow::Error {
 }
 
 /// How long a call waits for its reply.
-const CALL_TIMEOUT: Duration = Duration::from_secs(120);
+pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The calls this side sends over a link, each waiting for its reply, and
 /// the link's streams.

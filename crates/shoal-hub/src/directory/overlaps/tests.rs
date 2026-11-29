@@ -6,7 +6,8 @@ use shoal_protocol::hub::directory::Listed;
 use shoal_store::test_support::migrated;
 
 use super::{
-    Overlap, RETRY_AFTER, delivered, deliveries, due_overlaps, record_delivered, record_told,
+    Overlap, RECIPIENTS, RETRY_AFTER, delivered, deliveries, due_overlaps, record_delivered,
+    record_told,
 };
 use crate::time::UnixTime;
 
@@ -196,4 +197,22 @@ fn a_recipient_that_received_its_alert_is_left_out_of_a_retry() {
         .filter(|recipient| !done.contains(recipient))
         .collect();
     assert_eq!(outstanding, ["space b", "user"]);
+}
+
+#[test]
+fn a_retry_waits_out_a_delivery_to_every_recipient() {
+    let mut db = migrated().unwrap();
+    // Each side has a coordinator of its own: the most recipients a pair has.
+    let spaces = [
+        with_agent("laptop", "left", None),
+        with_agent("desktop", "right", None),
+        listed("laptop", "a", Some("left"), &[ISSUE]),
+        listed("desktop", "b", Some("right"), &[ISSUE]),
+    ];
+
+    let overlaps = found(&mut db, &spaces, &["a"]);
+
+    let count = recipients(&overlaps[0]).len() as u32;
+    assert_eq!(count, RECIPIENTS);
+    assert!(RETRY_AFTER > crate::session::CALL_TIMEOUT * count);
 }

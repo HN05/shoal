@@ -21,8 +21,16 @@ use shoal_store::Write;
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 /// How long a pair's delivery may take before a later report tries it
-/// again, as after a failed one or a hub that stopped meanwhile.
-const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+/// again, as after a failed one or a hub that stopped meanwhile: past the
+/// longest a delivery can take, each of its recipients' calls waiting its
+/// full time, so a retry never overlaps one still running.
+const RETRY_AFTER: std::time::Duration = crate::session::CALL_TIMEOUT
+    .saturating_mul(RECIPIENTS)
+    .saturating_add(std::time::Duration::from_secs(60));
+
+/// The most recipients a pair's alerts have: its two spaces and a
+/// coordinator, or the user, for each.
+const RECIPIENTS: u32 = 4;
 
 /// Two spaces of different machines that work `url`, which the hub has yet
 /// to tell of it: `reported`, of the report that made the overlap, and
