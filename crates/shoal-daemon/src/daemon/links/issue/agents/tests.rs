@@ -76,7 +76,7 @@ async fn the_agent_account_stays_while_another_agent_works_the_issue() {
         unreachable!()
     };
     fixture.link_as(first, Assigner::Agent).await;
-    fixture.link_as(second, Assigner::Agent).await;
+    fixture.link_shared_as(second, Assigner::Agent).await;
     assert!(fixture.unlink(first).await.is_empty());
     assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
     // Removing the last space whose agent works it takes it off.
@@ -286,7 +286,7 @@ async fn forgetting_a_stopped_agent_leaves_the_issue_it_gave_up() {
     finish(manager, execution).await;
     std::fs::remove_dir_all(manager.paths.space_state(&workspace.id)).unwrap();
     // Another space's link settles the issue again.
-    fixture.link(&fixture.workspaces[1]).await;
+    fixture.link_shared(&fixture.workspaces[1]).await;
     assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);
 }
 

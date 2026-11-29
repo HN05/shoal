@@ -1601,12 +1601,12 @@ fn a_workspaces_agent_reads_the_issue_it_adds_or_plans_in_its_workspace() {
     assert!(added.status.success(), "{}", printed(&added));
     let worker = fixture.ok(&["status", &fixture.id("Clarify retries")]);
     assert_eq!(worker["workspace"]["parent"]["name"], "parent", "{worker}");
-    // Planning the issue reads it there too.
+    // Planning the issue reads it there too, beside the worker on it.
     let planned = scoped_command(
         &fixture,
         "parent",
         &[
-            "start", "--mode", "plan", "--issue", "12", "--agent", "claude",
+            "start", "--mode", "plan", "--issue", "12", "--yes", "--agent", "claude",
         ],
     );
     assert!(planned.status.success(), "{}", printed(&planned));

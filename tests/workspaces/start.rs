@@ -3110,7 +3110,7 @@ fn start_takes_the_mode_an_issues_labels_name() {
     let (output, rows) = fixture.pick_in(
         &fixture.repo,
         &[
-            "start", "--in", &reader, "--issue", "9", "--agent", "pi", "--here",
+            "start", "--in", &reader, "--issue", "9", "--yes", "--agent", "pi", "--here",
         ],
         "",
         "",
@@ -3323,7 +3323,9 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
     install_recording_agent(&fixture, "pi");
     let (output, rows) = fixture.pick_in(
         &fixture.repo,
-        &["start", "--wait", "--issue", "--agent", "pi", "--here"],
+        &[
+            "start", "--wait", "--issue", "--yes", "--agent", "pi", "--here",
+        ],
         "12",
         "",
     );

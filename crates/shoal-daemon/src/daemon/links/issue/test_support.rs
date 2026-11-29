@@ -147,9 +147,18 @@ impl Fixture {
     /// Link issue 7 to `workspace` as the user's terminal does with `--yes`,
     /// beside the other spaces that work it.
     pub(crate) async fn link_shared(&self, workspace: &Workspace) -> Vec<String> {
+        self.link_shared_as(workspace, Assigner::User).await
+    }
+
+    /// [`Self::link_shared`] as assigned by `assigner`.
+    pub(crate) async fn link_shared_as(
+        &self,
+        workspace: &Workspace,
+        assigner: Assigner,
+    ) -> Vec<String> {
         let assignment = shoal_links::issue::Assignment {
             sharing: Sharing::Asked(Claim::Shared),
-            ..shoal_links::issue::Assignment::sole(Assigner::User)
+            ..shoal_links::issue::Assignment::sole(assigner)
         };
         self.claim(&workspace.id, assignment).await.unwrap()
     }

@@ -119,8 +119,10 @@ fn server() -> shoal_forge::test_support::Server {
 #[tokio::test]
 async fn a_chat_on_an_issue_waits_for_the_issues_its_forge_records_as_blocking_it() {
     let forge = Forge::new().await;
+    // Each chat shares the issue with those started before it.
     let on_issue = |launch: &mut Launch| {
         launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
+        launch.claim = shoal_protocol::links::issue::Claim::Shared;
     };
 
     let planned = forge.start(on_issue).await.unwrap();

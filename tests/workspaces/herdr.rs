@@ -490,6 +490,8 @@ fn herdr_tabs_take_the_name_of_their_space() {
                 "fix/short",
                 "--issue",
                 url,
+                // Beside the workspace the first start opened on it.
+                "--yes",
                 "--agent",
                 "pi",
             ],

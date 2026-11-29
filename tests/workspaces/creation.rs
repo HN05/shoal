@@ -1372,6 +1372,8 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
             "HEAD",
             "--issue",
             "37",
+            // Beside the workspace the loop started on it.
+            "--yes",
         ])
         .env("PATH", fixture.restricted_path(&bin))
         .output()
@@ -2122,6 +2124,8 @@ fn an_apps_workspace_on_an_issue_takes_its_title_without_a_name() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let fixture = issue_fixture("github.com");
     write_issue_state(&fixture, "Open");
+    // The fixture's workspace on the issue works it no more.
+    fixture.ok(&["done", &fixture.id("issue-work")]);
     let app = fixture.connector();
     let create = OperationMethod::StartWorkspace {
         repository: fixture.repo.to_str().unwrap().into(),
