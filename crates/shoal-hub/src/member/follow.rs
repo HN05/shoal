@@ -76,7 +76,7 @@ enum Way {
 /// release.
 fn way(auto_update: bool, development: bool, installed: Installed) -> Way {
     match installed {
-        Installed::Homebrew(_) if !auto_update => Way::Homebrew,
+        Installed::Homebrew(_) if development || !auto_update => Way::Homebrew,
         Installed::Homebrew(homebrew) => Way::Upgrade(homebrew),
         Installed::Downloaded(_) if development => Way::Manual {
             why: "this is a development build",

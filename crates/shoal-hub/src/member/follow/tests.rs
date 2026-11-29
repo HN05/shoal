@@ -58,6 +58,7 @@ fn homebrew_installs_the_hubs_version_while_the_machine_follows_the_hub() {
     let homebrew = || Installed::of(Path::new("/opt/homebrew/Cellar/shoal/0.9.5/bin/shoal"));
     assert!(matches!(way(true, false, homebrew()), Way::Upgrade(_)));
     assert_eq!(way(false, false, homebrew()), Way::Homebrew);
+    assert_eq!(way(true, true, homebrew()), Way::Homebrew);
 }
 
 #[tokio::test]
