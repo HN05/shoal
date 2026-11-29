@@ -3360,7 +3360,11 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
         .unwrap();
     assert!(!output.status.success());
 
-    let args = plan(&["https://forge.example/team/project/issues/12"], "claude");
+    // Beside the chats the picks above started on it.
+    let args = plan(
+        &["https://forge.example/team/project/issues/12", "--yes"],
+        "claude",
+    );
     assert_eq!(args[0], "--append-system-prompt");
     assert!(!args[1].contains("Clarify retries"), "{}", args[1]);
     assert!(args.last().unwrap().contains("Clarify retries"), "{args:?}");
