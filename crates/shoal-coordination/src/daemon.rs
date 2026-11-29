@@ -1,5 +1,5 @@
-//! What coordination needs of the rest of the daemon.
-use shoal_store::Write;
+//! What coordination needs of the rest of the daemon, one interface per
+//! capability of the subsystem that provides it.
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -14,12 +14,13 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_interface_derive::interface;
 use shoal_protocol::alerts::Alert;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::approvals::ProposalDecision;
 use shoal_protocol::config::permissions::Permissions;
-use shoal_protocol::files::{Attacher, FileSource, NewFile, SentFile};
+use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
@@ -30,12 +31,35 @@ use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::threads::{Outcome, Thread};
+use shoal_store::Write;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use crate::config::{Config, Effective};
 use crate::repository::Selector;
 
+/// The rest of the daemon, which each operation that reaches beyond
+/// coordination takes, as one interface per capability.
+pub trait Daemon: Send + Sync {
+    fn spaces(&self) -> &dyn Spaces;
+    fn holds(&self) -> &dyn Holds;
+    fn merges(&self) -> &dyn Merges;
+    fn files(&self) -> &dyn Files;
+    fn agents(&self) -> &dyn Agents;
+    fn messages(&self) -> &dyn Messages;
+    fn queue(&self) -> &dyn Queue;
+    fn callers(&self) -> &dyn Callers;
+    fn hub(&self) -> &dyn Hub;
+    fn relay(&self) -> &dyn Relay;
+    fn repositories(&self) -> &dyn Repositories;
+    fn settings(&self) -> &dyn Settings;
+    fn reviews(&self) -> &dyn Reviews;
+    fn gate(&self) -> &dyn Gate;
+    fn links(&self) -> &dyn Links;
+    fn coordinators(&self) -> &dyn Coordinators;
+}
+
 /// The spaces and workspaces coordination routes between.
+#[interface]
 pub trait Spaces: Send + Sync {
     /// The workspace or chat, running or stopped, `selector` names.
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>>;
@@ -49,13 +73,6 @@ pub trait Spaces: Send + Sync {
     /// The space `selector` names: one here, else one another joined
     /// machine runs.
     fn space_anywhere<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Located>>;
-
-    /// The ID of the space `selector` names, as
-    /// [`Self::space_anywhere`] finds it.
-    fn space_id_anywhere<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<SpaceId>>;
 
     /// The space `root` and those below it, or every space.
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>>;
@@ -81,54 +98,56 @@ pub trait Spaces: Send + Sync {
 
     /// The workspace whose worktree the chat `id` runs in, if any.
     fn chat_home<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+}
 
+/// The holds that keep spaces from cleanup.
+#[interface]
+pub trait Holds: Send + Sync {
     /// Whether the user holds the space `id`.
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
-    /// What a decision of the hold `request` asks for holds until it is
-    /// recorded, for a decision that `approve`s it.
-    fn hold_decision_guard<'a>(
+    /// What approving the hold `request` holds until the decision is
+    /// recorded, as placing the hold directly would.
+    fn approval_guard<'a>(
         &'a self,
         request: &'a ApprovalRequest,
-        approve: bool,
-    ) -> BoxFuture<'a, Result<Option<Box<dyn Send>>>>;
+    ) -> BoxFuture<'a, Result<Box<dyn Send>>>;
+}
 
-    /// Refuse to `approve` the merge `request` once its branch moved on.
-    fn ensure_merge_current<'a>(
-        &'a self,
-        request: &'a ApprovalRequest,
-        approve: bool,
-    ) -> BoxFuture<'a, Result<()>>;
+/// The merges of workspaces' branches that approval requests carry out.
+#[interface]
+pub trait Merges: Send + Sync {
+    /// Refuse to approve the merge `request` once its branch moved on.
+    fn ensure_current<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The files spaces attach to what they send.
+#[interface]
 pub trait Files: Send + Sync {
-    /// Who a request from `caller` attaches files as.
-    fn attacher<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Attacher>;
-
     /// Copies of `files` that `space` sends with `message`, recorded as
-    /// coming from `source` and attached by `attacher`, until the message
-    /// is sent or refused.
+    /// coming from `source` and attached by the agent `caller` comes from,
+    /// else the user, until the message is sent or refused.
     fn attach_files<'a>(
         &'a self,
         space: &'a Space,
         source: FileSource,
         message: &'a str,
         files: Vec<NewFile>,
-        attacher: &'a Attacher,
+        caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Attaching>>;
 
     /// The records of the copies at `paths`, as an alert sends them.
     fn sent_files(&self, paths: Vec<PathBuf>) -> BoxFuture<'_, Result<Vec<SentFile>>>;
 
     /// Queue `alert` for the agents of `space` with copies of
-    /// `attachments`, attached by `attacher`; the alert's ID.
+    /// `attachments`, attached as [`Self::attach_files`] says; the alert's
+    /// ID.
     fn queue_with_files<'a>(
         &'a self,
         space: Space,
         alert: NewAlert,
         attachments: Vec<NewFile>,
-        attacher: &'a Attacher,
+        caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<i64>>;
 }
 
@@ -145,17 +164,19 @@ pub trait Unsent: Send {
     fn forget(self: Box<Self>) -> BoxFuture<'static, ()>;
 }
 
-/// The agents alerts reach and the queue that starts them.
+/// The agents the daemon tracks.
+#[interface]
 pub trait Agents: Send + Sync {
     /// The spaces whose agent the daemon tracks now.
     fn tracked_agents(&self) -> BoxFuture<'_, TrackedAgents>;
 
-    /// The workspaces whose agent the daemon tracks now.
-    fn running_agent_workspaces(&self) -> BoxFuture<'_, Vec<SpaceId>>;
-
     /// The spaces with an agent of their own.
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
+}
 
+/// The alerts queued for agents.
+#[interface]
+pub trait Messages: Send + Sync {
     /// Queue `alert` for the agents of the space `id`; its ID.
     fn queue_alert<'a>(
         &'a self,
@@ -164,14 +185,6 @@ pub trait Agents: Send + Sync {
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>>;
 
-    /// Queue Shoal's `message` of `kind` for the agents of the space `id`.
-    fn queue_agent_message<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>>;
-
     /// Mark the alerts `ids` of the space `selector` names delivered to its
     /// agents.
     fn mark_messages_delivered<'a>(
@@ -179,7 +192,11 @@ pub trait Agents: Send + Sync {
         selector: &'a SpaceSelector,
         ids: Vec<i64>,
     ) -> BoxFuture<'a, Result<()>>;
+}
 
+/// The agent queue, which starts agents.
+#[interface]
+pub trait Queue: Send + Sync {
     /// The agent queue's entries.
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>>;
 
@@ -194,17 +211,16 @@ pub trait Agents: Send + Sync {
 }
 
 /// The callers scope tokens stand for besides the spaces that issued them.
+#[interface]
 pub trait Callers: Send + Sync {
     /// The caller of the connected execution `token` was given to.
     fn execution_caller<'a>(&'a self, token: &'a ScopeToken) -> BoxFuture<'a, Option<Caller>>;
 }
 
-/// The other machines of the hub the tree goes on to.
+/// What the other machines of the hub report of the tree that goes on
+/// there.
+#[interface]
 pub trait Hub: Send + Sync {
-    /// Whether `selector` names `caller`'s own space on the machine that
-    /// vouches for it.
-    fn names_vouched_own(&self, caller: &Caller, selector: &SpaceSelector) -> bool;
-
     /// The caller another machine vouches for with `token`: `Some(None)`
     /// for the user.
     fn vouched_caller(&self, token: &ScopeToken) -> Option<Option<Caller>>;
@@ -247,15 +263,15 @@ pub trait Hub: Send + Sync {
 
     /// The repositories every machine of the hub registered.
     fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>>;
+}
 
-    /// The space `caller` acts as on the space `selector` names, and its
-    /// name.
-    fn acting_space<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<(SpaceId, String)>>;
+/// What the machines above report of the spaces above a space: the
+/// permissions of the nearest and the modes of the chain.
+pub type Reported = (Option<Permissions>, Vec<ChainedMode>);
 
+/// What reaches the other machines of the hub through it.
+#[interface]
+pub trait Relay: Send + Sync {
     /// Queue Shoal's `message` of `kind` for the space `id` of another
     /// machine.
     fn message_elsewhere<'a>(
@@ -304,10 +320,6 @@ pub trait Hub: Send + Sync {
     ) -> BoxFuture<'a, Result<Alert>>;
 }
 
-/// What the machines above report of the spaces above a space: the
-/// permissions of the nearest and the modes of the chain.
-pub type Reported = (Option<Permissions>, Vec<ChainedMode>);
-
 /// An event about a space passed up to a machine above.
 pub struct PassedUp<'a> {
     pub name: &'a SpaceName,
@@ -322,13 +334,18 @@ pub struct PassedUp<'a> {
 }
 
 /// The registered repositories.
+#[interface]
 pub trait Repositories: Send + Sync {
     /// The registered repository `selector` names.
     fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>>;
 
     /// Every registered repository.
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
+}
 
+/// The settings of spaces, after their repositories' config layers.
+#[interface]
+pub trait Settings: Send + Sync {
     /// The settings of a space in the repository `id`, or of a space
     /// without one, after the repository's layers.
     fn space_settings_in<'a>(
@@ -345,14 +362,11 @@ pub trait Repositories: Send + Sync {
     ) -> BoxFuture<'a, Result<Effective>>;
 }
 
-/// The local reviews, whose findings are threads, and the gate agent.
+/// The local reviews, whose findings are threads.
+#[interface]
 pub trait Reviews: Send + Sync {
     /// Wake the reviewer's answers to posts in findings' threads.
     fn answer_posts(&self);
-
-    /// Give `request` to the gate agent where a permission sends it there;
-    /// whether it took it.
-    fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>>;
 
     /// Keep the repository's false positive that resolving the finding
     /// `thread` with `outcome` records, until the resolution is recorded.
@@ -371,7 +385,16 @@ pub trait KeptFinding: Send {
         Self: 'a;
 }
 
+/// The gate agent, which decides requests where a permission sends them.
+#[interface]
+pub trait Gate: Send + Sync {
+    /// Give `request` to the gate agent where a permission sends it there;
+    /// whether it took it.
+    fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>>;
+}
+
 /// The pushes and proposals approval requests carry out.
+#[interface]
 pub trait Links: Send + Sync {
     /// Refuse to withdraw `request` while its push runs.
     fn ensure_not_pushing(&self, request: &ApprovalRequest) -> Result<()>;
@@ -392,23 +415,29 @@ pub trait Links: Send + Sync {
     fn prune_proposal_files<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
 }
 
-pub trait Daemon:
-    Spaces + Files + Agents + Callers + Hub + Repositories + Reviews + Links + Coordinators
-{
-}
-
-impl<T> Daemon for T where
-    T: Spaces + Files + Agents + Callers + Hub + Repositories + Reviews + Links + Coordinators
-{
-}
-
 /// What coordination reads and writes of other subsystems' records in its
-/// own transactions.
+/// own transactions, one interface per subsystem.
 pub trait Records: Send + Sync {
+    fn spaces(&self) -> &dyn SpaceRecords;
+    fn reviews(&self) -> &dyn ReviewRecords;
+    fn turns(&self) -> &dyn TurnRecords;
+    fn alerts(&self) -> &dyn AlertRecords;
+}
+
+/// The spaces' records.
+#[interface]
+pub trait SpaceRecords: Send + Sync {
     /// Refuse new work, such as a thread, for the space `id` while a
     /// removal holds it or it is not ready.
     fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()>;
 
+    /// Place the hold the approved hold `request` asks for.
+    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
+}
+
+/// The local reviews' records.
+#[interface]
+pub trait ReviewRecords: Send + Sync {
     /// The pending review of the workspace `workspace` that the space
     /// `writer`, or the user without one, writes, which the threads it
     /// opens towards that workspace join.
@@ -418,10 +447,11 @@ pub trait Records: Send + Sync {
         workspace: &SpaceId,
         writer: Option<&SpaceId>,
     ) -> Result<Option<ReviewId>>;
+}
 
-    /// Place the hold the approved `request` asks for.
-    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
-
+/// The turns of agents.
+#[interface]
+pub trait TurnRecords: Send + Sync {
     /// The turn the agent of the space `space` is in, as the space counts
     /// them, and its execution.
     fn agent_turn(
@@ -429,8 +459,15 @@ pub trait Records: Send + Sync {
         db: &Connection,
         space: &SpaceId,
     ) -> Result<(Option<i64>, Option<ExecutionId>)>;
+}
 
+/// The alerts queued for agents.
+#[interface]
+pub trait AlertRecords: Send + Sync {
     /// Queue `alert` for the agents of the space `id`, which they receive
     /// once the transaction `tx` commits.
     fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Recorded>;
 }
+
+#[cfg(test)]
+mod tests;

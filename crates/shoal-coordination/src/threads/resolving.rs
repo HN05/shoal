@@ -48,7 +48,15 @@ impl Coordination {
             None => "the user".to_owned(),
         };
         let outcome = resolution.as_ref().map(|resolution| &resolution.outcome);
-        let kept = (daemon.keep_false_positive(thread.clone(), outcome.cloned())).await?;
+        let kept = match super::findings::is_finding(&thread) {
+            true => {
+                (daemon
+                    .reviews()
+                    .keep_false_positive(thread.clone(), outcome.cloned()))
+                .await?
+            }
+            false => None,
+        };
         let recorded = self.record_resolution(&thread, side, resolution, by).await;
         if let (Err(_), Some(kept)) = (&recorded, kept) {
             kept.undo().await?;
@@ -75,7 +83,7 @@ impl Coordination {
                 // A reopened thread that waits keeps the space that opened
                 // it, which a space reserved for removal takes no more.
                 if thread.is_waiting() && thread.opener == Sender::Space {
-                    outside.require_taking_work(tx, &thread.space_id)?;
+                    outside.spaces().require_taking_work(tx, &thread.space_id)?;
                 }
                 let delivered = tell_resolution(tx, &*outside, &thread, side, &by)?;
                 Ok((thread, delivered))

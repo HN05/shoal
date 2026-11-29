@@ -42,7 +42,7 @@ impl Spaces {
         let copies = (files.iter()).map(|(old, file)| (*old, file.id)).collect();
         let threads = daemon
             .coordination()
-            .move_open_threads(daemon, from, to, copies)
+            .move_open_threads(daemon.coordination_daemon(), from, to, copies)
             .await?;
         let files = files.into_iter().map(|(_, file)| file.name).collect();
         Ok(TakenOver {
@@ -63,7 +63,7 @@ impl Spaces {
         let selector = SpaceSelector::id(id);
         let requests = daemon
             .coordination()
-            .approval_requests(daemon, Some(&selector))
+            .approval_requests(daemon.coordination_daemon(), Some(&selector))
             .await?;
         let mut withdrawn = Vec::new();
         for request in requests {
@@ -71,7 +71,7 @@ impl Spaces {
             if request.space_id == *id && request.status == DecisionStatus::Pending && bound {
                 let request = daemon
                     .coordination()
-                    .withdraw_approval(daemon, &selector, request.number)
+                    .withdraw_approval(daemon.coordination_daemon(), &selector, request.number)
                     .await?;
                 withdrawn.push(request.number);
             }

@@ -71,7 +71,7 @@ impl Spaces {
             })
             .await?;
         let coordination = daemon.coordination();
-        coordination.announce_threads(daemon, delivered).await;
+        (coordination.announce_threads(daemon.coordination_daemon(), delivered)).await;
         Ok(())
     }
 }

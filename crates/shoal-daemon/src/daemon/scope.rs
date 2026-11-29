@@ -87,7 +87,7 @@ pub(in crate::daemon) async fn confine_target(
     target: &mut SpaceSelector,
     reads: bool,
 ) -> Result<()> {
-    if manager.hub.names_vouched_own(caller, target) {
+    if caller.names_vouched_own(target) {
         return Ok(());
     }
     let space = manager.spaces.space(target).await?;

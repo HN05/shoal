@@ -98,7 +98,7 @@ impl Spaces {
         let id = &removed.space_id;
         if let Err(error) = daemon
             .coordination()
-            .reopen_threads(daemon, id, CloseCause::Removal)
+            .reopen_threads(daemon.coordination_daemon(), id, CloseCause::Removal)
             .await
         {
             warnings.push(format!("its threads stay closed: {error:#}"));
@@ -251,7 +251,7 @@ impl Spaces {
             Some(_)
                 if !daemon
                     .coordination()
-                    .reaches(daemon, caller, &parent.id)
+                    .reaches(daemon.coordination_daemon(), caller, &parent.id)
                     .await? =>
             {
                 format!(
@@ -281,7 +281,7 @@ impl Spaces {
             && self.find_space(&workspace.id).await?.is_some()
             && !daemon
                 .coordination()
-                .reaches(daemon, caller, &workspace.id)
+                .reaches(daemon.coordination_daemon(), caller, &workspace.id)
                 .await?
         {
             return Ok(Some(format!(
@@ -291,7 +291,7 @@ impl Spaces {
         }
         let repository = removed.repository_id.as_ref();
         let held = (daemon.coordination().ensure_caller_holds(
-            daemon,
+            daemon.coordination_daemon(),
             Some(caller),
             &kept.narrowing,
             repository,

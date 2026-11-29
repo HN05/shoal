@@ -124,6 +124,28 @@ its kind, its workspace's state and its completion. It also walks the tree of sp
 down and tells whether a space on the way has an agent. Every subsystem that
 follows the tree takes these walks in its own transactions.
 
+## Interfaces
+
+A subsystem declares what it needs of the rest of the daemon as interfaces:
+one trait per capability of the subsystem that provides it, such as what the
+hub reports of other machines or the queue of agents' alerts. Its `Daemon`
+trait offers one accessor per interface, such as `daemon.hub()`, so each call
+names the provider it reaches. `Manager` returns itself from each accessor.
+What a subsystem reads and writes of other subsystems' records in its own
+transactions is a `Records` trait of the same shape. AGENTS.md states what a
+method of an interface may be.
+
+Each interface carries `#[interface]`, from `shoal-interface-derive`. Under
+`cfg(test)` or its crate's `test-support` feature, the attribute implements the
+trait for `shoal_daemon_base::Absent`, whose every method panics, naming the
+trait and the method. A subsystem's test fixture holds one implementation per
+interface, `Absent` unless the fixture's own records stand in for it or the
+test supplies one. A test that reaches an interface it did not supply thus
+fails there. A test that relies on an empty answer, such as that of a machine
+in no hub, supplies a stand-in that gives it. The hand-written stand-ins keep
+only behaviour some test relies on, one module per interface under the crate's
+`stand_in/`.
+
 ## Store
 
 The daemon owns the SQLite state, allocation, lifecycle transitions and

@@ -214,7 +214,7 @@ pub fn record_post(
     match poster.side {
         Some(Side::Holder) => records::ensure_held_by(&thread, &poster.seen)?,
         Some(Side::Opener) if thread.opener == Sender::Space => {
-            outside.require_taking_work(tx, &thread.space_id)?;
+            outside.spaces().require_taking_work(tx, &thread.space_id)?;
         }
         Some(Side::Opener) => {}
         None => {
@@ -274,7 +274,6 @@ impl Coordination {
         validate_text(&post.text)?;
         let poster = self.poster(daemon, caller, side, &thread.holder).await?;
         let files_space = self.files_space(daemon, &poster, &thread).await?;
-        let attacher = daemon.attacher(caller).await;
         let text = post.text.clone();
         let (id, outside) = (thread.id, self.records.clone());
         let versioned = code::versioned(&code);
@@ -284,7 +283,7 @@ impl Coordination {
             FileSource::Thread,
             &text,
             attachments,
-            &attacher,
+            caller,
             |files| {
                 self.store.write(move |tx| {
                     let attached = Attached {
@@ -299,7 +298,7 @@ impl Coordination {
         .await?;
         self.announce_post(daemon, delivered, versioned).await;
         if super::findings::awaits_reviewer(&thread) {
-            daemon.answer_posts();
+            daemon.reviews().answer_posts();
         }
         Ok(thread)
     }
@@ -329,12 +328,15 @@ impl Coordination {
         thread: &Thread,
     ) -> Result<Space> {
         let own = match &poster.space {
-            Some(space) => daemon.find_space(&space.id).await?,
+            Some(space) => daemon.spaces().find_space(&space.id).await?,
             None => None,
         };
         match own {
             Some(space) => Ok(space),
-            None => Ok(daemon.space(&SpaceSelector::id(&thread.space_id)).await?),
+            None => Ok(daemon
+                .spaces()
+                .space(&SpaceSelector::id(&thread.space_id))
+                .await?),
         }
     }
 

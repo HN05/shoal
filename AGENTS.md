@@ -151,10 +151,18 @@ names its responsibility.
   operations. What it needs of other subsystems is an interface it declares,
   which the daemon implements and passes each operation. What it needs inside
   its own transaction is instead a synchronous method over that transaction,
-  on an interface the service keeps.
+  on an interface the service keeps. `docs/design/daemon.md` says how code
+  reaches each interface.
+- A method of an interface is an operation the providing subsystem offers,
+  named in its terms, never a step of the caller's algorithm. Code that
+  combines a provider's operations lives in the caller's crate.
+- An interface covers one capability of one provider. Split one that mixes
+  several by role, so a test supplies only the role it uses.
+- A new need reuses an existing operation where one fits. Add a method only
+  when the provider lacks one.
 - A subsystem's tests build its service over a temporary store, with
-  stand-ins for its interfaces. A test across subsystems stays in
-  `shoal-daemon`.
+  stand-ins for the interfaces they reach and `Absent` for the rest. A test
+  across subsystems stays in `shoal-daemon`.
 - A subsystem crate depends on no other subsystem crate. The one exception:
   `shoal-spaces` calls coordination's service directly, which its interface
   gives with the daemon coordination takes.

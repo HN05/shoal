@@ -93,7 +93,7 @@ impl Spaces {
         if let (Some(caller), Some(copy)) = (caller, &mut creation.copy) {
             daemon
                 .coordination()
-                .copy_within(daemon, caller, &mut copy.source)
+                .copy_within(daemon.coordination_daemon(), caller, &mut copy.source)
                 .await?;
         }
         (self.check_launch_parent(daemon, launch, Some(&repo.id), caller)).await?;

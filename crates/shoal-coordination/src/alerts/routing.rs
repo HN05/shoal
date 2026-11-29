@@ -76,7 +76,10 @@ impl Coordination {
         };
         let told = match self.route_up(daemon, &id, source).await {
             Ok(Recipients::Coordinator(coordinator)) => {
-                let queued = daemon.queue_alert(&coordinator, alert, for_user).await;
+                let queued = daemon
+                    .messages()
+                    .queue_alert(&coordinator, alert, for_user)
+                    .await;
                 queued.map(|id| Sent {
                     alerts: vec![id],
                     ..Sent::default()
@@ -112,7 +115,7 @@ impl Coordination {
         let (Some(name), Some(id)) = (&alert.about.name, &alert.about.id) else {
             bail!("an alert passed up names its space");
         };
-        let mut files = daemon.sent_files(alert.attachments.clone()).await?;
+        let mut files = daemon.files().sent_files(alert.attachments.clone()).await?;
         files.extend(alert.relayed.iter().cloned());
         let event = PassedUp {
             name,
@@ -125,15 +128,15 @@ impl Coordination {
         };
         // Boxed: on the hub, an event for its own machine's space comes back
         // here when no space there takes it.
-        Box::pin(daemon.pass_up(above, event)).await
+        Box::pin(daemon.relay().pass_up(above, event)).await
     }
 
     /// Whom an alert sent down along `route` reaches.
     pub async fn route(&self, daemon: &dyn Daemon, route: Route<'_>) -> Result<Recipients> {
         match route {
             Route::Space(selector) => {
-                let space = daemon.space(selector).await?;
-                let reader = Self::reader(&daemon.own_agents().await?, &space.id);
+                let space = daemon.spaces().space(selector).await?;
+                let reader = Self::reader(&daemon.agents().own_agents().await?, &space.id);
                 Ok(Recipients::Spaces(vec![(space, reader)]))
             }
             Route::All { caller, repository } => {
@@ -158,7 +161,7 @@ impl Coordination {
         from: &SpaceId,
         source: Source,
     ) -> Result<Recipients> {
-        let (id, agents) = (from.clone(), daemon.tracked_agents().await);
+        let (id, agents) = (from.clone(), daemon.agents().tracked_agents().await);
         let receiver = (self.store)
             .read(move |db| coordinator(db, &id, source, &agents))
             .await?;
@@ -180,13 +183,19 @@ impl Coordination {
         sender: Option<&SpaceId>,
     ) -> Result<Vec<(Space, Reader)>> {
         let repository = match repository {
-            Some(repository) => Some(daemon.repository(repository.clone()).await?.id),
+            Some(repository) => Some(
+                daemon
+                    .repositories()
+                    .repository(repository.clone())
+                    .await?
+                    .id,
+            ),
             None => None,
         };
-        let mut spaces = daemon.spaces_within(below).await?;
+        let mut spaces = daemon.spaces().spaces_within(below).await?;
         spaces.retain(|space| self.addressed(daemon, space, repository.as_ref(), sender));
         spaces.sort_by(|a, b| a.name.cmp(&b.name));
-        let agents = daemon.own_agents().await?;
+        let agents = daemon.agents().own_agents().await?;
         Ok((spaces.into_iter())
             .map(|space| {
                 let reader = Self::reader(&agents, &space.id);
@@ -208,7 +217,7 @@ impl Coordination {
     ) -> bool {
         Some(&space.id) != sender
             && repository.is_none_or(|repository| Some(repository) == space.repository_id.as_ref())
-            && !daemon.being_removed(space)
+            && !daemon.spaces().being_removed(space)
     }
 
     /// Who reads an alert queued for the space `id`, given the spaces with

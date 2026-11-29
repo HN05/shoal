@@ -19,7 +19,7 @@ impl Coordination {
         caller: Option<&Caller>,
         paths: Vec<PathBuf>,
     ) -> Result<()> {
-        let workspaces = daemon.list_workspaces().await?;
+        let workspaces = daemon.spaces().list_workspaces().await?;
         let mut edited = Vec::new();
         for path in paths {
             let path = code::canonical(&path);

@@ -133,7 +133,7 @@ impl Spaces {
         };
         daemon
             .coordination()
-            .administer(daemon, caller, &request, None)
+            .administer(daemon.coordination_daemon(), caller, &request, None)
             .await
     }
 

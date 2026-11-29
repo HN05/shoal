@@ -74,7 +74,9 @@ impl Coordination {
         files: &[SentFile],
     ) {
         let alert = NewAlert::shoal(kind, about, message).with_files(files);
-        self.notifications.notify(daemon, alert).await;
+        self.notifications
+            .notify(daemon.coordinators(), alert)
+            .await;
     }
 
     /// Tell the agent coordinating the space `about` names about an event,
@@ -92,7 +94,9 @@ impl Coordination {
     /// Tell the agent coordinating the space `alert` names about it, or
     /// record it for the user; where it went.
     pub async fn record_sent(&self, daemon: &dyn Daemon, alert: NewAlert) -> Result<Sent> {
-        self.notifications.record(daemon, alert).await
+        self.notifications
+            .record(daemon.coordinators(), alert)
+            .await
     }
 
     /// Tell the user that a turn-state report of the space's agent failed
@@ -103,7 +107,7 @@ impl Coordination {
         selector: &SpaceSelector,
         error: &str,
     ) -> Result<()> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let about = About::space(&space.name, &space.id);
         let error = error.replace(char::is_control, " ");
         let message = shoal_text::cut_bytes(

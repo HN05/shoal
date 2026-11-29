@@ -134,24 +134,23 @@ impl Spaces {
             ),
         };
         if let Allocation::Approval(request) = &outcome {
-            daemon.coordination().notify_approval(daemon, request).await;
+            daemon
+                .coordination()
+                .notify_approval(daemon.coordination_daemon(), request)
+                .await;
         }
         Ok(outcome)
     }
 
-    /// Approving `request` holds the same as acquiring the hold directly.
-    /// `None` for other requests and denials.
+    /// Approving the hold `request` holds the same as acquiring the hold
+    /// directly.
     pub async fn hold_decision_guard(
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
-        approve: bool,
-    ) -> Result<Option<ResourceGuard>> {
-        if !approve || !matches!(request.target, Target::Hold(_)) {
-            return Ok(None);
-        }
+    ) -> Result<ResourceGuard> {
         let space = self.space_by_id(&request.space_id).await?;
-        Ok(Some(self.hold_guard(daemon, &space).await?))
+        self.hold_guard(daemon, &space).await
     }
 
     /// An agent releases only the holds agents placed.
@@ -201,7 +200,7 @@ impl Spaces {
         };
         daemon
             .coordination()
-            .authorize_action(daemon, Some(caller), action)
+            .authorize_action(daemon.coordination_daemon(), Some(caller), action)
             .await?;
         self.release_hold(selector, name, HoldPlacer::User).await
     }

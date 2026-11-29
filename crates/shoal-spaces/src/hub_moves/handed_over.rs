@@ -45,7 +45,12 @@ impl Spaces {
                     format!("Space {id}, {left}, is this machine's now but did not open: {error}");
                 daemon
                     .coordination()
-                    .notify(daemon, None, AlertKind::HandoverFailed, message)
+                    .notify(
+                        daemon.coordination_daemon(),
+                        None,
+                        AlertKind::HandoverFailed,
+                        message,
+                    )
                     .await;
                 Ok(())
             }

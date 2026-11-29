@@ -93,6 +93,12 @@ impl Caller {
         self.execution.as_ref().map(|execution| execution.kind)
     }
 
+    /// Whether `selector` names this caller's own space where another
+    /// machine vouches for it, which this machine has none of.
+    pub fn names_vouched_own(&self, selector: &SpaceSelector) -> bool {
+        self.vouched.is_some() && selector.given_id() == Some(&self.space_id)
+    }
+
     /// The space an optional filter names, which defaults to the caller's
     /// own.
     pub fn own_by_default<'a>(

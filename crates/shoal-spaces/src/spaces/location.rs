@@ -105,7 +105,10 @@ impl Spaces {
         // Without the spaces below, the walk only drops repeated roots.
         let tree = match below {
             true => Tree {
-                here: daemon.coordination().visible_spaces(daemon, caller).await?,
+                here: daemon
+                    .coordination()
+                    .visible_spaces(daemon.coordination_daemon(), caller)
+                    .await?,
                 view: self.view_below(daemon, caller).await,
             },
             false => Tree {
@@ -157,10 +160,13 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
     ) -> Result<Vec<Located>> {
-        let visible = daemon.coordination().visible_spaces(daemon, caller).await?;
+        let visible = daemon
+            .coordination()
+            .visible_spaces(daemon.coordination_daemon(), caller)
+            .await?;
         let reached = daemon
             .coordination()
-            .spaces_below(daemon, caller, visible)
+            .spaces_below(daemon.coordination_daemon(), caller, visible)
             .await?;
         Ok((reached.into_iter())
             .map(|space| Located::Here(Box::new(space)))
@@ -173,7 +179,10 @@ impl Spaces {
         caller: Option<&Caller>,
         selector: &SpaceSelector,
     ) -> Result<Option<Space>> {
-        let spaces = daemon.coordination().visible_spaces(daemon, caller).await?;
+        let spaces = daemon
+            .coordination()
+            .visible_spaces(daemon.coordination_daemon(), caller)
+            .await?;
         Ok((spaces.into_iter()).find(|space| selector.selects(&space.id, space.number)))
     }
 

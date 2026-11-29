@@ -273,11 +273,11 @@ impl Spaces {
             .await?;
         daemon
             .coordination()
-            .ask_user_about(daemon, &deleted.released)
+            .ask_user_about(daemon.coordination_daemon(), &deleted.released)
             .await;
         daemon
             .coordination()
-            .announce_threads(daemon, deleted.threads)
+            .announce_threads(daemon.coordination_daemon(), deleted.threads)
             .await;
         if deleted.notification.is_some() {
             self.notifications.recorded();
@@ -308,9 +308,13 @@ impl Spaces {
         }
         for warning in warnings {
             let kind = AlertKind::UnassignFailed;
-            (daemon
-                .coordination()
-                .notify_space(daemon, &space.name, &space.id, kind, warning))
+            (daemon.coordination().notify_space(
+                daemon.coordination_daemon(),
+                &space.name,
+                &space.id,
+                kind,
+                warning,
+            ))
             .await;
         }
     }

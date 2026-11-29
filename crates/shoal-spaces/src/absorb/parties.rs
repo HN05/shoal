@@ -311,7 +311,7 @@ impl Spaces {
             if self.user_holds(id).await? {
                 daemon
                     .coordination()
-                    .authorize_taking_holds(daemon, caller, target, true)
+                    .authorize_taking_holds(daemon.coordination_daemon(), caller, target, true)
                     .await?;
                 return Ok(true);
             }

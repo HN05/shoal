@@ -86,7 +86,13 @@ impl Spaces {
         let kind = AlertKind::StartWarned;
         daemon
             .coordination()
-            .notify_space(daemon, &space.name, &space.id, kind, message)
+            .notify_space(
+                daemon.coordination_daemon(),
+                &space.name,
+                &space.id,
+                kind,
+                message,
+            )
             .await;
     }
 

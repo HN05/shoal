@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::threads::ThreadOpening;
 use shoal_protocol::{
@@ -13,7 +15,7 @@ use crate::{
     alerts::AlertKind,
     model::Workspace,
     scope::{Access, Caller},
-    stand_in::Fixture,
+    stand_in::{Fixture, Supplied, reviews::Reviewer},
 };
 
 /// A workspace `parent` whose agent runs, two workspaces below it whose
@@ -27,9 +29,14 @@ pub(crate) struct Tree {
 }
 
 /// The tree, each workspace in a Git repository, where the code a thread
-/// points at is followed.
+/// points at is followed, all on a machine in no hub.
 pub(crate) async fn tree() -> Tree {
-    let fixture = Fixture::new().await;
+    tree_supplying(|_| {}).await
+}
+
+/// [`tree`] over the stand-ins `supply` puts in place of the fixture's own.
+pub(crate) async fn tree_supplying(supply: impl FnOnce(&mut Supplied)) -> Tree {
+    let fixture = Fixture::in_no_hub(supply).await;
     for name in ["parent", "child", "sibling", "beside"] {
         shoal_core::test_support::repository(fixture.root.path(), name);
     }
@@ -1002,11 +1009,14 @@ async fn finding(fixture: &Fixture, workspace: &Workspace) -> Thread {
 
 #[tokio::test]
 async fn an_answer_run_posts_for_shoal_only_in_the_open_thread_it_answers() {
-    let tree = tree().await;
+    let reviewer = Reviewer::default();
+    let woken = reviewer.woken.clone();
+    let tree = tree_supplying(|daemon| daemon.reviews = Box::new(reviewer)).await;
     let fixture = &tree.fixture;
     let holder = caller(&tree.child);
     let thread = finding(fixture, &tree.child).await;
     send(fixture, Some(&holder), &thread, "Is this reachable?").await;
+    assert_eq!(woken.load(Ordering::Relaxed), 1);
     let answering = Caller {
         access: Access::Answer(thread.id),
         ..caller(&tree.child)

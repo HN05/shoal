@@ -136,17 +136,23 @@ impl Spaces {
             return Ok(());
         };
         let (giver, given) = (Some(caller), &agent.narrowing);
-        (daemon
-            .coordination()
-            .ensure_caller_holds(daemon, giver, given, repository))
+        (daemon.coordination().ensure_caller_holds(
+            daemon.coordination_daemon(),
+            giver,
+            given,
+            repository,
+        ))
         .await?;
         if !agent.now {
             return Ok(());
         }
         let start = format!("start the agent of a new {kind} now");
-        (daemon
-            .coordination()
-            .authorize_beyond_limits(daemon, caller, start, repository.cloned()))
+        (daemon.coordination().authorize_beyond_limits(
+            daemon.coordination_daemon(),
+            caller,
+            start,
+            repository.cloned(),
+        ))
         .await
     }
 
@@ -165,9 +171,13 @@ impl Spaces {
             return Ok(());
         };
         let (giver, space) = (Some(caller), SpaceSelector::id(&space.id));
-        (daemon
-            .coordination()
-            .ensure_agent_held(daemon, giver, &space, &mode, &agent.narrowing))
+        (daemon.coordination().ensure_agent_held(
+            daemon.coordination_daemon(),
+            giver,
+            &space,
+            &mode,
+            &agent.narrowing,
+        ))
         .await
     }
 }

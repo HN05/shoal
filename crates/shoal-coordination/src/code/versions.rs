@@ -21,7 +21,10 @@ impl Coordination {
         spaces: impl IntoIterator<Item = SpaceId>,
     ) {
         let kept = async {
-            let repo = daemon.repository(repository.clone().into()).await?;
+            let repo = daemon
+                .repositories()
+                .repository(repository.clone().into())
+                .await?;
             let _refs = self.gates.lock_checkpoints().await;
             for space in spaces {
                 self.keep_versions_of(&repo, &space).await?;

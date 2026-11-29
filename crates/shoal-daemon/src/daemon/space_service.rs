@@ -28,4 +28,8 @@ impl shoal_spaces::daemon::Daemon for Manager {
     fn coordination(&self) -> &Coordination {
         &self.coordination
     }
+
+    fn coordination_daemon(&self) -> &dyn shoal_coordination::daemon::Daemon {
+        self
+    }
 }

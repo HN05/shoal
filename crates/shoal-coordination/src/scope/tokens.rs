@@ -22,7 +22,7 @@ impl Coordination {
         let Some(token) = token else {
             return Ok(true);
         };
-        if daemon.vouched_caller(token).is_some() {
+        if daemon.hub().vouched_caller(token).is_some() {
             return Ok(true);
         }
         Ok(self.caller(daemon, token).await?.is_some())
@@ -31,7 +31,7 @@ impl Coordination {
     /// The caller `token` acts for: a connected execution, an operation, a
     /// grant's command, or the space that issued it.
     pub async fn caller(&self, daemon: &dyn Daemon, token: &ScopeToken) -> Result<Option<Caller>> {
-        if let Some(caller) = daemon.execution_caller(token).await {
+        if let Some(caller) = daemon.callers().execution_caller(token).await {
             return Ok(Some(caller));
         }
         if let Some(caller) = self.operations.caller(token) {

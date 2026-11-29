@@ -68,7 +68,13 @@ impl Spaces {
                 .await?;
             daemon
                 .coordination()
-                .worker_target(daemon, caller, &mut selector, mode, given)
+                .worker_target(
+                    daemon.coordination_daemon(),
+                    caller,
+                    &mut selector,
+                    mode,
+                    given,
+                )
                 .await?;
         }
         let workspace = self.workspace(&selector).await?;
@@ -106,12 +112,15 @@ impl Spaces {
         (daemon.ensure_may_replace(caller, selector, launch.replace)).await?;
         let target = daemon
             .coordination()
-            .worker_target(daemon, caller, selector, mode, given)
+            .worker_target(daemon.coordination_daemon(), caller, selector, mode, given)
             .await?;
         if launch.now {
-            (daemon
-                .coordination()
-                .authorize_start_beyond_limits(daemon, caller, "start", target))
+            (daemon.coordination().authorize_start_beyond_limits(
+                daemon.coordination_daemon(),
+                caller,
+                "start",
+                target,
+            ))
             .await?;
         }
         Ok(())

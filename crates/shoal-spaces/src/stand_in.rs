@@ -3,7 +3,6 @@
 //! whose records read as empty.
 
 use shoal_daemon_base::forge_access::ForgeAccess;
-use shoal_store::Write;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::ops::Deref;
@@ -43,7 +42,7 @@ use shoal_protocol::cleanup::Emptying;
 use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::containers::ContainerProject;
 use shoal_protocol::executions::{ProxyRetry, TurnRetry};
-use shoal_protocol::files::{Attacher, FileSource, NewFile, SentFile};
+use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Decision;
@@ -74,6 +73,7 @@ use shoal_protocol::status::IssueStatus;
 use shoal_protocol::threads::{Outcome, Thread};
 use shoal_refs::CommitId;
 use shoal_schedule::placement::snapshot::Request;
+use shoal_store::Write;
 use shoal_store::test_support::seeds;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 use tokio::sync::{MutexGuard, OwnedMutexGuard};
@@ -751,10 +751,34 @@ impl RunningAgents {
 struct CoordinationRecords(Removing);
 
 impl shoal_coordination::daemon::Records for CoordinationRecords {
+    fn spaces(&self) -> &dyn shoal_coordination::daemon::SpaceRecords {
+        self
+    }
+
+    fn reviews(&self) -> &dyn shoal_coordination::daemon::ReviewRecords {
+        self
+    }
+
+    fn turns(&self) -> &dyn shoal_coordination::daemon::TurnRecords {
+        self
+    }
+
+    fn alerts(&self) -> &dyn shoal_coordination::daemon::AlertRecords {
+        self
+    }
+}
+
+impl shoal_coordination::daemon::SpaceRecords for CoordinationRecords {
     fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()> {
         self.0.require_taking_work(db, id)
     }
 
+    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
+        crate::holds::place_approved(tx, request, &self.0)
+    }
+}
+
+impl shoal_coordination::daemon::ReviewRecords for CoordinationRecords {
     fn joined_review(
         &self,
         _: &Connection,
@@ -763,11 +787,9 @@ impl shoal_coordination::daemon::Records for CoordinationRecords {
     ) -> Result<Option<ReviewId>> {
         Ok(None)
     }
+}
 
-    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-        crate::holds::place_approved(tx, request, &self.0)
-    }
-
+impl shoal_coordination::daemon::TurnRecords for CoordinationRecords {
     fn agent_turn(
         &self,
         _: &Connection,
@@ -775,7 +797,9 @@ impl shoal_coordination::daemon::Records for CoordinationRecords {
     ) -> Result<(Option<i64>, Option<ExecutionId>)> {
         Ok((None, None))
     }
+}
 
+impl shoal_coordination::daemon::AlertRecords for CoordinationRecords {
     fn queue_alert_in(&self, _: &Write<'_>, _: &SpaceId, _: &NewAlert) -> Result<Recorded> {
         bail!("{NOT_HERE}: agents' alerts")
     }
@@ -1325,6 +1349,39 @@ impl Agents for StandIn {
     ) -> BoxFuture<'a, Result<bool>> {
         unreachable!("{NOT_HERE}: turn_ended")
     }
+
+    fn running_agent_workspaces(&self) -> BoxFuture<'_, Vec<SpaceId>> {
+        let executions = self.agents.executions(None);
+        Box::pin(async { executions.into_iter().map(|(space, _)| space).collect() })
+    }
+
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
+        let executions = self.agents.executions(None);
+        Box::pin(async {
+            Ok(OwnAgents::new(
+                executions.into_iter().map(|(space, _)| space),
+                [],
+            ))
+        })
+    }
+
+    fn queue_alert<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: NewAlert,
+        _: bool,
+    ) -> BoxFuture<'a, Result<i64>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn queue_agent_message<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: AlertKind,
+        _: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 impl Repositories for StandIn {
@@ -1539,6 +1596,21 @@ impl Repositories for StandIn {
                 .resolve_with_template_files(&layers, &self.paths)
         })
     }
+
+    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
+        Box::pin(self.find_repository(selector))
+    }
+
+    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
+        Box::pin(self.store.write(|db| repositories(db)))
+    }
+
+    fn space_settings_in<'a>(
+        &'a self,
+        id: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Effective>> {
+        Box::pin(async move { self.config.current().resolve(&self.layers(id, None).await?) })
+    }
 }
 
 impl Hub for StandIn {
@@ -1686,6 +1758,31 @@ impl Hub for StandIn {
 
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
         Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn runs_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(async { Default::default() })
+    }
+
+    fn reached_through_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Box::pin(async { Default::default() })
+    }
+
+    fn reaches_elsewhere<'a>(
+        &'a self,
+        _: &'a Caller,
+        _: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn ask_machine<'a>(
+        &'a self,
+        _: &'a Member,
+        _: Operation,
+        _: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Body>> {
+        Box::pin(async { bail!("{NOT_HERE}: ask_machine") })
     }
 }
 
@@ -1954,6 +2051,76 @@ impl Daemon for StandIn {
     fn coordination(&self) -> &Coordination {
         &self.coordination
     }
+
+    fn coordination_daemon(&self) -> &dyn shoal_coordination::daemon::Daemon {
+        self
+    }
+}
+
+impl shoal_coordination::daemon::Daemon for StandIn {
+    fn spaces(&self) -> &dyn shoal_coordination::daemon::Spaces {
+        self
+    }
+
+    fn holds(&self) -> &dyn shoal_coordination::daemon::Holds {
+        self
+    }
+
+    fn merges(&self) -> &dyn shoal_coordination::daemon::Merges {
+        self
+    }
+
+    fn files(&self) -> &dyn shoal_coordination::daemon::Files {
+        self
+    }
+
+    fn agents(&self) -> &dyn shoal_coordination::daemon::Agents {
+        self
+    }
+
+    fn messages(&self) -> &dyn shoal_coordination::daemon::Messages {
+        self
+    }
+
+    fn queue(&self) -> &dyn shoal_coordination::daemon::Queue {
+        self
+    }
+
+    fn callers(&self) -> &dyn shoal_coordination::daemon::Callers {
+        self
+    }
+
+    fn hub(&self) -> &dyn shoal_coordination::daemon::Hub {
+        self
+    }
+
+    fn relay(&self) -> &dyn shoal_coordination::daemon::Relay {
+        self
+    }
+
+    fn repositories(&self) -> &dyn shoal_coordination::daemon::Repositories {
+        self
+    }
+
+    fn settings(&self) -> &dyn shoal_coordination::daemon::Settings {
+        self
+    }
+
+    fn reviews(&self) -> &dyn shoal_coordination::daemon::Reviews {
+        self
+    }
+
+    fn gate(&self) -> &dyn shoal_coordination::daemon::Gate {
+        self
+    }
+
+    fn links(&self) -> &dyn shoal_coordination::daemon::Links {
+        self
+    }
+
+    fn coordinators(&self) -> &dyn shoal_daemon_base::notifications::Coordinators {
+        self
+    }
 }
 
 impl shoal_coordination::daemon::Spaces for StandIn {
@@ -1971,13 +2138,6 @@ impl shoal_coordination::daemon::Spaces for StandIn {
 
     fn space_anywhere<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Located>> {
         Box::pin(self.spaces.space_anywhere(self, selector))
-    }
-
-    fn space_id_anywhere<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<SpaceId>> {
-        Box::pin(self.spaces.space_id_anywhere(self, selector))
     }
 
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>> {
@@ -2011,51 +2171,46 @@ impl shoal_coordination::daemon::Spaces for StandIn {
     fn chat_home<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         Box::pin(self.spaces.chat_home(id))
     }
+}
 
+impl shoal_coordination::daemon::Holds for StandIn {
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.spaces.user_holds(id))
     }
 
-    fn hold_decision_guard<'a>(
+    fn approval_guard<'a>(
         &'a self,
         request: &'a ApprovalRequest,
-        approve: bool,
-    ) -> BoxFuture<'a, Result<Option<Box<dyn Send>>>> {
+    ) -> BoxFuture<'a, Result<Box<dyn Send>>> {
         Box::pin(async move {
-            let guard = self
-                .spaces
-                .hold_decision_guard(self, request, approve)
-                .await?;
-            Ok(guard.map(|guard| Box::new(guard) as Box<dyn Send>))
+            let guard = self.spaces.hold_decision_guard(self, request).await?;
+            Ok(Box::new(guard) as Box<dyn Send>)
         })
     }
+}
 
-    fn ensure_merge_current<'a>(
-        &'a self,
-        request: &'a ApprovalRequest,
-        approve: bool,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.ensure_merge_current(self, request, approve))
+impl shoal_coordination::daemon::Merges for StandIn {
+    fn ensure_current<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.ensure_merge_current(self, request))
     }
 }
 
 impl shoal_coordination::daemon::Files for StandIn {
-    fn attacher<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Attacher> {
-        Box::pin(self.spaces.attacher(self, caller))
-    }
-
     fn attach_files<'a>(
         &'a self,
         space: &'a Space,
         source: FileSource,
         message: &'a str,
         files: Vec<NewFile>,
-        attacher: &'a Attacher,
+        caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Attaching>> {
         Box::pin(async move {
-            let space = space.clone().into();
+            let (space, attacher) = (
+                space.clone().into(),
+                self.spaces.attacher(self, caller).await,
+            );
             self.spaces
-                .attach_files(self, &space, source, message, files, attacher)
+                .attach_files(self, &space, source, message, files, &attacher)
                 .await
         })
     }
@@ -2069,7 +2224,7 @@ impl shoal_coordination::daemon::Files for StandIn {
         _: Space,
         _: NewAlert,
         _: Vec<NewFile>,
-        _: &'a Attacher,
+        _: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<i64>> {
         Box::pin(async { Ok(Default::default()) })
     }
@@ -2086,37 +2241,19 @@ impl shoal_coordination::daemon::Agents for StandIn {
         Box::pin(self.spaces.tracked_agents(self))
     }
 
-    fn running_agent_workspaces(&self) -> BoxFuture<'_, Vec<SpaceId>> {
-        let executions = self.agents.executions(None);
-        Box::pin(async { executions.into_iter().map(|(space, _)| space).collect() })
-    }
-
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
-        let executions = self.agents.executions(None);
-        Box::pin(async {
-            Ok(OwnAgents::new(
-                executions.into_iter().map(|(space, _)| space),
-                [],
-            ))
-        })
+        Agents::own_agents(self)
     }
+}
 
+impl shoal_coordination::daemon::Messages for StandIn {
     fn queue_alert<'a>(
         &'a self,
-        _: &'a SpaceId,
-        _: NewAlert,
-        _: bool,
+        id: &'a SpaceId,
+        alert: NewAlert,
+        for_user: bool,
     ) -> BoxFuture<'a, Result<i64>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
-    fn queue_agent_message<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: AlertKind,
-        _: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+        Agents::queue_alert(self, id, alert, for_user)
     }
 
     fn mark_messages_delivered<'a>(
@@ -2126,7 +2263,9 @@ impl shoal_coordination::daemon::Agents for StandIn {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
+}
 
+impl shoal_coordination::daemon::Queue for StandIn {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
         Box::pin(async { Ok(Default::default()) })
     }
@@ -2147,41 +2286,28 @@ impl shoal_coordination::daemon::Callers for StandIn {
 }
 
 impl shoal_coordination::daemon::Hub for StandIn {
-    fn ask_machine<'a>(
-        &'a self,
-        _: &'a Member,
-        _: Operation,
-        _: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Body>> {
-        Box::pin(async { bail!("{NOT_HERE}: ask_machine") })
-    }
-
-    fn names_vouched_own(&self, _: &Caller, _: &SpaceSelector) -> bool {
-        Default::default()
-    }
-
     fn vouched_caller(&self, _: &ScopeToken) -> Option<Option<Caller>> {
         Default::default()
     }
 
-    fn runs_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
-        Box::pin(async { Default::default() })
+    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Hub::runs_elsewhere(self, id)
     }
 
     fn ancestors_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
         Box::pin(async { Default::default() })
     }
 
-    fn reached_through_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
-        Box::pin(async { Default::default() })
+    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Hub::reached_through_elsewhere(self, root)
     }
 
     fn reaches_elsewhere<'a>(
         &'a self,
-        _: &'a Caller,
-        _: &'a SpaceId,
+        caller: &'a Caller,
+        id: &'a SpaceId,
     ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(Default::default()) })
+        Hub::reaches_elsewhere(self, caller, id)
     }
 
     fn deciders_elsewhere<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Vec<SpaceId>> {
@@ -2206,15 +2332,9 @@ impl shoal_coordination::daemon::Hub for StandIn {
     fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
         Box::pin(async { Ok(Default::default()) })
     }
+}
 
-    fn acting_space<'a>(
-        &'a self,
-        _: Option<&'a Caller>,
-        _: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<(SpaceId, String)>> {
-        Box::pin(async { bail!("{NOT_HERE}: acting_space") })
-    }
-
+impl shoal_coordination::daemon::Relay for StandIn {
     fn message_elsewhere<'a>(
         &'a self,
         _: &'a SpaceId,
@@ -2222,6 +2342,15 @@ impl shoal_coordination::daemon::Hub for StandIn {
         _: String,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
+    }
+
+    fn ask_machine<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Body>> {
+        Hub::ask_machine(self, machine, operation, caller)
     }
 
     fn ask_machine_or_hold<'a>(
@@ -2257,18 +2386,20 @@ impl shoal_coordination::daemon::Hub for StandIn {
 
 impl shoal_coordination::daemon::Repositories for StandIn {
     fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
-        Box::pin(self.find_repository(selector))
+        Repositories::repository(self, selector)
     }
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.store.write(|db| repositories(db)))
+        Repositories::repositories(self)
     }
+}
 
+impl shoal_coordination::daemon::Settings for StandIn {
     fn space_settings_in<'a>(
         &'a self,
         id: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Effective>> {
-        Box::pin(async move { self.config.current().resolve(&self.layers(id, None).await?) })
+        Repositories::space_settings_in(self, id)
     }
 
     fn space_settings_from<'a>(
@@ -2284,15 +2415,17 @@ impl shoal_coordination::daemon::Repositories for StandIn {
 impl shoal_coordination::daemon::Reviews for StandIn {
     fn answer_posts(&self) {}
 
-    fn give_gate<'a>(&'a self, _: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn keep_false_positive(
         &self,
         _: Thread,
         _: Option<Outcome>,
     ) -> BoxFuture<'_, Result<Option<Box<dyn KeptFinding + '_>>>> {
+        Box::pin(async { Ok(Default::default()) })
+    }
+}
+
+impl shoal_coordination::daemon::Gate for StandIn {
+    fn give_gate<'a>(&'a self, _: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(Default::default()) })
     }
 }

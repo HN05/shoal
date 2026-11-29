@@ -103,7 +103,7 @@ impl Spaces {
             const REFUSAL: &str = "scoped processes import only into their own repository";
             let own = daemon
                 .coordination()
-                .own_repository(daemon, caller, &selector, REFUSAL)
+                .own_repository(daemon.coordination_daemon(), caller, &selector, REFUSAL)
                 .await?;
             return Ok(daemon
                 .repository(crate::repository::Selector::from(&own))

@@ -371,7 +371,7 @@ impl Coordination {
         selector: &SpaceSelector,
         number: ItemNumber,
     ) -> Result<ApprovalRequest> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let space_id = space.id.to_owned();
         let selected = self
             .store
@@ -384,12 +384,12 @@ impl Coordination {
             false => None,
         };
         if let Some(current) = self.approval_by_key(&selected.key).await? {
-            daemon.ensure_not_pushing(&current)?;
+            daemon.links().ensure_not_pushing(&current)?;
         }
         let _announcement = self.gates.lock_announcements().await;
         let (request, retracted) = self.record_withdrawal(selected).await?;
         if request.target.is_proposal() {
-            daemon.prune_proposal_files(&request).await;
+            daemon.links().prune_proposal_files(&request).await;
         }
         if !retracted {
             self.announce_withdrawal(daemon, &request).await;
@@ -425,7 +425,7 @@ impl Coordination {
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<ApprovalRequest>> {
         let space = match selector {
-            Some(selector) => Some(daemon.space(selector).await?.id.clone()),
+            Some(selector) => Some(daemon.spaces().space(selector).await?.id.clone()),
             None => None,
         };
         self.store

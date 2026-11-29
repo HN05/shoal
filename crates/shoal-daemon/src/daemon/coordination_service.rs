@@ -1,6 +1,5 @@
 //! What `shoal-coordination` needs of the rest of the daemon, which the
 //! daemon implements here.
-use shoal_store::Write;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -8,8 +7,9 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_coordination::daemon::{
-    Agents, Attaching, Callers, Files, Hub, KeptFinding, Links, PassedUp, Records, Repositories,
-    Reviews, Spaces,
+    Agents, AlertRecords, Attaching, Callers, Daemon, Files, Gate, Holds, Hub, KeptFinding, Links,
+    Merges, Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Reviews,
+    Settings, SpaceRecords, Spaces, TurnRecords,
 };
 use shoal_daemon_base::notifications::{Coordinators, Recorded, Source};
 use shoal_ids::execution_ids::ExecutionId;
@@ -20,7 +20,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::{Alert, AlertKind};
 use shoal_protocol::approvals::{ApprovalRequest, ProposalDecision};
 use shoal_protocol::config::permissions::Permissions;
-use shoal_protocol::files::{Attacher, FileSource, NewFile, SentFile};
+use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
@@ -30,6 +30,7 @@ use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Outcome, Thread};
+use shoal_store::Write;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use crate::{
@@ -40,6 +41,72 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
+
+impl Daemon for Manager {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn holds(&self) -> &dyn Holds {
+        self
+    }
+
+    fn merges(&self) -> &dyn Merges {
+        self
+    }
+
+    fn files(&self) -> &dyn Files {
+        self
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        self
+    }
+
+    fn messages(&self) -> &dyn Messages {
+        self
+    }
+
+    fn queue(&self) -> &dyn Queue {
+        self
+    }
+
+    fn callers(&self) -> &dyn Callers {
+        self
+    }
+
+    fn hub(&self) -> &dyn Hub {
+        self
+    }
+
+    fn relay(&self) -> &dyn Relay {
+        self
+    }
+
+    fn repositories(&self) -> &dyn Repositories {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn reviews(&self) -> &dyn Reviews {
+        self
+    }
+
+    fn gate(&self) -> &dyn Gate {
+        self
+    }
+
+    fn links(&self) -> &dyn Links {
+        self
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        self
+    }
+}
 
 impl Coordinators for Manager {
     fn tell<'a>(
@@ -70,13 +137,6 @@ impl Spaces for Manager {
 
     fn space_anywhere<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Located>> {
         Box::pin(self.spaces.space_anywhere(self, selector))
-    }
-
-    fn space_id_anywhere<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<SpaceId>> {
-        Box::pin(self.spaces.space_id_anywhere(self, selector))
     }
 
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>> {
@@ -110,51 +170,46 @@ impl Spaces for Manager {
     fn chat_home<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         Box::pin(self.spaces.chat_home(id))
     }
+}
 
+impl Holds for Manager {
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.spaces.user_holds(id))
     }
 
-    fn hold_decision_guard<'a>(
+    fn approval_guard<'a>(
         &'a self,
         request: &'a ApprovalRequest,
-        approve: bool,
-    ) -> BoxFuture<'a, Result<Option<Box<dyn Send>>>> {
+    ) -> BoxFuture<'a, Result<Box<dyn Send>>> {
         Box::pin(async move {
-            let guard = self
-                .spaces
-                .hold_decision_guard(self, request, approve)
-                .await?;
-            Ok(guard.map(|guard| Box::new(guard) as Box<dyn Send>))
+            let guard = self.spaces.hold_decision_guard(self, request).await?;
+            Ok(Box::new(guard) as Box<dyn Send>)
         })
     }
+}
 
-    fn ensure_merge_current<'a>(
-        &'a self,
-        request: &'a ApprovalRequest,
-        approve: bool,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.ensure_merge_current(self, request, approve))
+impl Merges for Manager {
+    fn ensure_current<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.ensure_merge_current(self, request))
     }
 }
 
 impl Files for Manager {
-    fn attacher<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Attacher> {
-        Box::pin(self.spaces.attacher(self, caller))
-    }
-
     fn attach_files<'a>(
         &'a self,
         space: &'a Space,
         source: FileSource,
         message: &'a str,
         files: Vec<NewFile>,
-        attacher: &'a Attacher,
+        caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Attaching>> {
         Box::pin(async move {
-            let space = space.clone().into();
+            let (space, attacher) = (
+                space.clone().into(),
+                self.spaces.attacher(self, caller).await,
+            );
             self.spaces
-                .attach_files(self, &space, source, message, files, attacher)
+                .attach_files(self, &space, source, message, files, &attacher)
                 .await
         })
     }
@@ -168,10 +223,11 @@ impl Files for Manager {
         space: Space,
         alert: NewAlert,
         attachments: Vec<NewFile>,
-        attacher: &'a Attacher,
+        caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<i64>> {
         Box::pin(async move {
             let (id, text) = (space.id.clone(), alert.message.clone());
+            let attacher = self.spaces.attacher(self, caller).await;
             self.spaces
                 .queue_attached(self, space.into(), &text, attachments, |copies| {
                     let alert = NewAlert {
@@ -179,7 +235,7 @@ impl Files for Manager {
                         ..alert
                     };
                     let attacher = attacher.clone();
-                    let record = Box::new(move |tx: &shoal_store::Write<'_>, id: &SpaceId| {
+                    let record = Box::new(move |tx: &Write<'_>, id: &SpaceId| {
                         let source = FileSource::Message;
                         crate::daemon::workspace_files::record(tx, id, source, &attacher, &copies)
                     });
@@ -195,14 +251,12 @@ impl Agents for Manager {
         Box::pin(self.spaces.tracked_agents(self))
     }
 
-    fn running_agent_workspaces(&self) -> BoxFuture<'_, Vec<SpaceId>> {
-        Box::pin(self.agents.running_agent_workspaces())
-    }
-
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         Box::pin(self.agents.own_agents())
     }
+}
 
+impl Messages for Manager {
     fn queue_alert<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -210,15 +264,6 @@ impl Agents for Manager {
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>> {
         Box::pin(self.agents.queue_alert(id, alert, for_user))
-    }
-
-    fn queue_agent_message<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.queue_agent_message(id, kind, message))
     }
 
     fn mark_messages_delivered<'a>(
@@ -231,7 +276,9 @@ impl Agents for Manager {
                 .mark_agent_messages_delivered(self, selector, ids),
         )
     }
+}
 
+impl Queue for Manager {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
         Box::pin(self.agents.queue_entries(self))
     }
@@ -255,10 +302,6 @@ impl Callers for Manager {
 }
 
 impl Hub for Manager {
-    fn names_vouched_own(&self, caller: &Caller, selector: &SpaceSelector) -> bool {
-        self.hub.names_vouched_own(caller, selector)
-    }
-
     fn vouched_caller(&self, token: &ScopeToken) -> Option<Option<Caller>> {
         self.hub.vouched_caller(token)
     }
@@ -309,15 +352,9 @@ impl Hub for Manager {
     fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
         Box::pin(self.hub.repositories_view(self))
     }
+}
 
-    fn acting_space<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<(SpaceId, String)>> {
-        Box::pin(self.hub.acting_space(self, caller, selector))
-    }
-
+impl Relay for Manager {
     fn message_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -387,7 +424,9 @@ impl Repositories for Manager {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
         Box::pin(self.repositories.list())
     }
+}
 
+impl Settings for Manager {
     fn space_settings_in<'a>(
         &'a self,
         id: Option<&'a RepositoryId>,
@@ -413,10 +452,6 @@ impl Reviews for Manager {
         self.reviews.answer_posts();
     }
 
-    fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.reviews.give_gate(self, request))
-    }
-
     fn keep_false_positive(
         &self,
         thread: Thread,
@@ -428,6 +463,12 @@ impl Reviews for Manager {
                 .await?;
             Ok(kept.map(|kept| Box::new(KeptFalsePositive(kept)) as Box<dyn KeptFinding + '_>))
         })
+    }
+}
+
+impl Gate for Manager {
+    fn give_gate<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.reviews.give_gate(self, request))
     }
 }
 
@@ -473,10 +514,34 @@ impl Links for Manager {
 pub(crate) struct CoordinationRecords(pub(crate) Removing);
 
 impl Records for CoordinationRecords {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+
+    fn reviews(&self) -> &dyn ReviewRecords {
+        self
+    }
+
+    fn turns(&self) -> &dyn TurnRecords {
+        self
+    }
+
+    fn alerts(&self) -> &dyn AlertRecords {
+        self
+    }
+}
+
+impl SpaceRecords for CoordinationRecords {
     fn require_taking_work(&self, db: &Connection, id: &SpaceId) -> Result<()> {
         self.0.require_taking_work(db, id)
     }
 
+    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
+        crate::daemon::holds::place_approved(tx, request, &self.0)
+    }
+}
+
+impl ReviewRecords for CoordinationRecords {
     fn joined_review(
         &self,
         db: &Connection,
@@ -486,11 +551,9 @@ impl Records for CoordinationRecords {
         let writer = shoal_reviews::written::Writer::of(writer);
         shoal_reviews::written::store::pending_of(db, workspace, &writer)
     }
+}
 
-    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-        crate::daemon::holds::place_approved(tx, request, &self.0)
-    }
-
+impl TurnRecords for CoordinationRecords {
     fn agent_turn(
         &self,
         db: &Connection,
@@ -498,7 +561,9 @@ impl Records for CoordinationRecords {
     ) -> Result<(Option<i64>, Option<ExecutionId>)> {
         crate::daemon::turn_state::turn_of(db, space)
     }
+}
 
+impl AlertRecords for CoordinationRecords {
     fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Recorded> {
         let queued = crate::daemon::messages::queue_in(
             tx,

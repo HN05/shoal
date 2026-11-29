@@ -86,7 +86,7 @@ impl Spaces {
         let space = crate::model::Space::from(workspace.clone());
         daemon
             .coordination()
-            .ensure_reaches(daemon, caller, &space)
+            .ensure_reaches(daemon.coordination_daemon(), caller, &space)
             .await
     }
 

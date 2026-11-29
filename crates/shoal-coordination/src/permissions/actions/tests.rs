@@ -11,7 +11,7 @@ use crate::{
     config::permissions::PermissionKey,
     model::Space,
     scope::Caller,
-    stand_in::Fixture,
+    stand_in::{Fixture, callers::Unconnected, gate::Ungated},
 };
 
 async fn chat(
@@ -42,7 +42,7 @@ fn undecided(result: anyhow::Result<()>) -> Box<crate::approvals::ApprovalReques
 
 #[tokio::test]
 async fn the_permission_takes_refuses_or_proposes_the_action() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
     let repo = fixture.repository("repo").await;
     let config = "[modes.plan.permissions]\ndaemon = 'direct'\n\
                   [modes.chat.permissions]\ndaemon = 'propose'\n";
@@ -126,7 +126,7 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
 
 #[tokio::test]
 async fn a_parent_without_the_key_at_direct_cannot_approve() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
     let repo = fixture.repository("repo").await;
     let config = "[permissions]\ndaemon = 'propose'\n";
     fixture.set_local_config(&repo, config);
@@ -176,7 +176,13 @@ async fn a_parent_without_the_key_at_direct_cannot_approve() {
 
 #[tokio::test]
 async fn an_approved_command_takes_its_permission_s_actions_without_asking_again() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(
+        Fixture::in_no_hub(|daemon| {
+            daemon.gate = Box::new(Ungated);
+            daemon.callers = Box::new(Unconnected);
+        })
+        .await,
+    );
     let repo = fixture.repository("repo").await;
     let config = "[permissions]\ndaemon = 'propose'\n";
     fixture.set_local_config(&repo, config);
@@ -233,7 +239,7 @@ async fn an_approved_command_takes_its_permission_s_actions_without_asking_again
 
 #[tokio::test]
 async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
     let config = "[modes.chat.permissions]\ndaemon = 'propose'\n";
     fixture.configure(config);
     let master = chat(&fixture, "master", "orchestrate", None, None).await;
@@ -345,7 +351,7 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
 
 #[tokio::test]
 async fn a_chat_without_a_repository_takes_an_action_as_its_repository_allows() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
     let config = "[modes.orchestrate.permissions]\nlimits = 'deny'\n";
     fixture.set_local_config(&repo, config);
@@ -369,7 +375,7 @@ async fn a_chat_without_a_repository_takes_an_action_as_its_repository_allows() 
 
 #[tokio::test]
 async fn a_decider_without_a_repository_decides_as_the_action_s_repository_allows() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
     let repo = fixture.repository("repo").await;
     let config = "[modes.orchestrate.permissions]\nadmin = 'propose'\n";
     fixture.set_local_config(&repo, config);

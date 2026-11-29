@@ -511,7 +511,7 @@ impl Spaces {
         daemon
             .coordination()
             .notify_space(
-                daemon,
+                daemon.coordination_daemon(),
                 &workspace.name,
                 &workspace.id,
                 crate::notifications::AlertKind::HookFailed,

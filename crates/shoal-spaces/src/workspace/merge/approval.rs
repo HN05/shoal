@@ -68,7 +68,11 @@ impl Spaces {
         use crate::config::permissions::{Opening, Pushes};
         let permissions = daemon
             .coordination()
-            .caller_permissions(daemon, caller, Some(workspace.repository()))
+            .caller_permissions(
+                daemon.coordination_daemon(),
+                caller,
+                Some(workspace.repository()),
+            )
             .await?;
         Ok(permissions.merge.value == Opening::Direct && permissions.push.value == Pushes::Direct)
     }
@@ -90,18 +94,16 @@ impl Spaces {
         }
     }
 
-    /// Drops a pending merge request whose branch has moved since, and tells
-    /// the agent to request again. A failed Git lookup keeps the request.
-    /// The merge itself merges only the approved commit. Every other
-    /// decision passes.
+    /// Before approving the merge `request`, drops it when pending and its
+    /// branch has moved since, and tells the agent to request again. A
+    /// failed Git lookup keeps the request. The merge itself merges only
+    /// the approved commit.
     pub async fn ensure_merge_current(
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
-        approve: bool,
     ) -> Result<()> {
-        if request.target != Target::Merge || !approve || request.status != DecisionStatus::Pending
-        {
+        if request.status != DecisionStatus::Pending {
             return Ok(());
         }
         let Specification::Merge(merge) = &request.specification else {

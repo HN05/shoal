@@ -217,4 +217,29 @@ impl shoal_spaces::daemon::Hub for Manager {
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
         Box::pin(self.hub.this_machine(self))
     }
+
+    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(self.hub.runs_elsewhere(self, id))
+    }
+
+    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Box::pin(self.hub.reached_through_elsewhere(self, root))
+    }
+
+    fn reaches_elsewhere<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.hub.reaches_elsewhere(self, caller, id))
+    }
+
+    fn ask_machine<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Body>> {
+        Box::pin(self.hub.ask_machine(self, machine, operation, caller))
+    }
 }

@@ -44,7 +44,7 @@ impl Coordination {
         if code.is_empty() {
             return Ok(Vec::new());
         }
-        let workspaces = daemon.list_workspaces().await?;
+        let workspaces = daemon.spaces().list_workspaces().await?;
         let mut made = Vec::new();
         for new in code {
             made.push(self.code_ref(daemon, caller, &workspaces, new).await?);
@@ -67,7 +67,7 @@ impl Coordination {
         if self.reaches(daemon, caller, id).await? {
             return Ok(true);
         }
-        Ok(daemon.chat_home(&caller.space_id).await?.as_ref() == Some(id))
+        Ok(daemon.spaces().chat_home(&caller.space_id).await?.as_ref() == Some(id))
     }
 
     /// The reference `new` names among `workspaces` for `caller`.

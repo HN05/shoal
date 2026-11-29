@@ -257,19 +257,21 @@ impl Spaces {
         results: Vec<NewFile>,
         attacher: &Attacher,
     ) -> Result<Vec<HandedBack>> {
-        let kept = |files: Vec<SentFile>| std::future::ready(Ok(files));
-        let records = (shoal_coordination::alerts::send_with_files(
-            daemon,
-            space,
-            FileSource::Result,
-            "shoal done",
-            results,
-            attacher,
-            kept,
-        ))
-        .await?;
-        Ok(records
-            .into_iter()
+        if results.is_empty() {
+            return Ok(Vec::new());
+        }
+        let space = space.clone().into();
+        let attaching = self
+            .attach_files(
+                daemon,
+                &space,
+                FileSource::Result,
+                "shoal done",
+                results,
+                attacher,
+            )
+            .await?;
+        Ok((attaching.files.into_iter())
             .map(|file| HandedBack {
                 id: file.id,
                 name: file.name,

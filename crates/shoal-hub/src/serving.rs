@@ -8,12 +8,10 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::routing::{Answered, Forwarded, Vouched},
     protocol::{Forwarding, Method, Request},
     scope_tokens::ScopeToken,
-    space_names::SpaceSelector,
 };
 
 use super::streams::{Incoming, Outgoing, Streams};
@@ -159,29 +157,6 @@ impl Hub {
         let streamed = daemon.stream(request, &mut out, up, started).await;
         out.end(streamed.err().map(|error| format!("{error:#}")))
             .await;
-    }
-
-    /// Whether `selector` names `caller`'s own space where another machine
-    /// vouches for it, which this machine has none of.
-    pub fn names_vouched_own(&self, caller: &Caller, selector: &SpaceSelector) -> bool {
-        caller.vouched.is_some() && selector.given_id() == Some(&caller.space_id)
-    }
-
-    /// The ID and name of the space `selector` names: one here, or
-    /// `caller`'s own where another machine vouches for it, by its ID.
-    pub async fn acting_space(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-        selector: &SpaceSelector,
-    ) -> Result<(SpaceId, String)> {
-        if let Some(caller) = caller
-            && self.names_vouched_own(caller, selector)
-        {
-            return Ok((caller.space_id.clone(), caller.space_id.to_string()));
-        }
-        let space = daemon.select_space(selector).await?;
-        Ok((space.id, space.name.to_string()))
     }
 
     /// The caller a forwarded request's `token` stands for: none for the

@@ -84,7 +84,7 @@ impl Spaces {
             .await?;
         daemon
             .coordination()
-            .announce_threads(daemon, delivered)
+            .announce_threads(daemon.coordination_daemon(), delivered)
             .await;
         let reopened = Followed::Reopened(CloseCause::Completion);
         self.tell_other_machines(daemon, &space.id, reopened).await;
@@ -209,7 +209,7 @@ impl Spaces {
         daemon
             .coordination()
             .notify_space(
-                daemon,
+                daemon.coordination_daemon(),
                 &space.name,
                 &space.id,
                 AlertKind::SpaceDone,
@@ -260,7 +260,7 @@ impl Spaces {
             .await?;
         daemon
             .coordination()
-            .announce_threads(daemon, delivered)
+            .announce_threads(daemon.coordination_daemon(), delivered)
             .await;
         let closed = Followed::Closed(CloseCause::Completion);
         self.tell_other_machines(daemon, space, closed).await;
@@ -294,9 +294,13 @@ impl Spaces {
         if let Err(error) = (self.run_space_hook(daemon, hook, space, settings, command)).await {
             let kind = AlertKind::HookFailed;
             let message = format!("finished; {error:#}");
-            (daemon
-                .coordination()
-                .notify_space(daemon, &space.name, &space.id, kind, message))
+            (daemon.coordination().notify_space(
+                daemon.coordination_daemon(),
+                &space.name,
+                &space.id,
+                kind,
+                message,
+            ))
             .await;
         }
     }

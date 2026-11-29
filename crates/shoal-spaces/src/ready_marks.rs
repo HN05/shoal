@@ -119,7 +119,7 @@ impl Spaces {
         let kind = crate::alerts::AlertKind::ReadyMarked;
         let alert = crate::alerts::NewAlert::shoal(kind, about, ready_notice(&ready.marks));
         (daemon.coordination().tell_coordinator(
-            daemon,
+            daemon.coordination_daemon(),
             alert,
             false,
             super::notifications::Source::Agent,
@@ -177,9 +177,13 @@ impl Spaces {
         if let Err(error) = result {
             let message = format!("marked ready for review; {error:#}");
             let kind = AlertKind::HookFailed;
-            (daemon
-                .coordination()
-                .notify_space(daemon, &space.name, &space.id, kind, message))
+            (daemon.coordination().notify_space(
+                daemon.coordination_daemon(),
+                &space.name,
+                &space.id,
+                kind,
+                message,
+            ))
             .await;
         }
     }

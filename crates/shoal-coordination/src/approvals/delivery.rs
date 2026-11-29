@@ -5,6 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::{ApprovalRequest, DecisionStatus, store::give_back, text::RequestText};
 use crate::{
+    alerts::NewAlert,
     log,
     notifications::{About, AlertKind},
 };
@@ -62,12 +63,20 @@ impl Coordination {
         message: String,
     ) -> bool {
         let here = daemon
+            .spaces()
             .find_space(id)
             .await
             .is_ok_and(|space| space.is_some());
-        let queued = match here || !daemon.runs_elsewhere(id).await {
-            true => daemon.queue_agent_message(id, kind, message).await,
-            false => daemon.message_elsewhere(id, kind, message).await,
+        let queued = match here || !daemon.hub().runs_elsewhere(id).await {
+            true => {
+                let alert = NewAlert::shoal(kind, About::default(), message);
+                daemon
+                    .messages()
+                    .queue_alert(id, alert, false)
+                    .await
+                    .map(drop)
+            }
+            false => daemon.relay().message_elsewhere(id, kind, message).await,
         };
         match queued {
             Ok(()) => true,

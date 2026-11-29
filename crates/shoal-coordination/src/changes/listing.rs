@@ -62,7 +62,7 @@ impl Coordination {
     ) -> Result<Source> {
         let Some(number) = filter.thread else {
             let space = match (filter.space, caller) {
-                (Some(selector), _) => daemon.space(&selector).await?.id,
+                (Some(selector), _) => daemon.spaces().space(&selector).await?.id,
                 (None, Some(caller)) => caller.space_id.clone(),
                 (None, None) => anyhow::bail!("name the space whose changes to read"),
             };

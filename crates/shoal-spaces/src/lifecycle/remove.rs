@@ -514,7 +514,7 @@ impl Spaces {
             let released = self.commit_conversion(id, chat).await?;
             daemon
                 .coordination()
-                .ask_user_about(daemon, &released)
+                .ask_user_about(daemon.coordination_daemon(), &released)
                 .await;
             return Ok(());
         }

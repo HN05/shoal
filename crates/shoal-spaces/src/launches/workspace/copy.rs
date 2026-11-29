@@ -37,7 +37,7 @@ impl Spaces {
         };
         let live = (daemon
             .coordination()
-            .visible_spaces(daemon, caller)
+            .visible_spaces(daemon.coordination_daemon(), caller)
             .await?
             .into_iter())
         .filter_map(|space| space.into_workspace().ok())

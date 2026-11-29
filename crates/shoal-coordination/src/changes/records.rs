@@ -124,7 +124,7 @@ pub(super) fn insert(
     made: &Made,
     changes: &[NewChange],
 ) -> Result<Vec<Change>> {
-    let (turn, execution) = outside.agent_turn(tx, &made.space_id)?;
+    let (turn, execution) = outside.turns().agent_turn(tx, &made.space_id)?;
     let thread = current_thread(tx, &made.space_id)?;
     let mut ids = Vec::new();
     for new in changes {

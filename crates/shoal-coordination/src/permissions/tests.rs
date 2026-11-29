@@ -13,7 +13,7 @@ use crate::{
 
 #[tokio::test]
 async fn a_space_never_has_more_than_the_space_above_it() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
     let top = fixture.chat("top", "chat", Some(&repo), None).await;
     let worker = fixture
@@ -74,7 +74,7 @@ async fn a_space_never_has_more_than_the_space_above_it() {
 
 #[tokio::test]
 async fn a_chat_without_a_repository_resolves_in_the_repository_of_the_action() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
     let other = fixture.repository("other").await;
     let config = "[modes.orchestrate.permissions]\nmerge = 'propose'\n\
@@ -112,7 +112,7 @@ async fn a_chat_without_a_repository_resolves_in_the_repository_of_the_action() 
 
 #[tokio::test]
 async fn a_launch_takes_the_mode_it_starts_in_before_the_mode_is_recorded() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
     let config = "[modes.review.permissions]\npush = 'propose'\n\
                   [modes.chat.permissions]\npush = 'deny'\n";
@@ -153,7 +153,7 @@ async fn a_launch_takes_the_mode_it_starts_in_before_the_mode_is_recorded() {
 
 #[tokio::test]
 async fn a_given_permission_applies_to_its_space_and_caps_the_spaces_below() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
     let top = fixture.chat("top", "chat", Some(&repo), None).await;
     let worker = fixture
@@ -192,7 +192,7 @@ async fn a_given_permission_applies_to_its_space_and_caps_the_spaces_below() {
 
 #[tokio::test]
 async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
     let worker = fixture
         .workspace_in(repo.as_str(), "worker", None, None)
@@ -285,7 +285,7 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
 
 #[tokio::test]
 async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
-    let fixture = Arc::new(Fixture::new().await);
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
     let repo = fixture.repository("repo").await;
     let top = fixture.chat("top", "chat", Some(&repo), None).await;
     let parent = fixture

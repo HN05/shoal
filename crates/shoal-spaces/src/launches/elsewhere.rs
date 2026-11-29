@@ -68,7 +68,11 @@ impl Spaces {
         if let Some(caller) = caller {
             daemon
                 .coordination()
-                .copy_within(daemon, caller, &mut copied.creation.source)
+                .copy_within(
+                    daemon.coordination_daemon(),
+                    caller,
+                    &mut copied.creation.source,
+                )
                 .await?;
         }
         let (head, files) = self.copy_snapshot(daemon, &copied.creation.source).await?;
@@ -139,7 +143,7 @@ impl Spaces {
         if let Some(caller) = caller {
             daemon
                 .coordination()
-                .parent_below(daemon, caller, &mut launch.parent)
+                .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
                 .await?;
         }
         self.parent_listed(daemon, launch.parent.as_ref()).await
@@ -265,7 +269,7 @@ impl Spaces {
             let mut named = launch.parent.clone();
             daemon
                 .coordination()
-                .parent_below(daemon, caller, &mut named)
+                .parent_below(daemon.coordination_daemon(), caller, &mut named)
                 .await?;
         }
         let shape = self.launch_shape(daemon, launch, caller).await?;

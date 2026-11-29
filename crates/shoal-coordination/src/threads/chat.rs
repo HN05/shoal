@@ -220,7 +220,7 @@ impl Coordination {
             .await?;
         self.announce_threads(daemon, delivered).await;
         if answered {
-            daemon.answer_posts();
+            daemon.reviews().answer_posts();
         }
         Ok(())
     }

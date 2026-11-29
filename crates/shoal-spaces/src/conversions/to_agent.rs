@@ -74,7 +74,7 @@ impl Spaces {
     ) -> Result<()> {
         let selector = SpaceSelector::id(id);
         (daemon.coordination().ensure_agent_held(
-            daemon,
+            daemon.coordination_daemon(),
             caller,
             &selector,
             &taking.mode,
@@ -102,7 +102,7 @@ impl Spaces {
         let space = self.space(&SpaceSelector::id(id)).await?;
         let repository = space.repository_id.clone();
         (daemon.coordination().ensure_change_held(
-            daemon,
+            daemon.coordination_daemon(),
             caller,
             &space,
             &change.permissions,

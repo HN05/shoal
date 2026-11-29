@@ -256,7 +256,7 @@ impl Spaces {
             let kind = AlertKind::CleanupFailed;
             match daemon
                 .coordination()
-                .record_notification(daemon, about, kind, message)
+                .record_notification(daemon.coordination_daemon(), about, kind, message)
                 .await
             {
                 Ok(_) => {

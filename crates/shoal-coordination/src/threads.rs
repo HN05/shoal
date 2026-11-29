@@ -67,7 +67,7 @@ impl Coordination {
             // Numbered in the space it is opened with, on that space's
             // machine, which takes a request for a space this one lacks.
             (None, Some(to)) => {
-                let target = ThreadSpace::of(&daemon.space(to).await?);
+                let target = ThreadSpace::of(&daemon.spaces().space(to).await?);
                 Opened::by(None, target.id.clone(), Some(target))
             }
             (None, None) => bail!("the user opens a thread with a space; name it with --space"),
@@ -75,7 +75,7 @@ impl Coordination {
             // or on another machine, unless it comments the opener's review
             // kept there.
             (Some(caller), Some(to)) => {
-                let located = daemon.space_anywhere(to).await?;
+                let located = daemon.spaces().space_anywhere(to).await?;
                 ensure!(
                     *located.id() != caller.space_id,
                     "a space opens a thread with another space"
@@ -112,7 +112,7 @@ impl Coordination {
         opening: ThreadOpening,
     ) -> Result<Option<Thread>> {
         validate(&opening)?;
-        let holder = ThreadSpace::of(&daemon.space(workspace).await?);
+        let holder = ThreadSpace::of(&daemon.spaces().space(workspace).await?);
         let opened = Opened {
             opener: Some(self.speaker(daemon, caller).await?),
             only_comment: true,
@@ -142,7 +142,7 @@ impl Coordination {
             .write(move |tx| {
                 // A space reserved for removal takes no thread its cleanup
                 // checks have not seen.
-                outside.require_taking_work(tx, &opened.space_id)?;
+                outside.spaces().require_taking_work(tx, &opened.space_id)?;
                 let review = opened.joined_review(tx, &*outside)?;
                 if review.is_none() && opened.only_comment {
                     return Ok(None);
@@ -257,7 +257,11 @@ async fn ask_comment(
         workspace: SpaceSelector::id(workspace),
         opening: opening.clone(),
     });
-    match daemon.ask_machine(machine, operation, Some(caller)).await? {
+    match daemon
+        .relay()
+        .ask_machine(machine, operation, Some(caller))
+        .await?
+    {
         Body::SpaceThread(thread) => Ok(Some(*thread)),
         Body::Ok => Ok(None),
         body => bail!("machine {} answered a comment with {body:?}", machine.name),
@@ -296,7 +300,7 @@ impl Opened {
         match (self.kind, &self.holder) {
             (None, Some(holder)) => {
                 let writer = self.opener.as_ref().map(|opener| &opener.id);
-                outside.joined_review(tx, &holder.id, writer)
+                outside.reviews().joined_review(tx, &holder.id, writer)
             }
             _ => Ok(None),
         }

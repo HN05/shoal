@@ -41,7 +41,7 @@ impl Coordination {
     ) -> Result<bool> {
         match self.reach_root(Some(caller)).await? {
             Some(root) if self.within_subtree(&root, id).await? => Ok(true),
-            Some(root) => Ok(daemon.ancestors_elsewhere(id).await.contains(&root)),
+            Some(root) => Ok(daemon.hub().ancestors_elsewhere(id).await.contains(&root)),
             None => Ok(true),
         }
     }
@@ -56,7 +56,7 @@ impl Coordination {
     ) -> Result<()> {
         match selector {
             Some(selector) => {
-                self.ensure_reaches(daemon, caller, &daemon.space(selector).await?)
+                self.ensure_reaches(daemon, caller, &daemon.spaces().space(selector).await?)
                     .await
             }
             None => Ok(()),
@@ -90,7 +90,7 @@ impl Coordination {
         };
         let mut reached = self.subtree(&root).await?;
         // This machine's spaces below it through spaces elsewhere.
-        for below in daemon.reached_through_elsewhere(&root).await {
+        for below in daemon.hub().reached_through_elsewhere(&root).await {
             reached.extend(self.subtree(&below).await?);
         }
         Ok(Some(reached))

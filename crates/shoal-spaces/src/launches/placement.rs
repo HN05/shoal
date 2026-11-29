@@ -236,7 +236,7 @@ impl Spaces {
         if let Some(caller) = caller {
             daemon
                 .coordination()
-                .parent_below(daemon, caller, &mut parent)
+                .parent_below(daemon.coordination_daemon(), caller, &mut parent)
                 .await?;
         }
         let Some(parent) = parent else {

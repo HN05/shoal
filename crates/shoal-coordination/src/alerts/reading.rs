@@ -2,7 +2,6 @@
 use crate::{Coordination, daemon::Daemon};
 use shoal_daemon_base::notifications::{chosen, merged};
 use shoal_daemon_base::permitted_actions::Action;
-use shoal_store::Write;
 use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Result, ensure};
@@ -11,6 +10,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::Cleared, hub::alerts::AlertMarks, protocol::AlertsFor, space_names::SpaceSelector,
 };
+use shoal_store::Write;
 
 use super::Alert;
 use crate::{config::permissions::PermissionKey, scope::Caller};
@@ -36,7 +36,7 @@ impl Coordination {
         let every = match to {
             AlertsFor::User => return self.notifications.list(unread_only, limit).await,
             AlertsFor::Space { space } => {
-                let id = daemon.space(&space).await?.id;
+                let id = daemon.spaces().space(&space).await?.id;
                 let listed = move |db: &Connection| listed(db, Some(&id), unread_only);
                 return Ok(chosen(self.store.read(listed).await?, unread_only, limit));
             }
@@ -48,7 +48,7 @@ impl Coordination {
                 .await
                 .is_ok();
         let reached = match self.reach_root(caller).await? {
-            Some(root) => Some(daemon.spaces_within(Some(&root)).await?),
+            Some(root) => Some(daemon.spaces().spaces_within(Some(&root)).await?),
             None => None,
         };
         let reached: Option<HashSet<SpaceId>> =
@@ -114,7 +114,10 @@ impl Coordination {
             self.mark_elsewhere(daemon, &machine, marks).await?;
         }
         for (space, ids) in spaces {
-            (daemon.mark_messages_delivered(&SpaceSelector::id(&space), ids)).await?;
+            (daemon
+                .messages()
+                .mark_messages_delivered(&SpaceSelector::id(&space), ids))
+            .await?;
         }
         Ok(())
     }
@@ -166,7 +169,7 @@ impl Coordination {
         marks: AlertMarks,
     ) -> Result<()> {
         self.notifications.mark_copies(machine, &marks);
-        daemon.mark_alerts_elsewhere(machine, marks).await
+        daemon.relay().mark_alerts_elsewhere(machine, marks).await
     }
 }
 

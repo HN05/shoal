@@ -7,7 +7,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::Write;
 
 use super::{
-    ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, proposals, row,
+    ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, Target, proposals, row,
     store::{CANDIDATES, by_key},
 };
 use crate::{
@@ -120,6 +120,22 @@ fn pass_on(
     Ok(routed)
 }
 
+/// The ID and name of the space `selector` names: one here, or `caller`'s
+/// own where another machine vouches for it, by its ID.
+async fn acting_space(
+    daemon: &dyn Daemon,
+    caller: Option<&Caller>,
+    selector: &SpaceSelector,
+) -> Result<(SpaceId, String)> {
+    if let Some(caller) = caller
+        && caller.names_vouched_own(selector)
+    {
+        return Ok((caller.space_id.clone(), caller.space_id.to_string()));
+    }
+    let space = daemon.spaces().space(selector).await?;
+    Ok((space.id, space.name.to_string()))
+}
+
 /// A decided request; `new` is false when the decision repeats the recorded one.
 pub struct Decision {
     pub request: ApprovalRequest,
@@ -168,10 +184,34 @@ fn decide_and_place(
     outside: &dyn Records,
 ) -> Result<Decision> {
     let decision = decide(tx, key, approve)?;
-    if decision.new && decision.request.status == DecisionStatus::Approved {
-        outside.place_approved_hold(tx, &decision.request)?;
+    if decision.new
+        && decision.request.status == DecisionStatus::Approved
+        && matches!(decision.request.target, Target::Hold(_))
+    {
+        outside
+            .spaces()
+            .place_approved_hold(tx, &decision.request)?;
     }
     Ok(decision)
+}
+
+/// Check what carrying out the approval of `request` needs before the
+/// decision is recorded, and hold it until then: a merge's branch must not
+/// have moved on, and approving a hold guards its space as placing the hold
+/// does. A denial carries nothing out.
+async fn prepare_carrying_out(
+    daemon: &dyn Daemon,
+    request: &ApprovalRequest,
+    approve: bool,
+) -> Result<Option<Box<dyn Send>>> {
+    if !approve {
+        return Ok(None);
+    }
+    match &request.target {
+        Target::Merge => (daemon.merges().ensure_current(request).await).map(|()| None),
+        Target::Hold(_) => (daemon.holds().approval_guard(request).await).map(Some),
+        _ => Ok(None),
+    }
 }
 
 impl Coordination {
@@ -253,7 +293,10 @@ impl Coordination {
             format_args!("approval request {number}"),
         )?;
         if request.target.is_proposal() {
-            return (daemon.decide_proposal(request, approve, details, env, None)).await;
+            return (daemon
+                .links()
+                .decide_proposal(request, approve, details, env, None))
+            .await;
         }
         ensure!(
             details == proposals::ProposalDecision::default(),
@@ -296,6 +339,7 @@ impl Coordination {
         }
         if request.target.is_proposal() {
             return daemon
+                .links()
                 .decide_proposal(request, approve, details, None, Some(&coordinator.space_id))
                 .await;
         }
@@ -351,7 +395,7 @@ impl Coordination {
         };
         Ok(match named {
             Some(repository) => Some(repository.clone()),
-            None => (daemon.space_by_id(&request.space_id).await?)
+            None => (daemon.spaces().space_by_id(&request.space_id).await?)
                 .repository_id
                 .as_ref()
                 .cloned(),
@@ -386,10 +430,9 @@ impl Coordination {
         request: &ApprovalRequest,
         approve: bool,
     ) -> Result<Decision> {
-        daemon.ensure_merge_current(request, approve).await?;
+        let _held = prepare_carrying_out(daemon, request, approve).await?;
         let request = request.clone();
         let (coordinator, key, id) = (coordinator.to_owned(), request.key.clone(), request.number);
-        let _hold = daemon.hold_decision_guard(&request, approve).await?;
         let _guard = self.gates.lock_simulators().await;
         let outside = self.records.clone();
         self.store
@@ -422,8 +465,7 @@ impl Coordination {
         request: ApprovalRequest,
         approve: bool,
     ) -> Result<Decision> {
-        daemon.ensure_merge_current(&request, approve).await?;
-        let _hold = daemon.hold_decision_guard(&request, approve).await?;
+        let _held = prepare_carrying_out(daemon, &request, approve).await?;
         let key = request.key;
         // Simulator allocation checks approval and mutates devices in separate
         // transactions under this gate; a decision must not land between them.
@@ -451,7 +493,7 @@ impl Coordination {
             }
         };
         let request = &request;
-        match daemon.give_gate(request).await {
+        match daemon.gate().give_gate(request).await {
             Ok(true) => return,
             Ok(false) => {}
             Err(error) => log!(
@@ -483,7 +525,7 @@ impl Coordination {
         number: ItemNumber,
         shown: Option<ApprovalRequest>,
     ) -> Result<ApprovalRequest> {
-        let (decider, name) = daemon.acting_space(caller, space).await?;
+        let (decider, name) = acting_space(daemon, caller, space).await?;
         let request = self.show_approval(number).await?;
         crate::refusal::ensure_unchanged(
             shown.is_none_or(|shown| request.is_same(&shown)),
@@ -507,7 +549,7 @@ impl Coordination {
     /// that stay on to the nearest space now above each requester with an
     /// agent, or to the user, as those spaces leave the tree above them.
     pub async fn pass_on_from(&self, daemon: &dyn Daemon, leaving: &[SpaceId]) -> Result<()> {
-        let agents = daemon.tracked_agents().await;
+        let agents = daemon.agents().tracked_agents().await;
         let leaving = leaving.to_vec();
         let _gate = self.gates.lock_announcements().await;
         let routed = self
@@ -530,7 +572,7 @@ impl Coordination {
         above: Option<&SpaceId>,
     ) -> Result<ApprovalRequest> {
         let start = above.unwrap_or(&request.space_id);
-        let elsewhere = daemon.deciders_elsewhere(start, false).await;
+        let elsewhere = daemon.hub().deciders_elsewhere(start, false).await;
         self.route_among(daemon, request, above, elsewhere).await
     }
 
@@ -546,7 +588,7 @@ impl Coordination {
             return Ok(());
         };
         let _gate = self.gates.lock_announcements().await;
-        let elsewhere = daemon.deciders_elsewhere(&decider, true).await;
+        let elsewhere = daemon.hub().deciders_elsewhere(&decider, true).await;
         let routed = self
             .route_among(daemon, request, Some(&decider), elsewhere)
             .await?;
@@ -578,7 +620,7 @@ impl Coordination {
         above: Option<&SpaceId>,
         elsewhere: Vec<SpaceId>,
     ) -> Result<ApprovalRequest> {
-        let agents = daemon.tracked_agents().await;
+        let agents = daemon.agents().tracked_agents().await;
         let (key, workspace) = (request.key.clone(), request.space_id.clone());
         let above = above.cloned();
         self.store

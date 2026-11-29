@@ -144,7 +144,7 @@ pub(super) fn deliver(
         }
         Party::Space(id) => {
             let alert = alert(thread, post, texts.kind, texts.agent);
-            match outside.queue_alert_in(tx, id, &alert) {
+            match outside.alerts().queue_alert_in(tx, id, &alert) {
                 Ok(queued) => {
                     delivered.spaces |= queued.new;
                     Ok(Some(queued.id))
@@ -509,7 +509,7 @@ impl Coordination {
                 agent: Some(elsewhere.agent),
                 files: &elsewhere.files,
             };
-            let passed = Box::pin(daemon.pass_up(elsewhere.to, event)).await;
+            let passed = Box::pin(daemon.relay().pass_up(elsewhere.to, event)).await;
             if let Err(error) = passed {
                 crate::log!("thread alert for another machine not sent: {error:#}");
             }

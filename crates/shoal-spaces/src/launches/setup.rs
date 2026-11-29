@@ -27,7 +27,7 @@ impl Spaces {
                 let action = self.repository_setup(daemon, launch, caller).await?;
                 daemon
                     .coordination()
-                    .authorize_action(daemon, Some(caller), action)
+                    .authorize_action(daemon.coordination_daemon(), Some(caller), action)
                     .await
             }
             Setup::Config => self.authorize_config_setup(daemon, caller).await,
@@ -40,7 +40,7 @@ impl Spaces {
         let action = Action::new(PermissionKey::Admin, "shoal config setup");
         daemon
             .coordination()
-            .authorize_action(daemon, Some(caller), action)
+            .authorize_action(daemon.coordination_daemon(), Some(caller), action)
             .await
     }
 

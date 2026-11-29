@@ -61,7 +61,7 @@ impl Spaces {
         self.settle_launch_run(daemon, &mut launch, caller).await?;
         let repository = self.checked_repository(daemon, &launch, caller).await?;
         (daemon.coordination().ensure_caller_holds(
-            daemon,
+            daemon.coordination_daemon(),
             caller,
             &launch.permissions,
             repository.as_ref(),
@@ -175,7 +175,7 @@ impl Spaces {
         if let Some(caller) = caller {
             daemon
                 .coordination()
-                .parent_below(daemon, caller, &mut parent)
+                .parent_below(daemon.coordination_daemon(), caller, &mut parent)
                 .await?;
         }
         let parent = self.parent_space_id(daemon, parent.as_ref()).await?;

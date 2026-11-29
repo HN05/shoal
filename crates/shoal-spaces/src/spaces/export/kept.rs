@@ -89,7 +89,7 @@ impl Spaces {
         // Leave out its place in the queue, which other spaces' work moves.
         let queued: Vec<_> = (daemon
             .coordination()
-            .visible_queue(daemon)
+            .visible_queue(daemon.coordination_daemon())
             .await?
             .into_iter())
         .filter(|entry| entry.space_id.as_ref() == Some(&space.id))

@@ -45,7 +45,7 @@ impl Coordination {
         if let Some(vouched) = &caller.vouched {
             return self.vouched_permissions(daemon, vouched, repository).await;
         }
-        let space = daemon.space_by_id(&caller.space_id).await?;
+        let space = daemon.spaces().space_by_id(&caller.space_id).await?;
         let agent = recorded_agent(&space);
         (self.permissions_below_parent(daemon, config, &space, agent, repository)).await
     }
@@ -60,7 +60,7 @@ impl Coordination {
         id: &SpaceId,
         repository: Option<&RepositoryId>,
     ) -> Result<Permissions> {
-        let space = daemon.space_by_id(id).await?;
+        let space = daemon.spaces().space_by_id(id).await?;
         let agent = recorded_agent(&space);
         (self.permissions_below_parent(daemon, &self.config.current(), &space, agent, repository))
             .await
@@ -95,7 +95,10 @@ impl Coordination {
         chain: &[ChainedMode],
         repository: &RepositoryId,
     ) -> Result<Permissions> {
-        let settings = daemon.space_settings_in(Some(repository)).await?;
+        let settings = daemon
+            .settings()
+            .space_settings_in(Some(repository))
+            .await?;
         let mut effective: Option<Permissions> = None;
         for link in chain {
             let mode = (link.mode.as_ref()).map(|name| SpaceMode {
@@ -122,12 +125,12 @@ impl Coordination {
             return Ok(Vec::new());
         }
         // Above the top here, the chain goes on on another machine.
-        let mut chain = match daemon.reported_above(&space.id).await? {
+        let mut chain = match daemon.hub().reported_above(&space.id).await? {
             Some((_, above)) => above,
             None => Vec::new(),
         };
         for above in self.ancestors(&space.id).await?.into_iter().rev() {
-            let above = daemon.space_by_id(&above.id).await?;
+            let above = daemon.spaces().space_by_id(&above.id).await?;
             chain.push(chained(&above));
         }
         chain.push(chained(space));
@@ -196,7 +199,7 @@ impl Coordination {
         if giver.is_none() {
             return Ok(());
         }
-        let mut space = daemon.space(space).await?;
+        let mut space = daemon.spaces().space(space).await?;
         space.mode = Some(mode.clone());
         let change = PermissionChange::between(&space.narrowing, given);
         let repository = space.repository_id.clone();
@@ -251,9 +254,9 @@ impl Coordination {
         id: &SpaceId,
         repository: Option<&RepositoryId>,
     ) -> Result<Option<Permissions>> {
-        let mut effective = daemon.permissions_elsewhere(id, repository).await?;
+        let mut effective = daemon.hub().permissions_elsewhere(id, repository).await?;
         for above in self.ancestors(id).await?.into_iter().rev() {
-            let space = daemon.space_by_id(&above.id).await?;
+            let space = daemon.spaces().space_by_id(&above.id).await?;
             let agent = recorded_agent(&space);
             effective = Some(
                 (self.agent_permissions(daemon, config, &space, agent, effective, repository))
@@ -275,7 +278,10 @@ impl Coordination {
         parent: Option<Permissions>,
         repository: Option<&RepositoryId>,
     ) -> Result<Permissions> {
-        let settings = (daemon.space_settings_from(config, space, repository)).await?;
+        let settings = (daemon
+            .settings()
+            .space_settings_from(config, space, repository))
+        .await?;
         let (mode, given) = agent.unzip();
         let permissions = permissions::resolve(&settings, mode)
             .with_context(|| format!("the permissions of {}", space.name))?;

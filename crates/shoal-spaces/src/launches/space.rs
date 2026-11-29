@@ -181,7 +181,7 @@ impl Spaces {
         match &mut start.home {
             Home::Opening(_, opening) => {
                 (daemon.coordination().confine_workspace_start(
-                    daemon,
+                    daemon.coordination_daemon(),
                     caller,
                     &mut parent,
                     &mut opening.start,
@@ -191,7 +191,7 @@ impl Spaces {
             _ => {
                 daemon
                     .coordination()
-                    .parent_below(daemon, caller, &mut parent)
+                    .parent_below(daemon.coordination_daemon(), caller, &mut parent)
                     .await?
             }
         }

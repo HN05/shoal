@@ -241,9 +241,12 @@ impl Spaces {
             "The post-setup hook of {name} failed: {failure}; its agent stopped instead of restarting there, and shoal resume {number} continues it once the hook is repaired"
         );
         let about = About::space(&name, id);
-        (daemon
-            .coordination()
-            .notify_about(daemon, about, AlertKind::RecoveryBlocked, message))
+        (daemon.coordination().notify_about(
+            daemon.coordination_daemon(),
+            about,
+            AlertKind::RecoveryBlocked,
+            message,
+        ))
         .await;
         Ok(())
     }
@@ -566,7 +569,7 @@ impl Spaces {
         daemon
             .coordination()
             .notify_about(
-                daemon,
+                daemon.coordination_daemon(),
                 About::space(&name, id),
                 AlertKind::RecoveryBlocked,
                 message,

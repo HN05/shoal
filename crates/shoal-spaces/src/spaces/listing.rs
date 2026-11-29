@@ -58,7 +58,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
     ) -> Result<Vec<Space>> {
-        let mut spaces = daemon.coordination().visible_spaces(daemon, caller).await?;
+        let mut spaces = daemon
+            .coordination()
+            .visible_spaces(daemon.coordination_daemon(), caller)
+            .await?;
         self.load_usage(&mut spaces);
         self.load_coordinator_states(daemon, &mut spaces).await?;
         daemon.attach_jobs(&mut spaces).await?;

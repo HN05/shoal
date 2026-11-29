@@ -245,7 +245,9 @@ impl Coordination {
         to: Option<&SpaceSelector>,
     ) -> Result<Successor> {
         let holder = match (to, &thread.holder) {
-            (Some(to), _) => Some(ThreadSpace::located(daemon.space_anywhere(to).await?)),
+            (Some(to), _) => Some(ThreadSpace::located(
+                daemon.spaces().space_anywhere(to).await?,
+            )),
             (None, Holder::Space(holder)) => self.coordinator_of(daemon, &holder.id).await?,
             (None, Holder::User) => {
                 bail!(
@@ -290,7 +292,7 @@ impl Coordination {
         to: Option<&SpaceSelector>,
     ) -> Result<Successor> {
         let opener = match (to, thread.opener_id()) {
-            (Some(to), _) => Some(here(daemon.space_anywhere(to).await?)?),
+            (Some(to), _) => Some(here(daemon.spaces().space_anywhere(to).await?)?),
             (None, Some(opener)) => self.coordinator_of(daemon, opener).await?,
             (None, None) => bail!(
                 "{} opened thread {}; name a space to forward it to",
@@ -320,7 +322,7 @@ impl Coordination {
             .map(|space| space.id.clone())
             .context("a thread the user opens is numbered in its holder's space")?;
         ensure!(
-            daemon.find_space(&numbered_in).await?.is_some(),
+            daemon.spaces().find_space(&numbered_in).await?.is_some(),
             "thread {} would be numbered in a space on another machine, where Shoal moves no \
              thread yet",
             thread.number

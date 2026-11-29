@@ -141,7 +141,7 @@ impl Coordination {
         space: &SpaceId,
         mut references: Vec<&mut dyn Followed>,
     ) -> Result<()> {
-        let Some(workspace) = daemon.find_workspace(space).await? else {
+        let Some(workspace) = daemon.spaces().find_workspace(space).await? else {
             return Ok(());
         };
         if workspace.state != WorkspaceState::Ready {

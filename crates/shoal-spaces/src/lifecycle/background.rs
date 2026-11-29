@@ -104,7 +104,12 @@ impl Spaces {
         }
         daemon
             .coordination()
-            .notify_about(daemon, About::space(&space.name, &space.id), kind, message)
+            .notify_about(
+                daemon.coordination_daemon(),
+                About::space(&space.name, &space.id),
+                kind,
+                message,
+            )
             .await;
     }
 }

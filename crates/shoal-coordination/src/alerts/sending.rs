@@ -11,7 +11,7 @@ use crate::{
     scope::Caller,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::files::{Attacher, FileSource, NewFile, SentFile};
+use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::{
     alerts::{AlertKind, Reached, ReachedSpaces, Recipient, Refused, RefusedSpace},
     hub::Member,
@@ -77,17 +77,19 @@ impl Coordination {
             crate::validate::message(&message)?;
         }
         shoal_protocol::files::check_sent(&attachments)?;
-        let space = daemon.space(&SpaceSelector::id(&caller.space_id)).await?;
+        let space = daemon
+            .spaces()
+            .space(&SpaceSelector::id(&caller.space_id))
+            .await?;
         let about = About::space(&space.name, &space.id);
         let (id, text) = (space.id.clone(), message.clone());
-        let attacher = daemon.attacher(Some(caller)).await;
         let sent = (send_with_files(
             daemon,
             &space,
             FileSource::Alert,
             &text,
             attachments,
-            &attacher,
+            Some(caller),
             |files| async move {
                 self.record_sent(daemon, sent_alert(about, message, &files))
                     .await
@@ -111,7 +113,9 @@ impl Coordination {
     ) -> Result<Sent> {
         // Its sender's reach was checked, and it may be a space of another
         // machine that forwarded the alert here.
-        if let Located::Elsewhere { space, machine } = daemon.space_anywhere(selector).await? {
+        if let Located::Elsewhere { space, machine } =
+            daemon.spaces().space_anywhere(selector).await?
+        {
             let alert = AlertElsewhere {
                 space: &space.space.id,
                 machine: &machine,
@@ -142,7 +146,9 @@ impl Coordination {
             message: alert.message,
             attachments: alert.attachments,
         });
-        let answer = daemon.ask_machine_or_hold(alert.machine, operation, caller);
+        let answer = daemon
+            .relay()
+            .ask_machine_or_hold(alert.machine, operation, caller);
         Sent::try_from(answer.await?)
     }
 
@@ -185,15 +191,12 @@ impl Coordination {
         let Recipients::Spaces(spaces) = self.route(daemon, route).await? else {
             bail!("an alert sent down reaches spaces");
         };
-        let (attacher, sender) = (
-            daemon.attacher(caller).await,
-            self.sender(daemon, caller).await?,
-        );
+        let sender = self.sender(daemon, caller).await?;
         let mut sent = Sent::default();
         for (space, reader) in spaces {
             let (text, files) = (message.clone(), attachments.clone());
             let queued = match self
-                .send_to(daemon, space.clone(), &sender, text, files, &attacher)
+                .send_to(daemon, space.clone(), &sender, text, files, caller)
                 .await
             {
                 Err(error) if refusals_fail => return Err(error),
@@ -214,7 +217,7 @@ impl Coordination {
     }
 
     /// Queue `message` from `sender` for the agent of `space`, with copies
-    /// of the files `attachments`, attached by `attacher`; without text,
+    /// of the files `attachments`, attached by `caller`; without text,
     /// the files are the message. An identical unread alert is not
     /// repeated. Returns the alert's ID.
     async fn send_to(
@@ -224,7 +227,7 @@ impl Coordination {
         sender: &(Sender, About),
         message: String,
         attachments: Vec<NewFile>,
-        attacher: &Attacher,
+        caller: Option<&Caller>,
     ) -> Result<i64> {
         if !message.is_empty() || attachments.is_empty() {
             crate::validate::agent_message(&message)?;
@@ -239,9 +242,12 @@ impl Coordination {
             relayed: Vec::new(),
         };
         if attachments.is_empty() {
-            return daemon.queue_alert(&id, alert, false).await;
+            return daemon.messages().queue_alert(&id, alert, false).await;
         }
-        (daemon.queue_with_files(space, alert, attachments, attacher)).await
+        (daemon
+            .files()
+            .queue_with_files(space, alert, attachments, caller))
+        .await
     }
 
     /// Narrow `to`, where the scoped `caller` sends an alert, to what its
@@ -283,7 +289,7 @@ impl Coordination {
         let Some(caller) = caller else {
             return Ok((Sender::User, About::default()));
         };
-        let about = match daemon.find_space(&caller.space_id).await? {
+        let about = match daemon.spaces().find_space(&caller.space_id).await? {
             Some(space) => About::space(&space.name, &space.id),
             None => About {
                 id: Some(caller.space_id.clone()),
@@ -306,7 +312,7 @@ impl Coordination {
         id: i64,
     ) -> Result<Alert> {
         let recipient = match recipient {
-            Some(recipient) => Some(daemon.space(recipient).await?.id),
+            Some(recipient) => Some(daemon.spaces().space(recipient).await?.id),
             None => None,
         };
         if recipient.is_none()
@@ -362,6 +368,7 @@ impl Coordination {
             "alert {id} was already read; send a correction with shoal send"
         );
         daemon
+            .relay()
             .withdraw_elsewhere(&machine.id, id, caller)
             .await
             .map(Some)
@@ -456,7 +463,7 @@ fn refusal(space: Recipient, error: String) -> RefusedSpace {
 
 /// Hand `message`, such as an alert or a post, from `space` to `send`,
 /// passing it copies of the files `files` recorded as coming from `source`
-/// and attached by `attacher`. When `send` refuses the message, the copies
+/// and attached by `caller`. When `send` refuses the message, the copies
 /// made for it go.
 pub async fn send_with_files<T, Send, Sending>(
     daemon: &dyn Daemon,
@@ -464,7 +471,7 @@ pub async fn send_with_files<T, Send, Sending>(
     source: FileSource,
     message: &str,
     files: Vec<NewFile>,
-    attacher: &Attacher,
+    caller: Option<&Caller>,
     send: Send,
 ) -> Result<T>
 where
@@ -474,7 +481,10 @@ where
     if files.is_empty() {
         return send(Vec::new()).await;
     }
-    let attaching = (daemon.attach_files(space, source, message, files, attacher)).await?;
+    let attaching = (daemon
+        .files()
+        .attach_files(space, source, message, files, caller))
+    .await?;
     let sent = send(attaching.files).await;
     if sent.is_err() {
         attaching.unsent.forget().await;

@@ -56,9 +56,11 @@ use shoal_protocol::state::BlockerKind;
 use shoal_protocol::status::IssueStatus;
 use shoal_refs::{BranchName, CommitId};
 use shoal_schedule::placement::snapshot::Request;
+use shoal_store::tree::OwnAgents;
 use tokio::sync::{MutexGuard, OwnedMutexGuard};
 
 use crate::Spaces;
+use crate::alerts::NewAlert;
 use crate::config::repo::ConfigLayers;
 use crate::config::{Config, Effective};
 use crate::model::EventCause;
@@ -542,6 +544,28 @@ pub trait Agents: Send + Sync {
         id: &'a SpaceId,
         runs: &'a (dyn Fn(&RunningAgent) -> bool + Send + Sync),
     ) -> BoxFuture<'a, Result<bool>>;
+
+    /// The workspaces whose agent the daemon tracks now.
+    fn running_agent_workspaces(&self) -> BoxFuture<'_, Vec<SpaceId>>;
+
+    /// The spaces with an agent of their own.
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
+
+    /// Queue `alert` for the agents of the space `id`; its ID.
+    fn queue_alert<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> BoxFuture<'a, Result<i64>>;
+
+    /// Queue Shoal's `message` of `kind` for the agents of the space `id`.
+    fn queue_agent_message<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The registered repositories and the settings of the spaces in them.
@@ -670,10 +694,22 @@ pub trait Repositories: Send + Sync {
         &'a self,
         workspace: &'a Workspace,
     ) -> BoxFuture<'a, Result<Effective>>;
+
+    /// The registered repository `selector` names.
+    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>>;
+
+    /// Every registered repository.
+    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
+
+    /// The settings of a space in the repository `id`, or of a space
+    /// without one, after the repository's layers.
+    fn space_settings_in<'a>(
+        &'a self,
+        id: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Effective>>;
 }
 
-/// The machines of the hub this machine is in. Coordination's interface
-/// asks for them too.
+/// The machines of the hub this machine is in.
 pub trait Hub: Send + Sync {
     /// Returns the answer `machine` gives once it took the file.
     fn deliver_file<'a>(
@@ -804,6 +840,28 @@ pub trait Hub: Send + Sync {
     ) -> BoxFuture<'a, Result<bool>>;
 
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>>;
+
+    /// Whether the space `id` runs on another machine.
+    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
+
+    /// The spaces of other machines that the space `root` reaches.
+    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>>;
+
+    /// Whether `caller` reaches the space `id` of another machine.
+    fn reaches_elsewhere<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<bool>>;
+
+    /// Send `operation` from `caller` to `machine`; its answer, or a
+    /// failure at once while that machine is offline.
+    fn ask_machine<'a>(
+        &'a self,
+        machine: &'a Member,
+        operation: Operation,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Body>>;
 }
 
 /// The CI jobs this machine's runner runs in workspaces.
@@ -1104,18 +1162,12 @@ pub enum ReviewGate {
 /// Everything the spaces need of the rest of the daemon. Each operation that
 /// reaches beyond the spaces takes it.
 pub trait Daemon:
-    shoal_coordination::daemon::Daemon
-    + Operations
-    + Links
-    + Agents
-    + Repositories
-    + Hub
-    + Runner
-    + Reviews
-    + Leases
-    + Demos
+    Operations + Links + Agents + Repositories + Hub + Runner + Reviews + Leases + Demos
 {
     fn spaces(&self) -> &Spaces;
 
     fn coordination(&self) -> &Coordination;
+
+    /// The rest of the daemon as coordination's operations take it.
+    fn coordination_daemon(&self) -> &dyn shoal_coordination::daemon::Daemon;
 }

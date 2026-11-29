@@ -126,7 +126,7 @@ impl Spaces {
         let turn = self.marked_turn(daemon, caller, &space).await?;
         let thread = daemon
             .coordination()
-            .chat_post_thread(daemon, caller, &space, number)
+            .chat_post_thread(daemon.coordination_daemon(), caller, &space, number)
             .await?;
         self.mark_turn(turn, Mark::Post(thread.id)).await
     }
@@ -168,7 +168,7 @@ impl Spaces {
             Mark::Post(thread) => {
                 daemon
                     .coordination()
-                    .post_marked(daemon, &space, thread, message)
+                    .post_marked(daemon.coordination_daemon(), &space, thread, message)
                     .await
             }
             Mark::Alert(alert) => {
@@ -216,7 +216,7 @@ impl Spaces {
             .await?;
         daemon
             .coordination()
-            .announce_threads(daemon, delivered)
+            .announce_threads(daemon.coordination_daemon(), delivered)
             .await;
         // The prompt answers a post the turn marked; an alert goes unsent.
         if let Some((Mark::Alert(_), shown)) = dropped {

@@ -36,10 +36,6 @@ impl Spaces for Manager {
         Box::pin(self.spaces.space_by_id(id))
     }
 
-    fn select_space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
-        Box::pin(self.spaces.space(selector))
-    }
-
     fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
         self.signals.watch_agents()
     }

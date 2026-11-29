@@ -181,4 +181,19 @@ impl shoal_spaces::daemon::Repositories for Manager {
                 .workspace_settings_with_templates(self, workspace),
         )
     }
+
+    fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
+        Box::pin(self.repositories.repository(selector))
+    }
+
+    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
+        Box::pin(self.repositories.list())
+    }
+
+    fn space_settings_in<'a>(
+        &'a self,
+        id: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Effective>> {
+        Box::pin(self.repositories.space_settings_in(id))
+    }
 }

@@ -55,7 +55,7 @@ impl Spaces {
         let kind = AlertKind::PreparationFailed;
         if let Err(error) = daemon
             .coordination()
-            .record_notification(daemon, about, kind, message)
+            .record_notification(daemon.coordination_daemon(), about, kind, message)
             .await
         {
             log!("preparation failure of {name} not reported: {error:#}");

@@ -21,6 +21,7 @@ impl Coordination {
     ) -> Result<ItemNumber> {
         let own = match (number, caller) {
             (ThreadNumber::Own(_), Some(caller)) => daemon
+                .spaces()
                 .find_space(&caller.space_id)
                 .await?
                 .map(|space| space.number),
@@ -216,14 +217,18 @@ impl Coordination {
     ) -> Result<ThreadSpace> {
         let selector = SpaceSelector::id(&caller.space_id);
         Ok(ThreadSpace::located(
-            daemon.space_anywhere(&selector).await?,
+            daemon.spaces().space_anywhere(&selector).await?,
         ))
     }
 
     /// The space `id`, here or on another machine, by the number and name
     /// it has there, or by its ID alone while the hub cannot be asked.
     pub(super) async fn named_space(&self, daemon: &dyn Daemon, id: SpaceId) -> ThreadSpace {
-        match daemon.space_anywhere(&SpaceSelector::id(&id)).await {
+        match daemon
+            .spaces()
+            .space_anywhere(&SpaceSelector::id(&id))
+            .await
+        {
             Ok(located) => ThreadSpace::located(located),
             Err(error) => {
                 crate::log!("space {id} is named by its ID: {error:#}");

@@ -229,10 +229,6 @@ impl Spaces for StandIn {
         none("spaces")
     }
 
-    fn select_space<'a>(&'a self, _: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
-        none("spaces")
-    }
-
     fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
         tokio::sync::watch::channel(0).1
     }

@@ -162,9 +162,12 @@ impl Spaces {
                 self.cleanup_removals.push(space.name);
             }
             let notice = space.removal_notice(cleanup);
-            (daemon
-                .coordination()
-                .notify_about(daemon, about, AlertKind::SpaceRemoved, notice))
+            (daemon.coordination().notify_about(
+                daemon.coordination_daemon(),
+                about,
+                AlertKind::SpaceRemoved,
+                notice,
+            ))
             .await;
             return Ok(());
         };
@@ -176,9 +179,12 @@ impl Spaces {
         );
         let recorded = self.record_retention(daemon, space, cleanup, error).await;
         let notice = format!("{} retained the {}: {error:#}", cleanup.name(), space.kind);
-        (daemon
-            .coordination()
-            .notify_about(daemon, about, AlertKind::CleanupFailed, notice))
+        (daemon.coordination().notify_about(
+            daemon.coordination_daemon(),
+            about,
+            AlertKind::CleanupFailed,
+            notice,
+        ))
         .await;
         recorded
     }

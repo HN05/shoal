@@ -132,8 +132,13 @@ fn is_fixed_finding(thread: &Thread, workspace: &SpaceId) -> bool {
         .holder
         .space()
         .is_some_and(|holder| holder.id == *workspace);
-    let shoals = thread.kind == ThreadKind::Review && thread.opener == Sender::Shoal;
-    shoals && fixed && held
+    is_finding(thread) && fixed && held
+}
+
+/// Whether `thread` is a finding of Shoal's reviewer: a `review` thread
+/// Shoal opened.
+pub fn is_finding(thread: &Thread) -> bool {
+    thread.kind == ThreadKind::Review && thread.opener == Sender::Shoal
 }
 
 /// Delete the threads of review `review`, which its writer cancelled while

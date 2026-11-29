@@ -49,14 +49,14 @@ impl Coordination {
         caller: &Caller,
         named: &SpaceSelector,
     ) -> Result<SpaceId> {
-        if daemon.names_vouched_own(caller, named) {
+        if caller.names_vouched_own(named) {
             return Ok(caller.space_id.clone());
         }
-        let id = daemon.space_id_anywhere(named).await?;
-        match daemon.find_space(&id).await? {
+        let id = daemon.spaces().space_anywhere(named).await?.id().clone();
+        match daemon.spaces().find_space(&id).await? {
             Some(space) => self.ensure_reaches(daemon, caller, &space).await?,
             None => ensure!(
-                daemon.reaches_elsewhere(caller, &id).await?,
+                daemon.hub().reaches_elsewhere(caller, &id).await?,
                 "space {named} is outside this space's scope"
             ),
         }
@@ -71,7 +71,7 @@ impl Coordination {
         caller: &Caller,
         source: &mut crate::protocol::CopySource,
     ) -> Result<()> {
-        let workspace = daemon.workspace(&source.workspace).await.context(
+        let workspace = daemon.spaces().workspace(&source.workspace).await.context(
             "workspace processes copy only existing workspaces; ask the user to start from a removed workspace's checkpoint",
         )?;
         ensure!(
@@ -89,7 +89,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
     ) -> Result<Vec<Repository>> {
-        let mut repositories = daemon.repositories().await?;
+        let mut repositories = daemon.repositories().repositories().await?;
         if let Some(caller) = caller
             && let Some(own) = self.caller_repository(daemon, caller).await?
         {
@@ -107,13 +107,13 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
     ) -> Result<Option<HubView>> {
-        let Some(mut view) = daemon.repositories_view().await? else {
+        let Some(mut view) = daemon.hub().repositories_view().await? else {
             return Ok(None);
         };
         if let Some(caller) = caller
             && let Some(own) = self.caller_repository(daemon, caller).await?
         {
-            let own = daemon.repository(own.into()).await?;
+            let own = daemon.repositories().repository(own.into()).await?;
             let origin = shoal_core::repository::identity(&own.source).await?;
             (view.directory.repositories)
                 .retain(|listed| origin.is_some() && listed.repository.repository.origin == origin);
@@ -128,7 +128,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
-        let space = daemon.space_by_id(&caller.space_id).await?;
+        let space = daemon.spaces().space_by_id(&caller.space_id).await?;
         Ok(space.repository_id.as_ref().cloned())
     }
 
@@ -140,7 +140,7 @@ impl Coordination {
         caller: Option<&Caller>,
     ) -> Result<Vec<Space>> {
         let visible = self.visible_spaces(daemon, caller).await?;
-        daemon.find_spaces(target, visible).await
+        daemon.spaces().find_spaces(target, visible).await
     }
 
     /// `space`, which must be the caller's own; `refusal` says why
@@ -152,9 +152,9 @@ impl Coordination {
         space: &'a mut SpaceSelector,
         refusal: &str,
     ) -> Result<&'a mut SpaceSelector> {
-        if !daemon.names_vouched_own(caller, space) {
+        if !caller.names_vouched_own(space) {
             ensure!(
-                daemon.space(space).await?.id == caller.space_id,
+                daemon.spaces().space(space).await?.id == caller.space_id,
                 "{refusal}"
             );
         }
@@ -173,7 +173,7 @@ impl Coordination {
         refusal: &str,
     ) -> Result<&'a mut SpaceSelector> {
         ensure!(
-            daemon.space(space).await?.id != caller.space_id,
+            daemon.spaces().space(space).await?.id != caller.space_id,
             "{refusal}"
         );
         Ok(space)
@@ -190,7 +190,7 @@ impl Coordination {
         const REFUSAL: &str =
             "scoped processes restore the agents of the spaces below their own, not their own";
         let space = self.workspace_below(daemon, caller, space, REFUSAL).await?;
-        self.ensure_reaches(daemon, caller, &daemon.space(space).await?)
+        self.ensure_reaches(daemon, caller, &daemon.spaces().space(space).await?)
             .await?;
         Ok(space)
     }
@@ -225,7 +225,7 @@ impl Coordination {
         selector: &SpaceSelector,
         takes: bool,
     ) -> Result<bool> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         if !self.user_holds_below(daemon, &space.id).await? {
             return Ok(false);
         }
@@ -259,7 +259,7 @@ impl Coordination {
     /// Whether the user holds the space `id` or one below it.
     async fn user_holds_below(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         for id in self.subtree(id).await? {
-            if daemon.user_holds(&id).await? {
+            if daemon.holds().user_holds(&id).await? {
                 return Ok(true);
             }
         }
@@ -295,10 +295,10 @@ impl Coordination {
         caller: Option<&Caller>,
     ) -> Result<Vec<Space>> {
         let root = self.reach_root(caller).await?;
-        let mut spaces = daemon.spaces_within(root.as_ref()).await?;
+        let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
         if let Some(root) = &root {
-            if let Some(home) = daemon.chat_home(root).await? {
-                spaces.push(daemon.space_by_id(&home).await?);
+            if let Some(home) = daemon.spaces().chat_home(root).await? {
+                spaces.push(daemon.spaces().space_by_id(&home).await?);
             }
             spaces.sort_by_key(|space| space.id != *root);
         }
@@ -352,7 +352,7 @@ impl Coordination {
     /// The agent queue every caller sees: all of it, since positions,
     /// limits and what holds an entry back are machine-wide.
     pub async fn visible_queue(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
-        daemon.queue_entries().await
+        daemon.queue().queue_entries().await
     }
 
     /// The agent queue entries `caller` may act on: those its scope reaches
@@ -365,7 +365,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
     ) -> Result<Vec<QueueEntry>> {
-        let mut entries = daemon.queue_entries().await?;
+        let mut entries = daemon.queue().queue_entries().await?;
         let Some(caller) = caller else {
             return Ok(entries);
         };
@@ -373,7 +373,7 @@ impl Coordination {
         let Some(reached) = self.reached_spaces(daemon, Some(caller)).await? else {
             return Ok(entries);
         };
-        let parents = daemon.launch_parents(&entries);
+        let parents = daemon.queue().launch_parents(&entries);
         entries
             .retain(|entry| reached_through(entry, &parents).any(|space| reached.contains(space)));
         Ok(entries)
@@ -422,7 +422,7 @@ impl Coordination {
         .with_context(|| format!("queue entry {id} is outside this space's scope"))?;
         let own = match start {
             WorkspaceStart::Workspace(workspace) => {
-                entry.opens.as_ref() == Some(&daemon.space(workspace).await?.id)
+                entry.opens.as_ref() == Some(&daemon.spaces().space(workspace).await?.id)
             }
             _ => false,
         };
@@ -438,10 +438,10 @@ impl Coordination {
         caller: &Caller,
         entry: &QueueEntryId,
     ) -> Result<()> {
-        let Some(started) = daemon.started_launch(entry).await? else {
+        let Some(started) = daemon.queue().started_launch(entry).await? else {
             return Ok(());
         };
-        let space = daemon.space(&SpaceSelector::id(&started)).await?;
+        let space = daemon.spaces().space(&SpaceSelector::id(&started)).await?;
         self.ensure_reaches(daemon, caller, &space).await
     }
 
@@ -479,7 +479,7 @@ impl Coordination {
         let workspace = self
             .workspace_below(daemon, caller, workspace, WORKER_REFUSAL)
             .await?;
-        let space = daemon.space(workspace).await?;
+        let space = daemon.spaces().space(workspace).await?;
         self.ensure_reaches(daemon, caller, &space).await?;
         *workspace = SpaceSelector::id(&space.id);
         Ok(())
@@ -502,7 +502,7 @@ impl Coordination {
         let target = self
             .workspace_below(daemon, caller, workspace, WORKER_REFUSAL)
             .await?;
-        self.ensure_reaches(daemon, caller, &daemon.space(target).await?)
+        self.ensure_reaches(daemon, caller, &daemon.spaces().space(target).await?)
             .await?;
         let giver = Some(caller);
         (self.ensure_agent_held(daemon, giver, target, &mode, given)).await?;
@@ -519,7 +519,11 @@ impl Coordination {
         repository: &Selector,
         refusal: &str,
     ) -> Result<Selector> {
-        let selected = daemon.repository(repository.clone()).await?.id;
+        let selected = daemon
+            .repositories()
+            .repository(repository.clone())
+            .await?
+            .id;
         let own = self.caller_repository(daemon, caller).await?;
         ensure!(own.is_none_or(|own| own == selected), "{refusal}");
         Ok(selected.into())

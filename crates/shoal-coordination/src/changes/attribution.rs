@@ -124,7 +124,7 @@ impl Coordination {
         selector: &SpaceSelector,
         number: Option<ThreadNumber>,
     ) -> Result<Option<Thread>> {
-        let space = daemon.space(selector).await?.id;
+        let space = daemon.spaces().space(selector).await?.id;
         let thread = match number {
             Some(number) => Some(
                 self.receiving_thread(daemon, caller, number, [&space])
@@ -145,7 +145,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Option<Thread>> {
-        let space = daemon.space(selector).await?.id;
+        let space = daemon.spaces().space(selector).await?.id;
         let Some(id) = (self.store)
             .read(move |tx| records::current_thread(tx, &space))
             .await?
@@ -166,8 +166,9 @@ impl Coordination {
         numbers: &[ChangeNumber],
     ) -> Result<Vec<(SpaceId, u32)>> {
         let own = match (space, caller) {
-            (Some(selector), _) => Some(daemon.space(selector).await?.number),
+            (Some(selector), _) => Some(daemon.spaces().space(selector).await?.number),
             (None, Some(caller)) => daemon
+                .spaces()
                 .find_space(&caller.space_id)
                 .await?
                 .map(|space| space.number),
@@ -176,7 +177,7 @@ impl Coordination {
         let mut named = Vec::new();
         for number in numbers {
             let (space, number) = number.resolve(own)?;
-            let space = daemon.space(&SpaceSelector::Number(space)).await?;
+            let space = daemon.spaces().space(&SpaceSelector::Number(space)).await?;
             if let Some(caller) = caller {
                 ensure!(
                     self.reaches(daemon, caller, &space.id).await?,

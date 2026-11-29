@@ -339,4 +339,30 @@ impl shoal_spaces::daemon::Agents for Manager {
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.turn_ended(id, runs))
     }
+
+    fn running_agent_workspaces(&self) -> BoxFuture<'_, Vec<SpaceId>> {
+        Box::pin(self.agents.running_agent_workspaces())
+    }
+
+    fn own_agents(&self) -> BoxFuture<'_, Result<shoal_store::tree::OwnAgents>> {
+        Box::pin(self.agents.own_agents())
+    }
+
+    fn queue_alert<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        alert: crate::daemon::alerts::NewAlert,
+        for_user: bool,
+    ) -> BoxFuture<'a, Result<i64>> {
+        Box::pin(self.agents.queue_alert(id, alert, for_user))
+    }
+
+    fn queue_agent_message<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.queue_agent_message(id, kind, message))
+    }
 }

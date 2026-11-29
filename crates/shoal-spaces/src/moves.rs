@@ -154,7 +154,12 @@ impl Spaces {
         for message in messages {
             daemon
                 .coordination()
-                .notify(daemon, None, AlertKind::MoveFinished, message)
+                .notify(
+                    daemon.coordination_daemon(),
+                    None,
+                    AlertKind::MoveFinished,
+                    message,
+                )
                 .await;
         }
     }
@@ -186,7 +191,7 @@ impl Spaces {
                 Ok(space) => {
                     daemon
                         .coordination()
-                        .ensure_reaches(daemon, caller, &space)
+                        .ensure_reaches(daemon.coordination_daemon(), caller, &space)
                         .await?;
                     repository = repository.or(space.repository_id);
                 }
@@ -195,7 +200,7 @@ impl Spaces {
         }
         daemon
             .coordination()
-            .administer(daemon, caller, order, repository)
+            .administer(daemon.coordination_daemon(), caller, order, repository)
             .await
     }
 }

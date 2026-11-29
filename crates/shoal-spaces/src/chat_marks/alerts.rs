@@ -139,7 +139,7 @@ impl Spaces {
         Ok(
             match daemon
                 .coordination()
-                .route_up(daemon, &space.id, Source::Agent)
+                .route_up(daemon.coordination_daemon(), &space.id, Source::Agent)
                 .await?
             {
                 Recipients::User => MarkedRecipients::User,
@@ -174,13 +174,19 @@ impl Spaces {
         } = alert;
         daemon
             .coordination()
-            .scope_alert_target(daemon, &caller, &mut to)
+            .scope_alert_target(daemon.coordination_daemon(), &caller, &mut to)
             .await?;
         let text = alert_text(&to, message.as_deref());
         let sent = held_as_sent(
             daemon
                 .coordination()
-                .send_alert(daemon, Some(&caller), to, text, attachments)
+                .send_alert(
+                    daemon.coordination_daemon(),
+                    Some(&caller),
+                    to,
+                    text,
+                    attachments,
+                )
                 .await,
         )?;
         let here = recorded_here(&recipients, sent);

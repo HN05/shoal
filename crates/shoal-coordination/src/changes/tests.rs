@@ -18,7 +18,10 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
-    let inner = stand_in::Fixture::new().await;
+    let inner = stand_in::Fixture::supplying(|daemon| {
+        daemon.turn_records = Box::new(stand_in::turns::Idle);
+    })
+    .await;
     shoal_core::test_support::repository(inner.root.path(), "work");
     let workspace = inner.workspace("work", None).await;
     let agent = Caller::of_space(workspace.id.clone());

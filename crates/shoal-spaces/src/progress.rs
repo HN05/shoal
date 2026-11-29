@@ -305,9 +305,13 @@ impl Spaces {
             blockers.join("; ")
         );
         let kind = AlertKind::SpaceBlocked;
-        (daemon
-            .coordination()
-            .notify_space(daemon, &space.name, &space.id, kind, message))
+        (daemon.coordination().notify_space(
+            daemon.coordination_daemon(),
+            &space.name,
+            &space.id,
+            kind,
+            message,
+        ))
         .await;
     }
 

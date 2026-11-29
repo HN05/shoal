@@ -42,11 +42,11 @@ impl Spaces {
             };
             daemon
                 .coordination()
-                .ensure_reaches(daemon, caller, &space)
+                .ensure_reaches(daemon.coordination_daemon(), caller, &space)
                 .await?;
             daemon
                 .coordination()
-                .authorize_held_removal(daemon, caller, &selector, false)
+                .authorize_held_removal(daemon.coordination_daemon(), caller, &selector, false)
                 .await?;
         }
         Ok(())

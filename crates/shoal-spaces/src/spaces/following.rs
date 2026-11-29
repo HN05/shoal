@@ -232,7 +232,7 @@ impl Client<'_> {
         match self
             .daemon
             .coordination()
-            .still_scoped(self.daemon, self.scope.as_ref())
+            .still_scoped(self.daemon.coordination_daemon(), self.scope.as_ref())
             .await?
         {
             true => Ok(()),

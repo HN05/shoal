@@ -32,7 +32,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
     ) -> Result<Vec<Workspace>> {
-        let spaces = daemon.coordination().visible_spaces(daemon, caller).await?;
+        let spaces = daemon
+            .coordination()
+            .visible_spaces(daemon.coordination_daemon(), caller)
+            .await?;
         Ok((spaces.into_iter())
             .filter_map(|space| space.into_workspace().ok())
             .collect())

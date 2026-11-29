@@ -72,9 +72,11 @@ impl Spaces {
     /// In the space's own repository, or for a chat without one in the
     /// global config.
     async fn status_permissions(&self, daemon: &dyn Daemon, space: &Space) -> Result<Permissions> {
-        (daemon
-            .coordination()
-            .space_permissions(daemon, &space.id, space.repository_id.as_ref()))
+        (daemon.coordination().space_permissions(
+            daemon.coordination_daemon(),
+            &space.id,
+            space.repository_id.as_ref(),
+        ))
         .await
     }
 

@@ -57,7 +57,7 @@ impl Coordination {
         for_user: bool,
     ) -> Result<Listing> {
         let space = match selector {
-            Some(selector) => Some(daemon.space(selector).await?.id),
+            Some(selector) => Some(daemon.spaces().space(selector).await?.id),
             None => None,
         };
         let kept = match state {
@@ -131,7 +131,7 @@ impl Coordination {
         number: ItemNumber,
         linked: bool,
     ) -> Result<Thread> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let thread = (self.readable_thread(daemon, caller, ThreadNumber::Full(number))).await?;
         let id = thread.id;
         let changed = self
@@ -159,7 +159,7 @@ impl Coordination {
         item: u32,
         after: i64,
     ) -> Result<Thread> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let mut checked = false;
         // Subscribe before reading, so a post in between still wakes.
         let mut changed = self.signals.watch_threads();

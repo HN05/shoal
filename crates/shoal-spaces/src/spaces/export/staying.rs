@@ -36,7 +36,10 @@ impl Spaces {
         (self.store)
             .write(move |tx| move_up(tx, &moving, above.as_ref(), &held))
             .await?;
-        daemon.coordination().pass_on_from(daemon, &leaving).await
+        daemon
+            .coordination()
+            .pass_on_from(daemon.coordination_daemon(), &leaving)
+            .await
     }
 
     /// They keep the space they are below once it runs on the joined machine
