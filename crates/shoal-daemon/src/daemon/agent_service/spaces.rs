@@ -212,10 +212,6 @@ impl Spaces for Manager {
         )
     }
 
-    fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.verify_space(self, space))
-    }
-
     fn prove_execution_ended<'a>(
         &'a self,
         id: &'a SpaceId,

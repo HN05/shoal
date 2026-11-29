@@ -187,10 +187,6 @@ pub trait Spaces: Send + Sync {
         given: &'a PermissionsConfig,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Refuse `space` while it cannot be read as recorded, such as a
-    /// workspace whose worktree moved.
-    fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
-
     /// Clear `execution`, which a daemon restart or a stop Shoal could not
     /// prove left unknown in the workspace `id`, once a repair proves that
     /// none of its processes remain; whether it cleared it.
@@ -708,12 +704,6 @@ pub trait Records: Send + Sync {
     /// Forget the commands the agent of the space `id` left running, which
     /// no hook reports the end of once it is idle.
     fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
-
-    fn stop_recorded(&self, db: &Connection, id: &ExecutionId) -> Result<bool>;
-
-    /// Wake the agent of the space `id` if it is asleep: the restores Shoal
-    /// queued on its own for it wait only for their turn in the agent queue.
-    fn wake_asleep(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     /// Whether the agent of the space `id`, or of a space below it whose
     /// activity it receives while the spaces `own` have agents of their

@@ -6,7 +6,7 @@ use shoal_store::Write;
 
 use crate::{
     Agents,
-    daemon::{Daemon, Records},
+    daemon::Daemon,
     state::{AgentState, Sleep},
     time::UnixTime,
     wake_timers,
@@ -77,7 +77,6 @@ fn check(sleep: Option<Sleep>, timer: Option<&WakeTimer>) -> Result<()> {
 /// and cancel its timer; how long it then sleeps, and when its timer fires.
 fn record(
     tx: &Write<'_>,
-    records: &dyn Records,
     id: &SpaceId,
     sleep: Option<Sleep>,
     timer: Option<WakeTimer>,
@@ -86,7 +85,7 @@ fn record(
     match (sleep, timer) {
         (None, _) => {
             wake_timers::cancel(tx, id)?;
-            records.wake_asleep(tx, id)?;
+            crate::queue::asleep::wake(tx, id)?;
         }
         (Some(_), Some(timer)) => wake_timers::set(tx, id, &timer)?,
         (Some(_), None) => {}
@@ -110,9 +109,8 @@ impl Agents {
         let space = daemon.space(selector).await?;
         let idle_wake_minutes = self.idle_wake_minutes(daemon, &space).await?;
         let (id, timer_set) = (space.id.to_owned(), timer.is_some());
-        let records = self.records.clone();
         let (sleep, wake_at) = (self.store)
-            .write(move |tx| record(tx, &*records, &id, sleep, timer))
+            .write(move |tx| record(tx, &id, sleep, timer))
             .await?;
         if timer_set {
             self.signals.set_wake_timer();

@@ -17,7 +17,6 @@ use shoal_store::WORKSPACE_COLUMNS;
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
     daemon::{
-        agent_queue, agents,
         approvals::{self, ApprovalRequest},
         changes, links, progress, ready_marks,
         removing::Removing,
@@ -34,14 +33,6 @@ pub(crate) struct AgentRecords;
 impl Records for AgentRecords {
     fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         changes::records::end_commands(tx, id)
-    }
-
-    fn stop_recorded(&self, db: &Connection, id: &ExecutionId) -> Result<bool> {
-        agents::stop_recorded(db, id)
-    }
-
-    fn wake_asleep(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {
-        agent_queue::asleep::wake(db, id)
     }
 
     fn receives_open_pr_activity(

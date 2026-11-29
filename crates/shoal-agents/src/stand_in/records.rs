@@ -49,18 +49,6 @@ impl Records for StandInRecords {
         Ok(())
     }
 
-    fn stop_recorded(&self, db: &Connection, id: &ExecutionId) -> Result<bool> {
-        Ok(db.query_row(
-            "SELECT EXISTS (SELECT 1 FROM agent_stops WHERE execution_id=?1)",
-            [id],
-            |row| row.get(0),
-        )?)
-    }
-
-    fn wake_asleep(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
-        Ok(())
-    }
-
     fn receives_open_pr_activity(
         &self,
         _: &Connection,

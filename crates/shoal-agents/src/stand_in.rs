@@ -353,10 +353,6 @@ impl Spaces for StandIn {
         Box::pin(async { Ok(()) })
     }
 
-    fn verify_space<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn prove_execution_ended<'a>(
         &'a self,
         _: &'a SpaceId,

@@ -759,7 +759,7 @@ fn save(
     }
     let recorded = recorded(tx, &report.space)?;
     let starts = report.starts_turn(recorded.as_ref());
-    if starts && report.state == AgentState::Working && stopped(tx, records, report)? {
+    if starts && report.state == AgentState::Working && stopped(tx, report)? {
         return Ok(None);
     }
     let changed = write_state(tx, report, starts)?;
@@ -782,9 +782,9 @@ fn save(
 
 /// Whether Shoal decided to stop the agent `report` comes from, whose turn
 /// then waits for its restore.
-fn stopped(db: &Connection, records: &dyn Records, report: &Report) -> Result<bool> {
+fn stopped(db: &Connection, report: &Report) -> Result<bool> {
     match &report.execution {
-        Some(execution) => records.stop_recorded(db, execution),
+        Some(execution) => crate::control::stop_recorded(db, execution),
         None => Ok(false),
     }
 }
