@@ -3,18 +3,29 @@ use anyhow::Result;
 
 use crate::{
     cli::{
-        args::repository::RepositoryArgs, client, commands::items::select_repo_context,
-        context::Context,
+        args::repository::{LabelsArgs, RepositoryArgs},
+        client,
+        commands::items::select_repo_context,
+        context::CommandContext,
+        leaf::LeafCommand,
     },
     forge::conventions::labels::Label,
 };
 
-pub(super) async fn labels(ctx: &Context, repository: RepositoryArgs) -> Result<i32> {
+impl LeafCommand for LabelsArgs {
+    const PATH: &'static [&'static str] = &["repo", "labels"];
+    type Output = Vec<Label>;
+}
+
+pub(super) async fn labels(
+    ctx: &CommandContext<LabelsArgs>,
+    repository: RepositoryArgs,
+) -> Result<i32> {
     let target = select_repo_context(ctx, repository.repo).await?;
     let labels = ctx
         .progress("Reading labels", client::labels(&ctx.paths, target))
         .await?;
-    ctx.show(&labels, |labels| render(labels))?;
+    ctx.show(labels, |labels| render(labels))?;
     Ok(0)
 }
 fn render(labels: &[Label]) {

@@ -13,7 +13,7 @@ use shoal_core::test_support::pins::pin;
 use super::{LeafCommand, Printed};
 use crate::cli::{
     Cli,
-    args::{approvals, hub, internal, service, sessions, space},
+    args::{approvals, hub, integration, internal, repository, run, service, sessions, space},
 };
 
 mod not_moved;
@@ -58,6 +58,10 @@ pins! {
     daemon_restart: service::DaemonRestartArgs => samples::daemon::exited(),
     daemon_start: service::DaemonStartArgs => samples::daemon::started(),
     daemon_stop: service::DaemonStopArgs => samples::daemon::exited(),
+    forge_api: repository::ApiArgs => samples::forge::responses(),
+    forge_capabilities: repository::CapabilitiesArgs => samples::forge::capabilities(),
+    forge_download: repository::DownloadArgs => samples::forge::written(),
+    forge_reactions: repository::ReactionsArgs => samples::forge::reactions(),
     hub_join: hub::JoinArgs => samples::hub::memberships(),
     hub_leave: hub::HubLeaveArgs => samples::hub::left(),
     hub_ls: hub::HubLsArgs => samples::hub::overviews(),
@@ -67,6 +71,19 @@ pins! {
     internal_env: internal::EnvArgs => samples::environment::exported(),
     internal_events: internal::EventsArgs => samples::events::items(),
     log: space::LogArgs => samples::log::entries(),
+    repo_add: repository::RepoAddArgs => samples::repositories::repositories(),
+    repo_config: repository::RepoConfigArgs => samples::repositories::local_configs(),
+    repo_labels: repository::LabelsArgs => samples::forge::labels(),
+    repo_ls: repository::RepoLsArgs => samples::repositories::listed(),
+    repo_move: repository::RepoMoveArgs => samples::repositories::moved(),
+    repo_rename: repository::RepoRenameArgs => samples::repositories::repositories(),
+    repo_rm: repository::RepoRmArgs => samples::repositories::removed(),
+    repo_share: repository::RepoShareArgs => samples::repositories::repositories(),
+    repo_sync: repository::RepoSyncArgs => samples::repositories::synced(),
+    repo_unshare: repository::RepoUnshareArgs => samples::repositories::repositories(),
+    run: run::RunArgs => samples::configured::definitions(),
+    skill: integration::SkillArgs => samples::skill::skills(),
+    skill_install: integration::SkillInstallArgs => samples::skill::installed(),
     update: service::UpdateArgs => samples::daemon::updates(),
 }
 
@@ -86,6 +103,9 @@ fn wire() -> BTreeSet<String> {
 /// Commands that print no JSON, only text or nothing, which no pin holds.
 fn text() -> BTreeSet<String> {
     paths![
+        integration::ShellCompletionsArgs,
+        integration::ShellInitArgs,
+        integration::ShellRecoverArgs,
         internal::ApprovalRowsArgs,
         internal::AttachWorkerArgs,
         internal::ChangeArgs,
@@ -114,6 +134,7 @@ fn text() -> BTreeSet<String> {
         internal::UnmergeWorkerArgs,
         internal::WakeArgs,
         internal::WorktreeCreateArgs,
+        repository::RepoMenuArgs,
         service::DaemonConnectArgs,
         service::DaemonRunArgs,
     ]

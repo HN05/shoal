@@ -2,10 +2,7 @@
 use crate::paths::PathsExt;
 mod record;
 
-use crate::client::output::{
-    self,
-    skill::{Installed, Skill, SkillFile},
-};
+use crate::client::output::skill::{Installed, Skill, SkillFile};
 use crate::fsutil::atomic::{self, Permissions, ReplaceOptions};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,14 +15,25 @@ use anyhow::{Context, Result, ensure};
 
 use crate::{
     cli::{
-        args::integration::SkillCommand,
-        context,
+        args::integration::{SkillArgs, SkillCommand, SkillInstallArgs},
+        context::{self, json_line},
+        leaf::LeafCommand,
         ui::{self, ModifiedSkillChoice},
     },
     paths::Paths,
     tools::Tool,
 };
 use record::{Entry, Record};
+
+impl LeafCommand for SkillArgs {
+    const PATH: &'static [&'static str] = &["skill"];
+    type Output = Skill;
+}
+
+impl LeafCommand for SkillInstallArgs {
+    const PATH: &'static [&'static str] = &["skill", "install"];
+    type Output = Installed;
+}
 
 const SKILLS: [(&str, &str); 1] = [("shoal", include_str!("skill/shoal.md"))];
 
@@ -36,14 +44,14 @@ pub(super) fn run(
     json_output: bool,
     state_dir: Option<PathBuf>,
 ) -> Result<i32> {
-    let Some(SkillCommand::Install { agent, force }) = command else {
+    let Some(SkillCommand::Install(SkillInstallArgs { agent, force })) = command else {
         let [(name, contents)] = SKILLS;
         if json_output {
             let skill = Skill {
                 name: name.to_owned(),
                 skill: contents.to_owned(),
             };
-            outln!("{}", output::json(&skill)?);
+            outln!("{}", json_line::<SkillArgs, _>(skill)?);
         } else {
             out!("{contents}");
         }
@@ -121,7 +129,10 @@ pub(super) fn run(
         }
     }
     if json_output {
-        outln!("{}", output::json(&Installed { installed, kept })?);
+        outln!(
+            "{}",
+            json_line::<SkillInstallArgs, _>(Installed { installed, kept })?
+        );
     } else if agents.is_empty() {
         outln!("No skill directories found; run `shoal skill install <tool>` to create one");
     }

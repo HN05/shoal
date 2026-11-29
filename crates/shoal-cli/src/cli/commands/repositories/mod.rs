@@ -17,47 +17,41 @@ use anyhow::Result;
 
 use crate::cli::{args::repository::RepoCommand, context::Context};
 
-pub(super) async fn run(ctx: &Context, command: RepoCommand) -> Result<i32> {
+pub(super) async fn run(ctx: Context, command: RepoCommand) -> Result<i32> {
     match command {
-        RepoCommand::Labels(repository) => super::labels::labels(ctx, repository).await,
-        RepoCommand::Sync { repository } => sync::sync(ctx, repository).await,
-        RepoCommand::Config { repository } => configuration::show(ctx, repository).await,
-        RepoCommand::Add {
-            source,
-            name,
-            path,
-            shared,
-        } => registration::add(ctx, source, name, path, shared).await,
-        RepoCommand::Ls => listing::list(ctx).await,
-        RepoCommand::Rename { repository, name } => naming::rename(ctx, repository, name).await,
-        RepoCommand::Share { repository } => sharing::share(ctx, repository, true).await,
-        RepoCommand::Unshare { repository } => sharing::share(ctx, repository, false).await,
-        RepoCommand::Setup {
-            repository,
-            here,
-            agent,
-            model,
-            args,
-        } => {
-            let options = super::repo_setup::Options {
-                here,
-                agent,
-                model: model.into(),
-                args,
-            };
-            super::repo_setup::start(ctx, repository, options).await
+        RepoCommand::Labels(args) => {
+            super::labels::labels(&ctx.typed(&args), args.repository).await
         }
-        RepoCommand::Rm {
-            repository,
-            machine,
-            all,
-            confirmation,
-        } => {
-            let machines = removal::Machines::of(machine, all);
-            removal::remove(ctx, repository, machines, confirmation.yes).await
+        RepoCommand::Sync(args) => sync::sync(&ctx.typed(&args), args.repository).await,
+        RepoCommand::Config(args) => configuration::show(&ctx.typed(&args), args.repository).await,
+        RepoCommand::Add(args) => {
+            let ctx = ctx.typed(&args);
+            registration::add(&ctx, args.source, args.name, args.path, args.shared).await
+        }
+        RepoCommand::Ls(args) => listing::list(&ctx.typed(&args)).await,
+        RepoCommand::Rename(args) => {
+            naming::rename(&ctx.typed(&args), args.repository, args.name).await
+        }
+        RepoCommand::Share(args) => sharing::share(&ctx.typed(&args), args.repository, true).await,
+        RepoCommand::Unshare(args) => {
+            sharing::share(&ctx.typed(&args), args.repository, false).await
+        }
+        RepoCommand::Setup(args) => {
+            let options = super::repo_setup::Options {
+                here: args.here,
+                agent: args.agent,
+                model: args.model.into(),
+                args: args.args,
+            };
+            super::repo_setup::start(&ctx, args.repository, options).await
+        }
+        RepoCommand::Rm(args) => {
+            let ctx = ctx.typed(&args);
+            let machines = removal::Machines::of(args.machine, args.all);
+            removal::remove(&ctx, args.repository, machines, args.confirmation.yes).await
         }
         RepoCommand::Move(args) => {
-            moving::run(ctx, args).await?;
+            moving::run(&ctx.typed(&args), args).await?;
             Ok(0)
         }
     }

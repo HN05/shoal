@@ -41,7 +41,6 @@ use crate::cli::args::{
     workspace::WorkspaceCommand,
 };
 use crate::config::permissions::PermissionKey;
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -85,18 +84,7 @@ pub struct Cli {
 #[command(defer = true)]
 pub enum Command {
     /// List configured commands, run one by name, or run an arbitrary command after --.
-    Run {
-        /// Configured command; omit it to execute the arguments after -- directly.
-        name: Option<String>,
-        /// Workspace to use; defaults to the current workspace or picker.
-        #[arg(short = 'w', long)]
-        workspace: Option<SpaceSelector>,
-        /// Run it now, without waiting for the memory its earlier runs used.
-        #[arg(long)]
-        now: bool,
-        #[arg(last = true)]
-        args: Vec<OsString>,
-    },
+    Run(args::run::RunArgs),
     #[command(flatten)]
     Integration(IntegrationCommand),
     #[command(flatten)]
@@ -221,12 +209,12 @@ impl Command {
             Command::Space(SpaceCommand::Open { .. }) => "open".into(),
             Command::Changes(ChangesCommand::Diff { .. }) => "diff".into(),
             Command::Space(SpaceCommand::Status { .. }) => "status".into(),
-            Command::Run {
+            Command::Run(args::run::RunArgs {
                 name: None, args, ..
-            } if !args.is_empty() => "run".into(),
-            Command::Run {
+            }) if !args.is_empty() => "run".into(),
+            Command::Run(args::run::RunArgs {
                 name: Some(name), ..
-            } => name.clone(),
+            }) => name.clone(),
             _ => return None,
         })
     }
@@ -291,11 +279,16 @@ impl Command {
             Command::Repository(RepositoryCommand::Repo {
                 command:
                     Some(
-                        RepoCommand::Config { repository, .. }
-                        | RepoCommand::Rename { repository, .. }
-                        | RepoCommand::Setup { repository, .. }
-                        | RepoCommand::Rm { repository, .. },
+                        RepoCommand::Config(args::repository::RepoConfigArgs {
+                            repository, ..
+                        })
+                        | RepoCommand::Rename(args::repository::RepoRenameArgs {
+                            repository, ..
+                        })
+                        | RepoCommand::Setup(args::repository::RepoSetupArgs { repository, .. })
+                        | RepoCommand::Rm(args::repository::RepoRmArgs { repository, .. }),
                     ),
+                ..
             }) => repository.as_deref(),
             Command::Lifecycle(LifecycleCommand::Cleanup { args, .. }) => args.repo.as_deref(),
             _ => None,
@@ -315,13 +308,14 @@ impl Command {
             | Command::Repository(RepositoryCommand::Repo {
                 command:
                     Some(
-                        RepoCommand::Setup { .. }
-                        | RepoCommand::Add { .. }
-                        | RepoCommand::Rename { .. }
-                        | RepoCommand::Rm { .. }
+                        RepoCommand::Setup(_)
+                        | RepoCommand::Add(_)
+                        | RepoCommand::Rename(_)
+                        | RepoCommand::Rm(_)
                         | RepoCommand::Move(_)
-                        | RepoCommand::Config { .. },
+                        | RepoCommand::Config(_),
                     ),
+                ..
             })
             | Command::Workspace(WorkspaceCommand::Setup { skip: true, .. })
             | Command::Lifecycle(LifecycleCommand::Cleanup { .. })

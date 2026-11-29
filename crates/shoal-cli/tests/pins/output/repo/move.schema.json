@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "MovedRepository": {
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "repository": {
+          "$ref": "#/$defs/Repository"
+        },
+        "workspace_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repository",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Repository": {
+      "properties": {
+        "contribution": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "last_used": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "shared_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "workspaces_dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "source",
+        "last_used",
+        "name",
+        "workspaces_dir"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/MovedRepository"
+  },
+  "title": "Array_of_MovedRepository",
+  "type": "array"
+}

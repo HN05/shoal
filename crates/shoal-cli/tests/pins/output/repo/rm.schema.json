@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "RemovedRepository": {
+      "properties": {
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "workspace_paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "workspaces_removed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "removed",
+        "repository_id",
+        "path",
+        "workspaces_removed"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/RemovedRepository"
+  },
+  "title": "Array_of_RemovedRepository",
+  "type": "array"
+}

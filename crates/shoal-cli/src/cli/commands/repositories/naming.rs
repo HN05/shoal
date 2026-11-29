@@ -3,12 +3,24 @@ use anyhow::Result;
 
 use super::selection::chosen;
 use crate::{
-    cli::{context::Context, output::Palette, ui},
+    cli::{
+        args::repository::RepoRenameArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
+        output::Palette,
+        ui,
+    },
+    model::Repository,
     repository,
 };
 
+impl LeafCommand for RepoRenameArgs {
+    const PATH: &'static [&'static str] = &["repo", "rename"];
+    type Output = Repository;
+}
+
 pub(super) async fn rename(
-    ctx: &Context,
+    ctx: &CommandContext<RepoRenameArgs>,
     repository: Option<String>,
     name: Option<String>,
 ) -> Result<i32> {
@@ -20,7 +32,7 @@ pub(super) async fn rename(
             "Renamed {}",
             ui::repository_label(&repo, Palette::stdout(ctx.json))
         ),
-        &repo,
+        repo,
     )?;
     Ok(0)
 }

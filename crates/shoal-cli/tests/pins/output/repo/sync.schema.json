@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "PulledBranch": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "previous_commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "skipped": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "branch",
+        "repository_id",
+        "previous_commit",
+        "commit",
+        "updated"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "default_branch": {
+      "$ref": "#/$defs/PulledBranch"
+    },
+    "remote": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    }
+  },
+  "required": [
+    "repository_id",
+    "remote",
+    "default_branch"
+  ],
+  "title": "SyncedRepository",
+  "type": "object"
+}

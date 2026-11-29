@@ -5,18 +5,25 @@ use shoal_client::output::repositories::ListedRepository as Listed;
 
 use super::elsewhere;
 use crate::cli::{
-    context::Context,
+    args::repository::RepoLsArgs,
+    context::CommandContext,
+    leaf::LeafCommand,
     output::{Palette, Style},
     ui,
 };
 
-pub(super) async fn list(ctx: &Context) -> Result<i32> {
+impl LeafCommand for RepoLsArgs {
+    const PATH: &'static [&'static str] = &["repo", "ls"];
+    type Output = Vec<Listed>;
+}
+
+pub(super) async fn list(ctx: &CommandContext<RepoLsArgs>) -> Result<i32> {
     let here = crate::client::repositories::list(&ctx.paths).await?;
     let (others, _) = elsewhere::registered_or_left_out(ctx).await;
     let listed: Vec<Listed> = (here.into_iter().map(Listed::Here))
         .chain(others.into_iter().map(Listed::Elsewhere))
         .collect();
-    ctx.show(&listed, |listed| {
+    ctx.show(listed, |listed| {
         let palette = Palette::stdout(ctx.json);
         for listed in listed {
             outln!("{}", row(listed, palette));

@@ -1,0 +1,22 @@
+[
+  {
+    "installed": [
+      {
+        "agents": [
+          "agents 0"
+        ],
+        "path": "/home/user/src/repo-0/path",
+        "skill": "skill 0"
+      }
+    ],
+    "kept": [
+      {
+        "agents": [
+          "agents 0"
+        ],
+        "path": "/home/user/src/repo-0/path",
+        "skill": "skill 0"
+      }
+    ]
+  }
+]

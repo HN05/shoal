@@ -13,6 +13,8 @@ use crate::{
 pub enum RepositoryCommand {
     /// Register and manage repositories; omit the subcommand for a menu.
     Repo {
+        #[command(flatten)]
+        menu: RepoMenuArgs,
         #[command(subcommand)]
         command: Option<RepoCommand>,
     },
@@ -31,6 +33,29 @@ pub struct RepositoryArgs {
     #[arg(short = 'r', long, value_name = "REPOSITORY")]
     pub repo: Option<String>,
 }
+
+#[derive(Debug, Args)]
+pub struct CapabilitiesArgs {
+    #[command(flatten)]
+    pub repository: RepositoryArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct ReactionsArgs {
+    #[command(flatten)]
+    pub repository: RepositoryArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct LabelsArgs {
+    #[command(flatten)]
+    pub repository: RepositoryArgs,
+}
+
+// `shoal repo` without a subcommand, which opens the repository menu. A doc
+// comment here would replace the command's description.
+#[derive(Debug, Args)]
+pub struct RepoMenuArgs {}
 
 #[derive(Debug, Args)]
 pub struct ApiArgs {
@@ -71,9 +96,9 @@ pub struct DownloadArgs {
 #[command(defer = true)]
 pub enum ForgeCommand {
     /// List what the repository's forge supports.
-    Capabilities(RepositoryArgs),
+    Capabilities(CapabilitiesArgs),
     /// List the reactions the repository's forge allows.
-    Reactions(RepositoryArgs),
+    Reactions(ReactionsArgs),
     /// Send a request to the repository's forge API and print its JSON response.
     ///
     /// Workspace processes send it as the agent account, and only GET unless
@@ -91,91 +116,118 @@ pub enum ForgeCommand {
 #[command(defer = true)]
 pub enum RepoCommand {
     /// List the repository's labels with their descriptions.
-    Labels(RepositoryArgs),
+    Labels(LabelsArgs),
     /// Fetch a repository's remote and fast-forward its default branch.
     ///
     /// Never pushes or changes workspace branches; rebase or merge onto the
     /// updated branch with Git.
-    Sync {
-        /// Registered repository; defaults to the current checkout or workspace.
-        repository: Option<String>,
-    },
+    Sync(RepoSyncArgs),
     /// Show the path and contents of the repository's local config.
-    Config {
-        /// Registered repository; defaults to the current checkout or workspace, else a picker.
-        repository: Option<String>,
-    },
+    Config(RepoConfigArgs),
     /// Register a local checkout (no remote required), or clone a repository URL.
-    Add {
-        source: String,
-        #[arg(long)]
-        name: Option<String>,
-        /// Clone this URL into this exact directory instead of root_dir/<name>/.checkout.
-        #[arg(long)]
-        path: Option<PathBuf>,
-        /// Share it with the other machines of the hub, which register and clone it.
-        #[arg(long)]
-        shared: bool,
-    },
-    Rename {
-        /// Registered repository; defaults to the current checkout or workspace, else a picker.
-        repository: Option<String>,
-        /// New name; omit to enter one.
-        name: Option<String>,
-    },
+    Add(RepoAddArgs),
+    Rename(RepoRenameArgs),
     /// Share a repository with the other machines of the hub, which register and clone it.
-    Share {
-        /// Registered repository; defaults to the current checkout or workspace, else a picker.
-        repository: Option<String>,
-    },
+    Share(RepoShareArgs),
     /// Stop sharing a repository; the other machines keep their registrations.
-    Unshare {
-        /// Registered repository; defaults to the current checkout or workspace, else a picker.
-        repository: Option<String>,
-    },
+    Unshare(RepoUnshareArgs),
     /// Have an agent write the repository's Shoal config in a workspace on
     /// shoal-setup, then commit it or save it locally, as you choose.
-    Setup {
-        /// Registered repository; defaults to the current checkout or workspace, else a picker.
-        repository: Option<String>,
-        /// Run in this terminal instead of a new tab or detached session.
-        #[arg(short = 'H', long)]
-        here: bool,
-        /// Agent to start; defaults to agent.default, otherwise a picker.
-        #[arg(short = 'a', long, value_parser = AgentParser)]
-        agent: Option<Agent>,
-        #[command(flatten)]
-        model: ModelArgs,
-        /// Arguments forwarded to the agent.
-        #[arg(last = true)]
-        args: Vec<OsString>,
-    },
+    Setup(RepoSetupArgs),
     /// Delete a repository checkout and all its Shoal workspaces and resources, on this or other
     /// joined machines.
     ///
     /// Uncommitted and unpushed work is permanently lost.
-    Rm {
-        /// Registered repository, here or on another joined machine; defaults to the current
-        /// checkout or workspace, else a picker.
-        repository: Option<String>,
-        /// Remove it on the joined machine MACHINE names, by the number, name or ID shoal hub
-        /// ls shows; repeatable.
-        #[arg(long, value_name = "MACHINE", conflicts_with = "all")]
-        machine: Vec<String>,
-        /// Remove it on every joined machine that registers it.
-        #[arg(short = 'A', long)]
-        all: bool,
-        #[command(flatten)]
-        confirmation: ConfirmationArgs,
-    },
+    Rm(RepoRmArgs),
     /// Move every repository directory, with its workspaces and clone, and the files of the chats
     /// without a repository into root_dir.
-    Move(MoveArgs),
-    Ls,
+    Move(RepoMoveArgs),
+    Ls(RepoLsArgs),
 }
 
 #[derive(Debug, Args)]
-pub struct MoveArgs {
+pub struct RepoSyncArgs {
+    /// Registered repository; defaults to the current checkout or workspace.
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoConfigArgs {
+    /// Registered repository; defaults to the current checkout or workspace, else a picker.
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoAddArgs {
+    pub source: String,
+    #[arg(long)]
+    pub name: Option<String>,
+    /// Clone this URL into this exact directory instead of root_dir/<name>/.checkout.
+    #[arg(long)]
+    pub path: Option<PathBuf>,
+    /// Share it with the other machines of the hub, which register and clone it.
+    #[arg(long)]
+    pub shared: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoRenameArgs {
+    /// Registered repository; defaults to the current checkout or workspace, else a picker.
+    pub repository: Option<String>,
+    /// New name; omit to enter one.
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoShareArgs {
+    /// Registered repository; defaults to the current checkout or workspace, else a picker.
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoUnshareArgs {
+    /// Registered repository; defaults to the current checkout or workspace, else a picker.
+    pub repository: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoSetupArgs {
+    /// Registered repository; defaults to the current checkout or workspace, else a picker.
+    pub repository: Option<String>,
+    /// Run in this terminal instead of a new tab or detached session.
+    #[arg(short = 'H', long)]
+    pub here: bool,
+    /// Agent to start; defaults to agent.default, otherwise a picker.
+    #[arg(short = 'a', long, value_parser = AgentParser)]
+    pub agent: Option<Agent>,
+    #[command(flatten)]
+    pub model: ModelArgs,
+    /// Arguments forwarded to the agent.
+    #[arg(last = true)]
+    pub args: Vec<OsString>,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoRmArgs {
+    /// Registered repository, here or on another joined machine; defaults to the current
+    /// checkout or workspace, else a picker.
+    pub repository: Option<String>,
+    /// Remove it on the joined machine MACHINE names, by the number, name or ID shoal hub
+    /// ls shows; repeatable.
+    #[arg(long, value_name = "MACHINE", conflicts_with = "all")]
+    pub machine: Vec<String>,
+    /// Remove it on every joined machine that registers it.
+    #[arg(short = 'A', long)]
+    pub all: bool,
+    #[command(flatten)]
+    pub confirmation: ConfirmationArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct RepoLsArgs {}
+
+#[derive(Debug, Args)]
+pub struct RepoMoveArgs {
     /// New root directory, saved as root_dir first; omit to use the configured one.
     #[arg(value_hint = clap::ValueHint::DirPath)]
     pub root: Option<PathBuf>,

@@ -14,9 +14,10 @@ use anyhow::{Result, ensure};
 
 use crate::{
     cli::{
-        args::repository::MoveArgs,
+        args::repository::RepoMoveArgs,
         client,
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::{Palette, Style},
         ui,
     },
@@ -27,8 +28,13 @@ use crate::{
 };
 
 /// The stopped agents' restores are queued even when the move fails.
-pub(super) async fn run(ctx: &Context, args: MoveArgs) -> Result<()> {
-    let MoveArgs {
+impl LeafCommand for RepoMoveArgs {
+    const PATH: &'static [&'static str] = &["repo", "move"];
+    type Output = Vec<MovedRepository>;
+}
+
+pub(super) async fn run(ctx: &CommandContext<RepoMoveArgs>, args: RepoMoveArgs) -> Result<()> {
+    let RepoMoveArgs {
         root,
         regular_dir,
         confirmation,
@@ -53,7 +59,7 @@ pub(super) async fn run(ctx: &Context, args: MoveArgs) -> Result<()> {
     }
     .await;
     let queued = restore_stopped(ctx, &stopped).await;
-    show(ctx, &moved?, queued.as_ref())
+    show(ctx, moved?, queued.as_ref())
 }
 
 async fn plan_moves(
@@ -151,7 +157,11 @@ async fn move_repositories(ctx: &Context, regular_dir: bool) -> Result<Vec<Moved
     .await
 }
 
-fn show(ctx: &Context, moved: &Vec<MovedRepository>, queued: Option<&Queued>) -> Result<()> {
+fn show(
+    ctx: &CommandContext<RepoMoveArgs>,
+    moved: Vec<MovedRepository>,
+    queued: Option<&Queued>,
+) -> Result<()> {
     ctx.show(moved, |moved| {
         let palette = Palette::stdout(ctx.json);
         if moved.is_empty() {

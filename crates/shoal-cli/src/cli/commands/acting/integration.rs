@@ -6,11 +6,11 @@ use crate::cli::{
 pub(super) fn acting(command: &IntegrationCommand) -> Option<Acting> {
     match command {
         IntegrationCommand::Skill {
-            command: None | Some(SkillCommand::Install { .. }),
+            command: None | Some(SkillCommand::Install(_)),
+            ..
         }
         | IntegrationCommand::Shell {
-            command:
-                ShellCommand::Completions { .. } | ShellCommand::Init | ShellCommand::Recover { .. },
+            command: ShellCommand::Completions(_) | ShellCommand::Init(_) | ShellCommand::Recover(_),
         } => None,
     }
 }

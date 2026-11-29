@@ -4,16 +4,28 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result};
 
 use super::selection::chosen;
-use crate::cli::context::Context;
+use crate::cli::{
+    args::repository::RepoConfigArgs,
+    context::{CommandContext, Context},
+    leaf::LeafCommand,
+};
 use crate::client::output::repositories::LocalConfig;
 
-pub(super) async fn show(ctx: &Context, repository: Option<String>) -> Result<i32> {
+impl LeafCommand for RepoConfigArgs {
+    const PATH: &'static [&'static str] = &["repo", "config"];
+    type Output = LocalConfig;
+}
+
+pub(super) async fn show(
+    ctx: &CommandContext<RepoConfigArgs>,
+    repository: Option<String>,
+) -> Result<i32> {
     let repository = chosen(ctx, repository).await?;
     let path = local_config_path(ctx, repository).await?;
     let toml =
         crate::fsutil::read_optional(&path).with_context(|| format!("read {}", path.display()))?;
     let config = LocalConfig { path, toml };
-    ctx.show(&config, render)?;
+    ctx.show(config, render)?;
     Ok(0)
 }
 

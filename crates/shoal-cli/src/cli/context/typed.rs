@@ -44,7 +44,7 @@ impl<C: LeafCommand> CommandContext<C> {
         C: Prints<T>,
     {
         match self.json {
-            true => outln!("{}", printed::<C, T>(value)?),
+            true => outln!("{}", json_line::<C, T>(value)?),
             false => outln!("{message}"),
         }
         Ok(())
@@ -65,14 +65,15 @@ impl<C: LeafCommand> CommandContext<C> {
         C: Prints<T>,
     {
         match self.json {
-            true => outln!("{}", printed::<C, T>(value)?),
+            true => outln!("{}", json_line::<C, T>(value)?),
             false => text(&value),
         }
         Ok(())
     }
 }
 
-/// `value` as the JSON line `C` prints for it.
-fn printed<C: Prints<T>, T>(value: T) -> Result<String> {
+/// `value` as the JSON line `C` prints for it, for a command that prints
+/// before it has a context.
+pub(in crate::cli) fn json_line<C: Prints<T>, T>(value: T) -> Result<String> {
     Ok(output::json_read_as::<Printed<C>>(&C::printed(value))?)
 }

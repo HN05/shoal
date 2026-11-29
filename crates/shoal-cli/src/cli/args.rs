@@ -12,6 +12,7 @@ pub mod lifecycle;
 pub mod merge;
 pub mod repository;
 pub mod resources;
+pub mod run;
 pub mod service;
 pub mod sessions;
 pub mod space;

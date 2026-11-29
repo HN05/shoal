@@ -1,0 +1,176 @@
+[
+  {
+    "capabilities": [
+      {
+        "capability": "resolve_threads",
+        "hint": "hint 0",
+        "supported": true
+      },
+      {
+        "capability": "rerun_jobs",
+        "supported": false
+      },
+      {
+        "capability": "cancel_jobs",
+        "hint": "hint 2",
+        "supported": true
+      },
+      {
+        "capability": "start_runs",
+        "supported": false
+      },
+      {
+        "capability": "read_runs",
+        "hint": "hint 4",
+        "supported": true
+      },
+      {
+        "capability": "read_job_logs",
+        "supported": false
+      },
+      {
+        "capability": "approve_runs",
+        "hint": "hint 6",
+        "supported": true
+      },
+      {
+        "capability": "reopen_prs",
+        "supported": false
+      }
+    ],
+    "forge": "forge 0"
+  },
+  {
+    "capabilities": [
+      {
+        "capability": "labels",
+        "supported": false
+      },
+      {
+        "capability": "issue_assignees",
+        "hint": "hint 2",
+        "supported": true
+      },
+      {
+        "capability": "pr_assignees",
+        "supported": false
+      },
+      {
+        "capability": "issue_milestones",
+        "hint": "hint 4",
+        "supported": true
+      },
+      {
+        "capability": "pr_milestones",
+        "supported": false
+      },
+      {
+        "capability": "draft_prs",
+        "hint": "hint 6",
+        "supported": true
+      },
+      {
+        "capability": "attachments",
+        "supported": false
+      },
+      {
+        "capability": "downloads",
+        "hint": "hint 8",
+        "supported": true
+      }
+    ],
+    "forge": "forge 1"
+  },
+  {
+    "capabilities": [
+      {
+        "capability": "merge_commit",
+        "hint": "hint 2",
+        "supported": true
+      },
+      {
+        "capability": "rebase_merge",
+        "supported": false
+      },
+      {
+        "capability": "squash_merge",
+        "hint": "hint 4",
+        "supported": true
+      },
+      {
+        "capability": "auto_merge",
+        "supported": false
+      },
+      {
+        "capability": "merge_at_head",
+        "hint": "hint 6",
+        "supported": true
+      },
+      {
+        "capability": "auto_merge_at_head",
+        "supported": false
+      },
+      {
+        "capability": "update_by_merge",
+        "hint": "hint 8",
+        "supported": true
+      },
+      {
+        "capability": "update_by_rebase",
+        "supported": false
+      }
+    ],
+    "forge": "forge 2"
+  },
+  {
+    "capabilities": [
+      {
+        "capability": "fork_prs",
+        "supported": false
+      },
+      {
+        "capability": "forks",
+        "hint": "hint 4",
+        "supported": true
+      },
+      {
+        "capability": "line_comments",
+        "supported": false
+      },
+      {
+        "capability": "approve_prs",
+        "hint": "hint 6",
+        "supported": true
+      },
+      {
+        "capability": "request_changes",
+        "supported": false
+      },
+      {
+        "capability": "reactions",
+        "hint": "hint 8",
+        "supported": true
+      },
+      {
+        "capability": "revert_prs",
+        "supported": false
+      },
+      {
+        "capability": "run_jobs",
+        "hint": "hint 10",
+        "supported": true
+      }
+    ],
+    "forge": "forge 3"
+  },
+  {
+    "capabilities": [
+      {
+        "capability": "meaning_search",
+        "hint": "hint 4",
+        "supported": true
+      }
+    ],
+    "forge": "forge 4"
+  }
+]

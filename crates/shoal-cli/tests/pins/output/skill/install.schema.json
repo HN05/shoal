@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "SkillFile": {
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "skill": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agents",
+        "skill",
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "installed": {
+      "items": {
+        "$ref": "#/$defs/SkillFile"
+      },
+      "type": "array"
+    },
+    "kept": {
+      "items": {
+        "$ref": "#/$defs/SkillFile"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "installed",
+    "kept"
+  ],
+  "title": "Installed",
+  "type": "object"
+}

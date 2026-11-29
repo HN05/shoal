@@ -3,17 +3,28 @@ use anyhow::Result;
 
 use crate::{
     cli::{
-        args::repository::RepositoryArgs, client, commands::items::select_repo_context,
-        context::Context,
+        args::repository::{CapabilitiesArgs, RepositoryArgs},
+        client,
+        commands::items::select_repo_context,
+        context::CommandContext,
+        leaf::LeafCommand,
     },
     forge::capability::Capabilities,
 };
 
-pub(super) async fn capabilities(ctx: &Context, repository: RepositoryArgs) -> Result<i32> {
+impl LeafCommand for CapabilitiesArgs {
+    const PATH: &'static [&'static str] = &["forge", "capabilities"];
+    type Output = Capabilities;
+}
+
+pub(super) async fn capabilities(
+    ctx: &CommandContext<CapabilitiesArgs>,
+    repository: RepositoryArgs,
+) -> Result<i32> {
     let target = select_repo_context(ctx, repository.repo).await?;
     let read = client::capabilities(&ctx.paths, target);
     let capabilities = ctx.progress("Reading capabilities", read).await?;
-    ctx.show(&capabilities, render)?;
+    ctx.show(capabilities, render)?;
     Ok(0)
 }
 

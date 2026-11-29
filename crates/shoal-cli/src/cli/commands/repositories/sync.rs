@@ -2,15 +2,28 @@
 use anyhow::Result;
 
 use crate::{
-    cli::{context::Context, ui},
+    cli::{
+        args::repository::RepoSyncArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
+        ui,
+    },
     model::SyncedRepository,
     repository,
 };
 
-pub(super) async fn sync(ctx: &Context, repository: Option<String>) -> Result<i32> {
+impl LeafCommand for RepoSyncArgs {
+    const PATH: &'static [&'static str] = &["repo", "sync"];
+    type Output = SyncedRepository;
+}
+
+pub(super) async fn sync(
+    ctx: &CommandContext<RepoSyncArgs>,
+    repository: Option<String>,
+) -> Result<i32> {
     let repository = sync_target(ctx, repository).await?;
     let synced = crate::client::repositories::sync(&ctx.paths, repository).await?;
-    ctx.show(&synced, render)?;
+    ctx.show(synced, render)?;
     Ok(0)
 }
 

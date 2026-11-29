@@ -7,12 +7,20 @@ use crate::client::output::download::Written;
 use crate::{
     cli::{
         args::repository::DownloadArgs, client, commands::items::select_repo_context,
-        context::Context,
+        context::CommandContext, leaf::LeafCommand,
     },
     forge::download::Download,
 };
 
-pub(super) async fn download(ctx: &Context, args: DownloadArgs) -> Result<i32> {
+impl LeafCommand for DownloadArgs {
+    const PATH: &'static [&'static str] = &["forge", "download"];
+    type Output = Written;
+}
+
+pub(super) async fn download(
+    ctx: &CommandContext<DownloadArgs>,
+    args: DownloadArgs,
+) -> Result<i32> {
     // Refuse a bad URL before the picker asks for anything.
     shoal_forge::download::check_url(&args.url)?;
     let target = select_repo_context(ctx, args.repo).await?;
@@ -27,7 +35,7 @@ pub(super) async fn download(ctx: &Context, args: DownloadArgs) -> Result<i32> {
         return Ok(0);
     }
     let written = save(&args.output, download)?;
-    ctx.show(&written, |written| {
+    ctx.show(written, |written| {
         outln!("Saved {} ({} bytes)", written.path.display(), written.bytes);
     })?;
     Ok(0)

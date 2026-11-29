@@ -7,12 +7,18 @@ use serde_json::Value;
 use crate::client::output::forge::ApiResponse;
 use crate::{
     cli::{
-        args::repository::ApiArgs, client, commands::items::select_repo_context, context::Context,
+        args::repository::ApiArgs, client, commands::items::select_repo_context,
+        context::CommandContext, leaf::LeafCommand,
     },
     forge::raw::{HttpMethod, RawRequest},
 };
 
-pub(super) async fn api(ctx: &Context, args: ApiArgs) -> Result<i32> {
+impl LeafCommand for ApiArgs {
+    const PATH: &'static [&'static str] = &["forge", "api"];
+    type Output = ApiResponse;
+}
+
+pub(super) async fn api(ctx: &CommandContext<ApiArgs>, args: ApiArgs) -> Result<i32> {
     let body = args.input.as_deref().map(read_json).transpose()?;
     // As with curl, a body makes the request a POST unless it names a method.
     let method = args.method.unwrap_or(match body {
@@ -30,7 +36,7 @@ pub(super) async fn api(ctx: &Context, args: ApiArgs) -> Result<i32> {
     let response = ctx
         .progress("Requesting", client::forge_api(&ctx.paths, target, request))
         .await?;
-    ctx.show(&ApiResponse(response), |ApiResponse(response)| {
+    ctx.show(ApiResponse(response), |ApiResponse(response)| {
         outln!("{response:#}");
     })?;
     Ok(0)

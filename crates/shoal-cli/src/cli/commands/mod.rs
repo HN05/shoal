@@ -112,7 +112,7 @@ use crate::{
     cli::{
         Cli, Command,
         args::{
-            integration::{IntegrationCommand, ShellCommand},
+            integration::{IntegrationCommand, ShellCommand, ShellRecoverArgs},
             repository::RepositoryCommand,
             space::SpaceCommand,
         },
@@ -238,7 +238,7 @@ fn lists_interactively(ctx: &Context) -> bool {
 fn menu_path(command: Option<&Command>) -> Option<&'static [&'static str]> {
     match command {
         None => Some(&[]),
-        Some(Command::Repository(RepositoryCommand::Repo { command: None })) => Some(&["repo"]),
+        Some(Command::Repository(RepositoryCommand::Repo { command: None, .. })) => Some(&["repo"]),
         Some(_) => None,
     }
 }
@@ -263,7 +263,8 @@ pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
         && !matches!(
             cli.command,
             Some(Command::Integration(IntegrationCommand::Skill {
-                command: Some(_)
+                command: Some(_),
+                ..
             }))
         )
         && let Ok(state) = Paths::command_state_dir(cli.state_dir.clone())
@@ -271,12 +272,12 @@ pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
         skill::refresh_installed(&state, cli.json);
     }
     // Skill delivery is independent of daemon state and socket-path limits.
-    if let Some(Command::Integration(IntegrationCommand::Skill { command })) = &cli.command {
+    if let Some(Command::Integration(IntegrationCommand::Skill { command, .. })) = &cli.command {
         return skill::run(command.as_ref(), cli.json, cli.state_dir.clone());
     }
     // Shell recovery must also work after cleanup, without daemon configuration.
     if let Some(Command::Integration(IntegrationCommand::Shell {
-        command: ShellCommand::Recover { path },
+        command: ShellCommand::Recover(ShellRecoverArgs { path }),
     })) = &cli.command
     {
         let state = crate::paths::Paths::command_state_dir(cli.state_dir.clone())?;
@@ -304,7 +305,7 @@ pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
             menu::Choice::Done(code) => return Ok(code),
         },
         None => match cli.command {
-            Some(Command::Repository(RepositoryCommand::Repo { command: None })) => {
+            Some(Command::Repository(RepositoryCommand::Repo { command: None, .. })) => {
                 repo_menu::choose(&ctx).await?
             }
             Some(command) => command,
@@ -348,12 +349,7 @@ fn dispatch(
     daemon: Daemon,
 ) -> LocalBoxFuture<'static, Result<i32>> {
     match command {
-        Command::Run {
-            name,
-            workspace,
-            now,
-            args,
-        } => Box::pin(dispatch::run::run(ctx, name, workspace, now, args)),
+        Command::Run(args) => Box::pin(dispatch::run::run(ctx, args)),
         Command::Internal { command } => Box::pin(dispatch::internal::run(ctx, command)),
         Command::Approvals { command, args } => {
             Box::pin(dispatch::approvals::run(ctx, command, args))

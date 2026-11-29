@@ -13,7 +13,7 @@ use crate::{
 
 mod typed;
 
-pub(in crate::cli) use typed::CommandContext;
+pub(in crate::cli) use typed::{CommandContext, json_line};
 
 pub struct Context {
     pub paths: CommandPaths,

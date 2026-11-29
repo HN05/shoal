@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "CommandDefinition": {
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "layer": {
+          "$ref": "#/$defs/ConfigLayer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "argv",
+        "layer"
+      ],
+      "type": "object"
+    },
+    "ConfigLayer": {
+      "enum": [
+        "built_in_default",
+        "shared_config",
+        "global_config",
+        "worktree_file",
+        "local_config"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/CommandDefinition"
+  },
+  "title": "Array_of_CommandDefinition",
+  "type": "array"
+}

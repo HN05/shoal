@@ -4,7 +4,12 @@ use shoal_client::output::repositories::{RemovedRepository, RepositoryElsewhere}
 
 use super::elsewhere;
 use crate::{
-    cli::{context::Context, ui},
+    cli::{
+        args::repository::RepoRmArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
+        ui,
+    },
     model::Repository,
     refusal::Reason,
     repository::{self, Selector},
@@ -16,8 +21,13 @@ mod targets;
 pub(super) use targets::Machines;
 use targets::{Registered, Resolved, Target};
 
+impl LeafCommand for RepoRmArgs {
+    const PATH: &'static [&'static str] = &["repo", "rm"];
+    type Output = Vec<RemovedRepository>;
+}
+
 pub(super) async fn remove(
-    ctx: &Context,
+    ctx: &CommandContext<RepoRmArgs>,
     repository: Option<String>,
     machines: Machines,
     confirmed: bool,
@@ -25,7 +35,7 @@ pub(super) async fn remove(
     let targets = targets(ctx, repository, machines).await?;
     confirm(ctx, &targets, confirmed).await?;
     let removed = remove_each(ctx, targets).await?;
-    ctx.show(&removed, |_| {})?;
+    ctx.show(removed, |_| {})?;
     Ok(0)
 }
 

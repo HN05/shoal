@@ -7,6 +7,7 @@ use crate::{
         Command, agents,
         args::{
             create::{CreateCommand, StartArgs},
+            run::RunArgs,
             space::{DesktopApp, SpaceCommand},
         },
         context::Context,
@@ -72,7 +73,7 @@ pub(super) async fn execute_command(
             app: Some(app),
             args: vec![],
         }),
-        ExecuteChoice::Shell => Command::Run {
+        ExecuteChoice::Shell => Command::Run(RunArgs {
             name: None,
             workspace,
             now: false,
@@ -81,6 +82,6 @@ pub(super) async fn execute_command(
                 "-c".into(),
                 ui::input(ctx, "Shell command")?.into(),
             ],
-        },
+        }),
     })
 }

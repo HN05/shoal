@@ -1,0 +1,29 @@
+{
+  "$defs": {
+    "Label": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "exclusive": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "exclusive"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/Label"
+  },
+  "title": "Array_of_Label",
+  "type": "array"
+}

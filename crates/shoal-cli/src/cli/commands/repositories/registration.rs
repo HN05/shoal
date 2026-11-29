@@ -5,13 +5,24 @@ use anyhow::Result;
 
 use super::selection::absolute;
 use crate::{
-    cli::{context::Context, output::Palette, ui},
+    cli::{
+        args::repository::RepoAddArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
+        output::Palette,
+        ui,
+    },
     model::Repository,
     repository,
 };
 
+impl LeafCommand for RepoAddArgs {
+    const PATH: &'static [&'static str] = &["repo", "add"];
+    type Output = Repository;
+}
+
 pub(super) async fn add(
-    ctx: &Context,
+    ctx: &CommandContext<RepoAddArgs>,
     source: String,
     name: Option<String>,
     path: Option<PathBuf>,
@@ -25,7 +36,7 @@ pub(super) async fn add(
             "Registered {}",
             ui::repository_label(&repo, Palette::stdout(ctx.json))
         ),
-        &repo,
+        repo,
     )?;
     Ok(0)
 }

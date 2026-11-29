@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "accepts_other_names": {
+      "type": "boolean"
+    },
+    "names": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "names",
+    "accepts_other_names"
+  ],
+  "title": "AllowedReactions",
+  "type": "object"
+}

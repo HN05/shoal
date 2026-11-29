@@ -11,8 +11,11 @@ use shoal_workers::execution::CommandRun;
 use crate::client::output::configured::CommandDefinition;
 use crate::{
     cli::{
-        agents, client,
-        context::Context,
+        agents,
+        args::run::RunArgs,
+        client,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         recent,
         ui::{self, Fallback},
     },
@@ -25,7 +28,17 @@ use crate::{
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
 
-pub(super) async fn list(ctx: &Context, workspace: Option<SpaceSelector>) -> Result<i32> {
+/// Running a command prints what the command prints; listing them prints
+/// their definitions.
+impl LeafCommand for RunArgs {
+    const PATH: &'static [&'static str] = &["run"];
+    type Output = Vec<CommandDefinition>;
+}
+
+pub(super) async fn list(
+    ctx: &CommandContext<RunArgs>,
+    workspace: Option<SpaceSelector>,
+) -> Result<i32> {
     let global = Config::load(&ctx.paths)?;
     let layers = listing_layers(ctx, workspace).await?;
     let definitions = Stack::new(&global, &layers)?.named(|config| &config.commands);
@@ -33,7 +46,7 @@ pub(super) async fn list(ctx: &Context, workspace: Option<SpaceSelector>) -> Res
         .into_iter()
         .map(|(name, (argv, layer))| CommandDefinition { name, argv, layer })
         .collect();
-    ctx.show(&definitions, |definitions| {
+    ctx.show(definitions, |definitions| {
         for command in definitions {
             outln!(
                 "{} = {} ({})",

@@ -10,17 +10,18 @@ pub(super) fn acting(command: &RepositoryCommand) -> Option<Acting> {
                 None
                 | Some(
                     RepoCommand::Labels(_)
-                    | RepoCommand::Sync { .. }
-                    | RepoCommand::Config { .. }
-                    | RepoCommand::Add { .. }
-                    | RepoCommand::Rename { .. }
-                    | RepoCommand::Share { .. }
-                    | RepoCommand::Unshare { .. }
-                    | RepoCommand::Setup { .. }
-                    | RepoCommand::Rm { .. }
+                    | RepoCommand::Sync(_)
+                    | RepoCommand::Config(_)
+                    | RepoCommand::Add(_)
+                    | RepoCommand::Rename(_)
+                    | RepoCommand::Share(_)
+                    | RepoCommand::Unshare(_)
+                    | RepoCommand::Setup(_)
+                    | RepoCommand::Rm(_)
                     | RepoCommand::Move(_)
-                    | RepoCommand::Ls,
+                    | RepoCommand::Ls(_),
                 ),
+            ..
         }
         | RepositoryCommand::Forge {
             command:

@@ -11,7 +11,7 @@ use crate::cli::{
         create::{CreateCommand, StartArgs},
         items::{ItemArgs, ItemWord, ItemsCommand, ViewArgs},
         lifecycle::{LifecycleCommand, RmArgs, StopArgs},
-        repository::{RepoCommand, RepositoryCommand},
+        repository::{RepoCommand, RepoMenuArgs, RepoSyncArgs, RepositoryCommand},
         sessions::SessionsCommand,
         space::SpaceCommand,
         workspace::WorkspaceCommand,
@@ -226,9 +226,10 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
         }),
         Row::Cleanup => return Ok(Choice::Done(service::shoal_status(ctx).await?)),
         Row::SyncFailed(repository) => Command::Repository(RepositoryCommand::Repo {
-            command: Some(RepoCommand::Sync {
+            menu: RepoMenuArgs {},
+            command: Some(RepoCommand::Sync(RepoSyncArgs {
                 repository: Some(repository.into()),
-            }),
+            })),
         }),
         Row::Workspace(workspace) => Command::Workspace(WorkspaceCommand::Cd {
             workspace: Some(SpaceSelector::id(&workspace)),

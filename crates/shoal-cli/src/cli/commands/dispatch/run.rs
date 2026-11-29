@@ -1,23 +1,16 @@
-use std::ffi::OsString;
-
 use anyhow::Result;
 
 use crate::cli::{
+    args::run::RunArgs,
     commands::{configured, exec},
     context::Context,
 };
-use shoal_protocol::space_names::SpaceSelector;
 
-pub(in crate::cli::commands) async fn run(
-    ctx: Context,
-    name: Option<String>,
-    workspace: Option<SpaceSelector>,
-    now: bool,
-    args: Vec<OsString>,
-) -> Result<i32> {
-    match name {
-        Some(name) => configured::run(&ctx, &name, workspace, now, args).await,
-        None if args.is_empty() => configured::list(&ctx, workspace).await,
-        None => exec::exec(&ctx, workspace, now, args).await,
+pub(in crate::cli::commands) async fn run(ctx: Context, args: RunArgs) -> Result<i32> {
+    let ctx = ctx.typed(&args);
+    match args.name {
+        Some(name) => configured::run(&ctx, &name, args.workspace, args.now, args.args).await,
+        None if args.args.is_empty() => configured::list(&ctx, args.workspace).await,
+        None => exec::exec(&ctx, args.workspace, args.now, args.args).await,
     }
 }

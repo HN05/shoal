@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "Capability": {
+      "enum": [
+        "resolve_threads",
+        "rerun_jobs",
+        "cancel_jobs",
+        "start_runs",
+        "read_runs",
+        "read_job_logs",
+        "approve_runs",
+        "reopen_prs",
+        "labels",
+        "issue_assignees",
+        "pr_assignees",
+        "issue_milestones",
+        "pr_milestones",
+        "draft_prs",
+        "attachments",
+        "downloads",
+        "merge_commit",
+        "rebase_merge",
+        "squash_merge",
+        "auto_merge",
+        "merge_at_head",
+        "auto_merge_at_head",
+        "update_by_merge",
+        "update_by_rebase",
+        "fork_prs",
+        "forks",
+        "line_comments",
+        "approve_prs",
+        "request_changes",
+        "reactions",
+        "revert_prs",
+        "run_jobs",
+        "meaning_search"
+      ],
+      "type": "string"
+    },
+    "Entry": {
+      "properties": {
+        "capability": {
+          "$ref": "#/$defs/Capability"
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "supported": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "capability",
+        "supported"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "capabilities": {
+      "items": {
+        "$ref": "#/$defs/Entry"
+      },
+      "type": "array"
+    },
+    "forge": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "forge",
+    "capabilities"
+  ],
+  "title": "Capabilities",
+  "type": "object"
+}

@@ -5,11 +5,15 @@ use serde_json::Value;
 pub(super) mod approvals;
 pub(super) mod caffeinate;
 pub(super) mod config;
+pub(super) mod configured;
 pub(super) mod daemon;
 pub(super) mod environment;
 pub(super) mod events;
+pub(super) mod forge;
 pub(super) mod hub;
 pub(super) mod log;
+pub(super) mod repositories;
+pub(super) mod skill;
 
 const SPACE: &str = "8399cf16-eaf4-4b70-8fa5-d29d48557f96";
 const OTHER_SPACE: &str = "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca";

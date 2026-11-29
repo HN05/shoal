@@ -7,12 +7,23 @@ use crate::cli::{
     args::{
         ConfirmationArgs,
         create::{CreateCommand, StartArgs},
-        repository::{RepoCommand, RepositoryCommand},
+        repository::{
+            RepoAddArgs, RepoCommand, RepoConfigArgs, RepoMenuArgs, RepoRenameArgs, RepoRmArgs,
+            RepoSetupArgs, RepositoryCommand,
+        },
     },
     context::Context,
+    leaf::LeafCommand,
     ui::{self, Key, KeyBindings},
 };
+use crate::client::output::Text;
 use shoal_protocol::launches::StartTarget;
+
+/// The menu runs the command it picks, which prints its own output.
+impl LeafCommand for RepoMenuArgs {
+    const PATH: &'static [&'static str] = &["repo"];
+    type Output = Text;
+}
 
 const REGISTER_ENTRY: &str = "register-repository";
 
@@ -42,12 +53,12 @@ pub(super) async fn choose(ctx: &Context) -> Result<Command> {
     let picked = ui::pick_with_keys(ctx, "Repository> ", entries, KeyBindings(BINDINGS))?;
     let action = resolve_action(picked.action, &picked.id)?;
     Ok(match action {
-        RepoMenuAction::Register => repo(RepoCommand::Add {
+        RepoMenuAction::Register => repo(RepoCommand::Add(RepoAddArgs {
             source: ui::input(ctx, "Repository path or URL")?,
             name: None,
             path: None,
             shared: false,
-        }),
+        })),
         RepoMenuAction::AddWorkspace => {
             Command::Create(CreateCommand::Start(Box::new(StartArgs {
                 repository: Some(StartTarget::Repository(picked.id)),
@@ -55,26 +66,26 @@ pub(super) async fn choose(ctx: &Context) -> Result<Command> {
                 ..Default::default()
             })))
         }
-        RepoMenuAction::Rename => repo(RepoCommand::Rename {
+        RepoMenuAction::Rename => repo(RepoCommand::Rename(RepoRenameArgs {
             repository: Some(picked.id),
             name: Some(ui::input(ctx, "New name")?),
-        }),
-        RepoMenuAction::Config => repo(RepoCommand::Config {
+        })),
+        RepoMenuAction::Config => repo(RepoCommand::Config(RepoConfigArgs {
             repository: Some(picked.id),
-        }),
-        RepoMenuAction::Setup => repo(RepoCommand::Setup {
+        })),
+        RepoMenuAction::Setup => repo(RepoCommand::Setup(RepoSetupArgs {
             repository: Some(picked.id),
             here: false,
             agent: None,
             model: Default::default(),
             args: vec![],
-        }),
-        RepoMenuAction::Delete => repo(RepoCommand::Rm {
+        })),
+        RepoMenuAction::Delete => repo(RepoCommand::Rm(RepoRmArgs {
             repository: Some(picked.id),
             machine: Vec::new(),
             all: false,
             confirmation: ConfirmationArgs::default(),
-        }),
+        })),
     })
 }
 
@@ -95,6 +106,7 @@ fn resolve_action(action: RepoMenuAction, id: &str) -> Result<RepoMenuAction> {
 
 fn repo(command: RepoCommand) -> Command {
     Command::Repository(RepositoryCommand::Repo {
+        menu: RepoMenuArgs {},
         command: Some(command),
     })
 }

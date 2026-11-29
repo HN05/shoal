@@ -3,17 +3,28 @@ use anyhow::Result;
 
 use crate::{
     cli::{
-        args::repository::RepositoryArgs, client, commands::items::select_repo_context,
-        context::Context,
+        args::repository::{ReactionsArgs, RepositoryArgs},
+        client,
+        commands::items::select_repo_context,
+        context::CommandContext,
+        leaf::LeafCommand,
     },
     forge::items::reaction::allowed::AllowedReactions,
 };
 
-pub(super) async fn reactions(ctx: &Context, repository: RepositoryArgs) -> Result<i32> {
+impl LeafCommand for ReactionsArgs {
+    const PATH: &'static [&'static str] = &["forge", "reactions"];
+    type Output = AllowedReactions;
+}
+
+pub(super) async fn reactions(
+    ctx: &CommandContext<ReactionsArgs>,
+    repository: RepositoryArgs,
+) -> Result<i32> {
     let target = select_repo_context(ctx, repository.repo).await?;
     let read = client::reactions(&ctx.paths, target);
     let reactions = ctx.progress("Reading reactions", read).await?;
-    ctx.show(&reactions, render)?;
+    ctx.show(reactions, render)?;
     Ok(0)
 }
 

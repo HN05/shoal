@@ -25,7 +25,7 @@ pub(in crate::cli) fn acting(command: &Command) -> Option<Acting> {
     match command {
         // A run names its workspace before what it runs, which a run
         // without either lists instead.
-        Command::Run { .. } => Some(super::exec::running()),
+        Command::Run(_) => Some(super::exec::running()),
         Command::Create(command) => create::acting(command),
         Command::Items(command) => items::acting(command),
         Command::Sessions(command) => sessions::acting(command),
