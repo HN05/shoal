@@ -5,8 +5,15 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::triggers::{RunOutcome, TriggerRun};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::time::UnixTime;
+
+shoal_store::stored_record! {
+    /// What a trigger's queued run launches, as its row keeps it.
+    pub WaitingRecord(Waiting) in trigger_runs.launch;
+    samples = tests::waiting();
+}
 
 /// How many runs a trigger's history keeps, besides its queued run and
 /// its last started one, which overlap reads.
@@ -33,7 +40,7 @@ impl State {
 
 /// What a queued run launches once the agent of the trigger's last space
 /// stops: its launch, and the key it keeps once started.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Waiting {
     pub launch: Launch,
     pub key: Option<String>,
@@ -146,7 +153,7 @@ pub fn record(
     run: &TriggerRun,
     waiting: Option<&Waiting>,
 ) -> Result<()> {
-    let waiting = waiting.map(serde_json::to_string).transpose()?;
+    let waiting = waiting.map(|waiting| Json::<WaitingRecord>::new(waiting.clone()));
     db.execute(
         "INSERT INTO trigger_runs(scope,name,at,origin,outcome,reason,space_id,queue_entry,launch)
             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
@@ -235,7 +242,7 @@ pub fn queued(db: &Connection, scope: &str, name: &str) -> Result<Option<Queued>
             params![scope, name, RunOutcome::Queued],
             |row| {
                 let started = Started::of(row.get(1)?, row.get(2)?);
-                Ok((row.get(0)?, started, row.get::<_, String>(3)?))
+                Ok((row.get(0)?, started, row.get::<_, Json<WaitingRecord>>(3)?))
             },
         )
         .optional()?;
@@ -245,7 +252,7 @@ pub fn queued(db: &Connection, scope: &str, name: &str) -> Result<Option<Queued>
     Ok(Some(Queued {
         id,
         waits_for,
-        waiting: serde_json::from_str(&waiting)?,
+        waiting: waiting.into_inner(),
     }))
 }
 
@@ -298,3 +305,6 @@ pub fn keep_key(
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

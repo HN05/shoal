@@ -69,7 +69,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("thread_posts", "answer"),
     ("thread_posts", "ui"),
     ("threads", "outcome_details"),
-    ("trigger_runs", "launch"),
     ("waiting_preparations", "env"),
     ("waiting_preparations", "steps"),
     ("waiting_preparations", "waits"),

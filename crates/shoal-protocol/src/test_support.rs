@@ -115,3 +115,62 @@ pub fn workspace_event(
         event,
     }
 }
+
+/// Launches that together take every part of a launch's shape, for the pins
+/// of the records that nest one.
+pub fn launches() -> Vec<crate::launches::Launch> {
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let launches = [
+        serde_json::json!({
+            "target": "https://forge.example/team/repo/issues/12", "repository": "team/repo",
+            "branch": "fix", "path": "/work/fix", "base": "main", "git_profile": "work",
+            "issue": "pick", "pr": {"named": "12"},
+            "ci": {"named": "https://forge.example/team/repo/actions/runs/3"},
+            "copy": "current", "checkpoint": 2,
+            "carried_copy": {"files": commit, "name": "fix-copy"},
+            "skip_setup": true, "disposable": true, "in": {"space": "3"}, "replace": true,
+            "mode": "worker", "agent": "claude", "model": {"model": "opus", "effort": "high"},
+            "fork": "session-1", "name": "Fix login", "priority": 75,
+            "permissions": {
+                "admin": "deny", "api_writes": "direct", "ci_approve": "propose",
+                "daemon": "deny", "decide": "deny", "issue_open": "direct",
+                "issue_other_repositories": "deny", "limits": "direct", "merge": "gate",
+                "notifications": "direct", "pr_open": "propose", "pr_review": "propose",
+                "push": "deny", "triggers": "deny", "user_holds": "propose",
+            },
+            "parent": "3", "blockers": ["12"], "now": true, "here": true,
+            "needs_this_machine": true, "task": ["Fix the login"], "prompt": "Start here",
+            "setup": "repository", "directory": "/repo", "env": {"TERM": "xterm"},
+            "setup_env": {"PATH": "/usr/bin"}, "unplaceable": "no terminal host",
+            "machine": "laptop",
+            "forwarded": {
+                "origin": "https://forge.example/team/repo.git", "base_branch": "main",
+                "commit": commit, "tracked_config": "[pr]\n",
+            },
+        }),
+        serde_json::json!({
+            "issue": {"named": "12"}, "pr": "pick", "ci": "pick", "copy": {"space": "4"},
+            "in": "current", "model": {"effort": "low"}, "setup": "config", "claim": "shared",
+            "permissions": {
+                "issue_open": "gate", "issue_other_repositories": "gate", "merge": "propose",
+                "push": "gate", "decide": "direct", "admin": "direct",
+            },
+            "forwarded": {},
+        }),
+        serde_json::json!({
+            "model": {"model": "sonnet"},
+            "permissions": {
+                "issue_other_repositories": "direct", "push": "direct",
+                "pr_open": "direct",
+            },
+        }),
+        serde_json::json!({
+            "permissions": {"issue_other_repositories": "propose", "push": "propose"},
+        }),
+        serde_json::json!({"permissions": {"pr_open": "gate"}}),
+        serde_json::json!({}),
+    ];
+    (launches.into_iter())
+        .map(|launch| serde_json::from_value(launch).unwrap())
+        .collect()
+}

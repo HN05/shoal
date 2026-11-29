@@ -110,6 +110,7 @@ pub struct Launch {
     pub blockers: Vec<String>,
     /// Whether the space takes on its issue while other spaces work it.
     #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
+    #[schemars(extend("default" = "sole"))]
     pub claim: crate::links::issue::Claim,
     /// Start the agent at once regardless of the heavy slots.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
