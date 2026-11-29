@@ -8,12 +8,13 @@ use super::start::Chosen;
 use crate::client::connection::CommandPaths;
 use crate::client::leases::{self, Acquisition, PortAcquisition};
 use crate::{
+    cli::args::sessions::DemoStartArgs,
     cli::{
         commands::{
             acquisition::{Finish, obtain},
             approvals,
         },
-        context::Context,
+        context::{CommandContext, Context},
     },
     config::repo::ConflictPolicy,
     model::{PortRequest, PortReservation, Workspace},
@@ -36,7 +37,7 @@ pub(super) struct Provided {
 pub(super) type Declinable<T> = std::result::Result<T, i32>;
 
 pub(super) async fn provide(
-    ctx: &Context,
+    ctx: &CommandContext<DemoStartArgs>,
     workspace: &Workspace,
     chosen: &Chosen,
     queue: bool,
@@ -80,7 +81,7 @@ fn server(ports: &[PortReservation]) -> Provided {
 /// The workspace's simulator as `SHOAL_SIM_UDID`. The daemon gives the demo
 /// the lease when an agent acquired it, so it ends with the demo.
 async fn simulator(
-    ctx: &Context,
+    ctx: &CommandContext<DemoStartArgs>,
     workspace: &Workspace,
     name: &str,
     queue: bool,
@@ -130,7 +131,7 @@ async fn reserve_port(
 }
 
 async fn lease_simulator(
-    ctx: &Context,
+    ctx: &CommandContext<DemoStartArgs>,
     workspace: &Workspace,
     name: &str,
     queue: bool,

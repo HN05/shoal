@@ -5,7 +5,7 @@ use shoal_protocol::space_names::SpaceName;
 
 use std::collections::BTreeMap;
 
-use crate::output::outputs;
+use crate::output::{acquisition::NotAcquired, one_of, outputs};
 use shoal_protocol::demos::{Demo, Running};
 
 /// Configured and running demos, as `shoal demo ls --json` prints them.
@@ -51,6 +51,16 @@ pub struct Forwarding {
     pub location: String,
     /// The port of this machine's loopback it listens on.
     pub port: u16,
+}
+
+one_of! {
+    /// What `shoal demo start` prints: the demo it started, or the lease its
+    /// preset could not take.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum DemoStart {
+        Started(Running),
+        Refused(NotAcquired),
+    }
 }
 
 outputs!(Stopping, Screen, Sent, Forwarding);

@@ -1,5 +1,9 @@
 //! `shoal acquire port` and the port listing.
+use crate::cli::args::resources::{AcquirePortArgs, LeasesArgs};
+use crate::cli::context::CommandContext;
+use crate::cli::leaf::LeafCommand;
 use crate::cli::ui::Acting;
+use crate::client::output::leases::PortAcquired;
 use anyhow::{Result, ensure};
 
 use crate::client::output::leases::Suggested;
@@ -18,8 +22,13 @@ use shoal_protocol::space_names::SpaceSelector;
 use super::workspace_overviews;
 
 /// Exit 2 means nothing was reserved.
+impl LeafCommand for AcquirePortArgs {
+    const PATH: &'static [&'static str] = &["acquire", "port"];
+    type Output = PortAcquired;
+}
+
 pub(super) async fn acquire(
-    ctx: &Context,
+    ctx: &CommandContext<AcquirePortArgs>,
     workspace: SpaceSelector,
     name: String,
     mut request: PortRequest,
@@ -32,7 +41,7 @@ pub(super) async fn acquire(
             PortAcquisition::Reserved(reservation) => {
                 ctx.emit(
                     &describe(&reservation, Palette::stdout(ctx.json)),
-                    &reservation,
+                    reservation,
                 )?;
                 return Ok(0);
             }
@@ -92,7 +101,7 @@ fn describe(port: &PortReservation, palette: Palette) -> String {
     )
 }
 
-pub(super) async fn overview(ctx: &Context, filter: SpaceFilter) -> Result<i32> {
+pub(super) async fn overview(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) -> Result<i32> {
     let Some(workspace) = ui::select_workspace_filter(ctx, filter, &listing()).await? else {
         return workspace_overviews(
             ctx,
@@ -106,7 +115,7 @@ pub(super) async fn overview(ctx: &Context, filter: SpaceFilter) -> Result<i32> 
         .await;
     };
     let overview = leases::ports(workspace.clone()).send(&ctx.paths).await?;
-    ctx.show(&overview, |overview| {
+    ctx.show(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

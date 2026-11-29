@@ -7,10 +7,13 @@ use anyhow::{Context as _, Result, bail, ensure};
 use super::{lookup::running, presets, screen::last_lines, stop::stop_named};
 use crate::{
     cli::{
-        context::Context,
+        args::sessions::DemoStartArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::Style,
         ui::{self, Acting, Fallback},
     },
+    client::output::demo::DemoStart,
     demos,
     model::Workspace,
     protocol::ConfigTarget,
@@ -60,8 +63,13 @@ pub(super) struct Chosen {
     pub command: Vec<OsString>,
 }
 
+impl LeafCommand for DemoStartArgs {
+    const PATH: &'static [&'static str] = &["demo", "start"];
+    type Output = DemoStart;
+}
+
 pub(super) async fn start(
-    ctx: &Context,
+    ctx: &CommandContext<DemoStartArgs>,
     workspace: Option<SpaceSelector>,
     name: Option<String>,
     overrides: Overrides,
@@ -104,7 +112,7 @@ pub(super) async fn start(
     ctx.emit_styled(
         Style::Success,
         &format!("Started demo {}; open it with {opening}", chosen.name),
-        &running,
+        running,
     )?;
     Ok(0)
 }

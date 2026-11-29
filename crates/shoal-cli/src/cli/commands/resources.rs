@@ -1,5 +1,9 @@
 //! `shoal acquire resource` and the resource listing.
+use crate::cli::args::resources::{AcquireRepoArgs, AcquireResourceArgs, LeasesArgs};
+use crate::cli::context::CommandContext;
+use crate::cli::leaf::{LeafCommand, Prints};
 use crate::cli::ui::Acting;
+use crate::client::output::leases::ResourceAcquired;
 use anyhow::{Result, ensure};
 
 use super::{
@@ -19,8 +23,18 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// Exit 2 means no compatible capacity or a pending or denied approval. A
 /// queued request returns only once acquired or denied.
-pub(super) async fn acquire(
-    ctx: &Context,
+impl LeafCommand for AcquireResourceArgs {
+    const PATH: &'static [&'static str] = &["acquire", "resource"];
+    type Output = ResourceAcquired;
+}
+
+impl LeafCommand for AcquireRepoArgs {
+    const PATH: &'static [&'static str] = &["acquire", "repo"];
+    type Output = ResourceAcquired;
+}
+
+pub(super) async fn acquire<C: Prints<ResourceLease> + Prints<NotAcquired>>(
+    ctx: &CommandContext<C>,
     workspace: SpaceSelector,
     request: ResourceRequest,
 ) -> Result<i32> {
@@ -37,7 +51,7 @@ pub(super) async fn acquire(
     .await?;
     outcome.finish(
         ctx,
-        |lease| ctx.emit(&describe(&lease, Palette::stdout(ctx.json)), &lease),
+        |lease| ctx.emit(&describe(&lease, Palette::stdout(ctx.json)), lease),
         |refused| NotAcquired {
             pool: Some(request.pool.clone()),
             resource: request.resource.clone(),
@@ -193,7 +207,11 @@ pub(super) async fn pick_pool(
     ui::pick(ctx, "Resource> ", entries)
 }
 
-pub(super) async fn overview(ctx: &Context, filter: SpaceFilter, members: Members) -> Result<i32> {
+pub(super) async fn overview(
+    ctx: &CommandContext<LeasesArgs>,
+    filter: SpaceFilter,
+    members: Members,
+) -> Result<i32> {
     let Some(workspace) = ui::select_workspace_filter(ctx, filter, &listing()).await? else {
         return workspace_overviews(
             ctx,
@@ -210,7 +228,7 @@ pub(super) async fn overview(ctx: &Context, filter: SpaceFilter, members: Member
         .await;
     };
     let overview = fetch_overview(ctx, workspace, members).await?;
-    ctx.show(&overview, |overview| {
+    ctx.show(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

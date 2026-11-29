@@ -40,6 +40,7 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
     match args.command.take() {
         None => open::open(&ctx.typed(&args), args.name, args.workspace).await,
         Some(DemoCommand::Start(args)) => {
+            let ctx = ctx.typed(&args);
             let overrides = start::Overrides {
                 preset: args.preset,
                 scheme: args.scheme,

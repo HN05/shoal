@@ -1,0 +1,31 @@
+[
+  {
+    "released": [
+      {
+        "kind": "port",
+        "name": "fix-login"
+      },
+      {
+        "kind": "sim",
+        "name": "laptop"
+      },
+      {
+        "kind": "containers"
+      },
+      {
+        "kind": "resource",
+        "name": "fix-login",
+        "pool": "pool 3"
+      },
+      {
+        "kind": "repo",
+        "name": "laptop",
+        "pool": "pool 4"
+      },
+      {
+        "kind": "secret",
+        "name": "Plan"
+      }
+    ]
+  }
+]

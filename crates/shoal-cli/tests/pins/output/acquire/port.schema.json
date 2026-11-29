@@ -1,0 +1,94 @@
+{
+  "$defs": {
+    "PortReservation": {
+      "properties": {
+        "env_var": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "port",
+        "env_var",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Suggested": {
+      "properties": {
+        "env_var": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested_port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved": {
+          "type": "boolean"
+        },
+        "suggested_port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "requested_port",
+        "suggested_port",
+        "env_var",
+        "reason",
+        "reserved"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/PortReservation"
+    },
+    {
+      "$ref": "#/$defs/Suggested"
+    }
+  ],
+  "title": "PortAcquired"
+}

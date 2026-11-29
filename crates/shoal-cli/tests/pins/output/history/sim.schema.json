@@ -1,0 +1,232 @@
+{
+  "$defs": {
+    "AuditEntry": {
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CleanAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "apps_removed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "attempts": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "erase_completed": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evicted": {
+          "items": {
+            "$ref": "#/$defs/EvictedDevice"
+          },
+          "type": "array"
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "request": {
+          "$ref": "#/$defs/SimRequest"
+        },
+        "requested_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "simulator_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/CleanRequestStatus"
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "workspace_name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "workspace_name",
+        "repository_id",
+        "execution_id",
+        "requested_at",
+        "updated_at",
+        "attempts",
+        "request",
+        "status",
+        "action",
+        "simulator_id",
+        "udid",
+        "apps_removed",
+        "erase_completed",
+        "evicted",
+        "error"
+      ],
+      "type": "object"
+    },
+    "CleanAction": {
+      "enum": [
+        "create",
+        "erase",
+        "create_after_eviction"
+      ],
+      "type": "string"
+    },
+    "CleanRequestStatus": {
+      "enum": [
+        "requested",
+        "acquired",
+        "busy",
+        "failed",
+        "interrupted"
+      ],
+      "type": "string"
+    },
+    "EvictedDevice": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "installed_apps": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "udid",
+        "installed_apps"
+      ],
+      "type": "object"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SimRequest": {
+      "properties": {
+        "clean": {
+          "type": "boolean"
+        },
+        "device": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "queue": {
+          "default": false,
+          "type": "boolean"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "runtime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "clean",
+        "name",
+        "profile",
+        "device",
+        "runtime",
+        "reason",
+        "queue"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/AuditEntry"
+  },
+  "title": "Array_of_AuditEntry",
+  "type": "array"
+}

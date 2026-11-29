@@ -1,5 +1,9 @@
 //! `shoal acquire hold`, `shoal leases hold` and `shoal release hold`.
+use crate::cli::args::resources::{AcquireHoldArgs, LeasesArgs, ReleaseHoldArgs};
+use crate::cli::context::CommandContext;
+use crate::cli::leaf::LeafCommand;
 use crate::cli::ui::Acting;
+use crate::client::output::leases::HoldAcquired;
 use anyhow::{Result, ensure};
 
 use super::acquisition::Finish;
@@ -18,8 +22,18 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// Exit 2 means a pending or denied approval: a scoped process that holds its
 /// own space asks first.
+impl LeafCommand for AcquireHoldArgs {
+    const PATH: &'static [&'static str] = &["acquire", "hold"];
+    type Output = HoldAcquired;
+}
+
+impl LeafCommand for ReleaseHoldArgs {
+    const PATH: &'static [&'static str] = &["release", "hold"];
+    type Output = Released;
+}
+
 pub(super) async fn acquire(
-    ctx: &Context,
+    ctx: &CommandContext<AcquireHoldArgs>,
     space: SpaceSelector,
     name: String,
     reason: Option<String>,
@@ -36,7 +50,7 @@ pub(super) async fn acquire(
                     hold.name,
                     optional(hold.reason.as_deref(), |r| format!(" ({r})"))
                 ),
-                &hold,
+                hold,
             )
         },
         std::convert::identity,
@@ -44,7 +58,7 @@ pub(super) async fn acquire(
 }
 
 pub(super) async fn release(
-    ctx: &Context,
+    ctx: &CommandContext<ReleaseHoldArgs>,
     space: SpaceSelector,
     name: Option<String>,
 ) -> Result<i32> {
@@ -57,10 +71,10 @@ pub(super) async fn release(
     Ok(0)
 }
 
-pub(super) async fn list(ctx: &Context, filter: SpaceFilter) -> Result<i32> {
+pub(super) async fn list(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) -> Result<i32> {
     let Some(space) = ui::select_space_filter(ctx, filter, &listing()).await? else {
         let spaces = crate::client::spaces::list(&ctx.paths).await?;
-        ctx.show(&spaces.0, |spaces| {
+        ctx.show(spaces.0, |spaces| {
             for space in spaces {
                 outln!(
                     "{}",
@@ -72,7 +86,7 @@ pub(super) async fn list(ctx: &Context, filter: SpaceFilter) -> Result<i32> {
         return Ok(0);
     };
     let holds = leases::holds(space).send(&ctx.paths).await?;
-    ctx.show(&holds, |holds| render(holds))?;
+    ctx.show(holds, |holds| render(holds))?;
     Ok(0)
 }
 

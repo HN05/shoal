@@ -1,4 +1,8 @@
 //! `shoal acquire secret`. The value is fetched only where the secret is used.
+use crate::cli::args::resources::AcquireSecretArgs;
+use crate::cli::context::CommandContext;
+use crate::cli::leaf::LeafCommand;
+use crate::client::output::leases::SecretAcquired;
 use anyhow::Result;
 
 use super::acquisition::{Finish, obtain};
@@ -12,8 +16,13 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// Exit 2 means a pending or denied approval. A queued request returns only
 /// once approved or denied.
+impl LeafCommand for AcquireSecretArgs {
+    const PATH: &'static [&'static str] = &["acquire", "secret"];
+    type Output = SecretAcquired;
+}
+
 pub(super) async fn acquire(
-    ctx: &Context,
+    ctx: &CommandContext<AcquireSecretArgs>,
     workspace: SpaceSelector,
     name: String,
     reason: Option<String>,
@@ -30,7 +39,7 @@ pub(super) async fn acquire(
     .await?;
     outcome.finish(
         ctx,
-        |grant| ctx.emit(&describe(&grant), &grant),
+        |grant| ctx.emit(&describe(&grant), grant),
         std::convert::identity,
     )
 }

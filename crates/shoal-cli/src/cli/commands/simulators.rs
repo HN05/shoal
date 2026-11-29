@@ -1,5 +1,9 @@
 //! `shoal acquire sim` and the simulator listing.
+use crate::cli::args::resources::{AcquireSimArgs, HistorySimArgs, LeasesArgs};
+use crate::cli::context::CommandContext;
+use crate::cli::leaf::LeafCommand;
 use crate::cli::ui::Acting;
+use crate::client::output::leases::SimulatorAcquired;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -76,14 +80,14 @@ pub(super) fn render_catalog(catalog: &SimulatorCatalog, palette: Palette) {
 }
 
 pub(super) async fn history(
-    ctx: &Context,
+    ctx: &CommandContext<HistorySimArgs>,
     filter: SpaceFilter,
     limit: u32,
     before: Option<i64>,
 ) -> Result<i32> {
     let workspace = ui::select_workspace_filter(ctx, filter, &listing()).await?;
     let entries = leases::simulator_history(&ctx.paths, workspace.clone(), limit, before).await?;
-    ctx.show(&entries, |entries| {
+    ctx.show(entries, |entries| {
         for entry in entries {
             render_history_entry(entry);
         }
@@ -96,8 +100,18 @@ pub(super) async fn history(
 
 /// Exit 2 means the simulator is busy or awaiting approval. A queued request
 /// returns only once acquired or denied.
+impl LeafCommand for AcquireSimArgs {
+    const PATH: &'static [&'static str] = &["acquire", "sim"];
+    type Output = SimulatorAcquired;
+}
+
+impl LeafCommand for HistorySimArgs {
+    const PATH: &'static [&'static str] = &["history", "sim"];
+    type Output = Vec<shoal_protocol::sim::AuditEntry>;
+}
+
 pub(super) async fn acquire(
-    ctx: &Context,
+    ctx: &CommandContext<AcquireSimArgs>,
     workspace: SpaceSelector,
     request: SimRequest,
 ) -> Result<i32> {
@@ -109,17 +123,17 @@ pub(super) async fn acquire(
     .await?;
     outcome.finish(
         ctx,
-        |sim| ctx.emit_styled(Style::Success, &describe(&sim), &sim),
+        |sim| ctx.emit_styled(Style::Success, &describe(&sim), sim),
         std::convert::identity,
     )
 }
 
-pub(super) async fn overview(ctx: &Context, filter: SpaceFilter) -> Result<i32> {
+pub(super) async fn overview(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) -> Result<i32> {
     let workspace = ui::select_workspace_filter(ctx, filter, &listing()).await?;
     let overview = leases::simulators(workspace.clone())
         .send(&ctx.paths)
         .await?;
-    ctx.show(&overview, |overview| {
+    ctx.show(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

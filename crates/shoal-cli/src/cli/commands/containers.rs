@@ -1,5 +1,9 @@
 //! `shoal acquire containers` and their listing.
+use crate::cli::args::resources::{AcquireContainersArgs, LeasesArgs};
+use crate::cli::context::CommandContext;
+use crate::cli::leaf::LeafCommand;
 use crate::cli::ui::Acting;
+use crate::client::output::leases::ContainersAcquired;
 use anyhow::Result;
 
 use crate::client::output::leases::Suggested;
@@ -19,8 +23,13 @@ use super::workspace_overviews;
 
 /// Exit 2 means a port the containers reserve was not reserved: it waits for
 /// approval, or its preferred port is taken.
+impl LeafCommand for AcquireContainersArgs {
+    const PATH: &'static [&'static str] = &["acquire", "containers"];
+    type Output = ContainersAcquired;
+}
+
 pub(super) async fn acquire(
-    ctx: &Context,
+    ctx: &CommandContext<AcquireContainersArgs>,
     workspace: SpaceSelector,
     reason: Option<String>,
 ) -> Result<i32> {
@@ -30,7 +39,7 @@ pub(super) async fn acquire(
     {
         ContainerAcquisition::Started(containers) => {
             let text = describe(&containers, Palette::stdout(ctx.json));
-            ctx.emit_styled(Style::Success, &text, &*containers)?;
+            ctx.emit_styled(Style::Success, &text, *containers)?;
             Ok(0)
         }
         ContainerAcquisition::Approval(request) => super::approvals::declined(ctx, &request),
@@ -50,7 +59,7 @@ pub(super) async fn acquire(
     }
 }
 
-pub(super) async fn overview(ctx: &Context, filter: SpaceFilter) -> Result<i32> {
+pub(super) async fn overview(ctx: &CommandContext<LeasesArgs>, filter: SpaceFilter) -> Result<i32> {
     let Some(workspace) = ui::select_workspace_filter(ctx, filter, &listing()).await? else {
         return workspace_overviews(
             ctx,
@@ -60,7 +69,7 @@ pub(super) async fn overview(ctx: &Context, filter: SpaceFilter) -> Result<i32> 
         .await;
     };
     let overview = fetch_overview(ctx, &workspace).await?;
-    ctx.show(&overview, |overview| {
+    ctx.show(overview, |overview| {
         render_overview(overview, Palette::stdout(ctx.json))
     })?;
     Ok(0)

@@ -8,16 +8,22 @@ use super::{
     secrets, simulators,
 };
 use crate::cli::{
-    args::resources::CatalogKind,
-    context::Context,
+    args::resources::{CatalogArgs, CatalogKind},
+    context::CommandContext,
+    leaf::{LeafCommand, Prints},
     output::{Palette, Style},
     ui::{self, Fallback},
 };
-use crate::client::output::{Output, catalog::Catalog};
+use crate::client::output::catalog::{Catalog, Catalogs};
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for CatalogArgs {
+    const PATH: &'static [&'static str] = &["catalog"];
+    type Output = Catalogs;
+}
+
 pub(super) async fn show(
-    ctx: &Context,
+    ctx: &CommandContext<CatalogArgs>,
     kind: Option<CatalogKind>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
@@ -26,27 +32,27 @@ pub(super) async fn show(
     match kind {
         Some(CatalogKind::Port) => {
             let catalog = ports::fetch_catalog(ctx, &workspace).await?;
-            display(ctx, &catalog, ports::render_catalog)
+            display(ctx, catalog, ports::render_catalog)
         }
         Some(CatalogKind::Sim) => {
             let catalog = simulators::fetch_catalog(ctx, &workspace).await?;
-            display(ctx, &catalog, simulators::render_catalog)
+            display(ctx, catalog, simulators::render_catalog)
         }
         Some(CatalogKind::Containers) => {
             let catalog = containers::fetch_catalog(ctx, &workspace).await?;
-            display(ctx, &catalog, containers::render_catalog)
+            display(ctx, catalog, containers::render_catalog)
         }
         Some(CatalogKind::Resource) => {
             let catalog = resources::fetch_catalog(ctx, &workspace, Members::Locks).await?;
-            display(ctx, &catalog, resources::render_catalog)
+            display(ctx, catalog, resources::render_catalog)
         }
         Some(CatalogKind::Repo) => {
             let catalog = resources::fetch_catalog(ctx, &workspace, Members::Repositories).await?;
-            display(ctx, &catalog, resources::render_catalog)
+            display(ctx, catalog, resources::render_catalog)
         }
         Some(CatalogKind::Secret) => {
             let catalog = secrets::fetch_catalog(ctx, &workspace).await?;
-            display(ctx, &catalog, secrets::render_catalog)
+            display(ctx, catalog, secrets::render_catalog)
         }
         None => {
             let catalog = Catalog {
@@ -56,12 +62,15 @@ pub(super) async fn show(
                 resources: resources::fetch_catalog(ctx, &workspace, Members::All).await?,
                 secrets: secrets::fetch_catalog(ctx, &workspace).await?,
             };
-            display(ctx, &catalog, render_catalog)
+            display(ctx, catalog, render_catalog)
         }
     }
 }
 
-fn display<T: Output>(ctx: &Context, catalog: &T, render: fn(&T, Palette)) -> Result<i32> {
+fn display<T>(ctx: &CommandContext<CatalogArgs>, catalog: T, render: fn(&T, Palette)) -> Result<i32>
+where
+    CatalogArgs: Prints<T>,
+{
     ctx.show(catalog, |catalog| {
         render(catalog, Palette::stdout(ctx.json))
     })?;

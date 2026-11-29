@@ -1,0 +1,236 @@
+{
+  "$defs": {
+    "Acquirer": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "space_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "execution_id": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "demo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "execution_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ContainerRuntime": {
+      "enum": [
+        "docker",
+        "podman"
+      ],
+      "type": "string"
+    },
+    "ContainerService": {
+      "properties": {
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/PublishedPort"
+          },
+          "type": "array"
+        },
+        "service": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "state",
+        "ports"
+      ],
+      "type": "object"
+    },
+    "ContainerState": {
+      "enum": [
+        "starting",
+        "running",
+        "stopped",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "Containers": {
+      "properties": {
+        "acquirer": {
+          "$ref": "#/$defs/Acquirer"
+        },
+        "compose": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "$ref": "#/$defs/ContainerRuntime"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/ContainerService"
+          },
+          "type": "array"
+        },
+        "services_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ContainerState"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "project",
+        "runtime",
+        "compose",
+        "state",
+        "acquirer",
+        "reason",
+        "error",
+        "services"
+      ],
+      "type": "object"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "PublishedPort": {
+      "properties": {
+        "protocol": {
+          "type": "string"
+        },
+        "published": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "target",
+        "published",
+        "protocol"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Suggested": {
+      "properties": {
+        "env_var": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested_port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved": {
+          "type": "boolean"
+        },
+        "suggested_port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "requested_port",
+        "suggested_port",
+        "env_var",
+        "reason",
+        "reserved"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Containers"
+    },
+    {
+      "$ref": "#/$defs/Suggested"
+    }
+  ],
+  "title": "ContainersAcquired"
+}

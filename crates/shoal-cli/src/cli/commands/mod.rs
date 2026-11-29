@@ -107,7 +107,7 @@ use anyhow::Result;
 use clap::CommandFactory;
 use futures_util::{StreamExt, future::LocalBoxFuture, stream};
 
-use crate::client::output::{Output, overviews::WorkspaceOverviewResult};
+use crate::client::output::overviews::WorkspaceOverviewResult;
 use crate::{
     cli::{
         Cli, Command,
@@ -116,8 +116,9 @@ use crate::{
             repository::RepositoryCommand,
             space::SpaceCommand,
         },
-        context::Context,
+        context::{CommandContext, Context},
         entry::{Daemon, RunDaemon},
+        leaf::Prints,
         output::{Palette, Style},
         shell,
     },
@@ -147,8 +148,8 @@ impl<T> OverviewResultExt for WorkspaceOverviewResult<T> {
 }
 
 /// Collect every workspace before reporting partial failures.
-async fn workspace_overviews<T: Output + serde::de::DeserializeOwned>(
-    ctx: &Context,
+async fn workspace_overviews<C: Prints<Vec<WorkspaceOverviewResult<T>>>, T>(
+    ctx: &CommandContext<C>,
     request: impl AsyncFn(&Workspace) -> Result<T>,
     render: impl Fn(&T, Palette),
 ) -> Result<i32> {
@@ -157,7 +158,7 @@ async fn workspace_overviews<T: Output + serde::de::DeserializeOwned>(
         .into_workspaces();
     let overviews = collect_workspace_overviews(&workspaces, request).await;
     let failed = overviews.iter().any(WorkspaceOverviewResult::is_failed);
-    ctx.show(&overviews, |overviews| {
+    ctx.show(overviews, |overviews| {
         let palette = Palette::stdout(ctx.json);
         for (workspace, overview) in workspaces.iter().zip(overviews) {
             let heading = palette.paint(Style::Heading, &workspace.name);

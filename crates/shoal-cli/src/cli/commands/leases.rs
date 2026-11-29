@@ -8,14 +8,19 @@ use super::{
     resources::{self, Members},
     secrets, simulators, workspace_overviews,
 };
-use crate::client::output::leases::{Held, Leases, Releases};
+use crate::client::output::leases::{Held, LeaseListing, Leases, Releases};
 use crate::{
     cli::{
         args::{
             SpaceFilter,
-            resources::{AcquireKind, LeaseKind, LeaseOptions, PoolSelection, ReleaseKind},
+            resources::{
+                AcquireKind, LeaseKind, LeaseOptions, LeasesArgs, PoolSelection, ReleaseEveryArgs,
+                ReleaseKind, ReleasePortArgs, ReleaseRepoArgs, ReleaseResourceArgs,
+                ReleaseSecretArgs, ReleaseSimArgs,
+            },
         },
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
         output::{Palette, Style},
         ui::{self, Fallback},
     },
@@ -31,88 +36,73 @@ use shoal_protocol::{
 };
 
 pub(super) async fn acquire(
-    ctx: &Context,
+    ctx: Context,
     kind: AcquireKind,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let holds = matches!(kind, AcquireKind::Hold { .. });
-    let workspace = select_target(ctx, acquiring(&kind), holds, space).await?;
+    let holds = matches!(kind, AcquireKind::Hold(_));
+    let workspace = select_target(&ctx, acquiring(&kind), holds, space).await?;
     match kind {
-        AcquireKind::Hold { name, reason } => {
-            super::holds::acquire(ctx, workspace, name, reason).await
+        AcquireKind::Hold(args) => {
+            let ctx = ctx.typed(&args);
+            super::holds::acquire(&ctx, workspace, args.name, args.reason).await
         }
-        AcquireKind::Port {
-            name,
-            port,
-            env,
-            reason,
-            on_conflict,
-        } => {
-            let name = match name {
+        AcquireKind::Port(args) => {
+            let ctx = ctx.typed(&args);
+            let name = match args.name {
                 Some(name) => name,
-                None => ports::pick_configured(ctx, &workspace).await?,
+                None => ports::pick_configured(&ctx, &workspace).await?,
             };
             let request = PortRequest {
-                port,
-                env_var: env,
-                reason,
-                on_conflict,
+                port: args.port,
+                env_var: args.env,
+                reason: args.reason,
+                on_conflict: args.on_conflict,
             };
-            ports::acquire(ctx, workspace, name, request).await
+            ports::acquire(&ctx, workspace, name, request).await
         }
-        AcquireKind::Sim {
-            lease,
-            profile,
-            device,
-            runtime,
-            clean,
-        } => {
+        AcquireKind::Sim(args) => {
+            let ctx = ctx.typed(&args);
             let request = SimRequest {
-                clean,
-                profile,
-                device,
-                runtime,
-                reason: lease.reason,
-                queue: lease.queue,
-                ..SimRequest::new(lease.name)
+                clean: args.clean,
+                profile: args.profile,
+                device: args.device,
+                runtime: args.runtime,
+                reason: args.lease.reason,
+                queue: args.lease.queue,
+                ..SimRequest::new(args.lease.name)
             };
-            simulators::acquire(ctx, workspace, request).await
+            simulators::acquire(&ctx, workspace, request).await
         }
-        AcquireKind::Containers { reason } => containers::acquire(ctx, workspace, reason).await,
-        AcquireKind::Resource {
-            pool,
-            member,
-            mode,
-            lease,
-        } => {
-            let pool = match pool {
+        AcquireKind::Containers(args) => {
+            containers::acquire(&ctx.typed(&args), workspace, args.reason).await
+        }
+        AcquireKind::Resource(args) => {
+            let ctx = ctx.typed(&args);
+            let pool = match args.pool {
                 Some(pool) => pool,
-                None => resources::pick_pool(ctx, &workspace, Members::Locks, "pool").await?,
+                None => resources::pick_pool(&ctx, &workspace, Members::Locks, "pool").await?,
             };
-            let request = resource_request(pool, member, mode, None, &lease);
-            resources::acquire(ctx, workspace, request).await
+            let request = resource_request(pool, args.member, args.mode, None, &args.lease);
+            resources::acquire(&ctx, workspace, request).await
         }
-        AcquireKind::Repo { resource, lease } => {
-            let resource = match resource {
+        AcquireKind::Repo(args) => {
+            let ctx = ctx.typed(&args);
+            let resource = match args.resource {
                 Some(resource) => resource,
                 None => {
-                    resources::pick_pool(ctx, &workspace, Members::Repositories, "resource").await?
+                    resources::pick_pool(&ctx, &workspace, Members::Repositories, "resource")
+                        .await?
                 }
             };
-            let request = resource_request(
-                resource,
-                None,
-                Some(LockMode::Read),
-                Some(ResourceKind::Repo),
-                &lease,
-            );
-            resources::acquire(ctx, workspace, request).await
+            let repo = Some(ResourceKind::Repo);
+            let request = resource_request(resource, None, Some(LockMode::Read), repo, &args.lease);
+            resources::acquire(&ctx, workspace, request).await
         }
-        AcquireKind::Secret {
-            name,
-            reason,
-            queue,
-        } => secrets::acquire(ctx, workspace, name, reason, queue).await,
+        AcquireKind::Secret(args) => {
+            let ctx = ctx.typed(&args);
+            secrets::acquire(&ctx, workspace, args.name, args.reason, args.queue).await
+        }
     }
 }
 
@@ -153,22 +143,20 @@ async fn select_target(
 /// Every lease but a hold is taken on this machine, where the worktree is.
 pub(super) fn acquiring(kind: &AcquireKind) -> Acting {
     match kind {
-        AcquireKind::Hold { .. } => {
+        AcquireKind::Hold(_) => {
             Acting::request(|space| leases::acquire_hold(space, String::new(), None))
         }
-        AcquireKind::Port { .. } => {
+        AcquireKind::Port(_) => {
             Acting::here(|space| leases::acquire_port(space, String::new(), PortRequest::default()))
         }
-        AcquireKind::Sim { .. } => {
+        AcquireKind::Sim(_) => {
             Acting::here(|space| leases::acquire_simulator(space, SimRequest::new(String::new())))
         }
-        AcquireKind::Containers { .. } => {
-            Acting::here(|space| leases::acquire_containers(space, None))
-        }
-        AcquireKind::Resource { .. } | AcquireKind::Repo { .. } => {
+        AcquireKind::Containers(_) => Acting::here(|space| leases::acquire_containers(space, None)),
+        AcquireKind::Resource(_) | AcquireKind::Repo(_) => {
             Acting::here(|space| leases::acquire_resource(space, ResourceRequest::default()))
         }
-        AcquireKind::Secret { .. } => Acting::here(|space| {
+        AcquireKind::Secret(_) => Acting::here(|space| {
             leases::acquire_secret(space, String::new(), SecretRequest::default())
         }),
     }
@@ -179,39 +167,76 @@ pub(super) fn acquiring(kind: &AcquireKind) -> Acting {
 /// the worktree is.
 pub(super) fn releasing(kind: Option<&ReleaseKind>) -> Acting {
     match kind {
-        Some(ReleaseKind::Hold { .. }) => {
+        Some(ReleaseKind::Hold(_)) => {
             Acting::request(|space| leases::release_hold(space, String::new()))
         }
-        Some(ReleaseKind::Port { .. }) | None => {
+        Some(ReleaseKind::Port(_)) | None => {
             Acting::here(|space| leases::release_port(space, String::new()))
         }
-        Some(ReleaseKind::Sim { .. }) => {
+        Some(ReleaseKind::Sim(_)) => {
             Acting::here(|space| leases::release_simulator(space, String::new()))
         }
-        Some(ReleaseKind::Containers) => Acting::here(leases::release_containers),
-        Some(ReleaseKind::Resource { .. } | ReleaseKind::Repo { .. }) => {
+        Some(ReleaseKind::Containers(_)) => Acting::here(leases::release_containers),
+        Some(ReleaseKind::Resource(_) | ReleaseKind::Repo(_)) => {
             Acting::here(|space| leases::release_resource(space, String::new(), String::new()))
         }
-        Some(ReleaseKind::Secret { .. }) => {
+        Some(ReleaseKind::Secret(_)) => {
             Acting::here(|space| leases::release_secret(space, String::new()))
         }
     }
 }
 
 pub(super) async fn release(
-    ctx: &Context,
+    ctx: Context,
+    every: ReleaseEveryArgs,
     kind: Option<ReleaseKind>,
     space: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let holds = matches!(kind, Some(ReleaseKind::Hold { .. }));
-    let workspace = select_target(ctx, releasing(kind.as_ref()), holds, space).await?;
-    if let Some(ReleaseKind::Hold { name }) = kind {
-        return super::holds::release(ctx, workspace, name).await;
+    let holds = matches!(kind, Some(ReleaseKind::Hold(_)));
+    let workspace = select_target(&ctx, releasing(kind.as_ref()), holds, space).await?;
+    match kind {
+        None => release_leases(&ctx.typed(&every), &workspace, None).await,
+        Some(ReleaseKind::Hold(args)) => {
+            super::holds::release(&ctx.typed(&args), workspace, args.name).await
+        }
+        Some(ReleaseKind::Port(args)) => {
+            let ctx = ctx.typed(&args);
+            release_leases(&ctx, &workspace, Some(ReleaseKind::Port(args))).await
+        }
+        Some(ReleaseKind::Sim(args)) => {
+            let ctx = ctx.typed(&args);
+            release_leases(&ctx, &workspace, Some(ReleaseKind::Sim(args))).await
+        }
+        Some(ReleaseKind::Containers(args)) => {
+            let ctx = ctx.typed(&args);
+            release_leases(&ctx, &workspace, Some(ReleaseKind::Containers(args))).await
+        }
+        Some(ReleaseKind::Resource(args)) => {
+            let ctx = ctx.typed(&args);
+            release_leases(&ctx, &workspace, Some(ReleaseKind::Resource(args))).await
+        }
+        Some(ReleaseKind::Repo(args)) => {
+            let ctx = ctx.typed(&args);
+            release_leases(&ctx, &workspace, Some(ReleaseKind::Repo(args))).await
+        }
+        Some(ReleaseKind::Secret(args)) => {
+            let ctx = ctx.typed(&args);
+            release_leases(&ctx, &workspace, Some(ReleaseKind::Secret(args))).await
+        }
     }
-    let selected = select_held(ctx, &workspace, kind).await?;
+}
+
+/// Release the leases and requests of `kind` that `workspace` holds, or all
+/// of them without a kind.
+async fn release_leases<C: Prints<Releases>>(
+    ctx: &CommandContext<C>,
+    workspace: &SpaceSelector,
+    kind: Option<ReleaseKind>,
+) -> Result<i32> {
+    let selected = select_held(ctx, workspace, kind).await?;
     ensure!(!selected.is_empty(), "no leases or requests to release");
     for held in &selected {
-        release_one(ctx, &workspace, held)
+        release_one(ctx, workspace, held)
             .await
             .with_context(|| format!("release {held}"))?;
     }
@@ -233,16 +258,16 @@ async fn select_held(
     kind: Option<ReleaseKind>,
 ) -> Result<Vec<Held>> {
     match &kind {
-        Some(ReleaseKind::Port { name: Some(name) }) => {
+        Some(ReleaseKind::Port(ReleasePortArgs { name: Some(name) })) => {
             return Ok(vec![Held::Port { name: name.clone() }]);
         }
-        Some(ReleaseKind::Sim { name: Some(name) }) => {
+        Some(ReleaseKind::Sim(ReleaseSimArgs { name: Some(name) })) => {
             return Ok(vec![Held::Sim { name: name.clone() }]);
         }
-        Some(ReleaseKind::Secret { name: Some(name) }) => {
+        Some(ReleaseKind::Secret(ReleaseSecretArgs { name: Some(name) })) => {
             return Ok(vec![Held::Secret { name: name.clone() }]);
         }
-        Some(ReleaseKind::Containers) => return Ok(vec![Held::Containers]),
+        Some(ReleaseKind::Containers(_)) => return Ok(vec![Held::Containers]),
         _ => {}
     }
     let inspection = crate::client::workspaces::inspect(workspace.clone())
@@ -290,13 +315,16 @@ async fn select_held(
             selected.push(held);
         }
     }
-    if let Some(ReleaseKind::Resource { selection } | ReleaseKind::Repo { selection }) = &kind
+    if let Some(
+        ReleaseKind::Resource(ReleaseResourceArgs { selection })
+        | ReleaseKind::Repo(ReleaseRepoArgs { selection }),
+    ) = &kind
         && let (Some(pool), Some(lease)) = (&selection.pool, &selection.lease)
     {
         ensure!(
             !selected.is_empty(),
             "no {} lease or request {pool}/{lease} in this workspace",
-            if matches!(kind, Some(ReleaseKind::Repo { .. })) {
+            if matches!(kind, Some(ReleaseKind::Repo(_))) {
                 "repo"
             } else {
                 "resource"
@@ -349,12 +377,15 @@ fn matches_kind(held: &Held, kind: Option<&ReleaseKind>) -> bool {
     };
     match (held, kind) {
         (_, None)
-        | (Held::Port { .. }, Some(ReleaseKind::Port { .. }))
-        | (Held::Sim { .. }, Some(ReleaseKind::Sim { .. }))
-        | (Held::Containers, Some(ReleaseKind::Containers))
-        | (Held::Secret { .. }, Some(ReleaseKind::Secret { .. })) => true,
-        (Held::Resource { pool, name }, Some(ReleaseKind::Resource { selection }))
-        | (Held::Repo { pool, name }, Some(ReleaseKind::Repo { selection })) => {
+        | (Held::Port { .. }, Some(ReleaseKind::Port(_)))
+        | (Held::Sim { .. }, Some(ReleaseKind::Sim(_)))
+        | (Held::Containers, Some(ReleaseKind::Containers(_)))
+        | (Held::Secret { .. }, Some(ReleaseKind::Secret(_))) => true,
+        (
+            Held::Resource { pool, name },
+            Some(ReleaseKind::Resource(ReleaseResourceArgs { selection })),
+        )
+        | (Held::Repo { pool, name }, Some(ReleaseKind::Repo(ReleaseRepoArgs { selection }))) => {
             selects(pool, name, selection)
         }
         _ => false,
@@ -392,8 +423,48 @@ async fn release_one(ctx: &Context, workspace: &SpaceSelector, held: &Held) -> R
     }
 }
 
+impl LeafCommand for LeasesArgs {
+    const PATH: &'static [&'static str] = &["leases"];
+    type Output = LeaseListing;
+}
+
+impl LeafCommand for ReleaseEveryArgs {
+    const PATH: &'static [&'static str] = &["release"];
+    type Output = Releases;
+}
+
+impl LeafCommand for ReleasePortArgs {
+    const PATH: &'static [&'static str] = &["release", "port"];
+    type Output = Releases;
+}
+
+impl LeafCommand for ReleaseSimArgs {
+    const PATH: &'static [&'static str] = &["release", "sim"];
+    type Output = Releases;
+}
+
+impl LeafCommand for crate::cli::args::resources::ReleaseContainersArgs {
+    const PATH: &'static [&'static str] = &["release", "containers"];
+    type Output = Releases;
+}
+
+impl LeafCommand for ReleaseResourceArgs {
+    const PATH: &'static [&'static str] = &["release", "resource"];
+    type Output = Releases;
+}
+
+impl LeafCommand for ReleaseRepoArgs {
+    const PATH: &'static [&'static str] = &["release", "repo"];
+    type Output = Releases;
+}
+
+impl LeafCommand for ReleaseSecretArgs {
+    const PATH: &'static [&'static str] = &["release", "secret"];
+    type Output = Releases;
+}
+
 pub(super) async fn show(
-    ctx: &Context,
+    ctx: &CommandContext<LeasesArgs>,
     kind: Option<LeaseKind>,
     filter: SpaceFilter,
 ) -> Result<i32> {
@@ -416,7 +487,7 @@ pub(super) async fn show(
                 .await;
             };
             let leases = fetch_leases(ctx, &workspace).await?;
-            ctx.show(&leases, |leases| {
+            ctx.show(leases, |leases| {
                 render_leases(leases, Palette::stdout(ctx.json))
             })?;
             Ok(0)

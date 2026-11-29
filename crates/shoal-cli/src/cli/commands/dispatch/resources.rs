@@ -11,26 +11,30 @@ use crate::cli::{
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: ResourcesCommand) -> Result<i32> {
     match command {
-        ResourcesCommand::Acquire { kind, space } => leases::acquire(&ctx, kind, space).await,
-        ResourcesCommand::Release { kind, space } => leases::release(&ctx, kind, space).await,
-        ResourcesCommand::Leases { kind, space, all } => {
-            let filter = SpaceFilter { space, all };
-            leases::show(&ctx, kind, filter).await
+        ResourcesCommand::Acquire { kind, space } => leases::acquire(ctx, kind, space).await,
+        ResourcesCommand::Release { every, kind, space } => {
+            leases::release(ctx, every, kind, space).await
         }
-        ResourcesCommand::Catalog { kind, workspace } => catalog::show(&ctx, kind, workspace).await,
-        ResourcesCommand::History { kind } => match kind {
-            HistoryKind::Sim {
-                workspace,
-                all,
-                limit,
-                before,
-            } => {
-                let filter = SpaceFilter {
-                    space: workspace,
-                    all,
-                };
-                simulators::history(&ctx, filter, limit, before).await
-            }
-        },
+        ResourcesCommand::Leases(args) => {
+            let ctx = ctx.typed(&args);
+            let filter = SpaceFilter {
+                space: args.space,
+                all: args.all,
+            };
+            leases::show(&ctx, args.kind, filter).await
+        }
+        ResourcesCommand::Catalog(args) => {
+            catalog::show(&ctx.typed(&args), args.kind, args.workspace).await
+        }
+        ResourcesCommand::History {
+            kind: HistoryKind::Sim(args),
+        } => {
+            let ctx = ctx.typed(&args);
+            let filter = SpaceFilter {
+                space: args.workspace,
+                all: args.all,
+            };
+            simulators::history(&ctx, filter, args.limit, args.before).await
+        }
     }
 }

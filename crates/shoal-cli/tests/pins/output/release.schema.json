@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "Held": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "port",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "sim",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "containers",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "resource",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "pool": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "pool",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "repo",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "pool": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "pool",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "secret",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "released": {
+      "items": {
+        "$ref": "#/$defs/Held"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "released"
+  ],
+  "title": "Releases",
+  "type": "object"
+}

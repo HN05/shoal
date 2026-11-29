@@ -4,25 +4,29 @@ use anyhow::Result;
 use super::{EXIT_BUSY, approvals};
 use crate::client::output::acquisition::NotAcquired;
 use crate::{
-    cli::{context::Context, output::Style},
+    cli::{
+        context::{CommandContext, Context},
+        leaf::Prints,
+        output::Style,
+    },
     client::leases::{Acquisition, Leased, retry},
 };
 
 pub(super) trait Finish<T> {
     /// Every acquisition shares how approvals, refusal codes and exit status
     /// show; its caller supplies the payload and what busy capacity adds.
-    fn finish(
+    fn finish<C: Prints<NotAcquired>>(
         self,
-        ctx: &Context,
+        ctx: &CommandContext<C>,
         acquired: impl FnOnce(T) -> Result<()>,
         busy: impl FnOnce(NotAcquired) -> NotAcquired,
     ) -> Result<i32>;
 }
 
 impl<T: Leased> Finish<T> for Acquisition<T> {
-    fn finish(
+    fn finish<C: Prints<NotAcquired>>(
         self,
-        ctx: &Context,
+        ctx: &CommandContext<C>,
         acquired: impl FnOnce(T) -> Result<()>,
         busy: impl FnOnce(NotAcquired) -> NotAcquired,
     ) -> Result<i32> {
