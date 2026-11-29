@@ -677,6 +677,15 @@ skips it as such, never as lacking the repository or the agent. A placement
 that meets one first waits 2 seconds for its report, as such a machine sends
 one soon after its link opens, then places without it.
 
+A machine that cannot measure its capacity, or cannot build or send the
+report that carries it, tells the hub why in a call of its own. Building a
+report reads the machine's whole state, so one broken record would otherwise
+keep the machine undescribed with nothing on the hub to say so. The hub keeps
+the reason in memory, beside the capacity, until a report with a capacity
+arrives on the same link, and `hub ls` shows it. A machine that measured its
+capacity before keeps reporting that one, so a later failed measurement
+leaves it described and says nothing.
+
 A machine also reports how long its runs take: per repository and run key,
 the median duration of its whole runs over the last 7 days. It leaves out
 runs the OOM killer hit, which ran short of memory rather than at the

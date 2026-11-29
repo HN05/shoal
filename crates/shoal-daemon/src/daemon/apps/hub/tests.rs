@@ -29,6 +29,7 @@ fn device(name: &str) -> Member {
         capacity: None,
         speeds: Default::default(),
         exclusive: None,
+        unreported: None,
     }
 }
 

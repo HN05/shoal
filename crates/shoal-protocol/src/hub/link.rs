@@ -341,6 +341,12 @@ pub enum Call {
         /// carries the report's times over to its own by.
         sent_at: UnixTime,
     },
+    /// Why a machine could not give the hub its capacity, apart from the
+    /// report that would carry it, so the reason reaches the hub when that
+    /// report cannot be built. Answered with [`Reply::Delivered`].
+    Unreported {
+        unreported: super::placement::Unreported,
+    },
     /// A machine's report of the alerts it keeps and the alert numbers it
     /// holds. Answered with [`Reply::AlertsReported`] and the numbers the
     /// hub keeps for the machine.

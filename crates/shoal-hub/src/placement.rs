@@ -12,7 +12,7 @@ use shoal_protocol::hub::{
     availability::Availability,
     directory::Report,
     link::{Call, Reply},
-    placement::{Decision, Skipped, Unanswered, missing_agent},
+    placement::{Decision, Skipped, Unanswered, Unreported, missing_agent},
 };
 use shoal_schedule::placement::{
     Balanced, Local, Placement, Placer, Policy, SkippedBy,
@@ -38,9 +38,9 @@ pub use placer::Registration;
 /// reported their capacity since their link opened.
 const DESCRIBED_WITHIN: Duration = Duration::from_secs(2);
 
-/// The capacity and the medians of runs each machine last reported, each
-/// with the link it reported on, none for the hub's own machine, which has
-/// no link.
+/// The capacity and the medians of runs each machine last reported, and
+/// why it last said it could not report its capacity, each with the link it
+/// came on, none for the hub's own machine, which has no link.
 #[derive(Default)]
 pub(crate) struct Capacities {
     reported: Mutex<Reported>,
@@ -52,6 +52,7 @@ pub(crate) struct Capacities {
 struct Reported {
     capacities: OnLinks<Capacity>,
     medians: OnLinks<Medians>,
+    unreported: OnLinks<Unreported>,
 }
 
 impl Capacities {
@@ -59,7 +60,8 @@ impl Capacities {
     /// with `report` on its link `link`: a whole report, which a machine
     /// sends as its link opens, replaces what the hub had, so one that has
     /// not measured since has none; a report of changes without them keeps
-    /// them.
+    /// them. A report with a capacity drops why the machine could not send
+    /// one.
     pub fn keep(
         &self,
         (member, link): (&MemberId, Option<u64>),
@@ -70,6 +72,9 @@ impl Capacities {
         let mut reported = self.reported.lock().unwrap();
         self.kept.send_modify(|kept| *kept += 1);
         let whole = matches!(report, Report::Whole(_));
+        if capacity.is_some() {
+            reported.unreported.remove(member);
+        }
         replace(&mut reported.capacities, (member, link), capacity, whole);
         replace(&mut reported.medians, (member, link), medians, whole);
     }
@@ -80,6 +85,26 @@ impl Capacities {
     pub fn of(&self, member: &MemberId, link: Option<u64>) -> Option<Capacity> {
         let reported = self.reported.lock().unwrap();
         on_link(&reported.capacities, member, link).cloned()
+    }
+
+    /// Keep `unreported` as why the machine `member` could not report its
+    /// capacity on its link `link`, until a report with one gets through.
+    pub fn keep_unreported(
+        &self,
+        (member, link): (&MemberId, Option<u64>),
+        unreported: Unreported,
+    ) {
+        let mut reported = self.reported.lock().unwrap();
+        reported
+            .unreported
+            .insert(member.clone(), (link, unreported));
+    }
+
+    /// Why the machine `member` last said on its link `link` that it could
+    /// not report its capacity, none once a report with one got through.
+    pub fn unreported(&self, member: &MemberId, link: Option<u64>) -> Option<Unreported> {
+        let reported = self.reported.lock().unwrap();
+        on_link(&reported.unreported, member, link).cloned()
     }
 
     /// Changes as each report is kept.
@@ -241,15 +266,17 @@ impl Hub {
     }
 
     /// Give each connected machine among `members` the capacity it last
-    /// reported, its speeds against the other connected machines, and the
-    /// repositories it alone serves by those reports. Read their
-    /// availability first.
+    /// reported, why it could not report one, its speeds against the other
+    /// connected machines, and the repositories it alone serves by those
+    /// reports. Read their availability first.
     pub(super) fn with_capacity(&self, members: &mut [Member]) {
         let connected = (members.iter()).filter(|member| member.connected);
         let links = connected.map(|member| (&member.id, self.links.token(&member.id)));
         let mut speeds = self.capacities.speeds(links);
         for member in members.iter_mut().filter(|member| member.connected) {
-            member.capacity = self.capacities.of(&member.id, self.links.token(&member.id));
+            let link = self.links.token(&member.id);
+            member.capacity = self.capacities.of(&member.id, link);
+            member.unreported = self.capacities.unreported(&member.id, link);
             member.speeds = speeds.remove(&member.id).unwrap_or_default();
         }
         with_exclusive(members);

@@ -102,6 +102,9 @@ pub(crate) struct StandIn {
     /// What a rerun of a CI job another machine cut off finds, none for a
     /// machine without the user's login for its forge.
     rerun: std::sync::Mutex<Option<CutOffRerun>>,
+    /// The error every read of the approval requests fails with, none
+    /// while they read.
+    unreadable_approvals: Option<String>,
 }
 
 /// A repository a test registers with the stand-in, with the text of its
@@ -125,6 +128,14 @@ impl StandIn {
     pub(crate) fn keeping(kept: Vec<SentFile>) -> Self {
         Self {
             kept,
+            ..Self::default()
+        }
+    }
+
+    /// A stand-in whose approval requests fail to read with `error`.
+    pub(crate) fn unreadable_approvals(error: &str) -> Self {
+        Self {
+            unreadable_approvals: Some(error.to_owned()),
             ..Self::default()
         }
     }
@@ -368,7 +379,11 @@ impl Approvals for StandIn {
         &'a self,
         _: Option<&'a SpaceSelector>,
     ) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
-        Box::pin(async { Ok(Vec::new()) })
+        let read = match &self.unreadable_approvals {
+            Some(error) => Err(anyhow::anyhow!("{error}")),
+            None => Ok(Vec::new()),
+        };
+        Box::pin(async { read })
     }
 
     fn open_threads(&self) -> BoxFuture<'_, Result<Vec<Thread>>> {

@@ -121,6 +121,13 @@ impl Hub {
                         .await?,
                 )
             }
+            Call::Unreported { unreported } => {
+                ensure_machine(member)?;
+                if let Some(link) = self.links.serving(&member.id, calls) {
+                    (self.capacities).keep_unreported((&member.id, Some(link)), unreported);
+                }
+                Reply::Delivered
+            }
             Call::ReportAlerts { report } => {
                 ensure_machine(member)?;
                 Reply::AlertsReported(self.record_alert_report(&member.id, report).await?)

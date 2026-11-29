@@ -34,3 +34,25 @@ fn a_report_carries_only_what_changed() {
     assert_eq!(removed, [SpaceId::from("gone".to_owned())]);
     assert!(changes(&after, &after).is_none());
 }
+
+#[tokio::test]
+async fn a_machine_whose_report_cannot_be_built_tells_the_hub_why() {
+    use shoal_core::config::Config;
+
+    use crate::stand_in::{self, StandIn};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let own = hub.own_member().await.unwrap();
+    let daemon = StandIn::unreadable_approvals("approval request 8.1 has an invalid record");
+    let reported = hub.report_spaces(&daemon, Sink::Hub(own.clone())).await;
+    assert!(reported.is_err());
+    let unreported = hub.capacities.unreported(&own, None).unwrap();
+    assert_eq!(unreported.failed, Unreportable::Report);
+    assert!(
+        unreported
+            .error
+            .contains("approval request 8.1 has an invalid record"),
+        "{unreported}"
+    );
+}

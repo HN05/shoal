@@ -9,6 +9,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     directory::{RegisteredRepository, Report, SpaceSummary},
     link::{Call, Reply},
+    placement::{Unreportable, Unreported},
 };
 use shoal_schedule::placement::speeds::Medians;
 use tokio::{sync::watch, time::Instant};
@@ -57,13 +58,19 @@ type Sent = HashMap<SpaceId, (SpaceSummary, String)>;
 impl Hub {
     /// Report this machine's spaces to `sink` until a report fails: all of
     /// them, then each change, and at least every [`QUIET`], each with the
-    /// capacity and power this machine measures meanwhile.
+    /// capacity and power this machine measures meanwhile. Tells `sink` why
+    /// a report failed, apart from the report.
     async fn report_spaces(&self, daemon: &dyn Daemon, sink: Sink<'_>) -> Result<()> {
         let (measuring, measured) = watch::channel(Measured::default());
-        tokio::select! {
-            reported = self.report_changes(daemon, sink, measured) => reported,
+        let reported = tokio::select! {
+            reported = self.report_changes(daemon, &sink, measured) => reported,
             never = self.keep_measuring(daemon, measuring) => match never {},
+        };
+        if let Err(error) = &reported {
+            let unreported = Unreported::new(Unreportable::Report, error);
+            self.tell_unreported(&sink, unreported).await;
         }
+        reported
     }
 
     /// Report this machine's spaces to `sink` as [`Self::report_spaces`]
@@ -72,7 +79,7 @@ impl Hub {
     async fn report_changes(
         &self,
         daemon: &dyn Daemon,
-        sink: Sink<'_>,
+        sink: &Sink<'_>,
         mut measured: watch::Receiver<Measured>,
     ) -> Result<()> {
         // Watch before reading, so a change in between still reports.
@@ -88,7 +95,7 @@ impl Hub {
         let mut medians = None;
         let report = (Report::Whole(whole), unsent(&mut measured, &mut medians));
         let holds = (held.clone(), Some(registered.clone()));
-        self.report(daemon, &sink, report, holds).await?;
+        self.report(daemon, sink, report, holds).await?;
         self.reported.0.send_replace(sent.keys().cloned().collect());
         // Counted from the last report, so changes that report nothing do
         // not put the next one off.
@@ -123,7 +130,7 @@ impl Hub {
                     removed: Vec::new(),
                 });
                 let report = (changes, unsent(&mut measured, &mut medians));
-                self.report(daemon, &sink, report, (holds.clone(), repositories))
+                self.report(daemon, sink, report, (holds.clone(), repositories))
                     .await?;
                 self.reported
                     .0
@@ -218,7 +225,8 @@ impl Hub {
     /// Send `report` to `sink`, with what this machine `measured` of its
     /// capacity, runs and power, what it `held` of the spaces it does not
     /// have, and its `repositories`, none when unchanged. Numbers this
-    /// machine's spaces from the hub's answer.
+    /// machine's spaces from the hub's answer. While the machine has no
+    /// capacity to send, first tells `sink` why.
     async fn report(
         &self,
         daemon: &dyn Daemon,
@@ -230,7 +238,11 @@ impl Hub {
             capacity,
             medians,
             power,
+            unmeasured,
         } = measured;
+        if let Some(unmeasured) = unmeasured {
+            self.tell_unreported(sink, unmeasured).await;
+        }
         let numbering = match sink {
             Sink::Hub(own) => {
                 self.capacities
@@ -256,6 +268,23 @@ impl Hub {
             }
         };
         self.take_numbering(daemon, numbering).await
+    }
+
+    /// Tell `sink` that this machine could not give it its capacity, as
+    /// `unreported` says; the log records a failure to tell the hub.
+    async fn tell_unreported(&self, sink: &Sink<'_>, unreported: Unreported) {
+        match sink {
+            Sink::Hub(own) => self.capacities.keep_unreported((own, None), unreported),
+            Sink::Link(calls) => match calls.call(Call::Unreported { unreported }).await {
+                Ok(Reply::Delivered) => {}
+                Ok(reply) => log!(
+                    "hub: the hub answered why it lacks this machine's capacity with an unexpected {reply:?}"
+                ),
+                Err(error) => log!(
+                    "hub: could not tell the hub why it lacks this machine's capacity: {error:#}"
+                ),
+            },
+        }
     }
 }
 

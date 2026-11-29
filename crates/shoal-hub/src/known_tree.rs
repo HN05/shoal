@@ -102,6 +102,7 @@ impl Known {
                 capacity: None,
                 speeds: Default::default(),
                 exclusive: None,
+                unreported: None,
             })
             .collect();
         let spaces = (self.spaces.into_iter()).map(listed).collect();

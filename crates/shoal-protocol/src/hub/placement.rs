@@ -76,5 +76,46 @@ pub struct Asked {
     pub snapshot: shoal_schedule::placement::snapshot::Snapshot,
 }
 
+/// Why a machine could not give the hub its capacity, so that the hub
+/// places nothing by it. The hub keeps it until a report with the
+/// machine's capacity gets through.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Unreported {
+    pub failed: Unreportable,
+    /// The error, at most [`Unreported::ERROR_BYTES`] long.
+    pub error: String,
+}
+
+shoal_states::states! {
+    /// What a machine could not do to give the hub its capacity.
+    Unreportable {
+        /// Measure its capacity.
+        Measure => "measure",
+        /// Build or send the report of its spaces that carries it.
+        Report => "report",
+    }
+}
+
+impl Unreported {
+    /// How long an error the hub keeps, as one line of `hub ls` shows it.
+    pub const ERROR_BYTES: usize = 1024;
+
+    /// That the machine `failed` with `error`.
+    pub fn new(failed: Unreportable, error: &anyhow::Error) -> Self {
+        let error = shoal_text::cut_bytes(format!("{error:#}"), Self::ERROR_BYTES);
+        Self { failed, error }
+    }
+}
+
+impl std::fmt::Display for Unreported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let failed = match self.failed {
+            Unreportable::Measure => "could not measure its capacity",
+            Unreportable::Report => "could not report its spaces",
+        };
+        write!(f, "{failed}: {}", self.error)
+    }
+}
+
 #[cfg(test)]
 mod tests;

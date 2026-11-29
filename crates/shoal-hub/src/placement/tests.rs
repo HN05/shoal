@@ -175,6 +175,33 @@ async fn a_machine_whose_link_opened_again_is_undescribed_until_it_reports_there
     assert!(hub.capacities.of(&desk, hub.links.token(&desk)).is_none());
 }
 
+#[tokio::test]
+async fn the_hub_keeps_why_a_machine_is_undescribed_until_a_report_with_its_capacity() {
+    use shoal_core::config::Config;
+    use shoal_protocol::hub::placement::{Unreportable, Unreported};
+
+    use crate::stand_in;
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let desk = shoal_ids::member_ids::MemberId::from("desk".to_owned());
+    let _link = hub.links.register(&desk, "desk").unwrap();
+    let on_link = (&desk, hub.links.token(&desk));
+    let error = anyhow::anyhow!("approval request 8.1 has an invalid record");
+    let unreported = Unreported::new(Unreportable::Report, &error);
+    hub.capacities.keep_unreported(on_link, unreported.clone());
+    let listed = |hub: &crate::Hub| {
+        let mut members = vec![member("desk")];
+        hub.with_capacity(&mut members);
+        members.remove(0).unreported
+    };
+    // A report that carries no capacity leaves the machine undescribed.
+    (hub.capacities).keep(on_link, &Report::Whole(Vec::new()), None, None);
+    assert_eq!(listed(&hub), Some(unreported));
+    stand_in::describe(&hub, &desk, &["claude"]);
+    assert_eq!(listed(&hub), None);
+}
+
 /// A connected `always_on` machine named `id`, with room for a heavy agent
 /// and the repository `snapshot` starts in.
 fn member(id: &str) -> Member {

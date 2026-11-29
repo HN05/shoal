@@ -41,6 +41,7 @@ fn recorded(row: &Row<'_>, own: &PublicKey) -> rusqlite::Result<Recorded> {
             capacity: None,
             speeds: Default::default(),
             exclusive: None,
+            unreported: None,
         },
         revoked_at: row.get("revoked_at")?,
         key,

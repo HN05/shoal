@@ -120,6 +120,7 @@ fn member(id: &str, name: &str, kind: super::super::MemberKind) -> Member {
         capacity: None,
         speeds: Default::default(),
         exclusive: None,
+        unreported: None,
     }
 }
 

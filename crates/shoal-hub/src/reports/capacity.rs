@@ -7,7 +7,13 @@ use anyhow::Result;
 
 use shoal_daemon_base::run_usage::{MedianDuration, median_durations};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{hub::sleep::Power, model::Repository};
+use shoal_protocol::{
+    hub::{
+        placement::{Unreportable, Unreported},
+        sleep::Power,
+    },
+    model::Repository,
+};
 use shoal_schedule::placement::{
     snapshot::{Capacity, Demand},
     speeds::Medians,
@@ -35,11 +41,14 @@ pub(super) struct Measured {
     pub capacity: Option<Capacity>,
     pub medians: Option<Medians>,
     pub power: Option<Power>,
+    /// Why the last measurement of the capacity failed, while the machine
+    /// has none from before.
+    pub unmeasured: Option<Unreported>,
 }
 
-/// What a machine measured of itself, each part none where it could not.
+/// What a machine measured of itself, the medians none where it could not.
 struct Measurement {
-    capacity: Option<Capacity>,
+    capacity: Result<Capacity>,
     medians: Option<Medians>,
     power: Option<Power>,
 }
@@ -78,7 +87,7 @@ impl Hub {
         let medians = self.measure_medians(daemon, origins).await;
         Measurement {
             capacity: logged(capacity, "queue"),
-            medians: logged(medians, "runs"),
+            medians: logged(medians, "runs").ok(),
             power: off_runtime(battery::power).await,
         }
     }
@@ -142,14 +151,20 @@ impl Measured {
             medians,
             power,
         } = measurement;
+        let (capacity, unmeasured) = match capacity {
+            Ok(capacity) => (Some(capacity), None),
+            Err(error) => (None, Some(Unreported::new(Unreportable::Measure, &error))),
+        };
         let moved = capacity.as_ref().is_some_and(|capacity| {
             (self.capacity.as_ref()).is_none_or(|current| moved(current, capacity))
         });
         let ran = medians.is_some() && medians != self.medians;
-        let changed = moved || ran || self.power != power;
         self.capacity = capacity.or(self.capacity.take());
+        let unmeasured = unmeasured.filter(|_| self.capacity.is_none());
+        let changed = moved || ran || self.power != power || self.unmeasured != unmeasured;
         self.medians = medians.or(self.medians.take());
         self.power = power;
+        self.unmeasured = unmeasured;
         changed
     }
 }
@@ -184,13 +199,12 @@ fn by_repository(
     by_origin
 }
 
-/// What `measured` holds, none where it failed, which the log records as
-/// a failure to measure this machine's `what`.
-fn logged<T>(measured: Result<T>, what: &str) -> Option<T> {
-    (measured.map_err(|error| {
+/// `measured`, whose failure the log records as a failure to measure this
+/// machine's `what`.
+fn logged<T>(measured: Result<T>, what: &str) -> Result<T> {
+    measured.inspect_err(|error| {
         log!("hub: could not measure this machine's {what} for placement: {error:#}");
-    }))
-    .ok()
+    })
 }
 
 /// `read`, run off the runtime, none when it could not run.

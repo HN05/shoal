@@ -265,6 +265,10 @@ pub struct Member {
     /// placement spares it for; none before it reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclusive: Option<shoal_schedule::placement::snapshot::Exclusive>,
+    /// Why a connected machine last said it could not give the hub its
+    /// capacity; none once a report with it got through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreported: Option<placement::Unreported>,
 }
 
 impl Member {
@@ -285,6 +289,7 @@ impl Member {
             capacity: None,
             speeds: Default::default(),
             exclusive: None,
+            unreported: None,
         }
     }
 
@@ -295,6 +300,12 @@ impl Member {
             0 => self.name.clone(),
             number => format!("{number} {}", self.name),
         }
+    }
+
+    /// Whether it is a connected machine whose capacity the hub lacks, so
+    /// that placement skips it.
+    pub fn undescribed(&self) -> bool {
+        self.kind == MemberKind::Machine && self.connected && self.capacity.is_none()
     }
 
     /// That it is offline, with when the hub last saw it, as of `now`.
