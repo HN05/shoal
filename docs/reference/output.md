@@ -8,6 +8,10 @@ This file says how every command prints its results and errors.
 Every command prints text by default and JSON with `--json`. The format
 changes only what a command prints: it does the same work either way.
 
+`shoal shell` prints what the shell reads, such as the script
+`shoal shell init` prints, in every format. An agent's shell thus loads the
+integration although it inherits `SHOAL_OUTPUT=json`.
+
 `SHOAL_OUTPUT` sets the default format, `json` or `text`. An unset or empty
 value means `text`. `--json` and `--text` override it; a command refuses both
 together. Any other value fails a command that passes neither flag.

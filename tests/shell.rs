@@ -6,8 +6,10 @@ use std::fs;
 fn shell_recovers_after_cleanup_without_losing_command_status() {
     let root = tempfile::tempdir().unwrap();
     let integration = root.path().join("init.sh");
+    // An agent's shell inherits JSON output, which the integration ignores.
     let output = support::cli(root.path())
         .args(["shell", "init"])
+        .env("SHOAL_OUTPUT", "json")
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -92,6 +94,7 @@ printf 'recovery-ok\n'
             ])
             .env("INTEGRATION", &integration)
             .env("TEST_SHOAL", support::shoal_binary())
+            .env("SHOAL_OUTPUT", "json")
             .output()
             .unwrap();
         assert!(

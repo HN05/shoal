@@ -6,7 +6,6 @@ use crate::cli::{
     context::Context,
     shell,
 };
-use crate::client::output::shell::Script;
 
 pub(in crate::cli::commands) async fn run(
     ctx: Context,
@@ -16,25 +15,18 @@ pub(in crate::cli::commands) async fn run(
         IntegrationCommand::Skill { command } => {
             skill::run(command.as_ref(), ctx.json, Some(ctx.paths.state.clone()))
         }
+        // The shell sources these scripts, so they print as text in every
+        // format: an agent's shell inherits `SHOAL_OUTPUT=json`.
         IntegrationCommand::Shell {
             command: ShellCommand::Completions { shell },
         } => {
-            let script = shell::completions(shell)?;
-            ctx.emit(
-                &script,
-                Script {
-                    script: script.clone(),
-                },
-            )?;
+            outln!("{}", shell::completions(shell)?);
             Ok(0)
         }
         IntegrationCommand::Shell {
             command: ShellCommand::Init,
         } => {
-            let script = Script {
-                script: shell::INIT.to_owned(),
-            };
-            ctx.emit(shell::INIT, script)?;
+            outln!("{}", shell::INIT);
             Ok(0)
         }
         IntegrationCommand::Shell {

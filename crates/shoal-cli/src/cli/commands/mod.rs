@@ -105,7 +105,6 @@ use anyhow::Result;
 use clap::CommandFactory;
 use futures_util::{StreamExt, future::LocalBoxFuture, stream};
 
-use crate::client::output::{self, workspaces::Directory};
 use crate::client::output::{Output, overviews::WorkspaceOverviewResult};
 use crate::{
     cli::{
@@ -279,13 +278,9 @@ pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
     })) = &cli.command
     {
         let state = crate::paths::Paths::command_state_dir(cli.state_dir.clone())?;
+        // The shell function reads the path, whatever format it inherits.
         let destination = shell::recovery_directory(path, &state)?;
-        if cli.json {
-            let directory = Directory { path: destination };
-            outln!("{}", output::json(&directory)?);
-        } else {
-            outln!("{}", destination.display());
-        }
+        outln!("{}", destination.display());
         return Ok(0);
     }
     if let Some(path) = menu_path(cli.command.as_ref())

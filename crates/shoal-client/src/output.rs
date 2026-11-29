@@ -30,7 +30,6 @@ pub mod removal;
 pub mod repositories;
 pub mod restore;
 pub mod resume;
-pub mod shell;
 pub mod skill;
 pub mod spaces;
 pub mod status;
