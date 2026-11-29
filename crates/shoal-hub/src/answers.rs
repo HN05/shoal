@@ -293,9 +293,9 @@ impl Hub {
                 self.hear_stay(&member.id).await;
                 Reply::Delivered
             }
-            Call::KeptOwn => {
+            Call::PackagesLacking => {
                 ensure_machine(member)?;
-                Reply::KeptOwn(self.kept_packages_of(&member.id).await?)
+                Reply::PackagesLacking(self.packages_lacking_of(&member.id).await?)
             }
             Call::Kept { space } => {
                 ensure_machine(member)?;

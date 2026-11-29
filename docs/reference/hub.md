@@ -707,8 +707,8 @@ reports that it is not at risk, unless it went dark. A package a
 [hand-over](#hand-over) sent stays.
 
 Each time its link opens, and once it is `intermittent` again, the machine
-asks the hub which of its packages it keeps, and sends again each space whose
-package the hub lacks.
+asks the hub which of the spaces it lists under this machine lack a package,
+and sends those again.
 
 The hub keeps one package per space in its state directory. It replaces a
 package only once the new one has arrived whole. It deletes the package once

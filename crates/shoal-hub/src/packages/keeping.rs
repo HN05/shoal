@@ -257,10 +257,11 @@ impl Hub {
         }
     }
 
-    /// As the hub: the spaces of `member` whose packages it keeps.
-    pub(crate) async fn kept_packages_of(&self, member: &MemberId) -> Result<Vec<SpaceId>> {
+    /// As the hub: the spaces it lists under `member` whose packages it
+    /// keeps none of. A space another machine took over is that machine's.
+    pub(crate) async fn packages_lacking_of(&self, member: &MemberId) -> Result<Vec<SpaceId>> {
         let member = member.clone();
-        self.store.read(move |tx| kept_of(tx, &member)).await
+        self.store.read(move |tx| lacking_of(tx, &member)).await
     }
 
     /// Delete the files of the packages whose records went, as with their
@@ -330,8 +331,11 @@ fn record(
     Ok(())
 }
 
-fn kept_of(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let mut statement = tx.prepare("SELECT space_id FROM hub_packages WHERE member_id=?1")?;
+fn lacking_of(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
+    let mut statement = tx.prepare(
+        "SELECT space_id FROM hub_spaces WHERE member_id=?1
+         AND space_id NOT IN (SELECT space_id FROM hub_packages WHERE member_id=?1)",
+    )?;
     let ids = statement.query_map([member], |row| row.get(0))?;
     Ok(ids.collect::<rusqlite::Result<_>>()?)
 }

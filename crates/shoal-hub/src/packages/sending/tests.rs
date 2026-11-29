@@ -103,9 +103,9 @@ async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
             .await
             .unwrap();
     }
-    let kept = HashSet::from([SpaceId::from("kept".to_owned())]);
+    let lacking = [SpaceId::from("dropped".to_owned())];
     (hub.store)
-        .write(move |tx| forget_sent_but(tx, &kept))
+        .write(move |tx| forget_sent_of(tx, &lacking))
         .await
         .unwrap();
     let now = UnixTime::now();

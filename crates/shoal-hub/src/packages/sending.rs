@@ -3,11 +3,7 @@
 //! is at risk.
 use rusqlite::Connection;
 use shoal_store::Write;
-use std::{
-    collections::{HashMap, HashSet},
-    convert::Infallible,
-    time::Duration,
-};
+use std::{collections::HashMap, convert::Infallible, time::Duration};
 
 use tokio::time::Instant;
 
@@ -87,12 +83,14 @@ impl Hub {
         }
     }
 
-    /// Forget what this machine sent of each space whose package the hub on
-    /// `calls` no longer keeps, as once it dropped those of an `always_on`
-    /// machine, so the next look sends it again; whether it could ask.
+    /// Forget what this machine sent of each of its spaces whose package the
+    /// hub on `calls` no longer keeps, as once it dropped those of an
+    /// `always_on` machine, so the next look sends it again; whether it
+    /// could ask. What it sent of a space another machine took over stays,
+    /// for the retirement that compares its copy with it.
     async fn forget_packages_the_hub_lacks(&self, calls: &Calls) -> bool {
-        let kept = match calls.call(Call::KeptOwn).await {
-            Ok(Reply::KeptOwn(kept)) => kept.into_iter().collect(),
+        let lacking = match calls.call(Call::PackagesLacking).await {
+            Ok(Reply::PackagesLacking(lacking)) => lacking,
             Ok(reply) => {
                 log!("hub: the hub answered with an unexpected {reply:?}");
                 return false;
@@ -102,7 +100,7 @@ impl Hub {
                 return false;
             }
         };
-        let forgotten = self.store.write(move |tx| forget_sent_but(tx, &kept));
+        let forgotten = self.store.write(move |tx| forget_sent_of(tx, &lacking));
         match forgotten.await {
             Ok(()) => true,
             Err(error) => {
@@ -401,13 +399,9 @@ fn record_unsent_since(tx: &Write<'_>, id: &SpaceId, since: Option<UnixTime>) ->
     Ok(())
 }
 
-/// Forget what this machine sent of every space but those `kept`.
-fn forget_sent_but(tx: &Write<'_>, kept: &HashSet<SpaceId>) -> Result<()> {
-    let mut statement =
-        tx.prepare("SELECT space_id FROM hub_package_states WHERE sent IS NOT NULL")?;
-    let sent: Vec<SpaceId> =
-        (statement.query_map([], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
-    for id in sent.iter().filter(|id| !kept.contains(*id)) {
+/// Forget what this machine sent of the spaces `ids`.
+fn forget_sent_of(tx: &Write<'_>, ids: &[SpaceId]) -> Result<()> {
+    for id in ids {
         tx.execute(
             "UPDATE hub_package_states SET sent=NULL WHERE space_id=?1",
             [id],

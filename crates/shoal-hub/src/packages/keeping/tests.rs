@@ -120,3 +120,17 @@ async fn a_package_goes_once_another_machine_takes_its_space_s_id_over() {
     report(&hub, "desk", &["plan"]).await;
     assert_eq!(kept(&hub, "plan"), None);
 }
+
+#[tokio::test]
+async fn a_machine_lacks_the_packages_of_its_own_spaces_the_hub_keeps_none_of() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    report(&hub, "laptop", &["kept", "lacking"]).await;
+    send(&hub, "laptop", "kept", b"kept").await.unwrap();
+    // The desk took this one over, with a package of its own.
+    report(&hub, "desk", &["taken"]).await;
+    send(&hub, "desk", "taken", b"taken").await.unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    let lacking = hub.packages_lacking_of(&laptop).await.unwrap();
+    assert_eq!(lacking, [SpaceId::from("lacking".to_owned())]);
+}
