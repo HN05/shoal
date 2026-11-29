@@ -178,7 +178,8 @@ impl SpaceRef {
 }
 
 shoal_states::states!(
-    /// Whether a space is a workspace, with a worktree, or a chat.
+    /// The kind people read of a space: a workspace, with a worktree, or a
+    /// chat. Code asks the space what it has instead of its kind.
     SpaceKind {
         Workspace => "workspace",
         Chat => "chat",
@@ -192,11 +193,6 @@ impl SpaceKind {
             true => Self::Workspace,
             false => Self::Chat,
         }
-    }
-
-    /// Whether a space of the kind has a worktree, as a workspace does.
-    pub fn has_worktree(self) -> bool {
-        matches!(self, Self::Workspace)
     }
 }
 

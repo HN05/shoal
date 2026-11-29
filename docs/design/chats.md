@@ -6,6 +6,13 @@ command does.
 
 ## What chats get
 
+What a space gets follows from what it has: a worktree, a branch, a
+repository or an agent of its own. Code asks the space's record for what it
+needs. A command that needs a worktree refuses a space without one and names
+what it lacks, not a kind. Code reads a space's kind only to show it to a
+user, as a label, a filter such as `shoal list --chats`, or a message. A
+mode's `kind` says whether a start opens a worktree.
+
 A chat gets every feature that coordinates or communicates, such as alerts,
 threads, links and requests to the forge, including starting CI runs. Those
 features take the same code path for both kinds of space.
