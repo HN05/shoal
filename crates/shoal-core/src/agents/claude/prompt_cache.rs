@@ -13,10 +13,6 @@ const OTHER_PROVIDERS: [&str; 3] = [
     "CLAUDE_CODE_USE_FOUNDRY",
 ];
 
-/// Variables whose credential Claude Code uses in place of a claude.ai
-/// login.
-const CREDENTIALS: [&str; 2] = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
-
 /// The lifetime for a Claude Code that runs in the environment `variable`
 /// reads, with its user settings under `home` unless `CLAUDE_CONFIG_DIR`
 /// moves them. A claude.ai login past its usage limits keeps 5 minutes,
@@ -36,7 +32,7 @@ pub(super) fn lifetime(variable: &dyn Fn(&str) -> Option<OsString>, home: &Path)
     if on(super::PROMPT_CACHE_1H) {
         return ONE_HOUR;
     }
-    let credential = CREDENTIALS
+    let credential = super::CREDENTIALS
         .iter()
         .any(|name| variable(name).is_some_and(|value| !value.is_empty()));
     if credential

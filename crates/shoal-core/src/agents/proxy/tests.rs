@@ -35,6 +35,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
         url: "http://127.0.0.1:4000",
         directory: home.path(),
         private: home.path(),
+        replaces_credentials: false,
     };
     let read = |path: &OsString| -> serde_json::Value {
         serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()

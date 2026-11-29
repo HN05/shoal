@@ -48,9 +48,9 @@ impl Integration for Claude {
         &self,
         args: &mut Vec<OsString>,
         routing: &super::Routing,
-        _environment: &AgentEnvironment,
+        environment: &AgentEnvironment,
     ) -> anyhow::Result<()> {
-        settings::merge(args, routing)
+        settings::merge(args, routing, environment)
     }
 
     /// The `ANTHROPIC_BASE_URL` it would use, from the first of the settings
@@ -349,6 +349,13 @@ fn wake_hooks(shoal: &str) -> [(&'static str, Value); 2] {
 /// The variable, or setting in its settings' `env`, that names the URL
 /// Claude Code sends its API requests to.
 const BASE_URL: &str = "ANTHROPIC_BASE_URL";
+
+/// Variables, or settings in its settings' `env`, whose credential Claude
+/// Code uses in place of a claude.ai login.
+const CREDENTIALS: [&str; 2] = ["ANTHROPIC_API_KEY", AUTH_TOKEN];
+
+/// The variable, or setting, that gives Claude Code a bearer token.
+const AUTH_TOKEN: &str = "ANTHROPIC_AUTH_TOKEN";
 
 /// Where Claude Code sends its API requests without [`BASE_URL`].
 const ANTHROPIC_API: &str = "https://api.anthropic.com";

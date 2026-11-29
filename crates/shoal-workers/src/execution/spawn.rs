@@ -277,6 +277,7 @@ impl AgentLaunch {
             url: &url,
             directory,
             private: proxy.private_dir(),
+            replaces_credentials: routed.key.is_some(),
         };
         crate::agents::route_through_proxy(
             self.kind(),

@@ -26,12 +26,30 @@ fn settings(merged: &[OsString]) -> Value {
 
 /// `merge` for an agent in `directory`, with its private files in `private`.
 fn merge_in(args: &mut Vec<OsString>, directory: &Path, private: &Path) -> Result<()> {
+    merge_with(args, directory, private, (false, &Default::default()))
+}
+
+/// `merge` for an agent in `directory`, with its private files in `private`,
+/// behind a proxy that `replaces_credentials` or not, running with
+/// `configured` alone.
+fn merge_with(
+    args: &mut Vec<OsString>,
+    directory: &Path,
+    private: &Path,
+    (replaces_credentials, configured): (bool, &std::collections::BTreeMap<String, OsString>),
+) -> Result<()> {
     let routing = crate::agents::Routing {
         url: URL,
         directory,
         private,
+        replaces_credentials,
     };
-    merge(args, &routing)
+    let environment = AgentEnvironment {
+        home: directory,
+        configured,
+        inherited: |_| None,
+    };
+    merge(args, &routing, &environment)
 }
 
 #[test]
@@ -123,4 +141,35 @@ fn a_private_settings_files_credentials_stay_off_the_command_line() {
     // The token still reaches Claude Code, from a file only the user reads.
     assert_eq!(settings(&given)["env"]["ANTHROPIC_AUTH_TOKEN"], "sk-secret");
     assert!(Path::new(&given[2]).starts_with(private.path()));
+}
+
+#[test]
+fn a_proxy_that_replaces_credentials_gives_a_placeholder_token() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let token = |given: &[&str], configured: &[(&str, &str)]| {
+        let configured = (configured.iter())
+            .map(|(name, value)| ((*name).to_owned(), OsString::from(value)))
+            .collect();
+        let mut given = args(given);
+        merge_with(&mut given, path, path, (true, &configured)).unwrap();
+        settings(&given)["env"]["ANTHROPIC_AUTH_TOKEN"].clone()
+    };
+    assert_eq!(
+        token(&["claude", "--settings", "{}"], &[]),
+        PLACEHOLDER_TOKEN
+    );
+    // A credential of the launch's own, in its environment or settings.
+    let key = [("ANTHROPIC_API_KEY", "sk-mine")];
+    assert_eq!(token(&["claude", "--settings", "{}"], &key), Value::Null);
+    let own = r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"mine"}}"#;
+    assert_eq!(token(&["claude", "--settings", own], &[]), "mine");
+}
+
+#[test]
+fn a_proxy_that_keeps_credentials_gives_no_token() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut given = args(&["claude", "--settings", "{}"]);
+    merge_in(&mut given, directory.path(), directory.path()).unwrap();
+    assert_eq!(settings(&given)["env"]["ANTHROPIC_AUTH_TOKEN"], Value::Null);
 }

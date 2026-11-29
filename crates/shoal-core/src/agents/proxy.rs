@@ -81,6 +81,9 @@ pub struct Routing<'a> {
     pub url: &'a str,
     pub directory: &'a Path,
     pub private: &'a Path,
+    /// Whether the proxy replaces the credentials of every request with its
+    /// own `key`, so the agent needs none of its own.
+    pub replaces_credentials: bool,
 }
 
 /// `command` of an agent with integration `kind`, running with `configured`

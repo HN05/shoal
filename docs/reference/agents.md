@@ -570,6 +570,12 @@ and the Unix-seconds `next_at`.
 On a claude.ai login, Claude Code treats a proxy's URL as a gateway. It then
 leaves out Remote Control and remote managed settings.
 
+Where the proxy has a `key`, which replaces every request's credentials,
+Claude Code needs no login of its own. Its settings then get a placeholder
+`ANTHROPIC_AUTH_TOKEN`, so that a machine where it never logged in sends
+requests instead of showing its login picker. It gets none when its
+environment or settings set `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`.
+
 Claude Code keeps its prompt cache for an hour only on a claude.ai login within
 its usage limits, and for 5 minutes with an API key or auth token. A proxied
 Claude agent therefore gets `ENABLE_PROMPT_CACHING_1H=1`, unless the

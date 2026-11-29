@@ -611,6 +611,7 @@ async fn reached(
         url: &url,
         directory: home,
         private: running.private_dir(),
+        replaces_credentials: proxy.key.is_some(),
     };
     let routed = route_through_proxy(kind, command, &routing, home, configured).unwrap();
     post(&format!("{}{path}", base_url(&routed)), &running.key).await;

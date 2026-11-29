@@ -94,6 +94,7 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
             url: "http://127.0.0.1:4000",
             directory: home.path(),
             private: home.path(),
+            replaces_credentials: false,
         };
         Codex
             .route_through_proxy(&mut args, &routing, &environment)

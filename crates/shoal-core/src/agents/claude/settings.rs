@@ -8,22 +8,53 @@ use std::{ffi::OsString, path::Path};
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
 
+use super::AgentEnvironment;
+
 /// Merge every `--settings` before a `--` in `args` into the first one's
 /// place, in order, with the proxy's URL as its `ANTHROPIC_BASE_URL`. A value
 /// that is not a JSON object names a settings file, relative to the
 /// directory the agent runs in. The merge may hold what a private settings
 /// file does, such as a token, so it goes in a file only the user can read
 /// rather than on the command line, which any local user can.
-pub(super) fn merge(args: &mut Vec<OsString>, routing: &super::super::Routing) -> Result<()> {
+pub(super) fn merge(
+    args: &mut Vec<OsString>,
+    routing: &super::super::Routing,
+    environment: &AgentEnvironment,
+) -> Result<()> {
     let found = occurrences(args);
     if found.is_empty() {
         return Ok(());
     }
     let mut merged = join(&found, routing.directory)?;
-    set_base_url(&mut merged, routing.url)?;
+    set_env(&mut merged, super::BASE_URL, routing.url)?;
+    if routing.replaces_credentials && !has_credential(args, routing.directory, environment)? {
+        set_env(&mut merged, super::AUTH_TOKEN, PLACEHOLDER_TOKEN)?;
+    }
     let path = write_private(routing.private, &merged)?;
     replace(args, &found, path.as_os_str());
     Ok(())
+}
+
+/// The token a proxied agent gets where the proxy replaces every request's
+/// credentials, so that Claude Code sends requests without a login.
+const PLACEHOLDER_TOKEN: &str = "shoal-proxy";
+
+/// Whether the launch with `args` in `directory` has a credential of its
+/// own, in `environment` or in a settings source it reads.
+fn has_credential(
+    args: &[OsString],
+    directory: &Path,
+    environment: &AgentEnvironment,
+) -> Result<bool> {
+    let variable = |name: &str| environment.variable(name);
+    let set = |value: Option<&str>| value.is_some_and(|value| !value.is_empty());
+    let ranked = ranked(args, directory, &variable, environment.home)?;
+    Ok(super::CREDENTIALS.iter().any(|name| {
+        set(variable(name).as_deref().and_then(|value| value.to_str()))
+            || ranked
+                .iter()
+                .any(|settings| set(settings["env"][name].as_str()))
+    }))
 }
 
 /// The settings a launch with `args` in `directory` reads, highest first as
@@ -126,9 +157,9 @@ fn write_private(private: &Path, settings: &Value) -> Result<std::path::PathBuf>
     Ok(path)
 }
 
-/// Send `settings`' API requests to `url`, as its `env`'s
-/// `ANTHROPIC_BASE_URL`; an error when that `env` is not an object.
-fn set_base_url(settings: &mut Value, url: &str) -> Result<()> {
+/// Set `name` in `settings`' `env` to `value`; an error when that `env` is
+/// not an object.
+fn set_env(settings: &mut Value, name: &str, value: &str) -> Result<()> {
     let env = settings
         .as_object_mut()
         .expect("merged settings are an object")
@@ -137,7 +168,7 @@ fn set_base_url(settings: &mut Value, url: &str) -> Result<()> {
     let Some(env) = env.as_object_mut() else {
         anyhow::bail!("Claude settings' env is not a JSON object");
     };
-    env.insert(super::BASE_URL.into(), Value::String(url.to_owned()));
+    env.insert(name.into(), Value::String(value.to_owned()));
     Ok(())
 }
 
