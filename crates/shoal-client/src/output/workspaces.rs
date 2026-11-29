@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
 use shoal_protocol::model::WorkspaceRef;
 
 /// A workspace's directory.
@@ -19,5 +18,3 @@ pub struct Bases {
     pub base_workspace: Option<WorkspaceRef>,
     pub stacked_workspaces: Vec<WorkspaceRef>,
 }
-
-outputs!(Directory, Bases);

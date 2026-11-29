@@ -4,7 +4,7 @@ use shoal_protocol::space_names::SpaceName;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{batch::Failure, one_of, outputs};
+use crate::output::{batch::Failure, one_of};
 use shoal_protocol::{model::SpaceHold, removal::RemovalResult};
 
 /// A removed space, or one being removed, and the holds it had.
@@ -61,5 +61,3 @@ one_of! {
         Dequeued(shoal_protocol::model::QueueEntry),
     }
 }
-
-outputs!(shoal_protocol::absorb::Absorbed, Removed, Removals);

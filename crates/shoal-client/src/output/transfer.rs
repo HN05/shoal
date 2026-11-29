@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{one_of, outputs, restore::Reopened};
-use shoal_protocol::transfer::{DeferredMove, ImportedMove, MoveReport};
+use crate::output::{one_of, restore::Reopened};
+use shoal_protocol::transfer::{DeferredMove, MoveReport};
 
 /// A package an import of several could not import.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -29,5 +29,3 @@ one_of! {
         Deferred(DeferredMove),
     }
 }
-
-outputs!(DeferredMove, Imports, ImportedMove, MoveReport);

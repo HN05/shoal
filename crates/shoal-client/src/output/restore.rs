@@ -8,7 +8,7 @@ use super::{
     starts::Started,
     transfer::Imports,
 };
-use crate::output::{batch::Failure, outputs};
+use crate::output::batch::Failure;
 use shoal_protocol::model::{Checkpoint, QueueEntry, RemovedSpace, RestoredCheckpoint, Space};
 
 /// A space opened again from a removal record with its PRs linked, a
@@ -66,5 +66,3 @@ crate::output::one_of! {
         Started(Started),
     }
 }
-
-outputs!(Reopened, DiscardedAgents, Restorable);

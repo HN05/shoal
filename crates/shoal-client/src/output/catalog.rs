@@ -2,7 +2,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{one_of, outputs};
+use crate::output::one_of;
 use shoal_protocol::{
     containers::ContainerCatalog, model::PortCatalog, resources::Catalog as ResourceCatalog,
     secrets::SecretCatalog, sim::SimulatorCatalog,
@@ -18,8 +18,6 @@ pub struct Catalog {
     pub secrets: SecretCatalog,
 }
 
-outputs!(Catalog);
-
 one_of! {
     /// What `shoal catalog` prints: every kind's catalog, or one kind's.
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
@@ -32,11 +30,3 @@ one_of! {
         Secrets(SecretCatalog),
     }
 }
-
-outputs!(
-    ContainerCatalog,
-    PortCatalog,
-    ResourceCatalog,
-    SecretCatalog,
-    SimulatorCatalog
-);

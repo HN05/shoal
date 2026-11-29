@@ -16,16 +16,13 @@ pub(in crate::cli) trait LeafCommand {
     type Output: Output;
 }
 
-/// What a leaf command's output reads back as, which its pins describe.
-pub(in crate::cli) type Printed<C> = <<C as LeafCommand>::Output as Output>::Owned;
-
 /// A leaf command that prints `T`, which converts into what it prints.
 pub(in crate::cli) trait Prints<T>: LeafCommand {
-    fn printed(value: T) -> Printed<Self>;
+    fn printed(value: T) -> Self::Output;
 }
 
-impl<C: LeafCommand, T: Into<Printed<C>>> Prints<T> for C {
-    fn printed(value: T) -> Printed<C> {
+impl<C: LeafCommand, T: Into<C::Output>> Prints<T> for C {
+    fn printed(value: T) -> C::Output {
         value.into()
     }
 }

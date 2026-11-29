@@ -2,7 +2,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
 use shoal_protocol::model::Workspace;
 
 /// A converted space: the workspace a chat became, set up, or the
@@ -15,5 +14,3 @@ pub struct Converted {
     #[serde(flatten)]
     pub workspace: Workspace,
 }
-
-outputs!(Converted, shoal_protocol::protocol::AgentSwitch);

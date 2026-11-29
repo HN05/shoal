@@ -2,7 +2,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{leases::RefusalCode, output::outputs};
+use crate::leases::RefusalCode;
 use shoal_protocol::approvals::ApprovalRequest;
 
 /// A request that acquired nothing: its capacity is busy, or it waits for
@@ -45,5 +45,3 @@ impl NotAcquired {
 pub struct Released {
     pub released: bool,
 }
-
-outputs!(NotAcquired, Released);

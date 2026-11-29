@@ -1,8 +1,9 @@
 //! Per-invocation CLI settings shared by every command handler.
 use std::io::{self, IsTerminal};
 
-use crate::client::output::{self, Output};
+use crate::client::output::{self, Output, acquisition::NotAcquired};
 use anyhow::Result;
+use shoal_protocol::hub::routing::Queued;
 use shoal_workers::hosting::Caller;
 
 use crate::{
@@ -102,16 +103,27 @@ impl Context {
         !json && io::stdin().is_terminal() && io::stderr().is_terminal()
     }
 
-    /// Print `value`, or `message` as text, for a command that does not
-    /// declare its output yet; a [`CommandContext`] prints the others'.
-    pub fn emit(&self, message: &str, value: impl Output) -> Result<()> {
-        outln!("{}", output::line(self.json, message, &value)?);
-        Ok(())
+    /// Print that the command waits for an approval, or was denied one,
+    /// which every command prints the same way in place of its output.
+    pub(in crate::cli) fn approval(&self, message: &str, outcome: NotAcquired) -> Result<()> {
+        self.outcome(message, &outcome)
     }
 
-    /// Style a human-facing outcome without changing its machine-readable value.
-    pub fn emit_styled(&self, style: Style, message: &str, value: impl Output) -> Result<()> {
-        self.emit(&Palette::stdout(self.json).paint(style, message), value)
+    /// Print that the hub holds the command's request for an offline
+    /// machine, which every command prints the same way in place of its
+    /// output.
+    pub(in crate::cli) fn held(&self, message: &str, queued: &Queued) -> Result<()> {
+        self.outcome(message, queued)
+    }
+
+    /// One pin each holds these outcomes, apart from any command's
+    /// declaration, so no command's context prints them.
+    fn outcome(&self, message: &str, value: &impl Output) -> Result<()> {
+        match self.json {
+            true => outln!("{}", output::json(value)?),
+            false => outln!("{}", Palette::stdout(false).paint(Style::Warning, message)),
+        }
+        Ok(())
     }
 }
 

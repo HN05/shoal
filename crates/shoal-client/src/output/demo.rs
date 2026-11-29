@@ -5,7 +5,7 @@ use shoal_protocol::space_names::SpaceName;
 
 use std::collections::BTreeMap;
 
-use crate::output::{acquisition::NotAcquired, one_of, outputs};
+use crate::output::{acquisition::NotAcquired, one_of};
 use shoal_protocol::demos::{Demo, Running};
 
 /// Configured and running demos, as `shoal demo ls --json` prints them.
@@ -15,8 +15,6 @@ pub struct Listing {
     pub configured: BTreeMap<String, Demo>,
     pub running: Vec<Running>,
 }
-
-outputs!(Listing);
 
 /// A demo told to stop.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -62,5 +60,3 @@ one_of! {
         Refused(NotAcquired),
     }
 }
-
-outputs!(Stopping, Screen, Sent, Forwarding);

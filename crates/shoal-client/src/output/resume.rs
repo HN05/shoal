@@ -7,7 +7,6 @@ use super::{restore::Reopened, starts::Started};
 use crate::output::{
     agents::{Agent, Skipped},
     batch::Failure,
-    outputs,
 };
 use shoal_protocol::{
     model::{QueueEntry, Space},
@@ -93,5 +92,3 @@ crate::output::one_of! {
         Started(Started),
     }
 }
-
-outputs!(StoppedCommands, Queued, Resumable);

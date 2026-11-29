@@ -52,6 +52,11 @@ the [`shoal-client`](apps.md) library's
 `shoal-protocol` types they name. Each implements `schemars::JsonSchema`,
 which describes the JSON the command prints.
 
+What a command prints with `--json` is the type it declares. Golden files
+under [`crates/shoal-cli/tests/pins/output`](../../crates/shoal-cli/tests/pins/output)
+pin it under the command's name, such as `approvals/withdraw`, so a change to
+it is a decision made in those files.
+
 ## Color
 
 Text output uses color when it goes to a terminal. A nonempty `NO_COLOR` or

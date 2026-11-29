@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{one_of, outputs};
+use crate::output::one_of;
 use shoal_protocol::model::LocalConfigEdit;
 
 /// An edited config file and the backup of what it replaced.
@@ -29,5 +29,3 @@ one_of! {
         Local(LocalConfigEdit),
     }
 }
-
-outputs!(Edited, Reference);

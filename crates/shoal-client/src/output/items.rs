@@ -2,7 +2,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{forge::items::item::Opened, output::outputs};
+use crate::forge::items::item::Opened;
 use shoal_protocol::model::Workspace;
 
 /// A revert and, when Git made it, the workspace its branch is in.
@@ -84,5 +84,3 @@ crate::output::one_of! {
         Branch(shoal_protocol::model::MergedBranch),
     }
 }
-
-outputs!(Revert, Registered);

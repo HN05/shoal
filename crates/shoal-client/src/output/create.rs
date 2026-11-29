@@ -2,7 +2,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{outputs, starts::Started};
+use crate::output::starts::Started;
 use shoal_protocol::model::Workspace;
 
 /// The ready child.
@@ -20,5 +20,3 @@ crate::output::one_of! {
         Started(Started),
     }
 }
-
-outputs!(Child);

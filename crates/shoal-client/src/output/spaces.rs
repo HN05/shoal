@@ -6,7 +6,6 @@ use shoal_protocol::space_names::SpaceName;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
 use shoal_protocol::{
     hub::directory::Listed,
     model::{Completion, Space},
@@ -99,5 +98,3 @@ crate::output::one_of! {
         Recorded(Completion),
     }
 }
-
-outputs!(ListedSpace, Withdrawn, Revoked, Environment, StartedBeside);

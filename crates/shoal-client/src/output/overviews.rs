@@ -3,7 +3,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{Output, outputs};
 use shoal_protocol::{model::Workspace, resources::Overview};
 
 /// A workspace's resource leases.
@@ -14,8 +13,6 @@ pub struct WorkspaceOverview {
     pub overview: Overview,
 }
 
-outputs!(WorkspaceOverview);
-
 /// One workspace's report, or why it could not be made.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -25,8 +22,4 @@ pub enum WorkspaceOverviewResult<T> {
         workspace: Box<Workspace>,
         error: String,
     },
-}
-
-impl<T: Output> Output for WorkspaceOverviewResult<T> {
-    type Owned = WorkspaceOverviewResult<T::Owned>;
 }

@@ -2,12 +2,12 @@
 use anyhow::Result;
 use shoal_protocol::hub::routing::Queued;
 
-use crate::cli::{context::Context, output::Style};
+use crate::cli::context::Context;
 
 /// Report that the hub holds the command's request for the offline machine
 /// of its space, which is its outcome until that machine connects.
 pub(super) fn queued(ctx: &Context, queued: &Queued) -> Result<i32> {
-    ctx.emit_styled(Style::Warning, &queued.to_string(), queued)?;
+    ctx.held(&queued.to_string(), queued)?;
     Ok(0)
 }
 
@@ -19,7 +19,7 @@ pub(super) fn queued_each(ctx: &Context, queued: &[Queued], noun: &str) -> Resul
             1 => machine.to_string(),
             count => machine.holding(&format!("these {count} {noun}")),
         };
-        ctx.emit_styled(Style::Warning, &message, machine)?;
+        ctx.held(&message, machine)?;
     }
     Ok(())
 }

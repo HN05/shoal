@@ -4,8 +4,6 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
-
 /// A bundled skill's instructions.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Skill {
@@ -28,5 +26,3 @@ pub struct SkillFile {
     pub skill: String,
     pub path: PathBuf,
 }
-
-outputs!(Skill, Installed);

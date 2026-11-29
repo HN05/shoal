@@ -2,8 +2,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
-
 /// Where a download was written, for `--json`.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Written {
@@ -11,5 +9,3 @@ pub struct Written {
     pub bytes: usize,
     pub content_type: Option<String>,
 }
-
-outputs!(Written);

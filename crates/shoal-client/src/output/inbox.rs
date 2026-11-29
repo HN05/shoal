@@ -2,7 +2,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     approvals::ApprovalRequest,
@@ -103,5 +102,3 @@ pub enum Need {
     /// What it is doing, such as needing input or having failed.
     Status(ListStatus),
 }
-
-outputs!(Item);

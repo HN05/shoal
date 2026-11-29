@@ -173,9 +173,9 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
         Row::Approval {
             number, created_at, ..
         } => {
-            return Ok(Choice::Done(
-                approvals::decide_listed(ctx, number, created_at).await?,
-            ));
+            let ctx = ctx.reporting().typed(&super::Menu);
+            let decided = approvals::decide_listed(&ctx, number, created_at).await?;
+            return Ok(Choice::Done(decided));
         }
         Row::NeedsInput(space) | Row::Asleep(space) => {
             Command::Sessions(SessionsCommand::Attach(AttachArgs {

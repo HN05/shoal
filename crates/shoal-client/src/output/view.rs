@@ -2,10 +2,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    forge::{activity::view::ItemView, ci::run_view::RunView, items::link::LinkKind},
-    output::outputs,
-};
+use crate::forge::{activity::view::ItemView, ci::run_view::RunView, items::link::LinkKind};
 use shoal_protocol::{model::Relation, reviews::Review};
 
 /// What `shoal view` shows of one selected item.
@@ -51,5 +48,3 @@ pub enum RunRead {
     Read(Box<RunView>),
     Failed { url: String, errors: Vec<String> },
 }
-
-outputs!(Shown);

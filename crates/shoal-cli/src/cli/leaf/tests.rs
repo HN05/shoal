@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use shoal_core::test_support::pins::pin;
 
-use super::{LeafCommand, Printed};
+use super::LeafCommand;
 use crate::cli::{
     Cli,
     args::{
@@ -19,7 +19,6 @@ use crate::cli::{
     },
 };
 
-mod not_moved;
 mod samples;
 
 /// Pin each command's output under `output/` and its path, in a test named
@@ -286,7 +285,7 @@ fn text() -> BTreeSet<String> {
     ]
 }
 
-fn pin_output<C: LeafCommand>(samples: &[Printed<C>]) -> Result<()> {
+fn pin_output<C: LeafCommand>(samples: &[C::Output]) -> Result<()> {
     pin(&format!("{OUTPUT}/{}", C::PATH.join("/")), samples)
 }
 
@@ -296,7 +295,7 @@ const OUTPUT: &str = "output";
 /// The samples in `C`'s golden samples file, which decide what it prints: a
 /// change to its output edits them, and the pin checks that they read back
 /// as its output and take every part of it.
-fn golden_samples<C: LeafCommand>() -> Result<Vec<Printed<C>>> {
+fn golden_samples<C: LeafCommand>() -> Result<Vec<C::Output>> {
     let path = (pins_dir()?.join(OUTPUT)).join(format!("{}.samples.json", C::PATH.join("/")));
     let text = std::fs::read_to_string(&path).with_context(|| {
         format!(
@@ -343,10 +342,6 @@ fn every_leaf_command_declares_its_output() -> Result<()> {
         pinned: pinned(),
         wire: wire(),
         text: text(),
-        not_moved: not_moved::COMMANDS
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
         golden: golden_paths(&pins_dir()?.join(OUTPUT))?,
     };
     let refusals = refusals(&leaf_paths(), &declarations);
@@ -358,20 +353,18 @@ fn every_leaf_command_declares_its_output() -> Result<()> {
 #[test]
 fn a_leaf_command_needs_a_declaration_and_golden_files_its_own() {
     let paths = |paths: &[&str]| paths.iter().map(ToString::to_string).collect();
-    let leaves = paths(&["pinned", "wire", "text", "listed", "bare", "moved"]);
+    let leaves = paths(&["pinned", "wire", "text", "bare"]);
     let declarations = Declarations {
-        pinned: paths(&["pinned", "moved", "gone"]),
+        pinned: paths(&["pinned", "gone"]),
         wire: paths(&["wire"]),
         text: paths(&["text"]),
-        not_moved: paths(&["listed", "moved"]),
-        golden: paths(&["pinned", "moved", "stray"]),
+        golden: paths(&["pinned", "stray"]),
     };
     assert_eq!(
         refusals(&leaves, &declarations),
         [
             Refusal::Undeclared("bare".into()),
             Refusal::NoCommand("gone".into()),
-            Refusal::Moved("moved".into()),
             Refusal::Unpinned("stray".into()),
         ]
     );
@@ -382,19 +375,16 @@ struct Declarations {
     pinned: BTreeSet<String>,
     wire: BTreeSet<String>,
     text: BTreeSet<String>,
-    not_moved: BTreeSet<String>,
     /// The commands whose golden files exist.
     golden: BTreeSet<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
-    /// A leaf command neither pinned, wire, text, nor on the list not moved.
+    /// A leaf command neither pinned, wire nor text.
     Undeclared(String),
-    /// A declared or listed path that names no leaf command.
+    /// A declared path that names no leaf command.
     NoCommand(String),
-    /// A command on the list not moved that declares its output.
-    Moved(String),
     /// Golden files of a command no pin holds.
     Unpinned(String),
 }
@@ -408,10 +398,6 @@ impl fmt::Display for Refusal {
                  and pin it or mark it as wire or text"
             ),
             Self::NoCommand(path) => write!(f, "`shoal {path}` is no leaf command"),
-            Self::Moved(path) => write!(
-                f,
-                "`shoal {path}` declares its output: take it off the commands not moved"
-            ),
             Self::Unpinned(path) => write!(f, "no pin holds the golden files of `{path}`"),
         }
     }
@@ -422,23 +408,16 @@ fn refusals(leaves: &BTreeSet<String>, declarations: &Declarations) -> Vec<Refus
         pinned,
         wire,
         text,
-        not_moved,
         golden,
     } = declarations;
     let declared: BTreeSet<_> = (pinned.iter().chain(wire).chain(text)).cloned().collect();
-    let named: BTreeSet<_> = declared.union(not_moved).cloned().collect();
-    let undeclared = leaves.difference(&named).cloned().map(Refusal::Undeclared);
-    let no_command = named.difference(leaves).cloned().map(Refusal::NoCommand);
-    let moved = not_moved
-        .intersection(&declared)
+    let undeclared = leaves
+        .difference(&declared)
         .cloned()
-        .map(Refusal::Moved);
+        .map(Refusal::Undeclared);
+    let no_command = declared.difference(leaves).cloned().map(Refusal::NoCommand);
     let unpinned = golden.difference(pinned).cloned().map(Refusal::Unpinned);
-    undeclared
-        .chain(no_command)
-        .chain(moved)
-        .chain(unpinned)
-        .collect()
+    undeclared.chain(no_command).chain(unpinned).collect()
 }
 
 /// The path of each command that runs: one without subcommands, or whose

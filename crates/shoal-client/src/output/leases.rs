@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::output::{
     acquisition::NotAcquired,
-    one_of, outputs,
+    one_of,
     overviews::{WorkspaceOverview, WorkspaceOverviewResult},
 };
 use shoal_protocol::{
@@ -136,5 +136,3 @@ one_of! {
         SpaceHolds(Vec<shoal_protocol::model::Space>),
     }
 }
-
-outputs!(Leases, Releases, Suggested);

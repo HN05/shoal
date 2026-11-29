@@ -138,17 +138,17 @@ Shoal does not guess the format from the workspace or the terminal: people use
 workspaces too, agents sometimes have terminals, and piped text output keeps
 its meaning.
 
-With `--json`, a command prints only types that `shoal-client` marks as
-output. A program that runs `shoal --json` thus parses the output with the
-library's types.
+Each leaf command declares what it prints with `--json` through the type of
+its arguments, a type of `shoal-client` or of the protocol. A program that
+runs `shoal --json` thus parses the output with the library's types.
 
-Each leaf command declares what it prints through the type of its arguments.
-Dispatch hands its handler a context typed by the command, which prints only
-that type or what converts into it, so printing another type fails to
-compile. A command that prints several types declares an untagged enum of
-them in `shoal-client`, and a streaming command such as `log` declares the
-type of one line. A development build checks that the output reads back as
-the declared type.
+Dispatch hands a command's handler a context typed by the command, which
+prints only the declared type or what converts into it, so printing another
+type fails to compile. A worker the command runs, such as the one that
+carries out a start, prints through that context too. A command that prints
+several types declares an untagged enum of them in `shoal-client`, and a
+streaming command such as `log` declares the type of one line. A development
+build checks that the output reads back as the declared type.
 
 Golden files pin each command's output, named by its path, such as
 `output/approvals/withdraw`: its JSON Schema and samples that take every part
@@ -156,7 +156,10 @@ of it. A change to the shape fails the test that names the command. The
 samples file decides what the command prints: a test's builder writes the
 samples of a few commands, and the rest are edited where they lie. A change to
 a command's output edits its samples, and `SHOAL_WRITE_PINS=1` then writes its
-schema anew.
+schema anew. A command's pins are its own, apart from the daemon protocol's:
+a change to a protocol type that a command prints fails that command's pin
+too, so what the command prints changes only by a decision made in its
+golden files.
 
 A command whose JSON only Shoal processes of the same release read, such as
 most of `shoal internal`, is marked as wire instead. `shoal internal events`
@@ -169,8 +172,7 @@ declared output is the JSON it prints itself. What every command prints the
 same way in place of its output has one pin each, outside any command's
 declaration: the JSON error, an approval the command waits for or was denied,
 and a request the hub holds for an offline machine. A test walks the command
-tree and refuses a leaf command that is neither pinned, wire nor text, apart
-from a list of commands that do not declare their output yet.
+tree and refuses a leaf command that is neither pinned, wire nor text.
 
 `shoal shell` prints text in every format, because a shell reads it, not a
 program. An agent's shell inherits `SHOAL_OUTPUT=json` and must still load

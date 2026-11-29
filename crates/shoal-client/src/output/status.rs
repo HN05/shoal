@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::sessions::TerminalSession;
 
-use crate::output::{daemon::Status, one_of, outputs};
+use crate::output::{daemon::Status, one_of};
 use shoal_protocol::status::ReportedStatus;
 use shoal_protocol::{status::SpaceStatus, transcripts::Transcript};
 
@@ -23,8 +23,6 @@ pub struct StatusView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcripts_error: Option<String>,
 }
-
-outputs!(StatusView);
 
 one_of! {
     /// What `shoal status` prints: a space's status, as its machine reports

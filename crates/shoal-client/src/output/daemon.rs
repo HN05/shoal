@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::{one_of, outputs};
+use crate::output::one_of;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
     protocol::{DaemonStatus, Work},
@@ -108,5 +108,3 @@ one_of! {
         Exited(Running),
     }
 }
-
-outputs!(Installed, Status, Running, Kept, Reloaded, ConfigInstalled);

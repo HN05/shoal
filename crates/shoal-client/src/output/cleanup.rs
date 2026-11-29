@@ -2,7 +2,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
 use shoal_protocol::{cleanup::ManualCleanup, model::KeptBranch};
 
 /// What a cleanup removed, or would remove in a dry run.
@@ -13,5 +12,3 @@ pub struct Report {
     /// Kept branches: those a dry run lists, or those deleted.
     pub branches: Vec<KeptBranch>,
 }
-
-outputs!(Report);

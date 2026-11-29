@@ -3,8 +3,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::approvals::ApprovalRequest;
 
-use crate::output::outputs;
-
 /// What `shoal approvals` prints: the request it shows or decides, or the
 /// requests it lists.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -25,5 +23,3 @@ impl From<Vec<ApprovalRequest>> for Approvals {
         Self::Requests(requests)
     }
 }
-
-outputs!(Approvals);

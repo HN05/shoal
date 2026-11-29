@@ -2,7 +2,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::output::outputs;
 use shoal_protocol::config::repo::ConfigLayer;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
@@ -11,5 +10,3 @@ pub struct CommandDefinition {
     pub argv: Vec<String>,
     pub layer: ConfigLayer,
 }
-
-outputs!(CommandDefinition);

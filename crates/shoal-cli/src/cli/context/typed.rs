@@ -6,7 +6,7 @@ use anyhow::Result;
 use super::Context;
 use crate::{
     cli::{
-        leaf::{LeafCommand, Printed, Prints},
+        leaf::{LeafCommand, Prints},
         output::{Palette, Style},
     },
     client::output,
@@ -102,5 +102,5 @@ impl<C: Prints<T>, T> shoal_workers::report::Report<T> for CommandContext<C> {
 /// `value` as the JSON line `C` prints for it, for a command that prints
 /// before it has a context.
 pub(in crate::cli) fn json_line<C: Prints<T>, T>(value: T) -> Result<String> {
-    Ok(output::json_read_as::<Printed<C>>(&C::printed(value))?)
+    Ok(output::json(&C::printed(value))?)
 }

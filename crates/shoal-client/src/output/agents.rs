@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::space_names::SpaceName;
 
-use crate::output::{batch::Failure, one_of, outputs};
+use crate::output::{batch::Failure, one_of};
 use shoal_protocol::{model::QueueEntry, processes::Stopped};
 
 /// An agent, by the name of its space, a workspace or a chat, and its own,
@@ -169,12 +169,3 @@ one_of! {
         Cancelled(CancelledRestarts),
     }
 }
-
-outputs!(
-    SpaceStopped,
-    StoppedSpaces,
-    StoppedProcesses,
-    Interrupted,
-    Restarted,
-    CancelledRestarts
-);

@@ -289,8 +289,8 @@ async fn decide(
 /// Approve or deny the pending request `number` created at `created_at`,
 /// as a list showed it: refuse one that replaced it, and ask which with
 /// what it grants in view.
-pub(super) async fn decide_listed(
-    ctx: &Context,
+pub(super) async fn decide_listed<C: Prints<ApprovalRequest>>(
+    ctx: &CommandContext<C>,
     number: ItemNumber,
     created_at: crate::time::UnixTime,
 ) -> Result<i32> {
@@ -476,8 +476,7 @@ fn details(request: &ApprovalRequest) -> Vec<String> {
 }
 
 pub(super) fn declined(ctx: &Context, request: &ApprovalRequest) -> Result<i32> {
-    ctx.emit_styled(
-        Style::Warning,
+    ctx.approval(
         &describe(request),
         NotAcquired {
             acquired: false,

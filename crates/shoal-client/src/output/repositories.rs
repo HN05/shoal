@@ -9,8 +9,6 @@ use shoal_protocol::{
     model::{Repository, RepositoryRemoval},
 };
 
-use crate::output::outputs;
-
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct LocalConfig {
     pub path: PathBuf,
@@ -60,10 +58,3 @@ pub struct RemovedRepository {
     #[serde(flatten)]
     pub removal: RepositoryRemoval,
 }
-
-outputs!(
-    LocalConfig,
-    ListedRepository,
-    RepositoryElsewhere,
-    RemovedRepository
-);
