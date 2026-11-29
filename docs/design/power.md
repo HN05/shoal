@@ -16,6 +16,13 @@ only its user chooses it, with `[machine] keep_awake`.
 [Keeping the machine awake](../reference/machine.md#keeping-the-machine-awake)
 says when each value holds the machine.
 
+### Handing over is the default
+
+`keep_awake` defaults to `handover`. Work on a machine its user walks away
+from then continues on another machine of the hub, instead of stopping until
+the machine wakes. The machine itself still sleeps as usual. On a machine in
+no hub, the default only stops new work once the user walks away.
+
 ### A caffeine ends on its own
 
 `shoal caffeinate` puts a `keep_awake` level in effect for one stretch, such

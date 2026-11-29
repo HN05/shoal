@@ -98,7 +98,7 @@ max_jobs = "dynamic"     # Or a number from 0
 schedule = "balanced"    # "balanced", "speed" or "cache"
 load = "balanced"        # "light", "balanced" or "full"
 memory_limit = "24GiB"   # Or a share of RAM, such as "75%", or "none"; on Linux, load sets it
-keep_awake = "off"       # "off", "handover", "finish" or "on"
+keep_awake = "handover"  # "off", "handover", "finish" or "on"
 availability = "auto"    # "auto", "always_on" or "intermittent"
 ```
 

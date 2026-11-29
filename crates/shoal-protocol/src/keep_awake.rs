@@ -5,8 +5,8 @@ use serde::Deserialize;
 shoal_states::states! {
     #[derive(Default)]
     KeepAwake: ValueEnum {
-        #[default]
         Off => "off",
+        #[default]
         Handover => "handover",
         Finish => "finish",
         On => "on",
