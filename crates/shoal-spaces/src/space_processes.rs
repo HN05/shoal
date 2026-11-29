@@ -18,8 +18,9 @@ use crate::{
         },
     },
     state::WorkspaceState,
-    {events::StoppedProcess, leftovers::COMMAND_LIMIT, store, workspace::ownership::CommonDir},
+    {events::StoppedProcess, store, workspace::ownership::CommonDir},
 };
+use shoal_protocol::events::COMMAND_LIMIT;
 pub use shoal_protocol::processes::{Selection, Stopped};
 use shoal_protocol::space_names::SpaceSelector;
 

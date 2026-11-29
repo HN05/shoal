@@ -231,8 +231,22 @@ fn load_details(
     let running = Some(crate::state::ExecutionState::Running);
     workspace.running = crate::executions::execution_count(db, &workspace.id, running)? > 0;
     workspace.done = store::spaces::done(db, &workspace.id)?;
-    workspace.preparation_waits = crate::starts::preparation_waits(db, &workspace.id)?;
+    workspace.preparation_waits = preparation_waits(db, &workspace.id)?;
     records.load_workspace(db, workspace)
+}
+
+/// What the workspace's preparation waits for, while it waits.
+pub fn preparation_waits(
+    db: &rusqlite::Connection,
+    id: &SpaceId,
+) -> Result<Option<crate::model::PreparationWait>> {
+    let waits: Option<String> = db
+        .prepare_cached("SELECT waits FROM waiting_preparations WHERE workspace_id=?1")?
+        .query_row([id], |row| row.get(0))
+        .optional()?;
+    Ok(waits
+        .map(|waits| serde_json::from_str(&waits))
+        .transpose()?)
 }
 
 #[cfg(test)]

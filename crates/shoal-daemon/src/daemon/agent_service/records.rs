@@ -23,6 +23,7 @@ use crate::{
         removing::Removing,
         spaces, starts, store, threads,
         tree::{self, OwnAgents},
+        workspace,
     },
     model::{PreparationWait, SpaceKind, Workspace},
     state::WorkspaceState,
@@ -94,7 +95,7 @@ impl Records for AgentRecords {
     }
 
     fn preparation_waits(&self, db: &Connection, id: &SpaceId) -> Result<Option<PreparationWait>> {
-        starts::preparation_waits(db, id)
+        workspace::preparation_waits(db, id)
     }
 
     fn note_preparation_stopped(&self, db: &Write<'_>, id: &SpaceId) -> Result<()> {

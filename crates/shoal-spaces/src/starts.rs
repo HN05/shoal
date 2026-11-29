@@ -13,7 +13,7 @@ pub mod waiting;
 pub use agent::Preparing;
 pub use home::{Child, Home, Opening, Recorded};
 pub use link::StartIssue;
-pub use waiting::{note_stopped, preparation_waits};
+pub use waiting::note_stopped;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
