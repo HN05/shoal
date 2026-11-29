@@ -1266,6 +1266,14 @@ CREATE TABLE place_watcher_env (
         REFERENCES place_watchers(space_id, host, server, place) ON DELETE CASCADE
 );
 
+CREATE TABLE conflicts_between_spaces (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    other_id TEXT NOT NULL,
+    head TEXT NOT NULL,
+    other_head TEXT NOT NULL,
+    PRIMARY KEY(workspace_id, other_id)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);

@@ -85,6 +85,10 @@ impl shoal_spaces::daemon::Daemon for Manager {
         self
     }
 
+    fn watches(&self) -> &dyn shoal_spaces::daemon::Watches {
+        self
+    }
+
     fn repositories(&self) -> &dyn shoal_spaces::daemon::Repositories {
         self
     }

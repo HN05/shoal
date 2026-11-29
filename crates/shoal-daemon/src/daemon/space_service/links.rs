@@ -23,6 +23,7 @@ use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::{ItemContext, RepoTarget};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::IssueStatus;
+use shoal_refs::BranchName;
 use shoal_spaces::daemon::{Dropped, Onto, OpenIssue, PushedMerge, Restack};
 
 use crate::config::Effective;
@@ -404,5 +405,16 @@ impl shoal_spaces::daemon::Merges for Manager {
 
     fn merge_path<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<MergePath>> {
         Box::pin(self.links.merge_path(self, selector))
+    }
+}
+
+impl shoal_spaces::daemon::Watches for Manager {
+    fn queue_branch_conflict<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        branch: &'a BranchName,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.links.queue_branch_conflict(id, branch, message))
     }
 }

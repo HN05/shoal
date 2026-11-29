@@ -88,6 +88,8 @@ states!(AlertKind {
     SpaceAbsorbed => "space_absorbed",
     /// The branch the space builds on changed.
     BaseChanged => "base_changed",
+    /// A space's branch conflicts with another unfinished space's.
+    BranchesConflict => "branches_conflict",
     /// Activity on the issues and PRs of a space below without an agent of
     /// its own, which another machine runs.
     ItemActivity => "item_activity",

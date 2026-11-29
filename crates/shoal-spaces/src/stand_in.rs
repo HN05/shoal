@@ -94,6 +94,7 @@ mod supplied;
 pub(crate) mod syncs;
 pub(crate) mod turn_records;
 pub(crate) mod wake_records;
+pub(crate) mod watches;
 
 pub(crate) use recorded::Recorded;
 use recorded::{RunningAgents, State};
@@ -667,6 +668,10 @@ impl Daemon for StandIn {
 
     fn links(&self) -> &dyn Links {
         &*self.supplied.links
+    }
+
+    fn watches(&self) -> &dyn Watches {
+        &*self.supplied.watches
     }
 
     fn assignees(&self) -> &dyn Assignees {

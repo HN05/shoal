@@ -250,6 +250,20 @@ pub trait Links: Send + Sync {
     ) -> BoxFuture<'a, Result<Unlinked>>;
 }
 
+/// The updates the watches of spaces deliver to their agents.
+#[interface]
+pub trait Watches: Send + Sync {
+    /// Queue a merge conflict of the workspace `id`'s `branch`, as its
+    /// watch reports one, telling `message`, and wake the watches that wait
+    /// for it.
+    fn queue_branch_conflict<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        branch: &'a BranchName,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
 /// The assignees Shoal adds on the forge for the agents of spaces.
 #[interface]
 pub trait Assignees: Send + Sync {
@@ -1322,6 +1336,7 @@ pub trait Daemon: Send + Sync {
     fn operations(&self) -> &dyn Operations;
     fn items(&self) -> &dyn Items;
     fn links(&self) -> &dyn Links;
+    fn watches(&self) -> &dyn Watches;
     fn assignees(&self) -> &dyn Assignees;
     fn pull_requests(&self) -> &dyn PullRequests;
     fn merges(&self) -> &dyn Merges;

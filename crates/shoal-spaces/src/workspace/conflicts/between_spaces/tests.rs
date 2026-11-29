@@ -1,0 +1,252 @@
+use std::fs;
+
+use shoal_core::config::repo::local_config_path;
+use shoal_core::test_support::commit;
+use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
+
+use super::{Checked, Outcome};
+use crate::{
+    model::Workspace,
+    stand_in::{CONFIG, Fixture, watches::Queued},
+    workspace_files::Attacher,
+};
+
+const ON: &str = "[conflicts]\nbetween_spaces = true\nsensitive = ['version']\n";
+
+/// A daemon with the repository `repo`, whose local config is `config`, and
+/// its workspaces `older` and `younger`, created in that order.
+struct Pair {
+    fixture: Fixture,
+    queued: Queued,
+    older: Workspace,
+    younger: Workspace,
+}
+
+async fn pair(config: &str) -> Pair {
+    let queued = Queued::default();
+    let watches = queued.clone();
+    let fixture = Fixture::supplying(CONFIG, move |supplied| {
+        supplied.alone();
+        supplied.watches = Box::new(watches.clone());
+    })
+    .await;
+    let repository = fixture.repository("repo").await;
+    let path = local_config_path(&repository.workspaces_dir);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, config).unwrap();
+    let create = async |branch: &str| {
+        (fixture.create_workspace(&repository.id, branch.into(), None, None, None))
+            .await
+            .unwrap()
+    };
+    let older = create("older").await;
+    let younger = create("younger").await;
+    // A later second tells the younger apart, whatever the clock read.
+    set_started_at(&fixture, &younger, 2_000_000_000).await;
+    Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    }
+}
+
+async fn set_started_at(fixture: &Fixture, workspace: &Workspace, at: i64) {
+    let id = workspace.id.clone();
+    (fixture.store)
+        .write(move |db| {
+            db.execute("UPDATE spaces SET created_at=?2 WHERE id=?1", (&id, at))?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+fn change(workspace: &Workspace, file: &str, text: &str) {
+    fs::write(workspace.path.join(file), text).unwrap();
+    commit(&workspace.path, file);
+}
+
+async fn check(fixture: &Fixture) -> Vec<Checked> {
+    let mut checked = (fixture.spaces.check_conflicts_between_spaces(&**fixture))
+        .await
+        .unwrap();
+    checked.sort_by(|one, other| one.workspace.cmp(&other.workspace));
+    checked
+}
+
+fn outcomes(checked: &[Checked]) -> Vec<Outcome> {
+    checked.iter().map(|checked| checked.outcome).collect()
+}
+
+/// The messages queued for `workspace`'s branch since the last call.
+fn reported(queued: &Queued, workspace: &Workspace) -> Vec<String> {
+    let mut queued = queued.0.lock().unwrap();
+    let (theirs, others): (Vec<_>, Vec<_>) =
+        (queued.drain(..)).partition(|(id, _)| id == &workspace.id);
+    *queued = others;
+    theirs.into_iter().map(|(_, message)| message).collect()
+}
+
+#[tokio::test]
+async fn conflicting_workspaces_each_hear_once_of_the_other_and_the_paths() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+    let to_older = reported(&queued, &older);
+    let to_younger = reported(&queued, &younger);
+    assert_eq!((to_older.len(), to_younger.len()), (1, 1));
+    let named = format!(
+        "space {} ({}), branch younger: tracked",
+        younger.number, younger.name
+    );
+    assert!(to_older[0].contains(&named), "{}", to_older[0]);
+    assert!(to_older[0].contains("its agent stacks it on this workspace"));
+    let stack = format!("`shoal branch base set {}`", older.number);
+    assert!(to_younger[0].contains(&stack), "{}", to_younger[0]);
+
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Unchanged; 2]);
+    assert!(reported(&queued, &older).is_empty());
+}
+
+#[tokio::test]
+async fn a_commit_that_leaves_the_pair_conflicting_reports_it_again() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    check(&fixture).await;
+    reported(&queued, &older);
+    reported(&queued, &younger);
+
+    change(&younger, "tracked", "younger again\n");
+    check(&fixture).await;
+    assert_eq!(reported(&queued, &older).len(), 1);
+    assert_eq!(reported(&queued, &younger).len(), 1);
+}
+
+#[tokio::test]
+async fn a_commit_that_resolves_the_conflict_reports_nothing() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    check(&fixture).await;
+    reported(&queued, &older);
+    reported(&queued, &younger);
+
+    change(&younger, "tracked", "older\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Clean; 2]);
+    assert!(reported(&queued, &older).is_empty());
+    assert!(reported(&queued, &younger).is_empty());
+}
+
+#[tokio::test]
+async fn branches_that_change_no_file_in_common_get_no_trial_merge() {
+    let Pair {
+        fixture,
+        queued: _,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "older", "older\n");
+    change(&younger, "younger", "younger\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Disjoint; 2]);
+}
+
+#[tokio::test]
+async fn a_branch_built_on_the_other_forms_no_pair() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    (fixture.spaces)
+        .set_base_workspace(
+            &SpaceSelector::id(&younger.id),
+            Some(older.name.to_string()),
+        )
+        .await
+        .unwrap();
+    assert!(check(&fixture).await.is_empty());
+    assert!(reported(&queued, &older).is_empty());
+}
+
+#[tokio::test]
+async fn a_done_side_drops_its_pairs() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    check(&fixture).await;
+    reported(&queued, &older);
+    reported(&queued, &younger);
+
+    let selector = SpaceSelector::id(&younger.id);
+    (fixture.spaces)
+        .mark_space_done(&*fixture, &selector, Done::default(), &Attacher::User)
+        .await
+        .unwrap();
+    change(&older, "tracked", "older again\n");
+    assert!(check(&fixture).await.is_empty());
+    assert!(reported(&queued, &older).is_empty());
+}
+
+#[tokio::test]
+async fn sensitive_files_both_sides_changed_alike_are_reported() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    // Each side's own file keeps their histories, and so their heads, apart.
+    change(&older, "older", "older\n");
+    change(&older, "version", "2\n");
+    change(&younger, "younger", "younger\n");
+    change(&younger, "version", "2\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+    let to_older = reported(&queued, &older);
+    assert!(
+        to_older[0].contains("branch younger; changed on both sides: version"),
+        "{}",
+        to_older[0]
+    );
+}
+
+#[tokio::test]
+async fn a_repository_that_leaves_the_check_off_checks_nothing() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair("").await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    assert!(check(&fixture).await.is_empty());
+    assert!(reported(&queued, &older).is_empty());
+    assert!(reported(&queued, &younger).is_empty());
+}

@@ -15,6 +15,7 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+pub mod between_spaces;
 pub mod recorded;
 
 impl Spaces {

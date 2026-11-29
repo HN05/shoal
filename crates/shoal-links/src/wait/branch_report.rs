@@ -1,11 +1,19 @@
-//! What a workspace branch's local merge check reports to its watch.
+//! What a workspace branch's local merge checks report to its watch.
 use anyhow::Result;
 use shoal_forge::updates::{MergeCheck, Snapshot};
-use shoal_forge_types::items::{
-    link::{LinkKind, Selection},
-    reference::ItemRef,
+use shoal_forge_types::{
+    items::{
+        link::{LinkKind, Selection},
+        reference::ItemRef,
+    },
+    updates::{Update, UpdateKind},
 };
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::ConflictCheck;
+use shoal_refs::BranchName;
+
+use super::changes::queue_update;
+use crate::Links;
 
 /// How many conflicting paths a branch conflict message names; `shoal
 /// conflicts` lists them all.
@@ -66,4 +74,31 @@ fn listed(files: &[String]) -> String {
 /// its base, as [`branch_report`] decides: only an unfiltered wait.
 pub fn watches_branch(selection: &Selection) -> bool {
     selection.input.is_none() && selection.kind.is_none()
+}
+
+impl Links {
+    /// Queue a merge conflict of the workspace `id`'s `branch` that a check
+    /// outside its watch found, such as one against another space's branch,
+    /// telling `message`, and wake the watches that wait for it.
+    pub async fn queue_branch_conflict(
+        &self,
+        id: &SpaceId,
+        branch: &BranchName,
+        message: String,
+    ) -> Result<()> {
+        let update = Update {
+            url: branch.to_string(),
+            kind: UpdateKind::MergeConflict,
+            message,
+            delivery: uuid::Uuid::new_v4().to_string(),
+            check: None,
+            workspace: None,
+        };
+        let id = id.to_owned();
+        (self.store)
+            .write(move |tx| queue_update(tx, &id, update))
+            .await?;
+        self.signals.item_updates_queued();
+        Ok(())
+    }
 }

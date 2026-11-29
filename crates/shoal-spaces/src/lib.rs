@@ -92,6 +92,9 @@ pub struct Spaces {
     pub completed_owners: removing::Removing,
     /// The commits workspaces carry for another, held until they land.
     pub carried_holds: carried_commits::CarriedHolds,
+    /// The files each unfinished branch head changed, which conflicts
+    /// between spaces read.
+    pub changed_files: workspace::conflicts::between_spaces::ChangedFiles,
     pub records: Arc<dyn daemon::Records>,
 }
 
@@ -134,6 +137,7 @@ impl Spaces {
             space_removals,
             completed_owners: Default::default(),
             carried_holds: Default::default(),
+            changed_files: Default::default(),
             records,
         }
     }
