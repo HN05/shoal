@@ -10,7 +10,8 @@ use std::collections::HashSet;
 
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
-use shoal_refs::BranchName;
+use shoal_refs::{BranchName, CommitId};
+use std::path::Path;
 
 use crate::{
     git,
@@ -710,6 +711,33 @@ pub fn workspace_checkpoints(db: &Connection, workspace_id: &SpaceId) -> Result<
 }
 
 pub(crate) mod rows;
+
+pub struct RestoredFiles {
+    pub head: CommitId,
+    pub snapshot: CommitId,
+}
+
+impl RestoredFiles {
+    /// None when the checkpoint kept none.
+    pub fn of(checkpoint: &Checkpoint) -> Option<Self> {
+        (checkpoint.commit != checkpoint.head).then(|| Self {
+            head: checkpoint.head.clone(),
+            snapshot: checkpoint.commit.clone(),
+        })
+    }
+}
+
+/// The worktree is still at the removed HEAD, and the workspace cannot be
+/// used yet.
+pub async fn write_files(worktree: &Path, files: &RestoredFiles) -> Result<()> {
+    let head = git::revision(worktree, "HEAD", git::run).await?;
+    ensure!(
+        head.trim() == files.head,
+        "the branch moved during the restore; apply the unsaved files with git cherry-pick --no-commit {}",
+        files.snapshot
+    );
+    git::checkpoint::apply(worktree, files.snapshot.as_str()).await
+}
 
 #[cfg(test)]
 mod tests;

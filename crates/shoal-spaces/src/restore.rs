@@ -501,7 +501,6 @@ mod worktree;
 pub use records::RESTORE_CLAIM;
 pub use records::rekey_converted;
 pub use records::{kept_record_ids, rehome_removed_chat};
-pub use worktree::{RestoredFiles, write_files};
 
 #[cfg(test)]
 mod tests;

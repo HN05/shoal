@@ -11,12 +11,10 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_refs::{BranchName, CommitId};
 
-use super::super::{
-    restore::RestoredFiles,
-    workspace::{
-        NewWorkspace,
-        creation::{Configured, PendingWorktree, creates_branch, creates_branch_at},
-    },
+use super::super::workspace::{
+    NewWorkspace,
+    checkpoints::RestoredFiles,
+    creation::{Configured, PendingWorktree, creates_branch, creates_branch_at},
 };
 use crate::{
     git,

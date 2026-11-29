@@ -3,8 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
-use shoal_refs::{BranchName, CommitId};
-use std::path::Path;
+use shoal_refs::BranchName;
 
 use anyhow::{Result, bail, ensure};
 
@@ -209,31 +208,4 @@ impl Spaces {
         .is_ok();
         Ok((exists.then(|| commit.clone())).map(String::from))
     }
-}
-
-pub struct RestoredFiles {
-    pub head: CommitId,
-    pub snapshot: CommitId,
-}
-
-impl RestoredFiles {
-    /// None when the checkpoint kept none.
-    pub fn of(checkpoint: &Checkpoint) -> Option<Self> {
-        (checkpoint.commit != checkpoint.head).then(|| Self {
-            head: checkpoint.head.clone(),
-            snapshot: checkpoint.commit.clone(),
-        })
-    }
-}
-
-/// The worktree is still at the removed HEAD, and the workspace cannot be
-/// used yet.
-pub async fn write_files(worktree: &Path, files: &RestoredFiles) -> Result<()> {
-    let head = git::revision(worktree, "HEAD", git::run).await?;
-    ensure!(
-        head.trim() == files.head,
-        "the branch moved during the restore; apply the unsaved files with git cherry-pick --no-commit {}",
-        files.snapshot
-    );
-    git::checkpoint::apply(worktree, files.snapshot.as_str()).await
 }
