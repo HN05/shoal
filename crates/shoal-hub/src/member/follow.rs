@@ -205,6 +205,9 @@ impl Hub {
     /// Have Homebrew install the hub's `version` when its tap offers that
     /// one, and what is then left to do.
     async fn upgrade_to_hub_version(&self, homebrew: &Homebrew, version: &str) -> Option<String> {
+        // Held until brew ends: it relinks Shoal before it finishes, and the
+        // daemon's restart on the new binary would kill it.
+        let _pass = self.gates.background_pass().await;
         let manual = format!("run {HOMEBREW_UPGRADE} once Homebrew offers {version}");
         let offered = match homebrew.offered().await {
             Ok(offered) => offered,

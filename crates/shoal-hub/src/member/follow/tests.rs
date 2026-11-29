@@ -1,6 +1,14 @@
 use std::path::{Path, PathBuf};
 
-use shoal_core::update::{Installation, Installed};
+use std::time::Duration;
+
+use shoal_core::{
+    config::Config,
+    test_support::install_test_script,
+    update::{Installation, Installed},
+};
+
+use crate::stand_in::{self, HANG};
 
 use super::{Followed, RETRY, Way, homebrew_reaches, reads_state, way};
 
@@ -50,4 +58,48 @@ fn homebrew_installs_the_hubs_version_while_the_machine_follows_the_hub() {
     let homebrew = || Installed::of(Path::new("/opt/homebrew/Cellar/shoal/0.9.5/bin/shoal"));
     assert!(matches!(way(true, false, homebrew()), Way::Upgrade(_)));
     assert_eq!(way(false, false, homebrew()), Way::Homebrew);
+}
+
+#[tokio::test]
+async fn a_restart_waits_for_homebrew_to_finish_the_upgrade() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let prefix = root.path().join("homebrew");
+    let (started, finish) = (root.path().join("started"), root.path().join("finish"));
+    install_test_script(
+        prefix.join("bin/brew"),
+        format!(
+            "#!/bin/sh\ncase \"$1\" in\n info) echo '{{\"formulae\":[{{\"versions\":{{\"stable\":\"0.30.0\"}}}}]}}' ;;\n upgrade) touch '{}'; while [ ! -e '{}' ]; do sleep 0.05; done ;;\nesac\n",
+            started.display(),
+            finish.display()
+        ),
+    );
+    let Installed::Homebrew(homebrew) =
+        Installed::of(&prefix.join("Cellar/shoal/0.29.0/bin/shoal"))
+    else {
+        panic!("a keg in a Cellar is a Homebrew installation");
+    };
+    let upgrading = tokio::spawn({
+        let hub = hub.clone();
+        async move { hub.upgrade_to_hub_version(&homebrew, "0.30.0").await }
+    });
+    tokio::time::timeout(HANG, async {
+        while !started.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("brew upgrade starts");
+    assert!(
+        hub.gates.try_quiesce().is_none(),
+        "a restart went ahead of brew"
+    );
+    std::fs::write(&finish, "").unwrap();
+    let left = tokio::time::timeout(HANG, upgrading)
+        .await
+        .expect("brew upgrade ends")
+        .unwrap();
+    assert!(hub.gates.try_quiesce().is_some());
+    // The stand-in daemon runs in the foreground, so it is left to restart.
+    assert!(left.is_some_and(|left| left.contains("restart it")));
 }
