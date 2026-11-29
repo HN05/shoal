@@ -129,7 +129,7 @@ impl<C: Prints<QueueEntry>> Attaching for Callbacks<'_, C> {
 /// A chat whose agent exited has no session left.
 fn attachable(spaces: Spaces) -> Spaces {
     (spaces.0.into_iter())
-        .filter(|space| space.kind().has_worktree() || space.running)
+        .filter(|space| space.worktree().is_some() || space.running)
         .collect()
 }
 

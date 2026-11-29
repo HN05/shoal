@@ -78,7 +78,7 @@ fn block(preview: &RepositoryRemovalPreview, machine: Option<&str>) -> String {
 
 fn space_line(space: &SpaceWork) -> String {
     let named = format!("{} {}", space.number, space.space.name);
-    let lost = match (space.space.kind().has_worktree(), space.work) {
+    let lost = match (space.space.worktree.is_some(), space.work) {
         (false, _) => Vec::new(),
         (true, None) => vec!["work unknown: its worktree cannot be read".to_owned()],
         (true, Some(work)) => lost(work),

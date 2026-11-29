@@ -59,7 +59,7 @@ pub async fn select_workspace(
 /// Remember the workspace a command that acts only on workspaces selected;
 /// a chat named to it, which it refuses, stays out of its history.
 pub(in crate::cli) async fn record_workspace(ctx: &Context, workspace: &SpaceSelector) {
-    recent::record_where(ctx, workspace, |space| space.kind().has_worktree()).await;
+    recent::record_where(ctx, workspace, |space| space.worktree().is_some()).await;
 }
 
 /// The workspace `select_workspace` selects, left out of the command's

@@ -88,8 +88,8 @@ impl Manager {
     /// `space` with what of its own its removal would lose: none for a
     /// chat, or a worktree that cannot be read now.
     async fn space_work(&self, space: Space) -> SpaceWork {
-        let work = match space.kind().has_worktree() {
-            true => {
+        let work = match space.worktree() {
+            Some(_) => {
                 let selector = SpaceSelector::id(&space.id);
                 let inspected =
                     self.spaces
@@ -99,7 +99,7 @@ impl Manager {
                     unpushed_commits: inspection.check.unpushed_commits,
                 })
             }
-            false => None,
+            None => None,
         };
         SpaceWork {
             space: space.space_ref(),

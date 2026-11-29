@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::SpaceKind;
 use crate::model::{RefWorktree, SpaceRef};
 
 /// A reference to the workspace or chat `id`.

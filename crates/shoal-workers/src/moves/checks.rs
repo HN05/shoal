@@ -6,7 +6,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 
 use crate::{
     client::connection::CommandPaths,
-    model::{Space, SpaceHold, SpaceKind, Spaces},
+    model::{Space, SpaceHold, Spaces},
 };
 use shoal_core::transfer::{Carrying, Placed};
 use shoal_ids::space_ids::SpaceId;
@@ -116,7 +116,7 @@ async fn check_ending(paths: &CommandPaths, space: Space, file: Option<&Path>) -
 /// refuses a space it ends, or a workspace while another lifecycle
 /// operation holds it.
 async fn check_carried(paths: &CommandPaths, space: &Space, file: Option<&Path>) -> Result<()> {
-    if space.kind() == SpaceKind::Workspace {
+    if space.worktree().is_some() {
         let check = check_workspace_export(paths, &space.id, file).await?;
         check.ensure_settled()?;
     }
