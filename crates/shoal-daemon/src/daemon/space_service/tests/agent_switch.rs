@@ -323,6 +323,7 @@ async fn a_scoped_conversion_gives_only_permissions_its_caller_holds() {
     let conversion = crate::daemon::conversions::WorkspaceConversion {
         branch: "fix-login".into(),
         issue: None,
+        claim: Default::default(),
         base: None,
         options: Default::default(),
         mode: ModeName::DEFAULT,

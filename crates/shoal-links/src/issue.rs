@@ -2,6 +2,8 @@
 pub mod agent_settles;
 pub mod agents;
 pub mod assignees;
+mod overlaps;
+pub mod workers;
 
 use shoal_store::Write;
 use std::sync::Arc;
@@ -18,17 +20,64 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    links::issue::Registration,
+    links::issue::{Claim, Registration, Worker},
     model::{Assigner, Relation},
     space_names::SpaceSelector,
 };
 
 use crate::{Links, daemon::Daemon, space::LinkSpace};
 use assignees::Dropped;
+use workers::Claimant;
+
+/// How a space takes on an issue.
+pub struct Assignment {
+    /// The issue's title, where the caller knows it.
+    pub title: Option<String>,
+    pub assigner: Assigner,
+    pub sharing: Sharing,
+}
+
+/// What assigning an issue that other spaces work does.
+#[derive(Debug, Clone, Copy)]
+pub enum Sharing {
+    /// As the request's claim says.
+    Asked(Claim),
+    /// Goes ahead, as a restore or a move links the space's issues again.
+    Carried,
+}
+
+impl Assignment {
+    /// An untitled assignment by `assigner` that refuses other workers.
+    pub fn sole(assigner: Assigner) -> Self {
+        Self {
+            title: None,
+            assigner,
+            sharing: Sharing::Asked(Claim::Sole),
+        }
+    }
+}
+
+impl Sharing {
+    fn claim(self) -> Claim {
+        match self {
+            Self::Asked(claim) => claim,
+            Self::Carried => Claim::Shared,
+        }
+    }
+}
+
+/// What recording an assignment did.
+pub struct Assigned {
+    /// The forge has yet to show the link: no assignee is recorded for it,
+    /// as for a new one or one whose assignment failed.
+    pub fresh: bool,
+    /// The other spaces that work the newly assigned issue.
+    pub shared: Vec<Worker>,
+}
 
 impl Links {
-    /// Assign the issue to the space as `assigner` assigns it, which opening
-    /// a workspace does before its setup starts. Linking an assigned issue
+    /// Assign the issue to the space as `assignment` says, which opening a
+    /// workspace does before its setup starts. Linking an assigned issue
     /// again records a newly known title. An issue without a recorded
     /// assignee, new or one whose assignment failed, is assigned on the
     /// forge; returns the warnings that gives.
@@ -37,34 +86,55 @@ impl Links {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         input: &ItemInput,
-        title: Option<String>,
-        assigner: Assigner,
+        assignment: Assignment,
     ) -> Result<Vec<String>> {
         let id = self.link_space(daemon, selector).await?.id.to_owned();
         let _guard = self.gates.lock_prs([&id]).await;
-        self.set_issue_gated(daemon, &SpaceSelector::id(&id), input, title, assigner)
+        self.set_issue_gated(daemon, &SpaceSelector::id(&id), input, assignment)
             .await
     }
 
     /// [`Self::set_issue`] for a caller already holding the space's PR gate.
+    /// Tells both sides where the space now shares the issue with others.
     pub async fn set_issue_gated(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         input: &ItemInput,
-        title: Option<String>,
-        assigner: Assigner,
+        assignment: Assignment,
     ) -> Result<Vec<String>> {
         let space = self.link_space(daemon, selector).await?;
         daemon.verify_space(&space).await?;
         let (forge, url) = self.issue_forge(space.origin_path(), input).await?;
-        let fresh = self
-            .persist_issue_assignment(&space.id, &url, title, assigner)
+        let sharing = assignment.sharing;
+        let assigned = self
+            .persist_issue_assignment(&space.id, &url, assignment)
             .await?;
         (self.start_linked_watches_gated(daemon, &space.id, vec![url.clone()])).await;
+        if !assigned.shared.is_empty() {
+            (self.tell_overlaps(daemon, &space.id, &url, &assigned.shared, sharing)).await;
+        }
         Ok(self
-            .assign_linked(daemon, &space, &forge, &url, fresh)
+            .assign_linked(daemon, &space, &forge, &url, assigned.fresh)
             .await)
+    }
+
+    /// Refuse a claim of the issue `url` by a new space below `parent`
+    /// that other spaces work, unless `claim` shares it, before the space
+    /// is recorded.
+    pub async fn check_new_claim(
+        &self,
+        url: &ItemRef,
+        parent: Option<&SpaceId>,
+        claim: Claim,
+    ) -> Result<()> {
+        let (url, parent) = (url.clone(), parent.cloned());
+        self.store
+            .read(move |db| {
+                let claimant = Claimant::Below(parent.as_ref());
+                workers::check_claim(db, &url, claimant, claim).map(drop)
+            })
+            .await
     }
 
     /// Put the accounts its `[issue] assign` names on the issue `url`, of
@@ -97,18 +167,17 @@ impl Links {
         warnings
     }
 
-    /// Record the issue `url` as assigned to the space `id` by `assigner`,
-    /// returning whether the forge has yet to show it as the space's.
+    /// Record the issue `url` as assigned to the space `id` as
+    /// `assignment` says.
     async fn persist_issue_assignment(
         self: &Arc<Self>,
         id: &SpaceId,
         url: &ItemRef,
-        title: Option<String>,
-        assigner: Assigner,
-    ) -> Result<bool> {
+        assignment: Assignment,
+    ) -> Result<Assigned> {
         let (id, url, links) = (id.to_owned(), url.clone(), self.clone());
         self.store
-            .write(move |tx| links.assign(tx, &id, url.url(), title.as_deref(), assigner))
+            .write(move |tx| links.assign(tx, &id, &url, &assignment))
             .await
     }
 
@@ -139,17 +208,21 @@ impl Links {
         Ok(warnings)
     }
 
+    /// The space's assigned issues, each with the other spaces that work it.
     pub async fn issue_registrations(&self, id: &SpaceId) -> Result<Vec<Registration>> {
         let id = id.to_owned();
         self.store
             .read(move |tx| {
                 let issues = crate::linked::assigned_issues(tx, &id)?.into_iter();
-                Ok(issues
-                    .map(|issue| Registration {
+                (issues.map(|issue| {
+                    let workers = workers::workers(tx, issue.url.url(), Claimant::Space(&id))?;
+                    Ok(Registration {
                         url: issue.url,
                         error: issue.error,
+                        workers,
                     })
-                    .collect())
+                }))
+                .collect()
             })
             .await
     }
@@ -157,21 +230,29 @@ impl Links {
     /// Assign an issue within the caller's transaction, after those already
     /// assigned and in place of its opened or related link, retaining a known
     /// title when none is supplied and recording only a new association as
-    /// linked. Once an agent assigns it, it stays an agent's. Returns whether
-    /// the forge has yet to show the link: no assignee is recorded for it, as
-    /// for a new one or one whose assignment failed.
+    /// linked. Once an agent assigns it, it stays an agent's. A new
+    /// association that other spaces work is refused unless the assignment
+    /// shares it.
     pub fn assign(
         &self,
         db: &Write<'_>,
         id: &SpaceId,
-        url: &str,
-        title: Option<&str>,
-        assigner: Assigner,
-    ) -> Result<bool> {
+        issue: &ItemRef,
+        assignment: &Assignment,
+    ) -> Result<Assigned> {
         self.records.ensure_accepts_links(db, id)?;
+        let url = issue.url();
         let assigned = crate::linked::assigned_urls(db, id)?
             .iter()
             .any(|issue| issue.url() == url);
+        let shared = match assigned {
+            true => Vec::new(),
+            false => {
+                let claim = assignment.sharing.claim();
+                workers::check_claim(db, issue, Claimant::Space(id), claim)?
+            }
+        };
+        let (title, assigner) = (assignment.title.as_deref(), assignment.assigner);
         let assignee: Option<String> = db.query_row(
             "INSERT INTO space_issue(space_id,url,title,linked_by) VALUES (?1,?2,?3,?4)
              ON CONFLICT(space_id,url) DO UPDATE SET title=COALESCE(excluded.title,title),
@@ -191,7 +272,10 @@ impl Links {
                 url,
             )?;
         }
-        Ok(assignee.is_none())
+        Ok(Assigned {
+            fresh: assignee.is_none(),
+            shared,
+        })
     }
 
     /// Remove the space's issue `selected` names, which must be assigned, or

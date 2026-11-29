@@ -1,0 +1,119 @@
+use std::path::Path;
+
+use rusqlite::Connection;
+use shoal_core::refusal::Reason;
+use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{links::issue::Claim, test_support};
+use shoal_store::test_support::{migrated, seeds};
+
+use super::{Claimant, check_claim, workers};
+
+const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
+
+fn issue() -> ItemRef {
+    ISSUE.parse().unwrap()
+}
+
+/// A ready workspace `id` in repository `repo`, which assigns issue 7.
+fn worker(db: &Connection, id: &str) -> SpaceId {
+    let workspace = seeds::ready_workspace(db, "repo", id, id).unwrap();
+    assign(db, &workspace.id);
+    workspace.id
+}
+
+/// A space `id` that assigns no issue.
+fn bystander(db: &Connection, id: &str) -> SpaceId {
+    seeds::ready_workspace(db, "repo", id, id).unwrap().id
+}
+
+fn assign(db: &Connection, id: &SpaceId) {
+    db.execute(
+        "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
+        rusqlite::params![id, ISSUE],
+    )
+    .unwrap();
+}
+
+fn names(db: &Connection, claimant: Claimant<'_>) -> Vec<String> {
+    let found = workers(db, ISSUE, claimant).unwrap();
+    found
+        .into_iter()
+        .map(|worker| worker.id.to_string())
+        .collect()
+}
+
+#[test]
+fn another_space_refuses_a_sole_claim_and_names_its_number() {
+    let db = migrated().unwrap();
+    let other = worker(&db, "other");
+    let claimant = bystander(&db, "claimant");
+
+    let refused = check_claim(&db, &issue(), Claimant::Space(&claimant), Claim::Sole);
+
+    let error = refused.unwrap_err();
+    assert_eq!(Reason::of(&error), Some(Reason::IssueWorked));
+    let other_number: u32 = db
+        .query_row("SELECT number FROM spaces WHERE id=?1", [&other], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let message = error.to_string();
+    assert!(message.contains(&format!("space {other_number} \"other\"")));
+    assert!(!message.contains("claimant"));
+}
+
+#[test]
+fn a_shared_claim_returns_the_other_workers() {
+    let db = migrated().unwrap();
+    let other = worker(&db, "other");
+    let claimant = bystander(&db, "claimant");
+
+    let shared = check_claim(&db, &issue(), Claimant::Space(&claimant), Claim::Shared).unwrap();
+
+    assert_eq!(shared.len(), 1);
+    assert_eq!(shared[0].id, other);
+}
+
+#[test]
+fn spaces_above_and_below_never_count() {
+    let db = migrated().unwrap();
+    let top = worker(&db, "top");
+    let middle = bystander(&db, "middle");
+    let below = worker(&db, "below");
+    seeds::parent(&db, &middle, &top).unwrap();
+    seeds::parent(&db, &below, &middle).unwrap();
+
+    assert!(names(&db, Claimant::Space(&middle)).is_empty());
+    assert!(names(&db, Claimant::Below(Some(&middle))).is_empty());
+}
+
+#[test]
+fn a_new_space_counts_its_siblings() {
+    let db = migrated().unwrap();
+    let parent = bystander(&db, "parent");
+    let sibling = worker(&db, "sibling");
+    seeds::parent(&db, &sibling, &parent).unwrap();
+
+    assert_eq!(names(&db, Claimant::Below(Some(&parent))), ["sibling"]);
+    assert_eq!(names(&db, Claimant::Below(None)), ["sibling"]);
+}
+
+#[test]
+fn a_done_space_never_counts() {
+    let db = migrated().unwrap();
+    let finished = worker(&db, "finished");
+    seeds::done(&db, &finished).unwrap();
+
+    assert!(names(&db, Claimant::Below(None)).is_empty());
+}
+
+#[test]
+fn a_chat_counts_as_a_workspace_does() {
+    let db = migrated().unwrap();
+    let chat = test_support::chat("chat", None, "chat", Path::new("/"));
+    seeds::chat(&db, &chat).unwrap();
+    assign(&db, &chat.id);
+
+    assert_eq!(names(&db, Claimant::Below(None)), ["chat"]);
+}

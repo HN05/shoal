@@ -13,8 +13,8 @@ use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_forge_types::{ForgeRepo, PullRequest};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_links::issue::assignees::AssignerOf;
-use shoal_protocol::links::{Unlinked, issue, pr};
+use shoal_links::issue::{Assignment, Sharing, assignees::AssignerOf};
+use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{
     Assigner, MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks,
     Workspace, WorkspaceRef,
@@ -253,7 +253,16 @@ impl shoal_spaces::daemon::Links for Manager {
             let input = ItemInput::Url(run.clone());
             let (kind, relation) = (LinkKind::Ci, Relation::Related);
             (self.links)
-                .link_item(self, selector, kind, &input, relation, None, caller)
+                .link_item(
+                    self,
+                    selector,
+                    kind,
+                    &input,
+                    relation,
+                    None,
+                    issue::Claim::Sole,
+                    caller,
+                )
                 .await
                 .map(drop)
         })
@@ -349,13 +358,24 @@ impl shoal_spaces::daemon::Links for Manager {
         &'a self,
         selector: &'a SpaceSelector,
         input: &'a ItemInput,
-        title: Option<String>,
+        (title, claim): (Option<String>, Claim),
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
-        Box::pin(
-            self.links
-                .set_issue(self, selector, input, title, Assigner::of(caller)),
-        )
+        let assignment = Assignment {
+            title,
+            assigner: Assigner::of(caller),
+            sharing: Sharing::Asked(claim),
+        };
+        Box::pin(self.links.set_issue(self, selector, input, assignment))
+    }
+
+    fn check_new_issue_claim<'a>(
+        &'a self,
+        url: &'a ItemRef,
+        parent: Option<&'a SpaceId>,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.links.check_new_claim(url, parent, claim))
     }
 
     fn set_pr<'a>(

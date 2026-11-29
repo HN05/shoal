@@ -168,6 +168,7 @@ pub enum Creation {
 
 /// The workspace a start without an agent describes. The daemon places it as
 /// it places a launch: below the space `launch` names, else below `below`.
+#[derive(Clone)]
 pub struct NewCreation {
     pub launch: shoal_protocol::launches::Launch,
     pub below: Option<SpaceSelector>,

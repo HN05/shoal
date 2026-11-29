@@ -22,11 +22,13 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace on `branch`, which `issue` links when given, from `base` when
-/// the branch is new, with its agent in `mode`, carrying on as `agent` asks.
+/// A workspace on `branch`, which `issue` links when given, as `claim` says,
+/// from `base` when the branch is new, with its agent in `mode`, carrying on
+/// as `agent` asks.
 pub struct WorkspaceConversion {
     pub branch: String,
     pub issue: Option<crate::forge::items::reference::ItemInput>,
+    pub claim: shoal_protocol::links::issue::Claim,
     pub base: Option<String>,
     pub options: CreationOptions,
     pub mode: ModeName,
@@ -61,7 +63,8 @@ impl Spaces {
         let warnings = match &conversion.issue {
             Some(input) => {
                 let chat = &converting.chat;
-                (self.link_converted_issue(&**daemon, chat, input, caller)).await?
+                let issue = (input, conversion.claim);
+                (self.link_converted_issue(&**daemon, chat, issue, caller)).await?
             }
             None => Vec::new(),
         };
@@ -188,19 +191,20 @@ impl Spaces {
         Ok(chat)
     }
 
-    /// The workspace it becomes keeps the issue. Assigns as `caller`'s
-    /// account on the forge and returns what that warns of.
+    /// The workspace it becomes keeps the issue, which it takes on as
+    /// `claim` says. Assigns as `caller`'s account on the forge and returns
+    /// what that warns of.
     async fn link_converted_issue(
         &self,
         daemon: &dyn Daemon,
         chat: &Chat,
-        input: &ItemInput,
+        (input, claim): (&ItemInput, shoal_protocol::links::issue::Claim),
         caller: Option<&Caller>,
     ) -> Result<Vec<String>> {
         let checkout = self.chat_checkout_path(daemon, chat).await?;
         let OpenIssue { url, title, .. } = daemon.read_open_issue(&checkout, input).await?;
         let selector = SpaceSelector::id(&chat.id);
-        (daemon.set_issue(&selector, &url.into(), Some(title), caller)).await
+        (daemon.set_issue(&selector, &url.into(), (Some(title), claim), caller)).await
     }
 
     /// Refuses while the space's agent has yet to restart after another

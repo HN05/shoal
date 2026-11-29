@@ -7,7 +7,7 @@ use crate::{
     model::{LinkedItem, Relation, Workspace},
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 /// Link the PR a workspace was opened on, with its title when known, and
 /// return the workspace with that link. The workspace already exists, so a
@@ -34,8 +34,8 @@ pub async fn link_or_warn(
     title: Option<String>,
 ) -> bool {
     let space = SpaceSelector::id(id);
-    let (relation, kind) = (Relation::Assigned, LinkKind::Pr);
-    let linking = crate::client::items::link(space, relation, kind, url.clone(), title);
+    let kind = (Relation::Assigned, LinkKind::Pr);
+    let linking = crate::client::items::link(space, kind, url.clone(), title, Claim::Sole);
     let linked = linking.send(paths).await;
     if let Err(error) = &linked {
         eprintln!("warning: cannot link PR {url}: {error:#}");

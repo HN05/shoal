@@ -12,17 +12,24 @@ use shoal_forge_types::items::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    links::{Linked, Unlinked, pr::Action},
+    links::{Linked, Unlinked, issue::Claim, pr::Action},
     model::{Assigner, LinkedItem, Relation},
     space_names::SpaceSelector,
 };
 
-use crate::{Links, daemon::Daemon, forges, issue::assignees::AssignerOf, space::LinkSpace};
+use crate::{
+    Links,
+    daemon::Daemon,
+    forges,
+    issue::{Assignment, Sharing, assignees::AssignerOf},
+    space::LinkSpace,
+};
 
 impl Links {
     /// Link the item `input` names with `relation`; an issue or PR linked
     /// without its title gets the one the forge shows, or else none, which
-    /// the answer says why.
+    /// the answer says why. An issue assigned while other spaces work it is
+    /// refused unless `claim` shares it.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of the link request, beside the daemon and its caller"
@@ -35,6 +42,7 @@ impl Links {
         input: &ItemInput,
         relation: Relation,
         title: Option<String>,
+        claim: Claim,
         caller: Option<&Caller>,
     ) -> Result<Linked> {
         let (title, title_error) = match (kind.item(), title) {
@@ -42,7 +50,13 @@ impl Links {
             (_, title) => (title, None),
         };
         let warnings = self
-            .record_link(daemon, selector, kind, input, relation, title, caller)
+            .record_link(
+                daemon,
+                selector,
+                (kind, input, relation),
+                (title, claim),
+                caller,
+            )
             .await?;
         Ok(Linked {
             title_error,
@@ -52,26 +66,22 @@ impl Links {
 
     /// Record the link [`Self::link_item`] makes, with `title`, returning
     /// what assigning an issue on the forge warns of.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the fields of the link request, beside the daemon and its caller"
-    )]
     async fn record_link(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        kind: LinkKind,
-        input: &ItemInput,
-        relation: Relation,
-        title: Option<String>,
+        (kind, input, relation): (LinkKind, &ItemInput, Relation),
+        (title, claim): (Option<String>, Claim),
         caller: Option<&Caller>,
     ) -> Result<Vec<String>> {
-        let assigner = Assigner::of(caller);
         match (relation, kind) {
             (Relation::Assigned, LinkKind::Issue) => {
-                return self
-                    .set_issue(daemon, selector, input, title, assigner)
-                    .await;
+                let assignment = Assignment {
+                    title,
+                    assigner: Assigner::of(caller),
+                    sharing: Sharing::Asked(claim),
+                };
+                return self.set_issue(daemon, selector, input, assignment).await;
             }
             (Relation::Assigned, LinkKind::Pr) => {
                 let url = input.clone();

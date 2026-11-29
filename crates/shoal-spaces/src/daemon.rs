@@ -34,7 +34,7 @@ use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::hub::{Machine, Member};
-use shoal_protocol::links::{Unlinked, issue, pr};
+use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::KeptLease;
 use shoal_protocol::model::{
     Chat, CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
@@ -285,14 +285,24 @@ pub trait Links: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 
     /// Assigns it on the forge where no assignee is recorded for it. A scoped
-    /// `caller` assigns as an agent, else as the user.
+    /// `caller` assigns as an agent, else as the user. Other spaces that
+    /// work the issue refuse it unless the claim shares it.
     fn set_issue<'a>(
         &'a self,
         selector: &'a SpaceSelector,
         input: &'a ItemInput,
-        title: Option<String>,
+        title_and_claim: (Option<String>, Claim),
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Vec<String>>>;
+
+    /// Refuses where other spaces work the issue `url` that a new space
+    /// below `parent` would take on, unless `claim` shares it.
+    fn check_new_issue_claim<'a>(
+        &'a self,
+        url: &'a ItemRef,
+        parent: Option<&'a SpaceId>,
+        claim: Claim,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// Runs under the space's PR gate.
     fn set_pr<'a>(

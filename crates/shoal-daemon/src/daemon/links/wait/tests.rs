@@ -3650,8 +3650,13 @@ async fn the_background_poll_reads_spaces_together() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 &issue.parse().unwrap(),
-                Some("Fix".into()),
-                crate::daemon::links::issue::Assigner::Agent,
+                shoal_links::issue::Assignment {
+                    title: Some("Fix".into()),
+                    assigner: crate::daemon::links::issue::Assigner::Agent,
+                    sharing: shoal_links::issue::Sharing::Asked(
+                        shoal_protocol::links::issue::Claim::Sole,
+                    ),
+                },
             )
             .await
             .unwrap();

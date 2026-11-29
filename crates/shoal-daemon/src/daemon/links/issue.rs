@@ -9,6 +9,7 @@ use rusqlite::Connection;
 
 mod agents;
 mod assignees;
+mod claims;
 
 use crate::forge::items::reference::ItemRef;
 use shoal_links::issue::{

@@ -10,7 +10,8 @@ use crate::{
 use serde_json::{Value, json};
 use shoal_forge::test_support::Server;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_links::issue::Sharing;
+use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 /// Which assignee edits the scripted forge refuses.
 #[derive(Clone, Copy, PartialEq)]
@@ -139,16 +140,31 @@ impl Fixture {
 
     /// Link issue 7 to the space `id` as assigned by `assigner`.
     pub(crate) async fn link_space(&self, id: &SpaceId, assigner: Assigner) -> Vec<String> {
+        let assignment = shoal_links::issue::Assignment::sole(assigner);
+        self.claim(id, assignment).await.unwrap()
+    }
+
+    /// Link issue 7 to `workspace` as the user's terminal does with `--yes`,
+    /// beside the other spaces that work it.
+    pub(crate) async fn link_shared(&self, workspace: &Workspace) -> Vec<String> {
+        let assignment = shoal_links::issue::Assignment {
+            sharing: Sharing::Asked(Claim::Shared),
+            ..shoal_links::issue::Assignment::sole(Assigner::User)
+        };
+        self.claim(&workspace.id, assignment).await.unwrap()
+    }
+
+    /// Assign issue 7 to the space `id` as `assignment` says.
+    pub(crate) async fn claim(
+        &self,
+        id: &SpaceId,
+        assignment: shoal_links::issue::Assignment,
+    ) -> anyhow::Result<Vec<String>> {
         let selector = SpaceSelector::id(id);
-        (self.manager.links.set_issue(
-            &*self.manager,
-            &selector,
-            &"7".parse().unwrap(),
-            None,
-            assigner,
-        ))
-        .await
-        .unwrap()
+        let issue = "7".parse().unwrap();
+        (self.manager.links)
+            .set_issue(&*self.manager, &selector, &issue, assignment)
+            .await
     }
 
     pub(crate) async fn unlink(&self, workspace: &Workspace) -> Vec<String> {

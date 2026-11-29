@@ -119,6 +119,10 @@ impl Spaces {
         new.name = (self.start_name(&**daemon, &home, named, issue.as_ref(), &preparing)).await?;
         let kind = home.kind();
         (self.check_start(&**daemon, (kind, repository.as_ref()), &preparing, caller)).await?;
+        if let Some(issue) = issue.as_ref().filter(|_| !home.reopens()) {
+            let parent = new.parent.as_ref();
+            (daemon.check_new_issue_claim(&issue.url, parent, issue.claim)).await?;
+        }
         let asked = new.priority;
         let given = self.given_priority(&**daemon, caller, asked).await?;
         let agent = preparing.agent.as_deref();

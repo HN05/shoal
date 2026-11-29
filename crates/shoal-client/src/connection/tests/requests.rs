@@ -161,6 +161,7 @@ async fn done_renames_and_links_go_through_the_protocol() {
         item: "40".parse().unwrap(),
         relation: Relation::Related,
         title: Some("Report".into()),
+        claim: Default::default(),
     };
     connection::request::<shoal_protocol::links::Linked>(&app, link)
         .await
@@ -327,6 +328,7 @@ async fn a_worker_without_an_agent_or_task_takes_the_default_on_its_issue() {
         item: "40".parse().unwrap(),
         relation: Relation::Assigned,
         title: Some("Report".into()),
+        claim: Default::default(),
     };
     connection::request::<shoal_protocol::links::Linked>(&app, link)
         .await

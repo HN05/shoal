@@ -24,6 +24,7 @@ pub(super) async fn handle(
             chat,
             branch,
             issue,
+            claim,
             base,
             options,
             mode,
@@ -36,6 +37,7 @@ pub(super) async fn handle(
             let conversion = WorkspaceConversion {
                 branch,
                 issue,
+                claim,
                 base,
                 options,
                 mode: mode.unwrap_or(crate::config::modes::ModeName::DEFAULT),

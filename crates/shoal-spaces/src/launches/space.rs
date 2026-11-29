@@ -10,6 +10,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, LaunchSource};
+use shoal_protocol::links::issue::Claim;
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
@@ -145,6 +146,10 @@ impl Spaces {
         profile: &'a mut Option<String>,
     ) -> Result<SpaceStart<'a>> {
         let (home, pr, name) = placed_home(home, launch.name.clone(), profile);
+        let issue = issue.map(|issue| StartIssue {
+            claim: launch.claim,
+            ..issue
+        });
         let new = NewSpace {
             name,
             parent: self.parent_space_id(daemon, launch.parent.as_ref()).await?,
@@ -230,6 +235,7 @@ impl Spaces {
             url,
             title: None,
             labels: Vec::new(),
+            claim: Claim::Sole,
         })
     }
 }

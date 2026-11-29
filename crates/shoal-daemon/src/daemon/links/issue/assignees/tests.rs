@@ -23,7 +23,7 @@ async fn the_assignee_stays_while_another_space_of_the_login_links_the_issue() {
         unreachable!()
     };
     fixture.link(first).await;
-    fixture.link(second).await;
+    fixture.link_shared(second).await;
     fixture.unlink(first).await;
     assert_eq!(fixture.changes(), [json!(["shoal-user"])]);
     // Removing the last space that links it takes it back.

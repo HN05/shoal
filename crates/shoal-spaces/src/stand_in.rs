@@ -47,7 +47,7 @@ use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::hub::{Machine, Member};
-use shoal_protocol::links::{Unlinked, issue, pr};
+use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::KeptLease;
 use shoal_protocol::model::{
     Chat, CheckoutSync, Execution, HeldBy, LinkedItem, Located, MergePath, MergeWarning,
@@ -1061,10 +1061,19 @@ impl Links for StandIn {
         &'a self,
         _: &'a SpaceSelector,
         _: &'a ItemInput,
-        _: Option<String>,
+        _: (Option<String>, Claim),
         _: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn check_new_issue_claim<'a>(
+        &'a self,
+        _: &'a ItemRef,
+        _: Option<&'a SpaceId>,
+        _: Claim,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 
     fn set_pr<'a>(&'a self, _: &'a SpaceSelector, _: pr::Action) -> BoxFuture<'a, Result<()>> {

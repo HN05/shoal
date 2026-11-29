@@ -262,10 +262,13 @@ pub(super) async fn handle(
             item,
             relation,
             title,
+            claim,
         } => Body::Linked(
             manager
                 .links
-                .link_item(&**manager, &workspace, kind, &item, relation, title, caller)
+                .link_item(
+                    &**manager, &workspace, kind, &item, relation, title, claim, caller,
+                )
                 .await?,
         ),
         ItemMethod::RelinkSpace { space, links } => {

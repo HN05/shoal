@@ -141,8 +141,16 @@ impl Fixture {
         );
         let title = Some("Fix".into());
         let manager = &*self.manager;
-        let linked =
-            (manager.links).link_item(manager, &selector, kind, &pull, relation, title, None);
+        let linked = (manager.links).link_item(
+            manager,
+            &selector,
+            kind,
+            &pull,
+            relation,
+            title,
+            shoal_protocol::links::issue::Claim::Sole,
+            None,
+        );
         linked.await.unwrap();
         workspace
     }

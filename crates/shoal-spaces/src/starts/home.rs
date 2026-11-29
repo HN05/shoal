@@ -65,6 +65,21 @@ impl Home<'_> {
             Self::Opening(..) | Self::Child(..) => SpaceKind::Workspace,
         }
     }
+
+    /// Whether it may reopen an existing workspace, which is no new space.
+    pub(super) fn reopens(&self) -> bool {
+        let Self::Opening(_, opening) = self else {
+            return false;
+        };
+        match &opening.start {
+            WorkspaceStart::Branch(_)
+            | WorkspaceStart::PullHead { .. }
+            | WorkspaceStart::Workspace(_) => true,
+            WorkspaceStart::Name(_) | WorkspaceStart::Typed(_) | WorkspaceStart::Copy { .. } => {
+                false
+            }
+        }
+    }
 }
 
 impl Spaces {

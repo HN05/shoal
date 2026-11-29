@@ -40,6 +40,7 @@ impl AlertKindExt for AlertKind {
             | Self::AgentStopped
             | Self::TurnFailed
             | Self::StartWarned
+            | Self::IssueShared
             | Self::StartFailed
             | Self::PreparationFailed => Some(Source::Daemon),
             Self::Message | Self::SpaceDone | Self::SpaceBlocked => Some(Source::Agent),

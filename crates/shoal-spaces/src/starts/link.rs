@@ -5,7 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
 use anyhow::Result;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 use super::home::Recorded;
 use crate::{
@@ -17,11 +17,13 @@ use crate::{
 };
 
 /// By its URL, with the title and labels it was read open with, unless a
-/// launch that names the space could not read it.
+/// launch that names the space could not read it, and whether the start
+/// takes it on while other spaces work it.
 pub struct StartIssue {
     pub url: ItemRef,
     pub title: Option<String>,
     pub labels: Vec<String>,
+    pub claim: Claim,
 }
 
 impl From<OpenIssue> for StartIssue {
@@ -30,6 +32,7 @@ impl From<OpenIssue> for StartIssue {
             url,
             title: Some(title),
             labels,
+            claim: Claim::Sole,
         }
     }
 }
@@ -55,13 +58,16 @@ impl Spaces {
         issue: Option<StartIssue>,
         caller: Option<&Caller>,
     ) -> Result<Vec<String>> {
-        let Some(StartIssue { url, title, .. }) = issue else {
+        let Some(StartIssue {
+            url, title, claim, ..
+        }) = issue
+        else {
             return Ok(Vec::new());
         };
         let space = &recorded.space;
         let selector = SpaceSelector::id(&space.id);
         let assigned = daemon
-            .set_issue(&selector, &url.into(), title, caller)
+            .set_issue(&selector, &url.into(), (title, claim), caller)
             .await;
         if assigned.is_err() && !recorded.reused {
             self.discard_new(daemon, space).await;

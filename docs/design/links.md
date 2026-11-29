@@ -91,6 +91,44 @@ chat's hooks deliver it with the chat's messages, which wakes its agent. A
 watch in the chat and those hooks share one delivery, so the newest takes what
 is pending.
 
+## Workers of an issue
+
+An issue's workers are the spaces that link it as assigned and are not done,
+workspaces and chats alike. `done --undo` makes a space a worker again. The
+workers come from Shoal's own records, never the forge's assignees, since
+every space may act as one forge account.
+
+Spaces on one ancestor line are one effort, so none of them counts against
+another. A coordinator that holds an issue thus starts a worker on it below
+itself. Every other worker counts, inside or outside the caller's scope.
+
+### The claim
+
+Assigning an issue that other spaces work is refused, and the refusal names
+each other worker by number, name and PR. The caller confirms the claim to
+share the issue: `--yes` sends it, and on a terminal the CLI asks first. A
+caller without a terminal, such as a trigger's start, fails without `--yes`.
+The confirmation needs no permission of its own.
+
+Every command that assigns an issue makes the same claim: a start, `create`,
+`convert workspace` and `link issue … assigned`. A start checks the claim
+before it records the space, so a refused start leaves nothing behind. The
+check in the transaction that records the link stays, and decides a race
+between two claims.
+
+A restore or a move never refuses the issues the space brings back, since
+the space already worked them.
+
+### Shared issues
+
+Once a space comes to share an issue with other workers, through a confirmed
+claim, a restore or a move, Shoal tells both sides. Sibling agents cannot
+reach each other, so each space's agent hears of it, and so does its
+coordinator, or else the user. Two spaces with the same coordinator tell it
+once. The alert names the issue, the other space's number, name and PR, and
+what made the overlap. A space hears once of each new link that makes an
+overlap.
+
 ## Assignees on the forge
 
 An assigned issue shows on the forge who works it, through its assignees. Every

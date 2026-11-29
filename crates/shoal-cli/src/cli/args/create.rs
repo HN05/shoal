@@ -414,6 +414,7 @@ impl StartArgs {
             permissions: PermissionChange::combined(&self.permissions).set,
             parent: self.parent.clone(),
             blockers: self.add_blocker.clone(),
+            claim: Default::default(),
             now: self.now,
             here: false,
             needs_this_machine: false,

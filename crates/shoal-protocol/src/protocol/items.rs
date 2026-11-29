@@ -20,6 +20,9 @@ pub enum ItemMethod {
         relation: crate::model::Relation,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        /// Whether an issue assigned while other spaces work it is.
+        #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
+        claim: crate::links::issue::Claim,
     },
     /// Link the issues, opened and related items a moved space carries,
     /// each assigned issue as the account it was assigned as.

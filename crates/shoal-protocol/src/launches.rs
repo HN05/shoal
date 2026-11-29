@@ -108,6 +108,9 @@ pub struct Launch {
     /// The spaces, queued agents and issues the agent waits for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<String>,
+    /// Whether the space takes on its issue while other spaces work it.
+    #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
+    pub claim: crate::links::issue::Claim,
     /// Start the agent at once regardless of the heavy slots.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub now: bool,

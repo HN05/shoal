@@ -17,7 +17,7 @@ use crate::{
     model::{SpaceKind, Workspace},
     protocol::{AgentChange, CreationOptions, ItemContext},
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 pub(super) async fn to_workspace(
     ctx: &Context,
@@ -45,6 +45,7 @@ pub(super) async fn to_workspace(
         chat,
         branch: name,
         issue: issue.map(|issue| issue.url.into()),
+        claim: Claim::Sole,
         base: branch.base,
         // The workspace keeps the chat's name.
         options: CreationOptions {
@@ -154,6 +155,7 @@ pub(super) fn to_workspace_request(mode: Option<ModeName>, agent: AgentChange) -
             chat,
             branch: "branch".into(),
             issue: None,
+            claim: Claim::Sole,
             base: None,
             options: CreationOptions::default(),
             mode: mode.clone(),

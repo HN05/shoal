@@ -26,6 +26,9 @@ pub enum Reason {
     StaleRevision,
     /// A move of the space is recorded, which its worker or Shoal finishes.
     MoveInProgress,
+    /// Another space works the issue the request assigns, and the caller
+    /// did not confirm sharing it.
+    IssueWorked,
 }
 
 #[derive(Debug)]
@@ -126,6 +129,7 @@ impl Reason {
             Self::MachineUnreachable => ErrorCode::MachineUnreachable,
             Self::StaleRevision => ErrorCode::StaleRevision,
             Self::MoveInProgress => ErrorCode::MoveInProgress,
+            Self::IssueWorked => ErrorCode::IssueWorked,
         }
     }
 

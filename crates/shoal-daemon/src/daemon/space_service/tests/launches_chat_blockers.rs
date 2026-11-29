@@ -211,6 +211,7 @@ async fn a_chat_without_a_repository_starts_once_a_workspace_linking_its_issue_i
             &issue,
             Relation::Assigned,
             None,
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await

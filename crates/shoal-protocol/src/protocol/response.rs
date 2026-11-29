@@ -133,6 +133,9 @@ shoal_states::open_enum! {
         /// A move of the space is recorded, which its worker or Shoal
         /// finishes before another can start.
         MoveInProgress => "move_in_progress",
+        /// Another space works the issue the request assigns, which the
+        /// caller confirms to share it.
+        IssueWorked => "issue_worked",
     }
 }
 
@@ -156,7 +159,8 @@ impl ErrorCode {
             | Self::MachineUnreachable
             | Self::StaleRevision
             | Self::Unconfirmed
-            | Self::MoveInProgress => true,
+            | Self::MoveInProgress
+            | Self::IssueWorked => true,
             Self::InvalidRequest
             | Self::ProtocolMismatch
             | Self::ScopeDenied

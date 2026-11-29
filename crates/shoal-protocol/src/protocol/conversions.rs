@@ -57,6 +57,9 @@ pub enum ConversionMethod {
         branch: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
+        /// Whether the workspace takes on `issue` while other spaces work it.
+        #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]
+        claim: crate::links::issue::Claim,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<String>,
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]

@@ -11,6 +11,7 @@ use shoal_protocol::{
 
 use crate::{
     Links,
+    issue::Assignment,
     stand_in::{StandIn, record, service},
 };
 
@@ -98,9 +99,9 @@ impl Fixture {
     async fn link_as(&self, assigner: Assigner) -> Vec<String> {
         let selector = SpaceSelector::id(&self.workspace.id);
         let issue = "7".parse().unwrap();
-        let linked = self
-            .links
-            .set_issue(&self.daemon, &selector, &issue, None, assigner);
+        let linked =
+            self.links
+                .set_issue(&self.daemon, &selector, &issue, Assignment::sole(assigner));
         linked.await.unwrap()
     }
 

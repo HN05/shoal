@@ -2,6 +2,7 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Links;
+use shoal_protocol::links::issue::Claim;
 
 use crate::daemon::manager::Manager;
 use crate::daemon::scope::Caller;
@@ -59,7 +60,16 @@ impl Links for Manager {
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         Box::pin(async move {
             let linked = (self.links)
-                .link_item(self, selector, kind, item, relation, None, caller)
+                .link_item(
+                    self,
+                    selector,
+                    kind,
+                    item,
+                    relation,
+                    None,
+                    Claim::Sole,
+                    caller,
+                )
                 .await?;
             Ok(linked.warnings)
         })

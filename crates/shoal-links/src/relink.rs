@@ -6,18 +6,23 @@ use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
+    links::issue::Claim,
     model::{Assigner, IssueAssignee, LinkedItem, Relation, SpaceLinks},
     space_names::SpaceSelector,
 };
 
-use crate::{Links, daemon::Daemon, issue::assignees::AssignerOf};
+use crate::{
+    Links,
+    daemon::Daemon,
+    issue::{Assignment, Sharing, assignees::AssignerOf},
+};
 
 impl Links {
     /// Link `links` to the space `id` again. For the user, each assigned
     /// issue is assigned to the space as it was, by the user or an agent,
     /// and Shoal takes on the user's assignments it had added; a scoped
-    /// `caller` assigns each as an agent and takes on none. Each failure
-    /// becomes a warning.
+    /// `caller` assigns each as an agent and takes on none. Other spaces
+    /// that work an issue refuse none. Each failure becomes a warning.
     pub async fn relink_space(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -32,8 +37,12 @@ impl Links {
         };
         for issue in &links.issues {
             let (selector, input) = (SpaceSelector::id(id), issue.url.clone().into());
-            let assigner = assigned_as(carried, &issue.url, caller);
-            match (self.set_issue(daemon, &selector, &input, issue.title.clone(), assigner)).await {
+            let assignment = Assignment {
+                title: issue.title.clone(),
+                assigner: assigned_as(carried, &issue.url, caller),
+                sharing: Sharing::Carried,
+            };
+            match (self.set_issue(daemon, &selector, &input, assignment)).await {
                 Ok(assigned) => warnings.extend(assigned),
                 Err(error) => warnings.push(format!("cannot link issue {}: {error:#}", issue.url)),
             }
@@ -72,6 +81,7 @@ impl Links {
                 &input,
                 relation,
                 item.title,
+                Claim::Shared,
                 Some(caller),
             );
             if let Err(error) = linked.await {

@@ -1,0 +1,117 @@
+//! The spaces of this machine that work an issue, and the claim of an issue
+//! that they refuse. See `docs/design/links.md`.
+use std::collections::HashSet;
+
+use anyhow::Result;
+use rusqlite::Connection;
+use shoal_core::refusal::{Reason, Refusal};
+use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::links::issue::{Claim, Worker};
+use shoal_store::tree;
+
+/// Who claims an issue, whose ancestor line holds no other worker.
+#[derive(Debug, Clone, Copy)]
+pub enum Claimant<'a> {
+    /// An existing space, whose line runs above and below it.
+    Space(&'a SpaceId),
+    /// A new space below this parent, or a top-level one, whose line runs
+    /// only above it.
+    Below(Option<&'a SpaceId>),
+}
+
+/// The spaces that link `url` as assigned and are not done, besides those
+/// on the ancestor line of `claimant`, by number.
+pub fn workers(db: &Connection, url: &str, claimant: Claimant<'_>) -> Result<Vec<Worker>> {
+    let line = ancestor_line(db, claimant)?;
+    let mut workers = Vec::new();
+    for worker in assigned_to(db, url)? {
+        if !line.contains(&worker.id) {
+            let prs = crate::pr::watched_prs(db, &worker.id)?;
+            workers.push(Worker { prs, ..worker });
+        }
+    }
+    Ok(workers)
+}
+
+/// Refuse a `claim` of `url` by `claimant` that other spaces work, unless
+/// it is shared; returns the workers it shares the issue with.
+pub fn check_claim(
+    db: &Connection,
+    url: &ItemRef,
+    claimant: Claimant<'_>,
+    claim: Claim,
+) -> Result<Vec<Worker>> {
+    let workers = workers(db, url.url(), claimant)?;
+    if claim.is_sole() && !workers.is_empty() {
+        return Err(refusal(url, &workers).into());
+    }
+    Ok(workers)
+}
+
+/// The refusal of a claim of `url` that `workers` work.
+fn refusal(url: &ItemRef, workers: &[Worker]) -> Refusal {
+    let names: Vec<_> = workers.iter().map(Worker::to_string).collect();
+    let message = format!("{url} is already worked by {}", names.join(", "));
+    Refusal::new(Reason::IssueWorked, message)
+}
+
+/// The spaces of `claimant`'s line: an existing space, those above it and
+/// those below it; for a new space, its parent and those above.
+fn ancestor_line(db: &Connection, claimant: Claimant<'_>) -> Result<HashSet<SpaceId>> {
+    let (top, below) = match claimant {
+        Claimant::Space(id) => (Some(id), true),
+        Claimant::Below(parent) => (parent, false),
+    };
+    let Some(top) = top else {
+        return Ok(HashSet::new());
+    };
+    let mut line: HashSet<SpaceId> = (db
+        .prepare(&format!("{} SELECT id FROM up", tree::up("true")))?)
+    .query_map([top], |row| row.get(0))?
+    .collect::<rusqlite::Result<_>>()?;
+    if below {
+        line.extend(tree::subtree(db, top)?);
+    }
+    Ok(line)
+}
+
+/// The space `id` as the workers of an issue name it, with its PRs.
+pub fn space_worker(db: &Connection, id: &SpaceId) -> Result<Worker> {
+    let worker = db.query_row(
+        "SELECT id,number,name FROM spaces WHERE id=?1",
+        [id],
+        unlinked_worker,
+    )?;
+    let prs = crate::pr::watched_prs(db, id)?;
+    Ok(Worker { prs, ..worker })
+}
+
+/// The spaces that link `url` as assigned and are not done, without their
+/// PRs.
+fn assigned_to(db: &Connection, url: &str) -> Result<Vec<Worker>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT s.id,s.number,s.name FROM space_issue i JOIN spaces s ON s.id=i.space_id
+             WHERE i.url=?1
+                AND NOT EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)
+             ORDER BY s.number,s.id",
+        )?
+        .query_map([url], unlinked_worker)?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// A worker of this machine from its space's ID, number and name, before
+/// its PRs are read.
+fn unlinked_worker(row: &rusqlite::Row<'_>) -> rusqlite::Result<Worker> {
+    Ok(Worker {
+        id: row.get(0)?,
+        number: row.get(1)?,
+        name: row.get(2)?,
+        machine: None,
+        prs: Vec::new(),
+    })
+}
+
+#[cfg(test)]
+mod tests;

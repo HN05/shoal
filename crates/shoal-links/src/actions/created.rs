@@ -10,13 +10,18 @@ use shoal_forge_types::items::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    links::pr::Action,
+    links::{issue::Claim, pr::Action},
     model::{Assigner, Relation, Workspace},
     space_names::SpaceSelector,
 };
 
 use super::ensure_branch_head;
-use crate::{Links, daemon::Daemon, pr::WatchCheck};
+use crate::{
+    Links,
+    daemon::Daemon,
+    issue::{Assignment, Sharing},
+    pr::WatchCheck,
+};
 
 impl Links {
     /// Link `item`, an open PR the workspace did not create, after checking
@@ -95,7 +100,13 @@ impl Links {
         let (selector, title) = (SpaceSelector::id(space), Some(item.title.clone()));
         match kind {
             ItemKind::Issue => {
-                (self.set_issue_gated(daemon, &selector, &url.into(), title, assigner)).await
+                // No other space works the issue the space just opened.
+                let assignment = Assignment {
+                    title,
+                    assigner,
+                    sharing: Sharing::Asked(Claim::Sole),
+                };
+                (self.set_issue_gated(daemon, &selector, &url.into(), assignment)).await
             }
             ItemKind::Pr => {
                 let watch = Action::Watch {

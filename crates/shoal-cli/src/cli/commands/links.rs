@@ -21,7 +21,7 @@ use crate::{
     protocol::{ItemContext, RepoTarget},
 };
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 pub(super) async fn select(
     ctx: &Context,
@@ -115,7 +115,8 @@ pub(super) async fn link(ctx: &Context, items: RelationArgs) -> Result<i32> {
         } => (kind, input),
         Selection { kind, .. } => pick_open_item(ctx, context.clone(), kind).await?,
     };
-    let linked = (crate::client::items::link(space.clone(), relation, kind, input, None))
+    let link = crate::client::items::link;
+    let linked = (link(space.clone(), (relation, kind), input, None, Claim::Sole))
         .send(&ctx.paths)
         .await?;
     if let Some(error) = linked.title_error {
@@ -294,7 +295,8 @@ pub(super) fn review_lines(marks: &[ReviewMark], itself: &str) -> String {
 pub(super) fn linking(relation: Relation) -> Acting {
     Acting::request(move |space| {
         let item = ItemInput::Number(1);
-        crate::client::items::link(space, relation, LinkKind::Issue, item, None)
+        let kind = (relation, LinkKind::Issue);
+        crate::client::items::link(space, kind, item, None, Claim::Sole)
     })
 }
 

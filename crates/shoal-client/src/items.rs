@@ -16,19 +16,20 @@ use crate::{
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    links::{OpenOutcome, Updates},
+    links::{OpenOutcome, Updates, issue::Claim},
     model::Relation,
     protocol::{Body, ItemMethod, RepoTarget},
 };
 
 /// Link the `kind` item `item` names to `space` as `relation`, with the
-/// title lists show when the caller knows it.
+/// title lists show when the caller knows it; an issue it assigns while
+/// other spaces work it is refused unless `claim` shares it.
 pub fn link(
     space: SpaceSelector,
-    relation: Relation,
-    kind: LinkKind,
+    (relation, kind): (Relation, LinkKind),
     item: ItemInput,
     title: Option<String>,
+    claim: Claim,
 ) -> Prepared<shoal_protocol::links::Linked> {
     Prepared::new(ItemMethod::LinkItem {
         space,
@@ -36,6 +37,7 @@ pub fn link(
         item,
         relation,
         title,
+        claim,
     })
 }
 

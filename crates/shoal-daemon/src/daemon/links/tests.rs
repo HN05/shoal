@@ -67,6 +67,7 @@ async fn linking_an_item_again_replaces_its_recorded_relation() {
             &"40".parse().unwrap(),
             Relation::Opened,
             Some("Report".into()),
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -80,6 +81,7 @@ async fn linking_an_item_again_replaces_its_recorded_relation() {
             &issue.parse().unwrap(),
             Relation::Opened,
             Some("Follow-up".into()),
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -93,6 +95,7 @@ async fn linking_an_item_again_replaces_its_recorded_relation() {
             &"41".parse().unwrap(),
             Relation::Related,
             None,
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -106,6 +109,7 @@ async fn linking_an_item_again_replaces_its_recorded_relation() {
             &"40".parse().unwrap(),
             Relation::Related,
             Some("Report".into()),
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -138,7 +142,8 @@ async fn linking_an_item_again_replaces_its_recorded_relation() {
                 &"https://github.com/other/repo/issues/1".parse().unwrap(),
                 Relation::Related,
                 Some("Report".into()),
-                None,
+                shoal_protocol::links::issue::Claim::Sole,
+                None
             )
             .await
             .is_err()
@@ -212,6 +217,7 @@ async fn link_issue(manager: &Manager, id: &SpaceId, relation: Relation) -> Resu
         &input,
         relation,
         title,
+        shoal_protocol::links::issue::Claim::Sole,
         None,
     ))
     .await
@@ -248,6 +254,7 @@ async fn assigned_relation_uses_the_issue_link() {
             &"7".parse().unwrap(),
             Relation::Assigned,
             Some("Fix".into()),
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -310,6 +317,7 @@ async fn a_moved_worktree_takes_no_recorded_relations() {
                 &"40".parse().unwrap(),
                 Relation::Related,
                 Some("Report".into()),
+                shoal_protocol::links::issue::Claim::Sole,
                 None
             )
             .await
@@ -402,6 +410,7 @@ async fn an_issue_linked_without_its_title_gets_the_forges() {
                 &input,
                 relation,
                 None,
+                shoal_protocol::links::issue::Claim::Sole,
                 None,
             ))
             .await
@@ -436,6 +445,7 @@ async fn an_assigned_pr_keeps_its_title_until_it_is_unlinked() {
                 &input,
                 relation,
                 title,
+                shoal_protocol::links::issue::Claim::Sole,
                 None,
             ))
             .await

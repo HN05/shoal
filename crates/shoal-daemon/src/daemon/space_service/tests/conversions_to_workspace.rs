@@ -25,6 +25,7 @@ fn conversion() -> WorkspaceConversion {
     WorkspaceConversion {
         branch: "fix-login".into(),
         issue: None,
+        claim: Default::default(),
         base: None,
         options: Default::default(),
         mode: ModeName::DEFAULT,
@@ -73,6 +74,7 @@ async fn an_agent_converts_the_spaces_its_scope_reaches() {
             chat: SpaceSelector::id(&chat.id),
             branch: "fix-login".into(),
             issue: None,
+            claim: Default::default(),
             base: None,
             options: Default::default(),
             mode: None,

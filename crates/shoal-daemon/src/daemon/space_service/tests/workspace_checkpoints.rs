@@ -99,6 +99,7 @@ async fn links_cannot_change_while_a_checkpoint_is_restored() {
             &"5".parse().unwrap(),
             Relation::Related,
             None,
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await

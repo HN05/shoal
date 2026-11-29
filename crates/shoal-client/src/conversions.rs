@@ -2,7 +2,6 @@
 use std::collections::BTreeMap;
 
 use crate::connection::Prepared;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     config::modes::ModeName,
     model::Workspace,
@@ -10,6 +9,7 @@ use shoal_protocol::{
         AgentChange, AgentSwitch, ConversionMethod, CreationOptions, operations::StartedWorkspace,
     },
 };
+use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 /// The workspace a chat becomes.
 pub struct NewWorkspace {
@@ -17,6 +17,8 @@ pub struct NewWorkspace {
     /// The branch the workspace works on, an existing one or a new one.
     pub branch: String,
     pub issue: Option<crate::forge::items::reference::ItemInput>,
+    /// Whether it takes on `issue` while other spaces work it.
+    pub claim: Claim,
     /// The branch a new branch starts from.
     pub base: Option<String>,
     pub options: CreationOptions,
@@ -34,6 +36,7 @@ pub fn to_workspace(
         chat,
         branch,
         issue,
+        claim,
         base,
         options,
         mode,
@@ -43,6 +46,7 @@ pub fn to_workspace(
         chat,
         branch,
         issue,
+        claim,
         base,
         options,
         mode,

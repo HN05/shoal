@@ -379,6 +379,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
             &"3".parse().unwrap(),
             Relation::Related,
             None,
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -392,6 +393,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
             &"4".parse().unwrap(),
             Relation::Related,
             None,
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -416,6 +418,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
             &"7".parse().unwrap(),
             Relation::Assigned,
             Some("Report".into()),
+            shoal_protocol::links::issue::Claim::Sole,
             None,
         )
         .await
@@ -448,7 +451,8 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
                 &"5".parse().unwrap(),
                 Relation::Related,
                 None,
-                None,
+                shoal_protocol::links::issue::Claim::Sole,
+                None
             )
             .await
             .is_err()

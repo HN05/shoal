@@ -97,6 +97,8 @@ states!(AlertKind {
     QueueFailed => "queue_failed",
     /// Starting a space warned, as of an item it could not link.
     StartWarned => "start_warned",
+    /// Two spaces off one ancestor line came to work the same issue.
+    IssueShared => "issue_shared",
     /// A new chat's agent did not start, and the daemon removed the chat.
     StartFailed => "start_failed",
     /// The preparation of a workspace a start opened failed: creating its

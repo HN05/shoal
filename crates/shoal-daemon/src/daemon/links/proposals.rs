@@ -37,9 +37,10 @@ pub async fn link_item(
     relation: crate::model::Relation,
     title: Option<String>,
 ) -> Result<shoal_protocol::links::Linked> {
+    let claim = shoal_protocol::links::issue::Claim::Sole;
     let link = manager
         .links
-        .link_item(manager, selector, kind, input, relation, title, None);
+        .link_item(manager, selector, kind, input, relation, title, claim, None);
     link.await
 }
 
