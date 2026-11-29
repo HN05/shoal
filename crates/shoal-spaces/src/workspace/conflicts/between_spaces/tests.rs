@@ -413,3 +413,26 @@ async fn a_file_added_above_a_directory_the_other_side_renamed_conflicts() {
     change(&younger, "old/b", "b\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }
+
+#[tokio::test]
+async fn branches_with_several_merge_bases_get_a_trial_merge() {
+    let Pair {
+        fixture,
+        queued: _,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    let older_head = git(&older.path, &["rev-parse", "HEAD"]);
+    let younger_head = git(&younger.path, &["rev-parse", "HEAD"]);
+    // Each merges the other's commit keeping its own text, which leaves
+    // both commits as merge bases and neither side changed since its own.
+    let merge = |workspace: &Workspace, other: &str| {
+        let args = ["merge", "-q", "-s", "ours", "-m", "Merge", other.trim()];
+        git_with_identity(&workspace.path, &args);
+    };
+    merge(&older, &younger_head);
+    merge(&younger, &older_head);
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+}

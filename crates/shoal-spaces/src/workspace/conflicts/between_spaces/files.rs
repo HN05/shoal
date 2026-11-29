@@ -21,12 +21,16 @@ impl ChangedFiles {
     /// is `path`, may conflict, as [`overlap`] decides of what each changed
     /// since their merge base, which a merge of them compares. Two branches
     /// forked from the same commit share that base with every other such
-    /// branch, so each head's paths are listed once.
+    /// branch, so each head's paths are listed once. Branches with several
+    /// merge bases may conflict: no one base shows what a merge combining
+    /// them compares.
     pub(super) async fn may_conflict(&self, path: &Path, pair: &Pair<'_>) -> Result<bool> {
         let (head, other) = (&pair.side.head, &pair.other.head);
-        let base = git::diff::merge_base_of(path, head.as_str(), other.as_str()).await?;
-        let ours = self.since(path, &base, head).await?;
-        let theirs = self.since(path, &base, other).await?;
+        let [base] = &git::diff::merge_bases(path, head.as_str(), other.as_str()).await?[..] else {
+            return Ok(true);
+        };
+        let ours = self.since(path, base, head).await?;
+        let theirs = self.since(path, base, other).await?;
         Ok(overlap(&ours, &theirs))
     }
 

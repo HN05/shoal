@@ -23,6 +23,13 @@ pub async fn merge_base_of(repo: &Path, head: &str, base: &str) -> Result<Commit
     Ok(run(repo, &["merge-base", base, head]).await?.trim().into())
 }
 
+/// Every best merge base of two commits: more than one in a criss-cross
+/// history, which a merge combines.
+pub async fn merge_bases(repo: &Path, one: &str, other: &str) -> Result<Vec<CommitId>> {
+    let output = run(repo, &["merge-base", "--all", one, other]).await?;
+    Ok(output.lines().map(CommitId::from).collect())
+}
+
 pub async fn numstat(repo: &Path, rev: &str) -> Result<String> {
     run(repo, &["diff", "--numstat", rev, "--"]).await
 }

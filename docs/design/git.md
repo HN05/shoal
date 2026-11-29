@@ -251,7 +251,9 @@ its last check, in two stages that keep it cheap:
    the same path, where a file one changed is a directory the other changed,
    or where one changed something in a directory that holds a file the other
    deleted, as a rename of that directory or one above it does. Two branches
-   that collide nowhere get no merge.
+   that collide nowhere get no merge. Branches with several merge bases, as
+   criss-cross merges leave, always get one: no single base shows what their
+   merge compares.
 2. The others get the trial merge of [Conflicts](#conflicts), with the
    [files changed on both sides](#files-changed-on-both-sides).
 
