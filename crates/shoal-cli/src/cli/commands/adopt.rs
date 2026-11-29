@@ -7,8 +7,10 @@ use anyhow::{Context as _, Result, ensure};
 use super::recovery::reconcile;
 use crate::{
     cli::{
+        args::workspace::AdoptArgs,
         commands::repositories,
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::{Palette, Style},
         shell, ui,
     },
@@ -19,8 +21,13 @@ use crate::{
 use shoal_protocol::recovery::{DirectoryState, ReconcileOptions};
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for AdoptArgs {
+    const PATH: &'static [&'static str] = &["adopt"];
+    type Output = Workspace;
+}
+
 pub(in crate::cli::commands) async fn adopt(
-    ctx: &Context,
+    ctx: &CommandContext<AdoptArgs>,
     path: PathBuf,
     repository: Option<String>,
     copy: bool,
@@ -46,7 +53,7 @@ pub(in crate::cli::commands) async fn adopt(
             Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
             super::preparation::location_phrase(&workspace),
         ),
-        &workspace,
+        workspace.clone(),
     )?;
     shell::navigate(ctx, &workspace.path)?;
     Ok(0)
@@ -92,7 +99,7 @@ async fn ensure_recorded_repository(
 
 /// Re-establish ownership of `workspace`'s worktree at its recorded path,
 /// which the user confirmed by adopting it, then repair it as doctor did.
-async fn reclaim(ctx: &Context, workspace: Workspace) -> Result<i32> {
+async fn reclaim(ctx: &CommandContext<AdoptArgs>, workspace: Workspace) -> Result<i32> {
     let options = ReconcileOptions {
         repair: true,
         reclaim: true,

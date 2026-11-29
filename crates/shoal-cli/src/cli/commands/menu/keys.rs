@@ -14,7 +14,7 @@ use crate::cli::{
         repository::{RepoCommand, RepoMenuArgs, RepoSyncArgs, RepositoryCommand},
         sessions::SessionsCommand,
         space::SpaceCommand,
-        workspace::WorkspaceCommand,
+        workspace::{AdoptArgs, CdArgs, WorkspaceCommand},
     },
     context::Context,
     ui::Key,
@@ -219,11 +219,11 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             name: Some(name),
             workspace: Some(SpaceSelector::Id(workspace)),
         }),
-        Row::Untracked(path) => Command::Workspace(WorkspaceCommand::Adopt {
+        Row::Untracked(path) => Command::Workspace(WorkspaceCommand::Adopt(AdoptArgs {
             path,
             repository: None,
             copy: false,
-        }),
+        })),
         Row::Cleanup => return Ok(Choice::Done(service::shoal_status(ctx).await?)),
         Row::SyncFailed(repository) => Command::Repository(RepositoryCommand::Repo {
             menu: RepoMenuArgs {},
@@ -231,14 +231,14 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                 repository: Some(repository.into()),
             })),
         }),
-        Row::Workspace(workspace) => Command::Workspace(WorkspaceCommand::Cd {
+        Row::Workspace(workspace) => Command::Workspace(WorkspaceCommand::Cd(CdArgs {
             workspace: Some(SpaceSelector::id(&workspace)),
-        }),
+        })),
         Row::Alert(id) => {
             ensure!(!id.is_empty(), "the notification names no workspace");
-            Command::Workspace(WorkspaceCommand::Cd {
+            Command::Workspace(WorkspaceCommand::Cd(CdArgs {
                 workspace: Some(SpaceSelector::Id(id.into())),
-            })
+            }))
         }
         Row::Add => add(),
     })))
@@ -272,7 +272,7 @@ async fn workspace_command(
     workspace: Option<SpaceSelector>,
 ) -> Result<Command> {
     Ok(match action {
-        Action::Enter => Command::Workspace(WorkspaceCommand::Cd { workspace }),
+        Action::Enter => Command::Workspace(WorkspaceCommand::Cd(CdArgs { workspace })),
         Action::Delete => Command::Lifecycle(LifecycleCommand::Rm(RmArgs {
             space: workspace.into_iter().collect(),
             confirmation: ConfirmationArgs::default(),

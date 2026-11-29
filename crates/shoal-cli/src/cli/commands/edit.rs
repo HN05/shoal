@@ -5,15 +5,24 @@ use anyhow::{Context as _, Result};
 
 use crate::{
     cli::{
+        args::workspace::EditArgs,
         commands::configured,
         context::Context,
+        leaf::LeafCommand,
         ui::{self, Acting, Fallback},
     },
+    client::output::Text,
     protocol::ConfigTarget,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
 const EDIT: &str = "edit";
+
+/// The editor's own output is what it prints.
+impl LeafCommand for EditArgs {
+    const PATH: &'static [&'static str] = &["edit"];
+    type Output = Text;
+}
 
 pub(in crate::cli::commands) async fn edit(
     ctx: &Context,

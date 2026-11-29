@@ -1,0 +1,1367 @@
+[
+  {
+    "from": "from 0",
+    "setup": true,
+    "target": "target 0",
+    "to": "to 0",
+    "up_to_date": true,
+    "workspace": {
+      "agent_state": {
+        "prompt_cache_expires_at": 1795900000,
+        "since": 1795900000,
+        "state": "working"
+      },
+      "asleep": {
+        "held_by": {
+          "limit": "rate_limited",
+          "reason": "upstream_limit",
+          "until": 1795900000
+        },
+        "keeps": [
+          {
+            "kind": "simulator",
+            "until": 1795900000
+          },
+          {
+            "kind": "containers",
+            "name": "laptop"
+          },
+          {
+            "kind": "resource"
+          }
+        ],
+        "reason": "reason 0",
+        "wakes_when": "wakes_when 0"
+      },
+      "at": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "made_for": {
+          "ref": "ref 0"
+        }
+      },
+      "base_workspace": {
+        "branch": "fix-login",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "name": "fix-login"
+      },
+      "checkout": {
+        "base": {
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb"
+        },
+        "state": "pending"
+      },
+      "children": [
+        {
+          "branch": "fix-login",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "kind": "workspace",
+          "name": "fix-login"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "kind": "chat",
+          "name": "laptop"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "kind": "workspace",
+          "name": "Plan"
+        }
+      ],
+      "coordinator_state": "waiting",
+      "copied_from": {
+        "checkpoint": 3,
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "index": "index 0",
+        "starting_checkpoint": 3,
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "name": "fix-login"
+        }
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 0",
+      "holds": [
+        {
+          "created_at": 1795900000,
+          "name": "fix-login",
+          "placed_by": "user",
+          "reason": "reason 0",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        },
+        {
+          "created_at": 1795900060,
+          "name": "laptop",
+          "placed_by": "agent",
+          "reason": "reason 1",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "job": {
+        "job": {
+          "handle": "handle 0",
+          "id": 3,
+          "labels": [],
+          "name": "fix-login",
+          "run": 3
+        },
+        "run": {
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+          "trigger": {
+            "pull": {
+              "number": 3
+            }
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2765"
+        }
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 3,
+        "state": "queued",
+        "status": "status 0",
+        "unresolved": 3
+      },
+      "links": {
+        "assignees": [
+          {
+            "account": "user",
+            "added": true,
+            "url": "https://git.example.com/owner/repo/issues/12"
+          },
+          {
+            "account": "agent",
+            "added": false,
+            "url": "https://git.example.com/owner/repo/issues/13"
+          }
+        ],
+        "issues": [
+          {
+            "kind": "issue",
+            "url": "https://git.example.com/owner/repo/issues/12"
+          },
+          {
+            "kind": "pr",
+            "title": "title 1",
+            "url": "https://git.example.com/owner/repo/pulls/13"
+          },
+          {
+            "kind": "ci",
+            "url": "https://git.example.com/owner/repo/actions/runs/14"
+          }
+        ],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "mode": "mode 0",
+      "name": "fix-login",
+      "narrowing": {
+        "admin": "deny",
+        "api_writes": "propose",
+        "ci_approve": "direct",
+        "daemon": "deny",
+        "decide": "deny",
+        "issue_open": "propose",
+        "issue_other_repositories": "deny",
+        "limits": "deny",
+        "merge": "gate",
+        "notifications": "direct",
+        "pr_open": "direct",
+        "pr_review": "deny",
+        "push": "deny",
+        "triggers": "deny",
+        "user_holds": "deny"
+      },
+      "number": 3,
+      "parent": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "fix-login"
+      },
+      "path": "/home/user/src/repo-0/path",
+      "preparation_waits": {
+        "blocked_by": [],
+        "for": "blockers"
+      },
+      "progress": {
+        "blockers": [
+          {
+            "kind": "space",
+            "name": "fix-login",
+            "reason": "reason 0",
+            "target": "target 0"
+          },
+          {
+            "kind": "launch",
+            "lookup_failed": "lookup_failed 1",
+            "name": "laptop",
+            "reason": "reason 1",
+            "target": "target 1"
+          },
+          {
+            "kind": "issue",
+            "name": "Plan",
+            "reason": "reason 2",
+            "target": "target 2"
+          },
+          {
+            "kind": "pr",
+            "name": "fix-login",
+            "reason": "reason 3",
+            "target": "target 3"
+          },
+          {
+            "kind": "ci_run",
+            "name": "laptop",
+            "reason": "reason 4",
+            "target": "target 4"
+          },
+          {
+            "kind": "setup",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
+          }
+        ],
+        "current": 3,
+        "status": "status 0",
+        "steps": [
+          {
+            "done": true,
+            "name": "fix-login"
+          },
+          {
+            "blockers": [
+              {
+                "kind": "launch",
+                "name": "laptop",
+                "reason": "reason 1",
+                "target": "target 1"
+              }
+            ],
+            "done": false,
+            "name": "laptop"
+          }
+        ],
+        "updated_at": 1795900000
+      },
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "restart": {
+        "change": {
+          "dropped": [
+            "issue_open",
+            "pr_open",
+            "issue_other_repositories",
+            "merge",
+            "push",
+            "api_writes",
+            "daemon",
+            "admin"
+          ]
+        }
+      },
+      "review": [
+        {
+          "created_at": 1795900000,
+          "kind": "issue",
+          "url": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "created_at": 1795900060,
+          "kind": "pr",
+          "url": null,
+          "warnings": [
+            "warnings 1"
+          ]
+        }
+      ],
+      "running": true,
+      "setup_skipped": true,
+      "sleep": "turn",
+      "state": "preparing",
+      "usage": {
+        "memory_bytes": 3,
+        "processes": 3
+      },
+      "wake_at": 1795900000,
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-0/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "name": "fix-login"
+        }
+      }
+    }
+  },
+  {
+    "from": "from 0",
+    "setup": true,
+    "target": "target 0",
+    "to": "to 0",
+    "up_to_date": true,
+    "workspace": {
+      "agent_state": {
+        "prompt_cache_expires_at": 1795900000,
+        "since": 1795900000,
+        "state": "working"
+      },
+      "asleep": {
+        "held_by": {
+          "limit": "rate_limited",
+          "reason": "upstream_limit",
+          "until": 1795900000
+        },
+        "keeps": [
+          {
+            "kind": "simulator",
+            "until": 1795900000
+          },
+          {
+            "kind": "containers",
+            "name": "laptop"
+          },
+          {
+            "kind": "resource"
+          }
+        ],
+        "reason": "reason 0",
+        "wakes_when": "wakes_when 0"
+      },
+      "at": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "made_for": {
+          "ref": "ref 0"
+        }
+      },
+      "base_workspace": {
+        "branch": "fix-login",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "name": "fix-login"
+      },
+      "checkout": {
+        "base": {
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb"
+        },
+        "state": "pending"
+      },
+      "children": [
+        {
+          "branch": "fix-login",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "kind": "workspace",
+          "name": "fix-login"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "kind": "chat",
+          "name": "laptop"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "kind": "workspace",
+          "name": "Plan"
+        }
+      ],
+      "coordinator_state": "waiting",
+      "copied_from": {
+        "checkpoint": 3,
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "index": "index 0",
+        "starting_checkpoint": 3,
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "name": "fix-login"
+        }
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 0",
+      "holds": [
+        {
+          "created_at": 1795900000,
+          "name": "fix-login",
+          "placed_by": "user",
+          "reason": "reason 0",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        },
+        {
+          "created_at": 1795900060,
+          "name": "laptop",
+          "placed_by": "agent",
+          "reason": "reason 1",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "job": {
+        "job": {
+          "handle": "handle 0",
+          "id": 3,
+          "labels": [],
+          "name": "fix-login",
+          "run": 3
+        },
+        "run": {
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+          "trigger": {
+            "pull": {
+              "number": 3
+            }
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2765"
+        }
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 3,
+        "state": "queued",
+        "status": "status 0",
+        "unresolved": 3
+      },
+      "links": {
+        "assignees": [
+          {
+            "account": "user",
+            "added": true,
+            "url": "https://git.example.com/owner/repo/issues/12"
+          },
+          {
+            "account": "agent",
+            "added": false,
+            "url": "https://git.example.com/owner/repo/issues/13"
+          }
+        ],
+        "issues": [
+          {
+            "kind": "issue",
+            "url": "https://git.example.com/owner/repo/issues/12"
+          },
+          {
+            "kind": "pr",
+            "title": "title 1",
+            "url": "https://git.example.com/owner/repo/pulls/13"
+          },
+          {
+            "kind": "ci",
+            "url": "https://git.example.com/owner/repo/actions/runs/14"
+          }
+        ],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "mode": "mode 0",
+      "name": "fix-login",
+      "narrowing": {
+        "admin": "deny",
+        "api_writes": "propose",
+        "ci_approve": "direct",
+        "daemon": "deny",
+        "decide": "deny",
+        "issue_open": "propose",
+        "issue_other_repositories": "deny",
+        "limits": "deny",
+        "merge": "gate",
+        "notifications": "direct",
+        "pr_open": "direct",
+        "pr_review": "deny",
+        "push": "deny",
+        "triggers": "deny",
+        "user_holds": "deny"
+      },
+      "number": 3,
+      "parent": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "fix-login"
+      },
+      "path": "/home/user/src/repo-0/path",
+      "preparation_waits": {
+        "blocked_by": [],
+        "for": "blockers"
+      },
+      "progress": {
+        "blockers": [
+          {
+            "kind": "space",
+            "name": "fix-login",
+            "reason": "reason 0",
+            "target": "target 0"
+          },
+          {
+            "kind": "launch",
+            "lookup_failed": "lookup_failed 1",
+            "name": "laptop",
+            "reason": "reason 1",
+            "target": "target 1"
+          },
+          {
+            "kind": "issue",
+            "name": "Plan",
+            "reason": "reason 2",
+            "target": "target 2"
+          },
+          {
+            "kind": "pr",
+            "name": "fix-login",
+            "reason": "reason 3",
+            "target": "target 3"
+          },
+          {
+            "kind": "ci_run",
+            "name": "laptop",
+            "reason": "reason 4",
+            "target": "target 4"
+          },
+          {
+            "kind": "setup",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
+          }
+        ],
+        "current": 3,
+        "status": "status 0",
+        "steps": [
+          {
+            "done": true,
+            "name": "fix-login"
+          },
+          {
+            "blockers": [
+              {
+                "kind": "launch",
+                "name": "laptop",
+                "reason": "reason 1",
+                "target": "target 1"
+              }
+            ],
+            "done": false,
+            "name": "laptop"
+          }
+        ],
+        "updated_at": 1795900000
+      },
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "restart": {
+        "change": {
+          "set": {
+            "admin": "direct"
+          }
+        }
+      },
+      "review": [
+        {
+          "created_at": 1795900000,
+          "kind": "issue",
+          "url": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "created_at": 1795900060,
+          "kind": "pr",
+          "url": null,
+          "warnings": [
+            "warnings 1"
+          ]
+        }
+      ],
+      "running": true,
+      "setup_skipped": true,
+      "sleep": "turn",
+      "state": "preparing",
+      "usage": {
+        "memory_bytes": 3,
+        "processes": 3
+      },
+      "wake_at": 1795900000,
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-0/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "name": "fix-login"
+        }
+      }
+    }
+  },
+  {
+    "from": "from 1",
+    "setup": false,
+    "target": "target 1",
+    "to": "to 1",
+    "up_to_date": false,
+    "workspace": {
+      "base_workspace": null,
+      "branch": "main",
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "reference": "reference 1"
+        },
+        "git_dir": "/home/user/src/repo-1/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 1",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 4,
+      "parent": null,
+      "path": "/home/user/src/repo-1/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "stacked_workspaces": [
+        {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "laptop"
+        }
+      ],
+      "state": "ready",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-1/path"
+      }
+    }
+  },
+  {
+    "from": "from 2",
+    "setup": true,
+    "target": "target 2",
+    "to": "to 2",
+    "up_to_date": true,
+    "workspace": {
+      "agent_state": {
+        "since": 1795900120,
+        "state": "idle"
+      },
+      "asleep": {
+        "reason": "reason 2",
+        "wakes_when": "wakes_when 2"
+      },
+      "at": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "git_dir": "/home/user/src/repo-2/git_dir",
+        "state": "pending"
+      },
+      "copied_from": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "index": "index 2",
+        "starting_checkpoint": 5,
+        "workspace": null
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 2",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "job": {
+        "default_branch": true,
+        "job": {
+          "handle": "handle 2",
+          "id": 5,
+          "labels": [],
+          "name": "Plan",
+          "run": 5
+        },
+        "run": {
+          "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+          "reference": "reference 2",
+          "trigger": "other",
+          "url": "https://git.example.com/owner/repo/actions/runs/2767",
+          "workflow": "workflow 2"
+        },
+        "space_ids": [
+          "space_ids 2"
+        ]
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 5,
+        "state": "running",
+        "status": "status 2",
+        "unresolved": 5
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "narrowing": {
+        "issue_other_repositories": "propose",
+        "push": "propose"
+      },
+      "number": 5,
+      "parent": null,
+      "path": "/home/user/src/repo-2/path",
+      "preparation_waits": {
+        "for": "stopped"
+      },
+      "progress": {
+        "current": 5,
+        "status": "status 2",
+        "steps": [],
+        "updated_at": 1795900120
+      },
+      "repository_id": null,
+      "restart": {
+        "in_place": true,
+        "sequential": true,
+        "wait": true
+      },
+      "running": true,
+      "setup_skipped": true,
+      "sleep": "permanent",
+      "state": "stopping",
+      "usage": {
+        "command_memory_bytes": 5,
+        "cpu_percent": 3.5,
+        "memory_bytes": 5,
+        "processes": 5
+      },
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-2/path"
+      }
+    }
+  },
+  {
+    "from": "from 3",
+    "setup": false,
+    "target": "target 3",
+    "to": "to 3",
+    "up_to_date": false,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "reason": "max_heavy_agents"
+        },
+        "reason": "reason 3",
+        "wakes_when": "wakes_when 3"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "made_for": {
+          "pr": 6
+        }
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-3/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 3",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "job": {
+        "job": {
+          "handle": "handle 3",
+          "id": 6,
+          "labels": [],
+          "name": "fix-login",
+          "run": 6
+        },
+        "run": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "trigger": {
+            "branch": "main"
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2768"
+        }
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 6,
+        "state": "pending",
+        "status": "status 3",
+        "unresolved": 6
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "narrowing": {
+        "issue_other_repositories": "gate",
+        "push": "gate"
+      },
+      "number": 6,
+      "parent": null,
+      "path": "/home/user/src/repo-3/path",
+      "preparation_waits": {
+        "for": "disk"
+      },
+      "repository_id": null,
+      "restart": {
+        "change": {
+          "dropped": [
+            "limits",
+            "user_holds",
+            "notifications",
+            "decide",
+            "ci_approve",
+            "pr_review",
+            "triggers"
+          ]
+        }
+      },
+      "running": false,
+      "setup_skipped": false,
+      "state": "removing",
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-3/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login"
+        }
+      }
+    }
+  },
+  {
+    "from": "from 4",
+    "setup": true,
+    "target": "target 4",
+    "to": "to 4",
+    "up_to_date": true,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "reason": "max_jobs"
+        },
+        "reason": "reason 4",
+        "wakes_when": "wakes_when 4"
+      },
+      "base_workspace": null,
+      "branch": "fix-login",
+      "checkout": {
+        "state": "pending"
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 4",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "latest_review": {
+        "id": 7,
+        "state": "finished",
+        "status": "status 4",
+        "unresolved": 7
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "narrowing": {
+        "issue_other_repositories": "direct",
+        "push": "direct"
+      },
+      "number": 7,
+      "parent": null,
+      "path": "/home/user/src/repo-4/path",
+      "repository_id": null,
+      "running": true,
+      "setup_skipped": true,
+      "state": "reconciling",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-4/path"
+      }
+    }
+  },
+  {
+    "from": "from 5",
+    "setup": false,
+    "target": "target 5",
+    "to": "to 5",
+    "up_to_date": false,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "reason": "repository_limit"
+        },
+        "reason": "reason 5",
+        "wakes_when": "wakes_when 5"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-5/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 5",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "workspace",
+      "latest_review": {
+        "id": 8,
+        "state": "failed",
+        "status": "status 5",
+        "unresolved": 8
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 8,
+      "parent": null,
+      "path": "/home/user/src/repo-5/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "restoring",
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-5/path"
+      }
+    }
+  },
+  {
+    "from": "from 6",
+    "setup": true,
+    "target": "target 6",
+    "to": "to 6",
+    "up_to_date": true,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "reason": "permits"
+        },
+        "reason": "reason 6",
+        "wakes_when": "wakes_when 6"
+      },
+      "base_workspace": null,
+      "branch": "fix-login",
+      "checkout": {
+        "state": "pending"
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 6",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "kind": "workspace",
+      "latest_review": {
+        "id": 9,
+        "state": "cancelled",
+        "status": "status 6",
+        "unresolved": 9
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 9,
+      "parent": null,
+      "path": "/home/user/src/repo-6/path",
+      "repository_id": null,
+      "running": true,
+      "setup_skipped": true,
+      "state": "updating",
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-6/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "name": "fix-login"
+        }
+      }
+    }
+  },
+  {
+    "from": "from 7",
+    "setup": false,
+    "target": "target 7",
+    "to": "to 7",
+    "up_to_date": false,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "ahead": 10,
+          "reason": "ranked_behind"
+        },
+        "reason": "reason 7",
+        "wakes_when": "wakes_when 7"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-7/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 7",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 10,
+      "parent": null,
+      "path": "/home/user/src/repo-7/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "failed",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-7/path"
+      }
+    }
+  },
+  {
+    "from": "from 8",
+    "setup": true,
+    "target": "target 8",
+    "to": "to 8",
+    "up_to_date": true,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "reason": "reading"
+        },
+        "reason": "reason 8",
+        "wakes_when": "wakes_when 8"
+      },
+      "base_workspace": null,
+      "branch": "fix-login",
+      "checkout": {
+        "state": "pending"
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 8",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 11,
+      "parent": null,
+      "path": "/home/user/src/repo-8/path",
+      "repository_id": null,
+      "running": true,
+      "setup_skipped": true,
+      "state": "preparing",
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-8/path"
+      }
+    }
+  },
+  {
+    "from": "from 9",
+    "setup": false,
+    "target": "target 9",
+    "to": "to 9",
+    "up_to_date": false,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "busy": 12,
+          "level": 12,
+          "reason": "cpu"
+        },
+        "reason": "reason 9",
+        "wakes_when": "wakes_when 9"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-9/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 9",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 12,
+      "parent": null,
+      "path": "/home/user/src/repo-9/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "ready",
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-9/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+          "name": "fix-login"
+        }
+      }
+    }
+  },
+  {
+    "from": "from 10",
+    "setup": true,
+    "target": "target 10",
+    "to": "to 10",
+    "up_to_date": true,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "left": 13,
+          "needed": 13,
+          "reason": "memory"
+        },
+        "reason": "reason 10",
+        "wakes_when": "wakes_when 10"
+      },
+      "base_workspace": null,
+      "branch": "fix-login",
+      "checkout": {
+        "state": "pending"
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 10",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 13,
+      "parent": null,
+      "path": "/home/user/src/repo-10/path",
+      "repository_id": null,
+      "running": true,
+      "setup_skipped": true,
+      "state": "stopping",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-10/path"
+      }
+    }
+  },
+  {
+    "from": "from 11",
+    "setup": false,
+    "target": "target 11",
+    "to": "to 11",
+    "up_to_date": false,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "behind": "behind 11",
+          "reason": "memory_kept"
+        },
+        "reason": "reason 11",
+        "wakes_when": "wakes_when 11"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-11/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 11",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa1",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 14,
+      "parent": null,
+      "path": "/home/user/src/repo-11/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "removing",
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-11/path"
+      }
+    }
+  },
+  {
+    "from": "from 12",
+    "setup": true,
+    "target": "target 12",
+    "to": "to 12",
+    "up_to_date": true,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "reason": "disk"
+        },
+        "reason": "reason 12",
+        "wakes_when": "wakes_when 12"
+      },
+      "base_workspace": null,
+      "branch": "fix-login",
+      "checkout": {
+        "state": "pending"
+      },
+      "disposable": true,
+      "done": true,
+      "error": "error 12",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 15,
+      "parent": null,
+      "path": "/home/user/src/repo-12/path",
+      "repository_id": null,
+      "running": true,
+      "setup_skipped": true,
+      "state": "reconciling",
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-12/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
+          "name": "fix-login"
+        }
+      }
+    }
+  },
+  {
+    "from": "from 13",
+    "setup": false,
+    "target": "target 13",
+    "to": "to 13",
+    "up_to_date": false,
+    "workspace": {
+      "asleep": {
+        "held_by": {
+          "limit": "exhausted",
+          "reason": "upstream_limit",
+          "until": 1795900780
+        },
+        "reason": "reason 13",
+        "wakes_when": "wakes_when 13"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-13/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 13",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa3",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 16,
+      "parent": null,
+      "path": "/home/user/src/repo-13/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "restoring",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-13/path"
+      }
+    }
+  }
+]

@@ -6,7 +6,9 @@ use shoal_refs::BranchName;
 use crate::client::recovery;
 use crate::{
     cli::{
-        context::Context,
+        args::workspace::CheckpointArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::{Palette, Style},
         ui::{self, Fallback},
     },
@@ -15,8 +17,13 @@ use crate::{
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for CheckpointArgs {
+    const PATH: &'static [&'static str] = &["checkpoint"];
+    type Output = Checkpoint;
+}
+
 pub(in crate::cli::commands) async fn checkpoint(
-    ctx: &Context,
+    ctx: &CommandContext<CheckpointArgs>,
     workspace: Option<SpaceSelector>,
     name: Option<String>,
 ) -> Result<i32> {
@@ -32,7 +39,7 @@ pub(in crate::cli::commands) async fn checkpoint(
     };
     ctx.emit(
         &format!("Checkpoint {} saved{files}", checkpoint.number),
-        &checkpoint,
+        checkpoint,
     )?;
     Ok(0)
 }

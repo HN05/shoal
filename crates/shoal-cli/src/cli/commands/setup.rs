@@ -7,17 +7,25 @@ use shoal_workers::{
 
 use crate::{
     cli::{
-        context::Context,
+        args::workspace::SetupArgs,
+        context::{CommandContext, Context},
+        leaf::LeafCommand,
         output::{Palette, Style},
         ui::{self, Acting, Fallback},
     },
+    model::Workspace,
     protocol::operations::{OperationSpec, Preparation},
     state::WorkspaceState,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for SetupArgs {
+    const PATH: &'static [&'static str] = &["setup"];
+    type Output = Workspace;
+}
+
 pub(in crate::cli::commands) async fn setup(
-    ctx: &Context,
+    ctx: &CommandContext<SetupArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace = ui::select_workspace(
@@ -29,15 +37,16 @@ pub(in crate::cli::commands) async fn setup(
     let inspection = crate::client::workspaces::inspect(workspace.clone())
         .send(&ctx.paths)
         .await?;
-    let set_up = preparation::setup_workspace(&ctx.paths, ctx, &inspection.workspace, true).await?;
+    let set_up =
+        preparation::setup_workspace(&ctx.paths, &**ctx, &inspection.workspace, true).await?;
     let Some(set_up) = set_up else {
         return Ok(1);
     };
-    let workspace = set_up.finish(&ctx.paths, ctx).await?;
+    let workspace = set_up.finish(&ctx.paths, &**ctx).await?;
     ctx.emit_styled(
         Style::Success,
         &format!("Set up {}", workspace.name),
-        &workspace,
+        workspace,
     )?;
     Ok(0)
 }
@@ -45,7 +54,7 @@ pub(in crate::cli::commands) async fn setup(
 /// Accept a failed setup as it is: mark the workspace ready once its
 /// worktree verifies and no setup process remains.
 pub(in crate::cli::commands) async fn skip_setup(
-    ctx: &Context,
+    ctx: &CommandContext<SetupArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace = ui::select_workspace(
@@ -69,11 +78,11 @@ pub(in crate::cli::commands) async fn skip_setup(
         .send(&ctx.paths)
         .await?
         .workspace;
-    preparation::run_post_setup(&ctx.paths, ctx, &workspace).await?;
+    preparation::run_post_setup(&ctx.paths, &**ctx, &workspace).await?;
     ctx.emit_styled(
         Style::Success,
         &format!("Skipped setup of {}", workspace.name),
-        &workspace,
+        workspace,
     )?;
     Ok(0)
 }

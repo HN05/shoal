@@ -3,7 +3,9 @@ use anyhow::{Result, bail};
 
 use crate::{
     cli::{
-        context::Context,
+        args::workspace::RefreshArgs,
+        context::CommandContext,
+        leaf::LeafCommand,
         output::Style,
         ui::{self, Acting, Fallback},
     },
@@ -11,8 +13,13 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for RefreshArgs {
+    const PATH: &'static [&'static str] = &["refresh"];
+    type Output = Refreshed;
+}
+
 pub(in crate::cli::commands) async fn refresh(
-    ctx: &Context,
+    ctx: &CommandContext<RefreshArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     // A chat in a workspace's worktree reads it and changes nothing there.
@@ -28,7 +35,7 @@ pub(in crate::cli::commands) async fn refresh(
     if refreshed.setup {
         let Some(set_up) = shoal_workers::preparation::setup_workspace(
             &ctx.paths,
-            ctx,
+            &**ctx,
             &refreshed.workspace,
             true,
         )
@@ -36,9 +43,9 @@ pub(in crate::cli::commands) async fn refresh(
         else {
             return Ok(1);
         };
-        refreshed.workspace = set_up.finish(&ctx.paths, ctx).await?;
+        refreshed.workspace = set_up.finish(&ctx.paths, &**ctx).await?;
     }
-    ctx.emit_styled(Style::Success, &summary(&refreshed), &refreshed)?;
+    ctx.emit_styled(Style::Success, &summary(&refreshed), refreshed)?;
     Ok(0)
 }
 

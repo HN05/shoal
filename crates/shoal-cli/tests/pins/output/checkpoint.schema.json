@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CheckpointCause": {
+      "enum": [
+        "manual",
+        "agent_stopped",
+        "restore",
+        "removal",
+        "start",
+        "refresh"
+      ],
+      "type": "string"
+    },
+    "CheckpointNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BranchName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cause": {
+      "$ref": "#/$defs/CheckpointCause"
+    },
+    "commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "files_omitted": {
+      "type": "boolean"
+    },
+    "head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "number": {
+      "$ref": "#/$defs/CheckpointNumber"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "workspace_id",
+    "repository_id",
+    "number",
+    "cause",
+    "branch",
+    "head",
+    "commit",
+    "files_omitted",
+    "created_at",
+    "expires_at"
+  ],
+  "title": "Checkpoint",
+  "type": "object"
+}

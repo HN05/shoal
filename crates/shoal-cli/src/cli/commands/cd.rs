@@ -2,15 +2,22 @@
 use anyhow::Result;
 
 use crate::cli::{
-    context::Context,
+    args::workspace::CdArgs,
+    context::CommandContext,
+    leaf::LeafCommand,
     recent, shell,
     ui::{self, Acting},
 };
 use crate::client::output::workspaces::Directory;
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for CdArgs {
+    const PATH: &'static [&'static str] = &["cd"];
+    type Output = Directory;
+}
+
 pub(in crate::cli::commands) async fn cd(
-    ctx: &Context,
+    ctx: &CommandContext<CdArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace = match workspace {
@@ -26,7 +33,7 @@ pub(in crate::cli::commands) async fn cd(
     Ok(0)
 }
 
-fn navigate(ctx: &Context, path: &std::path::Path) -> Result<()> {
+fn navigate(ctx: &CommandContext<CdArgs>, path: &std::path::Path) -> Result<()> {
     let directory = Directory {
         path: path.to_owned(),
     };

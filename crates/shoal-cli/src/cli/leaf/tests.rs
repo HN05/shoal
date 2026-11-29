@@ -13,7 +13,9 @@ use shoal_core::test_support::pins::pin;
 use super::{LeafCommand, Printed};
 use crate::cli::{
     Cli,
-    args::{approvals, hub, integration, internal, repository, run, service, sessions, space},
+    args::{
+        approvals, hub, integration, internal, repository, run, service, sessions, space, workspace,
+    },
 };
 
 mod not_moved;
@@ -55,9 +57,12 @@ macro_rules! paths {
 }
 
 pins! {
+    adopt: workspace::AdoptArgs,
     approvals: approvals::ApprovalsArgs => samples::approvals::shown(),
     approvals_withdraw: approvals::WithdrawArgs => samples::approvals::requests(),
     caffeinate: sessions::CaffeinateArgs,
+    cd: workspace::CdArgs,
+    checkpoint: workspace::CheckpointArgs,
     config_install: service::ConfigInstallArgs,
     config_reference: service::ConfigReferenceArgs,
     config_reload: service::ConfigReloadArgs,
@@ -82,6 +87,7 @@ pins! {
     internal_env: internal::EnvArgs => samples::environment::exported(),
     internal_events: internal::EventsArgs => samples::events::items(),
     log: space::LogArgs => samples::log::entries(),
+    refresh: workspace::RefreshArgs,
     repo_add: repository::RepoAddArgs,
     repo_config: repository::RepoConfigArgs,
     repo_labels: repository::LabelsArgs,
@@ -93,6 +99,7 @@ pins! {
     repo_sync: repository::RepoSyncArgs,
     repo_unshare: repository::RepoUnshareArgs,
     run: run::RunArgs,
+    setup: workspace::SetupArgs,
     skill: integration::SkillArgs,
     skill_install: integration::SkillInstallArgs,
     update: service::UpdateArgs,
@@ -148,6 +155,7 @@ fn text() -> BTreeSet<String> {
         repository::RepoMenuArgs,
         service::DaemonConnectArgs,
         service::DaemonRunArgs,
+        workspace::EditArgs,
     ]
 }
 

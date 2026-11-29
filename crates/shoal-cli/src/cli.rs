@@ -200,12 +200,12 @@ impl Command {
     /// `-` selects the previous one.
     pub fn recent_name(&self) -> Option<String> {
         Some(match self {
-            Command::Workspace(WorkspaceCommand::Cd { .. }) => "cd".into(),
+            Command::Workspace(WorkspaceCommand::Cd(_)) => "cd".into(),
             Command::Sessions(SessionsCommand::Attach { .. }) => {
                 shoal_workers::history::ATTACH.into()
             }
             Command::Sessions(SessionsCommand::Demo { .. }) => "demo".into(),
-            Command::Workspace(WorkspaceCommand::Edit { .. }) => "edit".into(),
+            Command::Workspace(WorkspaceCommand::Edit(_)) => "edit".into(),
             Command::Space(SpaceCommand::Open { .. }) => "open".into(),
             Command::Changes(ChangesCommand::Diff { .. }) => "diff".into(),
             Command::Space(SpaceCommand::Status { .. }) => "status".into(),
@@ -317,7 +317,10 @@ impl Command {
                     ),
                 ..
             })
-            | Command::Workspace(WorkspaceCommand::Setup { skip: true, .. })
+            | Command::Workspace(WorkspaceCommand::Setup(args::workspace::SetupArgs {
+                skip: true,
+                ..
+            }))
             | Command::Lifecycle(LifecycleCommand::Cleanup { .. })
             | Command::Service(ServiceCommand::Config {
                 command:
