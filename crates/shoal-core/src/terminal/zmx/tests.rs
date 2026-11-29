@@ -90,3 +90,12 @@ fn a_recorded_session_is_only_the_instance_it_recorded() {
     place.instance = Some("1:10".into());
     assert!(!is_instance(fields, &place));
 }
+
+#[test]
+fn a_stalled_start_shows_the_screen_up_to_its_last_text() {
+    let screen: String = (1..=12).map(|line| format!("line {line}\n")).collect();
+    let shown = last_lines(&format!("{screen}\n   \n"));
+    assert!(shown.starts_with("line 3\n"), "{shown}");
+    assert!(shown.ends_with("line 12"), "{shown}");
+    assert_eq!(last_lines("\n\n"), "");
+}

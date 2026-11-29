@@ -178,6 +178,10 @@ pub struct PlacePlan {
     /// the launch's agent once the queue lets it, or opens a shell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<PlaceHandoff>,
+    /// A file the worker removes once it runs, by which the process that
+    /// opened the place learns that the place ran its command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ran: Option<std::path::PathBuf>,
 }
 
 impl PlacePlan {
@@ -189,6 +193,14 @@ impl PlacePlan {
             place_name: None,
             queue_entry: entry.cloned(),
             handoff: None,
+            ran: None,
+        }
+    }
+
+    /// Tell the process that opened the place that it runs this plan.
+    pub fn report_running(&self) {
+        if let Some(ran) = &self.ran {
+            let _ = std::fs::remove_file(ran);
         }
     }
 

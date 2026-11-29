@@ -127,6 +127,11 @@ impl Places for Zmx {
         &[SESSION_VAR]
     }
 
+    /// The session stays open with what its shell made of the command.
+    fn stalled_start<'a>(&'a self, place: &'a Origin) -> BoxFuture<'a, Option<String>> {
+        Box::pin(stalled_start(place.id()))
+    }
+
     /// A detached session ends with its agent, leaving no shell.
     fn places_keep_shells(&self) -> bool {
         false
@@ -484,6 +489,36 @@ fn session_command(words: &[&str], launch: &NewSession<'_>) -> String {
         env::ENDS_SESSION,
         crate::shell::quote(words)
     )
+}
+
+/// How the user looks at `session`, whose start never ran its command, and
+/// the last lines of its screen, which tell why, such as a shell that
+/// discarded the typed command at login.
+async fn stalled_start(session: &str) -> Option<String> {
+    let look = format!(
+        "its zmx session {session} stays open: `zmx attach {session}` opens it and `zmx history {session}` shows its output"
+    );
+    let mut history = Command::new(Tool::Zmx.program());
+    history.args(["history", session, "--screen"]);
+    let screen = Run::new(history).checked().await.ok();
+    let lines = screen.map(|output| last_lines(&String::from_utf8_lossy(&output.stdout)));
+    Some(match lines.filter(|lines| !lines.is_empty()) {
+        Some(lines) => format!("{look}; its screen ends:\n{lines}"),
+        None => look,
+    })
+}
+
+/// How many lines of a stalled start's screen its error shows.
+const STALLED_SCREEN_LINES: usize = 10;
+
+/// The last [`STALLED_SCREEN_LINES`] of `screen` up to its last line with
+/// text.
+fn last_lines(screen: &str) -> String {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let end = (lines.iter())
+        .rposition(|line| !line.is_empty())
+        .map_or(0, |at| at + 1);
+    lines[end.saturating_sub(STALLED_SCREEN_LINES)..end].join("\n")
 }
 
 /// The session's scrollback as plain text.

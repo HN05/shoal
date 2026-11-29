@@ -1,5 +1,6 @@
 //! The daemon's worker for an admitted agent queue entry.
 mod launch;
+mod ran;
 mod restore;
 
 use anyhow::Result;

@@ -187,6 +187,7 @@ async fn failing_entry(
 /// place beside a start's terminal does. Or run the agent of the starting
 /// launch it names, or else give the workspace it names a shell.
 pub async fn execute_place(starting: &impl Starting, plan: PlacePlan) -> Result<i32> {
+    plan.report_running();
     if plan.handoff.is_some() {
         return Box::pin(run_in_place(starting, plan)).await;
     }

@@ -152,6 +152,13 @@ pub trait Places: Sync {
         Box::pin(async { Ok(false) })
     }
 
+    /// How the user looks at `place`, one this host opened whose start never
+    /// ran its command, with the last lines it shows; none for a host that
+    /// cannot read its places.
+    fn stalled_start<'a>(&'a self, _place: &'a Origin) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async { None })
+    }
+
     /// Bring `place`, one this host opened, called `name`, before the user
     /// of this terminal: where the terminal shows this host, by focusing it;
     /// otherwise by attaching the terminal to it until the user leaves it,

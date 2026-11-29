@@ -243,6 +243,17 @@ prompt shows twice: the terminal echoes it, and the line editor draws it again.
 Shoal therefore waits until the terminal no longer takes input a line at a time,
 or long enough for a shell without a line editor.
 
+### A place that never runs its worker
+
+A shell can discard what Shoal types, such as a login profile that flushes
+pending input. Input the shell discards is the shell's to fix, so Shoal keeps
+typing. The process that opens a queued launch's place hands the worker a file
+to remove once it runs, and holds the launch's entry until then. When the
+file outlives two minutes, the launch fails. The error adds what the host's
+`stalled_start` callback shows of the place: for zmx, the session's name, how
+to look at it, and the last lines of its screen. The place stays open for the
+user to inspect.
+
 ### The shell a place keeps
 
 A place that keeps a shell, such as a Herdr tab, stays open after its tracked

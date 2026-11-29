@@ -3,7 +3,8 @@ use std::process::Stdio;
 
 use anyhow::{Context as _, Result};
 
-use crate::client::queue;
+use super::ran::Ran;
+use crate::client::queue::{self, Hold};
 use crate::{
     client::connection::CommandPaths,
     config::Effective,
@@ -19,7 +20,8 @@ use shoal_protocol::space_names::SpaceSelector;
 /// Start the place worker for the admitted launch `entry` in the space it
 /// names, whatever its kind. It runs in the background where the terminal
 /// that queued it would have, or in no place for an agent that runs its own
-/// way. The space's settings decide, a worktree's file included.
+/// way. The space's settings decide, a worktree's file included. A place
+/// that never runs the worker fails the launch.
 pub(super) async fn start(paths: &CommandPaths, entry: &QueueEntryId) -> Result<()> {
     let queued = queue::plan(paths, entry.clone()).await?;
     let space = (queued.entry.space()).context("the queued launch names no space")?;
@@ -32,7 +34,12 @@ pub(super) async fn start(paths: &CommandPaths, entry: &QueueEntryId) -> Result<
     if runs_its_own_way(&settings, &queued.start) {
         return run_place_worker(paths, &plan).await;
     }
-    crate::places::queued::start_place(paths, &settings, &mut plan, &space).await
+    let ran = Ran::create()?;
+    plan.ran = Some(ran.path().to_owned());
+    // Keep the entry from expiring while its place has yet to run.
+    let _hold = Hold::start(paths, entry).await;
+    let place = crate::places::queued::start_place(paths, &settings, &mut plan, &space).await?;
+    ran.wait(&place).await
 }
 
 /// Whether the agent `start` launches runs its own way under `settings`,

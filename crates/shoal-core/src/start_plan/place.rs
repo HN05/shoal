@@ -10,14 +10,15 @@ use crate::{
     env,
     model::Space,
     paths::Paths,
+    sessions::Origin,
     terminal::{Beside, Configured, Host, Places, Start, names_places, place_env, show_opened},
 };
 
 /// Have `host` run the place worker for `plan`, a start in `space`, in a
-/// new place of its `places` `beside`, `focus`ed or in the background.
-/// The worker reads the plan from the place's environment, and a place
-/// that keeps a shell gets the directive through which the worker has it
-/// enter a workspace.
+/// new place of its `places` `beside`, `focus`ed or in the background,
+/// returning the place. The worker reads the plan from the place's
+/// environment, and a place that keeps a shell gets the directive through
+/// which the worker has it enter a workspace.
 pub async fn open_place(
     paths: &Paths,
     host: &Configured,
@@ -26,7 +27,7 @@ pub async fn open_place(
     plan: &PlacePlan,
     space: &Space,
     focus: bool,
-) -> Result<()> {
+) -> Result<Origin> {
     let worker = place_worker(paths, host, focus)?;
     let directive = places
         .places_keep_shells()
@@ -53,7 +54,7 @@ pub async fn open_place(
     if start.focus {
         show_opened(host, places, &place, start.label).await?;
     }
-    Ok(())
+    Ok(place)
 }
 
 /// The worker that carries out a plan in the place `host` opened for it,

@@ -9,6 +9,7 @@ use crate::{
     client::connection::CommandPaths,
     config::Effective,
     model::{Repository, Space, Workspace},
+    sessions::Origin,
     start_plan::{PlacePlan, open_place},
     terminal::{
         Beside, Configured, Places, chat_place_env, open_in_background, place_env,
@@ -19,13 +20,13 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Start an admitted queue entry's `plan` in `space`, in the background
-/// where the terminal that queued it would have.
+/// where the terminal that queued it would have, returning the place.
 pub async fn start_place(
     paths: &CommandPaths,
     settings: &Effective,
     plan: &mut PlacePlan,
     space: &Space,
-) -> Result<()> {
+) -> Result<Origin> {
     let origin = queued_origin()?;
     let repo = groups::Repo::of_space(space);
     groups::first_queued(
@@ -41,8 +42,9 @@ pub async fn start_place(
             let template = host.options.name_template.clone();
             super::naming::name_plan(paths, template, plan, space).await?;
             let beside = Beside::opening(group);
-            open_place(paths, host, places, beside, plan, space, false).await?;
-            Ok(Some(()))
+            open_place(paths, host, places, beside, plan, space, false)
+                .await
+                .map(Some)
         },
     )
     .await?
