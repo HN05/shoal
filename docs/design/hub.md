@@ -722,9 +722,10 @@ shows what it read. The stages, in order:
    ranks ahead of the `always_on` ones where the start would wait, since
    waiting while a connected machine sits idle helps no one. Its reason is
    the overflow. An `always_on` machine that admits the start now keeps it
-   from every `intermittent` one. Overflow work keeps no machine awake: when
-   the machine goes away, its work goes on elsewhere as any away machine's
-   does.
+   from every `intermittent` one. Overflow sets no condition on `keep_awake`:
+   the machine stays awake for overflow work only as its
+   [power policy](power.md) keeps it awake for any work. When the machine
+   goes away, its work goes on elsewhere as any away machine's does.
 2. Work of another repository avoids a machine where heavy work of a
    repository it alone serves waits now, while another machine fits. No other
    machine can take the waiting work, so the start would only delay it.
