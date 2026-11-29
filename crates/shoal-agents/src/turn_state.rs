@@ -309,7 +309,7 @@ impl Agents {
         let Some(made) = made else {
             return Ok(true);
         };
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         // A report a hook still sends, made later, may be recorded already
         // without a mark yet, as across a daemon restart.
         let sending = hook_reports::sending(&self.paths, &space.id)?;
@@ -327,7 +327,7 @@ impl Agents {
         selector: &SpaceSelector,
         state: AgentState,
     ) -> Result<AgentStatus> {
-        let id = daemon.space(selector).await?.id.to_owned();
+        let id = daemon.spaces().space(selector).await?.id.to_owned();
         let recorded = self.store.read(move |db| get(db, &id)).await?;
         Ok(recorded.unwrap_or_else(|| unrecorded(state, UnixTime::now())))
     }
@@ -340,7 +340,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<tokio::sync::OwnedMutexGuard<()>> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         Ok(self.report_times.order(&space.id).await)
     }
 
@@ -365,7 +365,10 @@ impl Agents {
             ),
             ..TurnEnding::ended()
         };
-        (daemon.end_marked_turn(selector, execution.as_ref(), turn_end.final_message)).await;
+        (daemon
+            .turns()
+            .end_marked_turn(selector, execution.as_ref(), turn_end.final_message))
+        .await;
         self.record_agent_state(
             daemon,
             selector,
@@ -473,12 +476,12 @@ impl Agents {
         selector: &SpaceSelector,
         execution: Option<&ExecutionId>,
     ) -> Option<crate::ai::Tool> {
-        let space = daemon.space(selector).await.ok()?;
+        let space = daemon.spaces().space(selector).await.ok()?;
         let agent = match execution {
             Some(execution) => self.agent_name(execution).await?,
-            None => daemon.agent_of(&space.id).await.ok()??,
+            None => daemon.spaces().agent_of(&space.id).await.ok()??,
         };
-        let mut tools = daemon.space_settings(&space).await.ok()?.tools;
+        let mut tools = daemon.settings().space_settings(&space).await.ok()?.tools;
         tools.remove(agent.name())
     }
 
@@ -522,7 +525,7 @@ impl Agents {
         ending: TurnEnding,
         made: Option<SystemTime>,
     ) -> Result<Option<AgentStatus>> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         if let Some(session) = session {
             (self.record_agent_session(&space.id, execution.as_ref(), session)).await?;
         }
@@ -770,7 +773,7 @@ fn save(
     crate::oom_kills::follow_state(tx, &report.space, previous, report.state, report.failed)?;
     if report.state == AgentState::Idle {
         // No hook reports the end of a command an idle agent left.
-        records.end_commands(tx, &report.space)?;
+        records.changes().end_commands(tx, &report.space)?;
     }
     if !report.failed {
         let execution = report.execution.as_ref();

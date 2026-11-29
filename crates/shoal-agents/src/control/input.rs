@@ -29,7 +29,7 @@ impl Agents {
         execution: &ExecutionId,
         at: UnixTime,
     ) -> Result<()> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let shoals = (self.executions)
             .with_agent(execution, |agent| {
                 (agent.workspace_id == space.id).then(|| {
@@ -53,7 +53,7 @@ impl Agents {
         selector: &SpaceSelector,
         execution: &ExecutionId,
     ) -> Result<()> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         (self.executions)
             .with_agent(execution, |agent| {
                 if agent.workspace_id == space.id {

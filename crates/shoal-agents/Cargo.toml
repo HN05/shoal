@@ -11,8 +11,9 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests drive of the service directly: the clock alerts
-# settle by.
+# What the daemon's tests drive of the service directly, such as the clock
+# alerts settle by, and the `Absent` stand-in of each interface, for the
+# tests of the crates that implement them.
 test-support = []
 
 [dependencies]
@@ -27,6 +28,7 @@ shoal-core.workspace = true
 shoal-daemon-base.workspace = true
 shoal-forge-types = { workspace = true, features = ["rusqlite"] }
 shoal-ids = { workspace = true, features = ["rusqlite"] }
+shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
 shoal-schedule = { workspace = true, features = ["rusqlite"] }

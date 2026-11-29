@@ -395,6 +395,7 @@ impl Agents {
             ),
         };
         daemon
+            .alerts()
             .notify_space(&space.name, &space.id, AlertKind::AgentExited, message)
             .await;
     }
@@ -452,7 +453,7 @@ impl Agents {
         turn: Option<AgentState>,
     ) -> anyhow::Result<()> {
         use crate::execution::recovery::{self, LastSession};
-        if daemon.completion(space_id).await?.is_none() {
+        if daemon.completions().completion(space_id).await?.is_none() {
             LastSession::save(&self.paths, space_id, agent, execution, turn)?;
         }
         recovery::forget_session(&self.paths, space_id, execution)
@@ -482,10 +483,15 @@ impl Agents {
         // Processes that are not proven stopped may still write; removal or
         // the next checkpoint keeps what they leave.
         if complete && space.worktree().is_some() {
-            daemon.checkpoint_after_agent(&space.id).await;
+            daemon.checkpoints().checkpoint_after_agent(&space.id).await;
         }
-        if let Err(error) = (daemon.run_agent_exit_hook(space, agent, exit_code, complete)).await {
+        if let Err(error) = (daemon
+            .hooks()
+            .run_agent_exit_hook(space, agent, exit_code, complete))
+        .await
+        {
             daemon
+                .alerts()
                 .notify_space(
                     &space.name,
                     &space.id,
@@ -516,7 +522,7 @@ impl Agents {
         running: Duration,
     ) {
         self.record_execution_agent(id, tracked).await;
-        daemon.settle_agent(workspace_id);
+        daemon.links().settle_agent(workspace_id);
         let connections = self.executions.connections().await;
         let Some(stop) = connections.stop_channel(id) else {
             return;
@@ -626,7 +632,12 @@ impl Agents {
                     )
                     .optional()?;
                 if let Some(space) = space {
-                    records.record_space_mode(tx, &space, &agent.mode, &agent.narrowing)?;
+                    records.spaces().record_space_mode(
+                        tx,
+                        &space,
+                        &agent.mode,
+                        &agent.narrowing,
+                    )?;
                 }
                 Ok(())
             })
@@ -713,13 +724,13 @@ impl Agents {
         record: &crate::model::Execution,
     ) -> Option<String> {
         // A demo's viewer spawning meanwhile is spared once recorded.
-        let spawning = daemon.viewer_spawn_lock(&record.id);
+        let spawning = daemon.viewers().viewer_spawn_lock(&record.id);
         let _spawning = spawning.lock().await;
         let mut processes = match self.inspect_processes(daemon, record).await {
             Ok(processes) => processes,
             Err(error) => return Some(format!("process inspection failed: {error:#}")),
         };
-        if let Ok(Some(viewer)) = daemon.viewer_group(&record.id).await {
+        if let Ok(Some(viewer)) = daemon.viewers().viewer_group(&record.id).await {
             processes.spare_group(viewer);
         }
         if let Some(issue) = processes.completion_issue() {
@@ -761,7 +772,7 @@ impl Agents {
             return;
         };
         log!("restore of {name} in {workspace} waits for its processes to stop: {issue}");
-        daemon.notify_space(
+        daemon.alerts().notify_space(
             &workspace,
             &workspace_id,
             AlertKind::RecoveryBlocked,
@@ -837,6 +848,7 @@ impl Agents {
             _ => "after sustained healthy readings",
         };
         daemon
+            .alerts()
             .notify_space(
                 &workspace,
                 &workspace_id,
@@ -896,9 +908,14 @@ impl Agents {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> anyhow::Result<()> {
-        match daemon.space(&SpaceSelector::id(id)).await?.into_workspace() {
+        match daemon
+            .spaces()
+            .space(&SpaceSelector::id(id))
+            .await?
+            .into_workspace()
+        {
             Ok(workspace) => {
-                daemon.verify_worktree(&workspace).await?;
+                daemon.lifecycles().verify_worktree(&workspace).await?;
                 anyhow::ensure!(
                     workspace.state == crate::state::WorkspaceState::Ready,
                     "workspace is no longer ready for agent recovery"
@@ -966,6 +983,7 @@ impl Agents {
                     Activity::Running {
                         age,
                         memory: daemon
+                            .spaces()
                             .workspace_usage(&workspace)
                             .map(|usage| usage.agent_memory_bytes()),
                     }
@@ -1299,7 +1317,12 @@ impl Agents {
         workspace_id: &SpaceId,
         protection: &Protection,
     ) -> anyhow::Result<bool> {
-        Ok(protection.ends_with_assignment() && daemon.completion(workspace_id).await?.is_some())
+        Ok(protection.ends_with_assignment()
+            && daemon
+                .completions()
+                .completion(workspace_id)
+                .await?
+                .is_some())
     }
 
     async fn notify_protection_stop(&self, daemon: &dyn Daemon, agent: &StoppedAgent) {
@@ -1334,7 +1357,7 @@ impl Agents {
                 protection.resumes_when
             )
         };
-        daemon.notify_space(
+        daemon.alerts().notify_space(
             workspace,
             workspace_id,
             AlertKind::AgentStopped,

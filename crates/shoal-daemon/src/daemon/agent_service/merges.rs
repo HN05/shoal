@@ -1,13 +1,12 @@
 //! The merges and unmerges an execution runs.
-use anyhow::Result;
-use futures_util::future::BoxFuture;
-use shoal_agents::daemon::Merges;
-
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::model::MergeOptions;
 use crate::model::MergePlan;
 use crate::model::UnmergePlan;
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_agents::daemon::Merges;
 use shoal_agents::execution_connection::RecordChange;
 use shoal_protocol::space_names::SpaceSelector;
 

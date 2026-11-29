@@ -37,7 +37,7 @@ async fn an_idle_agent_has_work_while_it_receives_an_open_prs_activity() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("agent").await;
     fixture
-        .records
+        .recorded
         .open_prs
         .lock()
         .unwrap()
@@ -71,7 +71,7 @@ async fn a_failed_inhibitor_is_retried_under_another_config() {
     let missing: &[&str] = &["/nonexistent/shoal-inhibitor"];
     let hold = update(&*fixture.daemon, hold, true, &reloaded, missing).await;
     assert!(matches!(hold, Hold::Failed(ref failed) if Arc::ptr_eq(failed, &reloaded)));
-    let notified = fixture.daemon.notified.lock().unwrap();
+    let notified = fixture.recorded.notified.lock().unwrap();
     assert_eq!(notified[0].0, AlertKind::KeepAwakeFailed);
 }
 

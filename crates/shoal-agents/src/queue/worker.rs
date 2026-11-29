@@ -84,7 +84,10 @@ impl Agents {
         if replaces {
             const REFUSAL: &str =
                 "scoped processes replace stopped agents only in the spaces below theirs";
-            daemon.workspace_below(caller, selector, REFUSAL).await?;
+            daemon
+                .scope()
+                .workspace_below(caller, selector, REFUSAL)
+                .await?;
         }
         Ok(())
     }
@@ -168,7 +171,7 @@ impl Agents {
         space: &SpaceSelector,
     ) -> Result<tokio::sync::MutexGuard<'_, ()>> {
         let gate = self.agent_queue.lock_admission().await;
-        let space = daemon.space(space).await?;
+        let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
         if self
             .store

@@ -6,7 +6,7 @@ use super::*;
 
 /// The selector of the space named `name`.
 fn named(fixture: &Fixture, name: &str) -> SpaceSelector {
-    let spaces = fixture.daemon.spaces.lock().unwrap();
+    let spaces = fixture.recorded.spaces.lock().unwrap();
     let space = spaces.iter().find(|space| space.name == name).unwrap();
     SpaceSelector::id(&space.id)
 }
@@ -350,7 +350,7 @@ async fn an_idle_restore_after_an_oom_kill_binds_the_readings_after_its_update()
     assert_eq!(entry(&fixture, "killed-agent").await.state, Queued);
 
     fixture
-        .daemon
+        .recorded
         .updated
         .lock()
         .unwrap()
@@ -471,7 +471,7 @@ async fn a_daemon_restart_returns_an_admitted_idle_oom_restore_to_its_place() {
     let killed = fixture.workspace("killed").await;
     oom_killed_as(&fixture, &killed, OOM_KILLED_IDLE, 1, Duration::ZERO).await;
     fixture
-        .daemon
+        .recorded
         .updated
         .lock()
         .unwrap()

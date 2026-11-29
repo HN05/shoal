@@ -206,7 +206,7 @@ impl Agents {
         request: &CommandRequest,
         peer: Option<i32>,
     ) -> Result<Admitting> {
-        let space = daemon.space(&request.space).await?;
+        let space = daemon.spaces().space(&request.space).await?;
         if let AdmitAs::Running { execution } = &request.admit_as {
             self.ensure_running_wrapper(execution, &space.id, peer)
                 .await?;

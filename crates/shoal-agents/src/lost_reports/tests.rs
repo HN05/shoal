@@ -72,7 +72,7 @@ async fn state(fixture: &Fixture, workspace: &Workspace) -> Option<AgentStatus> 
 
 /// The space each failed state report named, with its error.
 async fn failures(fixture: &Fixture) -> Vec<(Option<String>, String)> {
-    let failures = fixture.daemon.state_failures.lock().unwrap();
+    let failures = fixture.recorded.state_failures.lock().unwrap();
     (failures.iter())
         .map(|(selector, error)| (selector.given_id().map(|id| id.to_string()), error.clone()))
         .collect()

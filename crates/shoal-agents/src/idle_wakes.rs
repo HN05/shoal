@@ -72,7 +72,7 @@ impl Agents {
         now: UnixTime,
     ) -> Result<()> {
         let id = &idle.space;
-        let space = daemon.space_by_id(id).await?;
+        let space = daemon.spaces().space_by_id(id).await?;
         if space.done() || space.sleep.is_some() {
             return Ok(());
         }
@@ -111,7 +111,11 @@ impl Agents {
         let Some(mode) = space.space_mode() else {
             return Ok(None);
         };
-        Ok(daemon.space_settings(space).await?.idle_wake_minutes(mode))
+        Ok(daemon
+            .settings()
+            .space_settings(space)
+            .await?
+            .idle_wake_minutes(mode))
     }
 }
 

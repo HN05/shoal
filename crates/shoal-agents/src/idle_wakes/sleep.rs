@@ -106,7 +106,7 @@ impl Agents {
         timer: Option<WakeTimer>,
     ) -> Result<Slept> {
         check(sleep, timer.as_ref())?;
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let idle_wake_minutes = self.idle_wake_minutes(daemon, &space).await?;
         let (id, timer_set) = (space.id.to_owned(), timer.is_some());
         let (sleep, wake_at) = (self.store)

@@ -258,7 +258,7 @@ impl Readings {
     /// admission.
     fn take(config: &Config, agents: &Agents, daemon: &dyn Daemon) -> Self {
         let settings = &config.machine.overload;
-        let work = daemon.work_limit();
+        let work = daemon.memory().work_limit();
         Self {
             memory: memory_reading(settings, work),
             limited: work.is_some(),

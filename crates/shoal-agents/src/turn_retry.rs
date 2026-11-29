@@ -412,7 +412,7 @@ impl Agents {
         let Some(agent) = self.agent_name(execution).await else {
             return Ok(());
         };
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let failure = failed.failure;
         if let Some(reason) = Unretried::of(failure, self.retries(daemon, &space, &agent).await) {
             return self
@@ -463,12 +463,16 @@ impl Agents {
         space: &Space,
         agent: &crate::agent::Agent,
     ) -> bool {
-        daemon.space_settings(space).await.is_ok_and(|settings| {
-            settings
-                .tools
-                .get(agent.name())
-                .is_some_and(|tool| tool.retry)
-        })
+        daemon
+            .settings()
+            .space_settings(space)
+            .await
+            .is_ok_and(|settings| {
+                settings
+                    .tools
+                    .get(agent.name())
+                    .is_some_and(|tool| tool.retry)
+            })
     }
 
     /// Deliver the retries due at `now`, each space's in a write of its

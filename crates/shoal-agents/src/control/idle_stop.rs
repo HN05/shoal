@@ -116,7 +116,7 @@ impl Agents {
         now: UnixTime,
     ) -> Result<Option<Chosen>> {
         let id = &candidate.workspace_id;
-        let protection = if daemon.space_blocked(id).await? {
+        let protection = if daemon.completions().space_blocked(id).await? {
             Protection::blocked()
         } else if !candidate.light
             && (self.sleeps_at(daemon, id, candidate.turn.since).await?).is_some_and(|at| at <= now)

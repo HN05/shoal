@@ -140,7 +140,7 @@ impl Agents {
         let mut light = HashMap::new();
         for repository in repositories {
             let settings = match &repository {
-                Some(id) => daemon.repository_settings(id).await,
+                Some(id) => daemon.settings().repository_settings(id).await,
                 None => self.config.current().resolve(&Default::default()),
             };
             let Ok(settings) = settings else {

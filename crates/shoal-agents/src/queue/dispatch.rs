@@ -259,7 +259,7 @@ impl Agents {
         let slots = self
             .occupied_slots(daemon, &work.dormant(), &work.light)
             .await?;
-        let jobs = daemon.job_activities().await?;
+        let jobs = daemon.jobs().job_activities().await?;
         let limits = self
             .agent_limits(daemon, repositories, &slots, &jobs)
             .await?;
@@ -282,7 +282,7 @@ impl Agents {
         published: Option<u64>,
     ) -> Option<Vec<QueueEntryId>> {
         if work.admits(&admitted, |work| matches!(work, Work::Job { .. })) {
-            daemon.wake_jobs();
+            daemon.job_admission().wake_jobs();
         }
         let epoch = match work.needs_recovery(&admitted) {
             true => Some(published.and_then(|epoch| self.overload_recovery.consume(epoch))?),
@@ -514,6 +514,7 @@ impl Agents {
             match crate::queued_starts::spawn_start(&self.operations, &self.paths, &start) {
                 Ok(()) => {
                     daemon
+                        .alerts()
                         .notify(
                             Some(&start.name),
                             AlertKind::QueueStarted,
@@ -558,12 +559,15 @@ impl Agents {
             expiry::FailedStart::UnopenedLaunch(name) => {
                 let reason = "its launch ended without opening the workspace";
                 let message = format!("{name} did not start from the agent queue: {reason}");
-                daemon.notify(Some(&name), kind, message).await;
+                daemon.alerts().notify(Some(&name), kind, message).await;
             }
             expiry::FailedStart::UnstartedRestore(name, workspace) => {
                 let reason = "its restore ended before the agent started";
                 let message = format!("{name} did not start from the agent queue: {reason}");
-                daemon.notify_space(&name, &workspace, kind, message).await;
+                daemon
+                    .alerts()
+                    .notify_space(&name, &workspace, kind, message)
+                    .await;
             }
         }
     }
@@ -594,14 +598,14 @@ async fn job_work(
     job: Option<crate::model::QueuedJob>,
 ) -> Result<Result<Work, HeldBy>> {
     let repository = repository.context("a job's entry names no repository")?;
-    if daemon.job_permits_busy(repository) {
+    if daemon.job_admission().job_permits_busy(repository) {
         return Ok(Err(HeldBy::Permits));
     }
     let job = job.context("a job's entry names no job")?;
-    if let Some(ahead) = daemon.job_claim_deferred(repository, &job) {
+    if let Some(ahead) = daemon.job_admission().job_claim_deferred(repository, &job) {
         return Ok(Err(HeldBy::RankedBehind { ahead }));
     }
     Ok(Ok(Work::Job {
-        cost: daemon.job_cost(repository, &job).await?,
+        cost: daemon.job_admission().job_cost(repository, &job).await?,
     }))
 }

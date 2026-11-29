@@ -245,7 +245,7 @@ impl Agents {
     /// whose record cannot be read.
     async fn unknown_executions(&self, daemon: &dyn Daemon) -> Result<Unknown> {
         let mut unknown = Unknown::default();
-        for space in daemon.present_spaces().await? {
+        for space in daemon.spaces().present_spaces().await? {
             let id = space.id.clone();
             let executions = self
                 .store
@@ -288,7 +288,7 @@ impl Agents {
             .write(move |tx| forget_unknown_execution(tx, &*records, &id))
             .await?;
         if let Some(Some(space)) = &forgotten {
-            daemon.settle_agent(space);
+            daemon.links().settle_agent(space);
         }
         if forgotten.is_some() {
             log!(
@@ -310,7 +310,7 @@ impl Agents {
             .stop_reason
             .as_deref()
             .map_or(String::new(), |reason| format!(" ({reason})"));
-        daemon.notify_space(&space.name, &space.id,
+        daemon.alerts().notify_space(&space.name, &space.id,
             AlertKind::RecoveryBlocked,
             format!(
                 "{} stopped{reason}, but its execution {} is not proven stopped: {issue}; Shoal reconciles it once those processes exit, or stop them with shoal stop {}; then run shoal resume {} --execution {}",
@@ -326,7 +326,7 @@ impl Agents {
             execution,
             error,
         } = unreadable;
-        daemon.notify_space(&space.name, &space.id,
+        daemon.alerts().notify_space(&space.name, &space.id,
             AlertKind::RecoveryBlocked,
             format!(
                 "The recovery record of execution {execution} cannot be read: {error:#}; check or remove {}",
@@ -390,7 +390,7 @@ fn forget_unknown_execution(
         return Ok(None);
     }
     if let Some(space) = &space {
-        records.agent_ended(tx, space)?;
+        records.links().agent_ended(tx, space)?;
     }
     Ok(Some(space))
 }

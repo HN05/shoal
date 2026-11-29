@@ -93,10 +93,10 @@ impl Agents {
             })
             .await?;
         if let Some(space) = &agent_space {
-            daemon.settle_agent(space);
+            daemon.links().settle_agent(space);
         }
         // A demo's viewer goes with it.
-        daemon.end_viewer(id);
+        daemon.viewers().end_viewer(id);
         Ok(demo)
     }
 }
@@ -121,7 +121,7 @@ fn record_setup_result(
         }
     });
     match execution_space(tx, id)? {
-        Some(workspace) => records.end_setup(tx, &workspace, error.as_deref()),
+        Some(workspace) => records.setups().end_setup(tx, &workspace, error.as_deref()),
         None => Ok(()),
     }
 }
@@ -129,7 +129,9 @@ fn record_setup_result(
 /// Fail the preparing workspace of setup execution `id`, which never ran.
 fn record_setup_not_started(tx: &Write<'_>, records: &dyn Records, id: &ExecutionId) -> Result<()> {
     match execution_space(tx, id)? {
-        Some(workspace) => records.end_setup(tx, &workspace, Some(SETUP_NOT_STARTED)),
+        Some(workspace) => records
+            .setups()
+            .end_setup(tx, &workspace, Some(SETUP_NOT_STARTED)),
         None => Ok(()),
     }
 }
@@ -162,7 +164,7 @@ fn release_attended_decisions(
         .optional()?;
     match space {
         Some(space) if shoal_store::spaces::is_chat(tx, &space)? => {
-            records.release_decided_by(tx, &space)
+            records.approvals().release_decided_by(tx, &space)
         }
         _ => Ok(Vec::new()),
     }
@@ -177,7 +179,7 @@ fn record_agent_end(
 ) -> Result<Option<SpaceId>> {
     let space = agent_execution_space(tx, id)?;
     if let Some(space) = &space {
-        records.agent_ended(tx, space)?;
+        records.links().agent_ended(tx, space)?;
     }
     Ok(space)
 }

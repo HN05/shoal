@@ -1,0 +1,47 @@
+//! The CI jobs this machine runs.
+use crate::daemon::Manager;
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_agents::capacity::Activity;
+use shoal_agents::daemon::Jobs;
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::time::UnixTime;
+use shoal_schedule::stopping::RunningJob;
+use std::collections::{HashMap, HashSet};
+
+impl Jobs for Manager {
+    fn job_executions(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, ExecutionId>>> {
+        Box::pin(async {
+            let jobs = self.runner.claimed_jobs().await?;
+            Ok((jobs.into_iter())
+                .filter_map(|job| Some((job.workspace_id, job.execution_id?)))
+                .collect())
+        })
+    }
+
+    fn running_jobs(&self) -> BoxFuture<'_, Result<Vec<RunningJob>>> {
+        Box::pin(async {
+            let jobs = self.runner.running_claims(self).await?;
+            let now = UnixTime::now();
+            Ok((jobs.into_iter())
+                .map(|job| RunningJob {
+                    space: job.workspace_id,
+                    started: job.launched_at.unwrap_or(now),
+                })
+                .collect())
+        })
+    }
+
+    fn runs_job<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(self.runner.runs_job(id))
+    }
+
+    fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
+        Box::pin(self.runner.job_workspaces())
+    }
+
+    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<Activity>>> {
+        Box::pin(self.job_activities())
+    }
+}

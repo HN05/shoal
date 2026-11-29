@@ -24,7 +24,7 @@ impl Agents {
     ) -> Result<QueuedPlan> {
         let queued = self.queued_plan(id).await?;
         let space = (queued.entry.space()).context("the starting launch names no space")?;
-        if let Ok(workspace) = daemon.space_by_id(space).await?.into_workspace() {
+        if let Ok(workspace) = daemon.spaces().space_by_id(space).await?.into_workspace() {
             let pr = queued.start.pr.clone();
             self.open_admitted(daemon, id, &workspace, pr, caller)
                 .await?;
@@ -45,9 +45,13 @@ impl Agents {
         caller: Option<&Caller>,
     ) -> Result<()> {
         let selector = SpaceSelector::id(&workspace.id);
-        let workspace = daemon.reopen_workspace(&selector).await?.workspace;
+        let workspace = daemon
+            .openings()
+            .reopen_workspace(&selector)
+            .await?
+            .workspace;
         self.queue_attach(daemon, id, &selector).await?;
-        daemon.refresh_admitted(&workspace).await;
+        daemon.openings().refresh_admitted(&workspace).await;
         if let Some(pr) = pr {
             self.link_start_pr(daemon, workspace, &pr, caller).await;
         }
@@ -66,12 +70,16 @@ impl Agents {
     ) {
         let selector = SpaceSelector::id(&workspace.id);
         let (kind, relation) = (LinkKind::Pr, Relation::Assigned);
-        let linked = (daemon.link_item(&selector, kind, pr, relation, caller)).await;
+        let linked = (daemon
+            .links()
+            .link_item(&selector, kind, pr, relation, caller))
+        .await;
         let warnings = match linked {
             Ok(warnings) => warnings,
             Err(error) => vec![format!("cannot link PR {pr}: {error:#}")],
         };
         daemon
+            .openings()
             .tell_start_warnings(&workspace.into(), &warnings)
             .await;
     }

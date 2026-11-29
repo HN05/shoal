@@ -541,7 +541,7 @@ impl Agents {
             if limits.repositories.contains_key(&id) {
                 continue;
             }
-            let layers = daemon.repository_layers(&id).await?;
+            let layers = daemon.settings().repository_layers(&id).await?;
             let resolved = config.resolve(&layers)?;
             limits
                 .repositories
@@ -561,14 +561,14 @@ impl Agents {
     pub async fn job_could_start(&self, daemon: &dyn Daemon) -> Result<bool> {
         let records = self.records.clone();
         let any_runner = (self.store)
-            .read(move |db| records.runners_registered(db))
+            .read(move |db| records.jobs().runners_registered(db))
             .await?;
         if !any_runner {
             return Ok(false);
         }
         let light = self.light(daemon).await?;
         let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await?;
-        let jobs = daemon.job_activities().await?;
+        let jobs = daemon.jobs().job_activities().await?;
         let limits = self.agent_limits(daemon, Vec::new(), &slots, &jobs).await?;
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(room_for_a_job(&occupied, &limits))
@@ -598,7 +598,7 @@ impl Agents {
     ) -> Result<(capacity::HostSample, capacity::Room)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let sample = capacity::sample(&paths, overload, daemon);
+        let sample = capacity::sample(&paths, overload, daemon.memory());
         let agents = capacity::Agents::count(activities.iter().copied());
         Ok((sample, capacity::room(sample, agents, overload)))
     }
@@ -649,7 +649,7 @@ impl Agents {
     /// every workspace.
     async fn admission_paths(&self, daemon: &dyn Daemon) -> Result<Vec<PathBuf>> {
         Ok(std::iter::once(self.paths.state.clone())
-            .chain(daemon.workspace_paths().await?)
+            .chain(daemon.spaces().workspace_paths().await?)
             .collect())
     }
 }

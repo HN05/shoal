@@ -178,7 +178,7 @@ impl Agents {
             return StoppedSpaces::default();
         }
         // A CI job's runner stops with its job, which ends apart.
-        let left = daemon.job_workspaces().await;
+        let left = daemon.jobs().job_workspaces().await;
         let leave = self.plan_leaving(daemon, shutdown).await;
         let stops = |space: &Space| {
             !left.contains(&space.id) && (shutdown.stops_every_space() || leave.hands_over(space))
@@ -189,7 +189,7 @@ impl Agents {
         });
         let jobs = async {
             if let Some(why) = shutdown.ends_jobs() {
-                daemon.stop_jobs_to_rerun(why).await;
+                daemon.job_stops().stop_jobs_to_rerun(why).await;
             }
         };
         let (stopped, ()) = tokio::join!(spaces, jobs);
@@ -234,7 +234,7 @@ impl Agents {
     /// which showed it nowhere, had reported no turn, so it is among them.
     async fn work_the_stop_saved(&self, daemon: &dyn Daemon) -> HashSet<SpaceId> {
         let saved = async {
-            let present = daemon.present_spaces().await?;
+            let present = daemon.spaces().present_spaces().await?;
             self.stopped_mid_turn(&present).await
         };
         saved.await.unwrap_or_else(|error| {
@@ -259,7 +259,10 @@ impl Agents {
             Leave::ShutDown { mut busy } => {
                 busy.extend(self.work_the_stop_saved(daemon).await);
                 let gone = self.presences.gone();
-                daemon.announce_shutdown(deadline, gone, busy).await;
+                daemon
+                    .handovers()
+                    .announce_shutdown(deadline, gone, busy)
+                    .await;
                 Vec::new()
             }
         }
@@ -292,7 +295,7 @@ impl Agents {
 
     /// Have this machine retire its copies of the spaces handed over.
     async fn retire_handed_over(&self, daemon: &dyn Daemon) {
-        daemon.stay().await;
+        daemon.handovers().stay().await;
         self.presences.forget_gone();
     }
 
@@ -345,6 +348,7 @@ impl Agents {
     ) {
         log!("stop {moment}: {} not stopped: {error:#}", &space.name);
         daemon
+            .alerts()
             .notify_about(
                 About::space(&space.name, &space.id),
                 AlertKind::StopFailed,
@@ -366,7 +370,10 @@ impl Agents {
     ) -> Vec<(Space, Handed)> {
         let under_way = handing.0.clone();
         self.presences.leaving(&under_way);
-        let handed = daemon.hand_over(deadline, handing, leaving).await;
+        let handed = daemon
+            .handovers()
+            .hand_over(deadline, handing, leaving)
+            .await;
         self.presences.settled(&under_way, went(&handed));
         for (space, handed) in &handed {
             if !handed.left() {
@@ -400,7 +407,10 @@ impl Agents {
             return;
         }
         let message = told.join(". ");
-        (daemon.notify(None, shutdown.notification(), message)).await;
+        (daemon
+            .alerts()
+            .notify(None, shutdown.notification(), message))
+        .await;
     }
 
     /// What the user reads of the work stopped in the `stopped` spaces

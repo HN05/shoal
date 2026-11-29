@@ -34,7 +34,7 @@ impl Agents {
         change: SubagentChange,
         now: UnixTime,
     ) -> Result<()> {
-        daemon.space(selector).await?;
+        daemon.spaces().space(selector).await?;
         let Some(execution) = execution else {
             return Ok(());
         };
@@ -53,7 +53,7 @@ impl Agents {
         execution: ExecutionId,
         at: UnixTime,
     ) -> Result<()> {
-        let space = daemon.space(selector).await?.id;
+        let space = daemon.spaces().space(selector).await?.id;
         (self.store)
             .write(move |tx| record_request(tx, &space, &execution, at))
             .await

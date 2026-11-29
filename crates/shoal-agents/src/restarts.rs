@@ -95,10 +95,13 @@ impl Agents {
         space: &SpaceSelector,
         restart: AgentRestart,
     ) -> Result<RestartOutcome> {
-        let space = daemon.space(space).await?;
+        let space = daemon.spaces().space(space).await?;
         if let Some(change) = &restart.change {
             let repository = space.repository_id.as_ref();
-            (daemon.ensure_change_held(caller, &space, change, repository)).await?;
+            (daemon
+                .permissions()
+                .ensure_change_held(caller, &space, change, repository))
+            .await?;
         }
         let asked_by = caller.map(|caller| caller.space_id.clone());
         match self.decide_restart(&space, restart, asked_by).await? {
@@ -175,7 +178,7 @@ impl Agents {
         daemon: &dyn Daemon,
         space: &SpaceSelector,
     ) -> Result<Option<AgentRestart>> {
-        let space = daemon.space(space).await?;
+        let space = daemon.spaces().space(space).await?;
         let mut waiters = self.restarts.decisions.lock().await;
         let id = space.id.clone();
         let cancelled = (self.store)

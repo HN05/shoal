@@ -249,7 +249,7 @@ impl Agents {
         selector: &shoal_protocol::space_names::SpaceSelector,
     ) -> anyhow::Result<tokio::sync::MutexGuard<'_, ()>> {
         let admitted = self.agent_admissions.lock().await;
-        daemon.ensure_takes_agents(selector).await?;
+        daemon.conversions().ensure_takes_agents(selector).await?;
         Ok(admitted)
     }
 

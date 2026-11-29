@@ -77,16 +77,19 @@ impl Agents {
     /// worktree is there and verified to be its own, or a chat whose home
     /// is there. Running there counts as the space's activity.
     pub async fn execution_home(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Home> {
-        let space = daemon.space_by_id(id).await?;
+        let space = daemon.spaces().space_by_id(id).await?;
         let home = match space.into_workspace() {
             Ok(workspace) => {
                 ensure!(
                     off_runtime::is_dir(&workspace.path).await?,
                     "workspace directory is missing"
                 );
-                daemon.verify_worktree(&workspace).await?;
-                let settings = daemon.workspace_settings(&workspace).await?;
-                let repository = daemon.repository(workspace.repository()).await?;
+                daemon.lifecycles().verify_worktree(&workspace).await?;
+                let settings = daemon.settings().workspace_settings(&workspace).await?;
+                let repository = daemon
+                    .repositories()
+                    .repository(workspace.repository())
+                    .await?;
                 Home::Workspace {
                     workspace,
                     repository,
@@ -95,7 +98,7 @@ impl Agents {
             }
             Err(chat) => self.chat_execution_home(daemon, chat).await?,
         };
-        daemon.touch(id).await;
+        daemon.spaces().touch(id).await;
         Ok(home)
     }
 
@@ -112,9 +115,9 @@ impl Agents {
             chat.name,
             path.display()
         );
-        let repository = daemon.chat_repository(&chat).await?;
-        let tmp_dir = daemon.chat_tmp_dir(repository.as_ref(), &chat)?;
-        let settings = daemon.space_settings(&chat.clone()).await?;
+        let repository = daemon.chats().chat_repository(&chat).await?;
+        let tmp_dir = daemon.chats().chat_tmp_dir(repository.as_ref(), &chat)?;
+        let settings = daemon.settings().space_settings(&chat.clone()).await?;
         Ok(Home::Chat {
             chat,
             repository,
@@ -140,9 +143,14 @@ impl Agents {
         match chat.workdir.workspace() {
             Some(workspace) => {
                 let selector = SpaceSelector::id(&workspace.id);
-                Ok(daemon.chat_workspace(&selector).await?.worktree.path)
+                Ok(daemon
+                    .chats()
+                    .chat_workspace(&selector)
+                    .await?
+                    .worktree
+                    .path)
             }
-            None => daemon.chat_checkout_path(chat).await,
+            None => daemon.chats().chat_checkout_path(chat).await,
         }
     }
 }
@@ -235,9 +243,10 @@ impl Home {
     pub fn scope_token(&self, tx: &Connection) -> Result<ScopeToken> {
         match self {
             Self::Workspace { .. } => Ok(ScopeToken::generate()),
-            Self::Chat { chat, records, .. } => {
-                records.agent_token(tx, &chat.id)?.context("no such chat")
-            }
+            Self::Chat { chat, records, .. } => records
+                .scope()
+                .agent_token(tx, &chat.id)?
+                .context("no such chat"),
         }
     }
 

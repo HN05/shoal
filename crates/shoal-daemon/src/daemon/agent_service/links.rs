@@ -1,16 +1,15 @@
-//! The links, watches and merge state that follow an agent's work.
-use anyhow::Result;
-use futures_util::future::BoxFuture;
-use shoal_agents::daemon::Links;
-use shoal_protocol::links::issue::Claim;
-
+//! The links and watches that follow an agent's work.
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::forge::items::link::LinkKind;
 use crate::forge::items::reference::ItemInput;
 use crate::model::Relation;
 use crate::model::Workspace;
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_agents::daemon::Links;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::links::issue::Claim;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 

@@ -28,7 +28,7 @@ impl Agents {
         let config = self.config.current();
         let light = self.light(daemon).await?;
         let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await?;
-        let jobs = daemon.job_activities().await?;
+        let jobs = daemon.jobs().job_activities().await?;
         let mut limits = self.agent_limits(daemon, Vec::new(), &slots, &jobs).await?;
         let (activities, _) = self.activities(&slots, &jobs);
         let overload = &config.machine.overload;

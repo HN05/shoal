@@ -20,7 +20,7 @@ impl Agents {
         selector: &SpaceSelector,
         caller: Option<&ExecutionId>,
     ) -> Result<AgentSession> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let (execution, agent) = self.forked_agent(&space, caller).await?;
         let carried = recovery::carried::continued(&self.paths, &space.id, &execution);
         let session = carried.session.with_context(|| {

@@ -44,7 +44,12 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
             }
             // Under the guard, so an update cannot quiesce between a
             // preparation's release and its operation's start.
-            if let Err(error) = daemon.clone().start_waiting_preparations().await {
+            if let Err(error) = daemon
+                .clone()
+                .preparations()
+                .start_waiting_preparations()
+                .await
+            {
                 log!("waiting preparations: {error:#}");
             }
         }

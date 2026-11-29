@@ -112,7 +112,7 @@ impl Agents {
     /// runner's, a command's, a demo's or an agent's execution, or a seed
     /// build's step's process group.
     async fn scored_entries(&self, daemon: &dyn Daemon, order: &StopOrder) -> Result<Vec<Scored>> {
-        let jobs = daemon.job_executions().await?;
+        let jobs = daemon.jobs().job_executions().await?;
         let entries: Vec<(Option<ExecutionId>, Reach)> = (order.stops().iter())
             .map(|stop| match &stop.work {
                 Work::Job => {

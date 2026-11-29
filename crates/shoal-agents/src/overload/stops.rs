@@ -55,7 +55,8 @@ impl Agents {
     /// Stop one running lease of an asleep agent for `pressure`, as only
     /// memory pressure stops them, returning whether one stopped.
     async fn stop_asleep_lease_for(&self, daemon: &dyn Daemon, pressure: Pressure) -> bool {
-        let stopped = pressure == Pressure::Memory && daemon.stop_a_sleepers_running_lease().await;
+        let stopped =
+            pressure == Pressure::Memory && daemon.leases().stop_a_sleepers_running_lease().await;
         if stopped {
             log!("{}: stopped an asleep agent's lease", pressure.reason());
         }
@@ -86,6 +87,7 @@ impl Agents {
     /// latest usage sample shows; one without a sample may.
     fn holds_memory(&self, daemon: &dyn Daemon, space: &SpaceId) -> bool {
         daemon
+            .spaces()
             .workspace_usage(space)
             .is_none_or(|usage| usage.memory_bytes >= NEGLIGIBLE_MEMORY)
     }
@@ -97,7 +99,7 @@ impl Agents {
         let Some(space) = &stop.space else {
             return false;
         };
-        let stopped = daemon.stop_job_for_overload(space, reason);
+        let stopped = daemon.job_stops().stop_job_for_overload(space, reason);
         stopped.await.unwrap_or_else(|error| {
             log!("{reason}: CI job of {space} not stopped: {error:#}");
             false
@@ -124,7 +126,7 @@ impl Agents {
     ) -> bool {
         let reason = pressure.reason();
         self.overload_recovery.demo_restarted(execution);
-        match daemon.restart_demo_command(execution).await {
+        match daemon.demos().restart_demo_command(execution).await {
             Ok(restarted) => {
                 if restarted {
                     log!("{reason}: restarted the command of demo {execution}");

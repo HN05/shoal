@@ -124,7 +124,7 @@ pub fn record_demo(
     execution: &ExecutionId,
     hosts: &[shoal_core::sessions::HostName],
 ) -> Result<Option<String>> {
-    let Some(launch) = records.demo_launch(tx, execution)? else {
+    let Some(launch) = records.demos().demo_launch(tx, execution)? else {
         return Ok(None);
     };
     if !hosts.contains(&launch.origin.host) {

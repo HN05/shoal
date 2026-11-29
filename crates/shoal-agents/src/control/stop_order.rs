@@ -32,7 +32,7 @@ impl Agents {
 
     /// The claimed CI jobs whose runner's execution runs.
     async fn running_jobs(&self, daemon: &dyn Daemon) -> Vec<RunningJob> {
-        daemon.running_jobs().await.unwrap_or_else(|error| {
+        daemon.jobs().running_jobs().await.unwrap_or_else(|error| {
             log!("CI jobs unavailable to the stop order: {error:#}");
             Vec::new()
         })
@@ -50,10 +50,14 @@ impl Agents {
     }
 
     async fn running_demos(&self, daemon: &dyn Daemon) -> Vec<RunningDemo> {
-        daemon.running_demos().await.unwrap_or_else(|error| {
-            log!("demos unavailable to the stop order: {error:#}");
-            Vec::new()
-        })
+        daemon
+            .demos()
+            .running_demos()
+            .await
+            .unwrap_or_else(|error| {
+                log!("demos unavailable to the stop order: {error:#}");
+                Vec::new()
+            })
     }
 
     /// The connected agents nothing is stopping, a workspace's or a chat's;
@@ -122,7 +126,7 @@ impl Agents {
     /// counts as a leaf.
     async fn space_parents(&self) -> HashMap<SpaceId, SpaceId> {
         let records = self.records.clone();
-        (self.store.read(move |db| records.parent_ids(db)))
+        (self.store.read(move |db| records.spaces().parent_ids(db)))
             .await
             .unwrap_or_else(|error| {
                 log!("space tree unavailable to the stop order: {error:#}");

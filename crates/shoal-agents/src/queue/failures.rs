@@ -190,7 +190,7 @@ impl Agents {
         let space = (self.store)
             .write(move |tx| requeue(tx, &owned, &*records, &*removals))
             .await?;
-        daemon.settle_agent(&space);
+        daemon.links().settle_agent(&space);
         // Under the gate, so no pass admits it before it starts as asked.
         match start {
             RetryStart::Queued => {}
@@ -225,13 +225,16 @@ impl Agents {
     /// agent of the nearest space above it with one, or else the user,
     /// naming what starts its agent again and what removes it.
     pub async fn tell_launch_failed(&self, daemon: &dyn Daemon, space: &SpaceId, error: &str) {
-        let Ok(space) = daemon.space(&SpaceSelector::id(space)).await else {
+        let Ok(space) = daemon.spaces().space(&SpaceSelector::id(space)).await else {
             return;
         };
         let (name, number, kind) = (&space.name, space.number, space.kind());
         let message = format!(
             "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the {kind}"
         );
-        (daemon.notify_space(name, &space.id, AlertKind::StartFailed, message)).await;
+        (daemon
+            .alerts()
+            .notify_space(name, &space.id, AlertKind::StartFailed, message))
+        .await;
     }
 }

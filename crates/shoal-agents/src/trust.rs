@@ -152,7 +152,10 @@ impl Agents {
             change.left_behind(repository),
             warnings.join("; ")
         );
-        daemon.notify(None, AlertKind::TrustLeft, message).await;
+        daemon
+            .alerts()
+            .notify(None, AlertKind::TrustLeft, message)
+            .await;
     }
 
     /// [`Self::forget_agent_environments`] for the unregistered
@@ -175,7 +178,7 @@ impl Agents {
         selector: &SpaceSelector,
         environment: BTreeMap<String, String>,
     ) -> Result<()> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         self.keep_environment(workspace.repository(), environment)
             .await
     }
@@ -187,7 +190,7 @@ impl Agents {
         repository_id: &RepositoryId,
         environment: BTreeMap<String, String>,
     ) -> Result<()> {
-        let repository = daemon.repository(repository_id).await?;
+        let repository = daemon.repositories().repository(repository_id).await?;
         self.keep_environment(&repository.id, environment).await
     }
 
@@ -252,7 +255,7 @@ impl Agents {
         self.store
             .write(move |tx| {
                 ensure!(
-                    !records.repository_registered(tx, &id)?,
+                    !records.repositories().repository_registered(tx, &id)?,
                     "the repository is still registered"
                 );
                 tx.execute(

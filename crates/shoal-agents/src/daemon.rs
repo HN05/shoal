@@ -1,5 +1,5 @@
-//! What the agents need of the rest of the daemon, which implements these
-//! traits.
+//! What the agents need of the rest of the daemon, one interface per
+//! capability of the subsystem that provides it.
 use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -23,6 +23,7 @@ use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
 };
+use shoal_interface_derive::interface;
 use shoal_protocol::{
     agent::Agent,
     approvals::ApprovalRequest,
@@ -54,13 +55,120 @@ use tokio::sync::watch;
 
 use crate::{capacity::Activity, execution_connection::RecordChange, model::QueuedJob};
 
+/// The rest of the daemon, which each operation that reaches beyond the
+/// agents takes, as one interface per capability.
+pub trait Daemon: Send + Sync {
+    fn spaces(&self) -> &dyn Spaces;
+    fn chats(&self) -> &dyn Chats;
+    fn completions(&self) -> &dyn Completions;
+    fn processes(&self) -> &dyn Processes;
+    fn hooks(&self) -> &dyn Hooks;
+    fn checkpoints(&self) -> &dyn Checkpoints;
+    fn lifecycles(&self) -> &dyn Lifecycles;
+    fn openings(&self) -> &dyn Openings;
+    fn conversions(&self) -> &dyn Conversions;
+    fn merges(&self) -> &dyn Merges;
+    fn turns(&self) -> &dyn Turns;
+    fn repositories(&self) -> &dyn Repositories;
+    fn settings(&self) -> &dyn Settings;
+    fn alerts(&self) -> &dyn Alerts;
+    fn approvals(&self) -> &dyn Approvals;
+    fn scope(&self) -> &dyn Scope;
+    fn permissions(&self) -> &dyn Permissions;
+    fn demos(&self) -> &dyn Demos;
+    fn viewers(&self) -> &dyn Viewers;
+    fn links(&self) -> &dyn Links;
+    fn jobs(&self) -> &dyn Jobs;
+    fn job_admission(&self) -> &dyn JobAdmission;
+    fn job_stops(&self) -> &dyn JobStops;
+    fn leases(&self) -> &dyn Leases;
+    fn reviews(&self) -> &dyn Reviews;
+    fn memory(&self) -> &dyn Memory;
+    fn handovers(&self) -> &dyn Handovers;
+    fn ranking(&self) -> &dyn Ranking;
+    fn preparations(self: Arc<Self>) -> Arc<dyn Preparations>;
+}
+
 /// The spaces agents run in.
+#[interface]
 pub trait Spaces: Send + Sync {
     /// The workspace or chat `selector` names, by ID or name.
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>>;
 
     fn space_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
 
+    fn space_exists<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    /// The spaces of this machine.
+    fn present_spaces(&self) -> BoxFuture<'_, Result<Vec<Space>>>;
+
+    /// The workspace `selector` names, refusing a chat.
+    fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>>;
+
+    fn workspace_paths(&self) -> BoxFuture<'_, Result<Vec<PathBuf>>>;
+
+    fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
+
+    /// The agent the space `id` runs, or last ran, as recorded.
+    fn agent_of<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Agent>>>;
+
+    /// The priority a launch of `request` in `repository` takes.
+    fn launch_priority<'a>(
+        &'a self,
+        request: &'a QueueRequest,
+        repository: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<Option<Priority>>>;
+
+    /// Record that the space `id` was used now.
+    fn touch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+
+    /// The memory and CPU the workspace `id` used last.
+    fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage>;
+}
+
+/// Where chats run, and the repositories they belong to.
+#[interface]
+pub trait Chats: Send + Sync {
+    /// The workspace a chat in it reads, for a chat in a workspace's
+    /// worktree.
+    fn chat_workspace<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Workspace>>;
+
+    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>>;
+
+    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>>;
+
+    /// The temporary directory of `chat`, of `repository` where it has one.
+    fn chat_tmp_dir(
+        &self,
+        repository: Option<&Repository>,
+        chat: &Space,
+    ) -> Result<Option<PathBuf>>;
+}
+
+/// What spaces record of their work: its completion, progress and
+/// blockers.
+#[interface]
+pub trait Completions: Send + Sync {
+    /// The completion `shoal done` recorded for the space `id`.
+    fn completion<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Completion>>>;
+
+    /// Withdraw the completion of the space `id`, whose agent resumes.
+    fn reopen_for_resume<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+
+    fn space_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    fn space_progress<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<Option<Progress>>>;
+}
+
+/// The processes of spaces that Shoal does not track as executions.
+#[interface]
+pub trait Processes: Send + Sync {
     /// Stop the untracked processes of the workspace or chat `selector`
     /// names, as `shoal stop` does, other than process `requester` and the
     /// processes that started it, returning how many it stopped.
@@ -78,115 +186,6 @@ pub trait Spaces: Send + Sync {
         pids: &'a [u32],
     ) -> BoxFuture<'a, Result<()>>;
 
-    fn space_exists<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
-    /// The spaces of this machine.
-    fn present_spaces(&self) -> BoxFuture<'_, Result<Vec<Space>>>;
-
-    /// The spaces `caller`'s scope reaches, every space for the user.
-    fn visible_spaces<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<Space>>>;
-
-    /// Refuse `caller` unless `space` names a space below its own, which
-    /// it then names by ID; `refusal` says why otherwise.
-    fn workspace_below<'a>(
-        &'a self,
-        caller: &'a Caller,
-        space: &'a mut SpaceSelector,
-        refusal: &'a str,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// The queue entries `caller`'s scope reaches, every entry for the user.
-    fn reachable_queue<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<QueueEntry>>>;
-
-    /// The agent the space `id` runs, or last ran, as recorded.
-    fn agent_of<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Agent>>>;
-
-    /// The settings of `space`, as its config layers resolve them.
-    fn space_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>>;
-
-    /// The settings of `workspace`, as its config layers resolve them.
-    fn workspace_settings<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<Effective>>;
-
-    /// [`Spaces::workspace_settings`] with the templates of its modes.
-    fn workspace_settings_with_templates<'a>(
-        &'a self,
-        workspace: &'a Workspace,
-    ) -> BoxFuture<'a, Result<Effective>>;
-
-    /// The workspace `selector` names, refusing a chat.
-    fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>>;
-
-    fn workspace_paths(&self) -> BoxFuture<'_, Result<Vec<PathBuf>>>;
-
-    /// The workspace a chat in it reads, for a chat in a workspace's
-    /// worktree.
-    fn chat_workspace<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Workspace>>;
-
-    fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
-
-    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>>;
-
-    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>>;
-
-    /// The temporary directory of `chat`, of `repository` where it has one.
-    fn chat_tmp_dir(
-        &self,
-        repository: Option<&Repository>,
-        chat: &Space,
-    ) -> Result<Option<PathBuf>>;
-
-    /// The completion `shoal done` recorded for the space `id`.
-    fn completion<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Completion>>>;
-
-    /// Withdraw the completion of the space `id`, whose agent resumes.
-    fn reopen_for_resume<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
-
-    fn space_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
-    fn space_progress<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<Option<Progress>>>;
-
-    /// The priority a launch of `request` in `repository` takes.
-    fn launch_priority<'a>(
-        &'a self,
-        request: &'a QueueRequest,
-        repository: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Option<Priority>>>;
-
-    /// Refuse a scoped `giver` the permissions `change` gives an agent in
-    /// `space` beyond what its own space holds.
-    fn ensure_change_held<'a>(
-        &'a self,
-        giver: Option<&'a Caller>,
-        space: &'a Space,
-        change: &'a PermissionChange,
-        repository: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// Refuse a scoped `giver` an agent in the space `space` names whose
-    /// `mode` and `given` permissions exceed what its own space holds.
-    fn ensure_agent_held<'a>(
-        &'a self,
-        giver: Option<&'a Caller>,
-        space: &'a SpaceSelector,
-        mode: &'a ModeName,
-        given: &'a PermissionsConfig,
-    ) -> BoxFuture<'a, Result<()>>;
-
     /// Clear `execution`, which a daemon restart or a stop Shoal could not
     /// prove left unknown in the workspace `id`, once a repair proves that
     /// none of its processes remain; whether it cleared it.
@@ -195,10 +194,11 @@ pub trait Spaces: Send + Sync {
         id: &'a SpaceId,
         execution: &'a ExecutionId,
     ) -> BoxFuture<'a, Result<bool>>;
+}
 
-    /// Record that the space `id` was used now.
-    fn touch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
-
+/// The hooks spaces run around their agents.
+#[interface]
+pub trait Hooks: Send + Sync {
     /// Run `hooks.post_agent_exit` where the agent of `space` worked, for
     /// `agent`, which exited with `exit_code` and, as `complete` says, ended
     /// its work, unless a removal has the space, which runs its own hooks.
@@ -216,15 +216,17 @@ pub trait Spaces: Send + Sync {
         workspace: &'a Workspace,
         kind: HookKind,
     ) -> BoxFuture<'a, Result<Option<PathBuf>>>;
+}
 
+/// The checkpoints spaces keep.
+#[interface]
+pub trait Checkpoints: Send + Sync {
     /// Keep a checkpoint of the workspace `id` after its agent exited.
     fn checkpoint_after_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
-
-    /// The memory and CPU the workspace `id` used last.
-    fn workspace_usage(&self, id: &SpaceId) -> Option<WorkspaceUsage>;
 }
 
 /// The lifecycles of workspaces, which an execution waits out and holds.
+#[interface]
 pub trait Lifecycles: Send + Sync {
     fn set_state<'a>(
         &'a self,
@@ -264,7 +266,11 @@ pub trait Lifecycles: Send + Sync {
 
     /// Refuse `workspace` unless its worktree is verifiably its own.
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>>;
+}
 
+/// What opens a workspace for an agent the queue admits.
+#[interface]
+pub trait Openings: Send + Sync {
     /// Reopen the workspace `selector` names, recreating its worktree.
     fn reopen_workspace<'a>(
         &'a self,
@@ -273,12 +279,6 @@ pub trait Lifecycles: Send + Sync {
 
     /// Bring `workspace`, which an agent is admitted to, up to date.
     fn refresh_admitted<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()>;
-}
-
-/// The operations that start and prepare spaces.
-pub trait Operations: Send + Sync {
-    /// Start the preparations that waited for what now cleared.
-    fn start_waiting_preparations(self: Arc<Self>) -> BoxFuture<'static, Result<()>>;
 
     /// Tell whoever receives the events of `space` of the `warnings` its
     /// start left.
@@ -289,80 +289,32 @@ pub trait Operations: Send + Sync {
     ) -> BoxFuture<'a, ()>;
 }
 
-/// The registered repositories, whose paths agents trust.
-pub trait Repositories: Send + Sync {
-    fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>>;
-
-    fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>>;
-
-    fn repository_layers<'a>(&'a self, id: &'a RepositoryId)
-    -> BoxFuture<'a, Result<ConfigLayers>>;
-}
-
-/// The alerts that tell of agents.
-pub trait Alerts: Send + Sync {
-    /// Tell whoever receives the events of the space named `name`, or the
-    /// user without one, of `message`. A failure only logs.
-    fn notify<'a>(
-        &'a self,
-        name: Option<&'a SpaceName>,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, ()>;
-
-    /// [`Alerts::notify`] about what `about` names.
-    fn notify_about(&self, about: About, kind: AlertKind, message: String) -> BoxFuture<'_, ()>;
-
-    /// Tell whoever receives the events of the space `id`, which has `name`,
-    /// of `message`. A failure only logs.
-    fn notify_space<'a>(
-        &'a self,
-        name: &'a SpaceName,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, ()>;
-
-    /// Tell the agent of the space `id`, or whoever receives its events
-    /// without one, of `message`; whether an agent heard it.
-    fn tell_space<'a>(
+/// The conversions that hand a space's agent over to its new place.
+#[interface]
+pub trait Conversions: Send + Sync {
+    /// Stop the agent a conversion of the space `id` waits to hand over,
+    /// keeping it down until `shoal resume` when `holds`; whether one was.
+    fn stop_converting_agent<'a>(
         &'a self,
         id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool>;
+        holds: bool,
+    ) -> BoxFuture<'a, Result<bool>>;
 
-    /// Announce `request` to whoever decides it.
-    fn notify_approval<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
+    /// Refuse an agent of the workspace `selector` names while it converts
+    /// into a chat or a chat converts into it. The caller holds the agents'
+    /// admissions.
+    fn ensure_takes_agents<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<()>>;
 
-    /// Ask the user about `requests`, which no space decides any longer.
-    fn ask_user_about<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()>;
+    /// Hand over the agent of the space `id` before its removal.
+    fn hand_over_before_removal<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
-    /// Tell the coordinator of the space `id` that it is still blocked.
-    fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
-
-    /// Tell the user that a state report of the agent of the space
-    /// `selector` names failed with `error`.
-    fn report_state_failure<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        error: &'a str,
-    ) -> BoxFuture<'a, Result<()>>;
-}
-
-/// What else ends with an agent's turn.
-pub trait Turns: Send + Sync {
-    /// Post the `final_message` of the turn the agent `execution` runs in
-    /// the space `selector` names ended where its turn marked it to go.
-    fn end_marked_turn<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        execution: Option<&'a ExecutionId>,
-        final_message: Option<String>,
-    ) -> BoxFuture<'a, ()>;
+    /// Whether a conversion moves the agent of the space `id` to its new
+    /// place: one that restarts it there waits, or moves it now.
+    fn moves_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// The merges and unmerges an execution runs.
+#[interface]
 pub trait Merges: Send + Sync {
     /// The merge of the space `selector` names under `options`.
     fn prepare_merge<'a>(
@@ -401,19 +353,159 @@ pub trait Merges: Send + Sync {
     fn follow_pushed_merge_runs<'a>(&'a self, change: &'a RecordChange) -> BoxFuture<'a, ()>;
 }
 
-/// The demos executions run and the viewers of their simulators.
+/// What else ends with an agent's turn.
+#[interface]
+pub trait Turns: Send + Sync {
+    /// Post the `final_message` of the turn the agent `execution` runs in
+    /// the space `selector` names ended where its turn marked it to go.
+    fn end_marked_turn<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        execution: Option<&'a ExecutionId>,
+        final_message: Option<String>,
+    ) -> BoxFuture<'a, ()>;
+}
+
+/// The registered repositories, whose paths agents trust.
+#[interface]
+pub trait Repositories: Send + Sync {
+    fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>>;
+}
+
+/// The settings of spaces and repositories, as their config layers
+/// resolve them.
+#[interface]
+pub trait Settings: Send + Sync {
+    /// The settings of `space`, as its config layers resolve them.
+    fn space_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>>;
+
+    /// The settings of `workspace`, as its config layers resolve them.
+    fn workspace_settings<'a>(
+        &'a self,
+        workspace: &'a Workspace,
+    ) -> BoxFuture<'a, Result<Effective>>;
+
+    /// [`Settings::workspace_settings`] with the templates of its modes.
+    fn workspace_settings_with_templates<'a>(
+        &'a self,
+        workspace: &'a Workspace,
+    ) -> BoxFuture<'a, Result<Effective>>;
+
+    fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>>;
+
+    fn repository_layers<'a>(&'a self, id: &'a RepositoryId)
+    -> BoxFuture<'a, Result<ConfigLayers>>;
+}
+
+/// The alerts that tell of agents.
+#[interface]
+pub trait Alerts: Send + Sync {
+    /// Tell whoever receives the events of the space named `name`, or the
+    /// user without one, of `message`. A failure only logs.
+    fn notify<'a>(
+        &'a self,
+        name: Option<&'a SpaceName>,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, ()>;
+
+    /// [`Alerts::notify`] about what `about` names.
+    fn notify_about(&self, about: About, kind: AlertKind, message: String) -> BoxFuture<'_, ()>;
+
+    /// Tell whoever receives the events of the space `id`, which has `name`,
+    /// of `message`. A failure only logs.
+    fn notify_space<'a>(
+        &'a self,
+        name: &'a SpaceName,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, ()>;
+
+    /// Tell the agent of the space `id`, or whoever receives its events
+    /// without one, of `message`; whether an agent heard it.
+    fn tell_space<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> BoxFuture<'a, bool>;
+
+    /// Tell the coordinator of the space `id` that it is still blocked.
+    fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+
+    /// Tell the user that a state report of the agent of the space
+    /// `selector` names failed with `error`.
+    fn report_state_failure<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        error: &'a str,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The approval requests whose decider an agent's start or end changes.
+#[interface]
+pub trait Approvals: Send + Sync {
+    /// Announce `request` to whoever decides it.
+    fn notify_approval<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
+
+    /// Ask the user about `requests`, which no space decides any longer.
+    fn ask_user_about<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()>;
+}
+
+/// The spaces and queue entries a caller's scope reaches.
+#[interface]
+pub trait Scope: Send + Sync {
+    /// The spaces `caller`'s scope reaches, every space for the user.
+    fn visible_spaces<'a>(
+        &'a self,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Vec<Space>>>;
+
+    /// Refuse `caller` unless `space` names a space below its own, which
+    /// it then names by ID; `refusal` says why otherwise.
+    fn workspace_below<'a>(
+        &'a self,
+        caller: &'a Caller,
+        space: &'a mut SpaceSelector,
+        refusal: &'a str,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// The queue entries `caller`'s scope reaches, every entry for the user.
+    fn reachable_queue<'a>(
+        &'a self,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Vec<QueueEntry>>>;
+}
+
+/// The permissions a caller gives the agents it starts.
+#[interface]
+pub trait Permissions: Send + Sync {
+    /// Refuse a scoped `giver` the permissions `change` gives an agent in
+    /// `space` beyond what its own space holds.
+    fn ensure_change_held<'a>(
+        &'a self,
+        giver: Option<&'a Caller>,
+        space: &'a Space,
+        change: &'a PermissionChange,
+        repository: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Refuse a scoped `giver` an agent in the space `space` names whose
+    /// `mode` and `given` permissions exceed what its own space holds.
+    fn ensure_agent_held<'a>(
+        &'a self,
+        giver: Option<&'a Caller>,
+        space: &'a SpaceSelector,
+        mode: &'a ModeName,
+        given: &'a PermissionsConfig,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The demos executions run.
+#[interface]
 pub trait Demos: Send + Sync {
     fn running_demos(&self) -> BoxFuture<'_, Result<Vec<RunningDemo>>>;
-
-    /// The process group of the viewer the demo of `execution` runs.
-    fn viewer_group<'a>(&'a self, execution: &'a ExecutionId)
-    -> BoxFuture<'a, Result<Option<u32>>>;
-
-    /// Stop the viewer the demo of `execution` ran.
-    fn retire_execution_viewer<'a>(
-        &'a self,
-        execution: &'a ExecutionId,
-    ) -> BoxFuture<'a, Result<()>>;
 
     /// The exit code the demo of `execution` reported, else `exit_code`.
     fn reported_end<'a>(
@@ -433,6 +525,20 @@ pub trait Demos: Send + Sync {
         &'a self,
         execution: &'a ExecutionId,
     ) -> BoxFuture<'a, Result<bool>>;
+}
+
+/// The viewers of the simulators demos run.
+#[interface]
+pub trait Viewers: Send + Sync {
+    /// The process group of the viewer the demo of `execution` runs.
+    fn viewer_group<'a>(&'a self, execution: &'a ExecutionId)
+    -> BoxFuture<'a, Result<Option<u32>>>;
+
+    /// Stop the viewer the demo of `execution` ran.
+    fn retire_execution_viewer<'a>(
+        &'a self,
+        execution: &'a ExecutionId,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// The lock a viewer's spawn holds for `execution`.
     fn viewer_spawn_lock(&self, execution: &ExecutionId) -> Arc<tokio::sync::Mutex<()>>;
@@ -441,7 +547,8 @@ pub trait Demos: Send + Sync {
     fn end_viewer(&self, execution: &ExecutionId);
 }
 
-/// The links, watches and merge state that follow an agent's work.
+/// The links and watches that follow an agent's work.
+#[interface]
 pub trait Links: Send + Sync {
     /// Settle what the agent of the space `id` follows once it changed.
     fn settle_agent(&self, id: &SpaceId);
@@ -481,8 +588,9 @@ pub trait Links: Send + Sync {
     ) -> BoxFuture<'a, Result<Vec<String>>>;
 }
 
-/// The CI jobs this machine runs, which the agent queue admits.
-pub trait Runner: Send + Sync {
+/// The CI jobs this machine runs.
+#[interface]
+pub trait Jobs: Send + Sync {
     /// The execution of each claimed job whose runner started, by the
     /// workspace it runs in.
     fn job_executions(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, ExecutionId>>>;
@@ -493,29 +601,14 @@ pub trait Runner: Send + Sync {
 
     fn runs_job<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
-    /// Wake the runner whose job the execution `id` ran.
-    fn wake_runner_for_ended_job<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, ()>;
-
     fn job_workspaces(&self) -> BoxFuture<'_, HashSet<SpaceId>>;
 
-    /// End every running job for `why`, what cuts them off, to rerun.
-    fn stop_jobs_to_rerun(&self, why: JobStop) -> BoxFuture<'_, ()>;
+    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<Activity>>>;
+}
 
-    /// Cancel the job running in the space `selector` names, for `why`.
-    fn cancel_job_in<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        why: JobStop,
-    ) -> BoxFuture<'a, Result<Option<String>>>;
-
-    /// End the job of the space `id` for load protection, for `pressure`,
-    /// to rerun once its run has finished; whether it did.
-    fn stop_job_for_overload<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        pressure: &'static str,
-    ) -> BoxFuture<'a, Result<bool>>;
-
+/// The CI jobs waiting for the agent queue to admit them.
+#[interface]
+pub trait JobAdmission: Send + Sync {
     /// Wake the jobs' loops, since the queue admitted one.
     fn wake_jobs(&self);
 
@@ -539,11 +632,35 @@ pub trait Runner: Send + Sync {
         repository: &'a RepositoryId,
         job: &'a QueuedJob,
     ) -> BoxFuture<'a, Result<bool>>;
+}
 
-    fn job_activities(&self) -> BoxFuture<'_, Result<Vec<Activity>>>;
+/// The stops of the CI jobs this machine runs.
+#[interface]
+pub trait JobStops: Send + Sync {
+    /// Wake the runner whose job the execution `id` ran.
+    fn wake_runner_for_ended_job<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, ()>;
+
+    /// End every running job for `why`, what cuts them off, to rerun.
+    fn stop_jobs_to_rerun(&self, why: JobStop) -> BoxFuture<'_, ()>;
+
+    /// Cancel the job running in the space `selector` names, for `why`.
+    fn cancel_job_in<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        why: JobStop,
+    ) -> BoxFuture<'a, Result<Option<String>>>;
+
+    /// End the job of the space `id` for load protection, for `pressure`,
+    /// to rerun once its run has finished; whether it did.
+    fn stop_job_for_overload<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        pressure: &'static str,
+    ) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// The leases executions and agents hold.
+#[interface]
 pub trait Leases: Send + Sync {
     /// Release the leases the demo of execution `id` acquired.
     fn release_execution_leases<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, ()>;
@@ -570,36 +687,15 @@ pub trait Leases: Send + Sync {
 }
 
 /// The local reviews an execution may queue.
+#[interface]
 pub trait Reviews: Send + Sync {
     /// The error to answer `refusal` with: one a missing review caused
     /// says how queueing that review went.
     fn queue_unreviewed(&self, refusal: anyhow::Error) -> BoxFuture<'_, anyhow::Error>;
 }
 
-/// The conversions that hand a space's agent over to its new place.
-pub trait Conversions: Send + Sync {
-    /// Stop the agent a conversion of the space `id` waits to hand over,
-    /// keeping it down until `shoal resume` when `holds`; whether one was.
-    fn stop_converting_agent<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        holds: bool,
-    ) -> BoxFuture<'a, Result<bool>>;
-
-    /// Refuse an agent of the workspace `selector` names while it converts
-    /// into a chat or a chat converts into it. The caller holds the agents'
-    /// admissions.
-    fn ensure_takes_agents<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<()>>;
-
-    /// Hand over the agent of the space `id` before its removal.
-    fn hand_over_before_removal<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
-
-    /// Whether a conversion moves the agent of the space `id` to its new
-    /// place: one that restarts it there waits, or moves it now.
-    fn moves_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-}
-
 /// The memory agents' work takes.
+#[interface]
 pub trait Memory: Send + Sync {
     /// Record what the scope of execution `id` used.
     fn record_scope_memory<'a>(
@@ -618,6 +714,7 @@ pub trait Memory: Send + Sync {
 
 /// The hub, through which a machine hands its spaces over as its user walks
 /// away or pauses it, and which it tells that it shuts down.
+#[interface]
 pub trait Handovers: Send + Sync {
     /// Whether this machine hands its spaces over as it is `leaving`: one
     /// joined to a hub, and the hub's own once paused.
@@ -653,68 +750,35 @@ pub trait Handovers: Send + Sync {
 }
 
 /// The snapshot the agent queue ranks.
+#[interface]
 pub trait Ranking: Send + Sync {
     fn ranking_snapshot(&self) -> BoxFuture<'_, Result<Snapshot>>;
 }
 
-/// Everything the agents need of the daemon.
-pub trait Daemon:
-    Spaces
-    + Lifecycles
-    + Operations
-    + Repositories
-    + Alerts
-    + Turns
-    + Merges
-    + Demos
-    + Links
-    + Runner
-    + Leases
-    + Reviews
-    + Conversions
-    + Memory
-    + Ranking
-    + Handovers
-{
+/// The preparations of workspaces that wait for what clears.
+#[interface]
+pub trait Preparations: Send + Sync {
+    /// Start the preparations that waited for what now cleared.
+    fn start_waiting_preparations(self: Arc<Self>) -> BoxFuture<'static, Result<()>>;
 }
 
-impl<T> Daemon for T where
-    T: Spaces
-        + Lifecycles
-        + Operations
-        + Repositories
-        + Alerts
-        + Turns
-        + Merges
-        + Demos
-        + Links
-        + Runner
-        + Leases
-        + Reviews
-        + Conversions
-        + Memory
-        + Ranking
-        + Handovers
-{
-}
-
-/// The records of other subsystems the agents read and write in their own
-/// transactions.
+/// What the agents read and write of other subsystems' records in their
+/// own transactions, one interface per subsystem.
 pub trait Records: Send + Sync {
-    /// Forget the commands the agent of the space `id` left running, which
-    /// no hook reports the end of once it is idle.
-    fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
+    fn spaces(&self) -> &dyn SpaceRecords;
+    fn setups(&self) -> &dyn SetupRecords;
+    fn links(&self) -> &dyn LinkRecords;
+    fn demos(&self) -> &dyn DemoRecords;
+    fn jobs(&self) -> &dyn JobRecords;
+    fn changes(&self) -> &dyn ChangeRecords;
+    fn scope(&self) -> &dyn ScopeRecords;
+    fn approvals(&self) -> &dyn ApprovalRecords;
+    fn repositories(&self) -> &dyn RepositoryRecords;
+}
 
-    /// Whether the agent of the space `id`, or of a space below it whose
-    /// activity it receives while the spaces `own` have agents of their
-    /// own, watches an open PR, whose activity starts its next turn.
-    fn receives_open_pr_activity(
-        &self,
-        db: &Connection,
-        id: &SpaceId,
-        own: &OwnAgents,
-    ) -> Result<bool>;
-
+/// The spaces' records.
+#[interface]
+pub trait SpaceRecords: Send + Sync {
     /// The ID of the space `selector` names, while it exists.
     fn selected_space(&self, db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>>;
 
@@ -725,13 +789,40 @@ pub trait Records: Send + Sync {
     /// has.
     fn ensure_takes_alerts(&self, db: &Connection, id: &SpaceId) -> Result<()>;
 
-    fn agent_token(
+    /// Record `mode` and `narrowing` as the space `id`'s agent's.
+    fn record_space_mode(
+        &self,
+        db: &Write<'_>,
+        id: &SpaceId,
+        mode: &ModeName,
+        narrowing: &PermissionsConfig,
+    ) -> Result<()>;
+
+    /// The workspaces in which a chat's agent has yet to restart after a
+    /// conversion into them.
+    fn converting_to_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
+
+    /// What the space `id` records that its agent's terminal shows, with
+    /// `pushing` telling which operations still push what the user
+    /// approved; none once the space is gone.
+    fn space_status(
         &self,
         db: &Connection,
         id: &SpaceId,
-    ) -> Result<Option<shoal_protocol::scope_tokens::ScopeToken>>;
+        pushing: &dyn Fn(&str) -> bool,
+    ) -> Result<Option<SpaceStatus>>;
+}
 
-    fn repository_registered(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+/// The records of workspaces' setups and preparations.
+#[interface]
+pub trait SetupRecords: Send + Sync {
+    /// Reserve the workspace `id`, ready, failed or preparing, for its
+    /// setup, clearing what an earlier one recorded; whether it was.
+    fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool>;
+
+    /// End the setup of the workspace `id` while it prepares: ready
+    /// without an `error`, failed with one.
+    fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()>;
 
     /// What the preparation of the workspace `id` waits for, while it waits.
     fn preparation_waits(&self, db: &Connection, id: &SpaceId) -> Result<Option<PreparationWait>>;
@@ -739,15 +830,38 @@ pub trait Records: Send + Sync {
     /// Record that the preparation of the workspace `id` waits for its
     /// agent, which stopped.
     fn note_preparation_stopped(&self, db: &Write<'_>, id: &SpaceId) -> Result<()>;
+}
+
+/// The links' records.
+#[interface]
+pub trait LinkRecords: Send + Sync {
+    /// Whether the agent of the space `id`, or of a space below it whose
+    /// activity it receives while the spaces `own` have agents of their
+    /// own, watches an open PR, whose activity starts its next turn.
+    fn receives_open_pr_activity(
+        &self,
+        db: &Connection,
+        id: &SpaceId,
+        own: &OwnAgents,
+    ) -> Result<bool>;
 
     /// Record that the agent of the space `id` ended, for the issues it was
     /// assigned.
     fn agent_ended(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
-    /// Give the user back the requests the space `id` decides, which its
-    /// agent leaves.
-    fn release_decided_by(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>>;
+    /// The workspaces of `repository`, or of any repository for none, that
+    /// link the issue at `url`, by name.
+    fn issue_workspaces(
+        &self,
+        db: &Connection,
+        repository: Option<&RepositoryId>,
+        url: &str,
+    ) -> Result<Vec<Workspace>>;
+}
 
+/// The demos' records.
+#[interface]
+pub trait DemoRecords: Send + Sync {
     /// Record the demo `launch` the execution `id` runs in the space `space`.
     fn record_demo(
         &self,
@@ -766,54 +880,51 @@ pub trait Records: Send + Sync {
         db: &Connection,
         id: &ExecutionId,
     ) -> Result<Option<shoal_protocol::demos::Launch>>;
+}
 
-    /// The workspaces of `repository`, or of any repository for none, that
-    /// link the issue at `url`, by name.
-    fn issue_workspaces(
-        &self,
-        db: &Connection,
-        repository: Option<&RepositoryId>,
-        url: &str,
-    ) -> Result<Vec<Workspace>>;
-
-    /// The workspaces in which a chat's agent has yet to restart after a
-    /// conversion into them.
-    fn converting_to_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
-
+/// The CI runner's records.
+#[interface]
+pub trait JobRecords: Send + Sync {
     fn recorded_job_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>>;
 
     fn runners_registered(&self, db: &Connection) -> Result<bool>;
+}
 
-    /// Record `mode` and `narrowing` as the space `id`'s agent's.
-    fn record_space_mode(
-        &self,
-        db: &Write<'_>,
-        id: &SpaceId,
-        mode: &ModeName,
-        narrowing: &PermissionsConfig,
-    ) -> Result<()>;
+/// The records of the commands agents run.
+#[interface]
+pub trait ChangeRecords: Send + Sync {
+    /// Forget the commands the agent of the space `id` left running, which
+    /// no hook reports the end of once it is idle.
+    fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
+}
 
-    /// Reserve the workspace `id`, ready, failed or preparing, for its
-    /// setup, clearing what an earlier one recorded; whether it was.
-    fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool>;
-
-    /// End the setup of the workspace `id` while it prepares: ready
-    /// without an `error`, failed with one.
-    fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()>;
-
-    /// What the space `id` records that its agent's terminal shows, with
-    /// `pushing` telling which operations still push what the user
-    /// approved; none once the space is gone.
-    fn space_status(
+/// The scope tokens of spaces' agents.
+#[interface]
+pub trait ScopeRecords: Send + Sync {
+    fn agent_token(
         &self,
         db: &Connection,
         id: &SpaceId,
-        pushing: &dyn Fn(&str) -> bool,
-    ) -> Result<Option<SpaceStatus>>;
+    ) -> Result<Option<shoal_protocol::scope_tokens::ScopeToken>>;
+}
+
+/// The approval requests spaces decide.
+#[interface]
+pub trait ApprovalRecords: Send + Sync {
+    /// Give the user back the requests the space `id` decides, which its
+    /// agent leaves.
+    fn release_decided_by(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>>;
+}
+
+/// The registered repositories.
+#[interface]
+pub trait RepositoryRecords: Send + Sync {
+    fn repository_registered(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
 }
 
 /// The removals under way, which the daemon reserves a space for before its
 /// final checks and which the transactions that record new work read.
+#[interface]
 pub trait Removals: Send + Sync {
     /// Refuse new work, such as a launch it queues, for the space `id` while
     /// a removal holds it or it is not ready.

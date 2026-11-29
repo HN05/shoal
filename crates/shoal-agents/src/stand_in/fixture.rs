@@ -1,4 +1,4 @@
-//! The service over the stand-in, with what a test records for it.
+//! The service over the stand-ins, with what a test records for them.
 use std::sync::Arc;
 
 use shoal_core::{config::repo::ConfigLayers, paths::StateFiles, sessions::Host};
@@ -16,15 +16,17 @@ use shoal_protocol::{
 
 use shoal_store::test_support::seeds;
 
-use super::{StandIn, StandInRecords, StandInRemovals};
+use super::{Recorded, Supplied, SuppliedRecords};
 use crate::Agents;
 
-/// The service over a stand-in daemon.
+/// The service over the fixture's stand-ins.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) agents: Arc<Agents>,
-    pub(crate) daemon: Arc<StandIn>,
-    pub(crate) records: Arc<StandInRecords>,
+    pub(crate) daemon: Arc<Supplied>,
+    pub(crate) records: Arc<SuppliedRecords>,
+    /// What the fixture's own stand-ins record.
+    pub(crate) recorded: Recorded,
     /// The hosts the places of agents run in.
     hosts: Vec<Arc<dyn Host>>,
 }
@@ -51,15 +53,19 @@ impl Fixture {
         let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
             text,
         )));
-        let daemon = StandIn::default();
-        let records = Arc::new(StandInRecords::default());
-        let agents = Arc::new(service(paths, config, records.clone(), hosts.clone()).await);
-        daemon.use_service(&agents);
+        let recorded = Recorded::default();
+        let daemon = Arc::new(Supplied::recorded(&recorded));
+        *recorded.daemon.lock().unwrap() = Arc::downgrade(&daemon);
+        let records = Arc::new(SuppliedRecords::recorded(&recorded));
+        let agents = service(paths, config, &records, &recorded, hosts.clone()).await;
+        let agents = Arc::new(agents);
+        recorded.use_service(&agents);
         Self {
             root,
             agents,
-            daemon: Arc::new(daemon),
+            daemon,
             records,
+            recorded,
             hosts,
         }
     }
@@ -70,9 +76,10 @@ impl Fixture {
         let paths = self.agents.paths.clone();
         let config = self.agents.config.clone();
         drop(self.agents);
-        let (records, hosts) = (self.records.clone(), self.hosts.clone());
-        let agents = Arc::new(service(paths, config, records, hosts).await);
-        self.daemon.use_service(&agents);
+        let hosts = self.hosts.clone();
+        let agents = service(paths, config, &self.records, &self.recorded, hosts).await;
+        let agents = Arc::new(agents);
+        self.recorded.use_service(&agents);
         Self { agents, ..self }
     }
 
@@ -89,7 +96,7 @@ impl Fixture {
             local_config: shoal_core::config::repo::parse(text).unwrap(),
             ..ConfigLayers::default()
         };
-        let mut configured = self.daemon.repository_layers.lock().unwrap();
+        let mut configured = self.recorded.repository_layers.lock().unwrap();
         configured.insert(id.clone(), layers);
     }
 
@@ -119,7 +126,7 @@ impl Fixture {
             .write(move |tx| seeds::repository(tx, &recorded))
             .await
             .unwrap();
-        let mut repositories = self.daemon.repositories.lock().unwrap();
+        let mut repositories = self.recorded.repositories.lock().unwrap();
         if !repositories.iter().any(|known| known.id == repository.id) {
             repositories.push(repository.clone());
         }
@@ -153,19 +160,19 @@ impl Fixture {
             .write(move |tx| seeds::workspace(tx, &recorded))
             .await
             .unwrap();
-        let mut spaces = self.daemon.spaces.lock().unwrap();
+        let mut spaces = self.recorded.spaces.lock().unwrap();
         spaces.push(Space::from(workspace.clone()));
         workspace
     }
 
     /// The space `id` as the daemon reads it.
     pub(crate) fn space(&self, id: &SpaceId) -> Space {
-        self.daemon.find(id).expect("the test recorded the space")
+        self.recorded.find(id).expect("the test recorded the space")
     }
 
     /// Change the space `id` as `change` does, as the daemon reads it.
     pub(crate) fn update_space(&self, id: &SpaceId, change: impl FnOnce(&mut Space)) {
-        let mut spaces = self.daemon.spaces.lock().unwrap();
+        let mut spaces = self.recorded.spaces.lock().unwrap();
         change(spaces.iter_mut().find(|space| space.id == *id).unwrap());
     }
 
@@ -189,7 +196,7 @@ impl Fixture {
             })
             .await
             .unwrap();
-        self.daemon
+        self.recorded
             .spaces
             .lock()
             .unwrap()
@@ -260,9 +267,9 @@ impl Fixture {
             .write(move |tx| seeds::chat(tx, &recorded))
             .await
             .unwrap();
-        self.daemon.spaces.lock().unwrap().push(chat);
+        self.recorded.spaces.lock().unwrap().push(chat);
         let token = ScopeToken::from(format!("{name}-token"));
-        (self.records.chat_tokens.lock().unwrap()).insert(id.clone(), token);
+        (self.recorded.chat_tokens.lock().unwrap()).insert(id.clone(), token);
         id
     }
 
@@ -297,7 +304,7 @@ impl Fixture {
     /// lifecycle and as the daemon reads it.
     pub(crate) async fn set_state(&self, id: &SpaceId, state: WorkspaceState, error: Option<&str>) {
         let error = error.map(str::to_owned);
-        (self.daemon.record_state(id, state, error.clone()))
+        (self.recorded.record_state(id, state, error.clone()))
             .await
             .unwrap();
         self.update_space(id, |space| {
@@ -331,11 +338,13 @@ impl Fixture {
     }
 }
 
-/// The service over the state directory of `paths`.
+/// The service over the state directory of `paths`, with `records` and
+/// the removals `recorded` stands in for.
 async fn service(
     paths: Paths,
     config: Arc<ConfigState>,
-    records: Arc<StandInRecords>,
+    records: &Arc<SuppliedRecords>,
+    recorded: &Recorded,
     hosts: Vec<Arc<dyn Host>>,
 ) -> Agents {
     let store = shoal_store::test_support::unsynced_store(paths.database())
@@ -354,8 +363,8 @@ async fn service(
         Arc::default(),
         Arc::new(operations),
         paths,
-        records,
-        Arc::new(StandInRemovals),
+        records.clone(),
+        Arc::new(recorded.clone()),
         hosts,
     )
 }

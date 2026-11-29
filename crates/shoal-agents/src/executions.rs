@@ -208,7 +208,7 @@ impl ExecutionKindExt for ExecutionKind {
                     );
                 }
                 ensure!(
-                    records.reserve_setup(tx, workspace_id)?,
+                    records.setups().reserve_setup(tx, workspace_id)?,
                     "workspace is busy"
                 );
             }
@@ -395,6 +395,7 @@ impl Agents {
         } = preparation;
         if let Some(launch) = &launch {
             daemon
+                .leases()
                 .give_demo_its_leases(&registered.id, &space_id, launch)
                 .await;
         }
@@ -415,7 +416,7 @@ impl Agents {
                 merge,
                 unmerge,
                 // Only the runner the daemon launched, not a step's command.
-                reports_signals: caller.is_none() && daemon.runs_job(&space_id).await,
+                reports_signals: caller.is_none() && daemon.jobs().runs_job(&space_id).await,
             },
             space: registered.space,
             stop: registered.stop,
@@ -474,7 +475,7 @@ impl Agents {
         if record.waits_out_reservations() {
             self.await_unreserved(daemon, id).await
         } else {
-            daemon.lifecycle_generation(id).await
+            daemon.lifecycles().lifecycle_generation(id).await
         }
     }
 
@@ -483,7 +484,7 @@ impl Agents {
     /// workspaces until the work it stops ends.
     async fn await_unreserved(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Generation> {
         let wanted = || self.executions.ensure_accepting();
-        (daemon.await_reservation_end(id, &wanted)).await
+        (daemon.lifecycles().await_reservation_end(id, &wanted)).await
     }
 
     /// Whether a lifecycle operation that passes refused the registration
@@ -498,7 +499,7 @@ impl Agents {
         space_id: &SpaceId,
         seen: Option<Generation>,
     ) -> Result<bool> {
-        Ok(error.is::<Reserved>() || daemon.reserved_since(space_id, seen).await?)
+        Ok(error.is::<Reserved>() || daemon.lifecycles().reserved_since(space_id, seen).await?)
     }
 
     /// Record `record` as an execution of the space `space_id`, with what
@@ -589,7 +590,7 @@ impl Agents {
                     ],
                 )?;
                 if let Some(demo) = &demo {
-                    records.record_demo(tx, &id, space_id, demo)?;
+                    records.demos().record_demo(tx, &id, space_id, demo)?;
                 }
                 if let Some(place) = &place {
                     crate::places::record_execution_place(tx, &id, space_id, place)?;
@@ -620,13 +621,14 @@ impl Agents {
                 &registered.environment,
             )
             .await?;
-            daemon.verify_worktree(workspace).await
+            daemon.lifecycles().verify_worktree(workspace).await
         }
         .await
         {
             self.finish_execution(daemon, registered.id.clone(), kind, Some(1))
                 .await?;
             daemon
+                .lifecycles()
                 .set_state(
                     &workspace.id,
                     WorkspaceState::Failed,
@@ -654,7 +656,7 @@ impl Agents {
                 "execution wrapper is no longer alive"
             );
         }
-        let preparation = match daemon.space(selector).await?.into_workspace() {
+        let preparation = match daemon.spaces().space(selector).await?.into_workspace() {
             Ok(workspace) => {
                 // An operation that passes, such as a reclamation, may leave
                 // the worktree unverifiable until it ends; registration
@@ -689,6 +691,7 @@ impl Agents {
             ExecutionKind::Merge => {
                 let guard = self.gates.lock_git(workspace.repository()).await;
                 let merge = daemon
+                    .merges()
                     .prepare_merge(
                         &SpaceSelector::id(&workspace.id),
                         &merge.unwrap_or_default(),
@@ -701,11 +704,14 @@ impl Agents {
                     // gate, which comes before the Git gate.
                     Err(error) => {
                         drop(guard);
-                        return Err(daemon.queue_unreviewed(error).await);
+                        return Err(daemon.reviews().queue_unreviewed(error).await);
                     }
                 };
                 if let Some(caller) = caller {
-                    daemon.authorize_scoped_merge(&merge, caller).await?;
+                    daemon
+                        .merges()
+                        .authorize_scoped_merge(&merge, caller)
+                        .await?;
                 }
                 Ok(PreparedExecution {
                     merge: Some(Box::new(merge)),
@@ -716,10 +722,14 @@ impl Agents {
             ExecutionKind::Unmerge => {
                 let guard = self.gates.lock_git(workspace.repository()).await;
                 let unmerge = daemon
+                    .merges()
                     .prepare_unmerge(&SpaceSelector::id(&workspace.id))
                     .await?;
                 if let Some(caller) = caller {
-                    daemon.authorize_scoped_unmerge(&unmerge, caller).await?;
+                    daemon
+                        .merges()
+                        .authorize_scoped_unmerge(&unmerge, caller)
+                        .await?;
                 }
                 Ok(PreparedExecution {
                     unmerge: Some(Box::new(unmerge)),
@@ -733,12 +743,21 @@ impl Agents {
                     .wait_for_creation(workspace.repository(), &workspace.id)
                     .await;
                 let git_guard = self.gates.lock_git(workspace.repository()).await;
-                daemon.ensure_no_pending_rename(&workspace.id).await?;
-                let setup_cmd = daemon.workspace_hook(workspace, HookKind::Setup).await?;
-                let pre_setup = daemon.workspace_hook(workspace, HookKind::PreSetup).await?;
+                daemon
+                    .lifecycles()
+                    .ensure_no_pending_rename(&workspace.id)
+                    .await?;
+                let setup_cmd = daemon
+                    .hooks()
+                    .workspace_hook(workspace, HookKind::Setup)
+                    .await?;
+                let pre_setup = daemon
+                    .hooks()
+                    .workspace_hook(workspace, HookKind::PreSetup)
+                    .await?;
                 // A copy of a workspace's files has that workspace's ignored
                 // files instead.
-                let setup = &daemon.workspace_settings(workspace).await?.setup;
+                let setup = &daemon.settings().workspace_settings(workspace).await?.setup;
                 let copy_ignored = (setup.copy_ignored
                     && !(workspace.copied_from.as_ref()).is_some_and(CopiedFrom::took_files))
                 .then(|| CopyIgnored {
@@ -796,7 +815,7 @@ impl Agents {
                     updated == 1,
                     "execution already registered or no longer exists"
                 );
-                records.mark_demo_run(tx, &id)?;
+                records.demos().mark_demo_run(tx, &id)?;
                 // A restored agent takes over the slot its restore kept.
                 tx.execute("DELETE FROM agent_queue WHERE execution_id=?1", [&id])?;
                 Ok(())
@@ -904,17 +923,17 @@ impl Agents {
         self.keep_stopped_turn(&id, None).await;
         // Before its record goes, so a demo that replaces it waits for them.
         if complete {
-            daemon.release_execution_leases(&id).await;
+            daemon.leases().release_execution_leases(&id).await;
         }
         let connections = self.executions.connections().await;
         let completed = self
             .record_execution_completion(&id, kind, exit_code, issue)
             .await?;
-        daemon.ask_user_about(&completed.released).await;
+        daemon.approvals().ask_user_about(&completed.released).await;
         if let Some(space) = &completed.agent_space {
-            daemon.settle_agent(space);
+            daemon.links().settle_agent(space);
             // An agent that comes back, asleep or restarting, keeps them.
-            if complete && let Err(error) = daemon.release_ended_leases_of(space).await {
+            if complete && let Err(error) = daemon.leases().release_ended_leases_of(space).await {
                 log!("leases of the agent of {space} not released: {error:#}");
             }
         }
@@ -926,7 +945,7 @@ impl Agents {
             self.signals.execution_became_unknown();
         }
         self.close_demo_session(daemon, demo).await;
-        daemon.wake_runner_for_ended_job(&id).await;
+        daemon.job_stops().wake_runner_for_ended_job(&id).await;
         Ok(complete)
     }
 
@@ -949,7 +968,7 @@ impl Agents {
         );
         let (workspace_id, agent_execution, narrowing) =
             self.authorize_reattachment(request).await?;
-        let space = daemon.space_by_id(&workspace_id).await?;
+        let space = daemon.spaces().space_by_id(&workspace_id).await?;
         // Before protection can know the agent again and save a new stop.
         // A wrapper awaiting a restore has received its stop.
         if request.awaiting_restore.is_none() {
@@ -1000,7 +1019,7 @@ impl Agents {
                 None => self.restart_undelivered(&request.execution).await,
             }
         }
-        daemon.touch(&space.id).await;
+        daemon.spaces().touch(&space.id).await;
         // The reports its hooks left while the daemon was away wait for it.
         self.signals.wake_lost_reports();
         Ok(ReattachedExecution { space, stop })
@@ -1124,6 +1143,7 @@ impl Agents {
         scan: &process::Scan,
     ) -> Result<Processes> {
         let space = daemon
+            .spaces()
             .space(&SpaceSelector::id(&execution.space_id))
             .await?;
         let directory = self.space_directory(&space).await?;
@@ -1147,11 +1167,11 @@ impl Agents {
     pub async fn forget_execution(&self, daemon: &dyn Daemon, id: &ExecutionId) -> Result<()> {
         // A demo's viewer spawning meanwhile waits, then finds no record to
         // join and stops itself.
-        let spawning = daemon.viewer_spawn_lock(id);
+        let spawning = daemon.viewers().viewer_spawn_lock(id);
         let _spawning = spawning.lock().await;
-        daemon.retire_execution_viewer(id).await?;
+        daemon.viewers().retire_execution_viewer(id).await?;
         self.keep_stopped_turn(id, None).await;
-        daemon.release_execution_leases(id).await;
+        daemon.leases().release_execution_leases(id).await;
         let demo = self.delete_execution_record(daemon, id).await?;
         self.close_demo_session(daemon, demo).await;
         Ok(())

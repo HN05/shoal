@@ -259,6 +259,6 @@ async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed(
     };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     (fixture.agents.leave(&*fixture.daemon, deadline, missed)).await;
-    let shutdowns = fixture.daemon.shutdowns.lock().unwrap();
+    let shutdowns = fixture.recorded.shutdowns.lock().unwrap();
     assert_eq!(shutdowns[0].1, [started.id.clone()].into());
 }

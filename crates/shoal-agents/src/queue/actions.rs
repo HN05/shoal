@@ -32,7 +32,7 @@ impl Agents {
         selector: &str,
         caller: Option<&Caller>,
     ) -> Result<Option<QueueEntry>> {
-        let entries = daemon.reachable_queue(caller).await?;
+        let entries = daemon.scope().reachable_queue(caller).await?;
         Ok(entries.into_iter().find(|entry| entry.id == selector))
     }
 
@@ -96,7 +96,7 @@ impl Agents {
         if !self.agent_queue.restore_links().contains(execution) {
             return Ok(false);
         }
-        let entries = daemon.reachable_queue(None).await?;
+        let entries = daemon.scope().reachable_queue(None).await?;
         let waiting = entries.into_iter().find(|entry| {
             entry.kind == QueueKind::Restore
                 && entry.state == QueueState::Queued
@@ -157,7 +157,7 @@ impl Agents {
                 let caller = here.then_some(&entry.id);
                 self.start_launches(daemon, starts, caller).await?;
                 if entry.kind == QueueKind::Job {
-                    daemon.wake_jobs();
+                    daemon.job_admission().wake_jobs();
                 }
             }
         }
@@ -227,7 +227,10 @@ impl Agents {
         let deleted = match &entry.job {
             Some(job) => {
                 let repository = entry.job_repository()?;
-                (daemon.pass_over_job(&entry.id, repository, job)).await?
+                (daemon
+                    .job_admission()
+                    .pass_over_job(&entry.id, repository, job))
+                .await?
             }
             None => self.delete_waiting_entry(entry.id.clone()).await?,
         };
@@ -237,7 +240,7 @@ impl Agents {
             entry.name
         );
         if let Some(space) = entry.space() {
-            daemon.settle_agent(space);
+            daemon.links().settle_agent(space);
         }
         Ok(entry)
     }
@@ -255,7 +258,7 @@ impl Agents {
             .write(move |tx| delete_waiting_launches(tx, &id))
             .await?;
         if !cancelled.is_empty() {
-            daemon.settle_agent(workspace_id);
+            daemon.links().settle_agent(workspace_id);
         }
         Ok(cancelled)
     }
@@ -274,11 +277,11 @@ impl Agents {
         let (id, records) = (workspace_id.to_owned(), self.records.clone());
         let cancelled = (self.store)
             .write(move |tx| {
-                if records.preparation_waits(tx, &id)?.is_none() {
+                if records.setups().preparation_waits(tx, &id)?.is_none() {
                     return Ok(None);
                 }
                 let cancelled = delete_waiting_launches(tx, &id)?;
-                records.note_preparation_stopped(tx, &id)?;
+                records.setups().note_preparation_stopped(tx, &id)?;
                 Ok(Some(cancelled))
             })
             .await?;
@@ -286,7 +289,7 @@ impl Agents {
             .as_ref()
             .is_some_and(|cancelled| !cancelled.is_empty())
         {
-            daemon.settle_agent(workspace_id);
+            daemon.links().settle_agent(workspace_id);
         }
         Ok(cancelled)
     }
@@ -363,7 +366,7 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
         params![id, QueueState::Queued],
     )?;
     if let (1, Some(workspace)) = (deleted, &opens) {
-        records.note_preparation_stopped(db, workspace)?;
+        records.setups().note_preparation_stopped(db, workspace)?;
     }
     Ok(deleted == 1)
 }

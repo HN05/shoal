@@ -163,7 +163,7 @@ fn agents_have_work(
         let work = match (state, work) {
             (AgentState::Working, _) => true,
             (AgentState::Idle, Work::TurnsAndWatches) => {
-                records.receives_open_pr_activity(db, &id, own)?
+                records.links().receives_open_pr_activity(db, &id, own)?
             }
             _ => false,
         };
@@ -200,6 +200,7 @@ async fn failed(daemon: &dyn Daemon, error: anyhow::Error, config: Arc<Config>) 
     let message = format!("Shoal could not keep this machine awake: {error:#}");
     log!("keep awake: {error:#}");
     daemon
+        .alerts()
         .notify(None, AlertKind::KeepAwakeFailed, message)
         .await;
     Hold::Failed(config)

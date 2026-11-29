@@ -193,8 +193,13 @@ impl Agents {
         id: &SpaceId,
         idle_since: UnixTime,
     ) -> Result<Option<UnixTime>> {
-        let space = daemon.space_by_id(id).await?;
-        let sleep = daemon.space_settings(&space).await?.sleep.clone();
+        let space = daemon.spaces().space_by_id(id).await?;
+        let sleep = daemon
+            .settings()
+            .space_settings(&space)
+            .await?
+            .sleep
+            .clone();
         if !sleep.enabled {
             return Ok(None);
         }
@@ -255,7 +260,7 @@ impl Agents {
     /// with goes on.
     pub async fn note_interaction(&self, daemon: &dyn Daemon, selector: &SpaceSelector) {
         let recorded = async {
-            let id = daemon.space(selector).await?.id;
+            let id = daemon.spaces().space(selector).await?.id;
             self.record_interaction(&id, UnixTime::now()).await
         };
         if let Err(error) = recorded.await {

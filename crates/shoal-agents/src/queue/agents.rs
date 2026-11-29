@@ -31,8 +31,11 @@ impl Agents {
         blockers: Vec<Blocker>,
         pr: Option<ItemInput>,
     ) -> Result<QueueEntry> {
-        let workspace = daemon.workspace(workspace).await?;
-        let settings = daemon.workspace_settings_with_templates(&workspace).await?;
+        let workspace = daemon.spaces().workspace(workspace).await?;
+        let settings = daemon
+            .settings()
+            .workspace_settings_with_templates(&workspace)
+            .await?;
         let space = crate::model::ModeSpace::WORKSPACE;
         let mut launch = resolve_launch(launch, &settings, space)?;
         if let Some(issue) = assigned_issue(&workspace) {

@@ -1,20 +1,18 @@
 //! The snapshot the agent queue's policy ranks, built from the store, what
 //! the daemon keeps in memory and the repositories' settings.
-use rusqlite::Connection;
-use std::collections::{HashMap, hash_map};
-
+use crate::{
+    config::Effective,
+    daemon::{Manager, approvals::Target},
+};
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use rusqlite::Connection;
 use shoal_agents::daemon::Ranking;
 use shoal_agents::queue::state::WaitingOneShot;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::snapshot::Snapshot;
-
-use crate::{
-    config::Effective,
-    daemon::{Manager, approvals::Target},
-};
+use std::collections::{HashMap, hash_map};
 
 mod areas;
 mod edges;

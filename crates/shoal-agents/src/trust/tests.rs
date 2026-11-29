@@ -16,7 +16,7 @@ async fn a_removal_that_leaves_trust_entries_alerts_the_user() {
         .update_agent_trust(&*fixture.daemon, &repo, removed))
     .await;
 
-    let notified = fixture.daemon.notified.lock().unwrap();
+    let notified = fixture.recorded.notified.lock().unwrap();
     let left = notified
         .iter()
         .find(|(kind, _)| *kind == AlertKind::TrustLeft);

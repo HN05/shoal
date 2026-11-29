@@ -418,7 +418,7 @@ async fn a_deferred_restart_that_fails_reaches_the_user() {
     let fixture = Arc::new(Fixture::new().await);
     let (workspace, execution) = working(&fixture).await;
     fail_after_the_turn(&fixture, &workspace, &execution, None).await;
-    let notified = fixture.daemon.notified.lock().unwrap();
+    let notified = fixture.recorded.notified.lock().unwrap();
     assert!(
         (notified.iter()).any(|(kind, message)| *kind
             == shoal_daemon_base::alerts::AlertKind::RecoveryBlocked
@@ -821,7 +821,7 @@ async fn a_deferred_restart_that_fails_reaches_the_coordinator_that_asked() {
         vouched: None,
     };
     fail_after_the_turn(&fixture, &workspace, &execution, Some(&caller)).await;
-    let told = fixture.daemon.told.lock().unwrap();
+    let told = fixture.recorded.told.lock().unwrap();
     assert!(
         (told.iter())
             .any(|(space, _, message)| *space == coordinator.id && message.contains(FAILURE)),

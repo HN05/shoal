@@ -18,7 +18,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Vec<RunningAgent>> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         Ok((self.running_agents().await?.into_iter())
             .filter(|agent| agent.space_id == space.id && agent.agent.is_some())
             .collect())
@@ -33,7 +33,7 @@ impl Agents {
         selector: &SpaceSelector,
         execution: ExecutionId,
     ) -> Result<AgentStatus> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let runs_here = (self.executions)
             .with_agent(&execution, |agent| agent.workspace_id == space.id)
             .await

@@ -121,7 +121,7 @@ impl Agents {
         selector: &SpaceSelector,
         mut origin: Origin,
     ) -> Result<()> {
-        let id = daemon.space(selector).await?.id.clone();
+        let id = daemon.spaces().space(selector).await?.id.clone();
         anyhow::ensure!(
             origin.place.is_some(),
             "a {} place needs its ID to be recorded",
@@ -164,7 +164,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<SpacePlaces> {
-        let id = daemon.space(selector).await?.id.clone();
+        let id = daemon.spaces().space(selector).await?.id.clone();
         let executions = self.space_executions(&id).await?;
         let agent_moves = self.agent_moves(daemon, &id).await?;
         let places = self.owned_places(Some(id)).await?;
@@ -179,7 +179,7 @@ impl Agents {
     /// place: one that restarts it waits or moves it now, or the restore it
     /// queued has yet to run it.
     async fn agent_moves(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        if daemon.moves_agent(id).await? {
+        if daemon.conversions().moves_agent(id).await? {
             return Ok(true);
         }
         self.restores_moved_agent(id).await
@@ -200,7 +200,7 @@ impl Agents {
         selector: &SpaceSelector,
         place: &Origin,
     ) -> Result<PlaceOwnership> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         if let Some((owner, _)) = self.place_owner(place).await? {
             return Ok(if owner == space.id {
                 PlaceOwnership::Space

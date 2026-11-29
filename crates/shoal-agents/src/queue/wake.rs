@@ -151,7 +151,7 @@ impl Agents {
             .map(|restore| restore.execution)
             .collect();
         if !idle.is_empty()
-            && (daemon.agent_updates_recorded(workspace_id).await?
+            && (daemon.links().agent_updates_recorded(workspace_id).await?
                 || self.wake_timer_set(workspace_id).await?
                 || self.waiting_turn_retry(workspace_id).await?.is_some())
         {
@@ -275,9 +275,10 @@ impl Agents {
             return Ok(false);
         }
         if self.restore_waits_for_unblock(workspace_id, execution) {
-            return Ok(!daemon.space_blocked(workspace_id).await?);
+            return Ok(!daemon.completions().space_blocked(workspace_id).await?);
         }
         daemon
+            .links()
             .updates_waiting(&SpaceSelector::id(workspace_id))
             .await
     }

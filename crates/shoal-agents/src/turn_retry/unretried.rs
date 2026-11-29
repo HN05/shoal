@@ -123,7 +123,10 @@ impl Agents {
         {
             let message = reason.message(agent, failure);
             let kind = shoal_daemon_base::alerts::AlertKind::TurnFailed;
-            (daemon.notify_space(&space.name, &space.id, kind, message)).await;
+            (daemon
+                .alerts()
+                .notify_space(&space.name, &space.id, kind, message))
+            .await;
         }
         Ok(())
     }

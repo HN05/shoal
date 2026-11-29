@@ -62,10 +62,15 @@ impl Agents {
             !now || request.blockers.is_empty(),
             "a launch that starts now cannot be blocked"
         );
-        let space = daemon.space(&request.space).await?;
+        let space = daemon.spaces().space(&request.space).await?;
         let repository = space.repository_id.clone();
         let priority = match &repository {
-            Some(repository) => daemon.launch_priority(&request, repository).await?,
+            Some(repository) => {
+                daemon
+                    .spaces()
+                    .launch_priority(&request, repository)
+                    .await?
+            }
             None => None,
         };
         let id = QueueEntryId::generate();
@@ -102,7 +107,7 @@ impl Agents {
             .write(move |tx| insert_launch(tx, &*records, &*removals, &launch))
             .await?;
         // Its queued agent works the space's issues.
-        daemon.settle_agent(&space.id);
+        daemon.links().settle_agent(&space.id);
         let admitted = now || self.admit_waiting(daemon, Some(&id)).await?;
         // Kept before the gate opens, so no pass starts it in the background
         // before its caller holds it.
@@ -207,7 +212,10 @@ impl Agents {
         if !self.restore_waits_for_unblock(workspace, execution) {
             return Ok(None);
         }
-        let progress = daemon.space_progress(&SpaceSelector::id(workspace)).await?;
+        let progress = daemon
+            .completions()
+            .space_progress(&SpaceSelector::id(workspace))
+            .await?;
         Ok(Some(
             (progress.iter())
                 .flat_map(|progress| progress.all_blockers())
@@ -400,14 +408,14 @@ impl Agents {
         id: &QueueEntryId,
         space: &SpaceSelector,
     ) -> Result<()> {
-        let space = daemon.space(space).await?;
+        let space = daemon.spaces().space(space).await?;
         let space_id = space.id.clone();
         match space.into_workspace() {
             Ok(workspace) => self.attach_workspace(id, workspace).await,
             Err(chat) => self.attach_chat(id, &chat.id).await,
         }?;
         // Its queued agent works its issues.
-        daemon.settle_agent(&space_id);
+        daemon.links().settle_agent(&space_id);
         Ok(())
     }
 
@@ -491,7 +499,7 @@ impl Agents {
         };
         self.fail_renewal_started_by(id, error).await;
         if let Some(space) = &failed.space {
-            daemon.settle_agent(space);
+            daemon.links().settle_agent(space);
         }
         match (&failed.space, failed.kept) {
             (Some(space), true) => self.tell_launch_failed(daemon, space, error).await,
@@ -519,8 +527,13 @@ impl Agents {
             format!("{name} did not start from the agent queue: {error}"),
         );
         match space {
-            Some(space) => daemon.notify_space(name, space, kind, message).await,
-            None => daemon.notify(Some(name), kind, message).await,
+            Some(space) => {
+                daemon
+                    .alerts()
+                    .notify_space(name, space, kind, message)
+                    .await
+            }
+            None => daemon.alerts().notify(Some(name), kind, message).await,
         }
     }
 

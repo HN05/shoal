@@ -342,7 +342,7 @@ async fn a_stop_no_later_sample_holds_stops_nothing() {
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
     // An asleep agent's running lease is what memory pressure stops here.
-    let leases = &fixture.daemon.asleep_leases;
+    let leases = &fixture.recorded.asleep_leases;
     leases.store(1, Ordering::SeqCst);
     let config = |memory: bool| {
         let mut config = crate::config::Config::default();

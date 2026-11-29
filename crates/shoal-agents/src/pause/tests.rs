@@ -26,10 +26,10 @@ async fn a_pause_holds_admission_through_a_restart_until_unpaused() {
     assert!(agents.agent_queue.holds_admission());
     assert_eq!(agents.unpause(daemon).await.unwrap(), Some(since));
     assert!(!agents.agent_queue.holds_admission());
-    assert_eq!(daemon.stays.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
     // Unpausing a machine that is not paused retires nothing.
     assert_eq!(agents.unpause(daemon).await.unwrap(), None);
-    assert_eq!(daemon.stays.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
     agents.keep_pause().await.unwrap();
     assert!(!agents.agent_queue.holds_admission());
 }
@@ -52,20 +52,22 @@ async fn a_pause_hands_over_the_spaces_with_work_and_ends_ci_jobs() {
     (fixture.agents)
         .stop_for_pause(&*fixture.daemon, stop.unwrap())
         .await;
-    let daemon = &fixture.daemon;
     assert_eq!(
-        *daemon.handings.lock().unwrap(),
+        *fixture.recorded.handings.lock().unwrap(),
         [Handing([working.id].into())]
     );
-    assert_eq!(*daemon.leavings.lock().unwrap(), [Leaving::Paused]);
+    assert_eq!(
+        *fixture.recorded.leavings.lock().unwrap(),
+        [Leaving::Paused]
+    );
     let pause = JobStop::Pause.to_string();
-    assert_eq!(*daemon.job_stops.lock().unwrap(), [pause]);
+    assert_eq!(*fixture.recorded.job_stops.lock().unwrap(), [pause]);
 }
 
 #[tokio::test]
 async fn an_unpause_is_refused_until_the_pause_s_hand_over_ends() {
     let fixture = std::sync::Arc::new(Fixture::new().await);
-    let sending = fixture.daemon.handing_gate.write().await;
+    let sending = fixture.recorded.handing_gate.write().await;
     let (_, stop) = fixture.agents.pause().await.unwrap();
     let stopping = tokio::spawn({
         let fixture = fixture.clone();
@@ -74,7 +76,7 @@ async fn an_unpause_is_refused_until_the_pause_s_hand_over_ends() {
             fixture.agents.stop_for_pause(&*fixture.daemon, stop).await
         }
     });
-    fixture.daemon.handing_started.notified().await;
+    fixture.recorded.handing_started.notified().await;
     assert!(fixture.agents.unpause(&*fixture.daemon).await.is_err());
     // A pause meanwhile leaves the stop to the one under way.
     assert!(fixture.agents.pause().await.unwrap().1.is_none());

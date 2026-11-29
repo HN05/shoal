@@ -1,24 +1,177 @@
 //! What the agents' service needs of the rest of the daemon, which the
-//! daemon implements here.
+//! daemon implements here, in one module per interface.
+use std::sync::Arc;
+
+use shoal_agents::daemon::{
+    Alerts, Approvals, Chats, Checkpoints, Completions, Conversions, Daemon, Demos, Handovers,
+    Hooks, JobAdmission, JobStops, Jobs, Leases, Lifecycles, Links, Memory, Merges, Openings,
+    Permissions, Preparations, Processes, Ranking, Repositories, Reviews, Scope, Settings, Spaces,
+    Turns, Viewers,
+};
+
+use crate::daemon::Manager;
+
 mod alerts;
+mod approval_records;
+mod approvals;
+mod change_records;
+mod chats;
+mod checkpoints;
+mod completions;
 mod conversions;
+mod demo_records;
 mod demos;
 mod handovers;
+mod hooks;
+mod job_admission;
+mod job_records;
+mod job_stops;
+mod jobs;
 mod leases;
 mod lifecycles;
+mod link_records;
 mod links;
 mod memory;
 mod merges;
-mod operations;
+mod openings;
+mod permissions;
+mod preparations;
+mod processes;
 mod ranking;
 mod records;
+mod removals;
 mod repositories;
+mod repository_records;
 mod reviews;
-mod runner;
+mod scope;
+mod scope_records;
+mod settings;
+mod setup_records;
+mod space_records;
 mod spaces;
 mod turns;
+mod viewers;
 
-pub(crate) use records::{AgentRecords, SpaceRemovals};
+pub(crate) use records::AgentRecords;
+pub(crate) use removals::SpaceRemovals;
+
+impl Daemon for Manager {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn chats(&self) -> &dyn Chats {
+        self
+    }
+
+    fn completions(&self) -> &dyn Completions {
+        self
+    }
+
+    fn processes(&self) -> &dyn Processes {
+        self
+    }
+
+    fn hooks(&self) -> &dyn Hooks {
+        self
+    }
+
+    fn checkpoints(&self) -> &dyn Checkpoints {
+        self
+    }
+
+    fn lifecycles(&self) -> &dyn Lifecycles {
+        self
+    }
+
+    fn openings(&self) -> &dyn Openings {
+        self
+    }
+
+    fn conversions(&self) -> &dyn Conversions {
+        self
+    }
+
+    fn merges(&self) -> &dyn Merges {
+        self
+    }
+
+    fn turns(&self) -> &dyn Turns {
+        self
+    }
+
+    fn repositories(&self) -> &dyn Repositories {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn alerts(&self) -> &dyn Alerts {
+        self
+    }
+
+    fn approvals(&self) -> &dyn Approvals {
+        self
+    }
+
+    fn scope(&self) -> &dyn Scope {
+        self
+    }
+
+    fn permissions(&self) -> &dyn Permissions {
+        self
+    }
+
+    fn demos(&self) -> &dyn Demos {
+        self
+    }
+
+    fn viewers(&self) -> &dyn Viewers {
+        self
+    }
+
+    fn links(&self) -> &dyn Links {
+        self
+    }
+
+    fn jobs(&self) -> &dyn Jobs {
+        self
+    }
+
+    fn job_admission(&self) -> &dyn JobAdmission {
+        self
+    }
+
+    fn job_stops(&self) -> &dyn JobStops {
+        self
+    }
+
+    fn leases(&self) -> &dyn Leases {
+        self
+    }
+
+    fn reviews(&self) -> &dyn Reviews {
+        self
+    }
+
+    fn memory(&self) -> &dyn Memory {
+        self
+    }
+
+    fn handovers(&self) -> &dyn Handovers {
+        self
+    }
+
+    fn ranking(&self) -> &dyn Ranking {
+        self
+    }
+
+    fn preparations(self: Arc<Self>) -> Arc<dyn Preparations> {
+        self
+    }
+}
 
 #[cfg(test)]
 pub(crate) mod tests;

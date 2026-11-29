@@ -150,7 +150,7 @@ impl Agents {
         let Some((recorded, generation)) = found.await? else {
             return Ok(None);
         };
-        let space = daemon.space(&SpaceSelector::id(id)).await?;
+        let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
         let agent = match self.restartable_agent(&space).await? {
             Ok((agent, execution)) if !self.runs_as_recorded(&recorded, &execution).await? => {
                 let reason = "the agent it was for no longer runs".to_owned();
@@ -242,20 +242,26 @@ impl Agents {
         error: &anyhow::Error,
     ) {
         let id = &recorded.space_id;
-        let Ok(space) = daemon.space(&SpaceSelector::id(id)).await else {
+        let Ok(space) = daemon.spaces().space(&SpaceSelector::id(id)).await else {
             return;
         };
         let message = format!("The agent of {} did not restart: {error:#}", space.name);
         let told = match &recorded.asked_by {
             Some(asker) => {
                 let kind = AlertKind::RecoveryBlocked;
-                daemon.tell_space(asker, kind, message.clone()).await
+                daemon
+                    .alerts()
+                    .tell_space(asker, kind, message.clone())
+                    .await
             }
             None => false,
         };
         if !told {
             let about = About::space(&space.name, id);
-            (daemon.notify_about(about, AlertKind::RecoveryBlocked, message)).await;
+            (daemon
+                .alerts()
+                .notify_about(about, AlertKind::RecoveryBlocked, message))
+            .await;
         }
     }
 }

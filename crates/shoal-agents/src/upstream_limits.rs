@@ -32,7 +32,7 @@ impl Agents {
         execution: ExecutionId,
         limit: Option<UpstreamLimit>,
     ) -> Result<()> {
-        daemon.space(selector).await?;
+        daemon.spaces().space(selector).await?;
         match limit {
             Some(limit) => self.keep_upstream_limit(execution, standing(limit, UnixTime::now())),
             None => self.forget_upstream_limit(&execution, "its proxy is replaced or gone"),
@@ -51,7 +51,7 @@ impl Agents {
         selector: &SpaceSelector,
         execution: ExecutionId,
     ) -> Result<()> {
-        daemon.space(selector).await?;
+        daemon.spaces().space(selector).await?;
         let reported = self.upstream_limits.lock().unwrap().clone();
         if reported.is_empty() {
             return Ok(());

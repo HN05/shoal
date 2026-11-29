@@ -432,14 +432,14 @@ impl Agents {
         env: BTreeMap<String, String>,
         now: bool,
     ) -> Result<QueueEntry> {
-        let space = daemon.space(space).await?;
+        let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
         // Read before the restored agent reads its messages.
-        daemon.tell_still_blocked(&id).await;
+        daemon.alerts().tell_still_blocked(&id).await;
         let entry = (self.record_stopped_restore(daemon, &space, execution, env, now)).await?;
-        daemon.reopen_for_resume(&id).await;
+        daemon.completions().reopen_for_resume(&id).await;
         // The queued agent works its issues again.
-        daemon.settle_agent(&id);
+        daemon.links().settle_agent(&id);
         Ok(entry)
     }
 
@@ -530,7 +530,7 @@ impl Agents {
             crate::log!("agent queue: cannot queue failed restore of {execution}: {error:#}");
             return false;
         }
-        daemon.notify_space(&space.name, &space.id,
+        daemon.alerts().notify_space(&space.name, &space.id,
             shoal_daemon_base::alerts::AlertKind::AgentExited,
             format!(
                 "Restore of {agent} failed with exit code {code}; its restore waits in the agent queue"
@@ -664,7 +664,10 @@ impl Agents {
             restore.agent, restore.space
         );
         let kind = AlertKind::RecoveryBlocked;
-        (daemon.notify_space(&restore.name, &restore.space, kind, message)).await;
+        (daemon
+            .alerts()
+            .notify_space(&restore.name, &restore.space, kind, message))
+        .await;
     }
 
     /// Forget the waiting restores whose stopped agent's record is gone, as
@@ -699,7 +702,7 @@ impl Agents {
             .write(move |db| delete_stopped_restores(db, &id))
             .await?;
         // An agent no longer asleep no longer works its issues.
-        daemon.settle_agent(workspace_id);
+        daemon.links().settle_agent(workspace_id);
         Ok(())
     }
 

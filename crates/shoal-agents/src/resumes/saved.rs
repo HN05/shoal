@@ -71,7 +71,7 @@ impl Agents {
         if !saved.restores_outside_wrappers() {
             return Ok(());
         }
-        let settings = daemon.space_settings(space).await?;
+        let settings = daemon.settings().space_settings(space).await?;
         crate::queued_starts::ensure_background_start(&self.operations, &settings, &resume.env)
             .with_context(|| {
                 format!(
@@ -107,7 +107,9 @@ impl Agents {
                 space.name
             );
             if execution.state == ExecutionState::Unknown {
-                let ended = daemon.prove_execution_ended(&space.id, &session.id);
+                let ended = daemon
+                    .processes()
+                    .prove_execution_ended(&space.id, &session.id);
                 ensure!(
                     ended.await?,
                     "the agent {} of {} is still unresolved; stop what remains of it with shoal stop, then restore again",

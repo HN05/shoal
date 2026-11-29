@@ -78,7 +78,7 @@ impl Reports {
 
     /// Whether `agent` reports its own turns to the terminal.
     async fn reports_itself(&self, daemon: &dyn Daemon, agent: &Agent) -> bool {
-        let settings = daemon.space_settings(&self.space).await;
+        let settings = daemon.settings().space_settings(&self.space).await;
         // Without its settings, Shoal reports what it knows of the agent too.
         settings.is_ok_and(|settings| {
             crate::agents::agent_integration(&settings, agent).reports_program_status()

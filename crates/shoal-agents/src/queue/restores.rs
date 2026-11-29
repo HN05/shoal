@@ -27,7 +27,7 @@ impl Agents {
         id: &SpaceId,
     ) -> Result<()> {
         let restore = WaitingRestore {
-            space: daemon.space(&SpaceSelector::id(id)).await?,
+            space: daemon.spaces().space(&SpaceSelector::id(id)).await?,
             execution: execution.to_owned(),
             agent: agent.to_owned(),
         };

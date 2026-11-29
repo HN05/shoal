@@ -130,13 +130,16 @@ impl Agents {
     /// [`Self::recover_lost_reports`] for `space`, whose reports go with it
     /// once it is gone. A failure leaves the reports for the next look.
     async fn recover_space_reports(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
-        if !daemon.space_exists(space).await? {
+        if !daemon.spaces().space_exists(space).await? {
             return Ok(hook_reports::forget(&self.paths, space)?);
         }
         let (ready, running) = self.ready_reports(space).await?;
         let selector = SpaceSelector::Id(space.to_owned());
         for error in lost_errors(&ready) {
-            daemon.report_state_failure(&selector, &error).await?;
+            daemon
+                .alerts()
+                .report_state_failure(&selector, &error)
+                .await?;
         }
         // Each in turn, so that what an earlier one changes, such as the
         // retry of a failed turn, is not lost to a later one.

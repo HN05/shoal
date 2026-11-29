@@ -1,0 +1,29 @@
+//! The records of workspaces' setups, which the fixture keeps none of:
+//! every setup it reserves is its to run.
+use anyhow::Result;
+use rusqlite::Connection;
+use shoal_daemon_base::Absent;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::PreparationWait;
+use shoal_store::Write;
+
+use super::Recorded;
+use crate::daemon::SetupRecords;
+
+impl SetupRecords for Recorded {
+    fn reserve_setup(&self, _: &Write<'_>, _: &SpaceId) -> Result<bool> {
+        Ok(true)
+    }
+
+    fn end_setup(&self, _: &Write<'_>, _: &SpaceId, _: Option<&str>) -> Result<()> {
+        Ok(())
+    }
+
+    fn note_preparation_stopped(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
+        Ok(())
+    }
+
+    fn preparation_waits(&self, db: &Connection, id: &SpaceId) -> Result<Option<PreparationWait>> {
+        Absent.preparation_waits(db, id)
+    }
+}

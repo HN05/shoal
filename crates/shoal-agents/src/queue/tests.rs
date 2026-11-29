@@ -83,7 +83,7 @@ pub(crate) fn started(id: &QueueEntryId) -> bool {
 
 /// What the alerts of `kind` told.
 pub(crate) fn told(fixture: &Fixture, kind: AlertKind) -> Vec<String> {
-    let notified = fixture.daemon.notified.lock().unwrap();
+    let notified = fixture.recorded.notified.lock().unwrap();
     (notified.iter())
         .filter(|(told, _)| *told == kind)
         .map(|(_, message)| message.clone())
@@ -99,7 +99,7 @@ pub(crate) async fn queued(fixture: &Fixture, name: &str) -> String {
     if let Some(entry) = entries.into_iter().find(|entry| entry.name == name) {
         return entry.id.to_string();
     }
-    let spaces = fixture.daemon.spaces.lock().unwrap();
+    let spaces = fixture.recorded.spaces.lock().unwrap();
     let space = spaces.iter().find(|space| space.name == name);
     space.map_or_else(|| name.to_owned(), |space| space.id.to_string())
 }
@@ -456,7 +456,7 @@ async fn a_ci_jobs_runner_awaiting_reattachment_holds_no_agent_slot() {
         .write(move |db| seeds::bare_execution(db, "runner", &id, ExecutionState::Unknown))
         .await
         .unwrap();
-    (fixture.records.job_workspaces.lock().unwrap()).insert(workspace.id.clone());
+    (fixture.recorded.job_workspaces.lock().unwrap()).insert(workspace.id.clone());
     assert!(occupied(&fixture).await.is_empty());
     assert!(admitted(&add(&fixture, "agent").await));
 }

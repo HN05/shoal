@@ -134,7 +134,7 @@ fn record(locked: &Locked, id: &str) -> Option<Record> {
 
 /// The messages of the alerts that a recovery is blocked.
 fn blocked(fixture: &Fixture) -> Vec<String> {
-    let notified = fixture.daemon.notified.lock().unwrap();
+    let notified = fixture.recorded.notified.lock().unwrap();
     (notified.iter())
         .filter(|(kind, _)| *kind == AlertKind::RecoveryBlocked)
         .map(|(_, message)| message.clone())

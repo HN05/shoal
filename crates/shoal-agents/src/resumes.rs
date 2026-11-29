@@ -28,7 +28,7 @@ impl Agents {
         selector: &SpaceSelector,
         resume: AgentResume,
     ) -> Result<ResumeOutcome> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         self.refuse_failed_setup(&space).await?;
         if resume.executions.is_empty() {
             if let Some(agent) = self.interrupted_agent(daemon, &space).await? {

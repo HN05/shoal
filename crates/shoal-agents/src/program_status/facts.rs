@@ -40,7 +40,7 @@ pub fn read(
     execution: &ExecutionId,
     pushing: &dyn Fn(&str) -> bool,
 ) -> Result<Option<Facts>> {
-    let Some(space) = records.space_status(db, id, pushing)? else {
+    let Some(space) = records.spaces().space_status(db, id, pushing)? else {
         return Ok(None);
     };
     let SpaceStatus {

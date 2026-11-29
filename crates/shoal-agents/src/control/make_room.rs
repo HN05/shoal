@@ -161,7 +161,7 @@ impl Agents {
             .collect();
         let mut sleepers = Vec::new();
         for candidate in eligible {
-            let space = daemon.space_by_id(&candidate.workspace_id).await?;
+            let space = daemon.spaces().space_by_id(&candidate.workspace_id).await?;
             sleepers.push(Sleeper {
                 candidate,
                 repository: space.repository_id.as_ref().cloned(),

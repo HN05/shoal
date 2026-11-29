@@ -287,7 +287,7 @@ async fn a_full_message_queue_defers_only_its_own_retry() {
 
 /// The messages of the turn failures Shoal told of since the last look.
 async fn turn_failures(fixture: &Fixture) -> Vec<String> {
-    let told = std::mem::take(&mut *fixture.daemon.notified.lock().unwrap());
+    let told = std::mem::take(&mut *fixture.recorded.notified.lock().unwrap());
     (told.into_iter())
         .filter(|(kind, _)| *kind == AlertKind::TurnFailed)
         .map(|(_, message)| message)
@@ -403,7 +403,7 @@ async fn an_outage_is_retried_until_it_ends_without_a_cap() {
         pending.due_at.duration_since(now()) <= secs(900 * 6 / 5),
         "{pending:?}"
     );
-    assert!(fixture.daemon.notified.lock().unwrap().is_empty());
+    assert!(fixture.recorded.notified.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -509,7 +509,7 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
         messages(&fixture, &workspace).await,
         [continuation(TurnFailure::RateLimited, pending.attempt)]
     );
-    assert!(fixture.daemon.notified.lock().unwrap().is_empty());
+    assert!(fixture.recorded.notified.lock().unwrap().is_empty());
 
     // A transient failure after a long usage limit starts its own backoff.
     fail(

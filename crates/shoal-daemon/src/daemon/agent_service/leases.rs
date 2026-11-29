@@ -1,10 +1,9 @@
 //! The leases executions and agents hold.
+use crate::daemon::Manager;
+use crate::model::PortReservation;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Leases;
-
-use crate::daemon::Manager;
-use crate::model::PortReservation;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 

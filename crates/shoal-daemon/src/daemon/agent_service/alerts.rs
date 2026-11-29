@@ -1,12 +1,10 @@
 //! The alerts that tell of agents.
+use crate::daemon::Manager;
+use crate::daemon::alerts::About;
+use crate::daemon::notifications::AlertKind;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Alerts;
-
-use crate::daemon::Manager;
-use crate::daemon::alerts::About;
-use crate::daemon::approvals::ApprovalRequest;
-use crate::daemon::notifications::AlertKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
@@ -45,14 +43,6 @@ impl Alerts for Manager {
         message: String,
     ) -> BoxFuture<'a, bool> {
         Box::pin(self.coordination.tell_space(self, id, kind, message))
-    }
-
-    fn notify_approval<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()> {
-        Box::pin(self.coordination.notify_approval(self, request))
-    }
-
-    fn ask_user_about<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()> {
-        Box::pin(self.coordination.ask_user_about(self, requests))
     }
 
     fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {

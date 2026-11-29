@@ -292,8 +292,8 @@ async fn serve(
     if let Some(change) = &execution.records
         && !matches!(result, Ok(Ended::Detached))
     {
-        daemon.update_merge_records(change).await;
-        daemon.follow_pushed_merge_runs(change).await;
+        daemon.merges().update_merge_records(change).await;
+        daemon.merges().follow_pushed_merge_runs(change).await;
     }
     let result = match result {
         Ok(Ended::Detached) => {
@@ -513,7 +513,7 @@ async fn relay(
                         if !resumed_here && *unqueued {
                             // A restore the agent queue starts withdrew it when
                             // queued if `shoal resume` asked for it.
-                            daemon.reopen_for_resume(&space.id).await;
+                            daemon.completions().reopen_for_resume(&space.id).await;
                         }
                     }
                     agents.agent_started(execution_id).await;
@@ -852,7 +852,10 @@ async fn finish(
     } = execution;
     let memory = memory.last();
     if let Some(memory) = memory {
-        daemon.record_scope_memory(&execution_id, memory).await;
+        daemon
+            .memory()
+            .record_scope_memory(&execution_id, memory)
+            .await;
     }
     let oom_kills = memory.map_or(0, |memory| memory.oom_kills);
     let mut overload_reason = if agent.is_some() {
@@ -873,9 +876,10 @@ async fn finish(
     };
     // A demo's viewer that spawns from here on would outlive the final
     // inventory, so its spawn waits, then finds the execution completing.
-    let spawning = daemon.viewer_spawn_lock(&execution_id);
+    let spawning = daemon.viewers().viewer_spawn_lock(&execution_id);
     let spawning = spawning.lock().await;
     let reported = daemon
+        .demos()
         .reported_end(&execution_id, result.as_ref().ok().copied())
         .await;
     // Setup instead fails on what it leaves running, and merge runs Git.
@@ -890,6 +894,7 @@ async fn finish(
     // The record goes with the execution, so a start waiting on it learns
     // from the daemon that its command never ran.
     let unrun = daemon
+        .demos()
         .unrun_demo_launch(&execution_id)
         .await
         .unwrap_or_default();
@@ -900,7 +905,7 @@ async fn finish(
         .finish_execution_scanned(daemon, execution_id.clone(), kind, reported, cleared)
         .await?;
     drop(spawning);
-    daemon.end_viewer(&execution_id);
+    daemon.viewers().end_viewer(&execution_id);
     if let Some(launch) = unrun {
         agents.executions.remember_unrun_launch(launch);
     }

@@ -37,7 +37,7 @@ impl Agents {
 
     /// What the existing space `selector` names saved for `shoal resume`.
     pub async fn saved_work(&self, daemon: &dyn Daemon, selector: &SpaceSelector) -> Result<Saved> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         Saved::load(&self.paths, &space.id)
     }
 
@@ -49,7 +49,7 @@ impl Agents {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
     ) -> Result<Vec<SavedSummary>> {
-        let spaces = daemon.visible_spaces(caller).await?;
+        let spaces = daemon.scope().visible_spaces(caller).await?;
         let summary = |space: Space| {
             let saved = Saved::load(&self.paths, &space.id).ok()?;
             (!saved.is_empty()).then(|| saved.summary(space.id))
@@ -66,7 +66,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<()> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let executions = self.space_executions(&space.id).await?;
         let mut saved = Saved::load(&self.paths, &space.id)?;
         saved.retain_unattended();
@@ -89,7 +89,7 @@ impl Agents {
         selector: &SpaceSelector,
         execution: Option<ExecutionId>,
     ) -> Result<DiscardedAgent> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let mut saved = Saved::load(&self.paths, &space.id)?;
         if let Some(execution) = &execution {
             saved.retain_execution(execution);
@@ -118,7 +118,7 @@ impl Agents {
         selector: &SpaceSelector,
         execution: Option<ExecutionId>,
     ) -> Result<DiscardedAgent> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let mut saved = Saved::load(&self.paths, &space.id)?;
         saved.retain_unattended();
         let launch = match &execution {
@@ -197,9 +197,12 @@ impl Agents {
         change: &crate::config::permissions::PermissionChange,
         giver: Option<&Caller>,
     ) -> Result<crate::model::QueueEntry> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let repository = space.repository_id.clone();
-        (daemon.ensure_change_held(giver, &space, change, repository.as_ref())).await?;
+        (daemon
+            .permissions()
+            .ensure_change_held(giver, &space, change, repository.as_ref()))
+        .await?;
         if let Some(launch) = self.launch_awaiting_setup(&space.id).await? {
             return Ok(launch);
         }
@@ -223,9 +226,15 @@ impl Agents {
         change: &crate::config::permissions::PermissionChange,
         giver: Option<&Caller>,
     ) -> Result<Saved> {
-        let (space, execution) = (daemon.space(&agent.workspace).await?, &agent.execution);
+        let (space, execution) = (
+            daemon.spaces().space(&agent.workspace).await?,
+            &agent.execution,
+        );
         let repository = space.repository_id.as_ref().cloned();
-        (daemon.ensure_change_held(giver, &space, change, repository.as_ref())).await?;
+        (daemon
+            .permissions()
+            .ensure_change_held(giver, &space, change, repository.as_ref()))
+        .await?;
         let mut saved = Saved::load(&self.paths, &space.id)?;
         saved.retain_execution(execution);
         ensure!(

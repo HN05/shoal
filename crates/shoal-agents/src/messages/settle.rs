@@ -76,7 +76,7 @@ impl Agents {
     /// holds nothing, since messages are how the user reaches the agent to
     /// fix it.
     async fn settle_window(&self, daemon: &dyn Daemon, space: &Space) -> Duration {
-        match daemon.space_settings(space).await {
+        match daemon.settings().space_settings(space).await {
             Ok(settings) => Duration::from_secs(settings.alerts.settle_seconds),
             Err(error) => {
                 crate::log!("agent messages delivered unsettled: {error:#}");

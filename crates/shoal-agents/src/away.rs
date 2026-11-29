@@ -144,7 +144,7 @@ impl Agents {
         why: Shutdown,
         window: HandoverWindow,
     ) {
-        if *handed_over || !daemon.hands_over(Leaving::Away).await {
+        if *handed_over || !daemon.handovers().hands_over(Leaving::Away).await {
             return;
         }
         self.presences.set(|presence| presence.handing_over = true);
@@ -178,7 +178,7 @@ impl Agents {
         // queued restore, each written before the one before goes. Read in
         // that order, work that moves meanwhile is in a later read.
         let mut spaces = self.working_spaces().await?;
-        let present = daemon.present_spaces().await?;
+        let present = daemon.spaces().present_spaces().await?;
         spaces.extend(self.restores_pending(&present).await?);
         let worktrees: Vec<SpaceId> = (present.iter())
             .filter(|space| spaces.contains(&space.id))

@@ -83,7 +83,7 @@ impl Agents {
         host: &dyn shoal_core::sessions::Host,
     ) -> Result<()> {
         for session in host.sessions(&self.paths.state).await? {
-            if !daemon.space_exists(&session.space).await? {
+            if !daemon.spaces().space_exists(&session.space).await? {
                 self.close_session(daemon, host, &session.name, session.space)
                     .await;
             }
@@ -100,7 +100,7 @@ impl Agents {
             Err(error) => return self.session_cleanup_failed(daemon, None, &error).await,
         };
         for (owner, place) in places {
-            let removed = !sweep || matches!(daemon.space_exists(&owner).await, Ok(false));
+            let removed = !sweep || matches!(daemon.spaces().space_exists(&owner).await, Ok(false));
             if removed && let Err(error) = self.close_recorded_place(&owner, &place).await {
                 self.session_cleanup_failed(daemon, None, &error).await;
             }
@@ -247,9 +247,17 @@ impl Agents {
             format!("terminal session cleanup failed: {error:#}; retry with shoal cleanup");
         match workspace {
             Some((name, id)) => {
-                (daemon.notify_space(name, id, AlertKind::CleanupFailed, message)).await
+                (daemon
+                    .alerts()
+                    .notify_space(name, id, AlertKind::CleanupFailed, message))
+                .await
             }
-            None => daemon.notify(None, AlertKind::CleanupFailed, message).await,
+            None => {
+                daemon
+                    .alerts()
+                    .notify(None, AlertKind::CleanupFailed, message)
+                    .await
+            }
         }
     }
 }

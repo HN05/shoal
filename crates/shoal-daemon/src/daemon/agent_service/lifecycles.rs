@@ -1,14 +1,11 @@
 //! The lifecycles of workspaces, which an execution waits out and holds.
+use crate::daemon::Manager;
+use crate::model::Workspace;
+use crate::state::WorkspaceState;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Lifecycles;
-
-use crate::daemon::Manager;
-use crate::model::OpenedWorkspace;
-use crate::model::Workspace;
-use crate::state::WorkspaceState;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::lifecycle::Generation;
 
 impl Lifecycles for Manager {
@@ -59,16 +56,5 @@ impl Lifecycles for Manager {
 
     fn verify_worktree<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.verify_worktree(self, workspace))
-    }
-
-    fn reopen_workspace<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-    ) -> BoxFuture<'a, Result<OpenedWorkspace>> {
-        Box::pin(self.spaces.reopen_workspace(self, selector))
-    }
-
-    fn refresh_admitted<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
-        Box::pin(self.spaces.refresh_admitted(self, workspace))
     }
 }

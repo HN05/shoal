@@ -83,7 +83,7 @@ pub async fn register(
             format!("{error:#}"),
         ))
     };
-    let target = daemon.space(&space).await.map_err(refused)?;
+    let target = daemon.spaces().space(&space).await.map_err(refused)?;
     // A command that cannot reattach would stop with the daemon, so an exit
     // that waits for such commands holds new ones back, except the setup or
     // merge of an operation it already waits for.
@@ -96,9 +96,11 @@ pub async fn register(
     let tracks_agent = kind == ExecutionKind::Command && agent.is_some();
     let giver = caller.as_ref();
     if let Some(agent) = &agent {
-        (daemon.ensure_agent_held(giver, &space, &agent.mode, &agent.narrowing))
-            .await
-            .map_err(refused)?;
+        (daemon
+            .permissions()
+            .ensure_agent_held(giver, &space, &agent.mode, &agent.narrowing))
+        .await
+        .map_err(refused)?;
     }
     // An agent may meet a conversion in progress, of either kind of space.
     let admitted = match tracks_agent {
@@ -147,7 +149,7 @@ pub async fn register(
         Err(error) => {
             return Err(match error.downcast::<Undecided>() {
                 Ok(Undecided(request)) => {
-                    daemon.notify_approval(&request).await;
+                    daemon.approvals().notify_approval(&request).await;
                     Box::new(Body::ApprovalRequest(request))
                 }
                 Err(error) => refused(error),
@@ -224,7 +226,7 @@ async fn restart_watches(
     space: &crate::model::Space,
     stop: watch::Receiver<bool>,
 ) {
-    if let Err(error) = daemon.restart_watches(&space.id, stop).await {
+    if let Err(error) = daemon.links().restart_watches(&space.id, stop).await {
         log!("{}'s watches not restarted: {error:#}", space.name);
     }
 }

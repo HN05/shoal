@@ -155,7 +155,7 @@ impl Agents {
         let mut targets = self.store.read(running_workspaces).await?;
         let records = self.records.clone();
         let converting = (self.store)
-            .read(move |db| records.converting_to_workspaces(db))
+            .read(move |db| records.spaces().converting_to_workspaces(db))
             .await?;
         targets.extend(converting.iter().cloned());
         targets.extend(self.pending_restore_workspaces().await?);
@@ -164,7 +164,7 @@ impl Agents {
             targets.extend(self.agent_queue.waiting_command_spaces());
         }
         let cancels = launches == QueuedLaunches::Cancel;
-        let spaces = daemon.present_spaces().await?;
+        let spaces = daemon.spaces().present_spaces().await?;
         Ok((spaces.into_iter())
             .filter(|space| {
                 let settled = settled(space) || converting.contains(&space.id);
@@ -199,7 +199,7 @@ impl Agents {
     pub async fn check_stop(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         match workspace.preparation_waits {
             Some(_) => Ok(()),
-            None => daemon.check_lifecycle(&workspace.id).await,
+            None => daemon.lifecycles().check_lifecycle(&workspace.id).await,
         }
     }
 
@@ -217,7 +217,7 @@ impl Agents {
         acknowledge_unproven: bool,
         launches: QueuedLaunches,
     ) -> Result<StoppedSpace> {
-        if let Some(run) = (daemon.cancel_job_in(selector, JobStop::Stop)).await? {
+        if let Some(run) = (daemon.job_stops().cancel_job_in(selector, JobStop::Stop)).await? {
             return Ok(StoppedSpace {
                 cancelled_run: Some(run),
                 ..StoppedSpace::default()
@@ -262,8 +262,10 @@ impl Agents {
             return Ok(stopped);
         }
         if let UntrackedProcesses::Stop { requester } = stop.processes {
-            stopped.other_processes =
-                (daemon.stop_untracked_processes(selector, requester)).await?;
+            stopped.other_processes = (daemon
+                .processes()
+                .stop_untracked_processes(selector, requester))
+            .await?;
         }
         // A read that fails reports nothing saved rather than failing the stop.
         stopped.saved =
@@ -324,7 +326,7 @@ impl Agents {
             policy,
             keep,
         };
-        match daemon.space(selector).await?.into_workspace() {
+        match daemon.spaces().space(selector).await?.into_workspace() {
             Ok(workspace) => {
                 self.stop_workspace_executions(daemon, workspace, stopping)
                     .await
@@ -333,7 +335,10 @@ impl Agents {
                 // A stop that keeps the agent down until shoal resume keeps
                 // the agent tool taking its work over down too.
                 let holds = matches!(stopping.keep, Keep::LastSessions { .. });
-                daemon.stop_converting_agent(&chat.id, holds).await?;
+                daemon
+                    .conversions()
+                    .stop_converting_agent(&chat.id, holds)
+                    .await?;
                 let stopped = self.stop_and_keep(daemon, &chat.id, stopping).await;
                 release_stopped_leases(daemon, &chat.id, &chat.name).await;
                 stopped
@@ -355,7 +360,10 @@ impl Agents {
         // Setup is no agent's, so a workspace still preparing after a
         // conversion has only the converting agent to stop.
         if workspace.state == WorkspaceState::Preparing
-            && daemon.stop_converting_agent(&workspace.id, holds).await?
+            && daemon
+                .conversions()
+                .stop_converting_agent(&workspace.id, holds)
+                .await?
         {
             return Ok(Vec::new());
         }
@@ -368,12 +376,16 @@ impl Agents {
             return Ok(cancelled);
         }
         let reserved_state = daemon
+            .lifecycles()
             .reserve_lifecycle(&workspace.id, WorkspaceState::Stopping)
             .await?;
         let result = async {
             // Once reserved, so a conversion recorded meanwhile, which needs
             // a ready workspace, is found here.
-            daemon.stop_converting_agent(&workspace.id, holds).await?;
+            daemon
+                .conversions()
+                .stop_converting_agent(&workspace.id, holds)
+                .await?;
             self.stop_and_keep(daemon, &workspace.id, stopping).await
         }
         .await;
@@ -383,6 +395,7 @@ impl Agents {
             .err()
             .filter(|error| error.downcast_ref::<UnprovenStop>().is_none());
         daemon
+            .lifecycles()
             .set_state(
                 &workspace.id,
                 reserved_state,
@@ -439,7 +452,7 @@ impl Agents {
                 let id = id.to_owned();
                 let records = self.records.clone();
                 let waits = (self.store)
-                    .read(move |db| records.preparation_waits(db, &id))
+                    .read(move |db| records.setups().preparation_waits(db, &id))
                     .await?;
                 Ok(waits.map(|_| Vec::new()))
             }
@@ -566,7 +579,7 @@ impl Agents {
     /// visible process. A chat's directory is another's, which it does not
     /// tell apart.
     async fn ensure_directory_unused(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        let space = daemon.space(&SpaceSelector::id(id)).await?;
+        let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
         let Some(workspace) = space.worktree() else {
             return Ok(());
         };
@@ -606,7 +619,7 @@ impl Agents {
         request: &StopRequest,
         protected: Protected,
     ) -> Result<()> {
-        daemon.hand_over_before_removal(id).await?;
+        daemon.conversions().hand_over_before_removal(id).await?;
         self.stop_recorded_executions(daemon, id, policy, request, protected)
             .await
     }
@@ -737,7 +750,7 @@ impl Agents {
 /// Release the leases held in the space `id` named `name`, or by its agent,
 /// that its stop ended. A failure is logged.
 async fn release_stopped_leases(daemon: &dyn Daemon, id: &SpaceId, name: &SpaceName) {
-    if let Err(error) = daemon.release_ended_leases_of(id).await {
+    if let Err(error) = daemon.leases().release_ended_leases_of(id).await {
         log!("leases of the agents stopped in {name} not released: {error:#}");
     }
 }

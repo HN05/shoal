@@ -149,7 +149,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Vec<shoal_daemon_base::alerts::Alert>> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         Ok(self.unread_messages(&space.id).await?.alerts)
     }
 
@@ -174,10 +174,14 @@ impl Agents {
         leftovers: &[u32],
     ) -> Result<()> {
         daemon
+            .links()
             .acknowledge_item_updates(selector, deliveries)
             .await?;
         (self.mark_agent_messages_delivered(daemon, selector, messages)).await?;
-        daemon.acknowledge_leftovers(selector, leftovers).await
+        daemon
+            .processes()
+            .acknowledge_leftovers(selector, leftovers)
+            .await
     }
 
     /// Mark exactly these alerts read once the agent of the space
@@ -188,7 +192,7 @@ impl Agents {
         selector: &SpaceSelector,
         alerts: Vec<MarkedAlert>,
     ) -> Result<()> {
-        let space = daemon.space(selector).await?.id.clone();
+        let space = daemon.spaces().space(selector).await?.id.clone();
         self.store
             .write(move |tx| {
                 for alert in alerts {

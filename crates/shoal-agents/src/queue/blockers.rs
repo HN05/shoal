@@ -116,7 +116,7 @@ fn space(
     selector: &str,
 ) -> Result<(BlockerKind, String)> {
     let selected = match SpaceSelector::parse(selector) {
-        Ok(selector) => records.selected_space(db, &selector)?,
+        Ok(selector) => records.spaces().selected_space(db, &selector)?,
         Err(_) => None,
     };
     if let Some(id) = selected
@@ -306,7 +306,11 @@ impl Agents {
             BlockerKind::Issue => {
                 let (url, records) = (target.clone(), self.records.clone());
                 let linked = (self.store)
-                    .read(move |db| records.issue_workspaces(db, repository.as_ref(), &url))
+                    .read(move |db| {
+                        records
+                            .links()
+                            .issue_workspaces(db, repository.as_ref(), &url)
+                    })
                     .await?;
                 self.issue_progress(daemon, target, linked).await
             }
@@ -340,7 +344,7 @@ impl Agents {
     /// A chat is done once it records completion; one removed leaves
     /// nothing to wait for.
     async fn chat_progress(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Progress> {
-        Ok(match daemon.find_space(id).await? {
+        Ok(match daemon.spaces().find_space(id).await? {
             Some(chat) if chat.completion.is_some() => Progress::Complete,
             Some(chat) => Progress::Waiting(chat.name.into()),
             None => Progress::Complete,
@@ -382,12 +386,12 @@ impl Agents {
     ) -> Result<Progress> {
         // Only a workspace on a branch records completions.
         let (Some(completion), Some(branch)) = (
-            daemon.completion(&workspace.id).await?,
+            daemon.completions().completion(&workspace.id).await?,
             workspace.branch().cloned(),
         ) else {
             return Ok(Progress::Waiting(workspace.name.into()));
         };
-        match daemon.current_head(&workspace).await {
+        match daemon.links().current_head(&workspace).await {
             Ok(head) if head == completion.head => Ok(Progress::Done(Done {
                 name: workspace.name.into(),
                 branch,

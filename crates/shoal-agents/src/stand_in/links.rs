@@ -1,0 +1,57 @@
+//! The updates a test makes wait for the agents of spaces.
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::{Absent, callers::Caller};
+use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::{Relation, Workspace};
+use shoal_protocol::space_names::SpaceSelector;
+use shoal_refs::CommitId;
+use tokio::sync::watch;
+
+use super::Recorded;
+use crate::daemon::Links;
+
+impl Links for Recorded {
+    fn updates_waiting<'a>(&'a self, space: &'a SpaceSelector) -> BoxFuture<'a, Result<bool>> {
+        let updated = (self.updated.lock().unwrap().iter()).any(|id| space.given_id() == Some(id));
+        Box::pin(async move { Ok(updated) })
+    }
+
+    fn settle_agent(&self, _: &SpaceId) {}
+
+    fn acknowledge_item_updates<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        deliveries: Vec<String>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.acknowledge_item_updates(selector, deliveries)
+    }
+
+    fn agent_updates_recorded<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Absent.agent_updates_recorded(id)
+    }
+
+    fn restart_watches<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        stop: watch::Receiver<bool>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.restart_watches(id, stop)
+    }
+
+    fn current_head<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, Result<CommitId>> {
+        Absent.current_head(workspace)
+    }
+
+    fn link_item<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        kind: LinkKind,
+        item: &'a ItemInput,
+        relation: Relation,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
+        Absent.link_item(selector, kind, item, relation, caller)
+    }
+}

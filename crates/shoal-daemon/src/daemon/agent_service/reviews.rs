@@ -1,8 +1,7 @@
 //! The local reviews an execution may queue.
+use crate::daemon::Manager;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Reviews;
-
-use crate::daemon::Manager;
 
 impl Reviews for Manager {
     fn queue_unreviewed(&self, refusal: anyhow::Error) -> BoxFuture<'_, anyhow::Error> {

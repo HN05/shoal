@@ -223,7 +223,10 @@ impl Waiting<'_> {
         agents.queue_agent_restore(daemon, execution_id).await?;
         await_stopped(agents, daemon, execution_id, workspace_id, stopped, notices).await?;
         // Every process the agent left has stopped writing.
-        daemon.checkpoint_after_agent(workspace_id).await;
+        daemon
+            .checkpoints()
+            .checkpoint_after_agent(workspace_id)
+            .await;
         let link = agents.agent_queue.link_restore(execution_id);
         admit_restore(agents, daemon, &link, workspace_id, hold)
             .await
@@ -330,7 +333,7 @@ async fn restart_once_stopped(
         action = interrupted(agents, daemon, execution_id, incoming, stop) => return action,
         ready = async {
             await_stopped(agents, daemon, execution_id, workspace_id, stopped, notices).await?;
-            daemon.checkpoint_after_agent(workspace_id).await;
+            daemon.checkpoints().checkpoint_after_agent(workspace_id).await;
             anyhow::Ok(())
         } => ready,
     };
@@ -576,7 +579,7 @@ impl Resumes<'_> {
             workspace_id,
             ..
         } = self;
-        let ports = daemon.reserved_ports(workspace_id).await?;
+        let ports = daemon.leases().reserved_ports(workspace_id).await?;
         let (claim, narrowing) = self.saved_narrowing().await?;
         if !agents
             .resume_agent_execution(daemon, execution_id, grant)
