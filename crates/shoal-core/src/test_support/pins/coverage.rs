@@ -149,6 +149,11 @@ impl Taken<'_> {
                     }
                     None => {
                         self.parts.insert(absent);
+                        // An absent property reads as its default, which a
+                        // field serde leaves out at its default never writes.
+                        if let Some(default) = subschema.get("default") {
+                            self.walk(&property_at(at, property), subschema, default)?;
+                        }
                     }
                 }
             }

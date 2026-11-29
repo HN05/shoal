@@ -242,3 +242,43 @@ fn a_sample_that_reads_back_as_other_json_fails() -> Result<()> {
     );
     Ok(())
 }
+
+/// A setting serde leaves out at its default, as many records keep one.
+#[derive(Serialize, Deserialize, JsonSchema, Default, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Reach {
+    #[default]
+    Sole,
+    Shared,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Claimed {
+    #[serde(default, skip_serializing_if = "is_sole")]
+    #[schemars(extend("default" = "sole"))]
+    reach: Reach,
+}
+
+fn is_sole(reach: &Reach) -> bool {
+    *reach == Reach::Sole
+}
+
+#[test]
+fn a_default_serde_leaves_out_counts_as_taken_where_a_sample_omits_it() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let samples = [
+        Claimed {
+            reach: Reach::Shared,
+        },
+        Claimed { reach: Reach::Sole },
+    ];
+    pins(dir.path(), true).check("claimed", &samples)?;
+    let error = failure(
+        dir.path(),
+        &[Claimed {
+            reach: Reach::Shared,
+        }],
+    );
+    assert!(error.contains("`reach` absent"), "{error}");
+    Ok(())
+}
