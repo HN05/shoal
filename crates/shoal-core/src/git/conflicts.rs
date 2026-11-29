@@ -41,9 +41,40 @@ pub async fn changed_on_both_sides(
         .collect())
 }
 
+/// The paths that differ between two commits, and those of them the later
+/// commit deleted, which a directory rename moves away.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ChangedPaths {
+    pub paths: Vec<String>,
+    pub deleted: Vec<String>,
+}
+
 /// The paths that differ between the commits `from` and `to`.
-pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<Vec<String>> {
-    changed_paths(repo, from, to, &[]).await
+pub async fn changed_between(repo: &Path, from: &str, to: &str) -> Result<ChangedPaths> {
+    let args = [
+        "diff",
+        "--name-status",
+        "--no-renames",
+        "-z",
+        from,
+        to,
+        "--",
+    ];
+    let output = git::run_isolated(repo, &args).await?;
+    Ok(changed_paths_of(&output))
+}
+
+/// The paths of `--name-status -z` output, each after its status.
+fn changed_paths_of(output: &str) -> ChangedPaths {
+    let mut changed = ChangedPaths::default();
+    let mut fields = output.split('\0').filter(|field| !field.is_empty());
+    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+        if status == "D" {
+            changed.deleted.push(path.to_owned());
+        }
+        changed.paths.push(path.to_owned());
+    }
+    changed
 }
 
 /// Every path when `patterns` is empty.

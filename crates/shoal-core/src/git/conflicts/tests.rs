@@ -21,15 +21,18 @@ async fn a_conflicted_merge_lists_its_conflicted_paths() {
 }
 
 #[tokio::test]
-async fn the_paths_two_commits_differ_in_are_listed() {
+async fn the_paths_two_commits_differ_in_are_listed_with_those_deleted() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");
     let start = git(&repo, &["rev-parse", "HEAD"]);
     fs::create_dir(repo.join("src")).unwrap();
     fs::write(repo.join("src/work"), "work\n").unwrap();
     commit(&repo, "src/work");
-    let paths = super::changed_between(&repo, start.trim(), "HEAD")
+    git(&repo, &["rm", "-q", "tracked"]);
+    commit(&repo, "tracked");
+    let changed = super::changed_between(&repo, start.trim(), "HEAD")
         .await
         .unwrap();
-    assert_eq!(paths, ["src/work"]);
+    assert_eq!(changed.paths, ["src/work", "tracked"]);
+    assert_eq!(changed.deleted, ["tracked"]);
 }

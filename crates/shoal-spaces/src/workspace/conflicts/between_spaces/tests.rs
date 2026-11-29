@@ -1,12 +1,12 @@
-use std::fs;
+use std::{fs, path::Path};
 
 use shoal_core::config::repo::local_config_path;
-use shoal_core::test_support::commit;
+use shoal_core::test_support::{commit, git, git_with_identity};
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
 
 use super::{Checked, Outcome};
 use crate::{
-    model::Workspace,
+    model::{Repository, Workspace},
     stand_in::{CONFIG, Fixture, watches::Queued},
     workspace_files::Attacher,
 };
@@ -24,12 +24,13 @@ struct Pair {
 }
 
 async fn pair(config: &str) -> Pair {
-    pair_around(config, None).await
+    pair_around(config, &[], None).await
 }
 
-/// [`pair`] with `between`, a file and its text, committed on the default
-/// branch after `older` started and before `younger` did.
-async fn pair_around(config: &str, between: Option<(&str, &str)>) -> Pair {
+/// [`pair`] with `before`, files and their text committed on the default
+/// branch before either workspace started, and `between`, one committed
+/// after `older` started and before `younger` did.
+async fn pair_around(config: &str, before: &[(&str, &str)], between: Option<(&str, &str)>) -> Pair {
     let queued = Queued::default();
     let watches = queued.clone();
     let fixture = Fixture::supplying(CONFIG, move |supplied| {
@@ -38,9 +39,10 @@ async fn pair_around(config: &str, between: Option<(&str, &str)>) -> Pair {
     })
     .await;
     let repository = fixture.repository("repo").await;
-    let path = local_config_path(&repository.workspaces_dir);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, config).unwrap();
+    configure(&repository, config);
+    for (file, text) in before {
+        commit_file(&repository.path, file, text);
+    }
     let create = async |branch: &str| {
         (fixture.create_workspace(&repository.id, branch.into(), None, None, None))
             .await
@@ -48,8 +50,7 @@ async fn pair_around(config: &str, between: Option<(&str, &str)>) -> Pair {
     };
     let older = create("older").await;
     if let Some((file, text)) = between {
-        fs::write(repository.path.join(file), text).unwrap();
-        commit(&repository.path, file);
+        commit_file(&repository.path, file, text);
     }
     let younger = create("younger").await;
     // A later second tells the younger apart, whatever the clock read.
@@ -73,11 +74,22 @@ async fn set_started_at(fixture: &Fixture, workspace: &Workspace, at: i64) {
         .unwrap();
 }
 
-fn change(workspace: &Workspace, file: &str, text: &str) {
-    let path = workspace.path.join(file);
+/// Write the repository's local config.
+fn configure(repository: &Repository, config: &str) {
+    let path = local_config_path(&repository.workspaces_dir);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, config).unwrap();
+}
+
+fn commit_file(checkout: &Path, file: &str, text: &str) {
+    let path = checkout.join(file);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
-    commit(&workspace.path, file);
+    commit(checkout, file);
+}
+
+fn change(workspace: &Workspace, file: &str, text: &str) {
+    commit_file(&workspace.path, file, text);
 }
 
 async fn check(fixture: &Fixture) -> Vec<Checked> {
@@ -271,7 +283,7 @@ async fn a_branch_that_forked_later_carries_the_default_branch_s_changes() {
         queued,
         older,
         younger,
-    } = pair_around(ON, Some(("tracked", "main\n"))).await;
+    } = pair_around(ON, &[], Some(("tracked", "main\n"))).await;
     change(&older, "tracked", "older\n");
     change(&younger, "younger", "younger\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
@@ -300,6 +312,7 @@ async fn a_file_conflicts_with_a_directory_of_its_name() {
 async fn of_two_started_in_the_same_second_exactly_one_stacks() {
     let Pair {
         fixture,
+        queued,
         older,
         younger,
     } = pair(ON).await;
@@ -307,9 +320,23 @@ async fn of_two_started_in_the_same_second_exactly_one_stacks() {
     change(&older, "tracked", "older\n");
     change(&younger, "tracked", "younger\n");
     check(&fixture).await;
-    let stacks = [reported(&fixture, &older), reported(&fixture, &younger)]
+    let stacks = [reported(&queued, &older), reported(&queued, &younger)]
         .iter()
         .filter(|messages| messages[0].contains("This workspace started later"))
         .count();
     assert_eq!(stacks, 1);
+}
+
+#[tokio::test]
+async fn a_file_added_where_the_other_side_renamed_its_directory_conflicts() {
+    let Pair {
+        fixture,
+        queued: _,
+        older,
+        younger,
+    } = pair_around(ON, &[("old/a", "a\n")], None).await;
+    git(&older.path, &["mv", "old", "new"]);
+    git_with_identity(&older.path, &["commit", "-qm", "Rename old"]);
+    change(&younger, "old/b", "b\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }
