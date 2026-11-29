@@ -11,12 +11,13 @@ use super::EXIT_BUSY;
 use crate::client::{leases::RefusalCode, output::acquisition::NotAcquired};
 use crate::{
     cli::{
-        args::approvals::ApprovalsArgs,
-        context::Context,
+        args::approvals::{ApprovalsArgs, WithdrawArgs},
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
         output::{Palette, Style},
         ui::{self, Cell},
     },
-    client::approvals,
+    client::{approvals, output::approvals::Approvals},
 };
 use shoal_protocol::protocol::operations::OperationRef;
 use shoal_protocol::space_names::SpaceSelector;
@@ -27,7 +28,17 @@ use shoal_protocol::{
     item_numbers::ItemNumber,
 };
 
-pub(super) async fn run(ctx: &Context, args: ApprovalsArgs) -> Result<i32> {
+impl LeafCommand for ApprovalsArgs {
+    const PATH: &'static [&'static str] = &["approvals"];
+    type Output = Approvals;
+}
+
+impl LeafCommand for WithdrawArgs {
+    const PATH: &'static [&'static str] = &["approvals", "withdraw"];
+    type Output = ApprovalRequest;
+}
+
+pub(super) async fn run(ctx: &CommandContext<ApprovalsArgs>, args: ApprovalsArgs) -> Result<i32> {
     let details = decision_details(&args)?;
     if args.approve || args.deny {
         return decide(ctx, args.number, args.approve, details).await;
@@ -60,7 +71,7 @@ fn decision_details(args: &ApprovalsArgs) -> Result<ProposalDecision> {
     })
 }
 
-async fn show(ctx: &Context, number: ItemNumber) -> Result<i32> {
+async fn show(ctx: &CommandContext<ApprovalsArgs>, number: ItemNumber) -> Result<i32> {
     show_request(ctx, numbered(ctx, number).await?).await
 }
 
@@ -68,29 +79,41 @@ async fn numbered(ctx: &Context, number: ItemNumber) -> Result<Box<ApprovalReque
     approvals::show(&ctx.paths, number).await
 }
 
-pub(super) async fn show_request(ctx: &Context, request: Box<ApprovalRequest>) -> Result<i32> {
+async fn show_request(
+    ctx: &CommandContext<ApprovalsArgs>,
+    request: Box<ApprovalRequest>,
+) -> Result<i32> {
     if ctx.interactive_output() && request.status == DecisionStatus::Pending {
-        return prompt_decision(ctx, request).await;
+        if let Some(decided) = prompt_decision(ctx, request).await? {
+            ctx.emit(&decided_message(&decided), &*decided)?;
+        }
+        return Ok(0);
     }
-    ctx.show(&request, |request| print_details(ctx, request))?;
+    ctx.show(&*request, |request| print_details(ctx, request))?;
     Ok(0)
 }
 
-async fn prompt_decision(ctx: &Context, request: Box<ApprovalRequest>) -> Result<i32> {
+/// Ask whether to approve `request` and submit the answer, returning the
+/// decided request; `None` when this process does not decide it.
+async fn prompt_decision(
+    ctx: &Context,
+    request: Box<ApprovalRequest>,
+) -> Result<Option<Box<ApprovalRequest>>> {
     ensure_scope_token(ctx)?;
     print_details(ctx, &request);
     if !can_decide(ctx, &request).await? {
-        return Ok(0);
+        return Ok(None);
     }
     let approve = prompt_decision_answer(ctx)?;
-    submit(
+    let decided = submit(
         ctx,
         request.number,
         approve,
         Some(request),
         ProposalDecision::default(),
     )
-    .await
+    .await?;
+    Ok(Some(decided))
 }
 
 /// Whether this process decides `request`: the user any, a scoped process
@@ -236,8 +259,8 @@ fn settings(specification: &Specification) -> String {
 
 /// Approve or deny a request, choosing among pending ones when no number is
 /// given. Only proposals take `details`.
-pub(super) async fn decide(
-    ctx: &Context,
+async fn decide(
+    ctx: &CommandContext<ApprovalsArgs>,
     number: Option<ItemNumber>,
     approve: bool,
     details: ProposalDecision,
@@ -258,7 +281,9 @@ pub(super) async fn decide(
             (picked.number, Some(Box::new(picked)))
         }
     };
-    submit(ctx, number, approve, shown, details).await
+    let decided = submit(ctx, number, approve, shown, details).await?;
+    ctx.emit(&decided_message(&decided), &*decided)?;
+    Ok(0)
 }
 
 /// Approve or deny the pending request `number` created at `created_at`,
@@ -279,19 +304,22 @@ pub(super) async fn decide_listed(
                 && request.status == DecisionStatus::Pending
         })
         .with_context(|| format!("approval request {number} changed since it was listed"))?;
-    prompt_decision(ctx, Box::new(request)).await
+    if let Some(decided) = prompt_decision(ctx, Box::new(request)).await? {
+        ctx.emit(&decided_message(&decided), &decided)?;
+    }
+    Ok(0)
 }
 
 /// Send the decision on request `number`, which `shown` names when the
-/// user chose it from a list, so a request reusing its number is refused.
-/// Only proposals take `details`.
-pub(super) async fn submit(
+/// user chose it from a list, so a request reusing its number is refused,
+/// and return the decided request. Only proposals take `details`.
+async fn submit(
     ctx: &Context,
     number: ItemNumber,
     approve: bool,
     shown: Option<Box<ApprovalRequest>>,
     details: ProposalDecision,
-) -> Result<i32> {
+) -> Result<Box<ApprovalRequest>> {
     let env = crate::env::without_secrets();
     let mut request = approvals::decide(&ctx.paths, number, approve, shown, details, env).await?;
     // An approved push runs in an operation whose end decides the request,
@@ -306,16 +334,19 @@ pub(super) async fn submit(
     for warning in &request.warnings {
         eprintln!("{warning}");
     }
-    let message = match &request.url {
-        Some(url) => format!("{}\n  {url}", outcome(&request)),
-        None => outcome(&request),
-    };
-    ctx.emit(&message, &request)?;
-    Ok(0)
+    Ok(request)
+}
+
+/// What a decision on `request` prints: its outcome and the item it opened.
+fn decided_message(request: &ApprovalRequest) -> String {
+    match &request.url {
+        Some(url) => format!("{}\n  {url}", outcome(request)),
+        None => outcome(request),
+    }
 }
 
 async fn escalate(
-    ctx: &Context,
+    ctx: &CommandContext<ApprovalsArgs>,
     number: ItemNumber,
     shown: Option<Box<ApprovalRequest>>,
 ) -> Result<i32> {
@@ -328,7 +359,7 @@ async fn escalate(
     };
     ctx.emit(
         &format!("Passed approval {} to {decider}", request.number),
-        &request,
+        &*request,
     )?;
     Ok(0)
 }
@@ -342,14 +373,17 @@ pub(super) fn ensure_scope_token(ctx: &Context) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn withdraw(ctx: &Context, number: ItemNumber) -> Result<i32> {
+pub(super) async fn withdraw<C: Prints<ApprovalRequest>>(
+    ctx: &CommandContext<C>,
+    number: ItemNumber,
+) -> Result<i32> {
     let space = numbered(ctx, number).await?.space_id;
     let request = approvals::withdraw(&ctx.paths, SpaceSelector::id(&space), number).await?;
-    ctx.emit(&outcome(&request), &request)?;
+    ctx.emit(&outcome(&request), &*request)?;
     Ok(0)
 }
 
-pub(super) async fn list(ctx: &Context, space: Option<SpaceSelector>) -> Result<i32> {
+async fn list(ctx: &CommandContext<ApprovalsArgs>, space: Option<SpaceSelector>) -> Result<i32> {
     let requests = list_requests(ctx, space.clone()).await?;
     if ctx.interactive_output() && !requests.is_empty() {
         return picker::pick_and_open(ctx, space, requests).await;

@@ -140,8 +140,24 @@ its meaning.
 
 With `--json`, a command prints only types that `shoal-client` marks as
 output. A program that runs `shoal --json` thus parses the output with the
-library's types. A development build checks that the output reads back as its
-type.
+library's types.
+
+Each leaf command declares what it prints through the type of its arguments.
+Dispatch hands its handler a context typed by the command, which prints only
+that type or what converts into it, so printing another type fails to
+compile. A command that prints several types declares an untagged enum of
+them in `shoal-client`, and a streaming command such as `log` declares the
+type of one line. A development build checks that the output reads back as
+the declared type.
+
+Golden files pin each command's output, named by its path, such as
+`output/approvals/withdraw`: its JSON Schema and samples that take every part
+of it. A change to the shape fails the test that names the command. The
+commands of `shoal internal` are marked as wire instead, since only Shoal
+processes of the same release read them. The JSON error, which every command
+prints the same way, has one pin. A test walks the command tree and refuses a
+leaf command that is neither pinned nor wire, apart from a list of commands
+that do not declare their output yet.
 
 `shoal shell` prints text in every format, because a shell reads it, not a
 program. An agent's shell inherits `SHOAL_OUTPUT=json` and must still load

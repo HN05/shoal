@@ -27,7 +27,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -
             spaces::list(&ctx, &filter, chats).await
         }
         SpaceCommand::Status { space, item } => spaces::status(&ctx, space, item).await,
-        SpaceCommand::Log(args) => log::run(&ctx, args).await,
+        SpaceCommand::Log(args) => log::run(&ctx.typed(&args), args).await,
         SpaceCommand::Rename {
             space,
             name: Some(name),

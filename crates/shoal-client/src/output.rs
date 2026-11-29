@@ -8,6 +8,7 @@ use serde::{Serialize, de::DeserializeOwned};
 pub mod acquisition;
 pub mod agents;
 pub mod alerts;
+pub mod approvals;
 pub mod batch;
 pub mod catalog;
 pub mod cleanup;
@@ -79,9 +80,17 @@ pub use outputs;
 /// `value` as one line of JSON. A development build checks that it reads
 /// back as its type, as a program reading the output parses it.
 pub fn json<T: Output + ?Sized>(value: &T) -> serde_json::Result<String> {
+    json_read_as::<T::Owned>(value)
+}
+
+/// `value` as one line of JSON, which a development build checks reads back
+/// as `R`: the type a command declares it prints.
+pub fn json_read_as<R: Serialize + DeserializeOwned>(
+    value: &(impl Serialize + ?Sized),
+) -> serde_json::Result<String> {
     let text = serde_json::to_string(value)?;
     if cfg!(debug_assertions) {
-        let parsed: T::Owned = serde_json::from_str(&text)
+        let parsed: R = serde_json::from_str(&text)
             .unwrap_or_else(|error| panic!("output does not read back: {error}: {text}"));
         assert_eq!(
             serde_json::to_value(&parsed)?,

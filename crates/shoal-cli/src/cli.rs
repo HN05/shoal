@@ -9,6 +9,7 @@ pub(crate) mod entry;
 mod everywhere;
 mod help;
 pub mod internal;
+mod leaf;
 pub mod list_status;
 pub mod output;
 mod progress;

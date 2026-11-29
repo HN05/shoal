@@ -54,10 +54,13 @@ pub struct ApprovalsArgs {
 #[command(defer = true)]
 pub enum ApprovalsCommand {
     /// Withdraw a pending request the space's agent no longer needs.
-    Withdraw {
-        /// Request number, such as 3.2.
-        number: ItemNumber,
-    },
+    Withdraw(WithdrawArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WithdrawArgs {
+    /// Request number, such as 3.2.
+    pub number: ItemNumber,
 }
 
 /// What a picker key decides.

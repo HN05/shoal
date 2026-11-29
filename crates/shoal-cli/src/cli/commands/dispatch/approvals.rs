@@ -12,7 +12,9 @@ pub(in crate::cli::commands) async fn run(
     args: ApprovalsArgs,
 ) -> Result<i32> {
     match command {
-        Some(ApprovalsCommand::Withdraw { number }) => approvals::withdraw(&ctx, number).await,
-        None => approvals::run(&ctx, args).await,
+        Some(ApprovalsCommand::Withdraw(args)) => {
+            approvals::withdraw(&ctx.typed(&args), args.number).await
+        }
+        None => approvals::run(&ctx.typed(&args), args).await,
     }
 }

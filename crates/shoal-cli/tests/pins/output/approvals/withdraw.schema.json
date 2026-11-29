@@ -1,0 +1,1192 @@
+{
+  "$defs": {
+    "ActionSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "Agent": {
+      "type": "string"
+    },
+    "Attachment": {
+      "properties": {
+        "alt": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "alt"
+      ],
+      "type": "object"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "ConflictPolicy": {
+      "enum": [
+        "auto",
+        "suggest"
+      ],
+      "type": "string"
+    },
+    "DecisionStatus": {
+      "enum": [
+        "pending",
+        "approved",
+        "denied",
+        "outdated",
+        "withdrawn"
+      ],
+      "type": "string"
+    },
+    "Definition": {
+      "properties": {
+        "capacity": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResourceConfig"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "capacity",
+        "reason",
+        "resources"
+      ],
+      "type": "object"
+    },
+    "Edit": {
+      "properties": {
+        "add_assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "add_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "add_reviewers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "body": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "milestone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MilestoneChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remove_assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_reviewers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "base",
+        "add_labels",
+        "remove_labels",
+        "add_reviewers",
+        "remove_reviewers",
+        "add_assignees",
+        "remove_assignees",
+        "milestone",
+        "draft",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "type": "object"
+    },
+    "GateStep": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "deciding",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "allowed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "state": {
+              "const": "unapplied",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "state": {
+              "const": "unjudged",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "state": {
+              "const": "escalated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "reason",
+            "rule"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HoldSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "hold": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hold"
+      ],
+      "type": "object"
+    },
+    "IssueSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duplicates": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "type": "array"
+        },
+        "follow_up": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue": {
+          "$ref": "#/$defs/NewIssue"
+        },
+        "link": {
+          "type": "boolean"
+        },
+        "repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposedAt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "issue",
+        "link"
+      ],
+      "type": "object"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "Lifetime": {
+      "enum": [
+        "lease",
+        "workspace"
+      ],
+      "type": "string"
+    },
+    "LockMode": {
+      "enum": [
+        "permit",
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
+    "MergeMethod": {
+      "enum": [
+        "merge",
+        "rebase",
+        "squash"
+      ],
+      "type": "string"
+    },
+    "MergePush": {
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "remote",
+        "reference"
+      ],
+      "type": "object"
+    },
+    "MergeSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "changed_on_both_sides": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergePush"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unpushed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "branch",
+        "head",
+        "method"
+      ],
+      "type": "object"
+    },
+    "MilestoneChange": {
+      "oneOf": [
+        {
+          "enum": [
+            "clear"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "set": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "set"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "NewIssue": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "body": {
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "labels",
+        "assignees",
+        "milestone",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "NewPull": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "base": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "body": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "head_repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "head",
+        "base",
+        "draft",
+        "labels",
+        "reviewers",
+        "assignees",
+        "milestone",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "PortSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "env": {
+          "type": "string"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/ConflictPolicy"
+        },
+        "preferred": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "range": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "env",
+        "on_conflict",
+        "preferred",
+        "range"
+      ],
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "device": {
+          "type": "string"
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        },
+        "runtime": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "device",
+        "runtime"
+      ],
+      "type": "object"
+    },
+    "ProposedAt": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "branch",
+        "commit"
+      ],
+      "type": "object"
+    },
+    "PullSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "follow_up": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pull": {
+          "$ref": "#/$defs/NewPull"
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PushSpecification"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "pull",
+        "commit"
+      ],
+      "type": "object"
+    },
+    "PushSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "destination": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "replaces": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "remote",
+        "destination"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RepositoryView": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "type": "object"
+    },
+    "ResourceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "capacity": {
+          "default": 1,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind",
+          "default": "semaphore"
+        },
+        "reason": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "kind",
+        "capacity",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "ResourceKind": {
+      "enum": [
+        "semaphore",
+        "rwlock",
+        "repo"
+      ],
+      "type": "string"
+    },
+    "ResourceSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/Definition"
+        },
+        "member": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/LockMode"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "definition",
+        "member",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "SecretSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        }
+      },
+      "required": [
+        "value",
+        "tools"
+      ],
+      "type": "object"
+    },
+    "SimulatorSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "clean": {
+          "type": "boolean"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        }
+      },
+      "required": [
+        "clean",
+        "profile"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Specification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceSpecification"
+        },
+        {
+          "$ref": "#/$defs/PortSpecification"
+        },
+        {
+          "$ref": "#/$defs/SimulatorSpecification"
+        },
+        {
+          "$ref": "#/$defs/SecretSpecification"
+        },
+        {
+          "$ref": "#/$defs/MergeSpecification"
+        },
+        {
+          "$ref": "#/$defs/UnmergeSpecification"
+        },
+        {
+          "$ref": "#/$defs/IssueSpecification"
+        },
+        {
+          "$ref": "#/$defs/PullSpecification"
+        },
+        {
+          "$ref": "#/$defs/PushSpecification"
+        },
+        {
+          "$ref": "#/$defs/HoldSpecification"
+        },
+        {
+          "$ref": "#/$defs/ActionSpecification"
+        }
+      ]
+    },
+    "Target": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "UnmergeSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "merge": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "result": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "source": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "merge",
+        "branch",
+        "source",
+        "result"
+      ],
+      "type": "object"
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "env": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "env"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "on": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "cmd"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "active": {
+      "type": "boolean"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "decided_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decider": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "gate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GateStep"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "item": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "key": {
+      "type": "string"
+    },
+    "lifetime": {
+      "$ref": "#/$defs/Lifetime"
+    },
+    "name": {
+      "type": "string"
+    },
+    "number": {
+      "type": "string"
+    },
+    "operation": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "repository_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "routed": {
+      "type": "boolean"
+    },
+    "space": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "space_number": {
+      "$ref": "#/$defs/SpaceNumber"
+    },
+    "space_removed": {
+      "type": "boolean"
+    },
+    "specification": {
+      "$ref": "#/$defs/Specification"
+    },
+    "status": {
+      "$ref": "#/$defs/DecisionStatus"
+    },
+    "target": {
+      "$ref": "#/$defs/Target"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "space_number",
+    "item",
+    "number",
+    "space_id",
+    "space",
+    "target",
+    "name",
+    "specification",
+    "lifetime",
+    "reason",
+    "status",
+    "created_at",
+    "decided_at",
+    "active"
+  ],
+  "title": "ApprovalRequest",
+  "type": "object"
+}

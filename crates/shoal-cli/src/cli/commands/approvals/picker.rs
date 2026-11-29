@@ -2,11 +2,11 @@
 use anyhow::{Context as _, Result, ensure};
 use sha2::{Digest as _, Sha256};
 
-use super::{about, ensure_scope_token, list_requests, show_request, submit};
+use super::{about, decided_message, ensure_scope_token, list_requests, show_request, submit};
 use crate::{
     cli::{
-        args::approvals::Decision,
-        context::Context,
+        args::approvals::{ApprovalsArgs, Decision},
+        context::{CommandContext, Context},
         internal,
         output::{Palette, Style},
         ui::{self, Entries, WidthLimit},
@@ -19,7 +19,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// Open the chosen request; Ctrl-A approves and Ctrl-D denies the
 /// highlighted one in place, with the outcome shown in the list.
 pub(super) async fn pick_and_open(
-    ctx: &Context,
+    ctx: &CommandContext<ApprovalsArgs>,
     space: Option<SpaceSelector>,
     requests: Vec<ApprovalRequest>,
 ) -> Result<i32> {
@@ -48,14 +48,16 @@ pub(in crate::cli::commands) async fn decide_row(
     ensure_scope_token(ctx)?;
     let request = displayed(ctx, row).await?;
     let approve = decision == Decision::Approve;
-    submit(
+    let decided = submit(
         ctx,
         request.number,
         approve,
         Some(Box::new(request)),
         ProposalDecision::default(),
     )
-    .await
+    .await?;
+    ctx.emit(&decided_message(&decided), &decided)?;
+    Ok(0)
 }
 
 fn choose(

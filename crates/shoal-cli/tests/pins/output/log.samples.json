@@ -1,0 +1,2678 @@
+[
+  {
+    "base_ref": "refs/heads/main",
+    "base_workspace": {
+      "branch": "main",
+      "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "name": "Base"
+    },
+    "branch": "fix-login",
+    "cause": "manual",
+    "created_at": 1795900101,
+    "error": null,
+    "id": 101,
+    "kind": "created",
+    "name": "Fix login",
+    "parent": {
+      "branch": "child",
+      "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "kind": "workspace",
+      "name": "Child"
+    },
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "base_ref": null,
+    "base_workspace": null,
+    "cause": "idle",
+    "created_at": 1795900102,
+    "error": null,
+    "id": 102,
+    "kind": "created",
+    "name": "Plan",
+    "parent": {
+      "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "kind": "chat",
+      "name": "Plan"
+    },
+    "repository_id": null,
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "chat",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "issue",
+    "created_at": 1795900103,
+    "error": null,
+    "id": 103,
+    "kind": "ready",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "pr",
+    "created_at": 1795900104,
+    "error": "setup exited with status 1",
+    "id": 104,
+    "kind": "setup_failed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "completion",
+    "created_at": 1795900105,
+    "error": null,
+    "id": 105,
+    "kind": "completed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "missing_directory",
+    "created_at": 1795900106,
+    "error": null,
+    "id": 106,
+    "kind": "undone",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "disk_space",
+    "created_at": 1795900107,
+    "error": null,
+    "id": 107,
+    "kind": "removal_started",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "merged",
+    "created_at": 1795900108,
+    "error": null,
+    "id": 108,
+    "kind": "removed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "removed",
+    "created_at": 1795900109,
+    "error": null,
+    "id": 109,
+    "kind": "retained",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": null,
+    "cause": "parent",
+    "created_at": 1795900110,
+    "error": null,
+    "id": 110,
+    "kind": "branch_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "repository",
+    "created_at": 1795900111,
+    "error": null,
+    "id": 111,
+    "kind": "review_ready",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "review": {
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900112,
+    "error": null,
+    "id": 112,
+    "kind": "review_cleared",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "review": {
+      "kind": "issue",
+      "url": null
+    },
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "base_workspace": {
+      "branch": null,
+      "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "name": "Base"
+    },
+    "branch": "fix-login",
+    "cause": "parent_completion",
+    "created_at": 1795900113,
+    "error": null,
+    "id": 113,
+    "kind": "base_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "start_failed",
+    "created_at": 1795900114,
+    "error": null,
+    "id": 114,
+    "kind": "parent_changed",
+    "name": "Fix login",
+    "parent": {
+      "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "kind": "workspace",
+      "name": "Child"
+    },
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "blocker",
+    "created_at": 1795900115,
+    "error": null,
+    "id": 115,
+    "kind": "linked",
+    "link": {
+      "kind": "issue",
+      "relation": "assigned",
+      "url": "https://git.example.com/owner/repo/issues/12"
+    },
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": "absorbed",
+    "created_at": 1795900116,
+    "error": null,
+    "id": 116,
+    "kind": "unlinked",
+    "link": {
+      "kind": "pr",
+      "relation": "opened",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900117,
+    "error": null,
+    "id": 117,
+    "kind": "linked",
+    "link": {
+      "kind": "ci",
+      "relation": "related",
+      "url": "https://git.example.com/owner/repo/actions/runs/2765"
+    },
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900118,
+    "error": null,
+    "id": 118,
+    "kind": "renamed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900119,
+    "error": null,
+    "id": 119,
+    "kind": "restored",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent_state": {
+      "state": "working"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900120,
+    "error": null,
+    "id": 120,
+    "kind": "agent_state",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent_state": {
+      "state": "waiting"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900121,
+    "error": null,
+    "id": 121,
+    "kind": "agent_state",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent_state": {
+      "state": "idle"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900122,
+    "error": null,
+    "id": 122,
+    "kind": "agent_state",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent_state": {
+      "state": null
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900123,
+    "error": null,
+    "id": 123,
+    "kind": "agent_state",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900124,
+    "error": null,
+    "id": 124,
+    "item": {
+      "action": "open",
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900125,
+    "error": null,
+    "id": 125,
+    "item": {
+      "action": "edit",
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900126,
+    "error": null,
+    "id": 126,
+    "item": {
+      "action": "comment",
+      "kind": "ci",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900127,
+    "error": null,
+    "id": 127,
+    "item": {
+      "action": "edit_comment",
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900128,
+    "error": null,
+    "id": 128,
+    "item": {
+      "action": "close",
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900129,
+    "error": null,
+    "id": 129,
+    "item": {
+      "action": "reopen",
+      "kind": "ci",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900130,
+    "error": null,
+    "id": 130,
+    "item": {
+      "action": "merge",
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900131,
+    "error": null,
+    "id": 131,
+    "item": {
+      "action": "auto_merge",
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900132,
+    "error": null,
+    "id": 132,
+    "item": {
+      "action": "cancel_auto_merge",
+      "kind": "ci",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900133,
+    "error": null,
+    "id": 133,
+    "item": {
+      "action": "update",
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900134,
+    "error": null,
+    "id": 134,
+    "item": {
+      "action": "reply",
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900135,
+    "error": null,
+    "id": 135,
+    "item": {
+      "action": "resolve",
+      "kind": "ci",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900136,
+    "error": null,
+    "id": 136,
+    "item": {
+      "action": "unresolve",
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900137,
+    "error": null,
+    "id": 137,
+    "item": {
+      "action": "review",
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900138,
+    "error": null,
+    "id": 138,
+    "item": {
+      "action": "approve",
+      "kind": "ci",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900139,
+    "error": null,
+    "id": 139,
+    "item": {
+      "action": "request_changes",
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900140,
+    "error": null,
+    "id": 140,
+    "item": {
+      "action": "react",
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900141,
+    "error": null,
+    "id": 141,
+    "item": {
+      "action": "unreact",
+      "kind": "ci",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900142,
+    "error": null,
+    "id": 142,
+    "item": {
+      "action": "rerun",
+      "kind": "issue",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900143,
+    "error": null,
+    "id": 143,
+    "item": {
+      "action": "cancel",
+      "kind": "pr",
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900144,
+    "error": null,
+    "id": 144,
+    "item_activity": {
+      "kind": "issue",
+      "update": {
+        "kind": "comment",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900145,
+    "error": null,
+    "id": 145,
+    "item_activity": {
+      "kind": "pr",
+      "update": {
+        "kind": "ci_completed",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900146,
+    "error": null,
+    "id": 146,
+    "item_activity": {
+      "kind": "ci",
+      "update": {
+        "kind": "merge_conflict",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900147,
+    "error": null,
+    "id": 147,
+    "item_activity": {
+      "kind": "issue",
+      "update": {
+        "kind": "closed",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900148,
+    "error": null,
+    "id": 148,
+    "item_activity": {
+      "kind": "pr",
+      "update": {
+        "kind": "merged",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900149,
+    "error": null,
+    "id": 149,
+    "item_activity": {
+      "kind": "ci",
+      "update": {
+        "kind": "reopened",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900150,
+    "error": null,
+    "id": 150,
+    "item_activity": {
+      "kind": "issue",
+      "update": {
+        "kind": "edited",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900151,
+    "error": null,
+    "id": 151,
+    "item_activity": {
+      "kind": "pr",
+      "update": {
+        "kind": "lookup_failed",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900152,
+    "error": null,
+    "id": 152,
+    "item_activity": {
+      "kind": "ci",
+      "update": {
+        "kind": "base_merged",
+        "message": "Merged"
+      },
+      "url": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "kind": "item_activity",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900153,
+    "demo": {
+      "name": "web",
+      "preset": "server",
+      "udid": null
+    },
+    "error": null,
+    "id": 153,
+    "kind": "demo_started",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900154,
+    "demo": {
+      "name": "site",
+      "preset": "web",
+      "udid": null
+    },
+    "error": null,
+    "id": 154,
+    "kind": "demo_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900155,
+    "demo": {
+      "name": "app",
+      "preset": "simulator",
+      "udid": "A1B2"
+    },
+    "error": null,
+    "id": 155,
+    "kind": "demo_started",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900156,
+    "demo": {
+      "name": "tui",
+      "preset": null,
+      "udid": null
+    },
+    "error": null,
+    "id": 156,
+    "kind": "demo_started",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900157,
+    "error": null,
+    "id": 157,
+    "kind": "simulator_acquired",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "simulator": {
+      "device": "iPhone 16",
+      "name": "shoal-1",
+      "runtime": "iOS 18.2",
+      "udid": "A1B2"
+    },
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900158,
+    "error": null,
+    "id": 158,
+    "kind": "simulator_released",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "simulator": {
+      "device": "iPhone 16",
+      "name": "shoal-1",
+      "runtime": "iOS 18.2",
+      "udid": null
+    },
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude",
+      "source": {
+        "kind": "manual"
+      }
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900159,
+    "error": null,
+    "id": 159,
+    "kind": "agent_started",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude",
+      "source": {
+        "kind": "trigger",
+        "name": "nightly"
+      }
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900160,
+    "error": null,
+    "id": 160,
+    "kind": "agent_started",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "idle_sleep"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900161,
+    "error": null,
+    "id": 161,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "making_room"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900162,
+    "error": null,
+    "id": 162,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "blocked"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900163,
+    "error": null,
+    "id": 163,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "turn_retry"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900164,
+    "error": null,
+    "id": 164,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "protection",
+        "reason": "low memory"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900165,
+    "error": null,
+    "id": 165,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "restart"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900166,
+    "error": null,
+    "id": 166,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "signal",
+        "reached": "wrapper",
+        "signal": "SIGHUP"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900167,
+    "error": null,
+    "id": 167,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "signal",
+        "reached": "agent",
+        "signal": "SIGTERM"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900168,
+    "error": null,
+    "id": 168,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "signal",
+        "reached": "agent",
+        "signal": "SIGKILL"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900169,
+    "error": null,
+    "id": 169,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "oom_kill"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900170,
+    "error": null,
+    "id": 170,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "machine_down"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900171,
+    "error": null,
+    "id": 171,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "shutdown"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900172,
+    "error": null,
+    "id": 172,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "user_stop"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900173,
+    "error": null,
+    "id": 173,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "removal"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900174,
+    "error": null,
+    "id": 174,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "cause": {
+        "kind": "requested",
+        "reason": "its turn ended"
+      },
+      "execution_id": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+      "exit_code": null,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900175,
+    "error": null,
+    "id": 175,
+    "kind": "agent_stopped",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "agent": {
+      "execution_id": null,
+      "exit_code": 137,
+      "mode": null,
+      "name": "codex",
+      "oom_kills": 1
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900176,
+    "error": null,
+    "id": 176,
+    "kind": "agent_exited",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900177,
+    "error": null,
+    "id": 177,
+    "kind": "thread_opened",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "sender": "3",
+      "space_number": 3,
+      "text": "Cap them.",
+      "to": "the user"
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900178,
+    "error": null,
+    "id": 178,
+    "kind": "thread_posted",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900179,
+    "error": null,
+    "id": 179,
+    "kind": "thread_forwarded",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900180,
+    "error": null,
+    "id": 180,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "answered",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900181,
+    "error": null,
+    "id": 181,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "done",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900182,
+    "error": null,
+    "id": 182,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "fixed",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900183,
+    "error": null,
+    "id": 183,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "false-positive",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900184,
+    "error": null,
+    "id": 184,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "wont-fix",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900185,
+    "error": null,
+    "id": 185,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "deferred",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900186,
+    "error": null,
+    "id": 186,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "duplicate",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900187,
+    "error": null,
+    "id": 187,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "withdrawn",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900188,
+    "error": null,
+    "id": 188,
+    "kind": "thread_resolved",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "thread": {
+      "item": 2,
+      "name": "Retries are unbounded",
+      "number": "3.2",
+      "outcome": "closed",
+      "space_number": 3
+    },
+    "type": "event"
+  },
+  {
+    "approval": {
+      "item": 4,
+      "number": "3.4",
+      "space_number": 3,
+      "status": "pending",
+      "subject": "port web",
+      "target": "port/web"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900189,
+    "error": null,
+    "id": 189,
+    "kind": "approval_requested",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "approval": {
+      "item": 4,
+      "number": "3.4",
+      "space_number": 3,
+      "status": "approved",
+      "subject": "port web",
+      "target": "port/web"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900190,
+    "error": null,
+    "id": 190,
+    "kind": "approval_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "approval": {
+      "item": 4,
+      "number": "3.4",
+      "space_number": 3,
+      "status": "denied",
+      "subject": "port web",
+      "target": "port/web"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900191,
+    "error": null,
+    "id": 191,
+    "kind": "approval_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "approval": {
+      "item": 4,
+      "number": "3.4",
+      "space_number": 3,
+      "status": "outdated",
+      "subject": "port web",
+      "target": "port/web"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900192,
+    "error": null,
+    "id": 192,
+    "kind": "approval_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "approval": {
+      "item": 4,
+      "number": "3.4",
+      "space_number": 3,
+      "status": "withdrawn",
+      "subject": "port web",
+      "target": "port/web"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900193,
+    "error": null,
+    "id": 193,
+    "kind": "approval_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900194,
+    "error": null,
+    "gate": {
+      "agent": "claude",
+      "item": 5,
+      "number": "3.5",
+      "reason": "safe",
+      "rule": "push",
+      "session": "s-1",
+      "space_number": 3,
+      "subject": "push",
+      "verdict": "allow"
+    },
+    "id": 194,
+    "kind": "gate_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900195,
+    "error": null,
+    "gate": {
+      "item": 5,
+      "number": "3.5",
+      "reason": "safe",
+      "space_number": 3,
+      "subject": "push",
+      "verdict": "deny"
+    },
+    "id": 195,
+    "kind": "gate_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900196,
+    "error": null,
+    "gate": {
+      "item": 5,
+      "number": "3.5",
+      "reason": "safe",
+      "space_number": 3,
+      "subject": "push",
+      "verdict": "escalate"
+    },
+    "id": 196,
+    "kind": "gate_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900197,
+    "error": null,
+    "gate": {
+      "item": 5,
+      "number": "3.5",
+      "reason": "safe",
+      "space_number": 3,
+      "subject": "push",
+      "verdict": "failed"
+    },
+    "id": 197,
+    "kind": "gate_decided",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "alert": {
+      "alerts": [
+        7,
+        8
+      ],
+      "message": "CI failed"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900198,
+    "error": null,
+    "id": 198,
+    "kind": "alert_sent",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "alert": {
+      "message": "Ready for review"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900199,
+    "error": null,
+    "id": 199,
+    "kind": "alert_sent",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900200,
+    "error": null,
+    "id": 200,
+    "kind": "progress_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "progress": {
+      "blockers": [
+        {
+          "kind": "pr",
+          "lookup_failed": "not found",
+          "name": "#1468",
+          "reason": "CI runner is down",
+          "target": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "kind": "ci_run",
+          "name": "#1468",
+          "reason": "CI runner is down",
+          "target": "https://git.example.com/owner/repo/issues/12"
+        }
+      ],
+      "current": 1,
+      "status": "Fixing the query",
+      "steps": [
+        {
+          "done": true,
+          "name": "Reproduce"
+        },
+        {
+          "blockers": [
+            {
+              "kind": "setup",
+              "name": "#1468",
+              "reason": "CI runner is down",
+              "target": "https://git.example.com/owner/repo/issues/12"
+            }
+          ],
+          "done": false,
+          "name": "Fix"
+        }
+      ],
+      "updated_at": 1795900100
+    },
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900201,
+    "error": null,
+    "id": 201,
+    "kind": "progress_changed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "progress": {
+      "current": null,
+      "status": null,
+      "steps": [],
+      "updated_at": 1795900200
+    },
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "blocker": {
+      "kind": "space",
+      "name": "#1468",
+      "reason": "CI runner is down",
+      "step": "2",
+      "target": "https://git.example.com/owner/repo/issues/12"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900202,
+    "error": null,
+    "id": 202,
+    "kind": "blocker_added",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "blocker": {
+      "kind": "launch",
+      "name": "#1468",
+      "reason": "CI runner is down",
+      "target": "https://git.example.com/owner/repo/issues/12"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900203,
+    "error": null,
+    "id": 203,
+    "kind": "blocker_removed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "blocker": {
+      "cleared": "closed",
+      "kind": "issue",
+      "lookup_failed": "timed out",
+      "name": "#1468",
+      "reason": "CI runner is down",
+      "target": "https://git.example.com/owner/repo/issues/12"
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900204,
+    "error": null,
+    "id": 204,
+    "kind": "blocker_cleared",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "child": {
+      "branch": "child",
+      "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "kind": "workspace",
+      "name": "Child"
+    },
+    "created_at": 1795900205,
+    "error": null,
+    "id": 205,
+    "kind": "child_created",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "child": {
+      "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+      "kind": "chat",
+      "name": "Plan"
+    },
+    "created_at": 1795900206,
+    "error": null,
+    "id": 206,
+    "kind": "child_removed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "absorb": {
+      "carried": [
+        "notes.md"
+      ],
+      "children": [
+        {
+          "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+          "kind": "chat",
+          "name": "Plan"
+        }
+      ],
+      "files": [
+        "report.md"
+      ],
+      "links": [
+        "https://git.example.com/owner/repo/issues/12"
+      ],
+      "method": "squash",
+      "space": {
+        "branch": "child",
+        "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+        "kind": "workspace",
+        "name": "Child"
+      },
+      "threads": [
+        {
+          "item": 1,
+          "number": "4.1",
+          "space_number": 4
+        }
+      ]
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900207,
+    "error": null,
+    "id": 207,
+    "kind": "absorbed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "absorb": {
+      "method": "merge",
+      "space": {
+        "branch": "child",
+        "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+        "kind": "workspace",
+        "name": "Child"
+      }
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900208,
+    "error": null,
+    "id": 208,
+    "kind": "absorbed_space",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "absorb": {
+      "method": "rebase",
+      "space": {
+        "branch": "child",
+        "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+        "kind": "workspace",
+        "name": "Child"
+      }
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900209,
+    "error": null,
+    "id": 209,
+    "kind": "absorbed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "absorb": {
+      "space": {
+        "branch": "child",
+        "id": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+        "kind": "workspace",
+        "name": "Child"
+      }
+    },
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900210,
+    "error": null,
+    "id": 210,
+    "kind": "absorbed",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900211,
+    "error": null,
+    "handoff": {
+      "from": {
+        "agent": "claude",
+        "integration": "claude",
+        "session": "s-1"
+      },
+      "to": {
+        "agent": "codex",
+        "integration": "codex"
+      }
+    },
+    "id": 211,
+    "kind": "converted",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900212,
+    "error": null,
+    "handoff": {
+      "from": {
+        "agent": "aider",
+        "integration": "none"
+      },
+      "to": {
+        "agent": "claude",
+        "integration": "claude"
+      }
+    },
+    "id": 212,
+    "kind": "converted",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900213,
+    "error": null,
+    "handoff": null,
+    "id": 213,
+    "kind": "converted",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900214,
+    "error": null,
+    "id": 214,
+    "job": {
+      "name": "test",
+      "omitted": 2,
+      "reason": "failed",
+      "run": "https://git.example.com/owner/repo/actions/runs/2765",
+      "stopped": [
+        {
+          "command": "cargo test",
+          "pid": 4242
+        }
+      ]
+    },
+    "kind": "job_ended",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900215,
+    "error": null,
+    "id": 215,
+    "job": {
+      "name": "lint",
+      "reason": "cancelled",
+      "run": "https://git.example.com/owner/repo/actions/runs/2765",
+      "stopped": []
+    },
+    "kind": "job_ended",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 61000,
+      "oom_killed": true,
+      "peak": 2147483648,
+      "whole": true
+    },
+    "created_at": 1795900216,
+    "error": null,
+    "id": 216,
+    "kind": "command_ran",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "command": {
+      "command": {
+        "argv": [
+          "cargo",
+          "build"
+        ]
+      },
+      "duration_ms": 5000,
+      "peak": 1073741824,
+      "whole": false
+    },
+    "created_at": 1795900217,
+    "error": null,
+    "id": 217,
+    "kind": "command_ran",
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900218,
+    "error": null,
+    "id": 218,
+    "kind": "no_merge_runs",
+    "merge": {
+      "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+      "pr": "https://git.example.com/owner/repo/pulls/14"
+    },
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "branch": "fix-login",
+    "cause": null,
+    "created_at": 1795900219,
+    "error": null,
+    "id": 219,
+    "kind": "no_merge_runs",
+    "merge": {
+      "commit": "4083579493ce993013b9bfcee66789b25d020efb"
+    },
+    "name": "Fix login",
+    "path": "/src/shoal/fix-login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "space_kind": "workspace",
+    "type": "event"
+  },
+  {
+    "created_at": 1795900220,
+    "file": {
+      "attached_by": {
+        "kind": "user"
+      },
+      "bytes": 2048,
+      "created_at": 1795900000,
+      "expires_at": 1796500000,
+      "id": 9,
+      "name": "report.md",
+      "path": "/files/report.md",
+      "session": {
+        "agent": "claude",
+        "file": "s-1.jsonl",
+        "integration": "claude",
+        "session": "s-1",
+        "transcript": true
+      },
+      "source": "message",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "Fix login"
+      },
+      "title": "Report"
+    },
+    "id": 220,
+    "kind": "file_added",
+    "repository_id": null,
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "file"
+  },
+  {
+    "created_at": 1795900221,
+    "file": {
+      "attached_by": {
+        "agent": "claude",
+        "execution": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+        "kind": "agent",
+        "session": "s-1"
+      },
+      "bytes": 2048,
+      "created_at": 1795900000,
+      "id": 9,
+      "machine": "laptop",
+      "name": "report.md",
+      "session": {
+        "agent": "codex",
+        "file": "s-2.jsonl",
+        "integration": "codex",
+        "session": "s-2"
+      },
+      "source": "added",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "Fix login"
+      }
+    },
+    "id": 221,
+    "kind": "file_removed",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "file"
+  },
+  {
+    "created_at": 1795900222,
+    "file": {
+      "attached_by": {
+        "agent": "codex",
+        "execution": "2dc8e6d1-4a62-4538-aa75-8c773ce7ba22",
+        "kind": "agent"
+      },
+      "bytes": 2048,
+      "created_at": 1795900000,
+      "id": 9,
+      "name": "report.md",
+      "path": "/files/a.txt",
+      "source": "result",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "chat",
+        "name": "Plan"
+      }
+    },
+    "id": 222,
+    "kind": "file_added",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "file"
+  },
+  {
+    "created_at": 1795900223,
+    "file": {
+      "attached_by": {
+        "kind": "user"
+      },
+      "bytes": 2048,
+      "created_at": 1795900000,
+      "id": 9,
+      "name": "report.md",
+      "path": "/files/b.txt",
+      "session": {
+        "agent": "aider",
+        "file": "s-3",
+        "integration": "none",
+        "session": "s-3"
+      },
+      "source": "alert",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "Fix login"
+      }
+    },
+    "id": 223,
+    "kind": "file_removed",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "file"
+  },
+  {
+    "created_at": 1795900224,
+    "file": {
+      "attached_by": {
+        "kind": "user"
+      },
+      "bytes": 2048,
+      "created_at": 1795900000,
+      "id": 9,
+      "name": "report.md",
+      "path": "/files/c.txt",
+      "source": "thread",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "Fix login"
+      }
+    },
+    "id": 224,
+    "kind": "file_added",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "file"
+  },
+  {
+    "created_at": 1795900225,
+    "file": {
+      "attached_by": {
+        "kind": "user"
+      },
+      "bytes": 2048,
+      "created_at": 1795900000,
+      "id": 9,
+      "name": "report.md",
+      "path": "/files/d.txt",
+      "source": "handoff",
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+        "kind": "workspace",
+        "name": "Fix login"
+      }
+    },
+    "id": 225,
+    "kind": "file_removed",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "file"
+  },
+  {
+    "created_at": 1795900226,
+    "id": 226,
+    "kind": "daemon_started",
+    "type": "shoal",
+    "version": "0.42.0"
+  },
+  {
+    "created_at": 1795900227,
+    "id": 227,
+    "kind": "daemon_stopped",
+    "type": "shoal"
+  },
+  {
+    "created_at": 1795900228,
+    "id": 228,
+    "kind": "daemon_restarted",
+    "type": "shoal"
+  },
+  {
+    "created_at": 1795900229,
+    "error": "invalid TOML",
+    "id": 229,
+    "kind": "config_reloaded",
+    "type": "shoal"
+  },
+  {
+    "created_at": 1795900230,
+    "id": 230,
+    "kind": "cleanup_ran",
+    "removed": [
+      "Fix login"
+    ],
+    "type": "shoal"
+  }
+]

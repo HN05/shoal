@@ -4,7 +4,8 @@ use anyhow::Result;
 use crate::{
     cli::{
         args::space::LogArgs,
-        context::Context,
+        context::CommandContext,
+        leaf::LeafCommand,
         output::{Palette, Style},
         ui::{self, Fallback},
     },
@@ -17,7 +18,12 @@ use shoal_protocol::{
 
 mod entries;
 
-pub(super) async fn run(ctx: &Context, args: LogArgs) -> Result<i32> {
+impl LeafCommand for LogArgs {
+    const PATH: &'static [&'static str] = &["log"];
+    type Output = LogEntry;
+}
+
+pub(super) async fn run(ctx: &CommandContext<LogArgs>, args: LogArgs) -> Result<i32> {
     let LogArgs {
         space,
         all,
@@ -55,7 +61,11 @@ pub(super) async fn run(ctx: &Context, args: LogArgs) -> Result<i32> {
 }
 
 /// A snapshot after a daemon restart prints only what is new.
-async fn follow_log(ctx: &Context, topic: LogTopic, printer: &mut Printer<'_>) -> Result<i32> {
+async fn follow_log(
+    ctx: &CommandContext<LogArgs>,
+    topic: LogTopic,
+    printer: &mut Printer<'_>,
+) -> Result<i32> {
     let mut subscription = Subscription::follow_log(ctx.paths.clone(), topic).await?;
     loop {
         let records = match subscription.next().await? {
@@ -76,7 +86,7 @@ async fn follow_log(ctx: &Context, topic: LogTopic, printer: &mut Printer<'_>) -
 const SPACE_WIDTH: usize = 24;
 
 struct Printer<'a> {
-    ctx: &'a Context,
+    ctx: &'a CommandContext<LogArgs>,
     /// Whether lines name their space, as in Shoal's log.
     spaces: bool,
     palette: Palette,
@@ -85,7 +95,7 @@ struct Printer<'a> {
 }
 
 impl<'a> Printer<'a> {
-    fn new(ctx: &'a Context, spaces: bool) -> Self {
+    fn new(ctx: &'a CommandContext<LogArgs>, spaces: bool) -> Self {
         Self {
             ctx,
             spaces,
@@ -104,10 +114,11 @@ impl<'a> Printer<'a> {
 
     fn print(&mut self, entry: &LogEntry) -> Result<()> {
         self.last = Some(entry.id());
-        if self.ctx.json {
-            outln!("{}", crate::client::output::json(entry)?);
-            return Ok(());
-        }
+        let ctx = self.ctx;
+        ctx.show(entry, |entry| self.print_text(entry))
+    }
+
+    fn print_text(&mut self, entry: &LogEntry) {
         let stamp = entry.created_at().local_minutes();
         let (date, time) = stamp.split_once(' ').unwrap_or(("", &stamp));
         if self.date.as_deref() != Some(date) {
@@ -119,7 +130,6 @@ impl<'a> Printer<'a> {
         }
         let space = self.spaces.then(|| entries::space(entry));
         outln!("{}", line(time, space.as_deref(), entry, self.palette));
-        Ok(())
     }
 }
 

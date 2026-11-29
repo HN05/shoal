@@ -11,6 +11,10 @@ use crate::{
     paths::Paths,
 };
 
+mod typed;
+
+pub(in crate::cli) use typed::CommandContext;
+
 pub struct Context {
     pub paths: CommandPaths,
     /// The place a backend opened for this process, when it runs in one.
@@ -98,6 +102,8 @@ impl Context {
         !json && io::stdin().is_terminal() && io::stderr().is_terminal()
     }
 
+    /// Print `value`, or `message` as text, for a command that does not
+    /// declare its output yet; a [`CommandContext`] prints the others'.
     pub fn emit(&self, message: &str, value: impl Output) -> Result<()> {
         outln!("{}", output::line(self.json, message, &value)?);
         Ok(())
