@@ -1,6 +1,8 @@
 //! Launches whose start failed. Each stays on its space as a failed entry until
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
 use shoal_store::Write;
+use shoal_store::narrowings::NarrowingRecord;
+use shoal_store::records::Json;
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
@@ -76,7 +78,11 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Resu
 
 /// Give the failed launch `id` the permissions its row's `column`
 /// records, refusing one no longer failed.
-pub fn give(tx: &Write<'_>, id: &QueueEntryId, column: &Option<String>) -> Result<()> {
+pub fn give(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    column: &Option<Json<NarrowingRecord>>,
+) -> Result<()> {
     let updated = tx.execute(
         "UPDATE failed_launches SET narrowing=?2 WHERE id=?1",
         params![id, column],

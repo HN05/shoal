@@ -498,7 +498,7 @@ pub fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueueEntry> {
         name: row.get("name")?,
         agent: row.get("agent")?,
         mode: row.get("mode")?,
-        narrowing: shoal_store::json_column(row, "narrowing")?.unwrap_or_default(),
+        narrowing: shoal_store::narrowing(row, "narrowing")?,
         issue_title: row.get("issue_title")?,
         state: row.get("state")?,
         position: None,

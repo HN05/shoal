@@ -5,8 +5,6 @@ use rusqlite::Row;
 use shoal_protocol::model::{Base, Checkout, Head, Repository, StartingCommit, Workspace};
 use shoal_refs::CommitId;
 
-use crate::sql::json_column;
-
 pub const REPOSITORY_COLUMNS: &str =
     "id,path,source,last_used,name,workspaces_dir,contribution,shared_url";
 
@@ -37,7 +35,7 @@ pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     workspace.number = row.get("number")?;
     workspace.started_at = row.get("created_at")?;
     workspace.mode = row.get("mode")?;
-    workspace.narrowing = json_column(row, "narrowing")?.unwrap_or_default();
+    workspace.narrowing = crate::narrowing(row, "narrowing")?;
     workspace.error = row.get("error")?;
     workspace.checkout = checkout(row)?;
     workspace.setup_skipped = row.get("setup_skipped")?;

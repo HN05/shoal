@@ -9,6 +9,8 @@ use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_store::json_column;
+use shoal_store::narrowings::NarrowingRecord;
+use shoal_store::records::Json;
 
 use crate::agent::{Agent, ModelChoice};
 use crate::config::modes::ModeName;
@@ -20,7 +22,7 @@ use crate::protocol::operations::{LaunchIssue, QueuedLaunch};
 pub struct PlannedColumns {
     pub agent: Agent,
     pub mode: Option<ModeName>,
-    pub narrowing: Option<String>,
+    pub narrowing: Option<Json<NarrowingRecord>>,
     pub issue_title: Option<String>,
     pub issue_labels: String,
     pub source: Option<String>,
@@ -66,7 +68,7 @@ impl PlannedColumns {
         Ok(Self {
             agent: agent.clone(),
             mode: mode.clone(),
-            narrowing: shoal_store::narrowing_column(narrowing)?,
+            narrowing: shoal_store::narrowing_column(narrowing),
             issue_title: issue.as_ref().map(|issue| issue.title.clone()),
             issue_labels: serde_json::to_string(labels)?,
             source: source.as_ref().map(serde_json::to_string).transpose()?,
@@ -105,7 +107,7 @@ pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
         agent: row.get("agent")?,
         prompt,
         mode: row.get("mode")?,
-        narrowing: json_column(row, "narrowing")?.unwrap_or_default(),
+        narrowing: shoal_store::narrowing(row, "narrowing")?,
         model,
         args,
         fork,

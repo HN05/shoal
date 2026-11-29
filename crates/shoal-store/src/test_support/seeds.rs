@@ -138,7 +138,7 @@ fn space<P>(
             space.repository_id,
             space.name,
             space.mode,
-            narrowing_column(&space.narrowing)?,
+            narrowing_column(&space.narrowing),
             within,
             root_dir,
         ],
@@ -177,7 +177,7 @@ pub fn execution(
             execution.model.model,
             execution.model.effort,
             execution.mode,
-            narrowing_column(&execution.narrowing)?,
+            narrowing_column(&execution.narrowing),
             scope_token,
         ],
     )?;

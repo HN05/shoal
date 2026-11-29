@@ -59,7 +59,7 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
             space.name,
             number,
             space.mode,
-            store::narrowing_column(space.narrowing)?,
+            store::narrowing_column(space.narrowing),
             space.created_at,
             space.within,
             space
@@ -94,7 +94,7 @@ pub fn convert(
         params![
             id,
             mode,
-            store::narrowing_column(narrowing)?,
+            store::narrowing_column(narrowing),
             within,
             root_dir.map(|root| root.to_string_lossy().into_owned()),
         ],

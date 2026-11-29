@@ -12,7 +12,6 @@ use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::state::ExecutionState;
 
 use crate::records::Json;
-use crate::sql::json_column;
 
 crate::stored_record! {
     /// A process of an execution, as its wrapper and its child are kept.
@@ -38,7 +37,7 @@ pub fn execution(row: &Row<'_>) -> rusqlite::Result<Execution> {
             effort: row.get("effort")?,
         },
         mode: row.get("mode")?,
-        narrowing: json_column(row, "narrowing")?.unwrap_or_default(),
+        narrowing: crate::narrowing(row, "narrowing")?,
         stopped: None,
     })
 }

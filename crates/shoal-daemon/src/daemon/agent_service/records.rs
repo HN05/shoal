@@ -167,7 +167,7 @@ impl Records for AgentRecords {
     ) -> Result<()> {
         db.execute(
             "UPDATE spaces SET mode=?2,narrowing=?3 WHERE id=?1",
-            params![id, mode, shoal_store::narrowing_column(narrowing)?],
+            params![id, mode, shoal_store::narrowing_column(narrowing)],
         )?;
         Ok(())
     }

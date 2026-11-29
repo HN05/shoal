@@ -2,7 +2,6 @@
 use anyhow::Result;
 use rusqlite::{Connection, Params, Row};
 use serde::{Serialize, de::DeserializeOwned};
-use shoal_core::config::permissions::PermissionsConfig;
 
 pub fn exists(db: &Connection, sql: &str, params: impl Params) -> Result<bool> {
     Ok(db
@@ -15,14 +14,6 @@ pub fn json_text<T: Serialize>(value: Option<&T>) -> Result<Option<String>> {
         .map(serde_json::to_string)
         .transpose()
         .map_err(Into::into)
-}
-
-/// The column value of a `--permission` narrowing: its JSON, or none for
-/// one that narrows nothing.
-pub fn narrowing_column(narrowing: &PermissionsConfig) -> Result<Option<String>> {
-    Ok((!narrowing.is_empty())
-        .then(|| serde_json::to_string(narrowing))
-        .transpose()?)
 }
 
 /// Parse an optional JSON text column, reporting failures as SQL conversions.

@@ -605,7 +605,7 @@ impl Agents {
         let recorded = self
             .store
             .write(move |tx| {
-                let narrowing = shoal_store::narrowing_column(&agent.narrowing)?;
+                let narrowing = shoal_store::narrowing_column(&agent.narrowing);
                 tx.execute(
                     "UPDATE executions SET agent=?2,model=?3,effort=?4,mode=?5,narrowing=?6
                      WHERE id=?1",

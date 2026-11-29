@@ -2,6 +2,8 @@
 use rusqlite::Connection;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
+use shoal_store::narrowings::NarrowingRecord;
+use shoal_store::records::Json;
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
@@ -96,7 +98,7 @@ impl Agents {
         waiting: Vec<(QueueEntryId, PermissionsConfig)>,
         failed: Vec<(QueueEntryId, PermissionsConfig)>,
     ) -> Result<()> {
-        let (waiting, failed) = (given_columns(waiting)?, given_columns(failed)?);
+        let (waiting, failed) = (given_columns(waiting), given_columns(failed));
         self.store
             .write(move |tx| {
                 for (id, column) in waiting {
@@ -117,12 +119,12 @@ impl Agents {
 }
 
 /// The permissions `given` each launch, as its row's column records them.
-type GivenColumns = Vec<(QueueEntryId, Option<String>)>;
+type GivenColumns = Vec<(QueueEntryId, Option<Json<NarrowingRecord>>)>;
 
 /// [`GivenColumns`] of the permissions `given` each launch.
-fn given_columns(given: Vec<(QueueEntryId, PermissionsConfig)>) -> Result<GivenColumns> {
+fn given_columns(given: Vec<(QueueEntryId, PermissionsConfig)>) -> GivenColumns {
     (given.into_iter())
-        .map(|(id, given)| Ok((id, shoal_store::narrowing_column(&given)?)))
+        .map(|(id, given)| (id, shoal_store::narrowing_column(&given)))
         .collect()
 }
 

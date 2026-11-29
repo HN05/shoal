@@ -589,7 +589,7 @@ fn recorded(
             repository_id,
             name: row.get("name")?,
             mode: row.get("mode")?,
-            narrowing: store::json_column(row, "narrowing")?.unwrap_or_default(),
+            narrowing: shoal_store::narrowing(row, "narrowing")?,
             running: false,
             links: SpaceLinks::default(),
             review: Vec::new(),

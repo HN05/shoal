@@ -1,0 +1,6 @@
+[
+  {
+    "merge": "deny",
+    "push": "propose"
+  }
+]

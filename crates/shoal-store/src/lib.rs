@@ -8,6 +8,7 @@ pub mod jobs;
 pub mod journal;
 pub mod lifecycle;
 mod migrations;
+pub mod narrowings;
 pub mod origins;
 mod ports;
 pub mod records;
@@ -31,9 +32,10 @@ pub use guards::{
     require_ready_space,
 };
 pub use migrations::SCHEMA_VERSION;
+pub use narrowings::{narrowing, narrowing_column};
 pub use ports::ports;
 pub use rows::{REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, repository, workspace};
-pub use sql::{exists, json_column, json_text, narrowing_column};
+pub use sql::{exists, json_column, json_text};
 pub use store::Store;
 pub use write::Write;
 
