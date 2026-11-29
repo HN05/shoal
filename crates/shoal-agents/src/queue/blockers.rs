@@ -15,7 +15,6 @@ pub use shoal_daemon_base::blockers::{Lookup, Lookups, Readiness, Target};
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::git;
-use crate::model::SpaceKind;
 use crate::model::Workspace;
 use crate::state::BlockerKind;
 use crate::state::QueueKind;
@@ -120,8 +119,8 @@ fn space(
         Ok(selector) => records.selected_space(db, &selector)?,
         Err(_) => None,
     };
-    if let Some((kind, id)) = selected
-        && space_of(db, kind, &id, repository)?
+    if let Some(id) = selected
+        && space_of(db, &id, repository)?
     {
         return Ok((BlockerKind::Space, id.into()));
     }
@@ -143,17 +142,10 @@ fn space(
     }
 }
 
-/// Whether the `kind` space `id` belongs to `repository`, or exists for
-/// none.
-fn space_of(
-    db: &Connection,
-    kind: SpaceKind,
-    id: &SpaceId,
-    repository: Option<&RepositoryId>,
-) -> Result<bool> {
-    Ok(shoal_store::spaces::facts(db, id)?.is_some_and(|space| {
-        space.kind == kind && repository.is_none_or(|own| space.repository.as_ref() == Some(own))
-    }))
+/// Whether the space `id` belongs to `repository`, or exists for none.
+fn space_of(db: &Connection, id: &SpaceId, repository: Option<&RepositoryId>) -> Result<bool> {
+    Ok(shoal_store::spaces::facts(db, id)?
+        .is_some_and(|space| repository.is_none_or(|own| space.repository.as_ref() == Some(own))))
 }
 
 /// Hold back `entry` until a preparation of `workspace`, the one it opens,

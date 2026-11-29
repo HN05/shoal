@@ -4,10 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::{collections::HashMap, time::Duration};
 use tokio::time::Instant;
 
-use crate::{
-    Agents, config::overload::Overload, log, messages::Delivery, model::SpaceKind,
-    shoal_dirs::Contents,
-};
+use crate::{Agents, config::overload::Overload, log, messages::Delivery, shoal_dirs::Contents};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Signal {
@@ -24,15 +21,14 @@ pub struct Warning {
 }
 
 impl Warning {
-    /// Its text for the agent of a space of `kind`, and how it reaches the
-    /// agent while idle. A remedy wakes a workspace's agent to act on it;
-    /// otherwise, and always for a chat, which has no worktree, it is a
-    /// heads-up that asks for nothing and waits for the agent's next turn.
-    fn for_space(&self, kind: SpaceKind) -> (String, Delivery) {
-        match (&self.remedy, kind) {
-            (Some(remedy), SpaceKind::Workspace) => {
-                (format!("{} {remedy}", self.load), Delivery::Wake)
-            }
+    /// Its text for the agent of a space, which has a worktree as
+    /// `worktree` says, and how it reaches the agent while idle. A remedy
+    /// wakes the agent of a space with a worktree to act on it there;
+    /// otherwise it is a heads-up that asks for nothing and waits for the
+    /// agent's next turn.
+    fn for_space(&self, worktree: bool) -> (String, Delivery) {
+        match &self.remedy {
+            Some(remedy) if worktree => (format!("{} {remedy}", self.load), Delivery::Wake),
             _ => (format!("{} {HEADS_UP}", self.load), Delivery::NextTurn),
         }
     }
@@ -48,7 +44,7 @@ impl Warnings {
     /// Queue `warning` for each space with a running agent that has not
     /// been warned about `signal` within the repeat interval, including agents
     /// started since the last warning, as [`Warning::for_space`] gives it for
-    /// the space's kind.
+    /// the space.
     pub async fn warn(&mut self, agents: &Agents, now: Instant, signal: Signal, warning: &Warning) {
         let repeat = Duration::from_secs(
             agents
@@ -62,12 +58,12 @@ impl Warnings {
         );
         self.sent
             .retain(|_, sent| now.duration_since(*sent) < repeat);
-        for (space_id, kind) in running_agent_spaces(agents).await {
+        for (space_id, worktree) in running_agent_spaces(agents).await {
             let key = (space_id, signal);
             if self.sent.contains_key(&key) {
                 continue;
             }
-            let (message, delivery) = warning.for_space(kind);
+            let (message, delivery) = warning.for_space(worktree);
             if let Err(error) = agents
                 .queue_agent_message_delivered(
                     &key.0,
@@ -84,22 +80,23 @@ impl Warnings {
     }
 }
 
-/// Each space with a running agent, with its kind, while it is recorded;
-/// none when the spaces cannot be read, so the next check warns them.
-async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, SpaceKind)> {
+/// Each space with a running agent, with whether it has a worktree, while
+/// it is recorded; none when the spaces cannot be read, so the next check
+/// warns them.
+async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, bool)> {
     let running = agents.running_agent_workspaces().await;
-    let kinds = agents
+    let worktrees = agents
         .store
         .read(move |db| {
-            let kinds: HashMap<_, _> = (shoal_store::spaces::all_facts(db)?.into_iter())
-                .map(|space| (space.id, space.kind))
+            let worktrees: HashMap<_, _> = (shoal_store::spaces::all_facts(db)?.into_iter())
+                .map(|space| (space.id, space.worktree))
                 .collect();
-            Ok(kinds)
+            Ok(worktrees)
         })
         .await;
-    match kinds {
-        Ok(kinds) => (running.into_iter())
-            .filter_map(|id| Some((id.clone(), *kinds.get(&id)?)))
+    match worktrees {
+        Ok(worktrees) => (running.into_iter())
+            .filter_map(|id| Some((id.clone(), *worktrees.get(&id)?)))
             .collect(),
         Err(error) => {
             log!("pressure warning not queued: {error:#}");

@@ -3,18 +3,17 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{
-    model::{SpaceKind, Workspace},
-    state::WorkspaceState,
-};
+use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
 use crate::{WORKSPACE_COLUMNS, exists};
 
-/// What a space records of its kind, workspace lifecycle and completion.
+/// What a space records of its worktree, workspace lifecycle and
+/// completion.
 #[derive(Clone, Debug)]
 pub struct SpaceFacts {
     pub id: SpaceId,
-    pub kind: SpaceKind,
+    /// Whether it has a worktree, as a workspace does.
+    pub worktree: bool,
     pub repository: Option<RepositoryId>,
     pub name: String,
     /// A workspace's lifecycle state; none for a chat.
@@ -40,7 +39,7 @@ const SPACE_FACTS: &str = "SELECT s.id,w.id IS NOT NULL,s.repository_id,s.name,w
 fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
     Ok(SpaceFacts {
         id: row.get(0)?,
-        kind: kind(row.get(1)?),
+        worktree: row.get(1)?,
         repository: row.get(2)?,
         name: row.get(3)?,
         state: row.get(4)?,
@@ -75,14 +74,6 @@ pub fn find_workspace(db: &Connection, id: &SpaceId) -> Result<Option<Workspace>
             crate::workspace,
         )
         .optional()?)
-}
-
-/// The kind of a space that has a worktree, as its `workspaces` row says.
-pub fn kind(worktree: bool) -> SpaceKind {
-    match worktree {
-        true => SpaceKind::Workspace,
-        false => SpaceKind::Chat,
-    }
 }
 
 pub fn is_workspace(db: &Connection, id: &SpaceId) -> Result<bool> {

@@ -161,7 +161,9 @@ fn base_workspace(
         Ok(selector) => crate::spaces::selected(db, &selector)?,
         Err(_) => None,
     };
-    if let Some((crate::model::SpaceKind::Workspace, id)) = selected {
+    if let Some(id) = selected
+        && shoal_store::spaces::is_workspace(db, &id)?
+    {
         ensure_base(db, repository_id, &id, selector)?;
         return Ok(id);
     }

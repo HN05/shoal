@@ -74,8 +74,5 @@ fn space_kind(db: &Connection, id: &SpaceId) -> Result<SpaceKind> {
         [id],
         |row| row.get(0),
     )?;
-    Ok(match chat {
-        true => SpaceKind::Chat,
-        false => SpaceKind::Workspace,
-    })
+    Ok(SpaceKind::of(!chat))
 }

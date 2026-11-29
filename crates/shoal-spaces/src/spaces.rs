@@ -7,19 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 
 use crate::daemon::Records;
-use crate::model::{Space, SpaceKind};
-
-pub fn space_kind(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceKind>> {
-    Ok(db
-        .query_row(
-            "SELECT workspaces.id IS NOT NULL FROM spaces LEFT JOIN workspaces USING(id)
-                WHERE spaces.id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .map(shoal_store::spaces::kind))
-}
+use crate::model::Space;
 
 pub fn space_name(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
     Ok(db

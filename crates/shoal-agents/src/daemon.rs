@@ -34,7 +34,7 @@ use shoal_protocol::{
     item_numbers::ItemNumber,
     model::{
         Completion, MergeOptions, MergePlan, OpenedWorkspace, PortReservation, PreparationWait,
-        QueueEntry, QueueRequest, Relation, Repository, Space, SpaceKind, UnmergePlan, Workspace,
+        QueueEntry, QueueRequest, Relation, Repository, Space, UnmergePlan, Workspace,
         WorkspaceUsage,
     },
     progress::Progress,
@@ -713,12 +713,8 @@ pub trait Records: Send + Sync {
         own: &OwnAgents,
     ) -> Result<bool>;
 
-    /// The kind and ID of the space `selector` names, while it exists.
-    fn selected_space(
-        &self,
-        db: &Connection,
-        selector: &SpaceSelector,
-    ) -> Result<Option<(SpaceKind, SpaceId)>>;
+    /// The ID of the space `selector` names, while it exists.
+    fn selected_space(&self, db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>>;
 
     fn parent_ids(&self, db: &Connection) -> Result<std::collections::HashMap<SpaceId, SpaceId>>;
 

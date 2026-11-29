@@ -1,6 +1,5 @@
 use crate::config::overload::Overload;
 use crate::executions::ExecutionKind;
-use crate::model::SpaceKind;
 use crate::stand_in::Fixture;
 use crate::warnings::*;
 use shoal_protocol::space_names::SpaceSelector;
@@ -116,8 +115,8 @@ fn warnings_are_single_lines_within_the_message_limit() {
         cpu(&settings),
         disk(&settings, &format!("3.2 GiB available at {path}")),
     ] {
-        for kind in [SpaceKind::Workspace, SpaceKind::Chat] {
-            crate::validate::message(&warning.for_space(kind).0).unwrap();
+        for worktree in [true, false] {
+            crate::validate::message(&warning.for_space(worktree).0).unwrap();
         }
     }
 }
@@ -129,7 +128,7 @@ fn a_memory_warning_names_the_stall_levels_and_holds_admission() {
         settings.warning.memory_stall_percent,
         settings.memory.stall_percent,
     ) = (4, 9);
-    let (text, _) = memory(&settings, false).for_space(SpaceKind::Workspace);
+    let (text, _) = memory(&settings, false).for_space(true);
     assert!(text.contains(HELD), "{text}");
     if cfg!(not(target_os = "macos")) {
         assert!(text.contains("stalled on memory 4%"), "{text}");

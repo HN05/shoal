@@ -24,7 +24,7 @@ impl Spaces {
         let found = self.store.read(move |db| selected(db, &owned)).await?;
         let space = match found {
             // A removal may delete it once it is selected.
-            Some((_, id)) => self.find_space(&id).await?,
+            Some(id) => self.find_space(&id).await?,
             None => None,
         };
         match space {
@@ -161,7 +161,8 @@ fn removed(removal: &EventDetails) -> String {
     }
 }
 
-pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<(SpaceKind, SpaceId)>> {
+/// The ID of the space `selector` names, while it exists.
+pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
     let (id, number) = match selector {
         SpaceSelector::Number(number) => (None, Some(*number)),
         SpaceSelector::Id(id) => (Some(id), None),
@@ -169,10 +170,9 @@ pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<(Spa
     };
     Ok(db
         .query_row(
-            "SELECT workspaces.id IS NOT NULL, spaces.id FROM spaces LEFT JOIN workspaces USING(id)
-                WHERE spaces.id=?1 OR number=?2 LIMIT 1",
+            "SELECT id FROM spaces WHERE id=?1 OR number=?2 LIMIT 1",
             params![id, number],
-            |row| Ok((shoal_store::spaces::kind(row.get(0)?), row.get(1)?)),
+            |row| row.get(0),
         )
         .optional()?)
 }

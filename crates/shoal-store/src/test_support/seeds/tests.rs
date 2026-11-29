@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::Result;
-use shoal_protocol::{model::SpaceKind, state::ExecutionState, test_support};
+use shoal_protocol::{state::ExecutionState, test_support};
 
 use super::*;
 use crate::{spaces, test_support::migrated};
@@ -21,7 +21,7 @@ fn seeded_spaces_read_back_as_their_records() -> Result<()> {
     assert_eq!(serde_json::to_value(read)?, serde_json::to_value(&seeded)?);
     assert_ne!(seeded.number, talk.number);
     let facts = spaces::facts(&db, &talk.id)?.expect("the chat is recorded");
-    assert_eq!(facts.kind, SpaceKind::Chat);
+    assert!(!facts.worktree);
     let parent: SpaceId = db.query_row(
         "SELECT parent_id FROM space_parents WHERE space_id=?1",
         [&seeded.id],

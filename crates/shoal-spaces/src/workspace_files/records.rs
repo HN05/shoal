@@ -23,10 +23,7 @@ const COLUMNS: &str = "id,space,source,name,title,path,bytes,created_at,attached
 const GONE: &str = "space_id NOT IN (SELECT id FROM spaces)";
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
-    let kind = match row.get(10)? {
-        true => SpaceKind::Chat,
-        false => SpaceKind::Workspace,
-    };
+    let kind = SpaceKind::of(!row.get::<_, bool>(10)?);
     Ok(AttachedFile {
         id: row.get(0)?,
         space: AttachedTo {

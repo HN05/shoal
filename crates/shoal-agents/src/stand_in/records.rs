@@ -12,7 +12,7 @@ use shoal_protocol::{
     approvals::ApprovalRequest,
     config::{modes::ModeName, permissions::PermissionsConfig},
     demos::Launch,
-    model::{PreparationWait, SpaceKind, Workspace},
+    model::{PreparationWait, Workspace},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
 };
@@ -80,23 +80,12 @@ impl Records for StandInRecords {
         shoal_store::exists(db, "SELECT 1 FROM repositories WHERE id=?1", [id])
     }
 
-    fn selected_space(
-        &self,
-        db: &Connection,
-        selector: &SpaceSelector,
-    ) -> Result<Option<(SpaceKind, SpaceId)>> {
+    fn selected_space(&self, db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         let Some(id) = selector.given_id() else {
             return Ok(None);
         };
-        Ok(db
-            .query_row(
-                "SELECT workspaces.id IS NOT NULL FROM spaces LEFT JOIN workspaces USING(id)
-                    WHERE spaces.id=?1",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?
-            .map(|worktree| (shoal_store::spaces::kind(worktree), id.to_owned())))
+        let exists = shoal_store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])?;
+        Ok(exists.then(|| id.to_owned()))
     }
 
     fn parent_ids(&self, db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {

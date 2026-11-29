@@ -9,7 +9,7 @@ use shoal_store::Write;
 
 use super::NewWorkspace;
 use crate::{
-    model::{OpenedWorkspace, Repository, Space, SpaceKind, Workspace},
+    model::{OpenedWorkspace, Repository, Space, Workspace},
     protocol::CopySource,
     {removing::Removing, scope::Caller, spaces},
 };
@@ -283,7 +283,7 @@ fn assign(
         return Ok(());
     }
     if let Some(current) = &current
-        && spaces::space_kind(tx, current)? == Some(SpaceKind::Workspace)
+        && shoal_store::spaces::is_workspace(tx, current)?
     {
         return Ok(());
     }
@@ -298,7 +298,7 @@ fn assign(
     let parent = match parent
         .filter(|parent| !removing.reserved(parent) || current.as_ref() == Some(*parent))
     {
-        Some(parent) if elsewhere || spaces::space_kind(tx, parent)?.is_some() => Some(parent),
+        Some(parent) if elsewhere || spaces::space_name(tx, parent)?.is_some() => Some(parent),
         _ => None,
     };
     if parent != current.as_ref() {

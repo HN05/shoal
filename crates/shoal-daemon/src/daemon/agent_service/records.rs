@@ -25,7 +25,7 @@ use crate::{
         tree::{self, OwnAgents},
         workspace,
     },
-    model::{PreparationWait, SpaceKind, Workspace},
+    model::{PreparationWait, Workspace},
     state::WorkspaceState,
 };
 
@@ -74,11 +74,7 @@ impl Records for AgentRecords {
         Ok(())
     }
 
-    fn selected_space(
-        &self,
-        db: &Connection,
-        selector: &SpaceSelector,
-    ) -> Result<Option<(SpaceKind, SpaceId)>> {
+    fn selected_space(&self, db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         spaces::selected(db, selector)
     }
 
