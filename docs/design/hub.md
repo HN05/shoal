@@ -501,9 +501,9 @@ look stands aside so no package goes twice in the platform's short window. An
 `always_on` machine keeps packages on the hub only while it is at risk or dark,
 since it otherwise stays reachable. The hub forgets them once the machine
 reports it is out of risk, by what its store records, so a reconnect or a
-restart of the hub changes nothing. A package a hand-over sent stays, since a
-pause leaves the machine out of risk while the hub may still continue the space
-from it.
+restart of the hub changes nothing. A package of a space a hand-over sent
+stays, as do the later ones of that space, since a pause leaves the machine out
+of risk while the hub may still continue the space from it.
 
 The hub keeps one package per space, the latest, with the start its agent would
 make, which places a takeover. So frequent packages leave its disk as it was.

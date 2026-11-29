@@ -703,8 +703,8 @@ While an `intermittent` machine is [at risk](#at-risk), it also looks at every
 space every minute and as it becomes at risk, and sends a space that changed at
 once. An announced sleep or shutdown sends its own packages. An `always_on`
 machine sends packages only as it announces one. The hub deletes them once it
-reports that it is not at risk, unless it went dark. A package a
-[hand-over](#hand-over) sent stays.
+reports that it is not at risk, unless it went dark. A package of a space a
+[hand-over](#hand-over) sent stays, as do its later ones.
 
 Each time its link opens, and after any change of its availability, the machine
 asks the hub which of the spaces it lists under this machine lack a package,

@@ -149,3 +149,25 @@ async fn a_package_built_before_the_one_the_hub_keeps_leaves_it_whole() {
     assert!(stale.is_err());
     assert_eq!(kept(&hub, "plan").as_deref(), Some(&b"final"[..]));
 }
+
+#[tokio::test]
+async fn a_regular_package_of_a_space_handed_over_stays_out_of_risk() {
+    use shoal_protocol::hub::availability::{AvailabilitySetting, Description};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["desk"]).await;
+    report(&hub, "desk", &["paused"]).await;
+    let handed = send_handed_over(&hub, ("desk", "paused"), b"handed");
+    handed.await.unwrap();
+    // The paused machine's regular look sends the space again.
+    send(&hub, "desk", "paused", b"later").await.unwrap();
+    let description = Description {
+        battery: false,
+        availability: AvailabilitySetting::AlwaysOn,
+        takeover_after_minutes: Default::default(),
+    };
+    let desk = MemberId::from("desk".to_owned());
+    hub.describe_member(&desk, description).await.unwrap();
+    hub.forget_packages_out_of_risk(&desk).await;
+    assert_eq!(kept(&hub, "paused").as_deref(), Some(&b"later"[..]));
+}

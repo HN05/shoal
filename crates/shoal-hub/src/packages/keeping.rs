@@ -307,7 +307,9 @@ fn lists_under(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool>
 /// Record `member`'s package of the space `id`, built at `built_at`, of
 /// `size` bytes, in place of the one before. It records what continues the
 /// space from it too, and whether it came with a hand-over, while the
-/// directory lists the space under `member`.
+/// directory lists the space under `member`. A package of a space a
+/// hand-over sent stays one, since the hub may still continue the space
+/// from it.
 fn record(
     tx: &Write<'_>,
     (member, id): (&MemberId, &SpaceId),
@@ -327,7 +329,9 @@ fn record(
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
             built_at=excluded.built_at, size=excluded.size, kept_at=excluded.kept_at,
-            start=excluded.start, within=excluded.within, handed_over=excluded.handed_over",
+            start=excluded.start, within=excluded.within,
+            handed_over=excluded.handed_over
+                OR (hub_packages.handed_over AND hub_packages.member_id=excluded.member_id)",
         params![
             id,
             member,
