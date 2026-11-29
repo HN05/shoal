@@ -257,12 +257,11 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
                 .unwrap()
         }
     };
-    fn ids(spaces: &shoal_protocol::alerts::ReachedSpaces) -> Vec<&SpaceId> {
-        let spaces = spaces.workspaces.iter().chain(&spaces.chats);
-        spaces.map(|space| &space.id).collect()
+    fn ids(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&SpaceId> {
+        spaces.iter().map(|reached| &reached.space.id).collect()
     }
     let reached = send(&running.id).await;
-    assert_eq!(reached.reached.now.workspaces[0].number, running.number);
+    assert_eq!(reached.reached.now[0].space.number, running.number);
     assert_eq!(ids(&reached.reached.now), [&running.id]);
     let reached = send(&queued.id).await;
     assert_eq!(ids(&reached.reached.on_start), [&queued.id]);
@@ -273,7 +272,10 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
         (vec![], vec![])
     );
     let reached = send(&chat.id).await;
-    assert_eq!(names(&reached.reached.now.chats), ["planning"]);
+    assert_eq!(
+        names(&reached.reached.now, crate::model::SpaceKind::Chat),
+        ["planning"]
+    );
     // The space without an agent holds the message for one that starts.
     let messages = manager
         .agents
@@ -360,15 +362,24 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
     };
     let reached = send(None, None).await.reached.now;
     assert_eq!(
-        (names(&reached.workspaces), names(&reached.chats)),
+        (
+            names(&reached, crate::model::SpaceKind::Workspace),
+            names(&reached, crate::model::SpaceKind::Chat)
+        ),
         (
             vec!["child", "outside", "parent", "sibling"],
             vec!["other", "planning", "sender"]
         )
     );
     let reached = send(parent.repository_id.as_ref(), None).await.reached.now;
-    assert_eq!(names(&reached.workspaces), ["child", "parent", "sibling"]);
-    assert_eq!(names(&reached.chats), ["planning", "sender"]);
+    assert_eq!(
+        names(&reached, crate::model::SpaceKind::Workspace),
+        ["child", "parent", "sibling"]
+    );
+    assert_eq!(
+        names(&reached, crate::model::SpaceKind::Chat),
+        ["planning", "sender"]
+    );
     // The repeat collapses into the unread message.
     for workspace in [&parent, &child, &sibling, &outside] {
         let messages = manager
@@ -389,8 +400,8 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
     let reached = send(None, Some(parent.id.clone())).await;
     assert_eq!(
         (
-            names(&reached.reached.now.workspaces),
-            names(&reached.reached.now.chats)
+            names(&reached.reached.now, crate::model::SpaceKind::Workspace),
+            names(&reached.reached.now, crate::model::SpaceKind::Chat)
         ),
         (vec!["child"], vec![])
     );
@@ -467,8 +478,11 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
         )
         .await
         .unwrap();
-    assert_eq!(names(&reached.reached.now.chats), ["below"]);
-    assert!(reached.reached.now.workspaces.is_empty());
+    assert_eq!(
+        names(&reached.reached.now, crate::model::SpaceKind::Chat),
+        ["below"]
+    );
+    assert!(names(&reached.reached.now, crate::model::SpaceKind::Workspace).is_empty());
     assert!(reached.reached.on_start.is_empty() && reached.reached.refused.is_empty());
 }
 
@@ -559,24 +573,36 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         .send_all_message(&*manager, None, None, "Rebase onto main".into(), Vec::new())
         .await
         .unwrap();
-    let [refused] = reached.reached.refused.workspaces.as_slice() else {
+    let [refused] = reached.reached.refused.as_slice() else {
         panic!("{:?}", reached.reached.refused);
     };
-    assert_eq!(refused.space.id, full.id);
+    assert_eq!(refused.space.space.id, full.id);
     assert!(refused.error.contains("unread"), "{}", refused.error);
-    let [running_space] = reached.reached.now.workspaces.as_slice() else {
+    let workspace = crate::model::SpaceKind::Workspace;
+    let running_spaces = (reached.reached.now.iter()).filter(|reached| reached.kind == workspace);
+    let [running_space] = running_spaces.collect::<Vec<_>>()[..] else {
         panic!("{:?}", reached.reached.now);
     };
+    let running_space = &running_space.space;
     assert_eq!(
         (running_space.number, &running_space.id),
         (running.number, &running.id)
     );
-    assert_eq!(names(&reached.reached.now.chats), ["planning"]);
     assert_eq!(
-        names(&reached.reached.on_start.workspaces),
+        names(&reached.reached.now, crate::model::SpaceKind::Chat),
+        ["planning"]
+    );
+    assert_eq!(
+        names(
+            &reached.reached.on_start,
+            crate::model::SpaceKind::Workspace
+        ),
         ["queued", "reattaching", "stopped"]
     );
-    assert_eq!(names(&reached.reached.on_start.chats), ["paused"]);
+    assert_eq!(
+        names(&reached.reached.on_start, crate::model::SpaceKind::Chat),
+        ["paused"]
+    );
     for (workspace, unread) in [(&stopped, 1), (&queued, 1), (&without, 0)] {
         let messages = manager
             .agents

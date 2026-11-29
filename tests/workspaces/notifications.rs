@@ -454,7 +454,7 @@ fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
     }}));
     assert_eq!(sent["type"], "sent", "{sent}");
     assert_eq!(
-        sent["data"]["now"]["chats"][0]["id"],
+        sent["data"]["now"][0]["id"],
         fixture.id("planning"),
         "{sent}"
     );
@@ -539,10 +539,10 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     let chats = fixture.ok(&["list", "--chats"]);
     let reached = serde_json::json!({
-        "now": {"workspaces": [], "chats": [
-            {"number": chats[0]["number"], "id": chat, "name": "planning"}
-        ]},
-        "on_start": {"workspaces": [], "chats": []}
+        "now": [
+            {"number": chats[0]["number"], "id": chat, "name": "planning", "kind": "chat"}
+        ],
+        "on_start": []
     });
     let repo = fixture.repo.to_str().unwrap();
     let sent = fixture.ok(&["send", "--repo", repo, "Rebase onto main"]);
@@ -567,7 +567,8 @@ fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() 
     // A message to the workspace alone waits there for an agent to start.
     let idle = fixture.id("idle");
     let sent = fixture.ok(&["send", "--space", &idle, "Rebase"]);
-    assert_eq!(sent["without_agent"]["workspaces"][0]["id"], idle, "{sent}");
+    assert_eq!(sent["without_agent"][0]["id"], idle, "{sent}");
+    assert_eq!(sent["without_agent"][0]["kind"], "workspace", "{sent}");
     agent.kill().unwrap();
     agent.wait().unwrap();
     for conflicting in [["--all", "--space"], ["--all", "--repo"]] {

@@ -396,18 +396,18 @@ pub struct Cleared {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reached {
     /// The spaces whose agent runs.
-    pub now: ReachedSpaces,
+    pub now: Vec<ReachedSpace>,
     /// The spaces whose agent is stopped, queued, waits for its restore or
     /// has a wrapper waiting to reattach.
-    pub on_start: ReachedSpaces,
+    pub on_start: Vec<ReachedSpace>,
     /// The space without an agent, where the message waits for one to
     /// start; never one a message to every agent reaches.
-    #[serde(default, skip_serializing_if = "ReachedSpaces::is_empty")]
-    pub without_agent: ReachedSpaces,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without_agent: Vec<ReachedSpace>,
     /// The spaces that refused the message, such as one whose unread
     /// messages are full, which the others still received.
-    #[serde(default, skip_serializing_if = "Refused::is_empty")]
-    pub refused: Refused,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<RefusedSpace>,
 }
 
 impl Reached {
@@ -419,32 +419,20 @@ impl Reached {
     }
 }
 
-/// Workspaces and chats that refused a message.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Refused {
-    pub workspaces: Vec<RefusedSpace>,
-    pub chats: Vec<RefusedSpace>,
-}
-
-impl Refused {
-    pub fn is_empty(&self) -> bool {
-        self.workspaces.is_empty() && self.chats.is_empty()
-    }
+/// A space a message reached, with the kind people read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReachedSpace {
+    #[serde(flatten)]
+    pub space: Recipient,
+    pub kind: crate::model::SpaceKind,
 }
 
 /// A space that refused a message, with why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RefusedSpace {
     #[serde(flatten)]
-    pub space: Recipient,
+    pub space: ReachedSpace,
     pub error: String,
-}
-
-/// Workspaces and chats a message reached.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ReachedSpaces {
-    pub workspaces: Vec<Recipient>,
-    pub chats: Vec<Recipient>,
 }
 
 /// A space a message was sent to, by its number, ID and name.
@@ -459,11 +447,5 @@ impl Recipient {
     /// Its number with its name, as text that names it does.
     pub fn label(&self) -> String {
         crate::space_names::label(self.number, &self.name)
-    }
-}
-
-impl ReachedSpaces {
-    pub fn is_empty(&self) -> bool {
-        self.workspaces.is_empty() && self.chats.is_empty()
     }
 }

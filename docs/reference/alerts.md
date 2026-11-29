@@ -97,7 +97,9 @@ by when their agents receive the alert:
 - `without_agent`: the space has no agent, and the alert waits for one to start
   there.
 
-With `--json`, each group lists `workspaces` and `chats`.
+With `--json`, each group lists its spaces, each with its `number`, `id`,
+`name` and `kind`, `workspace` or `chat`. `refused` lists the spaces that
+refused the alert the same way, each with its `error`.
 
 ## Withdraw an alert
 

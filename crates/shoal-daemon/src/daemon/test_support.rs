@@ -522,8 +522,15 @@ pub(crate) async fn answer(
     .unwrap()
 }
 
-pub fn names(spaces: &[shoal_protocol::alerts::Recipient]) -> Vec<&str> {
-    spaces.iter().map(|space| space.name.as_str()).collect()
+/// The names of the spaces of `kind` an alert reached.
+pub fn names(
+    spaces: &[shoal_protocol::alerts::ReachedSpace],
+    kind: crate::model::SpaceKind,
+) -> Vec<&str> {
+    (spaces.iter())
+        .filter(|reached| reached.kind == kind)
+        .map(|reached| reached.space.name.as_str())
+        .collect()
 }
 
 /// A process of `chat` outside its executions, as an agent Shoal did not

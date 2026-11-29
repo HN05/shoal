@@ -188,12 +188,12 @@ async fn a_broadcast_with_files_reaches_a_chat_without_a_repository() {
     let reached = send(vec![report.into()]).await.unwrap();
     let names = crate::daemon::test_support::names;
     assert_eq!(
-        names(&reached.reached.now.chats),
+        names(&reached.reached.now, crate::model::SpaceKind::Chat),
         ["master", talk.name.as_str()]
     );
     let reached = send(Vec::new()).await.unwrap();
     assert_eq!(
-        names(&reached.reached.now.chats),
+        names(&reached.reached.now, crate::model::SpaceKind::Chat),
         ["master", talk.name.as_str()]
     );
 }

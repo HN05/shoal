@@ -15,7 +15,7 @@ use crate::{
     repository::Selector,
 };
 use shoal_protocol::{
-    alerts::{ReachedSpaces, Refused, Sent},
+    alerts::{ReachedSpace, RefusedSpace, Sent},
     files::NewFile,
     protocol::AlertTarget,
     space_names::SpaceSelector,
@@ -172,29 +172,31 @@ fn show_sent(ctx: &Context, sent: &Sent) -> Result<i32> {
     })
 }
 
-fn show_reached(heading: &str, spaces: &ReachedSpaces) {
+fn show_reached(heading: &str, spaces: &[ReachedSpace]) {
     if spaces.is_empty() {
         return;
     }
     outln!("{heading}");
-    for workspace in &spaces.workspaces {
-        outln!("  {}", workspace.label());
-    }
-    for chat in &spaces.chats {
-        outln!("  {} (chat)", chat.label());
+    for space in spaces {
+        outln!("  {}", reached_label(space));
     }
 }
 
-fn show_refused(refused: &Refused) {
+fn show_refused(refused: &[RefusedSpace]) {
     if refused.is_empty() {
         return;
     }
     outln!("Not sent to:");
-    for workspace in &refused.workspaces {
-        outln!("  {}: {}", workspace.space.label(), workspace.error);
+    for refusal in refused {
+        outln!("  {}: {}", reached_label(&refusal.space), refusal.error);
     }
-    for chat in &refused.chats {
-        outln!("  {} (chat): {}", chat.space.label(), chat.error);
+}
+
+/// A space's label, marked as a chat when it is one.
+fn reached_label(reached: &ReachedSpace) -> String {
+    match reached.kind {
+        crate::model::SpaceKind::Workspace => reached.space.label(),
+        crate::model::SpaceKind::Chat => format!("{} (chat)", reached.space.label()),
     }
 }
 

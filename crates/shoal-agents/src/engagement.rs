@@ -241,8 +241,8 @@ impl Agents {
     ) {
         let spaces = [&reached.now, &reached.on_start].into_iter();
         let recipients: Vec<SpaceSelector> = spaces
-            .flat_map(|spaces| spaces.workspaces.iter().chain(&spaces.chats))
-            .map(|recipient| SpaceSelector::id(&recipient.id))
+            .flatten()
+            .map(|reached| SpaceSelector::id(&reached.space.id))
             .collect();
         for recipient in &recipients {
             self.record_user_interaction(daemon, caller, recipient)

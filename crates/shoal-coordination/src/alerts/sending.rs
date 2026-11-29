@@ -5,15 +5,11 @@ use rusqlite::params;
 use shoal_store::Write;
 
 use super::{About, Alert, NewAlert, Reader, Recipients, Route, Sender, Sent};
-use crate::{
-    model::{Space, SpaceKind},
-    repository::Selector,
-    scope::Caller,
-};
+use crate::{model::Space, repository::Selector, scope::Caller};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::{
-    alerts::{AlertKind, Reached, ReachedSpaces, Recipient, Refused, RefusedSpace, ShownAlert},
+    alerts::{AlertKind, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
     hub::Member,
     model::Located,
     protocol::{AlertMethod, AlertTarget, Operation},
@@ -452,23 +448,20 @@ fn outcome(reached: &mut Reached, reader: Reader, sent: Result<()>) -> Outcome<'
 
 /// The list of a [`Reached`] that a space joins.
 enum Outcome<'a> {
-    Reached(&'a mut ReachedSpaces),
-    Refused(&'a mut Refused, String),
+    Reached(&'a mut Vec<ReachedSpace>),
+    Refused(&'a mut Vec<RefusedSpace>, String),
 }
 
 impl Outcome<'_> {
-    /// Add `space` to the list among its kind's.
+    /// Add `space` to the list, with its kind.
     fn space(self, space: &Space) {
-        let recipient = recipient(space);
-        match (self, space.kind()) {
-            (Self::Reached(spaces), SpaceKind::Workspace) => spaces.workspaces.push(recipient),
-            (Self::Reached(spaces), SpaceKind::Chat) => spaces.chats.push(recipient),
-            (Self::Refused(refused, error), SpaceKind::Workspace) => {
-                refused.workspaces.push(refusal(recipient, error))
-            }
-            (Self::Refused(refused, error), SpaceKind::Chat) => {
-                refused.chats.push(refusal(recipient, error))
-            }
+        let reached = ReachedSpace {
+            space: recipient(space),
+            kind: space.kind(),
+        };
+        match self {
+            Self::Reached(spaces) => spaces.push(reached),
+            Self::Refused(refused, error) => refused.push(refusal(reached, error)),
         }
     }
 }
@@ -483,8 +476,11 @@ pub fn recipient(space: &Space) -> Recipient {
 }
 
 /// `space` refusing an alert for `error`, which the daemon logs.
-fn refusal(space: Recipient, error: String) -> RefusedSpace {
-    crate::log!("alert to every agent refused by {}: {error}", space.id);
+fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
+    crate::log!(
+        "alert to every agent refused by {}: {error}",
+        space.space.id
+    );
     RefusedSpace { space, error }
 }
 
