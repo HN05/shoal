@@ -21,7 +21,9 @@ mod typed;
 mod zellij;
 mod zmx;
 
-pub use environment::{detached_start_environment, start_environment};
+pub use environment::{
+    detached_start_environment, place_environment, place_variable_names, start_environment,
+};
 pub use here::{current_origin, current_place, origin_here, with_instance};
 #[cfg(any(test, feature = "test-support"))]
 pub use host::Closes;

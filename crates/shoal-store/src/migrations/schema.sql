@@ -1219,6 +1219,11 @@ CREATE TABLE "agent_queue" (
     END)
 );
 
+CREATE TABLE hub_dark_busy (
+    space_id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES hub_members(id)
+);
+
 CREATE TABLE hub_issue_overlaps (
     url TEXT NOT NULL,
     first_id TEXT NOT NULL,
@@ -1237,12 +1242,31 @@ CREATE TABLE hub_issue_overlap_deliveries (
     PRIMARY KEY(url, first_id, second_id, recipient)
 );
 
-CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
-
-CREATE TABLE hub_dark_busy (
-    space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id)
+CREATE TABLE place_watchers (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    host TEXT NOT NULL,
+    server TEXT NOT NULL,
+    place TEXT NOT NULL,
+    instance TEXT,
+    kept_at TEXT,
+    watcher_pid INTEGER NOT NULL,
+    watcher_birth TEXT NOT NULL,
+    PRIMARY KEY (space_id, host, server, place)
 );
+
+CREATE TABLE place_watcher_env (
+    space_id TEXT NOT NULL,
+    host TEXT NOT NULL,
+    server TEXT NOT NULL,
+    place TEXT NOT NULL,
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (space_id, host, server, place, name),
+    FOREIGN KEY (space_id, host, server, place)
+        REFERENCES place_watchers(space_id, host, server, place) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 

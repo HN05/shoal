@@ -8,7 +8,7 @@ use crate::connection::{Daemon, call, request};
 use shoal_protocol::{
     model::{OwnedPlace, SpacePlaces},
     protocol::PlaceMethod,
-    sessions::{Origin, PlaceClose, PlaceOwnership},
+    sessions::{Origin, PlaceClose, PlaceOwnership, PlaceWatch},
     space_names::SpaceSelector,
 };
 
@@ -56,6 +56,45 @@ pub async fn place_ownership(
         },
     )
     .await
+}
+
+/// Record that `watch.watcher` closes a place with `workspace`, so the
+/// daemon starts another watcher once that process is gone.
+pub async fn watch_place(
+    daemon: &impl Daemon,
+    workspace: &SpaceId,
+    watch: PlaceWatch,
+) -> Result<()> {
+    call(
+        daemon,
+        PlaceMethod::WatchPlace {
+            workspace: SpaceSelector::id(workspace),
+            watch,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// Forget the watch of `watch`'s place that its watcher recorded for
+/// `workspace`, once it ended.
+pub async fn unwatch_place(
+    daemon: &impl Daemon,
+    workspace: &SpaceId,
+    watch: PlaceWatch,
+) -> Result<()> {
+    call(
+        daemon,
+        PlaceMethod::UnwatchPlace {
+            workspace: workspace.clone(),
+            host: watch.host,
+            server: watch.server,
+            place: watch.place,
+            watcher: watch.watcher,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 /// Close `place`, a place Shoal created for `workspace`, while the daemon

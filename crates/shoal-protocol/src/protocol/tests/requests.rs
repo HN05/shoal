@@ -81,6 +81,8 @@ const REQUESTS: &[&str] = &[
     r#"{"place_ownership":{"space":"fix","place":{"host":"herdr","place":"w1:p1"}}}"#,
     r#"{"record_owned_place":{"workspace":"fix","origin":{"host":"rex","place":"block:1","owned":true}}}"#,
     r#""owned_places""#,
+    r#"{"watch_place":{"workspace":"fix","watch":{"host":"rex","server":"","place":"block:1","instance":null,"kept_at":"abc","env":{"REX_BLOCK":"block:1"},"watcher":{"pid":42,"birth":"7"}}}}"#,
+    r#"{"unwatch_place":{"workspace":"fix","host":"rex","server":"","place":"block:1","watcher":{"pid":42,"birth":"7"}}}"#,
     r#"{"hold_acquire":{"space":"fix","name":"review","reason":null}}"#,
     r#"{"hold_release":{"space":"fix","name":"review"}}"#,
     r#"{"hold_list":{"space":"fix"}}"#,

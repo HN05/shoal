@@ -8,6 +8,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
 
+use crate::processes::Identity;
+
 states!(
     /// The terminal hosts Shoal runs work in, in the order they claim a
     /// terminal; a plain terminal is none, and every terminal falls back to
@@ -124,6 +126,26 @@ pub enum PlaceClose {
     HostCloses,
     /// The daemon keeps no record of it; its host closes it.
     NotRecorded,
+}
+
+/// A watcher that closes a place of `host` with its workspace, as the
+/// daemon records it to start another once the watcher's process is gone.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
+pub struct PlaceWatch {
+    pub host: HostName,
+    /// The server of the host the place is on, as its record names it, since
+    /// servers number places alike.
+    pub server: String,
+    pub place: String,
+    /// Which instance of the place it watches, for a host that reuses IDs.
+    pub instance: Option<String>,
+    /// The HEAD of the kept completion the agent started under, which the
+    /// watcher ignores.
+    pub kept_at: Option<String>,
+    /// The host's variables the watcher runs with, which name its place and
+    /// server, empty where unset.
+    pub env: BTreeMap<String, String>,
+    pub watcher: Identity,
 }
 
 #[cfg(test)]

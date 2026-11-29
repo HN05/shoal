@@ -1,9 +1,33 @@
-//! What a start the daemon runs later, away from any terminal, needs from
-//! the place it comes from.
+//! What work the daemon runs later, away from any terminal, such as a start
+//! or a place watcher it restarts, needs from the place it comes from.
 use std::collections::BTreeMap;
 
-use super::{Host, Places, here::current_origin, hosts};
-use crate::{env, sessions::Origin};
+use super::{Host, Places, here::current_origin, hosts, named};
+use crate::{
+    env,
+    sessions::{HostName, Origin},
+};
+
+/// The variables of `host` that name the place this process runs in and
+/// choose its server, those set here, which a watcher of the place that the
+/// daemon restarts runs with.
+pub fn place_environment(host: HostName) -> BTreeMap<String, String> {
+    place_variable_names(host)
+        .filter_map(|name| Some((name.to_owned(), std::env::var(name).ok()?)))
+        .collect()
+}
+
+/// The variables of `host` that name a place and choose its server.
+pub fn place_variable_names(host: HostName) -> impl Iterator<Item = &'static str> {
+    (named(host).places().into_iter())
+        .flat_map(|places| {
+            places
+                .place_variables()
+                .iter()
+                .chain(places.server_variables())
+        })
+        .copied()
+}
 
 /// What a start the daemon runs later for this process needs, without a
 /// terminal: the place it comes from, the hosts' servers this process

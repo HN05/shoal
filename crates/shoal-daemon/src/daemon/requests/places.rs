@@ -38,6 +38,26 @@ pub(super) async fn handle(manager: &Arc<Manager>, method: PlaceMethod) -> Resul
                 .await?;
             Body::Ok
         }
+        PlaceMethod::WatchPlace { workspace, watch } => {
+            manager
+                .agents
+                .watch_place(&**manager, &workspace, watch)
+                .await?;
+            Body::Ok
+        }
+        PlaceMethod::UnwatchPlace {
+            workspace,
+            host,
+            server,
+            place,
+            watcher,
+        } => {
+            manager
+                .agents
+                .unwatch_place(workspace, host, server, place, watcher)
+                .await?;
+            Body::Ok
+        }
     }))
 }
 
@@ -59,8 +79,9 @@ impl Checked for PlaceMethod {
         match self {
             Self::SpacePlaces { .. }
             | Self::RecordOwnedPlace { .. }
-            | Self::PlaceOwnership { .. } => Some(TargetCheck::Space),
-            Self::OwnedPlaces | Self::CloseOwnedPlace { .. } => None,
+            | Self::PlaceOwnership { .. }
+            | Self::WatchPlace { .. } => Some(TargetCheck::Space),
+            Self::OwnedPlaces | Self::CloseOwnedPlace { .. } | Self::UnwatchPlace { .. } => None,
         }
     }
 }
@@ -74,20 +95,22 @@ impl Scoped for PlaceMethod {
         Ok(match self {
             // The workspace may be removed already, so its ID is checked as
             // given instead of resolved.
-            PlaceMethod::CloseOwnedPlace { workspace, .. } => {
+            PlaceMethod::CloseOwnedPlace { workspace, .. }
+            | PlaceMethod::UnwatchPlace { workspace, .. } => {
                 ensure!(
                     manager
                         .coordination
                         .reaches(manager, caller, workspace)
                         .await?,
-                    "workspace processes close only the places of their own space and those below it"
+                    "workspace processes act only on the places of their own space and those below it"
                 );
                 None
             }
             PlaceMethod::SpacePlaces { space } | PlaceMethod::PlaceOwnership { space, .. } => {
                 Some(space)
             }
-            PlaceMethod::RecordOwnedPlace { workspace, .. } => Some(workspace),
+            PlaceMethod::RecordOwnedPlace { workspace, .. }
+            | PlaceMethod::WatchPlace { workspace, .. } => Some(workspace),
             PlaceMethod::OwnedPlaces => return Err(denied()),
         })
     }

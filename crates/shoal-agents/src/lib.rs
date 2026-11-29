@@ -41,6 +41,7 @@ pub mod overload;
 pub mod overload_recovery;
 pub mod own_agents;
 pub mod pause;
+pub mod place_watchers;
 pub mod places;
 pub mod program_status;
 pub mod proxy_retries;

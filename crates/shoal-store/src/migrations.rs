@@ -37,7 +37,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 362;
+pub const SCHEMA_VERSION: i64 = 363;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -374,6 +374,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         362,
         include_str!("migrations/0362_conversion_chat_rows.sql"),
         Some(Step::Before(conversion_chat_rows::type_chat_rows)),
+    ),
+    (
+        363,
+        include_str!("migrations/0363_place_watchers.sql"),
+        None,
     ),
 ];
 

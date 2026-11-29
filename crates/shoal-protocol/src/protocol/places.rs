@@ -33,6 +33,22 @@ pub enum PlaceMethod {
         space: SpaceSelector,
         place: crate::sessions::Origin,
     },
+    /// Record that a watcher process closes a place with `workspace`, so the
+    /// daemon starts another once that process is gone.
+    WatchPlace {
+        workspace: SpaceSelector,
+        watch: crate::sessions::PlaceWatch,
+    },
+    /// Forget the watch of `place` on `server` of `host` that `watcher`
+    /// recorded, which ended. The workspace may already be removed, so the
+    /// request names it by ID.
+    UnwatchPlace {
+        workspace: shoal_ids::space_ids::SpaceId,
+        host: crate::sessions::HostName,
+        server: String,
+        place: String,
+        watcher: crate::processes::Identity,
+    },
 }
 
 impl PlaceMethod {
@@ -42,7 +58,9 @@ impl PlaceMethod {
             | Self::RecordOwnedPlace { .. }
             | Self::OwnedPlaces
             | Self::CloseOwnedPlace { .. }
-            | Self::PlaceOwnership { .. } => false,
+            | Self::PlaceOwnership { .. }
+            | Self::WatchPlace { .. }
+            | Self::UnwatchPlace { .. } => false,
         }
     }
 }
@@ -55,17 +73,21 @@ impl PlaceMethod {
             | Self::RecordOwnedPlace { .. }
             | Self::OwnedPlaces
             | Self::CloseOwnedPlace { .. }
-            | Self::PlaceOwnership { .. } => Forwarding::Never,
+            | Self::PlaceOwnership { .. }
+            | Self::WatchPlace { .. }
+            | Self::UnwatchPlace { .. } => Forwarding::Never,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::RecordOwnedPlace { workspace, .. } => Some(Target::Space(workspace)),
+            Self::RecordOwnedPlace { workspace, .. } | Self::WatchPlace { workspace, .. } => {
+                Some(Target::Space(workspace))
+            }
             Self::SpacePlaces { space } | Self::PlaceOwnership { space, .. } => {
                 Some(Target::Space(space))
             }
-            Self::OwnedPlaces | Self::CloseOwnedPlace { .. } => None,
+            Self::OwnedPlaces | Self::CloseOwnedPlace { .. } | Self::UnwatchPlace { .. } => None,
         }
     }
 }
