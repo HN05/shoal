@@ -8,7 +8,7 @@ use shoal_protocol::{
     time::UnixTime,
 };
 
-use super::manager::Manager;
+use super::Manager;
 
 impl Manager {
     /// Put `level` in effect as the `keep_awake` of the joined machine
