@@ -115,6 +115,8 @@ struct FakeHost {
     closed: std::sync::Mutex<Vec<String>>,
     /// Whether its places prove their own ownership, as zmx labels do.
     labelled: bool,
+    /// How often the watch recorded that its exemption ended.
+    exemption_ended: std::sync::atomic::AtomicUsize,
 }
 
 impl FakeHost {
@@ -123,6 +125,7 @@ impl FakeHost {
             state,
             closed: std::sync::Mutex::default(),
             labelled: true,
+            exemption_ended: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -193,7 +196,12 @@ async fn watch_from(
         workspace: "workspace".into(),
         instance: None,
     };
-    let earlier = EarlierCompletion(kept_at.map(str::to_owned));
+    let earlier = EarlierCompletion {
+        head: kept_at.map(str::to_owned),
+        ended: async || {
+            (host.exemption_ended).fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        },
+    };
     let close = async || host.close_place(&place.id).await;
     let at_removal = || async move { at_removal };
     close_when_due(host, &place, earlier, at_removal, next, close, watching)
@@ -259,6 +267,7 @@ async fn a_completion_before_the_watch_closes_nothing_until_it_changes() {
         3
     );
     assert!(host.closed().is_empty());
+    assert_eq!(host.exemption_ended.into_inner(), 0);
     // One made after the watch began closes, even before the first look.
     let host = FakeHost::new(Ok(PlaceState::Open(None)));
     assert_eq!(watch_fake(&host, &[idle()], 3).await, 1);
@@ -272,6 +281,8 @@ async fn a_completion_before_the_watch_closes_nothing_until_it_changes() {
         let lifecycles: Vec<_> = [idle()].into_iter().chain(later).collect();
         watch_from(&host, Some("head"), Some(AtRemoval::Daemon), &lifecycles, 5).await;
         assert_eq!(host.closed(), ["place-1"]);
+        // Recorded once, so a watcher restarted after it takes no exemption.
+        assert_eq!(host.exemption_ended.into_inner(), 1);
     }
 }
 

@@ -419,6 +419,17 @@ A watcher ends once its host reports the place missing, whatever the daemon
 reports. It leaves the place open once no daemon has owned its state directory
 for two minutes, which is longer than a restart takes.
 
+Each watcher records itself with the daemon: its place, the kept completion it
+ignores, its host's variables that name the place and its server, and its
+process. A watcher that stops ignoring the kept completion records that too.
+It sends its record with each poll until the daemon takes it.
+
+The daemon starts another watcher from that record for each one whose process
+is gone, so a killed watcher costs its place no close. It names the new
+process in the record at once, so a watcher that has yet to record itself
+starts no other. A watcher forgets its record when it ends, and the
+workspace's removal forgets it too.
+
 A watcher refused for a protocol mismatch restarts from the installation path
 Shoal was started through, once another binary is installed there. It never
 restarts from a resolved versioned binary. So places opened before an upgrade

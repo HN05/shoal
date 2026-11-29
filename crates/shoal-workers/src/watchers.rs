@@ -17,12 +17,16 @@ use crate::{
     client::connection::CommandPaths,
     env, installed,
     paths::Paths,
-    sessions::{HostName, Origin, PlaceClose, PlaceOwnership},
+    sessions::{HostName, Origin, OriginExt as _, PlaceClose, PlaceOwnership},
     state::AgentState,
     terminal::{Host, PlaceState, Watched, Watches, hosts, named, origin_here},
     workers,
 };
 use shoal_protocol::space_names::SpaceSelector;
+
+mod recorded;
+
+use recorded::RecordedWatch;
 
 /// Who closes a watched place once its workspace is removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,7 +112,11 @@ pub async fn watch(
         .filter(|origin| origin.place.is_some())
         .unwrap_or_else(|| Origin::created(host.name(), place.id.clone()));
     let executable = crate::installed::Executable::current();
+    let recorded = RecordedWatch::new(host.name(), record.server(), &place, kept_at.clone());
     let lifecycle = || async {
+        if let Some(recorded) = &recorded {
+            recorded.record(paths).await;
+        }
         match workspace_lifecycle(paths, &place.workspace).await {
             Ok(lifecycle) => Ok(Some(lifecycle)),
             Err(error) if error.is::<shoal_protocol::connection::ProtocolMismatch>() => {
@@ -120,7 +128,14 @@ pub async fn watch(
             Err(_) => Ok(None),
         }
     };
-    let earlier = EarlierCompletion(kept_at);
+    let earlier = EarlierCompletion {
+        head: kept_at,
+        ended: async || {
+            if let Some(recorded) = &recorded {
+                recorded.end_exemption(paths).await;
+            }
+        },
+    };
     let known = Cell::new(None);
     // Only a watcher that closes its place through the host, which closes
     // more than the place, as Herdr does a tab, keeps the marker.
@@ -141,7 +156,7 @@ pub async fn watch(
     };
     let close = async || close_place(paths, host, &place, &record, known.get()).await;
     let mut daemon = DaemonPresence::new(|| shoal_core::daemon_owner::owner(paths).is_some());
-    close_when_due(
+    let watched = close_when_due(
         watches,
         &place,
         earlier,
@@ -150,7 +165,11 @@ pub async fn watch(
         close,
         || paths.state.exists() && daemon.seen_recently(),
     )
-    .await?;
+    .await;
+    if let Some(recorded) = recorded {
+        recorded.forget(paths).await;
+    }
+    watched?;
     discard_inherited_directive();
     Ok(0)
 }
@@ -224,7 +243,7 @@ async fn close_left_to_host(
 async fn close_when_due<F, R>(
     host: &dyn Watches,
     place: &Watched,
-    mut earlier: EarlierCompletion,
+    mut earlier: EarlierCompletion<impl AsyncFn()>,
     mut at_removal: impl FnMut() -> R,
     mut lifecycle: impl FnMut() -> F,
     close: impl AsyncFn() -> Result<()>,
@@ -236,9 +255,10 @@ where
 {
     while watching() {
         let at_removal = at_removal().await;
-        let lifecycle = lifecycle()
-            .await?
-            .filter(|lifecycle| !earlier.only_one_in(lifecycle));
+        let lifecycle = match lifecycle().await? {
+            Some(lifecycle) if earlier.only_one_in(&lifecycle).await => None,
+            lifecycle => lifecycle,
+        };
         if lifecycle == Some(Lifecycle::Removed) && at_removal != Some(AtRemoval::Watcher) {
             break;
         }
@@ -292,20 +312,25 @@ impl<F: FnMut() -> bool> DaemonPresence<F> {
 /// The kept completion a watch began under, by its HEAD: an agent started in
 /// a workspace already done is new work, which that completion does not
 /// end. Withdrawing it, or completing again at another HEAD, ends the
-/// exemption.
-struct EarlierCompletion(Option<String>);
+/// exemption, which `ended` records so a restarted watcher does not take it
+/// up again.
+struct EarlierCompletion<E> {
+    head: Option<String>,
+    ended: E,
+}
 
-impl EarlierCompletion {
+impl<E: AsyncFn()> EarlierCompletion<E> {
     /// Whether `lifecycle` shows only the completion the watch began under.
-    fn only_one_in(&mut self, lifecycle: &Lifecycle) -> bool {
+    async fn only_one_in(&mut self, lifecycle: &Lifecycle) -> bool {
         let head = match lifecycle {
             Lifecycle::Kept { head, .. } => Some(head.as_str()),
             Lifecycle::Active | Lifecycle::Removed => None,
         };
-        if self.0.as_deref() != head {
-            self.0 = None;
+        if self.head.is_some() && self.head.as_deref() != head {
+            self.head = None;
+            (self.ended)().await;
         }
-        self.0.is_some()
+        self.head.is_some()
     }
 }
 
