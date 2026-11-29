@@ -14,6 +14,8 @@ use shoal_daemon_base::forge_access::ForgeAccess;
 
 use crate::{Links, space::LinkSpace};
 
+mod registered;
+
 /// The forge of the space's `origin`.
 pub async fn of_space(forges: &ForgeAccess, space: &LinkSpace) -> Result<ForgeRepo> {
     forges.origin_forge(space.origin_path()).await

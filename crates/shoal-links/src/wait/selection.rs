@@ -88,7 +88,7 @@ impl Links {
     /// The registered repository of `item`.
     async fn item_repository(&self, daemon: &dyn Daemon, item: &ItemRef) -> Result<RepositoryId> {
         let repository = self.forges.item_forge(item).await?.repository_url();
-        let registered = daemon.registered_named(Some(&repository)).await?;
+        let registered = self.registered_named(daemon, Some(&repository)).await?;
         let registered = registered.with_context(|| {
             format!("{item} is in no registered repository; only those are read from a chat")
         })?;

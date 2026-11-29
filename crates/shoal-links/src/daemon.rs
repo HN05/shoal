@@ -14,10 +14,7 @@ use shoal_daemon_base::{
     permitted_actions::Action,
 };
 use shoal_forge_types::{
-    items::{
-        link::{ItemKind, Selection},
-        reference::ItemRef,
-    },
+    items::{link::Selection, reference::ItemRef},
     numbers::PullNumber,
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -50,13 +47,6 @@ pub trait Spaces: Send + Sync {
 
     /// Verify a workspace's worktree before a request relies on it.
     fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
-
-    /// The space's assigned issues and PRs of `kind`.
-    fn linked_items<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: ItemKind,
-    ) -> BoxFuture<'a, Result<Vec<ItemRef>>>;
 
     /// The items `selection` names among the space's links, each with the
     /// relations the space links it under. With `elsewhere`, an issue or
@@ -91,13 +81,6 @@ pub trait Spaces: Send + Sync {
 
     /// What the daemon records of the agent of the space `id`.
     fn space_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<SpaceAgent>>;
-
-    /// The registered repository `named` names, as OWNER/NAME on its forge
-    /// or by URL; none for another repository or without a name.
-    fn registered_named<'a>(
-        &'a self,
-        named: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<Option<Repository>>>;
 
     /// The spaces with an agent of their own, which keep their activity.
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
@@ -377,10 +360,6 @@ pub trait Records: Send + Sync {
     /// Forget the ready marks the space `id` holds on the items at `urls`,
     /// which it no longer links.
     fn forget_ready_marks(&self, db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()>;
-
-    /// Refuse a change to the links, cursor or marks of the space `id`
-    /// while it is not ready, as a removed space is not.
-    fn require_ready_space(&self, db: &Connection, id: &SpaceId) -> Result<()>;
 
     /// The spaces below `id` whose activity its agent receives, where
     /// `agents` are the spaces with an agent of their own.

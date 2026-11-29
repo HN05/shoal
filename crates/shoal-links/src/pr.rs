@@ -309,7 +309,7 @@ impl Links {
         id: &SpaceId,
         change: RegistrationChange,
     ) -> anyhow::Result<()> {
-        self.records.require_ready_space(tx, id)?;
+        shoal_store::require_ready_space(tx, id)?;
         change.apply(self, tx, id)
     }
 }

@@ -119,36 +119,6 @@ async fn a_chat_without_a_repository_acts_in_each_repository_under_its_permissio
 }
 
 #[tokio::test]
-async fn a_name_or_url_finds_the_registered_repository_it_names() {
-    let (temp, manager) = manager().await;
-    let repos = repositories(&temp, &manager, &["repo", "other"]).await;
-    for (repo, origin) in repos.iter().zip(["team/repo", "team/other"]) {
-        let url = format!("https://github.com/{origin}");
-        crate::test_support::git(&repo.path, &["remote", "add", "origin", &url]);
-    }
-    for (named, found) in [
-        ("team/other", Some(&repos[1].id)),
-        ("https://github.com/team/repo", Some(&repos[0].id)),
-        ("team/unregistered", None),
-    ] {
-        let registered = manager.registered_named(Some(named)).await.unwrap();
-        assert_eq!(registered.as_ref().map(|repo| &repo.id), found, "{named}");
-    }
-    // A name two registrations answer to names neither.
-    let third = repositories(&temp, &manager, &["copy"]).await.remove(0);
-    let url = "https://github.com/team/repo";
-    crate::test_support::git(&third.path, &["remote", "add", "origin", url]);
-    assert!(manager.registered_named(Some("team/repo")).await.is_err());
-    // A checkout whose origin names no forge fails the lookup rather than
-    // passing for a repository that is not registered.
-    let broken = repositories(&temp, &manager, &["broken"]).await.remove(0);
-    let origin = "not a forge remote";
-    crate::test_support::git(&broken.path, &["remote", "add", "origin", origin]);
-    let found = manager.registered_named(Some("team/unregistered")).await;
-    assert!(found.is_err(), "{found:?}");
-}
-
-#[tokio::test]
 async fn a_change_from_a_checkout_is_made_by_a_chat_without_a_repository_acting_there() {
     let (temp, manager) = manager().await;
     let repos = repositories(&temp, &manager, &["repo"]).await;

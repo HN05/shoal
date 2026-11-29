@@ -94,7 +94,7 @@ impl Links {
         named: Option<&str>,
     ) -> Result<Option<LinkSpace>> {
         match self.outside_repositories(daemon, context).await? {
-            Some(chat) => Ok((daemon.registered_named(named).await?)
+            Some(chat) => Ok((self.registered_named(daemon, named).await?)
                 .map(|checkout| LinkSpace::acting_in(chat, checkout))),
             None => self.context_space(daemon, context).await.map(Some),
         }

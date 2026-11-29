@@ -99,7 +99,7 @@ impl Links {
             // The commit happens inside `with_unwatched`, so no wait starts
             // before the acknowledgement lands.
             .write_committing(move |tx| {
-                records.require_ready_space(&tx, &id)?;
+                shoal_store::require_ready_space(&tx, &id)?;
                 // The agent also received the updates of the spaces below it
                 // that it works on.
                 let delivered = records.receiving_paths(&tx, &id, &agents)?;
@@ -146,7 +146,7 @@ fn record_observations(
     agents: &OwnAgents,
 ) -> Result<Vec<Update>> {
     let observed_at = poll.observed_at;
-    records.require_ready_space(tx, id)?;
+    shoal_store::require_ready_space(tx, id)?;
     let followed = recorded_urls(records, tx, id, poll, agents)?;
     let mut updates = Vec::new();
     for (url, snapshot) in observations {

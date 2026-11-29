@@ -17,7 +17,7 @@ use crate::{
     daemon::Daemon,
     forges,
     place::{Access, Place},
-    target::{ForgeTarget, named_or_linked},
+    target::ForgeTarget,
 };
 
 impl Links {
@@ -78,7 +78,7 @@ impl Links {
     ) -> Result<Vec<String>> {
         let (forge, place) = (target.forge()?, target.own_place());
         let space = place.and_then(Place::space_id);
-        let pull = (named_or_linked(daemon, pr, space, forge, ItemKind::Pr)).await?;
+        let pull = (self.named_or_linked(pr, space, forge, ItemKind::Pr)).await?;
         let (number, url) = (pull.pull()?, pull.to_string());
         let waiting = forge
             .pr_waiting_runs(account, number)

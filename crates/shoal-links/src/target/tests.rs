@@ -1,51 +1,67 @@
-use shoal_forge_types::items::link::LinkKind;
+use std::sync::Arc;
+
+use shoal_protocol::model::Assigner;
 
 use super::*;
-use crate::stand_in::StandIn;
+use crate::stand_in::{record, service};
 
-/// The stand-in with `urls` assigned to the space `id` as issues.
-fn assigned(id: &SpaceId, urls: &[&str]) -> StandIn {
-    let issues = (urls.iter())
-        .map(|url| ItemRef::parse_kind(LinkKind::Issue, url).unwrap())
-        .collect();
-    StandIn {
-        assigned: [(id.clone(), issues)].into(),
-        ..StandIn::default()
-    }
+/// The links' service over a workspace whose assigned issues are `urls`,
+/// and the workspace's ID.
+async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, SpaceId) {
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    let workspace =
+        shoal_protocol::test_support::workspace("workspace", "repo", "fix", root.path());
+    record(&store, &workspace).await;
+    let links = service(root.path(), store.clone(), "");
+    let (assigning, id) = (links.clone(), workspace.id.clone());
+    let urls: Vec<String> = urls.iter().map(|url| (*url).to_owned()).collect();
+    store
+        .write(move |tx| {
+            for url in &urls {
+                assigning.assign(tx, &id, url, None, Assigner::User)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    (links, workspace.id)
 }
 
 /// The number of the issue `named` names on `forge`, else of the one
 /// assigned to `id`.
-async fn linked(daemon: &StandIn, id: &SpaceId, forge: &str, named: Option<&str>) -> Result<u64> {
+async fn linked(links: &Links, id: &SpaceId, forge: &str, named: Option<&str>) -> Result<u64> {
     let forge = ForgeRepo::parse(forge).unwrap();
     let named = named.map(|named| named.parse().unwrap());
-    let issue = named_or_linked(daemon, named, Some(id), &forge, ItemKind::Issue).await?;
-    Ok(issue.number().get())
+    let issue = links.named_or_linked(named, Some(id), &forge, ItemKind::Issue);
+    Ok(issue.await?.number().get())
 }
 
 #[tokio::test]
 async fn a_linked_item_of_an_earlier_origin_is_not_taken_for_the_current_ones() {
-    let id = SpaceId::generate();
-    let daemon = assigned(&id, &["https://forge.example/team/old/issues/7"]);
-    let old = linked(&daemon, &id, "https://forge.example/team/old", None);
+    let root = tempfile::tempdir().unwrap();
+    let (links, id) = assigned(&root, &["https://forge.example/team/old/issues/7"]).await;
+    let old = linked(&links, &id, "https://forge.example/team/old", None);
     assert_eq!(old.await.unwrap(), 7);
     // After its origin moved to another repository, issue 7 there is another issue.
-    let new = linked(&daemon, &id, "https://forge.example/team/new", None);
+    let new = linked(&links, &id, "https://forge.example/team/new", None);
     assert!(new.await.is_err());
 }
 
 #[tokio::test]
 async fn several_assigned_issues_need_the_number_of_the_one_acted_on() {
-    let id = SpaceId::generate();
-    let daemon = assigned(
-        &id,
+    let root = tempfile::tempdir().unwrap();
+    let (links, id) = assigned(
+        &root,
         &[
             "https://forge.example/team/repo/issues/7",
             "https://forge.example/team/repo/issues/8",
         ],
-    );
+    )
+    .await;
     let forge = "https://forge.example/team/repo";
-    let error = linked(&daemon, &id, forge, None).await.unwrap_err();
+    let error = linked(&links, &id, forge, None).await.unwrap_err();
     assert!(format!("{error:#}").contains("several"), "{error:#}");
-    assert_eq!(linked(&daemon, &id, forge, Some("8")).await.unwrap(), 8);
+    assert_eq!(linked(&links, &id, forge, Some("8")).await.unwrap(), 8);
 }

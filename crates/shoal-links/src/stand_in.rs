@@ -23,10 +23,7 @@ use shoal_daemon_base::{
     permitted_actions::Action,
 };
 use shoal_forge_types::{
-    items::{
-        link::{ItemKind, Selection},
-        reference::ItemRef,
-    },
+    items::{link::Selection, reference::ItemRef},
     numbers::PullNumber,
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -98,8 +95,6 @@ pub async fn record(store: &Store, workspace: &Workspace) {
 /// The daemon as the links' tests see it.
 #[derive(Default)]
 pub struct StandIn {
-    /// Each space's assigned issues and PRs, in the order assigned.
-    pub assigned: HashMap<SpaceId, Vec<ItemRef>>,
     /// The workspaces requests come from.
     pub workspaces: Vec<Workspace>,
     pub repositories: Vec<Repository>,
@@ -167,18 +162,6 @@ impl Spaces for StandIn {
         Box::pin(async { Ok(()) })
     }
 
-    fn linked_items<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: ItemKind,
-    ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
-        let items = (self.assigned.get(id).into_iter().flatten())
-            .filter(|item| item.kind() == kind.into())
-            .cloned()
-            .collect();
-        Box::pin(async { Ok(items) })
-    }
-
     fn select_items<'a>(
         &'a self,
         _: &'a LinkSpace,
@@ -226,13 +209,6 @@ impl Spaces for StandIn {
         })
     }
 
-    fn registered_named<'a>(
-        &'a self,
-        _: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<Option<Repository>>> {
-        Box::pin(async { Ok(None) })
-    }
-
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         let agents: Vec<_> = self.agents.lock().unwrap().iter().cloned().collect();
         Box::pin(async { Ok(OwnAgents::new(agents, [])) })
@@ -268,7 +244,8 @@ impl Spaces for StandIn {
     }
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(async { Ok(Vec::new()) })
+        let repositories = self.repositories.clone();
+        Box::pin(async { Ok(repositories) })
     }
 
     fn branch_owner<'a>(
@@ -478,10 +455,6 @@ impl Records for StandInRecords {
     }
 
     fn forget_ready_marks(&self, _: &Write<'_>, _: &SpaceId, _: &[String]) -> Result<()> {
-        Ok(())
-    }
-
-    fn require_ready_space(&self, _: &Connection, _: &SpaceId) -> Result<()> {
         Ok(())
     }
 

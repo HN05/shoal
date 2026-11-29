@@ -35,10 +35,6 @@ impl Records for LinkRecords {
         crate::daemon::ready_marks::forget(db, id, urls)
     }
 
-    fn require_ready_space(&self, db: &Connection, id: &SpaceId) -> Result<()> {
-        super::space::require_ready_space(db, id)
-    }
-
     fn delegated(
         &self,
         db: &Connection,

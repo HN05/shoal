@@ -18,10 +18,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use crate::{
-    Links, actions::OpenOutcomeExt, daemon::Daemon, forges, issue::assignees::AssignerOf,
-    target::named_or_linked,
-};
+use crate::{Links, actions::OpenOutcomeExt, daemon::Daemon, forges, issue::assignees::AssignerOf};
 
 impl Links {
     /// Have the forge open the revert of the merged PR `input` names, or of
@@ -74,7 +71,7 @@ impl Links {
             forges::of_space(&self.forges, &space).await?,
             self.forges.agent_account(),
         );
-        let pull = (named_or_linked(daemon, input, Some(&space.id), &forge, ItemKind::Pr)).await?;
+        let pull = (self.named_or_linked(input, Some(&space.id), &forge, ItemKind::Pr)).await?;
         let current = forge.merged(&account, pull.pull()?).await?;
         let options = revert_options(&current.item, options);
         let required = &settings.pr.required_labels;
@@ -126,7 +123,7 @@ impl Links {
             forges::of_space(&self.forges, &space).await?,
             self.forges.agent_account(),
         );
-        let pull = (named_or_linked(daemon, input, Some(&space.id), &forge, ItemKind::Pr)).await?;
+        let pull = (self.named_or_linked(input, Some(&space.id), &forge, ItemKind::Pr)).await?;
         forge.merged_pull(&account, pull.pull()?).await
     }
 }

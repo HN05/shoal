@@ -121,7 +121,7 @@ impl Links {
         };
         let target = (self.forge_target(daemon, target, named, access, caller)).await?;
         let space = target.own_place().and_then(Place::space_id).cloned();
-        let item = named_or_linked(daemon, input, space.as_ref(), target.forge()?, kind);
+        let item = self.named_or_linked(input, space.as_ref(), target.forge()?, kind);
         let item = item.await?;
         Ok((target, item))
     }
@@ -190,23 +190,29 @@ async fn target_named(
     }
 }
 
-/// The `kind` item `named` names in the repository of `forge`, else the
-/// one item of `kind` assigned to the space `space`.
-pub async fn named_or_linked(
-    daemon: &dyn Daemon,
-    named: Option<ItemInput>,
-    space: Option<&SpaceId>,
-    forge: &ForgeRepo,
-    kind: ItemKind,
-) -> Result<ItemRef> {
-    match (named, space) {
-        (Some(named), _) => ItemRef::in_repository(forge, kind.into(), &named),
-        (None, Some(id)) => {
-            let linked = only_assigned(kind, daemon.linked_items(id, kind).await?)?;
-            linked.belongs_to(forge)?;
-            Ok(linked)
+impl Links {
+    /// The `kind` item `named` names in the repository of `forge`, else the
+    /// one item of `kind` assigned to the space `space`.
+    pub async fn named_or_linked(
+        &self,
+        named: Option<ItemInput>,
+        space: Option<&SpaceId>,
+        forge: &ForgeRepo,
+        kind: ItemKind,
+    ) -> Result<ItemRef> {
+        match (named, space) {
+            (Some(named), _) => ItemRef::in_repository(forge, kind.into(), &named),
+            (None, Some(id)) => {
+                let id = id.to_owned();
+                let assigned = (self.store)
+                    .read(move |db| crate::linked::assigned_items(db, &id, Some(kind)))
+                    .await?;
+                let linked = only_assigned(kind, assigned)?;
+                linked.belongs_to(forge)?;
+                Ok(linked)
+            }
+            (None, None) => bail!(NOTHING_LINKED),
         }
-        (None, None) => bail!(NOTHING_LINKED),
     }
 }
 

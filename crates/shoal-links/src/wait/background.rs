@@ -25,11 +25,7 @@ use super::{
     reads::Lookup,
     starts::PollStart,
 };
-use crate::{
-    Links,
-    daemon::{Daemon, Records},
-    space::LinkSpace,
-};
+use crate::{Links, daemon::Daemon, space::LinkSpace};
 
 /// How many spaces the background poll reads at once: a slow forge must not
 /// hold back every other space's poll.
@@ -189,9 +185,9 @@ impl Links {
     ) -> Result<Seen> {
         // The baseline sees a merge whatever the cursor still delivers.
         let merges = self.merge_target(daemon, id, &observations).await?;
-        let (id, records) = (id.to_owned(), self.records.clone());
+        let id = id.to_owned();
         self.store
-            .write(move |tx| record_baseline(&*records, tx, &id, observations, merges.as_ref()))
+            .write(move |tx| record_baseline(tx, &id, observations, merges.as_ref()))
             .await
     }
 }
@@ -200,13 +196,12 @@ impl Links {
 /// of each item it polls, journaling what changed of the items it follows,
 /// and following the merges they show into `merges`' branch.
 fn record_baseline(
-    records: &dyn Records,
     tx: &Write<'_>,
     id: &SpaceId,
     observations: Vec<(String, Snapshot)>,
     merges: Option<&MergeTarget>,
 ) -> Result<Seen> {
-    records.require_ready_space(tx, id)?;
+    shoal_store::require_ready_space(tx, id)?;
     let linked = followed_items(tx, id, None)?;
     let opened = opened_open_prs(tx, id)?;
     let mut seen = Seen::default();

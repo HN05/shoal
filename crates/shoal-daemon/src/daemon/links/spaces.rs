@@ -12,10 +12,7 @@ use crate::{
     config::Effective,
     daemon::{Manager, scope::Caller},
     forge::{
-        items::{
-            link::{ItemKind, Selection},
-            reference::ItemRef,
-        },
+        items::{link::Selection, reference::ItemRef},
         numbers::PullNumber,
     },
     model::{ConflictCheck, Repository, Selected, Space, Workspace},
@@ -40,18 +37,6 @@ impl Spaces for Manager {
 
     fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.verify_space(self, space))
-    }
-
-    fn linked_items<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: ItemKind,
-    ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
-        let id = id.to_owned();
-        Box::pin(
-            self.store
-                .read(move |db| shoal_links::linked::assigned_items(db, &id, Some(kind))),
-        )
     }
 
     fn select_items<'a>(
@@ -88,13 +73,6 @@ impl Spaces for Manager {
 
     fn space_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<SpaceAgent>> {
         Box::pin(Manager::issue_agent(self, id))
-    }
-
-    fn registered_named<'a>(
-        &'a self,
-        named: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<Option<Repository>>> {
-        Box::pin(Manager::registered_named(self, named))
     }
 
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
