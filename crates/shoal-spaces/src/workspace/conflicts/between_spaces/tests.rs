@@ -436,3 +436,28 @@ async fn branches_with_several_merge_bases_get_a_trial_merge() {
     merge(&younger, &older_head);
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }
+
+#[tokio::test]
+async fn a_workspace_stacked_through_another_forms_no_pair_with_the_bottom() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    let repository = older.repository().clone();
+    let middle = (fixture.create_workspace(&repository, "middle".into(), None, None, None))
+        .await
+        .unwrap();
+    let base = |stacked: &Workspace, on: &Workspace| {
+        let (stacked, on) = (SpaceSelector::id(&stacked.id), on.name.to_string());
+        let spaces = &fixture.spaces;
+        async move { spaces.set_base_workspace(&stacked, Some(on)).await.unwrap() }
+    };
+    base(&middle, &older).await;
+    base(&younger, &middle).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    assert!(check(&fixture).await.is_empty());
+    assert!(reported(&queued, &older).is_empty());
+}

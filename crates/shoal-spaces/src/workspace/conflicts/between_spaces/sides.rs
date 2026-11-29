@@ -1,5 +1,6 @@
 //! The unfinished branches the check pairs: this machine's workspaces and
 //! the other machines' that the hub lists, each at its head.
+use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
@@ -142,21 +143,59 @@ async fn branch_head(path: &Path, branch: &BranchName, here: bool) -> Option<Com
         .ok()
 }
 
+/// The base each unfinished workspace records, here or elsewhere, which
+/// stacks of them follow.
+pub(super) struct Bases(HashMap<SpaceId, SpaceId>);
+
+impl Bases {
+    /// Of `own` and of `elsewhere`, whether or not their branches have
+    /// commits of their own: a stack runs through such a workspace too.
+    pub(super) fn of(own: &[Own], elsewhere: &[Listed]) -> Self {
+        let workspaces = (own.iter().map(|own| &own.workspace))
+            .chain(elsewhere.iter().map(|listed| &listed.workspace));
+        Self(
+            workspaces
+                .filter_map(|workspace| {
+                    Some((workspace.id.clone(), workspace.branch.base.clone()?))
+                })
+                .collect(),
+        )
+    }
+
+    /// Whether one of `one` and `other` builds on the other, through any
+    /// number of recorded bases.
+    fn stacked(&self, one: &SpaceId, other: &SpaceId) -> bool {
+        self.builds_on(one, other) || self.builds_on(other, one)
+    }
+
+    fn builds_on(&self, id: &SpaceId, base: &SpaceId) -> bool {
+        let mut below = self.0.get(id);
+        // A stack has no more levels than workspaces, which bounds a cycle.
+        for _ in 0..=self.0.len() {
+            match below {
+                Some(next) if next == base => return true,
+                Some(next) => below = self.0.get(next),
+                None => return false,
+            }
+        }
+        false
+    }
+}
+
 /// Each side here paired with each other side, leaving out a pair where
-/// one records the other as its base, which cannot conflict that way.
-pub(super) fn pairs(sides: &[Side]) -> Vec<Pair<'_>> {
+/// one builds on the other by its recorded bases, which cannot conflict
+/// that way.
+pub(super) fn pairs<'a>(sides: &'a [Side], bases: &'a Bases) -> Vec<Pair<'a>> {
     let here = sides.iter().filter(|side| side.here);
     here.flat_map(|side| {
         (sides.iter())
-            .filter(move |other| other.workspace.id != side.workspace.id && !based(side, other))
+            .filter(move |other| {
+                let (one, other) = (&side.workspace.id, &other.workspace.id);
+                one != other && !bases.stacked(one, other)
+            })
             .map(move |other| Pair { side, other })
     })
     .collect()
-}
-
-fn based(one: &Side, other: &Side) -> bool {
-    let (one, other) = (&one.workspace, &other.workspace);
-    one.branch.base.as_ref() == Some(&other.id) || other.branch.base.as_ref() == Some(&one.id)
 }
 
 /// Whether one head of `pair` is in the other's history, so that branch

@@ -379,7 +379,8 @@ Shoal checks the branches of the repository's unfinished workspaces against
 each other, so work learns of a collision before either side merges. A
 workspace is unfinished while it is not done and its branch has commits the
 default branch lacks. The check skips two branches when one builds on the
-other, by [`shoal branch base`](workspaces.md#stacked-workspaces) or by history.
+other, by history or through [`shoal branch base`](workspaces.md#stacked-workspaces),
+however many workspaces lie between.
 
 Each machine checks its own workspaces' committed branches within about 30
 seconds of a commit. It checks them against the other machines' unfinished

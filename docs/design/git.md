@@ -232,7 +232,8 @@ by default, so a repository whose conflicts cost little pays nothing.
 
 A workspace is unfinished while it is ready, not done and on a branch with
 commits the default branch lacks. A pair where one side builds on the other,
-by its recorded base or its history, cannot conflict that way and is left out.
+by its history or by recorded bases, however many lie between, cannot
+conflict that way and is left out.
 
 Each machine checks only its own workspaces, at their local branches, and asks
 no other machine. The other machines' workspaces come from the hub's
