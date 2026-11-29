@@ -42,6 +42,10 @@ printed as the daemon sent it.
 A command that waits on an approval it requested does not fail. It exits 2 and
 prints `code: "approval_pending"`, or `"approval_denied"`, on stdout.
 
+A command that passes through what another program prints, or a file's
+bytes, prints them as they are in every format, such as `shoal run -- <command>`
+or `shoal forge download --output -`.
+
 A Rust program reads every command's JSON, errors included, with the types of
 the [`shoal-client`](apps.md) library's
 [`output`](../../crates/shoal-client/src/output.rs) module and the

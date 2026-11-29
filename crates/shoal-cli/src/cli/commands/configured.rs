@@ -28,8 +28,8 @@ use crate::{
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
 
-/// Running a command prints what the command prints; listing them prints
-/// their definitions.
+/// Running a command passes its output through; listing them prints their
+/// definitions.
 impl LeafCommand for RunArgs {
     const PATH: &'static [&'static str] = &["run"];
     type Output = Vec<CommandDefinition>;

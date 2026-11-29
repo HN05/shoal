@@ -152,18 +152,20 @@ the declared type.
 
 Golden files pin each command's output, named by its path, such as
 `output/approvals/withdraw`: its JSON Schema and samples that take every part
-of it. A change to the shape fails the test that names the command. A
-command whose JSON only Shoal processes of the same release read, such as
-most of `shoal internal`, is marked as wire instead. `shoal internal events`
-and `env` are pinned, since programs outside Shoal read them. A command that
-prints no JSON, such as a hook or `shoal shell`, declares `Text`, which no
-value converts into, and is marked as text. What every command prints the
-same way in place of its output has one pin each, outside any command's
-declaration: the JSON error, an approval the command waits for or was
-denied, and a request the hub holds for an offline machine. A test walks the
-command tree and
-refuses a leaf command that is neither pinned, wire nor text, apart from a
-list of commands that do not declare their output yet.
+of it. A change to the shape fails the test that names the command. A command
+whose JSON only Shoal processes of the same release read, such as most of
+`shoal internal`, is marked as wire instead. `shoal internal events` and `env`
+are pinned, since programs outside Shoal read them. A command that prints no
+JSON, such as a hook or `shoal shell`, declares `Text`, which no value
+converts into, and is marked as text. A command that passes another program's
+output or a file's bytes through, such as running a command with `shoal run`
+or `shoal forge download --output -`, prints them as they are: its declared
+output is the JSON it prints itself. What every command prints the same way in
+place of its output has one pin each, outside any command's declaration: the
+JSON error, an approval the command waits for or was denied, and a request the
+hub holds for an offline machine. A test walks the command tree and refuses a
+leaf command that is neither pinned, wire nor text, apart from a list of
+commands that do not declare their output yet.
 
 `shoal shell` prints text in every format, because a shell reads it, not a
 program. An agent's shell inherits `SHOAL_OUTPUT=json` and must still load

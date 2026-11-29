@@ -12,6 +12,7 @@ use crate::{
     forge::download::Download,
 };
 
+/// `--output -` passes the file's bytes through instead.
 impl LeafCommand for DownloadArgs {
     const PATH: &'static [&'static str] = &["forge", "download"];
     type Output = Written;
