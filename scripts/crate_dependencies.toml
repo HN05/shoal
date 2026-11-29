@@ -148,6 +148,9 @@ dependencies = [
 [shoal-ids]
 dependencies = []
 
+[shoal-interface-derive]
+dependencies = []
+
 [shoal-leases]
 dependencies = [
     "shoal-core",

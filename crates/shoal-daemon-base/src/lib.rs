@@ -34,3 +34,8 @@ pub mod run_usage;
 pub mod signals;
 pub mod stops;
 pub mod writable;
+
+/// What a test stands in with for an interface it does not supply. The
+/// `#[interface]` attribute of `shoal-interface-derive` implements each
+/// interface for it, its every method panicking.
+pub struct Absent;

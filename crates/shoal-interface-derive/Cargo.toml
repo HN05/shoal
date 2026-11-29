@@ -1,0 +1,19 @@
+[package]
+name = "shoal-interface-derive"
+version = "0.1.0"
+description = "Implement the interfaces a subsystem of Shoal's daemon declares for the stand-in of one a test does not supply"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
