@@ -6,8 +6,8 @@ use std::{
     fs,
     io::Write,
     os::unix::{fs::PermissionsExt, net::UnixStream},
-    path::Path,
-    process::{Output, Stdio},
+    path::{Path, PathBuf},
+    process::{Child, Output, Stdio},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -18,7 +18,8 @@ use std::{
 
 use support::{
     cli as command, daemon_client,
-    wait::{wait_for, wait_until},
+    fixture::NO_HOST_LOAD,
+    wait::{try_wait_for, wait_for, wait_until},
 };
 
 use serde_json::{Value, json};
@@ -707,6 +708,87 @@ fn install_preserves_a_loaded_service_with_another_state_directory() {
     assert!(stopped.status.success(), "{}", printed(&stopped));
 }
 
+/// A `shoal run` in a workspace that touches its start marker, then runs
+/// until its finish file exists.
+struct HeldExecution {
+    child: Child,
+    root: PathBuf,
+    started: PathBuf,
+    finish: PathBuf,
+    output: PathBuf,
+}
+
+impl HeldExecution {
+    /// Start one in `workspace`, with its files named after `name`.
+    fn start(root: &Path, workspace: &str, name: &str) -> Self {
+        let started = root.join(format!("{name}-started"));
+        let finish = root.join(format!("{name}-finish"));
+        let output = root.join(format!("{name}-output"));
+        let printed = fs::File::create(&output).unwrap();
+        let child = command(root)
+            .args(["run", "--workspace", workspace, "--", "sh", "-c"])
+            .arg("touch \"$1\"; while [ ! -f \"$2\" ]; do sleep 0.05; done")
+            .arg("sh")
+            .arg(&started)
+            .arg(&finish)
+            .stdout(printed.try_clone().unwrap())
+            .stderr(printed)
+            .spawn()
+            .unwrap();
+        Self {
+            child,
+            root: root.to_owned(),
+            started,
+            finish,
+            output,
+        }
+    }
+
+    fn running(&mut self) -> bool {
+        self.child.try_wait().unwrap().is_none()
+    }
+
+    /// Wait until its command runs. One that exits or never starts fails
+    /// with what `shoal run` printed, the queue and the daemon's log, which
+    /// say whether admission held it and why.
+    fn wait_started(&mut self) {
+        let started = try_wait_for(|| {
+            if self.started.exists() {
+                Some(true)
+            } else {
+                (!self.running()).then_some(false)
+            }
+        });
+        let outcome = match started {
+            Some(true) => return,
+            Some(false) => "exited before it started",
+            None => "timed out waiting for execution to start",
+        };
+        let queue = command(&self.root)
+            .args(["--json", "queue"])
+            .output()
+            .unwrap();
+        panic!(
+            "{outcome}\nshoal run printed:\n{}\nqueue: {}\ndaemon log:\n{}",
+            fs::read_to_string(&self.output).unwrap_or_default(),
+            printed(&queue),
+            // The fake service manager's daemon writes its log there.
+            fs::read_to_string(self.root.join("service.log")).unwrap_or_default(),
+        );
+    }
+
+    /// Let its command end, which must succeed.
+    fn finish(mut self) {
+        fs::write(&self.finish, "").unwrap();
+        let status = wait_for("execution to finish", || self.child.try_wait().unwrap());
+        assert!(
+            status.success(),
+            "{}",
+            fs::read_to_string(&self.output).unwrap()
+        );
+    }
+}
+
 #[test]
 fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     let manager = FakeServiceManager::new();
@@ -751,6 +833,10 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
         "agent.default = 'claude'\n"
     );
     assert_eq!(fs::read_to_string(&config).unwrap(), seeded);
+    // Under the seeded config, the runner's memory readings would hold the
+    // executions below.
+    fs::write(&config, format!("{NO_HOST_LOAD}{seeded}")).unwrap();
+    run(&["config", "reload"]);
 
     // A changed executable path must update the definition without breaking an
     // existing execution's daemon connection.
@@ -758,32 +844,8 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     run(&["repo", "add", repo.to_str().unwrap()]);
     run(&["create", repo.to_str().unwrap(), "--branch", "keep-running"]);
     let keep_running = support::daemon_client::space_id(root.path(), "keep-running");
-    let marker = root.path().join("started");
-    let finish = root.path().join("finish");
-    let mut execution = command(root.path())
-        .args([
-            "run",
-            "--workspace",
-            &keep_running,
-            "--",
-            "sh",
-            "-c",
-            "touch \"$1\"; while [ ! -f \"$2\" ]; do sleep 0.05; done",
-            "sh",
-        ])
-        .arg(&marker)
-        .arg(&finish)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    wait_until("execution to start", || {
-        assert!(
-            execution.try_wait().unwrap().is_none(),
-            "execution exited before install"
-        );
-        marker.exists()
-    });
+    let mut execution = HeldExecution::start(root.path(), &keep_running, "install");
+    execution.wait_started();
     let replacement = bin.join("updated-shoal");
     std::os::unix::fs::symlink(support::shoal_binary(), &replacement).unwrap();
     run(&[
@@ -803,10 +865,8 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     let inspection: Value =
         serde_json::from_slice(&run(&["--json", "status", &keep_running]).stdout).unwrap();
     assert_eq!(inspection["executions"][0]["state"], "running");
-    assert!(execution.try_wait().unwrap().is_none());
-    fs::write(&finish, "").unwrap();
-    let status = wait_for("execution to finish", || execution.try_wait().unwrap());
-    assert!(status.success());
+    assert!(execution.running());
+    execution.finish();
 
     // Replace only the wire response. Stopping the real managed daemon removes
     // its socket, allowing install to register and start the current binary.
@@ -833,45 +893,17 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     run(&["daemon", "install"]);
     assert_eq!(fs::read_to_string(&pid_path).unwrap(), upgraded);
     // A restart keeps a running execution, which reattaches to the next daemon.
-    let (marker, finish) = (
-        root.path().join("restarting"),
-        root.path().join("restarted"),
-    );
-    let mut execution = command(root.path())
-        .args([
-            "run",
-            "--workspace",
-            &keep_running,
-            "--",
-            "sh",
-            "-c",
-            "touch \"$1\"; while [ ! -f \"$2\" ]; do sleep 0.05; done",
-            "sh",
-        ])
-        .arg(&marker)
-        .arg(&finish)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    wait_until("execution to start", || {
-        assert!(
-            execution.try_wait().unwrap().is_none(),
-            "execution exited before the restart"
-        );
-        marker.exists()
-    });
+    let mut execution = HeldExecution::start(root.path(), &keep_running, "restart");
+    execution.wait_started();
     run(&["daemon", "restart"]);
     assert_ne!(fs::read_to_string(&pid_path).unwrap(), upgraded);
     wait_until("execution to reattach", || {
-        assert!(execution.try_wait().unwrap().is_none());
+        assert!(execution.running());
         let inspection: Value =
             serde_json::from_slice(&run(&["--json", "status", &keep_running]).stdout).unwrap();
         inspection["executions"][0]["state"] == "running"
     });
-    fs::write(&finish, "").unwrap();
-    let status = wait_for("execution to finish", || execution.try_wait().unwrap());
-    assert!(status.success());
+    execution.finish();
     run(&["daemon", "stop"]);
     run(&["daemon", "stop"]);
     run(&["daemon", "start"]);
