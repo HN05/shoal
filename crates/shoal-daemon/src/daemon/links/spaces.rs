@@ -10,7 +10,7 @@ use shoal_links::{
 use crate::{
     agent::Agent,
     config::Effective,
-    daemon::{manager::Manager, scope::Caller},
+    daemon::{Manager, scope::Caller},
     forge::{
         items::{
             link::{ItemKind, Selection},

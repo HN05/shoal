@@ -2,8 +2,8 @@ use crate::daemon::scope::Access;
 use crate::paths::StateFiles;
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         scope::{self, Caller},
         test_support::{manager, names, repository},
     },

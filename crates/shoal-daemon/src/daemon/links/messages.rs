@@ -9,7 +9,7 @@ use shoal_protocol::processes::Leftover;
 use tokio::sync::watch;
 
 use crate::{
-    daemon::{alerts::Alert, manager::Manager},
+    daemon::{Manager, alerts::Alert},
     model::Space,
 };
 

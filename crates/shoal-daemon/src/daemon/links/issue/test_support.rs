@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::daemon::test_support::{configure, git, manager, repository};
 use crate::{
-    daemon::{executions::ExecutionKind, manager::Manager},
+    daemon::{Manager, executions::ExecutionKind},
     model::{Assigner, Workspace},
 };
 use serde_json::{Value, json};

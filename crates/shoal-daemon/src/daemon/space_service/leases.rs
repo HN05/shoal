@@ -10,7 +10,7 @@ use shoal_protocol::resources::ResourceLease;
 use shoal_protocol::sim::Simulator;
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 impl shoal_spaces::daemon::Leases for Manager {
     fn container_project<'a>(

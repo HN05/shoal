@@ -4,7 +4,7 @@ use super::Import;
 use super::transfer::{exporter, importer};
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{self, commit, import_file},
     },
     model::{Repository, Workspace},

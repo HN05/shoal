@@ -1,9 +1,9 @@
 use crate::{
     config::modes::ModeName,
     daemon::{
+        Manager,
         conversions::Converting,
         events::{EventItem, EventKind},
-        manager::Manager,
         test_support::{chat, manager, repository},
     },
     model::Repository,

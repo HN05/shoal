@@ -1,7 +1,7 @@
 use shoal_protocol::executions::TrackedAgent;
 use std::sync::Arc;
 
-use crate::daemon::{executions::ExecutionKind, manager::Manager};
+use crate::daemon::{Manager, executions::ExecutionKind};
 use crate::{
     daemon::test_support::{discard_agent, manager, repository, save_last_session},
     model::{CleanupReason, Workspace},

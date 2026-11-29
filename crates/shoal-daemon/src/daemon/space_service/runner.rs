@@ -4,7 +4,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{QueueEntry, QueuedJob, Space, Workspace};
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 impl shoal_spaces::daemon::Runner for Manager {
     fn attach_jobs<'a>(&'a self, spaces: &'a mut [Space]) -> BoxFuture<'a, Result<()>> {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::{
     config::modes::ModeName,
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{global_config, manager, repository},
     },
     execution::recovery::{LastSession, LastSessionExt},

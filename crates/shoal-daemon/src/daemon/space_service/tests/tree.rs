@@ -857,7 +857,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
 
 /// A repository and a workspace `parent` in it with a tracked agent.
 async fn parent_with_agent(
-    manager: &std::sync::Arc<crate::daemon::manager::Manager>,
+    manager: &std::sync::Arc<crate::daemon::Manager>,
     root: &std::path::Path,
 ) -> (crate::model::Repository, Workspace) {
     let checkout = repository(root, "repo");
@@ -875,10 +875,7 @@ async fn parent_with_agent(
 }
 
 /// The names of the spaces whose activity the agent of `parent` receives.
-async fn delegated_names(
-    manager: &crate::daemon::manager::Manager,
-    parent: &Workspace,
-) -> Vec<String> {
+async fn delegated_names(manager: &crate::daemon::Manager, parent: &Workspace) -> Vec<String> {
     (manager
         .spaces
         .delegated_spaces(manager, &parent.id)

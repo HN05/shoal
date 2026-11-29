@@ -14,9 +14,9 @@ use shoal_reviews::required::{Gate, Unreviewed};
 use crate::{
     config::Effective,
     daemon::{
+        Manager,
         alerts::{About, AlertKind},
         approvals::ApprovalRequest,
-        manager::Manager,
         scope::Caller,
     },
     forge::items::reference::ItemRef,

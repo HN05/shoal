@@ -3,7 +3,7 @@
 use anyhow::Result;
 use shoal_protocol::{hub::Machine, scope_tokens::ScopeToken};
 
-use super::super::manager::Manager;
+use super::super::Manager;
 
 /// This machine as the hub names it, for a request that `scope`, a vouch
 /// of the machine that forwarded it here, shows came from another machine,

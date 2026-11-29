@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::target_checks::Checked;
 use crate::model::Workspace;
 use crate::protocol::CopySource;

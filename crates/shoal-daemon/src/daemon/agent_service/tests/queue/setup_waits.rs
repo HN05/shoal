@@ -2,7 +2,7 @@ use rusqlite::params;
 
 use crate::daemon::agent_service::tests::queue::{create, limit_globally, queued_in, register};
 use crate::{
-    daemon::{manager::Manager, test_support::manager},
+    daemon::{Manager, test_support::manager},
     model::{QueueEntry, QueueRequest, Repository, Workspace},
     protocol::operations::{OperationSpec, Preparation, QueuedLaunch},
     state::{QueueState, WorkspaceState},

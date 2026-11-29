@@ -120,6 +120,6 @@ async fn a_retired_chat_keeps_its_agent_s_session_in_its_removal_record() {
 }
 
 /// The space `id` here.
-async fn space(manager: &crate::daemon::manager::Manager, id: &SpaceId) -> Space {
+async fn space(manager: &crate::daemon::Manager, id: &SpaceId) -> Space {
     manager.spaces.find_space(id).await.unwrap().unwrap()
 }

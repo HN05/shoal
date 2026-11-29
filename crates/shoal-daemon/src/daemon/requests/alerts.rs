@@ -6,9 +6,9 @@ use anyhow::Result;
 use tokio::net::UnixStream;
 
 use super::super::{
+    Manager,
     alerts::users_alerts,
     answer::{Answer, OperationGuard},
-    manager::Manager,
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };

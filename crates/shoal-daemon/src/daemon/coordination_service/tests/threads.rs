@@ -12,8 +12,8 @@ use shoal_reviews::written::Pending;
 
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         notifications::AlertKind,
         scope::{Caller, ScopedExecution},
         test_support::{

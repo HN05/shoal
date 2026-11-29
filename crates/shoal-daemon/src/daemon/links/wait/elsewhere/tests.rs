@@ -5,7 +5,7 @@ use super::super::test_support::register_watch;
 use super::super::tests::{CHILD_PR, GRANDCHILD_PR};
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{configure, manager, repository},
     },
     forge::updates::{Update, UpdateKind},

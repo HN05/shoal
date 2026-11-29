@@ -7,7 +7,7 @@ use shoal_repositories::daemon::{
     Gate, ImportedSessions, Imports, Links, Reviews, Runner, SpaceFiles,
 };
 
-use crate::{daemon::manager::Manager, model::Repository, shoal_dirs::ShoalDir};
+use crate::{daemon::Manager, model::Repository, shoal_dirs::ShoalDir};
 
 impl Reviews for Manager {
     fn ensure_no_reviews_in<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {

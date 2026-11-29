@@ -15,9 +15,9 @@ use std::{
 use tokio::time::Instant;
 
 use super::{
+    Manager,
     agent_queue::OneShotStop,
     agents::Protection,
-    manager::Manager,
     notifications::AlertKind,
     spaces::removal_notices::Cleanup,
     warnings::{self, Signal, Warnings},

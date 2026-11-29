@@ -3,7 +3,7 @@ use crate::daemon::scope::Access;
 use crate::{
     config::modes::ModeName,
     daemon::{
-        manager::Manager,
+        Manager,
         scope::Caller,
         test_support::{chat, manager, repository},
     },

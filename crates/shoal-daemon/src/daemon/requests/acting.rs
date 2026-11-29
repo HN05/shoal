@@ -4,7 +4,7 @@
 use anyhow::Result;
 use shoal_protocol::space_names::SpaceSelector;
 
-use super::super::{manager::Manager, scope::Caller};
+use super::super::{Manager, scope::Caller};
 
 /// Who acts: a scoped caller, or the user acting as the space `from`
 /// names, as a session in it that Shoal did not start does, or else the

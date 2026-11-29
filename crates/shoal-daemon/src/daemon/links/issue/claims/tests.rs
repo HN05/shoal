@@ -9,8 +9,8 @@ use shoal_protocol::{
 };
 
 use crate::daemon::{
+    Manager,
     links::issue::test_support::Fixture,
-    manager::Manager,
     starts::{Opening, Preparing},
 };
 use crate::model::{Assigner, Workspace};

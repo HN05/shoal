@@ -2,7 +2,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{manager, repository},
     },
     state::AgentState,

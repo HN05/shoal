@@ -6,11 +6,10 @@ use shoal_protocol::scope_tokens::ScopeToken;
 use tokio::net::UnixStream;
 
 use super::super::{
-    Server,
+    Manager, Server,
     answer::{self, Answer, OperationGuard},
     daemon_exit::Ending,
     exit_wait::{self, Quiet},
-    manager::Manager,
     scope::{self, Caller, Scoped},
     shutdown_stop::StoppedSpaces,
     target_checks::{Checked, TargetCheck},

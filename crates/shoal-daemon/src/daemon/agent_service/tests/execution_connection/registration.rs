@@ -4,7 +4,7 @@ use crate::daemon::execution_connection::registration::*;
 use crate::daemon::test_support::{manager, repository};
 use crate::state::WorkspaceState;
 use crate::{
-    daemon::{executions::ExecutionKind, manager::Manager},
+    daemon::{Manager, executions::ExecutionKind},
     protocol::{self, Body, Response, timing},
 };
 use shoal_protocol::space_names::SpaceSelector;

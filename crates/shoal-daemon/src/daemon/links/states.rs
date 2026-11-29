@@ -8,7 +8,7 @@ use shoal_protocol::status::IssueStatus;
 
 use super::pr::{self, watched};
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     forge::{ForgeRepo, activity::status::PrStatus, items::reference::ItemRef},
 };
 

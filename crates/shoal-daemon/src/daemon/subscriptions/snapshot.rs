@@ -7,7 +7,7 @@ use anyhow::Result;
 
 use super::agents;
 use crate::{
-    daemon::{approvals::DecisionStatus, manager::Manager, scope::Caller},
+    daemon::{Manager, approvals::DecisionStatus, scope::Caller},
     model::{Relation, Space},
 };
 use shoal_forge::updates::Snapshot;

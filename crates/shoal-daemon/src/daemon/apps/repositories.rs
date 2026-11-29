@@ -4,7 +4,7 @@ use futures_util::future::BoxFuture;
 use shoal_apps::daemon::Repositories;
 use shoal_protocol::protocol::ConfigTarget;
 
-use crate::{config::repo::ConfigLayers, daemon::manager::Manager};
+use crate::{config::repo::ConfigLayers, daemon::Manager};
 
 impl Repositories for Manager {
     fn config_layers(&self, target: ConfigTarget) -> BoxFuture<'_, Result<ConfigLayers>> {

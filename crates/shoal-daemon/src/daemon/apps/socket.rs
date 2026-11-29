@@ -19,7 +19,7 @@ use tokio::{
     },
 };
 
-use crate::daemon::{answer, manager::Manager, relayed::Relayed};
+use crate::daemon::{Manager, answer, relayed::Relayed};
 
 /// Who keeps the entries a request reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]

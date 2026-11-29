@@ -1,8 +1,8 @@
 use crate::daemon::scope::Access;
 use crate::{
     daemon::{
+        Manager,
         events::EventItem,
-        manager::Manager,
         scope::{self, Caller},
         test_support::{manager, repository},
     },

@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Memory;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::process::load::{self, MemoryLevels, MemoryReading, WorkLimit};
 use crate::protocol::ScopeMemory;
 use shoal_ids::execution_ids::ExecutionId;

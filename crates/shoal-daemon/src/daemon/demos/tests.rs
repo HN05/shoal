@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 
 use crate::{
     daemon::{
+        Manager,
         events::{EventItem, EventKind},
         executions::{ExecutionKind, Save},
-        manager::Manager,
         scope::{self, Caller, ScopedExecution},
         test_support::{manager, repository},
         workspace_files::Attacher,

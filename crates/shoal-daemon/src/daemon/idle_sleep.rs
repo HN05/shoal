@@ -3,9 +3,9 @@
 use std::{sync::Arc, time::Duration};
 
 use super::{
+    Manager,
     cleanup::{LoggedFailures, SweepFailures},
     log,
-    manager::Manager,
 };
 use crate::time::UnixTime;
 

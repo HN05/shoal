@@ -2,7 +2,7 @@
 //! what Shoal recorded to happen only between turns.
 use std::{sync::Arc, time::Duration};
 
-use crate::daemon::{log, manager::Manager};
+use crate::daemon::{Manager, log};
 
 /// How often the spaces are looked at besides when an agent's state
 /// changes, for what changes without it, such as a workspace whose setup

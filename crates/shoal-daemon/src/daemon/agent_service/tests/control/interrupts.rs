@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         test_support::{manager, repository},
     },
     model::{Chat, Workspace},

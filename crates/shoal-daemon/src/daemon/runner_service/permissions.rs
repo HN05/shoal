@@ -7,7 +7,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::config::permissions::PermissionKey;
 use shoal_runner::daemon::Permissions;
 
-use crate::daemon::{manager::Manager, scope::Caller};
+use crate::daemon::{Manager, scope::Caller};
 
 impl Permissions for Manager {
     fn authorize<'a>(

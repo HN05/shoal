@@ -1,6 +1,6 @@
 use crate::daemon::agents::ProtectionExt;
 use crate::daemon::agents::idle_stop::*;
-use crate::daemon::{agents::Protection, manager::Manager};
+use crate::daemon::{Manager, agents::Protection};
 use crate::execution::recovery::RecordExt;
 use crate::time::UnixTime;
 use crate::{

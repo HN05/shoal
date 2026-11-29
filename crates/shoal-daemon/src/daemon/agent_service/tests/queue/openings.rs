@@ -1,6 +1,6 @@
 use crate::daemon::{
+    Manager,
     agent_service::tests::queue::{claude, create, launch_in, limit_globally, register},
-    manager::Manager,
     notifications::AlertKind,
     test_support::{commit, manager},
 };

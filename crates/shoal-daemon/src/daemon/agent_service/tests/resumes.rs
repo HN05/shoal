@@ -4,7 +4,7 @@ use super::queue::{add, create, register};
 use crate::paths::StateFiles as _;
 use crate::{
     config::permissions::PermissionChange,
-    daemon::{executions::ExecutionKind, manager::Manager, test_support::manager},
+    daemon::{Manager, executions::ExecutionKind, test_support::manager},
     execution::recovery::{self, LastSession, LastSessionExt, RecordExt as _},
     model::{AgentResume, QueueEntry, ResumeOutcome, Workspace},
     sessions::{HostName, Origin},

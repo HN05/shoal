@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::SpaceAgent;
 
 use crate::{
-    daemon::{agent_queue, manager::Manager},
+    daemon::{Manager, agent_queue},
     execution::recovery,
 };
 

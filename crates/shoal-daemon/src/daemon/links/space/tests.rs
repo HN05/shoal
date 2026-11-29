@@ -3,8 +3,7 @@ use crate::daemon::scope::Access;
 use crate::{
     config::permissions::Opening,
     daemon::{
-        chats::NewChat, links::proposals::store_issue_proposal, manager::Manager,
-        test_support::manager,
+        Manager, chats::NewChat, links::proposals::store_issue_proposal, test_support::manager,
     },
     forge::items::create::NewIssue,
     model::{Chat, Repository},

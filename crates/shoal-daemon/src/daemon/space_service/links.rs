@@ -27,7 +27,7 @@ use shoal_refs::CommitId;
 use shoal_spaces::daemon::{Dropped, Onto, OpenIssue, PushedMerge, Restack};
 
 use crate::config::Effective;
-use crate::daemon::{manager::Manager, scope::Caller};
+use crate::daemon::{Manager, scope::Caller};
 
 impl Manager {
     /// The space `space` as a request about its items sees it.

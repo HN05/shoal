@@ -9,9 +9,8 @@ use anyhow::Result;
 use tokio::{net::UnixStream, sync::OwnedRwLockWriteGuard};
 
 use super::{
-    answer,
+    Manager, answer,
     gates::{ExitQuiescence, HeldBack},
-    manager::Manager,
 };
 use crate::protocol::{self, Body, Exit, ExitWhen, Response, Work};
 

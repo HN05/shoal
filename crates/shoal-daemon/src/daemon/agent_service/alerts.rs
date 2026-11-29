@@ -3,9 +3,9 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Alerts;
 
+use crate::daemon::Manager;
 use crate::daemon::alerts::About;
 use crate::daemon::approvals::ApprovalRequest;
-use crate::daemon::manager::Manager;
 use crate::daemon::notifications::AlertKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;

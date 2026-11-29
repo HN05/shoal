@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         notifications::AlertKind,
         test_support::{commit, git, manager, repository},
     },

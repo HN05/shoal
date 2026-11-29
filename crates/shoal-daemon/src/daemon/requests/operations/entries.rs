@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::{Result, ensure};
 use shoal_daemon_base::operations::Entry;
 
-use crate::daemon::{manager::Manager, scope::Caller};
+use crate::daemon::{Manager, scope::Caller};
 use crate::protocol::operations::{OperationKind, OperationRef, Report, Step};
 use crate::refusal::{Reason, Refusal};
 

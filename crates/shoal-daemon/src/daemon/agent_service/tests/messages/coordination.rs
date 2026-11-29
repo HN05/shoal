@@ -1,7 +1,7 @@
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         notifications::{AlertKind, Source},
         test_support::{manager, repository},
     },

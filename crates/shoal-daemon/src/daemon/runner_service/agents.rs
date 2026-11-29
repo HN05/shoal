@@ -10,7 +10,7 @@ use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_runner::daemon::{Agents, Launches, Queue};
 
 use crate::{
-    daemon::{capacity::Activity, manager::Manager},
+    daemon::{Manager, capacity::Activity},
     model::QueueEntry,
     state::QueueState,
 };

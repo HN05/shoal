@@ -7,7 +7,7 @@ use super::{
     sample_peaks, usage_runs,
 };
 use crate::{
-    daemon::{executions::ExecutionKind, manager::Manager},
+    daemon::{Manager, executions::ExecutionKind},
     forge::numbers::RunnerId,
 };
 

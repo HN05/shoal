@@ -1,5 +1,5 @@
+use crate::daemon::Manager;
 use crate::daemon::cleanup::merged::*;
-use crate::daemon::manager::Manager;
 use crate::execution::recovery::RecordExt;
 use crate::forge::updates::SnapshotState;
 use crate::model::EventCause;

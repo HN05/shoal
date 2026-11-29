@@ -1,7 +1,7 @@
 //! Effective permissions in a tree of chats and workspaces.
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{chat, manager, repository},
     },
     model::Repository,

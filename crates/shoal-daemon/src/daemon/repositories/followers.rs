@@ -1,7 +1,7 @@
 //! Those who follow a repository's local config.
 use shoal_repositories::daemon::Followers;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 impl Followers for Manager {
     fn local_config_changed(&self) {

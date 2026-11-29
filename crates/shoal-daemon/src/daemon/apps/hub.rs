@@ -15,7 +15,7 @@ use shoal_protocol::{
 use tokio::net::UnixStream;
 
 use crate::{
-    daemon::{answer, manager::Manager, relayed::Relayed},
+    daemon::{Manager, answer, relayed::Relayed},
     refusal::{Reason, Refusal},
 };
 use shoal_hub::{

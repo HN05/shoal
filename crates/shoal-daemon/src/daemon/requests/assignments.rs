@@ -5,8 +5,8 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use super::super::{
+    Manager,
     answer::Answer,
-    manager::Manager,
     scope::{Caller, Scoped},
     stopped_work::PermissionTargets,
     target_checks::{Checked, TargetCheck},

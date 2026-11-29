@@ -10,9 +10,9 @@ use shoal_protocol::{
 };
 
 use super::super::{
+    Manager,
     answer::Answer,
     apps::{Keeper, Socket},
-    manager::Manager,
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };

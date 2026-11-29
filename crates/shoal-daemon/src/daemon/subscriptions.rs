@@ -12,9 +12,9 @@ use anyhow::Result;
 use tokio::net::{UnixStream, unix::OwnedWriteHalf};
 
 use super::{
+    Manager,
     answer::{self, OperationGuard},
     log,
-    manager::Manager,
     scope::Caller,
 };
 use crate::protocol::{Body, ErrorCode, Response};

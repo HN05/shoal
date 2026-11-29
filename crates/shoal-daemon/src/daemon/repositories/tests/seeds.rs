@@ -5,7 +5,7 @@ use shoal_repositories::seed::{Layout, Snapshot};
 use crate::daemon::test_support::{
     commit, git, install_test_script, manager, native_cloning, repository,
 };
-use crate::daemon::{manager::Manager, notifications::AlertKind};
+use crate::daemon::{Manager, notifications::AlertKind};
 use crate::model::Repository;
 use crate::state::WorkspaceState;
 use shoal_protocol::space_names::SpaceSelector;

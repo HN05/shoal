@@ -1,14 +1,14 @@
 use crate::daemon::scope::Access;
 use crate::{
+    daemon::{Manager, scope::Caller},
+    state::QueueState,
+};
+use crate::{
     daemon::{
         agent_service::tests::queue::{add, create, launch_in, limit_globally, register},
         test_support::manager,
     },
     protocol::QueuedLaunches,
-};
-use crate::{
-    daemon::{manager::Manager, scope::Caller},
-    state::QueueState,
 };
 use shoal_protocol::space_names::SpaceSelector;
 

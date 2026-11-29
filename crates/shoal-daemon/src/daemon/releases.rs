@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use anyhow::Result;
 
 use crate::{
-    daemon::{log, manager::Manager},
+    daemon::{Manager, log},
     fsutil::off_runtime,
     releases::Releases,
 };

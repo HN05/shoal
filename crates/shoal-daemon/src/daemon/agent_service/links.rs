@@ -4,7 +4,7 @@ use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Links;
 use shoal_protocol::links::issue::Claim;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::forge::items::link::LinkKind;
 use crate::forge::items::reference::ItemInput;

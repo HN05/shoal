@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use shoal_agents::trust::TrustChange;
 use shoal_repositories::daemon::Agents;
 
-use crate::{daemon::manager::Manager, model::Repository};
+use crate::{daemon::Manager, model::Repository};
 
 impl Agents for Manager {
     fn trust_removed<'a>(

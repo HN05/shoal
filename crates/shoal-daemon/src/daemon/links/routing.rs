@@ -7,7 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::Routing;
 use shoal_store::tree::Receiver;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 impl Routing for Manager {
     fn coordinator_route<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>> {

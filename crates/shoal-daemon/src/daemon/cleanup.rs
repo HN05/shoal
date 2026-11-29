@@ -9,7 +9,7 @@ use tokio::time::sleep;
 
 pub use shoal_spaces::cleanup::*;
 
-use super::{log, manager::Manager};
+use super::{Manager, log};
 use crate::process::DirectoryUsers;
 
 /// One pass of every automatic cleanup. A failed step does not skip the

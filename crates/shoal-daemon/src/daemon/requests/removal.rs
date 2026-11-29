@@ -8,10 +8,10 @@ use anyhow::Result;
 use tokio::net::UnixStream;
 
 use super::super::{
+    Manager,
     answer::{self, Answer},
     cleanup,
     hub_moves::Receiving,
-    manager::Manager,
     restore::PackageInput,
     scope::{Caller, Scoped},
     spaces::MovePacking,

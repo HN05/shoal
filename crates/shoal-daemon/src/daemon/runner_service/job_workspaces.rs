@@ -11,7 +11,7 @@ use shoal_refs::CommitId;
 use shoal_runner::daemon::{Leases, RecordedJobWorkspace, Workspaces};
 
 use crate::{
-    daemon::{allocation::Allocation, manager::Manager, workspace::commits},
+    daemon::{Manager, allocation::Allocation, workspace::commits},
     model::Workspace,
     removal::{InspectionPolicy, UnsavedWork},
 };

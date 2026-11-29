@@ -4,7 +4,7 @@
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::protocol::{ScopeMemory, WorkMemoryLimit};
 
-use super::{log, manager::Manager};
+use super::{Manager, log};
 use crate::{
     config::{Config, memory_limit::MemoryLimit},
     process::load::{self, WorkLimit},

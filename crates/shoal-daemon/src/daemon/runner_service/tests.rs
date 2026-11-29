@@ -13,10 +13,10 @@ use serde_json::{Value, json};
 
 use crate::{
     daemon::{
+        Manager,
         daemon_exit::Ending,
         executions::{ExecutionKind, StartedExecution},
         lifecycle::STOPPED_REMOVAL,
-        manager::Manager,
         notifications::AlertKind,
         runner_service::JobStop,
         test_support::{configure, git, manager, repository},

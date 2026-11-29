@@ -7,8 +7,8 @@ use anyhow::Result;
 use tokio::net::UnixStream;
 
 use super::super::{
+    Manager,
     answer::{Answer, OperationGuard},
-    manager::Manager,
     moves::MoveStart,
     scope::{Caller, Scoped},
     starts::{Child, Opening, Preparing},

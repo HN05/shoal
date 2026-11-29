@@ -1,5 +1,5 @@
 use super::*;
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::{
     events::EventItem,
     test_support::{git, manager, repository},

@@ -5,7 +5,7 @@ use crate::daemon::starts::{Opening, Preparing};
 use crate::protocol::QueuedLaunches;
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{commit, git, global_config, manager, repository},
         workspace_files::Attacher,
     },

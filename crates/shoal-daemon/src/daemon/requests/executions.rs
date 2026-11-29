@@ -5,10 +5,10 @@ use std::sync::Arc;
 use anyhow::{Result, ensure};
 
 use super::super::{
+    Manager,
     answer::Answer,
     execution_connection,
     executions::ExecutionKind,
-    manager::Manager,
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };

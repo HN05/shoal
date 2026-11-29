@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Merges;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::model::MergeOptions;
 use crate::model::MergePlan;

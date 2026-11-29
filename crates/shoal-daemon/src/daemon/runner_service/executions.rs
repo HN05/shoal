@@ -12,9 +12,9 @@ use shoal_runner::daemon::Stops;
 
 use crate::{
     daemon::{
+        Manager,
         events::StoppedProcess,
         executions::{Save, StopRequest},
-        manager::Manager,
         space_processes::Selection,
     },
     model::Workspace,

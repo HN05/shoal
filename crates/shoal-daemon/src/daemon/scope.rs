@@ -2,7 +2,7 @@
 //! every scoped request, but scope is no security boundary against the OS
 //! user.
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     protocol::{ItemMethod, Operation, ThreadMethod},
 };
 use anyhow::{Result, ensure};

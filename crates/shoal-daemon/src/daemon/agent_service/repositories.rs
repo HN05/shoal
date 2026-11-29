@@ -6,7 +6,7 @@ use shoal_protocol::protocol::ConfigTarget;
 
 use crate::config::Effective;
 use crate::config::repo::ConfigLayers;
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::model::Repository;
 use shoal_ids::repository_ids::RepositoryId;
 

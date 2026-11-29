@@ -6,8 +6,8 @@ use shoal_agents::turn_retry::{FailedTurn, RESET_MARGIN, TurnRetry, continuation
 
 use crate::{
     daemon::{
+        Manager,
         agents::{Protection, ProtectionExt},
-        manager::Manager,
         test_support::{global_config, manager, repository},
         workspace_files::Attacher,
     },

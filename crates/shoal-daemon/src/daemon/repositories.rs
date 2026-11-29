@@ -6,7 +6,7 @@ use shoal_repositories::daemon::{
     OutsideChats, Queue, Removals, Reviews, Runner, SpaceFiles, Spaces, Worktrees,
 };
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 mod agents;
 mod branches;

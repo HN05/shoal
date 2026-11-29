@@ -10,8 +10,8 @@ use tokio::net::UnixStream;
 use shoal_repositories::contributions::holds::ContributionHold;
 
 use crate::daemon::{
+    Manager,
     answer::{self, OperationGuard},
-    manager::Manager,
 };
 use crate::protocol::{self, Body, Response};
 

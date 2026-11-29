@@ -2,7 +2,7 @@
 use anyhow::Result;
 use shoal_protocol::{hub::shared_repositories::Origin, model::Repository, repository::Selector};
 
-use super::manager::Manager;
+use super::Manager;
 
 impl Manager {
     /// Share the repository `selector` names with the other machines of

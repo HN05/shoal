@@ -6,8 +6,8 @@ use anyhow::{Context as _, Result};
 
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         test_support::{manager, repository},
     },
     execution::recovery::{self, LastSession},

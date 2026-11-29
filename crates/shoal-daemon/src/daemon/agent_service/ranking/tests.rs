@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use rusqlite::params;
 
 use super::*;
-use crate::daemon::{approvals::Target, manager::Manager};
+use crate::daemon::{Manager, approvals::Target};
 use crate::{
     daemon::{
         agent_service::tests::queue::{add, create, launch_in, limit_globally, register, request},

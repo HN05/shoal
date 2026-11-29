@@ -1,5 +1,5 @@
+use crate::daemon::Manager;
 use crate::daemon::lifecycle::*;
-use crate::daemon::manager::Manager;
 use crate::state::ExecutionState;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;

@@ -8,7 +8,7 @@ use shoal_runner::daemon::{
     Spaces, Stops, Usage, Workspaces,
 };
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 mod agents;
 mod executions;

@@ -26,7 +26,7 @@ async fn cancel_failed(fixture: &Fixture) -> bool {
 }
 
 /// Admit the queued jobs and claim each.
-async fn claim_admitted(manager: &crate::daemon::manager::Manager) {
+async fn claim_admitted(manager: &crate::daemon::Manager) {
     manager.agents.dispatch_queue(manager).await.unwrap();
     for entry in admitted_jobs(manager).await {
         claim_job(manager, &entry).await;

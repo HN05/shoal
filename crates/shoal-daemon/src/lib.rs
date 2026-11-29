@@ -40,9 +40,7 @@ pub mod test_daemon {
     pub use crate::daemon::scope::{Access, Caller};
     pub use crate::daemon::test_daemon::{HANG, TestDaemon};
     pub use crate::daemon::test_support::{chat_launches, configure, overload};
-    pub use crate::daemon::{
-        executions::StopRequest, manager::Manager, stopped_work::PermissionTargets,
-    };
+    pub use crate::daemon::{Manager, executions::StopRequest, stopped_work::PermissionTargets};
     pub use shoal_daemon_base::operations::fake;
 }
 

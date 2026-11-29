@@ -6,7 +6,7 @@ use shoal_protocol::alerts::AlertKind;
 use crate::{
     agents::hook_reports::{Report, Sending},
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{manager, repository},
     },
     protocol::TurnEnd,

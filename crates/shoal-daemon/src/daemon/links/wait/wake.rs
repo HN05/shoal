@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::Result;
 
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     model::{AgentStatus, Space},
     time::UnixTime,
 };

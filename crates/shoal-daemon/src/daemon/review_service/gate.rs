@@ -14,8 +14,8 @@ use shoal_reviews::daemon::{Approvals, Requesters, Requests};
 use shoal_store::Write;
 
 use crate::daemon::{
+    Manager,
     approvals::{ApprovalRequest, by_key, gated, proposals::ProposalDecision},
-    manager::Manager,
 };
 use crate::{forge::items::link::Selection, model::Space, protocol::ItemContext};
 

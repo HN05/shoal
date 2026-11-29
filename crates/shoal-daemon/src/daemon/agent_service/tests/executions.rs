@@ -3,7 +3,7 @@ use crate::daemon::agents::ProtectionExt;
 use crate::daemon::executions::stopping::StopPolicy;
 use crate::daemon::executions::*;
 use crate::daemon::test_support::{install_test_script, manager, repository};
-use crate::daemon::{gates::GuardMode, manager::Manager};
+use crate::daemon::{Manager, gates::GuardMode};
 use crate::{
     daemon::store,
     model::Workspace,

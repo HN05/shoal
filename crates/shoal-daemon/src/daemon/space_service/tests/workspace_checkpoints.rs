@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::model::Space;
 use crate::model::Workspace;
 use crate::state::WorkspaceState;

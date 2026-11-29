@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::scope::Access;
 use crate::model::Chat;
 use crate::model::Repository;

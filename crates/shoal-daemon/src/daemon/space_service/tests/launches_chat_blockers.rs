@@ -10,7 +10,7 @@ use shoal_protocol::protocol::Launched;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::{
-    manager::Manager,
+    Manager,
     queued_starts::fake::STARTED,
     test_support::{commit, configure, git, manager, repository},
     workspace_files::Attacher,

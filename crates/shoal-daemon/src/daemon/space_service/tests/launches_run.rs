@@ -8,7 +8,7 @@ use shoal_protocol::protocol::{Launched, operations::StartedWorkspace};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::{
-    manager::Manager,
+    Manager,
     scope::{Access, Caller},
     test_support::{chat, configure, git, manager, repository},
 };

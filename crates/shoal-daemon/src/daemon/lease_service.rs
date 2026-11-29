@@ -21,9 +21,9 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use super::{
+    Manager,
     approvals::{self, ApprovalRequest, Target},
     log,
-    manager::Manager,
     scope::Caller,
     store,
 };

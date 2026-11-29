@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Operations;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::model::Space;
 use std::sync::Arc;
 

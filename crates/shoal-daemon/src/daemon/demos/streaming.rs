@@ -17,8 +17,8 @@ use tokio::net::{TcpStream, UnixStream};
 
 use crate::{
     daemon::{
+        Manager,
         answer::OperationGuard,
-        manager::Manager,
         scope::Caller,
         viewer_terminals::{Reports, ViewerTerminal},
     },
