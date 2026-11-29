@@ -1,7 +1,7 @@
 //! How an agent's API requests reach Shoal's proxy: whether an integration
 //! can be pointed there, and the arguments and environment that point it.
 use crate::agent::Agent;
-use std::{collections::BTreeMap, ffi::OsString, path::Path};
+use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context, Result, ensure};
 
@@ -86,17 +86,15 @@ pub struct Routing<'a> {
     pub replaces_credentials: bool,
 }
 
-/// `command` of an agent with integration `kind`, running with `configured`
-/// added to this process's environment, sent to its proxy by `routing`.
+/// `command` of an agent with integration `kind`, running in `environment`,
+/// sent to its proxy by `routing`.
 pub fn route_through_proxy(
     kind: IntegrationKind,
     mut command: Vec<OsString>,
     routing: &Routing,
-    home: &Path,
-    configured: &BTreeMap<String, OsString>,
+    environment: &AgentEnvironment,
 ) -> Result<Vec<OsString>> {
-    let environment = AgentEnvironment::new(home, configured);
-    integration(kind).route_through_proxy(&mut command, routing, &environment)?;
+    integration(kind).route_through_proxy(&mut command, routing, environment)?;
     Ok(command)
 }
 

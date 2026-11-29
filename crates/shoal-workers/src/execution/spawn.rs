@@ -15,6 +15,7 @@ use tokio::process::{Child, Command};
 use super::Mode;
 use crate::{client::connection::CommandPaths, env, model::ExecutionPlan, paths::Paths};
 use shoal_core::execution::Terminal;
+use shoal_protocol::transcripts::AgentEnvironment;
 use shoal_protocol::{
     config::value::{Value, ValueKey},
     space_names::SpaceSelector,
@@ -279,13 +280,11 @@ impl AgentLaunch {
             private: proxy.private_dir(),
             replaces_credentials: routed.key.is_some(),
         };
-        crate::agents::route_through_proxy(
-            self.kind(),
-            command.to_vec(),
-            &routing,
-            &self.home,
-            &configured,
-        )
+        let environment = AgentEnvironment {
+            removed: &self.environment.remove,
+            ..AgentEnvironment::new(&self.home, &configured)
+        };
+        crate::agents::route_through_proxy(self.kind(), command.to_vec(), &routing, &environment)
     }
 
     /// Give `command` the agent's environment, over the workspace's

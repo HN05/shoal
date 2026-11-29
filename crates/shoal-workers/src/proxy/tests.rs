@@ -4,6 +4,7 @@ use crate::agents::{
     Routing, agent_url, launch_proxy, route_through_proxy, upstream, with_proxy_args,
 };
 use crate::time::UnixTime;
+use shoal_protocol::transcripts::AgentEnvironment;
 
 use super::*;
 
@@ -613,7 +614,8 @@ async fn reached(
         private: running.private_dir(),
         replaces_credentials: proxy.key.is_some(),
     };
-    let routed = route_through_proxy(kind, command, &routing, home, configured).unwrap();
+    let environment = AgentEnvironment::new(home, configured);
+    let routed = route_through_proxy(kind, command, &routing, &environment).unwrap();
     post(&format!("{}{path}", base_url(&routed)), &running.key).await;
     let line = received.recv().await.unwrap();
     line.split(' ').nth(1).unwrap().to_owned()

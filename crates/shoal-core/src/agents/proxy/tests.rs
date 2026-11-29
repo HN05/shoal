@@ -1,4 +1,4 @@
-use std::fs;
+use std::{collections::BTreeMap, fs};
 
 use super::*;
 use crate::agents::ensure_available;
@@ -44,8 +44,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
         IntegrationKind::Claude,
         claude,
         &routing,
-        home.path(),
-        &BTreeMap::new(),
+        &AgentEnvironment::new(home.path(), &BTreeMap::new()),
     )
     .unwrap();
     assert_eq!(
@@ -61,8 +60,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
         IntegrationKind::Claude,
         own,
         &routing,
-        home.path(),
-        &BTreeMap::new(),
+        &AgentEnvironment::new(home.path(), &BTreeMap::new()),
     )
     .unwrap();
     assert_eq!(routed.iter().filter(|arg| *arg == "--settings").count(), 1);

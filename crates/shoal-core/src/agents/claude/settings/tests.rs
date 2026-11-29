@@ -48,6 +48,7 @@ fn merge_with(
         home: directory,
         configured,
         inherited: |_| None,
+        removed: &Default::default(),
     };
     merge(args, &routing, &environment)
 }
@@ -172,4 +173,29 @@ fn a_proxy_that_keeps_credentials_gives_no_token() {
     let mut given = args(&["claude", "--settings", "{}"]);
     merge_in(&mut given, directory.path(), directory.path()).unwrap();
     assert_eq!(settings(&given)["env"]["ANTHROPIC_AUTH_TOKEN"], Value::Null);
+}
+
+#[test]
+fn an_inherited_credential_the_launch_removes_still_gets_the_placeholder() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let routing = crate::agents::Routing {
+        url: URL,
+        directory: path,
+        private: path,
+        replaces_credentials: true,
+    };
+    let removed = std::collections::BTreeSet::from(["ANTHROPIC_API_KEY".to_owned()]);
+    let environment = AgentEnvironment {
+        home: path,
+        configured: &Default::default(),
+        inherited: |name| (name == "ANTHROPIC_API_KEY").then(|| "sk-inherited".into()),
+        removed: &removed,
+    };
+    let mut given = args(&["claude", "--settings", "{}"]);
+    merge(&mut given, &routing, &environment).unwrap();
+    assert_eq!(
+        settings(&given)["env"]["ANTHROPIC_AUTH_TOKEN"],
+        PLACEHOLDER_TOKEN
+    );
 }

@@ -5,7 +5,7 @@ mod codex;
 
 use shoal_ids::execution_ids::ExecutionId;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsString,
     path::{Component, Path, PathBuf},
 };
@@ -214,6 +214,9 @@ fn transcript(
 /// Reads a variable of the environment agents inherit from this process.
 pub type Inherited = fn(&str) -> Option<OsString>;
 
+/// The removals of an environment that removes nothing.
+static NOTHING_REMOVED: BTreeSet<String> = BTreeSet::new();
+
 /// What an agent runs with, which says where its tool keeps its files: this
 /// process's environment with `configured`, the workspace's `[env]` for a
 /// tracked agent.
@@ -223,6 +226,8 @@ pub struct AgentEnvironment<'a> {
     /// What it inherits from this process: [`std::env::var_os`] but in
     /// tests, which keep the user's own variables out.
     pub inherited: Inherited,
+    /// The inherited variables its own environment removes.
+    pub removed: &'a BTreeSet<String>,
 }
 
 impl<'a> AgentEnvironment<'a> {
@@ -232,6 +237,7 @@ impl<'a> AgentEnvironment<'a> {
             home,
             configured,
             inherited: |name| std::env::var_os(name),
+            removed: &NOTHING_REMOVED,
         }
     }
 
@@ -242,10 +248,12 @@ impl<'a> AgentEnvironment<'a> {
         Self::new(home, &NONE)
     }
 
-    /// Variable `name` as `configured` sets it, else as it is inherited.
+    /// Variable `name` as `configured` sets it, else as it is inherited
+    /// unless removed.
     pub fn variable(&self, name: &str) -> Option<OsString> {
         let configured = self.configured.get(name).cloned();
-        configured.or_else(|| (self.inherited)(name))
+        let inherited = || (!self.removed.contains(name)).then(|| (self.inherited)(name))?;
+        configured.or_else(inherited)
     }
 
     /// The [`AGENT_CONFIG_VARIABLES`](crate::env::AGENT_CONFIG_VARIABLES)
@@ -309,11 +317,13 @@ impl Environments {
             home: &self.home,
             configured: &NONE,
             inherited: self.inherited,
+            removed: &NOTHING_REMOVED,
         };
         let kept = self.configured.iter().map(|configured| AgentEnvironment {
             home: &self.home,
             configured,
             inherited: |_| None,
+            removed: &NOTHING_REMOVED,
         });
         std::iter::once(own).chain(kept).collect()
     }
