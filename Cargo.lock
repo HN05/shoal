@@ -3031,6 +3031,7 @@ dependencies = [
  "anyhow",
  "base64",
  "futures-util",
+ "schemars",
  "serde",
  "serde_json",
  "shoal-forge-derive",

@@ -1,0 +1,429 @@
+[
+  {
+    "authored": [
+      "discussion/2"
+    ],
+    "base": "0123456789abcdef0123456789abcdef01234567",
+    "checks": {
+      "action_required": {
+        "name": "action_required",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "action_required"
+      },
+      "cancelled": {
+        "name": "cancelled",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "cancelled"
+      },
+      "completed": {
+        "name": "completed",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "completed"
+      },
+      "error": {
+        "name": "error",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "error"
+      },
+      "expected": {
+        "name": "expected",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "expected"
+      },
+      "failure": {
+        "name": "failure",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "failure"
+      },
+      "in_progress": {
+        "name": "in_progress",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "in_progress"
+      },
+      "neutral": {
+        "name": "neutral",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "neutral"
+      },
+      "pending": {
+        "name": "pending",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "pending"
+      },
+      "queued": {
+        "name": "queued",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "queued"
+      },
+      "requested": {
+        "name": "requested",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "requested"
+      },
+      "skipped": {
+        "name": "skipped",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "skipped"
+      },
+      "stale": {
+        "name": "stale",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "stale"
+      },
+      "startup_failure": {
+        "name": "startup_failure",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "startup_failure"
+      },
+      "success": {
+        "name": "success",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "success"
+      },
+      "timed_out": {
+        "name": "timed_out",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "timed_out"
+      },
+      "waiting": {
+        "name": "waiting",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "waiting"
+      },
+      "warning": {
+        "name": "warning",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "state": "warning"
+      }
+    },
+    "comments": {
+      "discussion/1": {
+        "author": "reviewer",
+        "fingerprint": "Please rebase"
+      },
+      "discussion/2": {
+        "fingerprint": "Done"
+      }
+    },
+    "conflict": true,
+    "conflict_at": {
+      "base": "0123456789abcdef0123456789abcdef01234567",
+      "head": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "conflict_message": "The branch conflicts with main",
+    "details": {
+      "assignees": [
+        "agent"
+      ],
+      "base": "main",
+      "body": "Closes #12",
+      "draft": false,
+      "labels": [
+        "bug"
+      ],
+      "milestone": "v1",
+      "title": "Fix login"
+    },
+    "errors": {
+      "checks": "the forge timed out"
+    },
+    "failed_jobs": [
+      {
+        "name": "rust",
+        "step": "cargo test"
+      },
+      {
+        "name": "docs"
+      }
+    ],
+    "finish": "attempt-2",
+    "head": "0123456789abcdef0123456789abcdef01234567",
+    "held": {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "updates": [
+        {
+          "check": {
+            "name": "rust",
+            "result": "failure"
+          },
+          "delivery": "delivery-1",
+          "kind": "ci_completed",
+          "message": "CI failed",
+          "url": "https://forge.example/team/repo/pulls/12",
+          "workspace": "child"
+        },
+        {
+          "kind": "comment",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "kind": "merge_conflict",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "kind": "closed",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "kind": "merged",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "kind": "reopened",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "kind": "edited",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "kind": "lookup_failed",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "kind": "base_merged",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "pending",
+            "result": "pending"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "queued",
+            "result": "queued"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "in_progress",
+            "result": "in_progress"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "waiting",
+            "result": "waiting"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "requested",
+            "result": "requested"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "expected",
+            "result": "expected"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "completed",
+            "result": "completed"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "success",
+            "result": "success"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "neutral",
+            "result": "neutral"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "skipped",
+            "result": "skipped"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "warning",
+            "result": "warning"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "failure",
+            "result": "failure"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "error",
+            "result": "error"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "timed_out",
+            "result": "timed_out"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "startup_failure",
+            "result": "startup_failure"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "cancelled",
+            "result": "cancelled"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "action_required",
+            "result": "action_required"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
+          "check": {
+            "name": "stale",
+            "result": "stale"
+          },
+          "kind": "ci_completed",
+          "message": "CI finished",
+          "url": "https://forge.example/team/repo/pulls/12"
+        }
+      ]
+    },
+    "kind": "pr",
+    "merge_commit": "0123456789abcdef0123456789abcdef01234567",
+    "own_change_at": 3,
+    "reported": {
+      "checks": {
+        "at": 5,
+        "error": "the forge timed out"
+      },
+      "reviews": {
+        "at": 4
+      }
+    },
+    "reported_conflict": {
+      "base": "",
+      "head": "0123456789abcdef0123456789abcdef01234567"
+    }
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "details": {
+      "assignees": [],
+      "body": "",
+      "labels": [],
+      "title": "Flaky test"
+    },
+    "errors": {},
+    "kind": "issue",
+    "reported": {}
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "kind": "run",
+    "reported": {}
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "kind": "branch",
+    "reported": {}
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "reported": {}
+  }
+]

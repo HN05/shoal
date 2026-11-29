@@ -25,7 +25,7 @@ pub(crate) fn item_url(path: &str) -> String {
 pub(crate) fn snapshot(message: &str) -> Snapshot {
     let record = json!({"comments": {"one": {"fingerprint": message}}, "checks": {},
         "conflict": null, "errors": {}});
-    Snapshot::stored(Some(SnapshotState::Open), &record.to_string()).unwrap()
+    (serde_json::from_value::<Snapshot>(record).unwrap()).with_state(Some(SnapshotState::Open))
 }
 
 /// Have the space `id` watch the item at `url`.

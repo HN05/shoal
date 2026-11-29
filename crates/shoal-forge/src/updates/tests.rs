@@ -271,14 +271,18 @@ fn comment_updates_count_changes_by_kind_and_author() {
 fn a_snapshot_without_a_kind_reports_the_next_observations_state() {
     let saved = |state: SnapshotState| -> Snapshot {
         let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
-        Snapshot::stored(Some(state), &record.to_string()).unwrap()
+        serde_json::from_value::<Snapshot>(record)
+            .unwrap()
+            .with_state(Some(state))
     };
     let closed = Snapshot::of(SnapshotKind::Issue, Some(SnapshotState::Closed));
     let updates = saved(SnapshotState::Open).changes(&closed, "issue");
     assert_eq!(updates[0].kind, UpdateKind::Closed);
     assert!(updates[0].message.starts_with("Issue"));
-    let record = serde_json::to_string(&closed).unwrap();
-    let stored = Snapshot::stored(closed.state(), &record).unwrap();
+    let record = serde_json::to_value(&closed).unwrap();
+    let stored = serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(closed.state());
     assert!(stored.changes(&closed, "issue").is_empty());
     assert_eq!(stored.kind, Some(SnapshotKind::Issue));
 }
@@ -288,7 +292,9 @@ fn a_stored_snapshot_keeps_its_state_apart_from_its_record() {
     let merged = Snapshot::of(SnapshotKind::Pr, Some(SnapshotState::Merged));
     let record = serde_json::to_value(&merged).unwrap();
     assert!(record.get("state").is_none());
-    let stored = Snapshot::stored(merged.state(), &record.to_string()).unwrap();
+    let stored = serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(merged.state());
     assert_eq!(
         (stored.kind, stored.state()),
         (Some(SnapshotKind::Pr), Some(SnapshotState::Merged))
@@ -329,7 +335,9 @@ fn checks_saved_in_forge_casings_match_the_same_checks() {
             "deploy": {"name": "deploy", "state": "EXPECTED", "revision": "1", "complete": false},
         },
     });
-    let saved = Snapshot::stored(Some(SnapshotState::Open), &record.to_string()).unwrap();
+    let saved = serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(SnapshotState::Open));
     assert!(saved.checks_pending());
     let mut next = saved.clone();
     for (name, state) in [
@@ -768,7 +776,9 @@ fn edits_to_an_items_details_are_reported_together() {
     let details = |details: serde_json::Value| -> Snapshot {
         let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {},
             "details": details});
-        Snapshot::stored(Some(SnapshotState::Open), &record.to_string()).unwrap()
+        serde_json::from_value::<Snapshot>(record)
+            .unwrap()
+            .with_state(Some(SnapshotState::Open))
     };
     let before = details(
         json!({"title": "Fix", "body": "Steps", "labels": ["bug", "wip"],
@@ -806,7 +816,9 @@ fn own_edits_are_taken_as_seen_leaving_other_changes_reported() {
         let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {},
             "details": {"title": "Fix", "body": "", "labels": labels, "assignees": [],
                 "base": base}});
-        Snapshot::stored(Some(SnapshotState::Open), &record.to_string()).unwrap()
+        serde_json::from_value::<Snapshot>(record)
+            .unwrap()
+            .with_state(Some(SnapshotState::Open))
     };
     let mut seen = snapshot("feature", json!([]));
     seen.adopt_edited(&Edited::retarget(&"feature".into(), &"main".into()));
@@ -869,27 +881,6 @@ fn an_assignee_counts_as_removed_only_once_a_read_lacks_it() {
     assert!(seen.assignee_removed(&assigned(&["ann"])));
     assert!(!seen.assignee_removed(&assigned(&["agent", "ann", "bob"])));
     assert!(!seen.assignee_removed(&Snapshot::default()));
-}
-
-#[test]
-fn a_saved_snapshot_and_watch_record_give_back_their_items_labels() {
-    let snapshot = Snapshot {
-        details: Some(ItemDetails {
-            labels: vec!["bug".into(), "urgent".into()],
-            ..ItemDetails::default()
-        }),
-        ..Snapshot::default()
-    };
-    let mut record = WatchRecord::default();
-    record.snapshot = snapshot.clone();
-    for saved in [
-        serde_json::to_string(&snapshot).unwrap(),
-        serde_json::to_string(&record).unwrap(),
-    ] {
-        assert_eq!(saved_labels(&saved).unwrap(), ["bug", "urgent"]);
-    }
-    let unread = serde_json::to_string(&Snapshot::default()).unwrap();
-    assert!(saved_labels(&unread).unwrap().is_empty());
 }
 
 #[test]

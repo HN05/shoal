@@ -5,7 +5,9 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
+use super::records::{CursorRecord, PendingUpdates};
 use shoal_forge::updates::WatchRecord;
 use shoal_forge_types::updates::{SnapshotState, Update};
 
@@ -16,7 +18,7 @@ pub fn cursor_record(
     id: &SpaceId,
     url: &str,
 ) -> Result<Option<WatchRecord>> {
-    let stored: Option<(Option<SnapshotState>, String)> = db
+    let stored: Option<(Option<SnapshotState>, Json<CursorRecord>)> = db
         .query_row(
             "SELECT state,record FROM pr_activity WHERE space_id=?1 AND url=?2",
             params![id, url],
@@ -28,8 +30,7 @@ pub fn cursor_record(
         return Ok(None);
     }
     let mut record = stored
-        .map(|(state, record)| WatchRecord::stored(state, &record))
-        .transpose()?
+        .map(|(state, record)| record.into_inner().with_state(state))
         .unwrap_or_default();
     record.pending = pending;
     Ok(Some(record))
@@ -57,7 +58,7 @@ pub fn save_cursor_record(
             id,
             url,
             record.snapshot.state(),
-            serde_json::to_string(record)?
+            Json::<CursorRecord>::new(record.clone())
         ],
     )?;
     if let Some(title) = record.snapshot.title() {
@@ -69,17 +70,14 @@ pub fn save_cursor_record(
 /// The updates delivered from the item on the workspace's watch cursor that
 /// are not acknowledged yet.
 pub fn pending_updates(db: &rusqlite::Connection, id: &SpaceId, url: &str) -> Result<Vec<Update>> {
-    let updates: Option<String> = db
+    let updates: Option<Json<PendingUpdates>> = db
         .query_row(
             "SELECT updates FROM pending_updates WHERE space_id=?1 AND url=?2",
             params![id, url],
             |row| row.get(0),
         )
         .optional()?;
-    Ok(updates
-        .map(|text| serde_json::from_str(&text))
-        .transpose()?
-        .unwrap_or_default())
+    Ok(updates.map(Json::into_inner).unwrap_or_default())
 }
 
 /// Store `updates` as the pending updates of the item on the workspace's
@@ -94,7 +92,7 @@ pub fn save_pending(db: &Write<'_>, id: &SpaceId, url: &str, updates: &[Update])
         db.execute(
             "INSERT INTO pending_updates(space_id,url,updates) VALUES (?1,?2,?3)
              ON CONFLICT(space_id,url) DO UPDATE SET updates=excluded.updates",
-            params![id, url, serde_json::to_string(updates)?],
+            params![id, url, Json::<PendingUpdates>::new(updates.to_vec())],
         )?;
     }
     Ok(())
@@ -111,11 +109,14 @@ pub fn all_pending(
     for id in ids {
         let rows = statement
             .query_map([id], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Json<PendingUpdates>>(1)?,
+                ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (url, updates) in rows {
-            pending.push((id.clone(), url, serde_json::from_str(&updates)?));
+            pending.push((id.clone(), url, updates.into_inner()));
         }
     }
     Ok(pending)

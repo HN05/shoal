@@ -1,10 +1,9 @@
 //! The labels ranking reads of a space's issues and PRs, as the background
 //! poll, or else a watch, last read them.
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 use crate::forge::items::reference::ItemRef;
-use shoal_forge::updates;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::pr::watched_prs;
 
@@ -43,15 +42,5 @@ fn of_items(
 
 /// The labels of the space `id`'s item `url`; none before they are read.
 fn of_item(db: &Connection, id: &SpaceId, url: &ItemRef) -> Result<Vec<String>> {
-    let record: Option<String> = db.query_row(
-        "SELECT COALESCE(
-            (SELECT record FROM space_item_activity WHERE space_id=?1 AND url=?2),
-            (SELECT record FROM pr_activity WHERE space_id=?1 AND url=?2))",
-        params![id, url],
-        |row| row.get(0),
-    )?;
-    Ok((record.as_deref())
-        .map(updates::saved_labels)
-        .transpose()?
-        .unwrap_or_default())
+    shoal_links::wait::followed::seen_labels(db, id, url.url())
 }

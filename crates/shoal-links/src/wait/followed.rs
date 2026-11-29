@@ -12,7 +12,8 @@ use shoal_forge_types::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Relation;
 
-use super::cursor::cursor_record;
+use super::{cursor::cursor_record, records::ObservedItem};
+use shoal_store::records::Json;
 
 /// The workspace's items of a kind, or of every kind, that one use of its
 /// links covers.
@@ -108,16 +109,14 @@ pub(crate) fn observed_item(
     id: &SpaceId,
     url: &str,
 ) -> Result<Option<Snapshot>> {
-    let stored: Option<(Option<SnapshotState>, String)> = db
+    let stored: Option<(Option<SnapshotState>, Json<ObservedItem>)> = db
         .query_row(
             "SELECT state,record FROM space_item_activity WHERE space_id=?1 AND url=?2",
             params![id, url],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    Ok(stored
-        .map(|(state, record)| Snapshot::stored(state, &record))
-        .transpose()?)
+    Ok(stored.map(|(state, record)| record.into_inner().with_state(state)))
 }
 
 /// What the last polls saw of each item, by the space that follows it.
@@ -127,10 +126,11 @@ pub fn observed_items(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, String,
         .query_map([], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
         })?
-        .collect::<rusqlite::Result<Vec<(SpaceId, String, Option<SnapshotState>, String)>>>()?;
-    rows.into_iter()
-        .map(|(space, url, state, record)| Ok((space, url, Snapshot::stored(state, &record)?)))
-        .collect()
+        .collect::<rusqlite::Result<Vec<(SpaceId, String, Option<SnapshotState>, Json<ObservedItem>)>>>()?;
+    let observed = rows
+        .into_iter()
+        .map(|(space, url, state, record)| (space, url, record.into_inner().with_state(state)));
+    Ok(observed.collect())
 }
 
 /// The item's state as the space `id` last saw it: the background poll's
@@ -148,6 +148,19 @@ pub fn seen_state(
         params![id, url],
         |row| row.get(0),
     )?)
+}
+
+/// The item's labels as the space `id` last saw them: the background
+/// poll's observation, else its watch cursor's; none before either read
+/// its details.
+pub fn seen_labels(db: &rusqlite::Connection, id: &SpaceId, url: &str) -> Result<Vec<String>> {
+    let seen = match observed_item(db, id, url)? {
+        Some(observed) => Some(observed),
+        None => recorded_activity(db, id, url)?,
+    };
+    Ok(seen
+        .map(|snapshot| snapshot.labels().to_vec())
+        .unwrap_or_default())
 }
 
 /// The item's activity as the space's watch cursor last recorded it.

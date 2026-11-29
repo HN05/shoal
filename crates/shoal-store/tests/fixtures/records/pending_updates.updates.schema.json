@@ -1,0 +1,100 @@
+{
+  "$defs": {
+    "CheckResult": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "name",
+        "result"
+      ],
+      "type": "object"
+    },
+    "CheckState": {
+      "enum": [
+        "pending",
+        "queued",
+        "in_progress",
+        "waiting",
+        "requested",
+        "expected",
+        "completed",
+        "success",
+        "neutral",
+        "skipped",
+        "warning",
+        "failure",
+        "error",
+        "timed_out",
+        "startup_failure",
+        "cancelled",
+        "action_required",
+        "stale"
+      ],
+      "type": "string"
+    },
+    "Update": {
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/UpdateKind"
+        },
+        "message": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "kind",
+        "message"
+      ],
+      "type": "object"
+    },
+    "UpdateKind": {
+      "enum": [
+        "comment",
+        "ci_completed",
+        "merge_conflict",
+        "closed",
+        "merged",
+        "reopened",
+        "edited",
+        "lookup_failed",
+        "base_merged"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/Update"
+  },
+  "title": "Array_of_Update",
+  "type": "array"
+}

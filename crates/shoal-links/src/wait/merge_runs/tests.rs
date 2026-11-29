@@ -116,7 +116,9 @@ fn pull(state: SnapshotState, merge_commit: Option<&str>) -> Snapshot {
     if let Some(commit) = merge_commit {
         record["merge_commit"] = commit.into();
     }
-    Snapshot::stored(Some(state), &record.to_string()).unwrap()
+    serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(state))
 }
 
 impl Following {
@@ -313,7 +315,9 @@ async fn hold_a_comment(following: &Following) {
         .await;
     let mut commented = serde_json::to_value(pull(SnapshotState::Open, None)).unwrap();
     commented["comments"] = json!({"discussion:1": {"fingerprint": "first"}});
-    let commented = Snapshot::stored(Some(SnapshotState::Open), &commented.to_string()).unwrap();
+    let commented = serde_json::from_value::<Snapshot>(commented)
+        .unwrap()
+        .with_state(Some(SnapshotState::Open));
     let waiting = following.observe(&pr, commented).await;
     assert_eq!(waiting[0].kind, UpdateKind::Comment, "{waiting:?}");
     let replayed = following
@@ -387,7 +391,9 @@ async fn a_run_the_background_poll_saw_finish_ends_its_wait_while_its_updates_wa
     let run = run_url(&following);
     let read = |state, errors: Value| -> Snapshot {
         let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": errors});
-        Snapshot::stored(Some(state), &record.to_string()).unwrap()
+        serde_json::from_value::<Snapshot>(record)
+            .unwrap()
+            .with_state(Some(state))
     };
     // A failed read waits on the cursor for an agent that does not take it.
     let failed = following
@@ -518,7 +524,9 @@ async fn a_merge_links_the_default_branchs_runs_for_its_merge_commit() {
     assert_eq!(following.related().await, std::slice::from_ref(&run));
     assert!(following.awaits().await);
     let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
-    let finished = Snapshot::stored(Some(SnapshotState::Failed), &record.to_string()).unwrap();
+    let finished = serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(SnapshotState::Failed));
     let reported = following.observe(&run, finished).await;
     assert_eq!(reported[0].kind, UpdateKind::CiCompleted, "{reported:?}");
     assert!(!following.awaits().await);

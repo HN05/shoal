@@ -1,0 +1,405 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "Check": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "name",
+        "state",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "CheckResult": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "name",
+        "result"
+      ],
+      "type": "object"
+    },
+    "CheckState": {
+      "enum": [
+        "pending",
+        "queued",
+        "in_progress",
+        "waiting",
+        "requested",
+        "expected",
+        "completed",
+        "success",
+        "neutral",
+        "skipped",
+        "warning",
+        "failure",
+        "error",
+        "timed_out",
+        "startup_failure",
+        "cancelled",
+        "action_required",
+        "stale"
+      ],
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "Entry": {
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "FailedJob": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "HeldPasses": {
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "updates": {
+          "items": {
+            "$ref": "#/$defs/Update"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "updates"
+      ],
+      "type": "object"
+    },
+    "ItemDetails": {
+      "properties": {
+        "assignees": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "body": {
+          "type": "string"
+        },
+        "draft": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "labels",
+        "assignees"
+      ],
+      "type": "object"
+    },
+    "MergeRevision": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "head",
+        "base"
+      ],
+      "type": "object"
+    },
+    "ReportedFailure": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "SnapshotKind": {
+      "enum": [
+        "issue",
+        "pr",
+        "run",
+        "branch"
+      ],
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "Update": {
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/UpdateKind"
+        },
+        "message": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "kind",
+        "message"
+      ],
+      "type": "object"
+    },
+    "UpdateKind": {
+      "enum": [
+        "comment",
+        "ci_completed",
+        "merge_conflict",
+        "closed",
+        "merged",
+        "reopened",
+        "edited",
+        "lookup_failed",
+        "base_merged"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "authored": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "base": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "checks": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Check"
+      },
+      "type": "object"
+    },
+    "comments": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Entry"
+      },
+      "type": "object"
+    },
+    "conflict": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "conflict_at": {
+      "$ref": "#/$defs/MergeRevision",
+      "default": {
+        "base": "",
+        "head": ""
+      }
+    },
+    "conflict_message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "details": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemDetails"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "errors": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "failed_jobs": {
+      "items": {
+        "$ref": "#/$defs/FailedJob"
+      },
+      "type": "array"
+    },
+    "finish": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "head": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "held": {
+      "$ref": "#/$defs/HeldPasses"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "merge_commit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "own_change_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reported": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ReportedFailure"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "reported_conflict": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MergeRevision"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "comments",
+    "checks",
+    "conflict",
+    "conflict_at",
+    "errors",
+    "reported"
+  ],
+  "title": "WatchRecord",
+  "type": "object"
+}

@@ -8,9 +8,10 @@ use crate::updates::Snapshot;
 use shoal_forge_types::updates::Update;
 
 /// The passing checks of a head commit that are not delivered yet.
-#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub(super) struct HeldPasses {
     #[serde(with = "super::commits")]
+    #[schemars(with = "String")]
     head: Option<CommitId>,
     updates: Vec<Update>,
 }

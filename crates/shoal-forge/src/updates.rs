@@ -6,6 +6,7 @@ use std::{
 };
 
 use anyhow::Result;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
 use shoal_time::UnixTime;
@@ -36,12 +37,12 @@ mod comments;
 pub(crate) use comments::{Entry, verdict_entries};
 mod commits;
 mod details;
-pub use details::{Edited, ItemDetails, saved_labels};
+pub use details::{Edited, ItemDetails};
 mod held;
 mod watch;
 pub use watch::WatchRecord;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
     /// What the snapshot read; `None` before a first observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,10 +51,12 @@ pub struct Snapshot {
     pub(crate) checks: BTreeMap<String, Check>,
     /// The PR's head commit, which its checks run on; `None` for an issue.
     #[serde(default, with = "commits", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
     pub(crate) head: Option<CommitId>,
     /// The PR's base commit, which its mergeability compares against; `None`
     /// for an issue or when the forge does not say.
     #[serde(default, with = "commits", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
     pub(crate) base: Option<CommitId>,
     /// The commit a merged PR's merge left at the tip of its base branch, as
     /// the forge reports it; `None` for an open PR, an issue, a run, or a
@@ -77,7 +80,7 @@ pub struct Snapshot {
     pub(crate) conflict_exact: bool,
     /// The item's or run's state; `None` for a branch, and before a first
     /// observation. A store keeps it apart from the record, in a column its
-    /// queries read, as [`Snapshot::stored`] takes it.
+    /// queries read, as [`Snapshot::with_state`] takes it.
     #[serde(skip)]
     pub(crate) state: Option<SnapshotState>,
     /// What people edit of an issue or PR; `None` for a CI run or branch.
@@ -108,7 +111,7 @@ pub struct Snapshot {
 
 /// When a source's failure was reported, and its error until the source
 /// is read again.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ReportedFailure {
     pub(crate) at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -116,7 +119,7 @@ pub(crate) struct ReportedFailure {
 }
 
 /// A failed job of a run, with the step that failed where its log names one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct FailedJob {
     pub(crate) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -124,15 +127,17 @@ pub(crate) struct FailedJob {
 }
 
 /// The commits a merge check compares; `None` when the forge does not say.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct MergeRevision {
     #[serde(with = "commits")]
+    #[schemars(with = "String")]
     pub(crate) head: Option<CommitId>,
     #[serde(with = "commits")]
+    #[schemars(with = "String")]
     pub(crate) base: Option<CommitId>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Check {
     pub(crate) name: String,
     #[serde(deserialize_with = "check_state::saved")]
@@ -408,12 +413,11 @@ impl Snapshot {
         self.state
     }
 
-    /// The snapshot a store keeps as `record`, the JSON of the snapshot,
-    /// and `state`, which it keeps apart.
-    pub fn stored(state: Option<SnapshotState>, record: &str) -> serde_json::Result<Self> {
-        let mut snapshot: Self = serde_json::from_str(record)?;
-        snapshot.state = state;
-        Ok(snapshot)
+    /// The snapshot a store keeps as JSON, with `state`, which it keeps
+    /// apart.
+    pub fn with_state(mut self, state: Option<SnapshotState>) -> Self {
+        self.state = state;
+        self
     }
 
     /// Whether the snapshot holds no read of the item yet, as a watch's
@@ -425,6 +429,11 @@ impl Snapshot {
     /// The issue's or PR's title, once a read of it has been recorded.
     pub fn title(&self) -> Option<&str> {
         (self.details.as_ref()).map(|details| details.title.as_str())
+    }
+
+    /// The labels of the issue or PR, none before its details are read.
+    pub fn labels(&self) -> &[String] {
+        (self.details.as_ref()).map_or(&[], |details| &details.labels)
     }
 
     /// Whether `next` shows the PR in or out of draft where `self` showed

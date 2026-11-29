@@ -346,7 +346,9 @@ async fn observe_issue(
     let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {},
         "details": {"title": "Bug", "body": "", "labels": [], "assignees": assignees}});
     let open = Some(shoal_forge_types::updates::SnapshotState::Open);
-    let snapshot = shoal_forge::updates::Snapshot::stored(open, &record.to_string()).unwrap();
+    let snapshot = serde_json::from_value::<shoal_forge::updates::Snapshot>(record)
+        .unwrap()
+        .with_state(open);
     let at = shoal_protocol::time::UnixTime::now() + std::time::Duration::from_secs(seconds);
     let (all, report) = (
         Selection::default(),

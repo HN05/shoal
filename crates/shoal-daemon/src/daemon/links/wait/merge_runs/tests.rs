@@ -90,7 +90,9 @@ fn pull(state: SnapshotState, merge_commit: Option<&str>) -> Snapshot {
     if let Some(commit) = merge_commit {
         record["merge_commit"] = commit.into();
     }
-    Snapshot::stored(Some(state), &record.to_string()).unwrap()
+    serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(state))
 }
 
 impl Following {

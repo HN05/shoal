@@ -260,7 +260,9 @@ fn titled(title: &str) -> Snapshot {
 
 /// A snapshot in `state` whose record, as a store keeps it, is `record`.
 fn stored(state: SnapshotState, record: Value) -> Snapshot {
-    Snapshot::stored(Some(state), &record.to_string()).unwrap()
+    serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(state))
 }
 
 #[tokio::test]

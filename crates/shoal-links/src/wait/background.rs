@@ -1,6 +1,7 @@
 //! The background poll of spaces' linked items, which queues what changed
 //! on each space's watch cursor.
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -306,7 +307,12 @@ pub fn save_observation(
     db.execute(
         "INSERT INTO space_item_activity(space_id,url,state,record) VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id,url) DO UPDATE SET state=excluded.state,record=excluded.record",
-        params![id, url, snapshot.state(), serde_json::to_string(snapshot)?],
+        params![
+            id,
+            url,
+            snapshot.state(),
+            Json::<super::records::ObservedItem>::new(snapshot.clone())
+        ],
     )?;
     if let Some(title) = snapshot.title() {
         crate::linked::refresh_titles(db, id, url, title)?;

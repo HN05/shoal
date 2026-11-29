@@ -10,7 +10,9 @@ fn snapshot(comments: Value, state: &str) -> Snapshot {
     let record = json!({"kind": "pr", "comments": entries(comments), "checks": {},
         "conflict": null, "errors": {}});
     let state = serde_json::from_value(Value::String(state.into())).unwrap();
-    Snapshot::stored(Some(state), &record.to_string()).unwrap()
+    serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(state))
 }
 
 /// Each fingerprint of `comments` as an entry without an author.

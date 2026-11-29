@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// A comment or review as a snapshot records it: what changes when it is
 /// edited, dismissed or answered, and who wrote it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Entry {
     pub(crate) fingerprint: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]

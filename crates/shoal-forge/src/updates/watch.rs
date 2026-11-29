@@ -10,7 +10,7 @@ use super::{Edited, Snapshot, held::HeldPasses};
 use shoal_forge_types::items::item::ItemState;
 use shoal_forge_types::updates::{SnapshotState, Update, UpdateKind};
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct WatchRecord {
     #[serde(flatten)]
     pub snapshot: Snapshot,
@@ -30,12 +30,11 @@ pub struct WatchRecord {
 }
 
 impl WatchRecord {
-    /// The record a store keeps as `record`, its JSON, and the snapshot's
-    /// `state`, which it keeps apart as [`Snapshot::stored`] does.
-    pub fn stored(state: Option<SnapshotState>, record: &str) -> serde_json::Result<Self> {
-        let mut stored: Self = serde_json::from_str(record)?;
-        stored.snapshot.state = state;
-        Ok(stored)
+    /// The record a store keeps as JSON, with the snapshot's `state`,
+    /// which it keeps apart as [`Snapshot::with_state`] does.
+    pub fn with_state(mut self, state: Option<SnapshotState>) -> Self {
+        self.snapshot.state = state;
+        self
     }
 
     /// Start the watch from `snapshot` of the item at `url`, read by a

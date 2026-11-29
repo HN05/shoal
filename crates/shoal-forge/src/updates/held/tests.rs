@@ -19,7 +19,9 @@ fn snapshot(head: &str, checks: &[(&str, &str)]) -> Snapshot {
     let record = json!({
         "comments": {}, "checks": checks, "head": head, "conflict": null, "errors": {}
     });
-    Snapshot::stored(Some(SnapshotState::Open), &record.to_string()).unwrap()
+    serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(SnapshotState::Open))
 }
 
 fn completed(name: &str, result: &str) -> Update {
