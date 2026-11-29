@@ -3,20 +3,29 @@
 //! record.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use super::{AuditEntry, CleanAction, CleanRequest, CleanRequestStatus, EvictedDevice, SimRequest};
 use crate::time::UnixTime;
 
 const COLUMNS: &str = "id,request_id,workspace_id,status,record";
 
+shoal_store::stored_record! {
+    /// A clean request, as its row keeps it beside its ID, workspace and
+    /// status.
+    CleanRequestRecord(Record) in simulator_clean_requests.record;
+    samples = tests::records();
+}
+
 /// A clean request's fields that its columns do not hold.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Record {
     workspace_name: SpaceName,
@@ -36,7 +45,7 @@ struct Record {
 }
 
 /// What a clean request asked for, without the ID its column holds.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Request {
     clean: bool,
@@ -87,7 +96,7 @@ fn entry(row: &Row<'_>) -> Result<AuditEntry> {
 }
 
 fn decoded(id: i64, row: &Row<'_>) -> Result<AuditEntry> {
-    let record: Record = serde_json::from_str(&row.get::<_, String>(4)?)?;
+    let record = row.get::<_, Json<CleanRequestRecord>>(4)?.into_inner();
     let Request {
         clean,
         name,
@@ -189,7 +198,7 @@ pub fn save(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
             request_id,
             workspace_id,
             status,
-            serde_json::to_string(&record)?
+            Json::<CleanRequestRecord>::new(record)
         ],
     )?;
     Ok(())

@@ -1,15 +1,65 @@
 //! The resource lease records: reading, inserting and naming leases, and each
 //! pool's recorded definition.
+use std::collections::BTreeMap;
+
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::resources::ResourceConfig;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use shoal_protocol::acquirers::Acquirer;
 pub use shoal_protocol::resources::{
     Definition, LockMode, RepositoryView, ResourceKind, ResourceLease, Scope,
 };
+
+shoal_store::stored_record! {
+    /// The definition of a pool when its leases were granted, as its row
+    /// keeps it beside the pool's scope and name.
+    DefinitionRecord(StoredDefinition) in resource_pools.definition;
+    samples = tests::definitions();
+}
+
+/// What a pool's row keeps as JSON of its [`Definition`].
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct StoredDefinition {
+    capacity: u32,
+    reason: Option<String>,
+    resources: BTreeMap<String, ResourceConfig>,
+}
+
+impl StoredDefinition {
+    fn of(definition: &Definition) -> Self {
+        let Definition {
+            capacity,
+            reason,
+            resources,
+        } = definition.clone();
+        Self {
+            capacity,
+            reason,
+            resources,
+        }
+    }
+
+    fn definition(self) -> Definition {
+        let Self {
+            capacity,
+            reason,
+            resources,
+        } = self;
+        Definition {
+            capacity,
+            reason,
+            resources,
+        }
+    }
+}
 
 /// Operations on the client type [`ResourceLease`] that only the `shoal` command uses.
 pub(super) trait ResourceLeaseExt {
@@ -126,17 +176,14 @@ pub(super) fn stored_definition(
     scope: &Scope,
     pool: &str,
 ) -> Result<Option<Definition>> {
-    let stored: Option<String> = tx
+    let stored = tx
         .query_row(
             "SELECT definition FROM resource_pools WHERE scope=?1 AND name=?2",
             params![scope, pool],
-            |r| r.get(0),
+            |r| r.get::<_, Json<DefinitionRecord>>(0),
         )
         .optional()?;
-    stored
-        .map(|json| serde_json::from_str(&json))
-        .transpose()
-        .map_err(Into::into)
+    Ok(stored.map(|stored| stored.into_inner().definition()))
 }
 
 pub(super) fn save_definition(
@@ -147,7 +194,11 @@ pub(super) fn save_definition(
 ) -> Result<()> {
     tx.execute(
         "INSERT INTO resource_pools(scope,name,definition) VALUES (?1,?2,?3) ON CONFLICT(scope,name) DO UPDATE SET definition=excluded.definition",
-        params![scope, pool, serde_json::to_string(definition)?],
+        params![
+            scope,
+            pool,
+            Json::<DefinitionRecord>::new(StoredDefinition::of(definition))
+        ],
     )?;
     Ok(())
 }
@@ -172,3 +223,6 @@ pub(super) fn insert_lease(tx: &Write<'_>, lease: &ResourceLease) -> Result<()> 
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

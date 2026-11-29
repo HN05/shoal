@@ -1,0 +1,43 @@
+[
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "work"
+    },
+    "device": "phone",
+    "error": "boot failed",
+    "installed_apps": 2,
+    "last_used": 42,
+    "lease_name": "default",
+    "reason": "first launch",
+    "runtime": "ios",
+    "udid": "U"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "device": "tablet",
+    "error": null,
+    "installed_apps": null,
+    "last_used": 7,
+    "lease_name": null,
+    "reason": null,
+    "runtime": "ios",
+    "udid": null
+  },
+  {
+    "acquirer": {
+      "execution_id": "run",
+      "kind": "demo"
+    },
+    "device": "phone",
+    "error": null,
+    "installed_apps": 0,
+    "last_used": 9,
+    "lease_name": "app",
+    "reason": null,
+    "runtime": "ios",
+    "udid": "V"
+  }
+]

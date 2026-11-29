@@ -147,3 +147,26 @@ fn a_row_that_does_not_decode_names_its_simulator() -> Result<()> {
 }
 
 mod performance;
+
+/// Simulators as their rows keep them, which take every part of their
+/// shape.
+pub(super) fn records() -> Vec<Record> {
+    let records = json!([
+        {
+            "udid": "U", "device": "phone", "runtime": "ios", "lease_name": "default",
+            "reason": "first launch", "last_used": 42, "error": "boot failed",
+            "installed_apps": 2, "acquirer": {"kind": "agent", "space_id": "work"},
+        },
+        {
+            "udid": null, "device": "tablet", "runtime": "ios", "lease_name": null,
+            "reason": null, "last_used": 7, "error": null, "installed_apps": null,
+            "acquirer": {"kind": "user"},
+        },
+        {
+            "udid": "V", "device": "phone", "runtime": "ios", "lease_name": "app",
+            "reason": null, "last_used": 9, "error": null, "installed_apps": 0,
+            "acquirer": {"kind": "demo", "execution_id": "run"},
+        },
+    ]);
+    serde_json::from_value(records).unwrap()
+}

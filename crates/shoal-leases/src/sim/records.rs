@@ -2,10 +2,12 @@
 //! which the owner index covers, and its other fields in its record.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, Row, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use super::Simulator;
 use crate::time::UnixTime;
@@ -18,8 +20,14 @@ const OWNED: &str = "SELECT id,state,workspace_id,last_workspace_id,record FROM 
     WHERE coalesce(workspace_id, last_workspace_id) = ?1
     ORDER BY id";
 
+shoal_store::stored_record! {
+    /// A simulator, as its row keeps it beside its state and owners.
+    SimulatorRecord(Record) in simulators.record;
+    samples = tests::records();
+}
+
 /// A simulator's fields that its columns do not hold.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Record {
     udid: Option<String>,
@@ -52,7 +60,7 @@ pub(crate) fn list(db: &Connection, owner: Option<&SpaceId>) -> Result<Vec<Simul
 
 /// The simulator `id` that `row`, as [`ALL`] selects it, holds.
 fn simulator(id: String, row: &Row<'_>) -> Result<Simulator> {
-    let record: Record = serde_json::from_str(&row.get::<_, String>(4)?)?;
+    let record = row.get::<_, Json<SimulatorRecord>>(4)?.into_inner();
     Ok(Simulator {
         id,
         udid: record.udid,
@@ -108,7 +116,7 @@ pub(crate) fn save(db: &Write<'_>, sim: &Simulator) -> Result<()> {
             state,
             workspace_id,
             last_workspace_id,
-            serde_json::to_string(&record)?
+            Json::<SimulatorRecord>::new(record)
         ],
     )?;
     Ok(())

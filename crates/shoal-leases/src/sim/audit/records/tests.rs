@@ -92,3 +92,47 @@ fn interrupting_marks_only_requests_in_progress() -> Result<()> {
     assert_eq!(status(&running)?, CleanRequestStatus::Interrupted);
     Ok(())
 }
+
+/// Clean requests as their rows keep them, which take every part of their
+/// shape.
+pub(super) fn records() -> Vec<Record> {
+    let records = serde_json::json!([
+        {
+            "workspace_name": "fix", "repository_id": "repo", "execution_id": "run",
+            "requested_at": 1, "updated_at": 2, "attempts": 1,
+            "request": {"clean": true, "name": "default", "profile": "phone",
+                "device": "iPhone", "runtime": "iOS 18", "reason": "first launch",
+                "queue": true},
+            "action": "erase", "simulator_id": "sim", "udid": "U", "apps_removed": 2,
+            "erase_completed": true,
+            "evicted": [{"id": "old", "udid": "W", "installed_apps": 3}],
+            "error": "simctl failed",
+        },
+        {
+            "workspace_name": "fix", "repository_id": "repo", "execution_id": null,
+            "requested_at": 1, "updated_at": 1, "attempts": 0,
+            "request": {"clean": false, "name": "default", "profile": null,
+                "device": null, "runtime": null, "reason": null, "queue": false},
+            "action": null, "simulator_id": null, "udid": null, "apps_removed": null,
+            "erase_completed": false, "evicted": [], "error": null,
+        },
+        {
+            "workspace_name": "app", "repository_id": "repo", "execution_id": null,
+            "requested_at": 3, "updated_at": 4, "attempts": 1,
+            "request": {"clean": false, "name": "default", "profile": null,
+                "device": null, "runtime": null, "reason": null, "queue": false},
+            "action": "create", "simulator_id": "new", "udid": "X", "apps_removed": null,
+            "erase_completed": false, "evicted": [], "error": null,
+        },
+        {
+            "workspace_name": "app", "repository_id": "repo", "execution_id": null,
+            "requested_at": 5, "updated_at": 6, "attempts": 2,
+            "request": {"clean": false, "name": "default", "profile": null,
+                "device": null, "runtime": null, "reason": null, "queue": false},
+            "action": "create_after_eviction", "simulator_id": "new", "udid": "Y",
+            "apps_removed": null, "erase_completed": false,
+            "evicted": [{"id": "old", "udid": null, "installed_apps": null}], "error": null,
+        },
+    ]);
+    serde_json::from_value(records).unwrap()
+}

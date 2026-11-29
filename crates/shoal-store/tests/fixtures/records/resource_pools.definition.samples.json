@@ -1,0 +1,49 @@
+[
+  {
+    "capacity": 2,
+    "reason": "Builds share the devices",
+    "resources": {
+      "phone": {
+        "approval_lifetime": "workspace",
+        "capacity": 1,
+        "kind": "rwlock",
+        "reason": "A phone",
+        "repo": "app",
+        "requires_approval": true
+      },
+      "tablet": {
+        "approval_lifetime": "lease",
+        "capacity": 1,
+        "kind": "semaphore",
+        "reason": null,
+        "requires_approval": false
+      }
+    }
+  },
+  {
+    "capacity": 1,
+    "reason": null,
+    "resources": {
+      "main-broken": {
+        "approval_lifetime": "lease",
+        "capacity": 1,
+        "kind": "semaphore",
+        "reason": null,
+        "requires_approval": false
+      }
+    }
+  },
+  {
+    "capacity": 1,
+    "reason": null,
+    "resources": {
+      "checkout": {
+        "approval_lifetime": "lease",
+        "capacity": 1,
+        "kind": "repo",
+        "reason": null,
+        "requires_approval": false
+      }
+    }
+  }
+]
