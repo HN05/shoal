@@ -174,9 +174,12 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashSet<SpaceId>> {
-        let mut spaces = self.spaces_with_work().await?;
+        // The queue enters a requested restore before it deletes the
+        // request, so a request read first is in one of the two reads.
         let present = daemon.present_spaces().await?;
-        spaces.extend(self.restores_requested(&present));
+        let requested = self.restores_requested(&present);
+        let mut spaces = self.spaces_with_work().await?;
+        spaces.extend(requested);
         let worktrees: Vec<SpaceId> = (present.iter())
             .filter(|space| spaces.contains(&space.id))
             .filter_map(|space| space.within().cloned())
