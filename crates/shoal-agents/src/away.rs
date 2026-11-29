@@ -13,9 +13,9 @@ use crate::{
     daemon::Daemon,
     execution::recovery,
     model::Space,
-    queue::store::queued_rows,
+    queue::store::restoring_spaces,
     shutdown_stop::{HandoverWindow, Shutdown},
-    state::{AgentState, QueueKind},
+    state::AgentState,
     turn_state,
 };
 
@@ -215,18 +215,11 @@ impl Agents {
             .await
     }
 
-    /// The spaces whose agent waits in the queue to be restored. A queued
-    /// launch, whose agent never ran, has nothing a package carries, so it
-    /// waits here.
+    /// The spaces whose agent waits in the queue to be restored, or whose
+    /// restore starts and has yet to report a turn. A queued launch, whose
+    /// agent never ran, has nothing a package carries, so it waits here.
     async fn queued_restores(&self) -> Result<Vec<SpaceId>> {
-        self.store
-            .read(|tx| {
-                let queued = (queued_rows(tx)?.into_iter())
-                    .filter(|row| row.kind == QueueKind::Restore)
-                    .filter_map(|row| row.workspace);
-                Ok(queued.collect())
-            })
-            .await
+        self.store.read(restoring_spaces).await
     }
 }
 

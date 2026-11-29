@@ -78,6 +78,19 @@ pub struct LabelledLaunch {
 
 /// The waiting launches in a repository that were queued with their
 /// issue's labels, in order.
+/// The spaces whose agent's restore waits in the queue or starts now.
+pub fn restoring_spaces(db: &rusqlite::Connection) -> Result<Vec<SpaceId>> {
+    let mut statement = db.prepare(
+        "SELECT space_id FROM agent_queue
+         WHERE kind=?1 AND state IN (?2,?3) AND space_id IS NOT NULL ORDER BY seq",
+    )?;
+    let rows = statement.query_map(
+        params![QueueKind::Restore, QueueState::Queued, QueueState::Starting],
+        |row| row.get(0),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 pub fn labelled_launches(db: &rusqlite::Connection) -> Result<Vec<LabelledLaunch>> {
     let rows = db
         .prepare(

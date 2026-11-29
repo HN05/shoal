@@ -265,3 +265,25 @@ async fn a_done_space_s_restore_request_waits_for_resume() {
     let done = Space::from(finished);
     assert!(fixture.agents.restores_requested(&[done]).is_empty());
 }
+
+#[tokio::test]
+async fn a_space_whose_restore_starts_has_something_to_do() {
+    let (fixture, working, idle) = handing_over().await;
+    let idle_id = idle.id.clone();
+    (fixture.agents.store)
+        .write(move |db| {
+            db.execute(
+                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
+                     execution_id,state,created_at,seen_at,space_id) VALUES
+                 ('restore','restore','repo','restore','codex',NULL,'{}','execution','starting',0,99,?1)",
+                rusqlite::params![idle_id],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
+        .await
+        .unwrap();
+    assert_eq!(spaces, [working.id, idle.id].into());
+}
