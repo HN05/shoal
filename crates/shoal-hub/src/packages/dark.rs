@@ -36,17 +36,17 @@ impl DarkMachines {
 
 impl Hub {
     /// As the hub: take `member`'s notice that it goes dark now, with the
-    /// spaces whose packages lack changes, in place of any record of it
-    /// going dark before.
+    /// spaces whose packages lack changes and those `busy` before a
+    /// shutdown's stop, in place of any record of it going dark before.
     pub(crate) async fn hear_going_dark(
         &self,
         member: &MemberId,
-        lagging: Vec<Lagging>,
+        (lagging, busy): (Vec<Lagging>, Vec<SpaceId>),
     ) -> Result<()> {
         let member = member.clone();
         let now = UnixTime::now();
         (self.store)
-            .write(move |tx| record(tx, &member, now, &lagging))
+            .write(move |tx| record(tx, &member, now, (&lagging, &busy)))
             .await?;
         self.dark.look();
         Ok(())
@@ -110,19 +110,33 @@ fn reported_lags(directory: &Directory, member: &MemberId) -> Vec<Lagging> {
 }
 
 /// Record that `member` went dark at `at`, its packages lacking what
-/// `lagging` says, in place of any record of it going dark before.
-fn record(tx: &Write<'_>, member: &MemberId, at: UnixTime, lagging: &[Lagging]) -> Result<()> {
+/// `lagging` says and the `busy` spaces having had something to do, in
+/// place of any record of it going dark before.
+fn record(
+    tx: &Write<'_>,
+    member: &MemberId,
+    at: UnixTime,
+    (lagging, busy): (&[Lagging], &[SpaceId]),
+) -> Result<()> {
     tx.execute(
         "UPDATE hub_members SET dark_at=?2 WHERE id=?1",
         params![member, at],
     )?;
     tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
+    tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
     let mut insert = tx.prepare(
         "INSERT INTO hub_dark_lags(space_id, member_id, since) VALUES (?1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id, since=excluded.since",
     )?;
     for lag in lagging {
         insert.execute(params![lag.space, member, lag.since])?;
+    }
+    let mut insert = tx.prepare(
+        "INSERT INTO hub_dark_busy(space_id, member_id) VALUES (?1,?2)
+         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id",
+    )?;
+    for id in busy {
+        insert.execute(params![id, member])?;
     }
     Ok(())
 }
@@ -141,7 +155,7 @@ fn record_unless_dark(
     )?;
     match dark {
         Some(_) => Ok(()),
-        None => record(tx, member, at, lagging),
+        None => record(tx, member, at, (lagging, &[])),
     }
 }
 
@@ -156,6 +170,7 @@ pub(super) fn dark_members(tx: &Connection) -> Result<HashSet<MemberId>> {
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("UPDATE hub_members SET dark_at=NULL WHERE id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
+    tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
     Ok(())
 }
 

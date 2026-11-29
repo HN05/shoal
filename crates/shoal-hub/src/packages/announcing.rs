@@ -132,6 +132,7 @@ impl Hub {
         };
         let notice = Call::GoingDark {
             lagging,
+            busy: busy.iter().cloned().collect(),
             sent_at: UnixTime::now(),
         };
         match calls.call(notice).await? {

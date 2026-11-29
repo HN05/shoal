@@ -394,6 +394,10 @@ pub enum Call {
     GoingDark {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         lagging: Vec<super::dark::Lagging>,
+        /// The spaces that had something to do before its shutdown stopped
+        /// their agents, which its later reports no longer show.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        busy: Vec<SpaceId>,
         /// When the machine sent it, by its own clock, which the hub
         /// carries the lags' times over to its own by.
         sent_at: UnixTime,

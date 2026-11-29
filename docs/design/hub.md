@@ -577,12 +577,13 @@ the wait moves nothing.
 The [save-first stop](power.md#the-save-first-stop) runs first. Once it ends,
 the machine sends the notice a [sleep](#sleep-announcement) sends, then the
 final packages, as a sleep sends them. It leaves out the spaces a walk-away's
-hand-over sent or sends. It names the spaces with something to do as it read
-them before the stop, since the stop leaves no agent working and a restore the
-stop requested may not be queued yet. Only the sending has to fit in the
-shutdown's window. Under logind that is its delay limit. For a signal it is a
-budget of its own, which the service's stop timeout adds to the drain's, so a
-slow hub never cuts the daemon's drain short.
+hand-over sent or sends. Its notice names the spaces with something to do as it
+read them before the stop, which the hub keeps with the record that it went
+dark, since the stop leaves no agent working and a stopped chat never reads as
+queued. Only the sending has to fit in the shutdown's window. Under logind that
+is its delay limit. For a signal it is a budget of its own, which the service's
+stop timeout adds to the drain's, so a slow hub never cuts the daemon's drain
+short.
 
 The machine restores its spaces at boot. One that comes back after the hub
 took some of them over retires its copies once its link opens.

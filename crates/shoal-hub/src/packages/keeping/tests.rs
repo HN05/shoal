@@ -70,7 +70,7 @@ async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_da
         hub.describe_member(&member, description).await.unwrap();
     }
     let server = MemberId::from("server".to_owned());
-    hub.hear_going_dark(&server, Vec::new()).await.unwrap();
+    hub.hear_going_dark(&server, Default::default()).await.unwrap();
     for member in ["laptop", "desk", "server"] {
         let member = MemberId::from(member.to_owned());
         hub.forget_packages_out_of_risk(&member).await;

@@ -53,14 +53,16 @@ pub(super) struct Group {
 }
 
 /// A dark machine: since when, how long the hub waits for it to come
-/// back, and since when the packages of its spaces lack changes, none for
-/// an unknown lag, of those that lack any.
+/// back, since when the packages of its spaces lack changes, none for an
+/// unknown lag, of those that lack any, and the spaces that had something
+/// to do before its shutdown's stop.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct DarkMachine {
     pub member: MemberId,
     pub dark_at: UnixTime,
     pub wait: Duration,
     pub lags: HashMap<SpaceId, Option<UnixTime>>,
+    pub busy: HashSet<SpaceId>,
 }
 
 /// The dark machines the store records, each with the wait it last
@@ -71,13 +73,18 @@ pub(super) fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
     )?;
     let dark = members.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     let mut lags = tx.prepare("SELECT space_id, since FROM hub_dark_lags WHERE member_id=?1")?;
+    let mut busy = tx.prepare("SELECT space_id FROM hub_dark_busy WHERE member_id=?1")?;
     let mut dark_machines = Vec::new();
     for dark in dark {
         let (member, dark_at, minutes): (MemberId, UnixTime, Option<u32>) = dark?;
         let rows = lags.query_map([&member], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let lags = rows.collect::<rusqlite::Result<_>>()?;
+        let busy =
+            (busy.query_map([&member], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
         let wait = minutes.map_or_else(TakeoverAfter::default, TakeoverAfter::from_minutes);
         dark_machines.push(DarkMachine {
-            lags: rows.collect::<rusqlite::Result<_>>()?,
+            lags,
+            busy,
             member,
             dark_at,
             wait: wait.duration(),
@@ -295,9 +302,9 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
 }
 
 /// The groups of `machine`'s spaces in `directory` that go to another
-/// machine: those with something to do, by its last report or an update
-/// `held` for one, whose packages, as `kept`, are each current enough and
-/// whose first space has a start.
+/// machine: those with something to do, by its last report, its notice or
+/// an update `held` for one, whose packages, as `kept`, are each current
+/// enough and whose first space has a start.
 pub(super) fn movable(
     directory: &Directory,
     machine: &DarkMachine,
@@ -327,7 +334,8 @@ pub(super) fn movable(
             .collect();
         chats.sort();
         spaces.extend(chats);
-        let busy = (spaces.iter()).any(|space| drops::had_work(listed[space], held));
+        let busy = (spaces.iter())
+            .any(|space| machine.busy.contains(space) || drops::had_work(listed[space], held));
         let current = (spaces.iter()).all(|space| current_enough(machine, space));
         if let (true, true, Some(start)) = (busy, current, kept_start.start.clone()) {
             groups.push(Group { start, spaces });

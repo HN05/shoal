@@ -58,6 +58,7 @@ fn dark_machine(lags: &[(&str, Option<UnixTime>)]) -> DarkMachine {
         member: MemberId::from("laptop".to_owned()),
         dark_at: UnixTime::from_seconds(10_000),
         wait: TakeoverAfter::default().duration(),
+        busy: HashSet::new(),
         lags: (lags.iter())
             .map(|(space, since)| (id(space), *since))
             .collect(),
@@ -93,6 +94,22 @@ fn a_space_with_work_goes_and_an_idle_one_stays_until_an_update_waits_for_it() {
     let held = HashSet::from([id("told")]);
     let groups = movable(&directory, &dark_machine(&[]), &kept, &held);
     assert_eq!(moved(groups), [["queued"], ["told"], ["working"]]);
+}
+
+#[test]
+fn a_space_busy_before_a_shutdown_goes_though_its_last_report_shows_it_stopped() {
+    let directory = Directory {
+        spaces: vec![
+            listed("laptop", "talk", json!({"status": "stopped"})),
+            listed("laptop", "idle", json!({"status": "stopped"})),
+        ],
+        ..Directory::default()
+    };
+    let kept = kept(&[("talk", None), ("idle", None)]);
+    let mut shut_down = dark_machine(&[]);
+    shut_down.busy.insert(id("talk"));
+    let groups = movable(&directory, &shut_down, &kept, &HashSet::new());
+    assert_eq!(moved(groups), [["talk"]]);
 }
 
 #[test]
@@ -240,8 +257,12 @@ async fn a_dark_machine_is_due_once_it_stayed_away_the_wait_it_reported() {
         takeover_after_minutes: TakeoverAfter::from_minutes(30),
     };
     hub.describe_member(&laptop, description).await.unwrap();
-    hub.hear_going_dark(&laptop, Vec::new()).await.unwrap();
-    hub.hear_going_dark(&desk, Vec::new()).await.unwrap();
+    hub.hear_going_dark(&laptop, Default::default())
+        .await
+        .unwrap();
+    hub.hear_going_dark(&desk, Default::default())
+        .await
+        .unwrap();
     let dark = hub.store.read(dark_machines).await.unwrap();
     let dark_at = dark[0].dark_at;
     let due_after = |minutes: u64, connected: &[&MemberId]| {

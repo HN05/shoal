@@ -264,13 +264,17 @@ impl Hub {
                 self.hear_release(daemon, &member.id, &space)?;
                 Reply::Delivered
             }
-            Call::GoingDark { lagging, sent_at } => {
+            Call::GoingDark {
+                lagging,
+                busy,
+                sent_at,
+            } => {
                 ensure_machine(member)?;
                 let clocks = arrived(sent_at);
                 let lagging = (lagging.into_iter())
                     .map(|lag| lag.on_hub_clock(clocks))
                     .collect();
-                self.hear_going_dark(&member.id, lagging).await?;
+                self.hear_going_dark(&member.id, (lagging, busy)).await?;
                 Reply::Delivered
             }
             Call::CutOff { jobs, sent_at } => {

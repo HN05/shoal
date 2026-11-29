@@ -1220,6 +1220,11 @@ CREATE TABLE "agent_queue" (
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
+CREATE TABLE hub_dark_busy (
+    space_id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES hub_members(id)
+);
+
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -1352,6 +1357,8 @@ CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
+
+CREATE INDEX hub_dark_busy_member ON hub_dark_busy(member_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
