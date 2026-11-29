@@ -287,3 +287,10 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
         .unwrap();
     assert_eq!(spaces, [working.id, idle.id].into());
 }
+
+#[tokio::test]
+async fn a_space_whose_agent_reported_an_idle_turn_is_settled() {
+    let (fixture, working, idle) = handing_over().await;
+    let settled = fixture.agents.settled_spaces().await.unwrap();
+    assert!(settled.contains(&idle.id) && !settled.contains(&working.id));
+}

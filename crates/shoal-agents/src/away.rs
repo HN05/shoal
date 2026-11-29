@@ -222,6 +222,19 @@ impl Agents {
             .await
     }
 
+    /// The spaces whose agent reported a turn that is not working: idle, or
+    /// waiting for the user, so it has nothing to do.
+    pub(crate) async fn settled_spaces(&self) -> Result<HashSet<SpaceId>> {
+        self.store
+            .read(|tx| {
+                let settled = (turn_state::all(tx)?.into_iter())
+                    .filter(|(_, state)| *state != AgentState::Working)
+                    .map(|(id, _)| id);
+                Ok(settled.collect())
+            })
+            .await
+    }
+
     /// The spaces whose agent waits in the queue to be restored, or whose
     /// restore starts and has yet to report a turn. A queued launch, whose
     /// agent never ran, has nothing a package carries, so it waits here.
