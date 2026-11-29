@@ -437,7 +437,7 @@ fn the_hub_s_requests_and_summaries_take_the_new_shape_too() -> Result<()> {
             VALUES ('laptop','desk','{queued}','send',1,2);
         INSERT INTO hub_outbox(call,queued_at) VALUES ('{queued}',1);"
     ))?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 301)?;
     let read = |sql: &str| -> Result<serde_json::Value> {
         let text: String = db.query_row(sql, [], |row| row.get(0))?;
         Ok(serde_json::from_str(&text)?)
@@ -472,7 +472,7 @@ fn the_hub_s_kept_placement_requests_become_lasting_work() -> Result<()> {
         INSERT INTO hub_packages(space_id,member_id,built_at,size,kept_at,start)
             VALUES ('w1','laptop',1,1,1,'{start}'), ('w2','laptop',1,1,1,NULL);"
     ))?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 308)?;
     let start_of = |id: &str| -> Result<Option<serde_json::Value>> {
         let sql = "SELECT start FROM hub_packages WHERE space_id=?1";
         let text: Option<String> = db.query_row(sql, [id], |row| row.get(0))?;

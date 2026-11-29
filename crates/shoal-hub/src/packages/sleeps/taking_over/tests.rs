@@ -1,5 +1,5 @@
 use serde_json::json;
-use shoal_protocol::hub::link::Call;
+use shoal_protocol::hub::{link::Call, routing::HeldOutcome};
 use shoal_schedule::placement::snapshot::{AgentStart, Lifetime};
 
 use super::*;
@@ -170,7 +170,7 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     let call = Call::Tell {
         told: serde_json::from_value(told).unwrap(),
     };
-    let call = serde_json::to_string(&call).unwrap();
+    let call = crate::test_support::kept(&call);
     let now = UnixTime::now();
     (hub.store)
         .write(move |tx| {
@@ -187,16 +187,28 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     let laptop = MemberId::from("laptop".to_owned());
     let daemon = crate::stand_in::StandIn::default().without_spaces();
     (hub.redirect_held(&daemon, &id("plan"), (&laptop, &own))).await;
-    // What is left for the hub's own machine; its sender hears of any
-    // refusal.
-    let held: i64 = (hub.store)
+    // The call moved to the hub's own machine and was answered there, which
+    // refused it; the sender, asleep, is held word of the refusal.
+    let held: Vec<(MemberId, String)> = (hub.store)
         .read(move |tx| {
-            let count = "SELECT COUNT(*) FROM hub_queue WHERE member_id=?1";
-            Ok(tx.query_row(count, [&own], |row| row.get(0))?)
+            let mut rows = tx.prepare("SELECT member_id, call FROM hub_queue ORDER BY seq")?;
+            let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
         })
         .await
         .unwrap();
-    assert_eq!(held, 0);
+    let [(to, call)] = &held[..] else {
+        panic!("the hub held {} calls", held.len());
+    };
+    assert_eq!(*to, laptop);
+    let Call::Expired { expired } = crate::test_support::kept_message(call) else {
+        panic!("the hub held another call for the sender");
+    };
+    assert!(
+        matches!(expired.outcome, HeldOutcome::Refused { .. }),
+        "{:?}",
+        expired.outcome
+    );
 }
 
 #[test]

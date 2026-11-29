@@ -63,7 +63,7 @@ async fn below_elsewhere(manager: &Manager, root: &std::path::Path) -> (Workspac
             tx.execute(
                 "INSERT INTO hub_spaces(space_id, member_id, number, summary, reported_at)
                     VALUES ('away', 'desk', 90, ?1, 0)",
-                [away.to_string()],
+                [shoal_hub::test_support::kept(&away)],
             )?;
             Ok(())
         })
@@ -102,7 +102,7 @@ async fn held(manager: &Manager) -> Vec<Told> {
         .await
         .unwrap();
     (calls.iter())
-        .map(|call| match serde_json::from_str(call).unwrap() {
+        .map(|call| match shoal_hub::test_support::kept_message(call) {
             Call::Tell { told } => told,
             call => panic!("the hub held {call:?}"),
         })

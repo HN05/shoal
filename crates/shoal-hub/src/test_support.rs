@@ -97,3 +97,14 @@ impl Linked {
         (incoming, outgoing)
     }
 }
+
+/// `message` as a row keeps what the hub keeps as sent, written by this
+/// release.
+pub fn kept<T: serde::Serialize>(message: &T) -> String {
+    crate::kept_messages::text(message)
+}
+
+/// The message `text`, a row's kept message, holds.
+pub fn kept_message<T: serde::de::DeserializeOwned>(text: &str) -> T {
+    crate::kept_messages::from_text(text)
+}

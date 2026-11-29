@@ -20,7 +20,7 @@ fn listed_spaces_and_copies_keep_their_numbers_in_columns() -> Result<()> {
         INSERT INTO hub_space_copies(space_id,member_id,summary,since,handed_over)
             VALUES ('w1','laptop','{"id":"w1","number":6,"name":"copy"}',12,1);"#,
     )?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 318)?;
     assert_eq!(
         rows(&db, "hub_spaces")?,
         [r#"('w1', 'desk', 4, '{"name":"work"}', 10)"#]

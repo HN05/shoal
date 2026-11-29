@@ -300,7 +300,7 @@ pub async fn away_of_kind_on_offline_machine(
             tx.execute(
                 "INSERT INTO hub_spaces(space_id, member_id, number, summary, reported_at)
                     VALUES ('away', 'desk', 90, ?1, 0)",
-                [away.to_string()],
+                [shoal_hub::test_support::kept(&away)],
             )?;
             Ok(())
         })
@@ -310,14 +310,17 @@ pub async fn away_of_kind_on_offline_machine(
 
 /// The requests the hub holds for offline machines, as their JSON.
 pub async fn held_calls(manager: &Manager) -> Vec<String> {
-    (manager.store)
+    let kept: Vec<String> = (manager.store)
         .read(|tx| {
             let mut rows = tx.prepare("SELECT call FROM hub_queue")?;
             let calls = rows.query_map([], |row| row.get(0))?;
             Ok(calls.collect::<Result<_, _>>()?)
         })
         .await
-        .unwrap()
+        .unwrap();
+    (kept.iter())
+        .map(|kept| shoal_hub::test_support::kept_message::<serde_json::Value>(kept).to_string())
+        .collect()
 }
 
 impl Manager {
