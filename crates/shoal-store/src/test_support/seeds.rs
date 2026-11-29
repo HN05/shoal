@@ -14,14 +14,12 @@ use shoal_ids::{
 use shoal_protocol::{
     events::EventDetails,
     item_numbers::ItemNumber,
-    model::{Checkout, Completion, Execution, Head, QueuedJob, Repository, Space, Workspace},
+    model::{Checkout, Execution, Head, QueuedJob, Repository, Space, Workspace},
     scope_tokens::ScopeToken,
     state::{ExecutionState, QueueKind, QueueState},
     test_support,
     time::UnixTime,
 };
-
-use shoal_refs::CommitId;
 
 use crate::jobs::JobColumns;
 use crate::origins::OriginColumns;
@@ -335,22 +333,12 @@ pub fn space_event(db: &Connection, details: &EventDetails) -> Result<i64> {
 mod tests;
 
 /// Record the work of the space `id` as done, with a completion whose
-/// record holds nothing a test reads, split into its columns as its writer
-/// splits it.
+/// record holds nothing a test reads.
 pub fn done(db: &Connection, id: &SpaceId) -> Result<()> {
-    let completion = Completion {
-        head: CommitId::from("0".repeat(40).as_str()),
-        cleanup: false,
-        integrated: false,
-        results: Vec::new(),
-        summary: None,
-        error: None,
-    };
-    let (record, columns) = crate::split::split(&completion, &[("error", &["error"])])?;
-    let values = [id.to_string().into(), record.into()];
     db.execute(
-        "INSERT INTO space_completion(space_id,record,error) VALUES (?1,?2,?3)",
-        rusqlite::params_from_iter(values.into_iter().chain(columns)),
+        r#"INSERT INTO space_completion(space_id,record) VALUES (?1,
+            '{"head":"0000000000000000000000000000000000000000","cleanup":false,"integrated":false}')"#,
+        [id],
     )?;
     Ok(())
 }

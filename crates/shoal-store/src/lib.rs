@@ -14,7 +14,6 @@ mod ports;
 pub mod records;
 mod rows;
 pub mod spaces;
-pub mod split;
 mod sql;
 mod store;
 #[cfg(any(test, feature = "test-support"))]
