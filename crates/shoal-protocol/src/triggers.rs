@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_states::states;
 
-use crate::time::UnixTime;
+use crate::{forge::items::reference::ItemRef, time::UnixTime};
 
 states!(
     /// Where a trigger's firings come from.
@@ -82,6 +82,9 @@ pub struct TriggerRun {
     /// before it opened its space, or that a queued run waits for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_entry: Option<QueueEntryId>,
+    /// The issue an `unowned_issue` trigger fired for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<ItemRef>,
 }
 
 /// A configured trigger with its runtime state, as `shoal trigger ls`

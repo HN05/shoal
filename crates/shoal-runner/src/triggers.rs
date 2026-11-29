@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use shoal_ids::repository_ids::RepositoryId;
 use tokio::sync::{Mutex, Notify};
 
-use crate::Runner;
+use crate::{Runner, time::UnixTime};
 
 mod commands;
 mod configured;
 mod firing;
 mod state;
 mod timer;
+mod unowned;
 mod webhooks;
 
 pub use configured::Configured;
@@ -36,11 +37,25 @@ pub(crate) struct Triggers {
     firing: Mutex<()>,
     /// Why each repository's triggers could not be read, last time.
     unreadable: std::sync::Mutex<HashMap<RepositoryId, String>>,
+    /// When the `unowned_issue` triggers last read their issues.
+    surveyed: std::sync::Mutex<Option<UnixTime>>,
 }
 
 impl Triggers {
     pub(crate) fn wake(&self) {
         self.wake.notify_one();
+    }
+
+    /// Whether the `unowned_issue` triggers read their issues at `now`,
+    /// once an interval after they last did.
+    fn survey_due(&self, now: UnixTime) -> bool {
+        let mut surveyed =
+            (self.surveyed.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        let due = surveyed.is_none_or(|last| now >= last + unowned::INTERVAL);
+        if due {
+            *surveyed = Some(now);
+        }
+        due
     }
 
     /// Record how reading `repository`'s triggers went, returning whether

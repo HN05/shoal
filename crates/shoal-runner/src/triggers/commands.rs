@@ -79,6 +79,7 @@ impl Runner {
             origin: RunOrigin::Manual,
             input,
             at: now,
+            issue: None,
         };
         self.fire_trigger(daemon, &trigger, firing).await
     }

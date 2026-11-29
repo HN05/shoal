@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
     "QueueEntryId": {
       "type": "string"
     },
@@ -38,6 +41,16 @@
       "properties": {
         "at": {
           "$ref": "#/$defs/UnixTime"
+        },
+        "issue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "origin": {
           "$ref": "#/$defs/RunOrigin"

@@ -31,13 +31,13 @@ async fn set_state(fixture: &Fixture, name: &str, counted_from: UnixTime, fired:
 
 /// The runs of the repository's trigger `name` that `runner` recorded,
 /// oldest first.
-async fn runs_of(runner: &Runner, fixture: &Fixture, name: &str) -> Vec<TriggerRun> {
+pub(super) async fn runs_of(runner: &Runner, fixture: &Fixture, name: &str) -> Vec<TriggerRun> {
     let (scope, name) = (fixture.repository().to_string(), name.to_owned());
     runner
         .store
         .read(move |tx| {
             let mut statement = tx.prepare(
-                "SELECT at,origin,outcome,reason,space_id FROM trigger_runs
+                "SELECT at,origin,outcome,reason,space_id,issue FROM trigger_runs
                     WHERE scope=?1 AND name=?2 ORDER BY id",
             )?;
             let runs = statement.query_map(rusqlite::params![scope, name], |row| {
@@ -48,6 +48,7 @@ async fn runs_of(runner: &Runner, fixture: &Fixture, name: &str) -> Vec<TriggerR
                     reason: row.get(3)?,
                     space_id: row.get(4)?,
                     queue_entry: None,
+                    issue: row.get(5)?,
                 })
             })?;
             Ok(runs.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -74,6 +75,7 @@ async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
         origin: RunOrigin::Manual,
         input: serde_json::json!({ "trigger": name }).into(),
         at: UnixTime::now(),
+        issue: None,
     };
     match fixture.runner.fire_trigger(&daemon, &trigger, firing).await {
         Ok(Fired::Ran { run }) => Some(run),
@@ -83,7 +85,7 @@ async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
 }
 
 /// Run the triggers' pass at `now`, returning when a timer comes next.
-async fn pass(fixture: &Fixture, now: UnixTime) -> Option<UnixTime> {
+pub(super) async fn pass(fixture: &Fixture, now: UnixTime) -> Option<UnixTime> {
     fixture.runner.trigger_pass(&fixture.daemon(), now).await
 }
 
@@ -198,6 +200,7 @@ async fn record_started(
         reason: None,
         space_id,
         queue_entry,
+        issue: None,
     };
     fixture
         .runner

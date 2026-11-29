@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use shoal_core::triggers::{Overlap, filter, input::Input};
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome, TriggerRun};
 
@@ -17,6 +18,8 @@ pub(super) struct Firing {
     /// The source's input, which the filter, templates and key read.
     pub input: Input,
     pub at: UnixTime,
+    /// The issue an `unowned_issue` trigger fires for.
+    pub issue: Option<ItemRef>,
 }
 
 /// A run, with what it waits to launch while queued.
@@ -275,5 +278,6 @@ fn run(firing: &Firing, outcome: RunOutcome, reason: Option<String>) -> TriggerR
         reason,
         space_id: None,
         queue_entry: None,
+        issue: firing.issue.clone(),
     }
 }

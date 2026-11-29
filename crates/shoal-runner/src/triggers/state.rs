@@ -108,7 +108,7 @@ pub fn state(db: &Write<'_>, scope: &str, name: &str, now: UnixTime) -> Result<S
 }
 
 /// Pause the trigger, or resume it counting from `now`, so a resume never
-/// catches up.
+/// catches up: its issues' delays start again too.
 pub fn set_paused(
     db: &Write<'_>,
     scope: &str,
@@ -117,12 +117,18 @@ pub fn set_paused(
     now: UnixTime,
 ) -> Result<()> {
     state(db, scope, name, now)?;
-    db.execute(
+    let changed = db.execute(
         "UPDATE trigger_states SET paused=?3,
             counted_from=CASE WHEN ?3 THEN counted_from ELSE ?4 END
             WHERE scope=?1 AND name=?2 AND paused<>?3",
         params![scope, name, paused, now],
     )?;
+    if changed > 0 && !paused {
+        db.execute(
+            "DELETE FROM trigger_issues WHERE scope=?1 AND name=?2",
+            params![scope, name],
+        )?;
+    }
     Ok(())
 }
 
@@ -155,8 +161,9 @@ pub fn record(
 ) -> Result<()> {
     let waiting = waiting.map(|waiting| Json::<WaitingRecord>::new(waiting.clone()));
     db.execute(
-        "INSERT INTO trigger_runs(scope,name,at,origin,outcome,reason,space_id,queue_entry,launch)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT INTO trigger_runs(scope,name,at,origin,outcome,reason,space_id,queue_entry,launch,
+                issue)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         params![
             scope,
             name,
@@ -167,6 +174,7 @@ pub fn record(
             run.space_id,
             run.queue_entry,
             waiting,
+            run.issue,
         ],
     )?;
     db.execute(
@@ -191,7 +199,7 @@ pub fn record(
 pub fn last_run(db: &Connection, scope: &str, name: &str) -> Result<Option<TriggerRun>> {
     Ok(db
         .query_row(
-            "SELECT at,origin,outcome,reason,space_id,queue_entry FROM trigger_runs
+            "SELECT at,origin,outcome,reason,space_id,queue_entry,issue FROM trigger_runs
                 WHERE scope=?1 AND name=?2 ORDER BY id DESC LIMIT 1",
             params![scope, name],
             |row| {
@@ -202,6 +210,7 @@ pub fn last_run(db: &Connection, scope: &str, name: &str) -> Result<Option<Trigg
                     reason: row.get(3)?,
                     space_id: row.get(4)?,
                     queue_entry: row.get(5)?,
+                    issue: row.get(6)?,
                 })
             },
         )

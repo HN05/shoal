@@ -1113,7 +1113,7 @@ CREATE TABLE "trigger_runs" (
     space_id TEXT,
     queue_entry TEXT,
     launch TEXT CHECK (json_valid(launch))
-);
+, issue TEXT);
 
 CREATE TABLE "waiting_preparations" (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -1274,6 +1274,15 @@ CREATE TABLE conflicts_between_spaces (
     branch TEXT NOT NULL,
     sensitive TEXT NOT NULL,
     PRIMARY KEY(workspace_id, other_id)
+);
+
+CREATE TABLE trigger_issues (
+    scope TEXT NOT NULL,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    unowned_since INTEGER NOT NULL,
+    held_until INTEGER,
+    PRIMARY KEY(scope, name, url)
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
@@ -1447,12 +1456,6 @@ CREATE TRIGGER space_agent_state_turn_kept AFTER DELETE ON space_agent_state
 WHEN OLD.space_id IN (SELECT id FROM spaces) BEGIN
     INSERT INTO space_turns(space_id,turn) VALUES (OLD.space_id,OLD.turn)
         ON CONFLICT(space_id) DO UPDATE SET turn=max(turn,excluded.turn);
-END;
-
-CREATE TRIGGER repository_triggers_removed AFTER DELETE ON repositories BEGIN
-    DELETE FROM trigger_states WHERE scope=OLD.id;
-    DELETE FROM trigger_runs WHERE scope=OLD.id;
-    DELETE FROM trigger_keys WHERE scope=OLD.id;
 END;
 
 CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents BEGIN
@@ -1807,4 +1810,11 @@ CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
 WHEN OLD.execution_id IS NOT NULL BEGIN
     DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
         AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
+END;
+
+CREATE TRIGGER repository_triggers_removed AFTER DELETE ON repositories BEGIN
+    DELETE FROM trigger_states WHERE scope=OLD.id;
+    DELETE FROM trigger_runs WHERE scope=OLD.id;
+    DELETE FROM trigger_keys WHERE scope=OLD.id;
+    DELETE FROM trigger_issues WHERE scope=OLD.id;
 END;
