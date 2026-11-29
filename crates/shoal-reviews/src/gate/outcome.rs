@@ -111,7 +111,7 @@ impl Reviews {
         let (space, subject) = (request.space_id.clone(), case.subject.key());
         let session = Session {
             agent: case.agent.clone(),
-            rules: case.opened_with.clone(),
+            rules: store::Rules::of(&case.rules),
             session: session.clone(),
             seen: (case.subject.follows_commits())
                 .then(|| case.head.as_ref().map(ToString::to_string))

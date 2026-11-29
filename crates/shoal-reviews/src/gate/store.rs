@@ -1,22 +1,54 @@
 //! The gate's records of its sessions and verdicts.
+use crate::config::gate::GateRules;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::agent::Agent;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{approvals::GateVerdict, time::UnixTime};
 
+shoal_store::stored_record! {
+    /// The rules a gate session's opening gave it, as its row keeps them.
+    RulesRecord(Rules) in gate_sessions.rules;
+    samples = tests::rules();
+}
+
 /// A subject's saved session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     pub agent: Agent,
-    /// The rules its opening gave it, as JSON.
-    pub rules: String,
+    /// The rules its opening gave it.
+    pub rules: Rules,
     pub session: AgentSessionId,
     /// The commit its last verdict saw, for a subject that follows commits.
     pub seen: Option<String>,
+}
+
+/// What a session's row keeps of the [`GateRules`] its opening gave it,
+/// which a session resumes only while they hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Rules {
+    instructions: Vec<String>,
+    escalate: Vec<String>,
+}
+
+impl Rules {
+    pub fn of(rules: &GateRules) -> Self {
+        let GateRules {
+            instructions,
+            escalate,
+        } = rules.clone();
+        Self {
+            instructions,
+            escalate,
+        }
+    }
 }
 
 /// The session of `space` for `subject`.
@@ -28,7 +60,7 @@ pub fn session(db: &Connection, space: &SpaceId, subject: &str) -> Result<Option
             |row| {
                 Ok(Session {
                     agent: Agent::unchecked(row.get(0)?),
-                    rules: row.get(1)?,
+                    rules: row.get::<_, Json<RulesRecord>>(1)?.into_inner(),
                     session: AgentSessionId::from(row.get::<_, String>(2)?),
                     seen: row.get(3)?,
                 })
@@ -54,7 +86,7 @@ pub fn save_session(
             space,
             subject,
             session.agent.name(),
-            session.rules,
+            Json::<RulesRecord>::new(session.rules.clone()),
             session.session.as_str(),
             session.seen,
             now

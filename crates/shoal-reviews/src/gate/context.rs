@@ -43,9 +43,6 @@ pub(super) struct Case {
     pub agent: Agent,
     pub fallback: Option<Agent>,
     pub rules: GateRules,
-    /// What a session must have opened with to be resumed: the agent's
-    /// name and the rules, as JSON.
-    pub opened_with: String,
     pub subject: Subject,
     pub action: String,
     /// The opening a new session of the space starts with.
@@ -78,7 +75,6 @@ pub(super) async fn case(
         .map_err(|error| error.context(Unavailable))?;
     let (agent, fallback) = gate_agents(&settings).map_err(|error| error.context(Unavailable))?;
     let rules = settings.gate.rules(&request.governing());
-    let opened_with = serde_json::json!([agent.name(), rules.instructions, rules.escalate]);
     let workspace = space.worktree();
     let branch = workspace.and_then(|workspace| workspace.branch());
     let subject = Subject::of(request, branch);
@@ -108,7 +104,6 @@ pub(super) async fn case(
         settings,
         agent,
         fallback,
-        opened_with: opened_with.to_string(),
         rules,
         subject,
         opening,

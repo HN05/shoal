@@ -254,9 +254,9 @@ impl Reviews {
             .read(move |tx| store::session(tx, &space, &subject))
             .await;
         match saved {
-            Ok(saved) => {
-                saved.filter(|saved| saved.agent == case.agent && saved.rules == case.opened_with)
-            }
+            Ok(saved) => saved.filter(|saved| {
+                saved.agent == case.agent && saved.rules == store::Rules::of(&case.rules)
+            }),
             Err(error) => {
                 log!("approval {}: the gate's session: {error:#}", request.number);
                 None

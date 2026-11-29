@@ -1,0 +1,14 @@
+[
+  {
+    "escalate": [
+      "A force push"
+    ],
+    "instructions": [
+      "Allow pushes to topic branches"
+    ]
+  },
+  {
+    "escalate": [],
+    "instructions": []
+  }
+]

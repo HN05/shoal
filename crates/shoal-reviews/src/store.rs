@@ -18,6 +18,7 @@ use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::threads::{Sender, ThreadSpace};
 use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
+mod records;
 mod target;
 
 /// What queueing a review found.
@@ -81,14 +82,14 @@ pub(crate) fn insert(
     state: ReviewState,
     now: UnixTime,
 ) -> Result<ReviewId> {
-    let (url, target) = target::columns(target)?;
+    let (url, target) = target::columns(target);
     let (sender, opener_id, agent, model) = match opener {
-        Opener::Shoal { agent, model } => {
-            let model = (!model.is_empty())
-                .then(|| serde_json::to_string(model))
-                .transpose()?;
-            (Sender::Shoal, None, Some(*agent), model)
-        }
+        Opener::Shoal { agent, model } => (
+            Sender::Shoal,
+            None,
+            Some(*agent),
+            records::model_column(model),
+        ),
         Opener::User => (Sender::User, None, None, None),
         Opener::Space(id) => (Sender::Space, Some(*id), None, None),
     };
@@ -474,7 +475,7 @@ pub fn cancelled_by(db: &Connection, id: ReviewId) -> Result<Option<String>> {
 pub fn set_posted(db: &Write<'_>, id: ReviewId, posted: &Posted) -> Result<()> {
     db.execute(
         "UPDATE reviews SET posted=?2 WHERE id=?1",
-        params![id, serde_json::to_string(posted)?],
+        params![id, records::posted_column(posted)],
     )?;
     Ok(())
 }
@@ -629,11 +630,9 @@ pub fn earlier(
 }
 
 fn review(row: &Row) -> rusqlite::Result<Review> {
-    let target: String = row.get(2)?;
-    let target = target::read(row.get(18)?, &target).map_err(|error| {
+    let target = target::read(row.get(18)?, row.get(2)?).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, error.into())
     })?;
-    let posted: Option<String> = row.get(14)?;
     Ok(Review {
         id: row.get(0)?,
         workspace_id: row.get(1)?,
@@ -653,10 +652,7 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
         verdict: row.get(13)?,
         threads: Vec::new(),
         reopened: Vec::new(),
-        posted: posted
-            .as_deref()
-            .map(|posted| json(14, posted))
-            .transpose()?,
+        posted: row.get::<_, Option<_>>(14)?.map(records::read_posted),
         outdated: None,
     })
 }
@@ -665,16 +661,12 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
 /// reviewer runs, the user, or a space, which [`named`] names.
 fn author(row: &Row) -> rusqlite::Result<Author> {
     Ok(match row.get(16)? {
-        Sender::Shoal => {
-            let model: Option<String> = row.get(15)?;
-            Author::Shoal {
-                agent: row.get(3)?,
-                model: (model.as_deref())
-                    .map(|model| json(15, model))
-                    .transpose()?
-                    .unwrap_or_default(),
-            }
-        }
+        Sender::Shoal => Author::Shoal {
+            agent: row.get(3)?,
+            model: (row.get::<_, Option<_>>(15)?)
+                .map(records::read_model)
+                .unwrap_or_default(),
+        },
         Sender::User => Author::User,
         Sender::Space => Author::Space {
             space: ThreadSpace::here(row.get(17)?),
@@ -694,11 +686,5 @@ fn with_threads(db: &Connection, records: &dyn Records, mut review: Review) -> R
 }
 
 /// The JSON in column `index`, refusing what does not parse.
-fn json<T: serde::de::DeserializeOwned>(index: usize, text: &str) -> rusqlite::Result<T> {
-    serde_json::from_str(text).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
-    })
-}
-
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,12 @@
+[
+  {
+    "effort": "high",
+    "model": "opus"
+  },
+  {
+    "model": "sonnet"
+  },
+  {
+    "effort": "low"
+  }
+]

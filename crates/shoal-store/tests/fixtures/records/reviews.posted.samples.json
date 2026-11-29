@@ -1,0 +1,10 @@
+[
+  {
+    "posted": "posted",
+    "url": "https://forge.example/team/repo/pulls/12#review-3"
+  },
+  {
+    "error": "the forge refused the review",
+    "posted": "failed"
+  }
+]

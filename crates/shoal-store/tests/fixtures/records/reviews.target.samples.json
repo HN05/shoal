@@ -1,0 +1,11 @@
+[
+  {
+    "kind": "workspace"
+  },
+  {
+    "base": "main",
+    "head": "topic",
+    "kind": "pr",
+    "post": true
+  }
+]

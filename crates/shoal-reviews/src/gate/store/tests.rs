@@ -13,7 +13,7 @@ async fn sessions_replace_each_other_and_denials_leave_failures_out() {
             let space = SpaceId::from("space");
             let session = |id: &str| Session {
                 agent: Agent::unchecked("claude".into()),
-                rules: "[]".into(),
+                rules: Rules::of(&GateRules::default()),
                 session: AgentSessionId::from(id.to_owned()),
                 seen: Some("a1".into()),
             };
@@ -40,4 +40,13 @@ async fn sessions_replace_each_other_and_denials_leave_failures_out() {
 
 fn session_of(db: &Connection, space: &SpaceId, subject: &str) -> Result<Option<Session>> {
     session(db, space, subject)
+}
+
+/// Rules as sessions' rows keep them.
+pub(super) fn rules() -> Vec<Rules> {
+    let rules = serde_json::json!([
+        {"instructions": ["Allow pushes to topic branches"], "escalate": ["A force push"]},
+        {"instructions": [], "escalate": []},
+    ]);
+    serde_json::from_value(rules).unwrap()
 }
