@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{Launch, StartTarget};
 

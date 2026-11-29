@@ -1,5 +1,5 @@
 use crate::daemon::{
-    manager::Manager,
+    Manager,
     test_support::{manager, repository},
 };
 use crate::forge::items::link::Selection;

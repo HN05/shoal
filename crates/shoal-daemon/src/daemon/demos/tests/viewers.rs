@@ -19,8 +19,8 @@ use tokio::io::AsyncReadExt as _;
 use crate::{
     config::repo::ConflictPolicy,
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         scope::Caller,
         test_support::{manager, repository},
     },

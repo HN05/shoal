@@ -6,8 +6,8 @@ use anyhow::Result;
 use tokio::net::UnixStream;
 
 use super::super::{
+    Manager,
     answer::{Answer, OperationGuard},
-    manager::Manager,
     scope::{Caller, Scoped, denied},
     target_checks::{Checked, TargetCheck},
 };

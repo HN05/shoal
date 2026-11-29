@@ -7,8 +7,8 @@ use shoal_protocol::space_names::SpaceSelector;
 use tokio::net::UnixStream;
 
 use super::super::{
+    Manager,
     answer::{self, Answer, OperationGuard},
-    manager::Manager,
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };

@@ -13,9 +13,7 @@ use std::{
 use tokio::{net::UnixListener, task::JoinSet, time::timeout};
 
 use super::{install_test_script, manager, repository};
-use crate::daemon::{
-    Server, connections, manager::Manager, notifications::AlertKind, serve, store,
-};
+use crate::daemon::{Manager, Server, connections, notifications::AlertKind, serve, store};
 use crate::execution::recovery::{Record, RecordExt as _, record_path};
 use crate::model::Execution;
 use shoal_ids::execution_ids::ExecutionId;

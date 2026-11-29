@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use std::{fs, path::PathBuf, sync::Arc};
 
 use crate::{

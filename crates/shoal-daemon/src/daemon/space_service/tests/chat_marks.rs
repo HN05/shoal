@@ -13,8 +13,8 @@ use shoal_protocol::{
 
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         scope::{Caller, ScopedExecution},
         test_support::{
             away_on_offline_machine, caller_in, chat, held_calls, manager, repository, track_agent,

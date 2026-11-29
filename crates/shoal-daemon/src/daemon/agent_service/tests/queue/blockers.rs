@@ -1,4 +1,4 @@
-use crate::{daemon::manager::Manager, model::Workspace, state::BlockerKind};
+use crate::{daemon::Manager, model::Workspace, state::BlockerKind};
 use crate::{
     daemon::{
         agent_service::tests::queue::{admitted, create, register, request, started},

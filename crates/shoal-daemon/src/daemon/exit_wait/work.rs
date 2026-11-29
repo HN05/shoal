@@ -3,7 +3,7 @@
 use anyhow::Result;
 use rusqlite::Connection;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::protocol::{Work, WorkPlace};
 use crate::state::WorkspaceState;
 use shoal_ids::space_ids::SpaceId;

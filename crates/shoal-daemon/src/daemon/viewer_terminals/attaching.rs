@@ -6,7 +6,7 @@ use shoal_protocol::{attaching::Viewer, space_names::SpaceSelector};
 
 use super::{REPORT, Reports, ViewerTerminal};
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     workers::{Worker, internal_command},
 };
 

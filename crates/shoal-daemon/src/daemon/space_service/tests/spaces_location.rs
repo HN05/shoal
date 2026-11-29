@@ -49,7 +49,7 @@ async fn a_walk_down_the_tree_crosses_between_machines_as_the_tree_does() {
 
 /// Whether `manager` offers a picker for `acting` the space `away` of
 /// another machine.
-async fn offers_away(manager: &crate::daemon::manager::Manager, acting: Operation) -> bool {
+async fn offers_away(manager: &crate::daemon::Manager, acting: Operation) -> bool {
     let everywhere = manager
         .spaces
         .spaces_everywhere(manager, None, false, Some(&acting));

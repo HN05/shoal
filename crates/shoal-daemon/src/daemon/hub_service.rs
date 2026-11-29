@@ -27,7 +27,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::priority::Priority;
 
-use super::{approvals, manager::Manager, messages, scope::Caller, tree, workspace_files};
+use super::{Manager, approvals, messages, scope::Caller, tree, workspace_files};
 
 pub(crate) use shoal_hub::{Elsewhere, Event, Incoming, Outgoing, Unanswered, numbering};
 

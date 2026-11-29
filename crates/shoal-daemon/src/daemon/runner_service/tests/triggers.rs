@@ -9,8 +9,8 @@ use shoal_runner::daemon::Daemon;
 
 use crate::{
     daemon::{
+        Manager,
         approvals::Undecided,
-        manager::Manager,
         scope::Caller,
         test_support::{chat, manager, repository},
     },

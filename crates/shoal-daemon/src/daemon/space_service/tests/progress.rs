@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::scope::Access;
 use shoal_protocol::progress::ProgressChange;
 use shoal_protocol::space_names::SpaceSelector;

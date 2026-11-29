@@ -5,7 +5,7 @@ use shoal_agents::daemon::Handovers;
 use shoal_protocol::hub::packages::{Handed, Handing, Leaving};
 use tokio::time::Instant;
 
-use crate::{daemon::manager::Manager, model::Space};
+use crate::{daemon::Manager, model::Space};
 
 impl Handovers for Manager {
     fn hands_over(&self, leaving: Leaving) -> BoxFuture<'_, bool> {

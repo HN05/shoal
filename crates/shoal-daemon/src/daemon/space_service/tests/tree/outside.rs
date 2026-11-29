@@ -6,7 +6,7 @@ use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::{
     daemon::{
         chats::NewChat,
-        manager::Manager,
+        Manager,
         test_support::{ProcessGroup, agent_process, manager, repository},
     },
     model::{Chat, Repository, Workspace},

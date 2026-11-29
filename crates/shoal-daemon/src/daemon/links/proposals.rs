@@ -10,8 +10,8 @@ use shoal_protocol::approvals::{ISSUE, IssueSpecification, ProposedAt};
 #[cfg(any(test, feature = "test-support"))]
 use crate::{
     daemon::{
+        Manager,
         approvals::{ApprovalRequest, Specification, Target},
-        manager::Manager,
     },
     forge::items::create::NewIssue,
 };

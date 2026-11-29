@@ -5,7 +5,7 @@ use crate::daemon::starts::{Child, Opening, Preparing};
 use crate::{
     config::permissions::PermissionsConfig,
     daemon::{
-        manager::Manager,
+        Manager,
         notifications::AlertKind,
         operations::fake,
         scope::Caller,

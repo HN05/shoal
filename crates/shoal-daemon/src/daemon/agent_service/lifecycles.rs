@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Lifecycles;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::model::OpenedWorkspace;
 use crate::model::Workspace;
 use crate::state::WorkspaceState;

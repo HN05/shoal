@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::notifications::AlertKind;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;

@@ -6,7 +6,7 @@ use tokio::{io::AsyncWrite, net::UnixStream};
 
 use shoal_protocol::hub::routing::Queued;
 
-use super::{approvals::Undecided, manager::Manager};
+use super::{Manager, approvals::Undecided};
 use crate::{
     protocol::{self, Body, ErrorCode, Response},
     refusal::Reason,

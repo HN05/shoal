@@ -4,8 +4,8 @@ use shoal_spaces::daemon::{Onto, Restack};
 
 use crate::{
     daemon::{
+        Manager,
         events::{EventItem, EventKind},
-        manager::Manager,
         test_support::{manager, repository},
     },
     model::{EventCause, Workspace},

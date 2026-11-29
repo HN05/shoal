@@ -6,7 +6,7 @@ use shoal_refs::BranchName;
 use shoal_repositories::daemon::Branches;
 
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     model::{Repository, SyncedRepository},
 };
 

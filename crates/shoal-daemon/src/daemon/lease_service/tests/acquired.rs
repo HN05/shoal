@@ -6,8 +6,8 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::daemon::{
+    Manager,
     allocation::Allocation,
-    manager::Manager,
     scope::Caller,
     test_support::{agent_process, configure, manager, repository},
 };

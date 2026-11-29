@@ -1,8 +1,8 @@
 //! What becomes of tracked work as the daemon exits, which
 //! `docs/design/daemon.md` decides for each kind of exit.
 use super::{
+    Manager,
     executions::{Save, StopRequest},
-    manager::Manager,
     shutdown_stop::{HandoverWindow, Shutdown, StoppedSpaces},
 };
 use crate::daemon::{log, runner_service::JobStop};

@@ -5,7 +5,7 @@ use std::{ffi::OsStr, path::PathBuf};
 use anyhow::Result;
 
 use crate::{
-    daemon::{events::ShoalEventKind, log, manager::Manager, notifications::AlertKind},
+    daemon::{Manager, events::ShoalEventKind, log, notifications::AlertKind},
     sessions::HostName,
     tools::{Dependency, Tool},
 };

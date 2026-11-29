@@ -1,7 +1,7 @@
 use crate::daemon::execution_connection::*;
 use crate::daemon::scope::Access;
 use crate::daemon::test_support::{manager, repository};
-use crate::daemon::{executions::ExecutionKind, manager::Manager, scope::Caller};
+use crate::daemon::{Manager, executions::ExecutionKind, scope::Caller};
 use crate::protocol::{
     self, Body, Control, ErrorCode, ExecutionEvent, Reattach, Response, ScopeMemory,
 };

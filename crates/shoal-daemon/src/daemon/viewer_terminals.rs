@@ -30,7 +30,7 @@ use tokio::{
 };
 
 use self::pty::Pty;
-use crate::daemon::{answer::OperationGuard, manager::Manager};
+use crate::daemon::{Manager, answer::OperationGuard};
 
 /// The most bytes of the terminal's output one frame carries.
 const CHUNK: usize = 64 << 10;

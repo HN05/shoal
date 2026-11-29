@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::launches;
 use shoal_protocol::launches::LabelledMode;
 use shoal_protocol::launches::Launch;

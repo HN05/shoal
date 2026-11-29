@@ -8,7 +8,7 @@ use anyhow::Result;
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         store::{self, AgentExecution},
     },
     execution::recovery,

@@ -9,7 +9,7 @@ use crate::protocol::operations::OperationKind;
 use crate::refusal::Reason;
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{self, commit, install_test_script},
     },
     execution::recovery,

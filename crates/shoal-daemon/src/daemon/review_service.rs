@@ -27,9 +27,9 @@ use shoal_reviews::daemon::{
 };
 
 use super::{
+    Manager,
     agent_queue::{self, OneShotAdmission, Serving},
     alerts::{About, AlertKind, NewAlert},
-    manager::Manager,
     notifications::Source,
 };
 use crate::{

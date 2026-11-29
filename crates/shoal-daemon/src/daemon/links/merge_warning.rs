@@ -5,7 +5,7 @@ use anyhow::Result;
 use shoal_links::merge_warning::{Merged, warning};
 
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     git::{self, default_branch::DefaultBranchLookup},
     model::MergeWarning,
 };

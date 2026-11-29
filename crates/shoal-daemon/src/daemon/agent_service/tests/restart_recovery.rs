@@ -1,6 +1,6 @@
 //! Daemon interruptions of stopped agents: a restart quarantines their
 //! executions, and startup reconciles them from their recovery records.
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::test_support::overload::{blocked, executions, fixture, record, restart};
 use crate::{
     execution::recovery::{Stage, record_path},

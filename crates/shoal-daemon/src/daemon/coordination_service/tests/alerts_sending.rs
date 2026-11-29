@@ -1,7 +1,7 @@
 use crate::daemon::alerts::AlertKind;
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{caller_in, manager, repository},
     },
     model::Workspace,

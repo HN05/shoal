@@ -2,7 +2,7 @@
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Turns;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 

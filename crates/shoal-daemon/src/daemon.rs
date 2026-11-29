@@ -107,7 +107,6 @@ use tokio::{
 use answer::OperationGuard;
 use daemon_exit::Ending;
 use events::{ShoalEventDetails, ShoalEventKind};
-use manager::Manager;
 use notifications::AlertKind;
 use ownership::Ownership;
 
@@ -116,6 +115,32 @@ use crate::{
     protocol::{self, Body, ErrorCode, Method, Reattachment, Request, Response, timing},
 };
 use shoal_protocol::hub::link::Opening;
+
+/// The daemon's shared state: the store, the gates and each subsystem's
+/// service, which `manager` opens.
+pub struct Manager {
+    pub store: store::Store,
+    pub gates: Arc<gates::Gates>,
+    pub runner: Arc<shoal_runner::Runner>,
+    pub config_state: Arc<config_state::ConfigState>,
+    pub notifications: Arc<notifications::Notifications>,
+    pub leases: shoal_leases::Leases,
+    pub paths: crate::paths::Paths,
+    pub(crate) operations: Arc<shoal_daemon_base::operations::Operations>,
+    pub coordination: shoal_coordination::Coordination,
+    pub spaces: shoal_spaces::Spaces,
+    pub(crate) signals: Arc<signals::Signals>,
+    pub agents: Arc<shoal_agents::Agents>,
+    pub repositories: Arc<shoal_repositories::Repositories>,
+    pub links: Arc<shoal_links::Links>,
+    pub reviews: Arc<shoal_reviews::Reviews>,
+    /// Directories whose file access stalls, shared with startup's status answer.
+    pub(crate) file_access: Arc<file_access::FileAccess>,
+    pub hub: Arc<shoal_hub::Hub>,
+    pub apps: shoal_apps::Apps,
+    pub demos: shoal_demos::Demos,
+    pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
+}
 
 const SIMULATOR_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 const ITEM_ACTIVITY_SWEEP_INTERVAL: Duration = Duration::from_secs(30);

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 
-use crate::daemon::{log, manager::Manager, progress::Cleared};
+use crate::daemon::{Manager, log, progress::Cleared};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{progress::Progress, space_names::SpaceSelector};
 

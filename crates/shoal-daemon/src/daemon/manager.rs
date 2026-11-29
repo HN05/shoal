@@ -1,4 +1,4 @@
-//! `Manager`, the daemon's shared state, with its configuration.
+//! Opening the daemon's [`Manager`] and keeping its configuration.
 use crate::paths::StateFiles;
 
 use crate::{config::Config, daemon::store::Store, paths::Paths};
@@ -7,29 +7,7 @@ use shoal_daemon_base::forge_access::{self, ForgeAccess};
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
-pub struct Manager {
-    pub store: Store,
-    pub gates: Arc<super::gates::Gates>,
-    pub runner: Arc<shoal_runner::Runner>,
-    pub config_state: Arc<super::config_state::ConfigState>,
-    pub notifications: Arc<super::notifications::Notifications>,
-    pub leases: shoal_leases::Leases,
-    pub paths: Paths,
-    pub(crate) operations: Arc<Operations>,
-    pub coordination: shoal_coordination::Coordination,
-    pub spaces: shoal_spaces::Spaces,
-    pub(crate) signals: Arc<super::signals::Signals>,
-    pub agents: Arc<shoal_agents::Agents>,
-    pub repositories: Arc<shoal_repositories::Repositories>,
-    pub links: Arc<shoal_links::Links>,
-    pub reviews: Arc<shoal_reviews::Reviews>,
-    /// Directories whose file access stalls, shared with startup's status answer.
-    pub(crate) file_access: Arc<crate::daemon::file_access::FileAccess>,
-    pub hub: Arc<shoal_hub::Hub>,
-    pub apps: shoal_apps::Apps,
-    pub demos: shoal_demos::Demos,
-    pub forges: Arc<ForgeAccess>,
-}
+use super::Manager;
 
 impl Manager {
     pub async fn open(paths: Paths) -> Result<Arc<Self>> {

@@ -3,9 +3,9 @@ use crate::daemon::scope::Access;
 use anyhow::Result;
 
 use crate::daemon::{
+    Manager,
     allocation::Allocation,
     approvals::ApprovalRequest,
-    manager::Manager,
     scope::Caller,
     test_support::{manager, repository},
 };

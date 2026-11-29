@@ -6,7 +6,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// exist yet.
 async fn repository_with_local_directory() -> (
     tempfile::TempDir,
-    std::sync::Arc<crate::daemon::manager::Manager>,
+    std::sync::Arc<crate::daemon::Manager>,
     crate::model::Repository,
     std::path::PathBuf,
 ) {
@@ -153,7 +153,7 @@ async fn repository_with_local_config(
     local: &str,
 ) -> (
     tempfile::TempDir,
-    std::sync::Arc<crate::daemon::manager::Manager>,
+    std::sync::Arc<crate::daemon::Manager>,
     crate::model::Repository,
 ) {
     let (root, manager) = test_support::manager().await;
@@ -171,7 +171,7 @@ async fn repository_with_local_config(
 
 /// The names of the secrets the workspace `id`'s agents receive.
 async fn secret_names(
-    manager: &crate::daemon::manager::Manager,
+    manager: &crate::daemon::Manager,
     id: &shoal_ids::space_ids::SpaceId,
 ) -> Vec<String> {
     let selector = SpaceSelector::id(id);

@@ -8,7 +8,7 @@ use shoal_ids::repository_ids::RepositoryId;
 
 use crate::{
     config::permissions::{self, PermissionKey},
-    daemon::{manager::Manager, scope::Caller},
+    daemon::{Manager, scope::Caller},
 };
 
 impl Permissions for Manager {

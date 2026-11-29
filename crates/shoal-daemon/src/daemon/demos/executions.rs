@@ -12,8 +12,8 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     daemon::{
+        Manager,
         executions::{Save, StopPolicy, StopRequest},
-        manager::Manager,
     },
     model::{Execution, PortRequest, Space},
     process::{execution::Processes, identity::Scan},

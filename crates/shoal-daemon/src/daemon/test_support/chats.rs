@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_spaces::chats::NewChat;
 
-use crate::{daemon::manager::Manager, model::Chat};
+use crate::{daemon::Manager, model::Chat};
 
 impl Manager {
     /// Record the chat `name` in the repository's checkout, at the top, with

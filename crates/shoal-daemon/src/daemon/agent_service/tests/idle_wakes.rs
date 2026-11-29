@@ -7,7 +7,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::{
     config::modes::ModeName,
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{chat, configure, manager, repository},
     },
     state::{AgentState, Sleep},

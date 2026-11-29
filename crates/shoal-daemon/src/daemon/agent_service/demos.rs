@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Demos;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_schedule::stopping::RunningDemo;
 use std::sync::Arc;

@@ -4,7 +4,7 @@ use shoal_protocol::{assignments::Done, sleep::WakeTimer, space_names::SpaceSele
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{manager, repository},
         workspace_files::Attacher,
     },

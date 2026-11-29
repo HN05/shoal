@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 use shoal_protocol::{hub::reruns::CutOffJob, model::Repository};
 use shoal_runner::daemon::Hub;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 impl Hub for Manager {
     fn hand_cut_off_jobs(&self, jobs: Vec<CutOffJob>) -> BoxFuture<'_, Result<bool>> {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{manager, repository},
         workspace_files::Attacher,
     },

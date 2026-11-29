@@ -24,7 +24,7 @@ use shoal_protocol::state::BlockerKind;
 use shoal_spaces::daemon::CallerAgent;
 use tokio::sync::MutexGuard;
 
-use crate::daemon::{alerts::AlertKind, manager::Manager, scope::Caller};
+use crate::daemon::{Manager, alerts::AlertKind, scope::Caller};
 use shoal_agents::messages::Delivery;
 use shoal_daemon_base::blockers::Readiness;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};

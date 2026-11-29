@@ -1,6 +1,6 @@
 use super::{connected_agent, create, limit_globally, queue, register, started};
 use crate::{
-    daemon::{agents, manager::Manager},
+    daemon::{Manager, agents},
     execution::recovery,
     model::{Asleep, QueueEntry},
 };

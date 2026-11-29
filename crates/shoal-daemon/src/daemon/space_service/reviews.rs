@@ -9,7 +9,7 @@ use shoal_protocol::reviews::CarriedReview;
 use shoal_refs::CommitId;
 use shoal_spaces::daemon::ReviewGate;
 
-use crate::daemon::{manager::Manager, scope::Caller};
+use crate::daemon::{Manager, scope::Caller};
 
 /// The reviews' gate the spaces' `gate` is.
 pub(super) fn review_gate(gate: ReviewGate) -> shoal_reviews::required::Gate {

@@ -2,7 +2,7 @@
 //! as ones it cannot read itself.
 use anyhow::{Context, Result, bail};
 
-use crate::daemon::{manager::Manager, scope::Caller};
+use crate::daemon::{Manager, scope::Caller};
 use shoal_protocol::{
     config::value::{Resolved, Value, ValueKey},
     space_names::SpaceSelector,

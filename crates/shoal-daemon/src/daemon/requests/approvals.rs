@@ -6,10 +6,10 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use super::super::{
+    Manager,
     answer::Answer,
     approvals::ApprovalRequest,
     item_numbers::ItemNumber,
-    manager::Manager,
     scope::{Caller, Scoped, denied, inspect_owner},
     target_checks::{Checked, TargetCheck},
 };

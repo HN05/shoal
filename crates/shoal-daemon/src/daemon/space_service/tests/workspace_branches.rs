@@ -4,8 +4,8 @@ use std::{fs, path::PathBuf, sync::Arc};
 
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         scope,
         test_support::{commit, git, install_test_script, manager, repository},
         workspace::NewWorktreeOptions,

@@ -9,7 +9,7 @@ use crate::daemon::agents::ProtectionExt;
 use crate::protocol::operations::{Ended, Failure, OperationSpec, Preparation, Report, Step};
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         queued_starts::fake::STARTED,
         test_support::{global_config, manager, repository},
         workspace_files::Attacher,

@@ -1,4 +1,4 @@
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use shoal_protocol::launches::ItemChoice;
 use shoal_protocol::launches::Launch;
 

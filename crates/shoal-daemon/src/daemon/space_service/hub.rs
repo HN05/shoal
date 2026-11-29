@@ -19,7 +19,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_schedule::placement::snapshot::Request;
 use shoal_spaces::daemon::{BelowElsewhere, ClaimFailure};
 
-use crate::daemon::{manager::Manager, scope::Caller};
+use crate::daemon::{Manager, scope::Caller};
 use shoal_core::launches::SpaceRepository;
 
 /// The spaces' claim failure the hub's `failure` is.

@@ -4,7 +4,7 @@ use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Runner;
 use shoal_protocol::time::UnixTime;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::model::QueuedJob;
 use shoal_agents::capacity::Activity;
 use shoal_daemon_base::jobs::JobCost;

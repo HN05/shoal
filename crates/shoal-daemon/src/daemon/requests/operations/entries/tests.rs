@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::{named_operation, operation, report};
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         operations::{Entry, fake},
         test_support::{manager, repository},
     },

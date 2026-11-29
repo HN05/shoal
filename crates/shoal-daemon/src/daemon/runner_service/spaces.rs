@@ -7,7 +7,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_runner::daemon::Spaces;
 
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     model::{Space, Workspace, WorkspaceUsage},
 };
 

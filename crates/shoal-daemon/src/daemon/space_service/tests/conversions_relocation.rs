@@ -5,8 +5,8 @@ use crate::daemon::conversions::relocation::*;
 use crate::{
     config::modes::ModeName,
     daemon::{
+        Manager,
         conversions::Converting,
-        manager::Manager,
         test_support::{ProcessGroup, manager, repository},
     },
     execution::recovery::{LastSession, LastSessionExt},

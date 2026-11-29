@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         restore::SpaceImport,
         test_support::{manager, repository, unmarked},
     },

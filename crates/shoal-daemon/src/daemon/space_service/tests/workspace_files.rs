@@ -7,8 +7,8 @@ use std::time::Duration;
 use crate::daemon::workspace_files::{Attacher, FileSource};
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         scope::Caller,
         test_support::{manager, repository},
     },

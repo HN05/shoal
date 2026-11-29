@@ -5,9 +5,9 @@ use std::{fs, path::PathBuf, sync::Arc};
 
 use crate::{
     daemon::{
+        Manager,
         approvals::{DecisionStatus, Specification, Undecided},
         executions::{ExecutionKind, ExecutionRequest},
-        manager::Manager,
         scope,
         test_support::{commit, git, manager, repository},
     },

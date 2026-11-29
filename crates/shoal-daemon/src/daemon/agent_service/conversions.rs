@@ -3,7 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Conversions;
 
-use crate::daemon::{conversions::ConversionStop, manager::Manager};
+use crate::daemon::{Manager, conversions::ConversionStop};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 

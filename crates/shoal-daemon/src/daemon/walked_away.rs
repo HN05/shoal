@@ -5,7 +5,7 @@ use std::{sync::Arc, time::Duration};
 
 use shoal_power::presence::{Platform, away, connect};
 
-use super::{log, manager::Manager};
+use super::{Manager, log};
 
 /// How often the platform is read while `keep_awake` acts on the user's
 /// absence.

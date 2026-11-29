@@ -12,7 +12,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use super::{manager::Manager, scope::Caller};
+use super::{Manager, scope::Caller};
 
 /// How many workspaces a removal's preview inspects at once.
 const PREVIEW_CONCURRENCY: usize = 4;

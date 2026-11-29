@@ -6,7 +6,7 @@ use shoal_refs::CommitId;
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         scope::{Caller, Scoped},
         test_support::{configure, git, manager, repository},
     },

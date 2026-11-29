@@ -6,7 +6,7 @@ use shoal_protocol::threads::ThreadOpening;
 use std::{fs, sync::Arc};
 
 pub(crate) use crate::test_support::*;
-use crate::{daemon::manager::Manager, paths::Paths};
+use crate::{daemon::Manager, paths::Paths};
 use shoal_ids::space_ids::SpaceId;
 
 mod chats;

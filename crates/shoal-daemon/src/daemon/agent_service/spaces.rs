@@ -6,7 +6,7 @@ use shoal_agents::daemon::Spaces;
 use crate::agent::Agent;
 use crate::config::Effective;
 use crate::config::modes::ModeName;
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::hooks::HookKind;
 use crate::model::Chat;

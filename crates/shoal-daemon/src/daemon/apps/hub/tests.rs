@@ -9,7 +9,7 @@ use shoal_protocol::{
 };
 
 use crate::{
-    daemon::{manager::Manager, test_support},
+    daemon::{Manager, test_support},
     time::UnixTime,
 };
 use shoal_hub::test_support::linked;

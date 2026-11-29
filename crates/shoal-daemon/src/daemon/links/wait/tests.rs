@@ -26,8 +26,8 @@ use crate::forge::updates::SnapshotState;
 use crate::time::UnixTime;
 use crate::{
     daemon::{
+        Manager,
         links::issue::test_support::{AGENT_TOKEN, Fixture, run_agent},
-        manager::Manager,
         test_support::{manager, repository},
         workspace_files::Attacher,
     },

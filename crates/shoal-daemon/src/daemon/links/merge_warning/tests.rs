@@ -13,7 +13,7 @@ use crate::daemon::{
     test_support::{commit, manager, repository},
 };
 use crate::{
-    daemon::{manager::Manager, scope::Caller},
+    daemon::{Manager, scope::Caller},
     forge::items::action::Action,
     model::{ConfirmedWarning, MergeWarning},
     protocol::RepoTarget,

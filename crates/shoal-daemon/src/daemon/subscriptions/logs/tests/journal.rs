@@ -2,8 +2,8 @@ use crate::daemon::events::*;
 use crate::model::EventCause;
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         notifications::AlertKind,
         test_support::{git, manager, repository},
         workspace_files::Attacher,

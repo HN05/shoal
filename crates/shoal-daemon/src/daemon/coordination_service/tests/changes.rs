@@ -9,7 +9,7 @@ use shoal_protocol::{
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         scope::Caller,
         test_support::{caller_in, manager, repository},
     },

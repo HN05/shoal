@@ -11,7 +11,7 @@ use shoal_protocol::{
 
 use shoal_agents::pause::PauseStop;
 
-use super::{log, manager::Manager};
+use super::{Manager, log};
 
 /// What the demos a pause stops are told.
 const PAUSE_REASON: &str = "stopped as the user paused this machine";

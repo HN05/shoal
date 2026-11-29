@@ -1,7 +1,7 @@
 use super::*;
 use crate::daemon::{
+    Manager,
     approvals::proposals::PR,
-    manager::Manager,
     scope::Caller,
     test_support::{manager, repository},
 };

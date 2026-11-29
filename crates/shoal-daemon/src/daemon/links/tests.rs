@@ -1,5 +1,5 @@
 use super::*;
-use crate::{daemon::manager::Manager, forge::items::link::LinkKind, model::Relation};
+use crate::{daemon::Manager, forge::items::link::LinkKind, model::Relation};
 use crate::{
     daemon::test_support::{git, manager, repository},
     model::LinkedItem,

@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use crate::{
-    daemon::manager::Manager,
+    daemon::Manager,
     daemon::{
         scope::Caller,
         test_support::{self, commit, git, import_file, import_file_as, manager, repository},

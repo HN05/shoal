@@ -1,5 +1,5 @@
+use crate::daemon::Manager;
 use crate::daemon::holds::*;
-use crate::daemon::manager::Manager;
 use crate::daemon::scope::Access;
 
 use crate::{

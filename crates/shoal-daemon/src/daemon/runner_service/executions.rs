@@ -11,9 +11,9 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     daemon::{
+        Manager,
         events::StoppedProcess,
         executions::{Save, StopRequest},
-        manager::Manager,
         space_processes::Selection,
     },
     model::Workspace,

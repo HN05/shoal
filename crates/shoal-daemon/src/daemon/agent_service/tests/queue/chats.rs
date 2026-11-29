@@ -1,7 +1,7 @@
 use crate::{
     daemon::{
+        Manager,
         agent_service::tests::queue::{add, admitted, register},
-        manager::Manager,
         test_support::{global_config, manager},
     },
     model::Repository,

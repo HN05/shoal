@@ -13,7 +13,7 @@ use tokio::sync::OwnedMutexGuard;
 
 use crate::config::repo::ConfigLayers;
 use crate::config::{Config, Effective};
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::repository::Selector;
 
 impl shoal_spaces::daemon::Repositories for Manager {

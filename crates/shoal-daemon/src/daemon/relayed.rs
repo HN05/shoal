@@ -7,7 +7,7 @@ use shoal_protocol::{
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use super::{answer, hub_service::Incoming, manager::Manager};
+use super::{Manager, answer, hub_service::Incoming};
 
 mod duplex;
 use crate::refusal::{Reason, Refusal};

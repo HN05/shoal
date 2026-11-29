@@ -8,7 +8,7 @@ use super::Import;
 use crate::daemon::restore::SpaceImport;
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{commit, git, manager, repository},
     },
     execution::recovery::{self, Copied, Record},

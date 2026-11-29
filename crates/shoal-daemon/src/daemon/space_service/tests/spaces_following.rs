@@ -5,7 +5,7 @@ use shoal_protocol::transcripts::ReadTo;
 use crate::daemon::spaces::following::{Client, Stopped, send_file_gained};
 
 /// A follow's client on one end of a new connection, and the other end.
-fn client(manager: &crate::daemon::manager::Manager) -> (Client<'_>, tokio::net::UnixStream) {
+fn client(manager: &crate::daemon::Manager) -> (Client<'_>, tokio::net::UnixStream) {
     let (ours, theirs) = tokio::net::UnixStream::pair().unwrap();
     let (_, writer) = ours.into_split();
     let client = Client {

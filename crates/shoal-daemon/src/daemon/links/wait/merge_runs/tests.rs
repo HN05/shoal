@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use crate::forge::updates::SnapshotState;
 use crate::{
     daemon::{
+        Manager,
         links::wait::test_support::register_watch,
-        manager::Manager,
         test_support::{configure, manager, repository},
         workspace_files::Attacher,
     },

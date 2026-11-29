@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use shoal_spaces::workspace_usage::{CONTAINER_READ_LIMIT, SAMPLE_INTERVAL, sample};
 
-use super::{manager::Manager, work_memory::UnreadContainers};
+use super::{Manager, work_memory::UnreadContainers};
 
 pub(super) async fn run(manager: Arc<Manager>) {
     let mut unread = UnreadContainers::default();

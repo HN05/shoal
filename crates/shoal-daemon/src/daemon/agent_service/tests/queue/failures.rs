@@ -3,7 +3,7 @@ use crate::daemon::agent_service::tests::queue::{
 };
 use crate::daemon::scope::Access;
 use crate::{
-    daemon::{chats::NewChat, manager::Manager, notifications::AlertKind, test_support::manager},
+    daemon::{Manager, chats::NewChat, notifications::AlertKind, test_support::manager},
     model::{QueueEntry, Repository},
     removal::{InspectionPolicy, UnsavedWork},
     state::QueueState,

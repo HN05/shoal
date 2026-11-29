@@ -7,7 +7,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
 use crate::{
-    daemon::{gates::PrGuard, manager::Manager, spaces::removal_notices::Cleanup},
+    daemon::{Manager, gates::PrGuard, spaces::removal_notices::Cleanup},
     forge::{ForgeRepo, activity::status::PrStatus, items::reference::ItemRef},
     model::Workspace,
 };

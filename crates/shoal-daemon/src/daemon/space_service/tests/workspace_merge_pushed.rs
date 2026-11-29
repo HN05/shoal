@@ -5,7 +5,7 @@ use std::{fs, path::PathBuf, sync::Arc};
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{commit, configure, git, manager, repository},
     },
     forge::items::action::MergeMethod,

@@ -5,7 +5,7 @@ use crate::daemon::approvals::ApprovalRequestExt;
 use crate::{
     daemon::{
         approvals::{ApprovalRequest, Specification, Target},
-        manager::Manager,
+        Manager,
         test_support::{ProcessGroup, agent_process, manager, repository},
     },
     model::{Chat, SpaceKind, Workspace},

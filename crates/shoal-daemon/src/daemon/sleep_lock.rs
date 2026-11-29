@@ -4,7 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use tokio::time::Instant;
 
-use super::{log, manager::Manager};
+use super::{Manager, log};
 use shoal_daemon_base::jobs::JobStop;
 use shoal_power::sleep::{PowerEvent, PowerEvents, connect};
 

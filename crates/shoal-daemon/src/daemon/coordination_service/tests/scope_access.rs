@@ -3,7 +3,7 @@ use serde_json::json;
 use shoal_protocol::progress::Blocker;
 
 use crate::daemon::{
-    manager::Manager,
+    Manager,
     scope::Caller,
     test_support::{chat, manager, repository, workspace_below},
 };

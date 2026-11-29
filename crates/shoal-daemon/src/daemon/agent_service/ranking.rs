@@ -13,7 +13,7 @@ use shoal_schedule::snapshot::Snapshot;
 
 use crate::{
     config::Effective,
-    daemon::{approvals::Target, manager::Manager},
+    daemon::{Manager, approvals::Target},
 };
 
 mod areas;

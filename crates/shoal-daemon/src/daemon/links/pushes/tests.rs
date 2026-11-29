@@ -1,8 +1,8 @@
 use crate::daemon::scope::Access;
 use crate::{
     daemon::{
+        Manager,
         approvals::proposals::PR,
-        manager::Manager,
         scope::Caller,
         test_support::{chat, commit, manager, repository, working_below},
     },

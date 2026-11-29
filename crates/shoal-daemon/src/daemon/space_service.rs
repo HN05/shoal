@@ -3,7 +3,7 @@
 use shoal_coordination::Coordination;
 use shoal_spaces::Spaces;
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 
 mod agents;
 mod demos;

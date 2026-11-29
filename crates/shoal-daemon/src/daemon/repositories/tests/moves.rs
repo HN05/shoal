@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-use crate::daemon::manager::Manager;
+use crate::daemon::Manager;
 use crate::daemon::{
     agent_queue, executions::ExecutionKind, links::proposals::tests as proposals, test_support,
     workspace_files::Attacher,

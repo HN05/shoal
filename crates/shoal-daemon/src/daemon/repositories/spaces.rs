@@ -13,7 +13,7 @@ use shoal_repositories::{
 };
 
 use crate::{
-    daemon::{log, manager::Manager},
+    daemon::{Manager, log},
     fsutil::off_runtime,
     model::{RepositoryRemoval, Space, Workspace},
     state::WorkspaceState,

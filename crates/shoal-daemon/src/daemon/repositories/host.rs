@@ -14,9 +14,9 @@ use shoal_repositories::daemon::{Host, SeedAdmission};
 use tokio::sync::watch;
 
 use crate::daemon::{
+    Manager,
     capacity::{self, MemoryState},
     log,
-    manager::Manager,
 };
 
 impl Host for Manager {

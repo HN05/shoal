@@ -11,8 +11,8 @@ use shoal_protocol::{
 
 use crate::config::permissions::PermissionKey;
 use crate::daemon::{
+    Manager,
     events::{retention, shoal_log, space_log},
-    manager::Manager,
     scope::Caller,
 };
 

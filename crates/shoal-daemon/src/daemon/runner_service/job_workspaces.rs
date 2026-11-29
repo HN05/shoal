@@ -12,7 +12,7 @@ use shoal_runner::daemon::{RecordedJobWorkspace, Workspaces};
 
 use crate::{
     config::Effective,
-    daemon::{allocation::Allocation, manager::Manager, workspace::commits},
+    daemon::{Manager, allocation::Allocation, workspace::commits},
     model::Workspace,
     removal::{InspectionPolicy, UnsavedWork},
 };

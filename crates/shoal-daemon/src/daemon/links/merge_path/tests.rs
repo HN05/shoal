@@ -5,7 +5,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     daemon::{
-        manager::Manager,
+        Manager,
         test_support::{configure, git, manager, repository},
     },
     model::{MergePath, Workspace},

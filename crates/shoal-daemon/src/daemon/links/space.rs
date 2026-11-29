@@ -5,7 +5,7 @@
 use anyhow::{Context, Result, bail};
 use shoal_links::space::LinkSpace;
 
-use crate::{config::Effective, daemon::manager::Manager, model::Repository};
+use crate::{config::Effective, daemon::Manager, model::Repository};
 use shoal_forge::RepoRequests;
 
 impl Manager {

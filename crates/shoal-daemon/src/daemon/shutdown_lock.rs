@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use shoal_power::shutdown::{LoginManager, connect};
 
-use super::{log, manager::Manager, notifications::AlertKind};
+use super::{Manager, log, notifications::AlertKind};
 
 pub(super) async fn run(manager: Arc<Manager>) {
     if let Some(login) = connect().await {

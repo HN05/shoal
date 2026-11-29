@@ -12,10 +12,9 @@ use shoal_protocol::{
 use tokio::net::UnixStream;
 
 use super::{
-    Server,
+    Manager, Server,
     answer::{self, OperationGuard},
     hub_service::{Elsewhere, Unanswered},
-    manager::Manager,
     relayed::Relayed,
     scope::Caller,
 };

@@ -8,7 +8,7 @@ use shoal_runner::daemon::Repositories;
 
 use crate::{
     config::{Config, Effective, repo::ConfigLayers},
-    daemon::manager::Manager,
+    daemon::Manager,
     model::Repository,
     protocol::{ConfigTarget, ItemContext},
 };

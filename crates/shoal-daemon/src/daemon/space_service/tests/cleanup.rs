@@ -1,6 +1,6 @@
+use crate::daemon::Manager;
 use crate::daemon::cleanup::*;
 use crate::daemon::file_access;
-use crate::daemon::manager::Manager;
 use crate::model::CleanupReason;
 use crate::model::EventCause;
 use crate::model::Workspace;

@@ -13,8 +13,8 @@ use tokio::{
 
 use crate::{
     daemon::{
+        Manager,
         executions::ExecutionKind,
-        manager::Manager,
         test_support::{manager, repository},
     },
     refusal::Reason,

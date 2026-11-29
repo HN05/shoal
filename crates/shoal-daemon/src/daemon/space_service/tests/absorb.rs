@@ -4,8 +4,8 @@ use std::{fs, path::Path, sync::Arc};
 
 use crate::{
     daemon::{
+        Manager,
         events::{EventItem, EventKind},
-        manager::Manager,
         notifications::AlertKind,
         scope::Caller,
         test_support::{chat, manager, repository},

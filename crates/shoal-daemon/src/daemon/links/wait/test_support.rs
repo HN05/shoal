@@ -7,7 +7,7 @@ use shoal_forge::updates::Snapshot;
 use shoal_ids::space_ids::SpaceId;
 use std::sync::LazyLock;
 
-use crate::daemon::{links::pr::RegistrationKind, manager::Manager};
+use crate::daemon::{Manager, links::pr::RegistrationKind};
 
 /// A forge that serves nothing, which every item the tests link belongs
 /// to, so a lookup of one fails at once.

@@ -6,8 +6,8 @@ use anyhow::Result;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::super::{
+    Manager,
     answer::Answer,
-    manager::Manager,
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };

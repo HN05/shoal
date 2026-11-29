@@ -11,7 +11,7 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
-use super::{Server, connections::Capacity, manager::Manager};
+use super::{Manager, Server, connections::Capacity};
 use crate::{
     daemon::test_support::{git, manager, repository},
     model::{Repository, Workspace},
