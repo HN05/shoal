@@ -85,7 +85,8 @@ fn spaces_above_and_below_never_count() {
     seeds::parent(&db, &below, &middle).unwrap();
 
     assert!(names(&db, Claimant::Space(&middle)).is_empty());
-    assert!(names(&db, Claimant::Below(Some(&middle))).is_empty());
+    // A new space below `middle` is a sibling of `below`.
+    assert_eq!(names(&db, Claimant::Below(Some(&middle))), ["below"]);
 }
 
 #[test]
