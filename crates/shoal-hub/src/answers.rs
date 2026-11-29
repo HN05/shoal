@@ -112,9 +112,9 @@ impl Hub {
                 if let Some(link) = self.links.serving(&member.id, calls) {
                     self.capacities
                         .keep((&member.id, Some(link)), &report, capacity, medians);
-                }
-                if out_of_risk {
-                    self.forget_packages_out_of_risk(&member.id).await;
+                    if out_of_risk {
+                        self.forget_packages_out_of_risk(&member.id).await;
+                    }
                 }
                 let held = directory::Held { reserved, kept };
                 let held = (held, repositories);
