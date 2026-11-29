@@ -179,14 +179,21 @@ impl Agents {
         // that order, work that moves meanwhile is in a later read.
         let mut spaces = self.working_spaces().await?;
         let present = daemon.present_spaces().await?;
-        spaces.extend(self.restores_requested(&present));
-        spaces.extend(self.queued_restores().await?);
+        spaces.extend(self.restores_pending(&present).await?);
         let worktrees: Vec<SpaceId> = (present.iter())
             .filter(|space| spaces.contains(&space.id))
             .filter_map(|space| space.within().cloned())
             .collect();
         spaces.extend(worktrees);
         Ok(spaces)
+    }
+
+    /// Those of `spaces` whose agent's work waits to be restored: requested,
+    /// then queued or starting, read in that order.
+    pub(crate) async fn restores_pending(&self, spaces: &[Space]) -> Result<HashSet<SpaceId>> {
+        let mut saved: HashSet<SpaceId> = self.restores_requested(spaces).into_iter().collect();
+        saved.extend(self.queued_restores().await?);
+        Ok(saved)
     }
 
     /// Those of `spaces` whose agent's restore a wrapper requested and the

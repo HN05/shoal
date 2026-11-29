@@ -802,10 +802,11 @@ no hub tell nothing.
 The [stop before the shutdown](load.md) saves the agents first. The machine
 then sends the notice a [sleep](#sleep-announcement) sends, and the packages a
 sleep sends, but those of the spaces a hand-over sent. The notice names each
-space whose agent worked or waited to be restored before the stop, and an
-`always_on` machine sends their packages too. It sends until a second before
-logind's `InhibitDelayMaxSec` ends. For a signal, it sends for 15 seconds,
-which the service definition's stop timeout adds to the daemon's own.
+space whose agent worked or waited to be restored before the stop, or whose
+work the stop saved to restore, and an `always_on` machine sends their packages
+too. It sends until a second before logind's `InhibitDelayMaxSec` ends. For a
+signal, it sends for 15 seconds, which the service definition's stop timeout
+adds to the daemon's own.
 
 The hub then [waits for the machine](#takeover-after-going-dark). The machine
 restores its spaces at boot. Once its link opens, it

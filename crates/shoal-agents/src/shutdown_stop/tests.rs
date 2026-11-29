@@ -234,3 +234,24 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
     );
     assert!(!*stop.borrow_and_update());
 }
+
+#[tokio::test]
+async fn a_shutdown_names_work_its_stop_saved_that_the_snapshot_missed() {
+    let fixture = Fixture::new().await;
+    let started = fixture.workspace("started").await;
+    // Its agent started after the snapshot, and the stop saved its work.
+    recovery::request_restore(
+        &fixture.agents.paths,
+        &started.id,
+        &ExecutionId::from("started"),
+        &Default::default(),
+    )
+    .unwrap();
+    let missed = Leave::ShutDown {
+        busy: HashSet::new(),
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    (fixture.agents.leave(&*fixture.daemon, deadline, missed)).await;
+    let shutdowns = fixture.daemon.shutdowns.lock().unwrap();
+    assert_eq!(shutdowns[0].1, [started.id.clone()].into());
+}
