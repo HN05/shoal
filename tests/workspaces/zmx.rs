@@ -432,6 +432,9 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
     let fixture = Fixture::new();
     // The daemon's queue opens the session, so it finds this zmx too.
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
+    // Claude's default restore command would run whatever `claude` the
+    // runner has, which may never exit; this one fails at once.
+    install_test_script(fixture.root.path().join("bin/claude"), "#!/bin/sh\nexit 1\n");
     let workspace = fixture.add("single");
     let id = workspace["id"].as_str().unwrap().to_owned();
     let state = fixture.root.path().join("state/workspaces").join(&id);
@@ -469,8 +472,8 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
         "{send:?}"
     );
 
-    // The restore fails without a configured restore command, which frees
-    // its queue entry and ends its session, before the next one starts.
+    // The restore's agent fails, which frees its queue entry and ends its
+    // session, before the next one starts.
     wait_until("the failed restore to leave the queue", || {
         fixture.ok(&["queue"]) == serde_json::json!([])
     });
