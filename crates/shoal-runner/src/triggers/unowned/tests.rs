@@ -337,3 +337,53 @@ async fn a_run_on_another_issue_owns_that_issue_for_later_triggers() {
     );
     assert!(runs(fixture, "b-unblock").await.is_empty());
 }
+
+/// A trigger that matches #12 and #13 through blockers and starts on #13,
+/// whichever it fires for.
+async fn starting_on_13() -> Forge {
+    let forge = Forge::new("").await;
+    let host = forge.server.host.clone();
+    let issue = |number: u32| format!("http://{host}/team/repo/issues/{number}");
+    *forge.fixture.recorded.local.lock().unwrap() = format!(
+        "[triggers.unblock]\non = 'unowned_issue'\nblocking = true\nagent = 'claude'\n\
+         issue = '{}'\n",
+        issue(13)
+    );
+    let mut blocking = forge.fixture.recorded.blocking.lock().unwrap();
+    for number in [12, 13] {
+        let blocked = vec![SpaceId::from("blocked-space")];
+        blocking.insert(issue(number).parse().unwrap(), blocked);
+    }
+    drop(blocking);
+    forge
+}
+
+#[tokio::test]
+async fn a_pass_fires_for_no_issue_an_earlier_run_of_it_took() {
+    let forge = starting_on_13().await;
+    let fixture = &forge.fixture;
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+
+    pass(fixture, start + 10 * MINUTE).await;
+
+    let runs = runs(fixture, "unblock").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Started]);
+    assert_eq!(runs[0].issue.as_ref(), Some(&forge.issue()));
+}
+
+#[tokio::test]
+async fn a_manual_run_fires_for_no_issue_an_earlier_run_of_it_took() {
+    let forge = starting_on_13().await;
+    let fixture = &forge.fixture;
+    let daemon = fixture.daemon();
+    let context = fixture.context();
+
+    let fired = (fixture
+        .runner
+        .run_trigger(&daemon, context, "unblock", None, None))
+    .await
+    .unwrap();
+
+    assert_eq!(fired.len(), 1, "{fired:?}");
+}

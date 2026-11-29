@@ -71,9 +71,9 @@ impl Runner {
         let mut survey = Survey::read(&**daemon).await?;
         let watching = self.watching(&**daemon, trigger, source).await?;
         let mut fired = Vec::new();
-        for (candidate, tracked) in self.track(&watching, &mut survey, now).await? {
+        for issue in self.track(&watching, &mut survey, now).await? {
             let origin = RunOrigin::Manual;
-            let firing = self.fire_issue(daemon, &watching, candidate, &tracked, origin, now);
+            let firing = self.fire_unless_owned(daemon, &watching, &mut survey, issue, origin, now);
             fired.extend(firing.await?);
         }
         Ok(fired)
@@ -118,18 +118,37 @@ impl Runner {
             None => survey.insert(Survey::read(&**daemon).await?),
         };
         let watching = self.watching(&**daemon, trigger, source).await?;
-        for (candidate, tracked) in self.track(&watching, survey, now).await? {
-            if due_at(source, &tracked) <= now {
+        for issue in self.track(&watching, survey, now).await? {
+            if due_at(source, &issue.1) <= now {
                 let origin = RunOrigin::Source;
-                let firing = self.fire_issue(daemon, &watching, candidate, &tracked, origin, now);
-                if let Some(Fired::Ran { run }) = firing.await?
-                    && run.outcome == RunOutcome::Started
-                {
-                    survey.read_owners(&**daemon).await?;
-                }
+                (self.fire_unless_owned(daemon, &watching, survey, issue, origin, now)).await?;
             }
         }
         Ok(())
+    }
+
+    /// Fire for the issue `candidate` and `tracked` name, unless a run
+    /// earlier in the pass started a space that works on it. A started run
+    /// may take any issue, so the owners are read again after one.
+    async fn fire_unless_owned(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        watching: &Watching<'_>,
+        survey: &mut Survey,
+        (candidate, tracked): (Candidate, Tracked),
+        origin: RunOrigin,
+        now: UnixTime,
+    ) -> Result<Option<Fired>> {
+        if survey.owns(&candidate.url) {
+            return Ok(None);
+        }
+        let fired = (self.fire_issue(daemon, watching, candidate, &tracked, origin, now)).await?;
+        if let Some(Fired::Ran { run }) = &fired
+            && run.outcome == RunOutcome::Started
+        {
+            survey.read_owners(&**daemon).await?;
+        }
+        Ok(fired)
     }
 
     /// The issues `watching` matches while unowned, each with its clock,

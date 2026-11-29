@@ -42,9 +42,14 @@ impl Survey {
         })
     }
 
+    /// Whether a space that is not done or a queued launch works on `url`.
+    pub(super) fn owns(&self, url: &ItemRef) -> bool {
+        self.owned.contains(url)
+    }
+
     /// Read again which issues spaces and queued launches work on, once a
-    /// run started a space, whichever issue it started on, so a later
-    /// trigger of the pass starts none on that issue.
+    /// run started a space, whichever issue it started on, so the rest of
+    /// the pass starts none on that issue.
     pub(super) async fn read_owners(&mut self, daemon: &dyn Daemon) -> Result<()> {
         self.owned = owned(daemon).await?;
         Ok(())
@@ -64,10 +69,13 @@ impl Survey {
         }
         let listed = (source.label.as_ref())
             .map(|label| self.labelled[&(repository.clone(), label.clone())].as_slice());
-        Ok(candidates(listed, source.blocking, &self.blocking, forge)
-            .into_iter()
-            .filter(|candidate| !self.owned.contains(&candidate.url))
-            .collect())
+        let mut unowned: Vec<Candidate> =
+            (candidates(listed, source.blocking, &self.blocking, forge).into_iter())
+                .filter(|candidate| !self.owns(&candidate.url))
+                .collect();
+        // Oldest first, so the pass fires in the same order each time.
+        unowned.sort_by_key(|candidate| candidate.url.number().get());
+        Ok(unowned)
     }
 
     /// List the open issues of `forge` labelled `label`, unless this pass
