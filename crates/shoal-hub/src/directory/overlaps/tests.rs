@@ -116,7 +116,7 @@ fn a_space_below_another_on_another_machine_never_overlaps() {
     let spaces = [
         listed("laptop", "top", None, &[ISSUE]),
         listed("desktop", "middle", Some("top"), &[]),
-        listed("laptop", "below", Some("middle"), &[ISSUE]),
+        listed("server", "below", Some("middle"), &[ISSUE]),
     ];
 
     assert!(found(&mut db, &spaces, &["top", "below"]).is_empty());
