@@ -13,7 +13,7 @@ use shoal_protocol::hub::{
     numbering::Numbering,
 };
 
-use crate::{Hub, daemon::Daemon};
+use crate::{Hub, daemon::Daemon, time::UnixTime};
 
 mod fences;
 mod numbers;
@@ -61,7 +61,7 @@ impl Hub {
                 numbers::replace_held(tx, &member)?;
                 records::keep(tx, &member, &held.kept)?;
                 let (listed, _) = records::read(tx)?;
-                let overlaps = overlaps::new_overlaps(tx, &listed, &reported)?;
+                let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 Ok((conflicts, overlaps, numbers::kept_for(tx, &member)?))
             })
             .await?;

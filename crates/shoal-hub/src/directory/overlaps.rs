@@ -18,7 +18,11 @@ use shoal_protocol::{
 };
 use shoal_store::Write;
 
-use crate::{Hub, daemon::Daemon, log};
+use crate::{Hub, daemon::Daemon, log, time::UnixTime};
+
+/// How long a pair's delivery may take before a later report tries it
+/// again, as after a failed one or a hub that stopped meanwhile.
+const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Two spaces of different machines that work `url`, which the hub has yet
 /// to tell of it: `reported`, of the report that made the overlap, and
@@ -40,9 +44,9 @@ pub(crate) struct Party {
 
 impl Hub {
     /// Tell both spaces of each of `overlaps`, and whoever coordinates them,
-    /// or else the user, once where they share one; records each pair told
-    /// so it hears once per issue. A pair a delivery failed for is told
-    /// again with its machine's next report.
+    /// or else the user, once where they share one, and record each pair
+    /// whose alerts all went as told. Another stays pending, which a later
+    /// report tries again.
     pub(super) async fn alert_overlaps(
         &self,
         daemon: &dyn Daemon,
@@ -183,13 +187,17 @@ fn worker(listed: &Listed, machines: &[Member]) -> Worker {
     }
 }
 
-/// The overlaps each of the `reported` spaces makes with a space of another
-/// machine in `listed`, the directory's spaces, besides those on its
-/// ancestor line and pairs told before.
-pub(super) fn new_overlaps(
-    db: &Connection,
+/// The overlaps to tell at `now`: each the `reported` spaces newly make
+/// with a space of another machine in `listed`, the directory's spaces,
+/// besides those on its ancestor line, and each pending one whose delivery
+/// began [`RETRY_AFTER`] ago. Reserves each, so another report tells it
+/// only once that time passed, and forgets a pending pair that works the
+/// issue no more.
+pub(super) fn due_overlaps(
+    tx: &Write<'_>,
     listed: &[Listed],
     reported: &HashSet<SpaceId>,
+    now: UnixTime,
 ) -> Result<Vec<Overlap>> {
     let tree = Tree::of(listed);
     let mut overlaps = Vec::new();
@@ -199,19 +207,26 @@ pub(super) fn new_overlaps(
     {
         for url in &space.space.issues {
             for other in listed {
-                if other.machine == space.machine
-                    || !other.space.issues.contains(url)
-                    || tree.on_one_line(&space.space.id, &other.space.id)
-                    || told(db, url.url(), &space.space.id, &other.space.id)?
+                if let Some(overlap) = tree.overlap(url.url(), space, other)
+                    && reserve_new(tx, &overlap, now)?
                 {
-                    continue;
+                    overlaps.push(overlap);
                 }
-                overlaps.push(Overlap {
-                    url: url.url().to_owned(),
-                    reported: tree.party(space),
-                    other: tree.party(other),
-                });
             }
+        }
+    }
+    for (url, first, second) in stale_pending(tx, now - RETRY_AFTER)? {
+        let find = |id: &SpaceId| listed.iter().find(|listed| &listed.space.id == id);
+        let overlap = match (find(&first), find(&second)) {
+            (Some(a), Some(b)) => tree.overlap(&url, a, b),
+            _ => None,
+        };
+        match overlap {
+            Some(overlap) => {
+                retry(tx, &overlap, now)?;
+                overlaps.push(overlap);
+            }
+            None => forget(tx, &url, &first, &second)?,
         }
     }
     Ok(overlaps)
@@ -234,6 +249,18 @@ impl<'a> Tree<'a> {
             .map(|listed| &listed.space.id)
             .collect();
         Self { parents, agents }
+    }
+
+    /// The overlap `a` and `b` make on `url`: both work it, on different
+    /// machines, and neither is above the other.
+    fn overlap(&self, url: &str, a: &Listed, b: &Listed) -> Option<Overlap> {
+        let works = |listed: &Listed| (listed.space.issues.iter()).any(|issue| issue.url() == url);
+        let apart = a.machine != b.machine && !self.on_one_line(&a.space.id, &b.space.id);
+        (apart && works(a) && works(b)).then(|| Overlap {
+            url: url.to_owned(),
+            reported: self.party(a),
+            other: self.party(b),
+        })
     }
 
     /// `listed` with the nearest space above it with an agent.
@@ -267,30 +294,65 @@ impl<'a> Tree<'a> {
     }
 }
 
-/// Whether the pair `a` and `b` heard of working `url`.
-fn told(db: &Connection, url: &str, a: &SpaceId, b: &SpaceId) -> Result<bool> {
-    let (first, second) = ordered(a, b);
-    let found = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM hub_issue_overlaps
-            WHERE url=?1 AND first_id=?2 AND second_id=?3)",
-        params![url, first, second],
-        |row| row.get(0),
+/// Reserve the pair of `overlap` for its delivery beginning `now`,
+/// returning whether the hub had not known it.
+fn reserve_new(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<bool> {
+    let (first, second) = pair(overlap);
+    let added = tx.execute(
+        "INSERT OR IGNORE INTO hub_issue_overlaps(url,first_id,second_id,attempted_at)
+            VALUES (?1,?2,?3,?4)",
+        params![overlap.url, first, second, now],
     )?;
-    Ok(found)
+    Ok(added > 0)
+}
+
+/// The pending pairs whose delivery began before `before`.
+fn stale_pending(db: &Connection, before: UnixTime) -> Result<Vec<(String, SpaceId, SpaceId)>> {
+    Ok(db
+        .prepare(
+            "SELECT url,first_id,second_id FROM hub_issue_overlaps
+                WHERE told=0 AND attempted_at<?1",
+        )?
+        .query_map([before], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Begin the delivery of `overlap`'s pending pair again `now`.
+fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<()> {
+    let (first, second) = pair(overlap);
+    tx.execute(
+        "UPDATE hub_issue_overlaps SET attempted_at=?4
+            WHERE url=?1 AND first_id=?2 AND second_id=?3",
+        params![overlap.url, first, second, now],
+    )?;
+    Ok(())
+}
+
+fn forget(tx: &Write<'_>, url: &str, first: &SpaceId, second: &SpaceId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM hub_issue_overlaps WHERE url=?1 AND first_id=?2 AND second_id=?3",
+        params![url, first, second],
+    )?;
+    Ok(())
 }
 
 /// Record that the pair of `overlap` heard of it.
 fn record_told(tx: &Write<'_>, overlap: &Overlap) -> Result<()> {
+    let (first, second) = pair(overlap);
+    tx.execute(
+        "UPDATE hub_issue_overlaps SET told=1 WHERE url=?1 AND first_id=?2 AND second_id=?3",
+        params![overlap.url, first, second],
+    )?;
+    Ok(())
+}
+
+/// The space IDs of `overlap`'s pair, in order.
+fn pair(overlap: &Overlap) -> (&SpaceId, &SpaceId) {
     let (a, b) = (
         &overlap.reported.listed.space.id,
         &overlap.other.listed.space.id,
     );
-    let (first, second) = ordered(a, b);
-    tx.execute(
-        "INSERT OR IGNORE INTO hub_issue_overlaps(url,first_id,second_id) VALUES (?1,?2,?3)",
-        params![overlap.url, first, second],
-    )?;
-    Ok(())
+    ordered(a, b)
 }
 
 fn ordered<'a>(a: &'a SpaceId, b: &'a SpaceId) -> (&'a SpaceId, &'a SpaceId) {

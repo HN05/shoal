@@ -5,7 +5,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::directory::Listed;
 use shoal_store::test_support::migrated;
 
-use super::{Overlap, new_overlaps, record_told};
+use super::{Overlap, RETRY_AFTER, due_overlaps, record_told};
+use crate::time::UnixTime;
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
 
@@ -32,8 +33,21 @@ fn reported(ids: &[&str]) -> HashSet<SpaceId> {
         .collect()
 }
 
-fn found(db: &rusqlite::Connection, listed: &[Listed], ids: &[&str]) -> Vec<Overlap> {
-    new_overlaps(db, listed, &reported(ids)).unwrap()
+/// The overlaps due at `now` for a report of `ids`.
+fn due(
+    db: &mut rusqlite::Connection,
+    listed: &[Listed],
+    ids: &[&str],
+    now: UnixTime,
+) -> Vec<Overlap> {
+    let tx = shoal_store::test_support::write(db).unwrap();
+    let overlaps = due_overlaps(&tx, listed, &reported(ids), now).unwrap();
+    tx.commit().unwrap();
+    overlaps
+}
+
+fn found(db: &mut rusqlite::Connection, listed: &[Listed], ids: &[&str]) -> Vec<Overlap> {
+    due(db, listed, ids, UnixTime::now())
 }
 
 fn pairs(overlaps: &[Overlap]) -> Vec<(String, String)> {
@@ -49,62 +63,77 @@ fn pairs(overlaps: &[Overlap]) -> Vec<(String, String)> {
 }
 
 #[test]
-fn a_pair_of_two_machines_overlaps_until_it_is_told() {
+fn a_pair_of_two_machines_is_due_once_until_its_delivery_is_late() {
     let mut db = migrated().unwrap();
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("desktop", "b", None, &[ISSUE]),
     ];
+    let start = UnixTime::now();
 
-    let overlaps = found(&db, &spaces, &["a"]);
+    let overlaps = due(&mut db, &spaces, &["a"], start);
     assert_eq!(pairs(&overlaps), [("a".into(), "b".into())]);
-    // Untold, as when a delivery failed, the next report finds it again.
-    assert_eq!(found(&db, &spaces, &["a"]).len(), 1);
+    // A report while its delivery runs, of either space, leaves it alone.
+    assert!(due(&mut db, &spaces, &["a", "b"], start).is_empty());
+    // A delivery that never finished is tried again by a later report.
+    let late = start + RETRY_AFTER + std::time::Duration::from_secs(1);
+    assert_eq!(due(&mut db, &spaces, &[], late).len(), 1);
+}
+
+#[test]
+fn a_told_pair_is_never_due_again() {
+    let mut db = migrated().unwrap();
+    let spaces = [
+        listed("laptop", "a", None, &[ISSUE]),
+        listed("desktop", "b", None, &[ISSUE]),
+    ];
+    let overlaps = found(&mut db, &spaces, &["a"]);
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     record_told(&tx, &overlaps[0]).unwrap();
     tx.commit().unwrap();
-    assert!(found(&db, &spaces, &["a"]).is_empty());
-    assert!(found(&db, &spaces, &["b"]).is_empty());
+
+    let late = UnixTime::now() + RETRY_AFTER * 2;
+    assert!(due(&mut db, &spaces, &["a", "b"], late).is_empty());
 }
 
 #[test]
 fn spaces_of_one_machine_are_left_to_that_machine() {
-    let db = migrated().unwrap();
+    let mut db = migrated().unwrap();
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("laptop", "b", None, &[ISSUE]),
     ];
 
-    assert!(found(&db, &spaces, &["a", "b"]).is_empty());
+    assert!(found(&mut db, &spaces, &["a", "b"]).is_empty());
 }
 
 #[test]
 fn a_space_below_another_on_another_machine_never_overlaps() {
-    let db = migrated().unwrap();
+    let mut db = migrated().unwrap();
     let spaces = [
         listed("laptop", "top", None, &[ISSUE]),
         listed("desktop", "middle", Some("top"), &[]),
         listed("laptop", "below", Some("middle"), &[ISSUE]),
     ];
 
-    assert!(found(&db, &spaces, &["top", "below"]).is_empty());
+    assert!(found(&mut db, &spaces, &["top", "below"]).is_empty());
 }
 
 #[test]
 fn a_space_that_works_the_issue_no_more_never_overlaps() {
-    let db = migrated().unwrap();
+    let mut db = migrated().unwrap();
     // A done space reports no issues.
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("desktop", "b", None, &[]),
     ];
 
-    assert!(found(&db, &spaces, &["a", "b"]).is_empty());
+    assert!(found(&mut db, &spaces, &["a", "b"]).is_empty());
 }
 
 #[test]
 fn each_side_takes_the_nearest_space_above_with_an_agent_as_its_coordinator() {
-    let db = migrated().unwrap();
+    let mut db = migrated().unwrap();
     // Neither parent has an agent, so both sides share the lead's.
     let spaces = [
         with_agent("laptop", "lead", None),
@@ -114,7 +143,7 @@ fn each_side_takes_the_nearest_space_above_with_an_agent_as_its_coordinator() {
         listed("desktop", "b", Some("right"), &[ISSUE]),
     ];
 
-    let overlaps = found(&db, &spaces, &["a"]);
+    let overlaps = found(&mut db, &spaces, &["a"]);
 
     let lead = Some(SpaceId::from("lead".to_owned()));
     assert_eq!(overlaps[0].reported.coordinator, lead);

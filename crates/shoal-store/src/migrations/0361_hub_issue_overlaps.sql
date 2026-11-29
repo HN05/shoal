@@ -1,8 +1,11 @@
--- The pairs of spaces on different machines the hub found working one issue
--- and told of it, each pair once per issue, `first_id` before `second_id`.
+-- The pairs of spaces on different machines the hub found working one issue,
+-- each pair once per issue, `first_id` before `second_id`: `told` once every
+-- alert of it went, else pending since the delivery `attempted_at` began.
 CREATE TABLE hub_issue_overlaps (
     url TEXT NOT NULL,
     first_id TEXT NOT NULL,
     second_id TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0 CHECK(told IN (0,1)),
+    attempted_at INTEGER NOT NULL,
     PRIMARY KEY(url, first_id, second_id)
 );
