@@ -118,6 +118,14 @@ machine, it also shows what it last reported for [placement](#placement),
 with the agents it can launch, `capacity` in `--json`, and its speed at each
 repository, `speeds` in `--json`. Anyone lists the members.
 
+A connected machine that has not reported its capacity takes no placed work,
+and `hub ls` shows it as `undescribed`, without `capacity` in `--json`. When
+a machine cannot measure its capacity, or cannot build or send its report,
+it tells the hub why apart from that report. `hub ls` shows the reason, such
+as `could not report its spaces: approval request 8.1 has an invalid
+record`, until a report with its capacity gets through. `--json` gives it as
+`unreported`: what `failed`, `measure` or `report`, and the `error`.
+
 `shoal hub revoke` revokes a member by the number, ID or name `hub ls` shows.
 `shoal hub leave` revokes this machine's own credential. When it cannot reach
 the hub, it names what to revoke on the hub instead.

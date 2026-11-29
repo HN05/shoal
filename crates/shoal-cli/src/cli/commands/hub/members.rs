@@ -61,6 +61,12 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
                 ),
                 (paused(member, now), Some(Style::Warning)),
                 (member.id.to_string(), Some(Style::Muted)),
+                (
+                    (member.unreported.as_ref())
+                        .map(ToString::to_string)
+                        .unwrap_or_default(),
+                    Some(Style::Warning),
+                ),
             ]
         })
         .chain(revoked)
@@ -68,7 +74,7 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
     ui::aligned(rows, palette)
 }
 
-fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
+fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 9] {
     let member = &revoked.member;
     let state = format!("revoked {}", revoked.revoked_at.local_ago(now));
     [
@@ -80,12 +86,17 @@ fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
         (String::new(), None),
         (String::new(), None),
         (member.id.to_string(), Some(Style::Muted)),
+        (String::new(), None),
     ]
 }
 
+/// Whether the member is the hub or connected, as placement reads it: a
+/// machine whose capacity the hub lacks takes no placed work.
 fn state(member: &Member, now: UnixTime) -> (String, Style) {
     match (member.hub, member.connected, member.last_seen) {
+        (true, _, _) if member.undescribed() => ("hub, undescribed".into(), Style::Warning),
         (true, _, _) => ("hub".into(), Style::Success),
+        (false, true, _) if member.undescribed() => ("undescribed".into(), Style::Warning),
         (false, true, _) => ("connected".into(), Style::Success),
         (false, false, Some(seen)) => (format!("seen {}", seen.local_ago(now)), Style::Warning),
         (false, false, None) => ("never connected".into(), Style::Warning),
