@@ -1,5 +1,9 @@
 use serde_json::json;
-use shoal_protocol::hub::{link::Call, routing::HeldOutcome};
+use shoal_protocol::hub::{
+    availability::{AvailabilitySetting, Description},
+    link::Call,
+    routing::HeldOutcome,
+};
 use shoal_schedule::placement::snapshot::{AgentStart, Lifetime};
 
 use super::*;
@@ -53,6 +57,7 @@ fn dark_machine(lags: &[(&str, Option<UnixTime>)]) -> DarkMachine {
     DarkMachine {
         member: MemberId::from("laptop".to_owned()),
         dark_at: UnixTime::from_seconds(10_000),
+        wait: TakeoverAfter::default().duration(),
         lags: (lags.iter())
             .map(|(space, since)| (id(space), *since))
             .collect(),
@@ -219,4 +224,43 @@ fn a_space_no_machine_could_take_is_tried_again() {
     assert!(!dark.try_once(&desk, &fix));
     dark.try_again(&desk, std::slice::from_ref(&fix));
     assert!(dark.try_once(&desk, &fix));
+}
+
+#[tokio::test]
+async fn a_dark_machine_is_due_once_it_stayed_away_the_wait_it_reported() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::packages::tests::hub(&root, "", &["laptop", "desk"]).await;
+    let (laptop, desk) = (
+        MemberId::from("laptop".to_owned()),
+        MemberId::from("desk".to_owned()),
+    );
+    let description = Description {
+        battery: true,
+        availability: AvailabilitySetting::Intermittent,
+        takeover_after_minutes: TakeoverAfter::from_minutes(30),
+    };
+    hub.describe_member(&laptop, description).await.unwrap();
+    hub.hear_going_dark(&laptop, Vec::new()).await.unwrap();
+    hub.hear_going_dark(&desk, Vec::new()).await.unwrap();
+    let dark = hub.store.read(dark_machines).await.unwrap();
+    let dark_at = dark[0].dark_at;
+    let due_after = |minutes: u64, connected: &[&MemberId]| {
+        let connected = connected.iter().map(|member| (*member).clone()).collect();
+        let now = dark_at + Duration::from_secs(minutes * 60);
+        let due = due(dark.clone(), &connected, now).into_iter();
+        let mut due: Vec<String> = due.map(|machine| machine.member.to_string()).collect();
+        due.sort();
+        due
+    };
+    // The desk never said how long to wait for it, so the hub waits 15
+    // minutes.
+    assert_eq!(due_after(14, &[]), Vec::<String>::new());
+    assert_eq!(due_after(15, &[]), ["desk"]);
+    assert_eq!(due_after(29, &[]), ["desk"]);
+    assert_eq!(due_after(30, &[]), ["desk", "laptop"]);
+    // A machine whose link opened again is due no more.
+    assert_eq!(due_after(30, &[&laptop]), ["desk"]);
+    hub.hear_back(&laptop).await;
+    let dark = hub.store.read(dark_machines).await.unwrap();
+    assert_eq!(dark.len(), 1);
 }

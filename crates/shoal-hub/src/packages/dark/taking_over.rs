@@ -13,6 +13,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
+        dark::TakeoverAfter,
         directory::{Directory, Listed},
         packages::Departure,
     },
@@ -31,10 +32,6 @@ use crate::{
     time::UnixTime,
 };
 use shoal_store::records::Json;
-
-/// How long a dark machine stays away before the hub takes its spaces
-/// over.
-const AWAY_FOR: Duration = Duration::from_secs(10 * 60);
 
 /// How much older than the notice a space's oldest change its package
 /// lacks may be for the hub to take the space over from that package.
@@ -55,31 +52,51 @@ pub(super) struct Group {
     pub spaces: Vec<SpaceId>,
 }
 
-/// A dark machine: since when, and since when the packages of its
-/// spaces lack changes, none for an unknown lag, of those that lack any.
+/// A dark machine: since when, how long the hub waits for it to come
+/// back, and since when the packages of its spaces lack changes, none for
+/// an unknown lag, of those that lack any.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct DarkMachine {
     pub member: MemberId,
     pub dark_at: UnixTime,
+    pub wait: Duration,
     pub lags: HashMap<SpaceId, Option<UnixTime>>,
 }
 
-fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
-    let mut members =
-        tx.prepare("SELECT id, dark_at FROM hub_members WHERE dark_at IS NOT NULL")?;
-    let dark = members.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+/// The dark machines the store records, each with the wait it last
+/// reported, else the default one.
+pub(super) fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
+    let mut members = tx.prepare(
+        "SELECT id, dark_at, takeover_after_minutes FROM hub_members WHERE dark_at IS NOT NULL",
+    )?;
+    let dark = members.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     let mut lags = tx.prepare("SELECT space_id, since FROM hub_dark_lags WHERE member_id=?1")?;
     let mut dark_machines = Vec::new();
     for dark in dark {
-        let (member, dark_at): (MemberId, UnixTime) = dark?;
+        let (member, dark_at, minutes): (MemberId, UnixTime, Option<u32>) = dark?;
         let rows = lags.query_map([&member], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let wait = minutes.map_or_else(TakeoverAfter::default, TakeoverAfter::from_minutes);
         dark_machines.push(DarkMachine {
             lags: rows.collect::<rusqlite::Result<_>>()?,
             member,
             dark_at,
+            wait: wait.duration(),
         });
     }
     Ok(dark_machines)
+}
+
+/// Those of `dark` that have stayed away their wait by `now`, their links
+/// still down, as `connected` lists those up.
+pub(super) fn due(
+    dark: Vec<DarkMachine>,
+    connected: &HashSet<MemberId>,
+    now: UnixTime,
+) -> Vec<DarkMachine> {
+    (dark.into_iter())
+        .filter(|machine| !connected.contains(&machine.member))
+        .filter(|machine| now.duration_since(machine.dark_at) >= machine.wait)
+        .collect()
 }
 
 impl DarkMachines {
@@ -128,17 +145,14 @@ impl Hub {
     }
 
     /// Start taking over, in the background, each space of a machine that
-    /// has been dark [`AWAY_FOR`] by `now` that is due and not tried yet.
+    /// has been dark its wait by `now` that is due and not tried yet.
     async fn take_over_dark_machines(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         now: UnixTime,
     ) -> Result<()> {
-        let connected = self.links.connected();
-        let dark_machines: Vec<DarkMachine> = (self.store.read(dark_machines).await?.into_iter())
-            .filter(|machine| !connected.contains(&machine.member))
-            .filter(|machine| now.duration_since(machine.dark_at) >= AWAY_FOR)
-            .collect();
+        let dark = self.store.read(dark_machines).await?;
+        let dark_machines = due(dark, &self.links.connected(), now);
         if dark_machines.is_empty() {
             return Ok(());
         }

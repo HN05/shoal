@@ -271,12 +271,14 @@ impl Hub {
         }
     }
 
-    /// What this machine says of itself: whether it has a battery and its
-    /// `[machine] availability`.
+    /// What this machine says of itself: whether it has a battery, its
+    /// `[machine] availability` and its `takeover_after_minutes`.
     pub(super) async fn own_description(&self) -> Result<Description> {
+        let machine = &self.config.current().machine;
         Ok(Description {
             battery: battery::present(),
-            availability: self.config.current().machine.availability,
+            availability: machine.availability,
+            takeover_after_minutes: machine.takeover_after_minutes,
         })
     }
 

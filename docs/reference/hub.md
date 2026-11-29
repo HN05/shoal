@@ -797,8 +797,9 @@ A machine whose link drops while its last report said it ran on battery below
 
 ## Takeover after a sleep
 
-Once a machine that announced its sleep has been away for 10 minutes, the hub
-takes over each of its spaces that has something to do. A space has something
+Once a machine that announced its sleep has been away for its
+[`[machine] takeover_after_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine),
+the hub takes over each of its spaces that has something to do. A space has something
 to do when:
 
 - its agent was working at the machine's last report;
@@ -819,9 +820,9 @@ capacity. A space whose package lags more stays, and the
 [`machine_unreachable` alert](#unreachable-machines) names it.
 
 The machine retires its copies of the spaces taken over once it wakes. A
-machine that wakes within the 10 minutes keeps everything where it was.
+machine that wakes within its wait keeps everything where it was.
 
-These times and the battery level are fixed, not settings.
+The lag limit and the battery level are fixed, not settings.
 
 ## Unreachable machines
 

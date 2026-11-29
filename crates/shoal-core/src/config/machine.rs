@@ -31,6 +31,7 @@ pub struct Machine {
     #[serde(deserialize_with = "KeepAwake::deserialize_named")]
     pub keep_awake: KeepAwake,
     pub availability: shoal_protocol::hub::availability::AvailabilitySetting,
+    pub takeover_after_minutes: shoal_protocol::hub::dark::TakeoverAfter,
     pub max_heavy_agents: MachineLimit,
     pub max_jobs: MachineLimit,
     pub schedule: Schedule,

@@ -100,6 +100,7 @@ load = "balanced"        # "light", "balanced" or "full"
 memory_limit = "24GiB"   # Or a share of RAM, such as "75%", or "none"; on Linux, load sets it
 keep_awake = "handover"  # "off", "handover", "finish" or "on"
 availability = "auto"    # "auto", "always_on" or "intermittent"
+takeover_after_minutes = 15 # How long the hub waits for this machine once it is gone
 ```
 
 `root_dir` is the directory that holds every repository's directory. It is
@@ -163,6 +164,12 @@ puts one of these levels in effect for a while, whatever this says.
 [hub](../../../../../../docs/reference/hub.md#availability) whether this
 machine stays reachable: `always_on`, `intermittent`, or `auto` for the hub's
 guess. It does nothing without a hub.
+
+`takeover_after_minutes` is how long the hub waits for this machine to come
+back once it [announced its sleep](../../../../../../docs/reference/hub.md#takeover-after-a-sleep),
+before it continues this machine's spaces with something to do on other
+machines. The hub goes by the value the machine last told it, and waits 15
+minutes for a machine that never told one.
 
 `git_profile`, at the top level of any file, names the
 [Git profile](#git-profiles) new worktrees get. `shoal start --git-profile`

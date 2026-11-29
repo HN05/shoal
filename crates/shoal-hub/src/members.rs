@@ -235,9 +235,16 @@ pub fn admitted(tx: &Connection, id: &MemberId) -> Result<bool> {
 }
 
 pub fn describe(tx: &Write<'_>, id: &MemberId, description: Description) -> Result<()> {
+    let takeover_after = description.takeover_after_minutes.minutes();
     tx.execute(
-        "UPDATE hub_members SET battery=?2, availability=?3 WHERE id=?1",
-        params![id, description.battery, description.availability],
+        "UPDATE hub_members SET battery=?2, availability=?3, takeover_after_minutes=?4
+         WHERE id=?1",
+        params![
+            id,
+            description.battery,
+            description.availability,
+            takeover_after
+        ],
     )?;
     Ok(())
 }

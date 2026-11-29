@@ -226,6 +226,7 @@ async fn the_hub_keeps_a_space_no_machine_can_take_until_one_connects() {
     let description = Description {
         battery: false,
         availability: AvailabilitySetting::AlwaysOn,
+        takeover_after_minutes: Default::default(),
     };
     hub.describe_member(&desk, description).await.unwrap();
     let room = shoal_schedule::placement::snapshot::Capacity {

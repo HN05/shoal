@@ -299,7 +299,7 @@ CREATE TABLE hub_members (
     last_seen INTEGER,
     revoked_at INTEGER
 , battery INTEGER CHECK(battery IN (0,1)), availability TEXT NOT NULL DEFAULT 'auto'
-    CHECK(availability IN ('auto','always_on','intermittent')), present_since INTEGER, drop_alerted INTEGER, dark_at INTEGER, number INTEGER);
+    CHECK(availability IN ('auto','always_on','intermittent')), present_since INTEGER, drop_alerted INTEGER, dark_at INTEGER, number INTEGER, takeover_after_minutes INTEGER);
 
 CREATE TABLE removal_directories (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,

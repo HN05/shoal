@@ -580,8 +580,8 @@ battery, and its level.
 
 ### Takeover after a sleep
 
-Once a sleeping machine has stayed away 10 minutes, the hub moves each of its
-spaces that
+Once a sleeping machine has stayed away its `takeover_after_minutes`, the hub
+moves each of its spaces that
 [has something to do](../reference/hub.md#takeover-after-a-sleep). An update
 the hub held for a space while the machine sleeps takes the space over as it
 arrives. The hub moves only a space whose package is current, or lagged less
@@ -592,10 +592,13 @@ workspace's worktree goes only with that workspace.
 A space no machine can take waits on the sleeping machine, and the hub tries
 again as each machine reports its capacity. A space that lags more stays, for
 the alert and a manual restore. The machine
-retires the copies taken over once it wakes. One that wakes within the 10
-minutes keeps everything.
+retires the copies taken over once it wakes. One that wakes within its wait
+keeps everything.
 
-The hub keeps a sleep in its store. These numbers are fixed, not settings.
+Each machine sets its own wait, since only its user knows how long its
+sleeps last. It tells the hub the value with its availability, and the hub
+keeps the last one in its store, beside the sleep, so a restart of the hub
+changes neither. The lag limit is fixed, not a setting.
 
 ## Walking away
 

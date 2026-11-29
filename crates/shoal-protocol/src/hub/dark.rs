@@ -6,6 +6,32 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::time::UnixTime;
 
+/// `[machine] takeover_after_minutes`: how long the hub waits for a machine
+/// that went dark to come back before it takes its spaces over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct TakeoverAfter(u32);
+
+impl TakeoverAfter {
+    pub fn from_minutes(minutes: u32) -> Self {
+        Self(minutes)
+    }
+
+    pub fn minutes(self) -> u32 {
+        self.0
+    }
+
+    pub fn duration(self) -> std::time::Duration {
+        std::time::Duration::from_secs(u64::from(self.0) * 60)
+    }
+}
+
+impl Default for TakeoverAfter {
+    fn default() -> Self {
+        Self(15)
+    }
+}
+
 /// How a machine is powered as it reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Power {

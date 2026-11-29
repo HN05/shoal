@@ -90,6 +90,7 @@ impl fmt::Display for Classified {
 pub struct Description {
     pub battery: bool,
     pub availability: AvailabilitySetting,
+    pub takeover_after_minutes: super::dark::TakeoverAfter,
 }
 
 #[cfg(test)]
