@@ -340,3 +340,24 @@ async fn a_file_added_where_the_other_side_renamed_its_directory_conflicts() {
     change(&younger, "old/b", "b\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }
+
+#[tokio::test]
+async fn new_sensitive_patterns_check_a_clean_pair_again() {
+    let Pair {
+        fixture,
+        older,
+        younger,
+    } = pair("[conflicts]\nbetween_spaces = true\n").await;
+    change(&older, "older", "older\n");
+    change(&older, "version", "2\n");
+    change(&younger, "younger", "younger\n");
+    change(&younger, "version", "2\n");
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Clean; 2]);
+
+    let repository = fixture
+        .find_repository(&older.repository().clone())
+        .await
+        .unwrap();
+    configure(&repository, ON);
+    assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
+}

@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::Result;
+use sha2::{Digest as _, Sha256};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_refs::CommitId;
 
@@ -72,6 +73,30 @@ impl Found {
 /// This pass's merges by the heads they merged.
 type Merges = HashMap<(CommitId, CommitId), Merge>;
 
+/// The repository's sensitive patterns, with the digest a pair's record
+/// keeps of them: a pair checked with other patterns is checked again.
+struct Sensitive {
+    patterns: Vec<String>,
+    digest: String,
+}
+
+impl Sensitive {
+    fn of(patterns: &[String]) -> Self {
+        let mut hash = Sha256::new();
+        for pattern in patterns {
+            hash.update(pattern.as_bytes());
+            hash.update([0]);
+        }
+        let digest = (hash.finalize().iter())
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        Self {
+            patterns: patterns.to_vec(),
+            digest,
+        }
+    }
+}
+
 /// What a pass reads besides the pairs: the heads of each pair's last
 /// check, and the other machines' unfinished workspaces once a repository
 /// that turns the check on needs them.
@@ -81,9 +106,12 @@ struct Pass {
 }
 
 impl Pass {
-    /// Whether the last check of `pair` covered its heads.
-    fn covers(&self, pair: &Pair<'_>) -> bool {
-        self.covered.get(&pair_ids(pair)) == Some(&pair_heads(pair))
+    /// Whether the last check of `pair` covered its heads, with the same
+    /// `sensitive` patterns.
+    fn covers(&self, pair: &Pair<'_>, sensitive: &Sensitive) -> bool {
+        (self.covered.get(&pair_ids(pair))).is_some_and(|check| {
+            check.heads == pair_heads(pair) && check.sensitive == sensitive.digest
+        })
     }
 
     /// The other machines' unfinished workspaces, as the hub's directory
@@ -151,15 +179,15 @@ impl Spaces {
         let git_dir = git::common_dir(&repository.path).await?;
         let elsewhere = pass.elsewhere(daemon).await;
         let (default, sides) = sides::with_heads(&repository, &git_dir, own, elsewhere).await?;
-        let sensitive = &settings.conflicts.sensitive;
+        let sensitive = Sensitive::of(&settings.conflicts.sensitive);
         let mut merges = Merges::new();
         let mut checked = Vec::new();
         for pair in sides::pairs(&default, &sides) {
-            let outcome = match pass.covers(&pair) {
+            let outcome = match pass.covers(&pair, &sensitive) {
                 true => Outcome::Unchanged,
                 false => {
-                    let merge = (self.merge(&git_dir, &pair, sensitive, &mut merges)).await?;
-                    self.settle_pair(daemon, &pair, merge).await?
+                    let merge = (self.merge(&git_dir, &pair, &sensitive, &mut merges)).await?;
+                    self.settle_pair(daemon, &pair, &sensitive, merge).await?
                 }
             };
             let (workspace, other) = pair_ids(&pair);
@@ -179,7 +207,7 @@ impl Spaces {
         &self,
         git_dir: &Path,
         pair: &Pair<'_>,
-        sensitive: &[String],
+        sensitive: &Sensitive,
         merges: &mut Merges,
     ) -> Result<Merge> {
         let key = sides::merge_key(pair);
@@ -191,12 +219,13 @@ impl Spaces {
         Ok(merge)
     }
 
-    /// Record that `pair` was checked at its heads, after reporting a
-    /// conflict `merge` found to the pair's side here.
+    /// Record that `pair` was checked at its heads with `sensitive`, after
+    /// reporting a conflict `merge` found to the pair's side here.
     async fn settle_pair(
         &self,
         daemon: &dyn Daemon,
         pair: &Pair<'_>,
+        sensitive: &Sensitive,
         merge: Merge,
     ) -> Result<Outcome> {
         let outcome = match merge {
@@ -210,7 +239,7 @@ impl Spaces {
             }
             Merge::Tried(_) => Outcome::Clean,
         };
-        self.record_pair(pair).await?;
+        self.record_pair(pair, sensitive).await?;
         Ok(outcome)
     }
 
@@ -221,7 +250,7 @@ impl Spaces {
         &self,
         path: &Path,
         pair: &Pair<'_>,
-        sensitive: &[String],
+        sensitive: &Sensitive,
     ) -> Result<Merge> {
         if sides::built_on_each_other(path, pair).await? {
             return Ok(Merge::Stacked);
@@ -232,17 +261,21 @@ impl Spaces {
         let (head, other) = (pair.side.head.as_str(), pair.other.head.as_str());
         let files = git::conflicts::merge_conflicts(path, head, other).await?;
         let changed_on_both_sides =
-            git::conflicts::changed_on_both_sides(path, head, other, sensitive).await?;
+            git::conflicts::changed_on_both_sides(path, head, other, &sensitive.patterns).await?;
         Ok(Merge::Tried(Found {
             files,
             changed_on_both_sides,
         }))
     }
 
-    async fn record_pair(&self, pair: &Pair<'_>) -> Result<()> {
-        let ((id, other), heads) = (pair_ids(pair), pair_heads(pair));
+    async fn record_pair(&self, pair: &Pair<'_>, sensitive: &Sensitive) -> Result<()> {
+        let check = reported::Check {
+            heads: pair_heads(pair),
+            sensitive: sensitive.digest.clone(),
+        };
+        let (id, other) = pair_ids(pair);
         self.store
-            .write(move |db| reported::save(db, &id, &other, &heads))
+            .write(move |db| reported::save(db, &id, &other, &check))
             .await
     }
 

@@ -259,10 +259,11 @@ Every Git read of the check runs in the repository's common directory, never
 in a worktree. No worktree's attributes or merge drivers apply there, so a
 background check writes nothing into a workspace.
 
-The store keeps the heads of each pair's last check, by this machine's
-workspace and the other. A pair is therefore checked, and reported, once per
-pair of heads. A pass forgets the pairs whose side is done, removed or
-merged.
+The store keeps what each pair's last check covered, by this machine's
+workspace and the other: both heads and a digest of the sensitive patterns. A
+pair is therefore checked, and reported, once per pair of heads, and again
+when the repository lists other sensitive files. A pass forgets the pairs
+whose side is done, removed or merged.
 
 A conflict goes to each side's agent as [links](links.md#merge-conflicts)
 says. The workspace started later stacks on the other, or stops until the

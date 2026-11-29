@@ -1,4 +1,4 @@
-//! The heads of each pair's last check, kept for the workspace of this
+//! What each pair's last check covered, kept for the workspace of this
 //! machine it reports to.
 use std::collections::HashMap;
 
@@ -8,33 +8,40 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 use shoal_store::Write;
 
-/// The heads of each pair's last check, by its workspace and the other.
-pub(super) type Covered = HashMap<(SpaceId, SpaceId), (CommitId, CommitId)>;
+/// What a pair's last check covered: this machine's workspace's head and
+/// the other's, and the digest of the sensitive patterns it checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Check {
+    pub(super) heads: (CommitId, CommitId),
+    pub(super) sensitive: String,
+}
 
-/// The heads each recorded pair's last check covered, by this machine's
-/// workspace and the other.
+/// The last check of each pair, by its workspace and the other.
+pub(super) type Covered = HashMap<(SpaceId, SpaceId), Check>;
+
+/// The last check of each recorded pair.
 pub(super) fn covered(db: &Connection) -> Result<Covered> {
-    let mut statement = db
-        .prepare("SELECT workspace_id, other_id, head, other_head FROM conflicts_between_spaces")?;
+    let mut statement = db.prepare(
+        "SELECT workspace_id, other_id, head, other_head, sensitive FROM conflicts_between_spaces",
+    )?;
     let rows = statement.query_map([], |row| {
-        Ok(((row.get(0)?, row.get(1)?), (row.get(2)?, row.get(3)?)))
+        let check = Check {
+            heads: (row.get(2)?, row.get(3)?),
+            sensitive: row.get(4)?,
+        };
+        Ok(((row.get(0)?, row.get(1)?), check))
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Record that the workspace `id`'s pair with `other` was checked at
-/// `heads`, its own head and the other's. Does nothing once the workspace
-/// is gone.
-pub(super) fn save(
-    db: &Write<'_>,
-    id: &SpaceId,
-    other: &SpaceId,
-    heads: &(CommitId, CommitId),
-) -> Result<()> {
+/// Record `check` as the last check of the workspace `id`'s pair with
+/// `other`. Does nothing once the workspace is gone.
+pub(super) fn save(db: &Write<'_>, id: &SpaceId, other: &SpaceId, check: &Check) -> Result<()> {
     db.execute(
-        "INSERT OR REPLACE INTO conflicts_between_spaces(workspace_id, other_id, head, other_head)
-         SELECT ?1,?2,?3,?4 WHERE EXISTS (SELECT 1 FROM workspaces WHERE id=?1)",
-        params![id, other, heads.0, heads.1],
+        "INSERT OR REPLACE INTO conflicts_between_spaces
+            (workspace_id, other_id, head, other_head, sensitive)
+         SELECT ?1,?2,?3,?4,?5 WHERE EXISTS (SELECT 1 FROM workspaces WHERE id=?1)",
+        params![id, other, check.heads.0, check.heads.1, check.sensitive],
     )?;
     Ok(())
 }
