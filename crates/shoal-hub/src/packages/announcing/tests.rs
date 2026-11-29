@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::*;
 
 fn id(id: &str) -> SpaceId {
@@ -46,4 +48,37 @@ fn a_space_has_work_while_its_agent_works_is_queued_or_worked_before_a_stop() {
     assert!(has_work(&space("queued", "idle"), &queued, &busy));
     assert!(has_work(&space("stopped", "idle"), &queued, &busy));
     assert!(!has_work(&space("idle", "idle"), &queued, &busy));
+}
+
+/// A chat named `id` in the worktree of the workspace `within`.
+fn chat_in(id: &str, within: &str) -> Space {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "name": id, "repository_id": "repo", "kind": "chat",
+        "workdir": {
+            "kind": "worktree",
+            "workspace": {"id": within, "name": within, "branch": within},
+            "path": "/work",
+        },
+        "started_at": 1,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_workspace_with_work_takes_its_chats_and_a_chat_with_work_its_workspace() {
+    let workspace = |id: &str| -> Space {
+        let workspace = shoal_protocol::test_support::workspace(id, "repo", id, Path::new("/w"));
+        shoal_protocol::test_support::space(&workspace)
+    };
+    let spaces = [
+        workspace("fix"),
+        chat_in("fix-chat", "fix"),
+        workspace("plan"),
+        chat_in("plan-chat", "plan"),
+        workspace("idle"),
+        chat_in("idle-chat", "idle"),
+    ];
+    let going = together(&spaces, [id("fix"), id("plan-chat")].into());
+    let expected = ["fix", "fix-chat", "plan", "plan-chat"].map(id);
+    assert_eq!(going, HashSet::from(expected));
 }

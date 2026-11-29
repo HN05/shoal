@@ -822,11 +822,12 @@ A joined machine announces its sleep, whether it is `always_on` or
 Linux, it acts on logind's `PrepareForSleep` under a sleep delay lock.
 
 It first sends the hub one notice, naming each space whose package lacks
-changes and since when. It then sends a new package of each space that
-changed, all at once. An `always_on` machine keeps no packages current, so it
-sends a package of each space with an agent working or queued instead. It
-sends until a second before the platform stops waiting: logind's
-`InhibitDelayMaxSec`, or 30 seconds on macOS.
+changes and since when. It then sends a new package of each space that changed,
+all at once. An `always_on` machine keeps no packages current, so it sends a
+package of each space with an agent working or queued instead, and of the
+workspace or chats in its worktree that go with it. It sends until a second
+before the platform stops waiting: logind's `InhibitDelayMaxSec`, or 30 seconds
+on macOS.
 
 The machine then closes its link. It admits no queued agent until it fully
 wakes, so a dark wake, such as Power Nap's, changes nothing.

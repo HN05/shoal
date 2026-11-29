@@ -164,7 +164,7 @@ fn lags<'a>(
 }
 
 /// Those of `spaces` with work, as [`has_work`] reads it with the `busy`
-/// ones.
+/// ones, with the workspaces and chats that go with them.
 async fn with_work(
     daemon: &dyn Daemon,
     spaces: Vec<Space>,
@@ -173,8 +173,36 @@ async fn with_work(
     let queued: HashSet<SpaceId> = (daemon.queue_view().visible_queue().await?.into_iter())
         .filter_map(|entry| entry.space_id)
         .collect();
-    let working = |space: &Space| has_work(space, &queued, busy);
-    Ok(spaces.into_iter().filter(working).collect())
+    let working = (spaces.iter())
+        .filter(|space| has_work(space, &queued, busy))
+        .map(|space| space.id.clone())
+        .collect();
+    let going = together(&spaces, working);
+    Ok(spaces
+        .into_iter()
+        .filter(|space| going.contains(&space.id))
+        .collect())
+}
+
+/// The spaces `working` with the workspaces and chats among `spaces` that
+/// go with them: a chat in a workspace's worktree goes only with that
+/// workspace, which takes its chats along.
+fn together(spaces: &[Space], mut working: HashSet<SpaceId>) -> HashSet<SpaceId> {
+    let workspaces: Vec<SpaceId> = (spaces.iter())
+        .filter(|space| working.contains(&space.id))
+        .filter_map(|space| space.within().cloned())
+        .collect();
+    working.extend(workspaces);
+    let chats: Vec<SpaceId> = (spaces.iter())
+        .filter(|space| {
+            space
+                .within()
+                .is_some_and(|within| working.contains(within))
+        })
+        .map(|space| space.id.clone())
+        .collect();
+    working.extend(chats);
+    working
 }
 
 /// Whether `space` has work: an agent working, one `queued`, or work it had

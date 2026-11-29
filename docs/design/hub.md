@@ -610,7 +610,8 @@ The machine first sends one small notice, naming each space whose package lags
 and since when. So the hub learns of the sleep however little else fits. It
 then sends the changed packages, one stream per space, all at once, until the
 platform's allowance runs out. An `always_on` machine keeps no packages, so it
-sends every space with work instead.
+sends every space with work instead, with the workspace or chats that go with
+it.
 
 The machine then keeps its link closed and admits no queued work until it
 fully wakes. So a dark wake neither cancels the wait nor races a takeover.
