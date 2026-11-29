@@ -1,0 +1,87 @@
+[
+  {
+    "change": {
+      "dropped": [
+        "issue_open",
+        "pr_open",
+        "issue_other_repositories",
+        "merge",
+        "push",
+        "api_writes",
+        "daemon",
+        "admin",
+        "limits",
+        "user_holds",
+        "notifications",
+        "decide",
+        "ci_approve",
+        "pr_review",
+        "triggers"
+      ]
+    },
+    "in_place": true,
+    "sequential": true,
+    "wait": true
+  },
+  {
+    "change": {
+      "set": {
+        "admin": "deny",
+        "api_writes": "direct",
+        "ci_approve": "propose",
+        "daemon": "deny",
+        "decide": "deny",
+        "issue_open": "direct",
+        "issue_other_repositories": "deny",
+        "limits": "direct",
+        "merge": "gate",
+        "notifications": "direct",
+        "pr_open": "propose",
+        "pr_review": "propose",
+        "push": "deny",
+        "triggers": "deny",
+        "user_holds": "propose"
+      }
+    }
+  },
+  {
+    "change": {
+      "set": {
+        "admin": "direct",
+        "decide": "direct",
+        "issue_open": "gate",
+        "issue_other_repositories": "gate",
+        "merge": "propose",
+        "push": "gate"
+      }
+    }
+  },
+  {
+    "change": {
+      "set": {
+        "issue_other_repositories": "direct",
+        "pr_open": "direct",
+        "push": "direct"
+      }
+    }
+  },
+  {
+    "change": {
+      "set": {
+        "issue_other_repositories": "propose",
+        "push": "propose"
+      }
+    }
+  },
+  {
+    "change": {
+      "set": {
+        "pr_open": "gate"
+      }
+    }
+  },
+  {
+    "change": {}
+  },
+  {}
+]

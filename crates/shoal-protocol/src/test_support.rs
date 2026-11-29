@@ -119,6 +119,7 @@ pub fn workspace_event(
 /// Launches that together take every part of a launch's shape, for the pins
 /// of the records that nest one.
 pub fn launches() -> Vec<crate::launches::Launch> {
+    let narrowings = permission_narrowings();
     let commit = "0123456789abcdef0123456789abcdef01234567";
     let launches = [
         serde_json::json!({
@@ -131,13 +132,7 @@ pub fn launches() -> Vec<crate::launches::Launch> {
             "skip_setup": true, "disposable": true, "in": {"space": "3"}, "replace": true,
             "mode": "worker", "agent": "claude", "model": {"model": "opus", "effort": "high"},
             "fork": "session-1", "name": "Fix login", "priority": 75,
-            "permissions": {
-                "admin": "deny", "api_writes": "direct", "ci_approve": "propose",
-                "daemon": "deny", "decide": "deny", "issue_open": "direct",
-                "issue_other_repositories": "deny", "limits": "direct", "merge": "gate",
-                "notifications": "direct", "pr_open": "propose", "pr_review": "propose",
-                "push": "deny", "triggers": "deny", "user_holds": "propose",
-            },
+            "permissions": narrowings[0],
             "parent": "3", "blockers": ["12"], "now": true, "here": true,
             "needs_this_machine": true, "task": ["Fix the login"], "prompt": "Start here",
             "setup": "repository", "directory": "/repo", "env": {"TERM": "xterm"},
@@ -151,26 +146,43 @@ pub fn launches() -> Vec<crate::launches::Launch> {
         serde_json::json!({
             "issue": {"named": "12"}, "pr": "pick", "ci": "pick", "copy": {"space": "4"},
             "in": "current", "model": {"effort": "low"}, "setup": "config", "claim": "shared",
-            "permissions": {
-                "issue_open": "gate", "issue_other_repositories": "gate", "merge": "propose",
-                "push": "gate", "decide": "direct", "admin": "direct",
-            },
+            "permissions": narrowings[1],
             "forwarded": {},
         }),
         serde_json::json!({
             "model": {"model": "sonnet"},
-            "permissions": {
-                "issue_other_repositories": "direct", "push": "direct",
-                "pr_open": "direct",
-            },
+            "permissions": narrowings[2],
         }),
         serde_json::json!({
-            "permissions": {"issue_other_repositories": "propose", "push": "propose"},
+            "permissions": narrowings[3],
         }),
-        serde_json::json!({"permissions": {"pr_open": "gate"}}),
+        serde_json::json!({"permissions": narrowings[4]}),
         serde_json::json!({}),
     ];
     (launches.into_iter())
         .map(|launch| serde_json::from_value(launch).unwrap())
         .collect()
+}
+
+/// `--permission` narrowings that together take every key and value, each
+/// key both set and left out, for the pins of the records that nest one.
+pub fn permission_narrowings() -> Vec<serde_json::Value> {
+    vec![
+        serde_json::json!({
+            "admin": "deny", "api_writes": "direct", "ci_approve": "propose",
+            "daemon": "deny", "decide": "deny", "issue_open": "direct",
+            "issue_other_repositories": "deny", "limits": "direct", "merge": "gate",
+            "notifications": "direct", "pr_open": "propose", "pr_review": "propose",
+            "push": "deny", "triggers": "deny", "user_holds": "propose",
+        }),
+        serde_json::json!({
+            "issue_open": "gate", "issue_other_repositories": "gate", "merge": "propose",
+            "push": "gate", "decide": "direct", "admin": "direct",
+        }),
+        serde_json::json!({
+            "issue_other_repositories": "direct", "push": "direct", "pr_open": "direct",
+        }),
+        serde_json::json!({"issue_other_repositories": "propose", "push": "propose"}),
+        serde_json::json!({"pr_open": "gate"}),
+    ]
 }

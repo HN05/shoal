@@ -5,11 +5,67 @@
 //! meanwhile reads it.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_protocol::config::permissions::PermissionChange;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::model::AgentRestart;
 use crate::time::UnixTime;
+
+shoal_store::stored_record! {
+    /// How a space's agent restarts, as the restart the daemon took for
+    /// later keeps it.
+    RestartRecord(StoredRestart) in agent_restarts.restart;
+    samples = tests::restarts();
+}
+
+/// What a restart's row keeps of its [`AgentRestart`].
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredRestart {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    wait: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    in_place: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    sequential: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    change: Option<PermissionChange>,
+}
+
+impl StoredRestart {
+    fn column(restart: &AgentRestart) -> Json<RestartRecord> {
+        let AgentRestart {
+            wait,
+            in_place,
+            sequential,
+            change,
+        } = restart.clone();
+        Json::new(Self {
+            wait,
+            in_place,
+            sequential,
+            change,
+        })
+    }
+
+    fn restart(stored: Json<RestartRecord>) -> AgentRestart {
+        let Self {
+            wait,
+            in_place,
+            sequential,
+            change,
+        } = stored.into_inner();
+        AgentRestart {
+            wait,
+            in_place,
+            sequential,
+            change,
+        }
+    }
+}
 
 /// A restart the daemon took for later.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +93,7 @@ pub fn put(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
             generation=excluded.generation,execution=excluded.execution,begun=0",
         params![
             recorded.space_id,
-            serde_json::to_string(&recorded.restart)?,
+            StoredRestart::column(&recorded.restart),
             recorded.asked_by,
             UnixTime::now(),
             generation,
@@ -110,16 +166,14 @@ pub fn begin(db: &Write<'_>, id: &SpaceId, generation: &str) -> Result<()> {
 /// The begun restart recorded for the agent that runs as `execution`,
 /// which its wrapper continues.
 pub fn begun(db: &Connection, execution: &ExecutionId) -> Result<Option<AgentRestart>> {
-    let restart: Option<String> = db
+    let restart = db
         .query_row(
             "SELECT restart FROM agent_restarts WHERE execution=?1 AND begun=1",
             [execution],
             |row| row.get(0),
         )
         .optional()?;
-    Ok(restart
-        .map(|restart| serde_json::from_str(&restart))
-        .transpose()?)
+    Ok(restart.map(StoredRestart::restart))
 }
 
 /// Forget the begun restart recorded for the agent that runs as
@@ -181,8 +235,14 @@ pub fn find(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
 
 const COLUMNS: &str = "space_id,execution,restart,asked_by,begun";
 
-/// A row of [`COLUMNS`], with the restart as its JSON.
-type Row = (SpaceId, ExecutionId, String, Option<SpaceId>, bool);
+/// A row of [`COLUMNS`].
+type Row = (
+    SpaceId,
+    ExecutionId,
+    Json<RestartRecord>,
+    Option<SpaceId>,
+    bool,
+);
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     Ok((
@@ -198,8 +258,11 @@ fn recorded((space_id, execution, restart, asked_by, begun): Row) -> Result<Reco
     Ok(Recorded {
         space_id,
         execution,
-        restart: serde_json::from_str(&restart)?,
+        restart: StoredRestart::restart(restart),
         asked_by,
         begun,
     })
 }
+
+#[cfg(test)]
+mod tests;

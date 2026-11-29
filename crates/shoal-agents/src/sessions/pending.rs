@@ -1,11 +1,114 @@
 //! Durable terminal cleanup requests, committed before a demo record disappears.
-use anyhow::{Context, Result};
+use std::collections::BTreeMap;
+
+use anyhow::Result;
 use rusqlite::{Connection, params};
-use shoal_ids::execution_ids::ExecutionId;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::daemon::Records;
-use shoal_core::sessions::{Origin, Owner};
+use shoal_core::sessions::{HostName, Origin, Owner};
+
+shoal_store::stored_record! {
+    /// What a queued close's session must still be owned by.
+    pub OwnerRecord(StoredOwner) in session_cleanup.owner;
+    samples = vec![StoredOwner::Space("work".into()), StoredOwner::Demo("launch-1".into())];
+}
+
+shoal_store::stored_record! {
+    /// The place a queued close closes.
+    pub PlaceRecord(StoredPlace) in session_cleanup.origin;
+    samples = tests::places();
+}
+
+/// What a close's row keeps of its [`Owner`].
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StoredOwner {
+    Space(SpaceId),
+    Demo(String),
+}
+
+impl StoredOwner {
+    fn of(owner: &Owner) -> Self {
+        match owner.clone() {
+            Owner::Space(space) => Self::Space(space),
+            Owner::Demo(launch) => Self::Demo(launch),
+        }
+    }
+
+    fn owner(self) -> Owner {
+        match self {
+            Self::Space(space) => Owner::Space(space),
+            Self::Demo(launch) => Owner::Demo(launch),
+        }
+    }
+}
+
+/// What a close's row keeps of the [`Origin`] it closes.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredPlace {
+    host: HostName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    place: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    data: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    owned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nested: Option<Box<Origin>>,
+}
+
+impl StoredPlace {
+    fn of(origin: &Origin) -> Self {
+        let Origin {
+            host,
+            group,
+            place,
+            data,
+            owned,
+            instance,
+            nested,
+        } = origin.clone();
+        Self {
+            host,
+            group,
+            place,
+            data,
+            owned,
+            instance,
+            nested,
+        }
+    }
+
+    fn origin(self) -> Origin {
+        let Self {
+            host,
+            group,
+            place,
+            data,
+            owned,
+            instance,
+            nested,
+        } = self;
+        Origin {
+            host,
+            group,
+            place,
+            data,
+            owned,
+            instance,
+            nested,
+        }
+    }
+}
 
 pub struct Close {
     pub id: String,
@@ -33,8 +136,8 @@ pub fn record_demo(
             launch.id,
             launch.origin.host,
             launch.origin.id(),
-            serde_json::to_string(&Owner::Demo(launch.id.clone()))?,
-            serde_json::to_string(&launch.origin)?
+            Json::<OwnerRecord>::new(StoredOwner::of(&Owner::Demo(launch.id.clone()))),
+            Json::<PlaceRecord>::new(StoredPlace::of(&launch.origin))
         ],
     )?;
     Ok(Some(launch.id))
@@ -49,23 +152,21 @@ pub fn list(db: &Connection, id: Option<&str>) -> Result<Vec<Close>> {
             row.get(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?,
-            row.get::<_, Option<String>>(4)?,
+            row.get::<_, Json<OwnerRecord>>(3)?,
+            row.get::<_, Option<Json<PlaceRecord>>>(4)?,
         ))
     })?;
     rows.map(|row| {
         let (id, host, name, owner, origin) = row?;
         // Closes queued before origins name only their host and session.
         let place = match origin {
-            Some(origin) => {
-                serde_json::from_str(&origin).context("invalid session cleanup place")?
-            }
+            Some(origin) => origin.into_inner().origin(),
             None => Origin::created(host.parse()?, name),
         };
         Ok(Close {
             id,
             place,
-            owner: serde_json::from_str(&owner).context("invalid session cleanup owner")?,
+            owner: owner.into_inner().owner(),
         })
     })
     .collect()
@@ -75,3 +176,6 @@ pub fn forget(db: &Write<'_>, id: &str) -> Result<()> {
     db.execute("DELETE FROM session_cleanup WHERE id=?1", [id])?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

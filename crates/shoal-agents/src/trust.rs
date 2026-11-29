@@ -15,6 +15,14 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_daemon_base::alerts::AlertKind;
 
 use crate::{Agents, daemon::Daemon, log, model::Repository};
+use shoal_store::records::Json;
+
+shoal_store::stored_record! {
+    /// The environment an agent of a repository ran in, whose locations the
+    /// daemon keeps trust entries in.
+    AgentEnvironment(BTreeMap<String, String>) in repository_agent_environments.environment;
+    samples = vec![[("CLAUDE_CONFIG_DIR".to_owned(), "/home/user/.claude-work".to_owned())].into()];
+}
 
 /// What happened to a repository's directories.
 #[derive(Clone)]
@@ -205,7 +213,7 @@ impl Agents {
     ) -> Result<()> {
         let (repository_id, environment) = (
             repository_id.to_owned(),
-            serde_json::to_string(environment)?,
+            Json::<AgentEnvironment>::new(environment.clone()),
         );
         self.store
             .write(move |tx| {
@@ -230,8 +238,8 @@ impl Agents {
                 let mut statement = tx.prepare(
                     "SELECT environment FROM repository_agent_environments WHERE repository_id=?1 ORDER BY environment",
                 )?;
-                let rows = statement.query_map([id], |row| row.get::<_, String>(0))?;
-                rows.map(|environment| Ok(serde_json::from_str(&environment?)?))
+                let rows = statement.query_map([id], |row| row.get::<_, Json<AgentEnvironment>>(0))?;
+                rows.map(|environment| Ok(environment?.into_inner()))
                     .collect()
             })
             .await
