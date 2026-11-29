@@ -8,6 +8,7 @@ use rusqlite::OptionalExtension;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
+    lifecycle::CompletedAncestor,
     model::{Space, Workspace},
     spaces::removal_notices::Cleanup,
 };
@@ -67,7 +68,7 @@ impl Spaces {
         };
         if space
             .worktree()
-            .and_then(super::lifecycle::not_ready)
+            .and_then(super::cleanup::not_ready)
             .is_some()
         {
             return Ok(());
@@ -171,8 +172,6 @@ impl Spaces {
 }
 
 mod children;
-
-pub use children::CompletedAncestor;
 
 #[cfg(test)]
 mod tests;

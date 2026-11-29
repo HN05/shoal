@@ -4,16 +4,24 @@ use crate::daemon::BelowElsewhere;
 use crate::model::EventCause;
 use crate::refusal::{Reason, Refusal};
 use crate::space_processes::WorktreeTies;
+use crate::stops::StopPolicy;
 use crate::{
     cleanup::{Rule, Snapshot},
     model::CleanupReason,
     removal::{InspectionPolicy, NOTHING, RemovalCheck, UnsavedWork},
 };
-use crate::{completion_cleanup::CompletedAncestor, stops::StopPolicy};
 use anyhow::{Result, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceName;
 use std::collections::BTreeMap;
+
+/// The nearest space above a space whose completion with cleanup takes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompletedAncestor {
+    pub id: SpaceId,
+    pub name: SpaceName,
+}
 
 /// Sweeps report it as a cleanup reason, and removal refuses with it at
 /// every stage. A space that cannot have the item, such as a chat a hold,

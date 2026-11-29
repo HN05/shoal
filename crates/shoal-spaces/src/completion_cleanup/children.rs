@@ -4,15 +4,8 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceName;
 
-use crate::model::Space;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompletedAncestor {
-    pub id: SpaceId,
-    pub name: SpaceName,
-}
+use crate::{lifecycle::CompletedAncestor, model::Space};
 
 impl Spaces {
     /// The nearest such space above, which takes the space.

@@ -1,7 +1,7 @@
 //! Cleanup candidacy of any space: what keeps it from cleanup, and the
 //! snapshot of a candidate, which its worktree's stage completes.
-use super::super::space_removal::{AgentState, SpaceAgent};
 use super::Retention;
+use super::space_removal::{AgentState, SpaceAgent};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
@@ -305,7 +305,7 @@ impl Spaces {
     }
 
     async fn inspect_cleanup(&self, daemon: &dyn Daemon, space: &Space) -> Result<CleanupReason> {
-        if let Some(reason) = space.worktree().and_then(super::worktree::not_ready) {
+        if let Some(reason) = space.worktree().and_then(crate::cleanup::not_ready) {
             return Ok(reason);
         }
         let users = process::DirectoryUsers::default();

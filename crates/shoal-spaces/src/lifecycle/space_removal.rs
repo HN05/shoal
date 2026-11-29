@@ -13,12 +13,7 @@ use shoal_protocol::threads::CloseCause;
 use shoal_store::Write;
 use std::borrow::Cow;
 
-use super::{
-    gates::GuardMode,
-    lifecycle::{Removal, Underway},
-    stops::{StopPolicy, StopRequest},
-    workspace::reservation::RemovalRules,
-};
+use super::{Removal, Underway};
 use crate::{
     fsutil::off_runtime,
     model::{Space, Workspace},
@@ -31,6 +26,11 @@ use crate::{
         notifications::AlertKind,
         spaces, threads, workspace_files,
     },
+};
+use crate::{
+    gates::GuardMode,
+    stops::{StopPolicy, StopRequest},
+    workspace::reservation::RemovalRules,
 };
 
 /// What a space's agent means for cleanup.
@@ -381,7 +381,7 @@ fn delete_record(
 ) -> Result<Deleted> {
     // No child may outlive its parent.
     ensure!(
-        super::tree::children(tx, id)?.is_empty(),
+        crate::tree::children(tx, id)?.is_empty(),
         "spaces were opened below it during removal; retaining it"
     );
     events::record(tx, id, events::SpaceEvent::Removed, cause, None)?;

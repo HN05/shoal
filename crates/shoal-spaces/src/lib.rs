@@ -53,7 +53,6 @@ pub mod recovery;
 pub mod removing;
 pub mod restore;
 pub mod space_processes;
-pub mod space_removal;
 pub mod spaces;
 pub mod starts;
 pub mod startup_audit;
