@@ -265,19 +265,6 @@ impl Spaces {
     }
 }
 
-pub fn preparation_waits(
-    db: &rusqlite::Connection,
-    id: &SpaceId,
-) -> Result<Option<PreparationWait>> {
-    let waits: Option<String> = db
-        .prepare_cached("SELECT waits FROM waiting_preparations WHERE workspace_id=?1")?
-        .query_row([id], |row| row.get(0))
-        .optional()?;
-    Ok(waits
-        .map(|waits| serde_json::from_str(&waits))
-        .transpose()?)
-}
-
 /// As a stop or cancelling its agent's launch leaves it, until an explicit
 /// preparation runs it.
 pub fn note_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
