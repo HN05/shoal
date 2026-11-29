@@ -3,7 +3,7 @@
 //! `zellij action` whose server exits before it answers never ends, for one.
 use std::{
     ffi::OsStr,
-    io::{self, Read},
+    io::{self, Read, Write},
     process::{Child, Command, Output, Stdio},
     sync::{Arc, Mutex, PoisonError, mpsc},
     thread,
@@ -26,6 +26,16 @@ pub fn output_within(command: &mut Command, limit: Duration) -> Output {
     }
 }
 
+/// What `command` printed once it read `input` on stdin and ended, failing
+/// the test at the caller's line when it runs for the hang guard.
+#[track_caller]
+pub fn output_with_input(command: &mut Command, input: &[u8]) -> Output {
+    match run(command, Some(input), super::HANG_GUARD) {
+        Ok(output) => output,
+        Err(error) => panic!("{error}"),
+    }
+}
+
 /// What `command` printed once it ended; see [`try_output_within`].
 pub fn try_output(command: &mut Command) -> io::Result<Output> {
     try_output_within(command, super::HANG_GUARD)
@@ -36,11 +46,22 @@ pub fn try_output(command: &mut Command) -> io::Result<Output> {
 /// runs for `limit`, when it is killed. A process it started that keeps its
 /// output open keeps it running.
 pub fn try_output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
+    run(command, None, limit)
+}
+
+/// `command`'s output once it ended, with `input` on its stdin, else stdin
+/// closed, or an error naming it and what it printed at `limit`.
+fn run(command: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::Result<Output> {
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    feed(child.stdin.take(), input);
     let deadline = Instant::now() + limit;
     let (closing, closed) = mpsc::channel();
     let stdout = Pipe::drain(child.stdout.take(), closing.clone());
@@ -64,6 +85,18 @@ pub fn try_output_within(command: &mut Command, limit: Duration) -> io::Result<O
         stdout: stdout.printed(),
         stderr: stderr.printed(),
     })
+}
+
+/// Write `input` to `stdin` on a thread of its own, so a child that never
+/// reads it still meets the deadline, then close it.
+fn feed(stdin: Option<impl Write + Send + 'static>, input: Option<&[u8]>) {
+    let (Some(mut stdin), Some(input)) = (stdin, input) else {
+        return;
+    };
+    let input = input.to_vec();
+    thread::spawn(move || {
+        let _ = stdin.write_all(&input);
+    });
 }
 
 /// How `child` exited once both its pipes closed, as `closed` hears, or

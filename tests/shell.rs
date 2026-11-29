@@ -1,6 +1,6 @@
 mod support;
 
-use std::fs;
+use std::{fs, os::unix::process::CommandExt};
 
 #[test]
 fn shell_recovers_after_cleanup_without_losing_command_status() {
@@ -182,8 +182,6 @@ printf 'tab-ok\n'
 
 #[test]
 fn interactive_prompt_recovers_cleanup_that_finishes_after_command_return() {
-    use std::{io::Write, process::Stdio};
-
     let root = tempfile::tempdir().unwrap();
     let integration = root.path().join("init.sh");
     let output = support::cli(root.path())
@@ -196,21 +194,26 @@ fn interactive_prompt_recovers_cleanup_that_finishes_after_command_return() {
         .parent()
         .unwrap();
     for shell in ["bash", "zsh"] {
-        let mut child = support::isolated(root.path(), shell)
+        let mut command = support::isolated(root.path(), shell);
+        command
             .args(["-f", "-i"])
             .env("INTEGRATION", &integration)
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                br#"
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+        // An interactive shell with a controlling terminal stops itself while
+        // its process group is in the background, as each nextest test is. A
+        // session of its own has no controlling terminal.
+        // SAFETY: setsid is async-signal-safe and touches no parent state.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let output = support::run::output_with_input(
+            &mut command,
+            br#"
 old_prompt() { printf 'hook-status:%s\n' "$?"; }
 if [ -n "${ZSH_VERSION-}" ]; then precmd_functions=(old_prompt); else PROMPT_COMMAND=old_prompt; fi
 . "$INTEGRATION"
@@ -220,9 +223,7 @@ rm -rf -- "$HOME/workspace"; (exit 7)
 if [ "$PWD" = "$HOME" ]; then printf 'prompt-recovered\n'; fi
 exit
 "#,
-            )
-            .unwrap();
-        let output = child.wait_with_output().unwrap();
+        );
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
             output.status.success()
