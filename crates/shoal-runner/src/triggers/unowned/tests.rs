@@ -355,12 +355,11 @@ async fn starting_on_13() -> Forge {
          issue = '{}'\n",
         issue(13)
     );
-    let mut blocking = forge.fixture.recorded.blocking.lock().unwrap();
     for number in [12, 13] {
         let blocked = vec![SpaceId::from("blocked-space")];
+        let mut blocking = forge.fixture.recorded.blocking.lock().unwrap();
         blocking.insert(issue(number).parse().unwrap(), blocked);
     }
-    drop(blocking);
     forge
 }
 
@@ -400,11 +399,15 @@ async fn an_issue_that_cannot_be_read_fails_alone() {
     let fixture = &forge.fixture;
     let gone = format!("http://{}/team/repo/issues/11", forge.server.host);
     let gone: ItemRef = gone.parse().unwrap();
-    let mut blocking = fixture.recorded.blocking.lock().unwrap();
     for issue in [gone.clone(), forge.issue()] {
-        blocking.insert(issue, vec![SpaceId::from("blocked-space")]);
+        let blocked = vec![SpaceId::from("blocked-space")];
+        fixture
+            .recorded
+            .blocking
+            .lock()
+            .unwrap()
+            .insert(issue, blocked);
     }
-    drop(blocking);
     let start = UnixTime::now();
     pass(fixture, start).await;
 
