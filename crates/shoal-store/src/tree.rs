@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{RefPart, SpaceRef};
+use shoal_protocol::model::{RefWorktree, SpaceRef};
 use shoal_protocol::state::ConversionTarget;
 
 /// The workspaces whose agent the daemon tracks. An agent counts whether it
@@ -203,11 +203,11 @@ pub fn space_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceRef> {
     Ok(SpaceRef {
         id: row.get(0)?,
         name: row.get(1)?,
-        part: match row.get(2)? {
-            true => RefPart::Workspace {
+        worktree: match row.get(2)? {
+            true => Some(RefWorktree {
                 branch: row.get(3)?,
-            },
-            false => RefPart::Chat,
+            }),
+            false => None,
         },
     })
 }

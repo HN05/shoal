@@ -104,10 +104,10 @@ pub fn workspace_event(
 ) -> crate::events::EventDetails {
     crate::events::EventDetails {
         space_id: id.into(),
-        space: crate::events::EventSpace::Workspace {
+        worktree: Some(crate::events::EventWorktree {
             path: path.to_owned(),
             branch: None,
-        },
+        }),
         repository_id: None,
         name: name.into(),
         cause: None,

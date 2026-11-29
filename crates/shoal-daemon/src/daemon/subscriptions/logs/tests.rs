@@ -2,7 +2,7 @@ use super::*;
 use crate::daemon::scope::Access;
 use crate::daemon::{events::EventKind, test_support::manager};
 use shoal_protocol::events::{AgentEvent, AgentStateEvent, EventDetails, SpaceEvent};
-use shoal_protocol::model::{EventCause, RefPart, SpaceRef};
+use shoal_protocol::model::{EventCause, RefWorktree, SpaceRef};
 use shoal_protocol::state::AgentState;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
@@ -38,7 +38,7 @@ fn journal(db: &rusqlite::Connection) -> anyhow::Result<()> {
     let child = SpaceRef {
         id: "fix-id".into(),
         name: "fix".into(),
-        part: RefPart::Workspace { branch: None },
+        worktree: Some(RefWorktree { branch: None }),
     };
     let events = [
         fix(SpaceEvent::Created {

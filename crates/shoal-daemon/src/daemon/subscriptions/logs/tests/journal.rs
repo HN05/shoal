@@ -222,7 +222,7 @@ async fn branch_observations_preserve_ownership_and_scope_denies_events() {
         .iter()
         .filter_map(|e| match e {
             EventItem::Event(e) if e.details.kind() == EventKind::BranchChanged => {
-                Some(e.details.space.branch().map(BranchName::as_str))
+                Some(e.details.branch().map(BranchName::as_str))
             }
             _ => None,
         })

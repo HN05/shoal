@@ -244,7 +244,7 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
     for (space, event) in &events {
         assert_eq!(*space, "c");
         assert_eq!(event.space_id.as_str(), "c");
-        assert_eq!(event.space, shoal_protocol::events::EventSpace::Chat);
+        assert_eq!(event.worktree, None);
         assert_eq!(event.name, "planner");
     }
     for (_, record) in &rows {

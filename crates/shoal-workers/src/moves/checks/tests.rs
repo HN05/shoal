@@ -1,14 +1,14 @@
 use super::*;
-use crate::model::{RefPart, SpaceRef};
+use crate::model::{RefWorktree, SpaceRef};
 
 /// A reference to the workspace or chat `id`.
 fn reference(id: &str, kind: SpaceKind) -> SpaceRef {
     SpaceRef {
         id: id.into(),
         name: id.into(),
-        part: match kind {
-            SpaceKind::Workspace => RefPart::Workspace { branch: None },
-            SpaceKind::Chat => RefPart::Chat,
+        worktree: match kind {
+            SpaceKind::Workspace => Some(RefWorktree { branch: None }),
+            SpaceKind::Chat => None,
         },
     }
 }

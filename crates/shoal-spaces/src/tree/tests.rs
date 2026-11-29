@@ -2,7 +2,7 @@ use crate::model::EventCause;
 use crate::stand_in::Fixture;
 use crate::{
     events::{EventItem, EventKind},
-    model::{CleanupReason, RefPart, SpaceRef, Workspace, WorkspaceRef},
+    model::{CleanupReason, RefWorktree, SpaceRef, Workspace, WorkspaceRef},
     removal::{InspectionPolicy, UnsavedWork},
 };
 use shoal_core::test_support::repository;
@@ -14,9 +14,9 @@ fn space(workspace: &Workspace) -> SpaceRef {
     SpaceRef {
         id: workspace.id.clone(),
         name: workspace.name.clone(),
-        part: RefPart::Workspace {
+        worktree: Some(RefWorktree {
             branch: workspace.branch().cloned(),
-        },
+        }),
     }
 }
 

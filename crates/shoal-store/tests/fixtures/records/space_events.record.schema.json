@@ -587,29 +587,15 @@
         {
           "oneOf": [
             {
+              "$ref": "#/$defs/EventWorktree",
               "properties": {
-                "branch": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/BranchName"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "path": {
-                  "type": "string"
-                },
                 "space_kind": {
                   "const": "workspace",
                   "type": "string"
                 }
               },
               "required": [
-                "space_kind",
-                "path",
-                "branch"
+                "space_kind"
               ],
               "type": "object"
             },
@@ -1433,6 +1419,28 @@
       ],
       "type": "object"
     },
+    "EventWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "branch"
+      ],
+      "type": "object"
+    },
     "ExecutionId": {
       "type": "string"
     },
@@ -1907,6 +1915,21 @@
       ],
       "type": "object"
     },
+    "RefWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Relation": {
       "enum": [
         "assigned",
@@ -2077,17 +2100,8 @@
     "SpaceRef": {
       "oneOf": [
         {
+          "$ref": "#/$defs/RefWorktree",
           "properties": {
-            "branch": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/BranchName"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "kind": {
               "const": "workspace",
               "type": "string"

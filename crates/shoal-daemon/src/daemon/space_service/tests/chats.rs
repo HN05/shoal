@@ -15,7 +15,7 @@ use crate::{
         events::{EventItem, EventKind},
         test_support::{chat_process, ended, manager, repository},
     },
-    model::{RefPart, SpaceKind, SpaceRef},
+    model::{RefWorktree, SpaceKind, SpaceRef},
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
@@ -31,7 +31,7 @@ async fn chat_events(manager: &Manager) -> Vec<String> {
         .into_iter()
         .filter_map(|item| match item {
             EventItem::Event(event)
-                if event.details.space.kind() == SpaceKind::Chat
+                if event.details.space_kind() == SpaceKind::Chat
                     && matches!(
                         event.details.kind(),
                         EventKind::Created | EventKind::Renamed
@@ -154,9 +154,9 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
     let worker = SpaceRef {
         id: workspace.id.clone(),
         name: workspace.name.clone(),
-        part: RefPart::Workspace {
+        worktree: Some(RefWorktree {
             branch: workspace.branch().cloned(),
-        },
+        }),
     };
     let stopped = Space {
         running: false,

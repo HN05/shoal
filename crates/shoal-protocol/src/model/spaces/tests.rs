@@ -92,11 +92,11 @@ fn the_spaces_below_a_space_include_those_below_them() {
     let space = |id: &str, kind: SpaceKind| SpaceRef {
         id: id.into(),
         name: id.into(),
-        part: match kind {
-            SpaceKind::Workspace => RefPart::Workspace {
+        worktree: match kind {
+            SpaceKind::Workspace => Some(RefWorktree {
                 branch: Some(id.into()),
-            },
-            SpaceKind::Chat => RefPart::Chat,
+            }),
+            SpaceKind::Chat => None,
         },
     };
     let workspace = |id: &str, children: Vec<SpaceRef>| -> Workspace {

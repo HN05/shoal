@@ -1,6 +1,6 @@
 use super::super::checks::carried_spaces;
 use super::*;
-use crate::model::{RefPart, Space, SpaceKind, SpaceRef, Spaces};
+use crate::model::{RefWorktree, Space, SpaceKind, SpaceRef, Spaces};
 use shoal_core::transfer::Carrying;
 use shoal_protocol::removal::SpaceRemovalCheck;
 
@@ -9,9 +9,9 @@ fn reference(id: &str, kind: SpaceKind) -> SpaceRef {
     SpaceRef {
         id: id.into(),
         name: id.into(),
-        part: match kind {
-            SpaceKind::Workspace => RefPart::Workspace { branch: None },
-            SpaceKind::Chat => RefPart::Chat,
+        worktree: match kind {
+            SpaceKind::Workspace => Some(RefWorktree { branch: None }),
+            SpaceKind::Chat => None,
         },
     }
 }

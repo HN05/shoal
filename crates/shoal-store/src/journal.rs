@@ -7,9 +7,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{
-    EventDetails, EventKind, EventSpace, FileEventDetails, ShoalEventDetails, SpaceEvent,
+    EventDetails, EventKind, EventWorktree, FileEventDetails, ShoalEventDetails, SpaceEvent,
 };
-use shoal_protocol::model::{EventCause, SpaceKind, WorkspaceRef};
+use shoal_protocol::model::{EventCause, WorkspaceRef};
 use shoal_protocol::space_names::SpaceName;
 
 use crate::records::Json;
@@ -51,7 +51,7 @@ fn record_caused(
     let Some(space) = Space::read(db, id, &event)? else {
         return Ok(());
     };
-    if workspaces_only(&event) && space.kind() == SpaceKind::Chat {
+    if workspaces_only(&event) && space.worktree.is_none() {
         return Ok(());
     }
     store_space_event(db, &space.details(id, event, cause, error))
@@ -215,7 +215,7 @@ impl<'a> Row<'a> {
 
 /// What an event records of its space.
 struct Space {
-    space: EventSpace,
+    worktree: Option<EventWorktree>,
     repository_id: Option<RepositoryId>,
     name: SpaceName,
 }
@@ -248,22 +248,15 @@ impl Space {
         let Some((repository_id, name, path, branch)) = row else {
             return Ok(None);
         };
-        let space = match path {
-            None => EventSpace::Chat,
-            Some(path) => EventSpace::Workspace {
-                path: path.into(),
-                branch,
-            },
-        };
+        let worktree = path.map(|path| EventWorktree {
+            path: path.into(),
+            branch,
+        });
         Ok(Some(Self {
-            space,
+            worktree,
             repository_id,
             name,
         }))
-    }
-
-    fn kind(&self) -> SpaceKind {
-        self.space.kind()
     }
 
     fn details(
@@ -275,7 +268,7 @@ impl Space {
     ) -> EventDetails {
         EventDetails {
             space_id: id.clone(),
-            space: self.space,
+            worktree: self.worktree,
             repository_id: self.repository_id,
             name: self.name,
             cause,

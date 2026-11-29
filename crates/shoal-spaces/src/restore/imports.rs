@@ -17,7 +17,8 @@ use crate::transfer::Claim;
 use crate::{
     git,
     model::{
-        Head, RefPart, RemovedKind, RemovedSpace, Repository, RestoredSpace, SpaceRef, WorkspaceRef,
+        Head, RefWorktree, RemovedKind, RemovedSpace, Repository, RestoredSpace, SpaceRef,
+        WorkspaceRef,
     },
     time::UnixTime,
 };
@@ -460,19 +461,13 @@ struct Here<'a> {
 }
 
 fn recorded_ref(removed: &RemovedSpace) -> SpaceRef {
-    let part = match removed.workspace() {
-        Some(kept) => RefPart::Workspace {
-            branch: match &kept.head {
-                Head::Branch(branch) => Some(branch.clone()),
-                Head::Commit(_) => None,
-            },
-        },
-        None => RefPart::Chat,
-    };
+    let worktree = removed.workspace().map(|kept| RefWorktree {
+        branch: kept.head.branch().cloned(),
+    });
     SpaceRef {
         id: removed.space_id.clone(),
         name: removed.name.clone(),
-        part,
+        worktree,
     }
 }
 

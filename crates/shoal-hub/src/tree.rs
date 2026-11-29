@@ -12,7 +12,7 @@ use shoal_protocol::{
         routing::ChainedMode,
     },
     list_status::ListStatus,
-    model::{RefPart, SpaceKind, SpaceRef},
+    model::{RefWorktree, SpaceKind, SpaceRef},
     space_names::SpaceName,
 };
 
@@ -162,14 +162,14 @@ impl Hub {
             Ok(Some((_, directory))) => directory.spaces.into_iter().find(|l| l.space.id == parent),
             _ => None,
         };
-        let (name, part) = match listed {
-            Some(listed) => (listed.space.name, part_of(listed.space.kind)),
-            None => (SpaceName::derive(parent.as_str(), "parent"), RefPart::Chat),
+        let (name, worktree) = match listed {
+            Some(listed) => (listed.space.name, worktree_of(listed.space.kind)),
+            None => (SpaceName::derive(parent.as_str(), "parent"), None),
         };
         Ok(Some(SpaceRef {
             id: parent,
             name,
-            part,
+            worktree,
         }))
     }
 
@@ -457,12 +457,9 @@ pub(super) fn takes_children(status: ListStatus) -> bool {
     )
 }
 
-/// What a record of a space of `kind` names of its kind.
-fn part_of(kind: SpaceKind) -> RefPart {
-    match kind {
-        SpaceKind::Workspace => RefPart::Workspace { branch: None },
-        SpaceKind::Chat => RefPart::Chat,
-    }
+/// What a reference to a space of `kind` names of its worktree.
+fn worktree_of(kind: SpaceKind) -> Option<RefWorktree> {
+    kind.has_worktree().then_some(RefWorktree { branch: None })
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_support::migrated;
 use serde_json::Value;
-use shoal_protocol::model::{RefPart, SpaceRef};
+use shoal_protocol::model::{RefWorktree, SpaceRef};
 
 mod triggers;
 
@@ -60,27 +60,27 @@ fn an_event_records_its_space_as_it_is() -> Result<()> {
     };
     assert_eq!(
         (
-            work.space.clone(),
+            work.worktree.clone(),
             work.repository_id.clone(),
             work.name.to_string()
         ),
         (
-            EventSpace::Workspace {
+            Some(EventWorktree {
                 path: "/work".into(),
                 branch: Some("fix".parse()?),
-            },
+            }),
             Some("repo".into()),
             "fix".to_owned()
         )
     );
     assert_eq!((work.cause, work.error.as_deref()), (None, None));
     assert_eq!(
-        (chat.space.clone(), chat.repository_id.clone(), chat.kind()),
         (
-            EventSpace::Chat,
-            None,
-            shoal_protocol::events::EventKind::Removed
-        )
+            chat.worktree.clone(),
+            chat.repository_id.clone(),
+            chat.kind()
+        ),
+        (None, None, shoal_protocol::events::EventKind::Removed)
     );
     assert_eq!(
         (chat.cause, chat.error.as_deref()),
@@ -105,7 +105,7 @@ fn a_chat_leaves_out_what_only_a_workspace_records() -> Result<()> {
     let parent = SpaceRef {
         id: "base".into(),
         name: "api".parse()?,
-        part: RefPart::Workspace { branch: None },
+        worktree: Some(RefWorktree { branch: None }),
     };
     for id in ["chat", "work"] {
         append(db, &id.into(), SpaceEvent::BranchChanged)?;

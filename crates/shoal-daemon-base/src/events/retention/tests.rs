@@ -1,9 +1,7 @@
 use super::*;
 use futures_util::future::BoxFuture;
 use rusqlite::params;
-use shoal_protocol::events::{
-    EventDetails, EventSpace, ShoalEventDetails, ShoalEventKind, SpaceEvent,
-};
+use shoal_protocol::events::{EventDetails, ShoalEventDetails, ShoalEventKind, SpaceEvent};
 use shoal_protocol::test_support;
 use shoal_store::{journal, test_support::seeds};
 use std::path::Path;
@@ -84,7 +82,7 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
                 [],
             )?;
             let chat = EventDetails {
-                space: EventSpace::Chat,
+                worktree: None,
                 ..test_support::workspace_event("chat", "chat", Path::new("/"), SpaceEvent::Removed)
             };
             journal_at(db, &chat, decade)

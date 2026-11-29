@@ -10,7 +10,7 @@ use crate::{
 use shoal_protocol::{
     events::{
         AbsorbEvent, AgentEvent, AlertEvent, BlockerEvent, CommandRanEvent, EventDetails,
-        EventSpace, FileEventKind, GateEvent, HandoffEvent, ItemActivityEvent, ItemEvent,
+        EventWorktree, FileEventKind, GateEvent, HandoffEvent, ItemActivityEvent, ItemEvent,
         JobEndedEvent, LinkEvent, MergeEvent, ReviewEvent, ShoalEventDetails, ShoalEventKind,
         SimulatorEvent, SpaceEvent, ThreadEvent,
     },
@@ -140,7 +140,7 @@ fn event_line(details: &EventDetails) -> (String, String) {
         SpaceEvent::Retained => fixed("Removal failed", error()),
         SpaceEvent::BranchChanged => fixed(
             "Branch changed",
-            (details.space.branch()).map_or_else(|| "detached HEAD".into(), ToString::to_string),
+            (details.branch()).map_or_else(|| "detached HEAD".into(), ToString::to_string),
         ),
         SpaceEvent::BaseChanged { base_workspace } => fixed(
             "Base changed",
@@ -217,15 +217,15 @@ fn converted(details: &EventDetails, handoff: &Option<Box<HandoffEvent>>) -> Str
             handed_over(&handoff.to)
         );
     }
-    match &details.space {
-        EventSpace::Workspace {
+    match &details.worktree {
+        Some(EventWorktree {
             path,
             branch: Some(branch),
-        } => format!("to workspace on {branch} at {}", path.display()),
-        EventSpace::Workspace { path, branch: None } => {
+        }) => format!("to workspace on {branch} at {}", path.display()),
+        Some(EventWorktree { path, branch: None }) => {
             format!("to workspace at {}", path.display())
         }
-        EventSpace::Chat => "to chat".to_owned(),
+        None => "to chat".to_owned(),
     }
 }
 

@@ -4,7 +4,7 @@ use super::super::{
     AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, WorkspaceRef,
     Worktree,
 };
-use super::{RefPart, SpaceKind, SpaceMode, SpaceRef};
+use super::{RefWorktree, SpaceKind, SpaceMode, SpaceRef};
 use crate::config::modes::ModeName;
 use crate::config::permissions::PermissionsConfig;
 use crate::space_names::SpaceName;
@@ -339,12 +339,9 @@ impl<W: WorktreePart> Space<W> {
         SpaceRef {
             id: self.id.clone(),
             name: self.name.clone(),
-            part: match self.worktree() {
-                Some(worktree) => RefPart::Workspace {
-                    branch: worktree.branch().cloned(),
-                },
-                None => RefPart::Chat,
-            },
+            worktree: (self.worktree()).map(|worktree| RefWorktree {
+                branch: worktree.branch().cloned(),
+            }),
         }
     }
 

@@ -8,7 +8,7 @@ use crate::{
         context::Context,
         ui::{self, Acting, Fallback},
     },
-    model::{Located, RefPart, SpaceRef, Workspace, WorkspaceRef},
+    model::{Located, RefWorktree, SpaceRef, Workspace, WorkspaceRef},
     refusal::{Reason, Refusal},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -120,12 +120,12 @@ pub(super) fn render(workspace: &Workspace) {
 
 /// `space` by name, with a workspace's branch when it differs, or as a chat.
 pub(super) fn describe_space(space: &SpaceRef) -> String {
-    match &space.part {
-        RefPart::Chat => format!("{} (chat)", space.name),
-        RefPart::Workspace {
+    match &space.worktree {
+        None => format!("{} (chat)", space.name),
+        Some(RefWorktree {
             branch: Some(branch),
-        } if branch.as_str() != space.name.as_str() => format!("{} ({branch})", space.name),
-        RefPart::Workspace { .. } => space.name.to_string(),
+        }) if branch.as_str() != space.name.as_str() => format!("{} ({branch})", space.name),
+        Some(RefWorktree { .. }) => space.name.to_string(),
     }
 }
 

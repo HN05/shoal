@@ -206,9 +206,11 @@ states!(
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct EventDetails {
     pub space_id: SpaceId,
-    /// What the space was when it recorded the event.
-    #[serde(flatten)]
-    pub space: EventSpace,
+    /// The worktree the space had when it recorded the event, which its
+    /// JSON names in `space_kind`.
+    #[serde(flatten, with = "event_worktree")]
+    #[schemars(with = "event_worktree::Tagged<EventWorktree>")]
+    pub worktree: Option<EventWorktree>,
     /// Null for a chat without a repository.
     pub repository_id: Option<RepositoryId>,
     pub name: SpaceName,
@@ -221,6 +223,19 @@ pub struct EventDetails {
 impl EventDetails {
     pub fn kind(&self) -> EventKind {
         self.event.kind()
+    }
+
+    /// The kind of the space that recorded it.
+    pub fn space_kind(&self) -> SpaceKind {
+        match self.worktree {
+            Some(_) => SpaceKind::Workspace,
+            None => SpaceKind::Chat,
+        }
+    }
+
+    /// A workspace's branch; none for a chat and a detached HEAD.
+    pub fn branch(&self) -> Option<&BranchName> {
+        self.worktree.as_ref()?.branch.as_ref()
     }
 }
 
@@ -447,32 +462,44 @@ impl SpaceEvent {
     }
 }
 
-/// The kind of space that recorded an event, with what only that kind has.
+/// The worktree of the space that recorded an event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "space_kind", rename_all = "snake_case")]
-pub enum EventSpace {
-    Workspace {
-        path: PathBuf,
-        /// Observed branch for branch changes; null for a detached HEAD.
-        branch: Option<BranchName>,
-    },
-    Chat,
+pub struct EventWorktree {
+    pub path: PathBuf,
+    /// Observed branch for branch changes; null for a detached HEAD.
+    pub branch: Option<BranchName>,
 }
 
-impl EventSpace {
-    pub fn kind(&self) -> SpaceKind {
-        match self {
-            Self::Workspace { .. } => SpaceKind::Workspace,
-            Self::Chat => SpaceKind::Chat,
+/// An event's worktree in its JSON: `space_kind`, with the worktree's
+/// fields for a workspace.
+mod event_worktree {
+    use super::EventWorktree;
+    use schemars::JsonSchema;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    /// The schema of an event's worktree beside its other fields.
+    #[derive(Serialize, Deserialize, JsonSchema)]
+    #[serde(tag = "space_kind", rename_all = "snake_case")]
+    pub(super) enum Tagged<T> {
+        Workspace(T),
+        Chat,
+    }
+
+    pub fn serialize<S: Serializer>(
+        worktree: &Option<EventWorktree>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        match worktree {
+            Some(worktree) => Tagged::Workspace(worktree).serialize(s),
+            None => Tagged::<&EventWorktree>::Chat.serialize(s),
         }
     }
 
-    /// A workspace's branch; none for a chat and a detached HEAD.
-    pub fn branch(&self) -> Option<&BranchName> {
-        match self {
-            Self::Workspace { branch, .. } => branch.as_ref(),
-            Self::Chat => None,
-        }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<EventWorktree>, D::Error> {
+        Ok(match Tagged::<EventWorktree>::deserialize(d)? {
+            Tagged::Workspace(worktree) => Some(worktree),
+            Tagged::Chat => None,
+        })
     }
 }
 

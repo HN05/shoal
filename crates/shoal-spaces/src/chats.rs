@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     fsutil::off_runtime,
-    model::{RefPart, Repository, Space, SpaceLinks, SpaceRef, Workdir, Workspace, WorkspaceRef},
+    model::{Repository, Space, SpaceLinks, SpaceRef, Workdir, Workspace, WorkspaceRef},
     {events, spaces, store},
 };
 use shoal_core::tmp_dirs;
@@ -288,7 +288,7 @@ impl Spaces {
                         Ok(SpaceRef {
                             id: row.get(0)?,
                             name: row.get(1)?,
-                            part: RefPart::Chat,
+                            worktree: None,
                         })
                     })?
                     .collect::<rusqlite::Result<_>>()?)

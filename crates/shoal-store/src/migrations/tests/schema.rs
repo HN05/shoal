@@ -261,11 +261,7 @@ fn renames_threads_and_children_reach_their_spaces_logs() -> Result<()> {
                 SpaceEvent::Renamed => Some(format!(
                     "{} {}",
                     event.name,
-                    event
-                        .space
-                        .branch()
-                        .map(ToString::to_string)
-                        .unwrap_or_default()
+                    event.branch().map(ToString::to_string).unwrap_or_default()
                 )),
                 SpaceEvent::ThreadOpened { thread }
                 | SpaceEvent::ThreadPosted { thread }
