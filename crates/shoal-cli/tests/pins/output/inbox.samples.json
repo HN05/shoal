@@ -2735,6 +2735,14 @@
             "space_number": 18
           }
         ],
+        "unfinished": {
+          "branch": "3814-pin-json",
+          "pr": "https://git.example.com/owner/repo/pulls/14",
+          "stack": [
+            "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca"
+          ],
+          "started_at": 1795900000
+        },
         "unsent_since": 11
       }
     }
@@ -3633,7 +3641,11 @@
         "number": 13,
         "reported_at": 1795900600,
         "resumable": "failed_launch",
-        "status": "ready"
+        "status": "ready",
+        "unfinished": {
+          "branch": "fix-login",
+          "started_at": 1795900060
+        }
       }
     }
   ],

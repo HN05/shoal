@@ -37,6 +37,7 @@
         "blockers_changed",
         "space_absorbed",
         "base_changed",
+        "branches_conflict",
         "item_activity",
         "queue_started",
         "queue_failed",

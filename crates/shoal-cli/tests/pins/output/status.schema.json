@@ -3071,6 +3071,16 @@
           },
           "type": "array"
         },
+        "unfinished": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnfinishedBranch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "unsent_since": {
           "anyOf": [
             {
@@ -6791,6 +6801,33 @@
         "attempt",
         "due_at",
         "delivered"
+      ],
+      "type": "object"
+    },
+    "UnfinishedBranch": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "pr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stack": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        },
+        "started_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "branch",
+        "started_at"
       ],
       "type": "object"
     },

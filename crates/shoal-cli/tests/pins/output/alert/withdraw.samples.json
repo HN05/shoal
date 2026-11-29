@@ -342,6 +342,15 @@
     "seq": 1037
   },
   {
+    "created_at": 1795902040,
+    "id": 37,
+    "kind": "branches_conflict",
+    "message": "message 34",
+    "read": true,
+    "sender": "space",
+    "seq": 1037
+  },
+  {
     "created_at": 1795902100,
     "id": 38,
     "kind": "item_activity",
