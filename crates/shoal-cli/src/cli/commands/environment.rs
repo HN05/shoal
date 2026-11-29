@@ -49,7 +49,7 @@ async fn export(ctx: &CommandContext<EnvArgs>, space: SpaceSelector) -> Result<(
         .send(&ctx.paths)
         .await?;
     values.insert(crate::env::SCOPE_TOKEN.into(), token.expose().into());
-    ctx.show(&values, |values| {
+    ctx.show(values, |values| {
         for (name, value) in values {
             outln!("{name}={value}");
         }

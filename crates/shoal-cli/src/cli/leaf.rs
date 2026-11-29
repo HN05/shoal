@@ -20,6 +20,12 @@ pub(in crate::cli) trait LeafCommand {
 pub(in crate::cli) type Printed<C> = <<C as LeafCommand>::Output as Output>::Owned;
 
 /// A leaf command that prints `T`, which converts into what it prints.
-pub(in crate::cli) trait Prints<T>: LeafCommand {}
+pub(in crate::cli) trait Prints<T>: LeafCommand {
+    fn printed(value: T) -> Printed<Self>;
+}
 
-impl<C: LeafCommand, T: Into<Printed<C>>> Prints<T> for C {}
+impl<C: LeafCommand, T: Into<Printed<C>>> Prints<T> for C {
+    fn printed(value: T) -> Printed<C> {
+        value.into()
+    }
+}

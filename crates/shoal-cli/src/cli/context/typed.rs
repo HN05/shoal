@@ -9,7 +9,7 @@ use crate::{
         leaf::{LeafCommand, Printed, Prints},
         output::{Palette, Style},
     },
-    client::output::{self, Output},
+    client::output,
 };
 
 /// The context of the leaf command `C`. Its printing accepts only what
@@ -39,12 +39,12 @@ impl<C> Deref for CommandContext<C> {
 }
 
 impl<C: LeafCommand> CommandContext<C> {
-    pub fn emit<T: Output>(&self, message: &str, value: T) -> Result<()>
+    pub fn emit<T>(&self, message: &str, value: T) -> Result<()>
     where
-        C: Prints<T::Owned>,
+        C: Prints<T>,
     {
         match self.json {
-            true => outln!("{}", output::json_read_as::<Printed<C>>(&value)?),
+            true => outln!("{}", printed::<C, T>(value)?),
             false => outln!("{message}"),
         }
         Ok(())
@@ -53,21 +53,26 @@ impl<C: LeafCommand> CommandContext<C> {
     /// Style a human-facing outcome without changing its machine-readable
     /// value. It shadows [`Context::emit_styled`], as `emit` and `show` shadow
     /// theirs, so no untyped printing is reachable by method call.
-    pub fn emit_styled<T: Output>(&self, style: Style, message: &str, value: T) -> Result<()>
+    pub fn emit_styled<T>(&self, style: Style, message: &str, value: T) -> Result<()>
     where
-        C: Prints<T::Owned>,
+        C: Prints<T>,
     {
         self.emit(&Palette::stdout(self.json).paint(style, message), value)
     }
 
-    pub fn show<T: Output>(&self, value: &T, text: impl FnOnce(&T)) -> Result<()>
+    pub fn show<T>(&self, value: T, text: impl FnOnce(&T)) -> Result<()>
     where
-        C: Prints<T::Owned>,
+        C: Prints<T>,
     {
         match self.json {
-            true => outln!("{}", output::json_read_as::<Printed<C>>(value)?),
-            false => text(value),
+            true => outln!("{}", printed::<C, T>(value)?),
+            false => text(&value),
         }
         Ok(())
     }
+}
+
+/// `value` as the JSON line `C` prints for it.
+fn printed<C: Prints<T>, T>(value: T) -> Result<String> {
+    Ok(output::json_read_as::<Printed<C>>(&C::printed(value))?)
 }

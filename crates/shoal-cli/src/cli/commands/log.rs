@@ -115,7 +115,7 @@ impl<'a> Printer<'a> {
     fn print(&mut self, entry: &LogEntry) -> Result<()> {
         self.last = Some(entry.id());
         let ctx = self.ctx;
-        ctx.show(entry, |entry| self.print_text(entry))
+        ctx.show(entry.clone(), |entry| self.print_text(entry))
     }
 
     fn print_text(&mut self, entry: &LogEntry) {

@@ -23,7 +23,7 @@ pub(super) async fn run(
         let Some(item) = next else {
             return Ok(0);
         };
-        ctx.show(&item, |item| match item {
+        ctx.show(item, |item| match item {
             EventItem::Event(event) => {
                 outln!(
                     "{} {} {}",

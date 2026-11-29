@@ -85,11 +85,11 @@ async fn show_request(
 ) -> Result<i32> {
     if ctx.interactive_output() && request.status == DecisionStatus::Pending {
         if let Some(decided) = prompt_decision(ctx, request).await? {
-            ctx.emit(&decided_message(&decided), &*decided)?;
+            ctx.emit(&decided_message(&decided), *decided)?;
         }
         return Ok(0);
     }
-    ctx.show(&*request, |request| print_details(ctx, request))?;
+    ctx.show(*request, |request| print_details(ctx, request))?;
     Ok(0)
 }
 
@@ -282,7 +282,7 @@ async fn decide(
         }
     };
     let decided = submit(ctx, number, approve, shown, details).await?;
-    ctx.emit(&decided_message(&decided), &*decided)?;
+    ctx.emit(&decided_message(&decided), *decided)?;
     Ok(0)
 }
 
@@ -305,7 +305,7 @@ pub(super) async fn decide_listed(
         })
         .with_context(|| format!("approval request {number} changed since it was listed"))?;
     if let Some(decided) = prompt_decision(ctx, Box::new(request)).await? {
-        ctx.emit(&decided_message(&decided), &decided)?;
+        ctx.emit(&decided_message(&decided), *decided)?;
     }
     Ok(0)
 }
@@ -359,7 +359,7 @@ async fn escalate(
     };
     ctx.emit(
         &format!("Passed approval {} to {decider}", request.number),
-        &*request,
+        *request,
     )?;
     Ok(0)
 }
@@ -379,7 +379,7 @@ pub(super) async fn withdraw<C: Prints<ApprovalRequest>>(
 ) -> Result<i32> {
     let space = numbered(ctx, number).await?.space_id;
     let request = approvals::withdraw(&ctx.paths, SpaceSelector::id(&space), number).await?;
-    ctx.emit(&outcome(&request), &*request)?;
+    ctx.emit(&outcome(&request), *request)?;
     Ok(0)
 }
 
@@ -388,7 +388,7 @@ async fn list(ctx: &CommandContext<ApprovalsArgs>, space: Option<SpaceSelector>)
     if ctx.interactive_output() && !requests.is_empty() {
         return picker::pick_and_open(ctx, space, requests).await;
     }
-    ctx.show(&requests, |requests| {
+    ctx.show(requests, |requests| {
         for request in requests {
             print_request(request);
         }

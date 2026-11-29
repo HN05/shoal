@@ -59,7 +59,7 @@ pub(in crate::cli::commands) async fn decide_row(
         ProposalDecision::default(),
     )
     .await?;
-    ctx.emit(&decided_message(&decided), &*decided)?;
+    ctx.emit(&decided_message(&decided), *decided)?;
     Ok(0)
 }
 
