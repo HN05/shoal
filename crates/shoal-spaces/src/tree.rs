@@ -9,82 +9,19 @@ use shoal_store::Write;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{
-    model::{Repository, Space, SpaceRef, Workspace},
-    protocol::CopySource,
-    state::WorkspaceState,
-};
+use crate::{model::SpaceRef, state::WorkspaceState};
 use reads::{TAKEN_FIRST, taken};
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
     parent_id, parent_ids, receiver_from, receiving_paths, removal_depth, subtree_query,
     with_agents,
 };
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::tree::space_ref;
 pub use shoal_store::tree::{
     OwnAgents, Receiver, TrackedAgents, coordinator_of, first_absent_above, subtree,
 };
 
 impl Spaces {
-    /// Leaves out what `options` say.
-    pub async fn create_child(
-        &self,
-        daemon: &dyn Daemon,
-        parent: &SpaceSelector,
-        name: String,
-        base: Option<String>,
-        options: crate::protocol::CreationOptions,
-    ) -> Result<Workspace> {
-        let (parent, repo) = self.child_parent(daemon, parent, None).await?;
-        let (repo, git) = daemon
-            .lock_repository(crate::repository::Selector::from(&repo.id))
-            .await?;
-        crate::git::check_branch_name(&name)?;
-        let branch = self.available_branch(&repo, &name).await?;
-        self.create_branch_workspace(
-            daemon,
-            &repo,
-            name,
-            branch,
-            super::workspace::creation::WorkspaceSource::New {
-                base,
-                parent: Some(parent.id),
-            },
-            super::workspace::NewWorkspace {
-                options,
-                ..Default::default()
-            },
-            git,
-        )
-        .await
-    }
-
-    /// Returns the repository the child goes in: the parent's own, or for a
-    /// chat without one that of the workspace `copy` copies. A child on a
-    /// branch of such a chat names none.
-    pub async fn child_parent(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-        copy: Option<&CopySource>,
-    ) -> Result<(Space, Repository)> {
-        let parent = self.space(selector).await?;
-        let repository = match (&parent.repository_id, copy) {
-            (Some(own), _) => own.clone(),
-            (None, Some(copy)) => self.copied_repository(copy).await?,
-            (None, None) => bail!(
-                "{} belongs to no repository to create a child workspace in; create it below \
-                 a space of the child's repository, or copy a workspace with --copy",
-                parent.label()
-            ),
-        };
-        let repository = daemon
-            .repository(crate::repository::Selector::from(repository))
-            .await?;
-        Ok((parent, repository))
-    }
-
     pub async fn within_subtree(&self, ancestor: &SpaceId, id: &SpaceId) -> Result<bool> {
         let (ancestor, id) = (ancestor.to_owned(), id.to_owned());
         self.store
@@ -271,7 +208,6 @@ pub fn place_below(
 }
 
 pub mod move_up;
-mod parents;
 mod reads;
 
 #[cfg(test)]

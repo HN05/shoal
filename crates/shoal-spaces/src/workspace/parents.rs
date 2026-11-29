@@ -2,20 +2,79 @@
 //! whose agent opened it, or the user when it was opened outside any.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
-use super::super::workspace::NewWorkspace;
+use super::NewWorkspace;
 use crate::{
-    model::{OpenedWorkspace, SpaceKind, Workspace},
+    model::{OpenedWorkspace, Repository, Space, SpaceKind, Workspace},
+    protocol::CopySource,
     {removing::Removing, scope::Caller, spaces},
 };
 use shoal_core::launches::SpaceRepository;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
+    /// Leaves out what `options` say.
+    pub async fn create_child(
+        &self,
+        daemon: &dyn Daemon,
+        parent: &SpaceSelector,
+        name: String,
+        base: Option<String>,
+        options: crate::protocol::CreationOptions,
+    ) -> Result<Workspace> {
+        let (parent, repo) = self.child_parent(daemon, parent, None).await?;
+        let (repo, git) = daemon
+            .lock_repository(crate::repository::Selector::from(&repo.id))
+            .await?;
+        crate::git::check_branch_name(&name)?;
+        let branch = self.available_branch(&repo, &name).await?;
+        self.create_branch_workspace(
+            daemon,
+            &repo,
+            name,
+            branch,
+            super::creation::WorkspaceSource::New {
+                base,
+                parent: Some(parent.id),
+            },
+            NewWorkspace {
+                options,
+                ..Default::default()
+            },
+            git,
+        )
+        .await
+    }
+
+    /// Returns the repository the child goes in: the parent's own, or for a
+    /// chat without one that of the workspace `copy` copies. A child on a
+    /// branch of such a chat names none.
+    pub async fn child_parent(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        copy: Option<&CopySource>,
+    ) -> Result<(Space, Repository)> {
+        let parent = self.space(selector).await?;
+        let repository = match (&parent.repository_id, copy) {
+            (Some(own), _) => own.clone(),
+            (None, Some(copy)) => self.copied_repository(copy).await?,
+            (None, None) => bail!(
+                "{} belongs to no repository to create a child workspace in; create it below \
+                 a space of the child's repository, or copy a workspace with --copy",
+                parent.label()
+            ),
+        };
+        let repository = daemon
+            .repository(crate::repository::Selector::from(repository))
+            .await?;
+        Ok((parent, repository))
+    }
+
     /// Gives it to the user when it was opened outside a space or the parent
     /// is gone. A workspace split from another stays below it.
     pub async fn assign_parent(
@@ -143,7 +202,7 @@ impl Spaces {
         }
         self.store
             .read(move |db| {
-                super::ready_parent(db, repository.as_ref(), &parent)?;
+                crate::tree::ready_parent(db, repository.as_ref(), &parent)?;
                 Ok(())
             })
             .await
@@ -209,7 +268,7 @@ fn assign(
         !crate::store::lifecycle::in_state(tx, workspace, crate::state::WorkspaceState::Removing)?,
         "the workspace is being removed"
     );
-    let current = super::parent_id(tx, workspace)?;
+    let current = crate::tree::parent_id(tx, workspace)?;
     if parent.is_some() && parent == current.as_ref() {
         return Ok(());
     }
@@ -240,9 +299,9 @@ fn assign(
                     [workspace],
                     |row| row.get(0),
                 )?;
-                super::place_below(tx, Some(&repository), workspace, parent)?;
+                crate::tree::place_below(tx, Some(&repository), workspace, parent)?;
             }
-            None => super::set_parent(tx, workspace, None)?,
+            None => crate::tree::set_parent(tx, workspace, None)?,
         }
     }
     Ok(())
