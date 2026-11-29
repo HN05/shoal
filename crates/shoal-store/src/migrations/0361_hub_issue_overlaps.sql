@@ -9,3 +9,13 @@ CREATE TABLE hub_issue_overlaps (
     attempted_at INTEGER NOT NULL,
     PRIMARY KEY(url, first_id, second_id)
 );
+
+-- Each recipient a pair's alert reached, so a retried pair alerts only
+-- those it has not.
+CREATE TABLE hub_issue_overlap_deliveries (
+    url TEXT NOT NULL,
+    first_id TEXT NOT NULL,
+    second_id TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    PRIMARY KEY(url, first_id, second_id, recipient)
+);

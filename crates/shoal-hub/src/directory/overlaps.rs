@@ -58,7 +58,24 @@ impl Hub {
         let machines = self.local_hub_overview(daemon).await?.members;
         let own = self.own_member().await?;
         for overlap in overlaps {
-            if self.tell_pair(daemon, &own, &overlap, &machines).await {
+            let pending = deliveries(&overlap, &machines);
+            let key = overlap.clone();
+            let delivered = (self.store).read(move |db| delivered(db, &key)).await?;
+            let mut all = true;
+            for delivery in pending {
+                if delivered.contains(&delivery.recipient) {
+                    continue;
+                }
+                let went = self.deliver(daemon, &own, delivery.told).await;
+                if went {
+                    let (overlap, recipient) = (overlap.clone(), delivery.recipient);
+                    (self.store)
+                        .write(move |tx| record_delivered(tx, &overlap, &recipient))
+                        .await?;
+                }
+                all &= went;
+            }
+            if all {
                 (self.store)
                     .write(move |tx| record_told(tx, &overlap))
                     .await?;
@@ -67,72 +84,17 @@ impl Hub {
         Ok(())
     }
 
-    /// Tell both spaces of `overlap` and whoever coordinates them; whether
-    /// every delivery went or waits at the hub.
-    async fn tell_pair(
-        &self,
-        daemon: &dyn Daemon,
-        own: &MemberId,
-        overlap: &Overlap,
-        machines: &[Member],
-    ) -> bool {
-        let (reported, other) = (&overlap.reported, &overlap.other);
-        let (mine, theirs) = (
-            worker(&reported.listed, machines),
-            worker(&other.listed, machines),
-        );
-        let url = &overlap.url;
-        let told = [
-            told_space(
-                &reported.listed,
-                format!("{theirs} also works {url}; the hub found both."),
-            ),
-            told_space(
-                &other.listed,
-                format!("{mine} also works {url}; the hub found both."),
-            ),
-        ];
-        let mut delivered = true;
-        for told in told {
-            delivered &= self.tell_overlap(daemon, own, told).await;
+    /// Hand `told` on: to the user, or routed from the hub's own machine,
+    /// which holds it for a machine that is offline; whether it went or
+    /// waits.
+    async fn deliver(&self, daemon: &dyn Daemon, own: &MemberId, told: Telling) -> bool {
+        match told {
+            Telling::User { about, message } => {
+                (self.notify(daemon, about, AlertKind::IssueShared, message)).await;
+                true
+            }
+            Telling::Routed(told) => self.tell_overlap(daemon, own, told).await,
         }
-        let pair = format!("{mine} and {theirs} both work {url}; the hub found both.");
-        delivered &= self
-            .tell_coordinator(daemon, own, reported, pair.clone())
-            .await;
-        if reported.coordinator != other.coordinator {
-            delivered &= self.tell_coordinator(daemon, own, other, pair).await;
-        }
-        delivered
-    }
-
-    /// Tell whoever coordinates `party` `message`: the agent of its
-    /// coordinator, or else the user; whether it went.
-    async fn tell_coordinator(
-        &self,
-        daemon: &dyn Daemon,
-        own: &MemberId,
-        party: &Party,
-        message: String,
-    ) -> bool {
-        let space = &party.listed.space;
-        let Some(coordinator) = &party.coordinator else {
-            let about = About::space(&space.name, &space.id);
-            self.notify(daemon, about, AlertKind::IssueShared, message)
-                .await;
-            return true;
-        };
-        let told = Told {
-            above: coordinator.clone(),
-            about: Some(ToldAbout {
-                space: space.id.clone(),
-                name: space.name.clone(),
-            }),
-            for_user: true,
-            exact: false,
-            record: alert(message),
-        };
-        self.tell_overlap(daemon, own, told).await
     }
 
     /// Route `told` from the hub's own machine, which holds it for a machine
@@ -146,6 +108,77 @@ impl Hub {
                 false
             }
         }
+    }
+}
+
+/// One alert of an [`Overlap`], with the recipient its delivery records.
+struct Delivery {
+    recipient: String,
+    told: Telling,
+}
+
+/// How an alert reaches its recipient.
+enum Telling {
+    User { about: About, message: String },
+    Routed(Told),
+}
+
+/// The alerts of `overlap`: each space's own, and the pair's for whoever
+/// coordinates each, once where they share one, naming machines by
+/// `machines`.
+fn deliveries(overlap: &Overlap, machines: &[Member]) -> Vec<Delivery> {
+    let (reported, other) = (&overlap.reported, &overlap.other);
+    let (mine, theirs) = (
+        worker(&reported.listed, machines),
+        worker(&other.listed, machines),
+    );
+    let url = &overlap.url;
+    let space = |party: &Party, message: String| Delivery {
+        recipient: format!("space {}", party.listed.space.id),
+        told: Telling::Routed(told_space(&party.listed, message)),
+    };
+    let pair = format!("{mine} and {theirs} both work {url}; the hub found both.");
+    let mut deliveries = vec![
+        space(
+            reported,
+            format!("{theirs} also works {url}; the hub found both."),
+        ),
+        space(
+            other,
+            format!("{mine} also works {url}; the hub found both."),
+        ),
+        coordinator(reported, pair.clone()),
+    ];
+    if reported.coordinator != other.coordinator {
+        deliveries.push(coordinator(other, pair));
+    }
+    deliveries
+}
+
+/// The pair's alert `message` for whoever coordinates `party`: the agent of
+/// its coordinator, or else the user.
+fn coordinator(party: &Party, message: String) -> Delivery {
+    let space = &party.listed.space;
+    let Some(coordinator) = &party.coordinator else {
+        let about = About::space(&space.name, &space.id);
+        return Delivery {
+            recipient: "user".to_owned(),
+            told: Telling::User { about, message },
+        };
+    };
+    let told = Told {
+        above: coordinator.clone(),
+        about: Some(ToldAbout {
+            space: space.id.clone(),
+            name: space.name.clone(),
+        }),
+        for_user: true,
+        exact: false,
+        record: alert(message),
+    };
+    Delivery {
+        recipient: format!("coordinator {coordinator}"),
+        told: Telling::Routed(told),
     }
 }
 
@@ -332,6 +365,33 @@ fn forget(tx: &Write<'_>, url: &str, first: &SpaceId, second: &SpaceId) -> Resul
     tx.execute(
         "DELETE FROM hub_issue_overlaps WHERE url=?1 AND first_id=?2 AND second_id=?3",
         params![url, first, second],
+    )?;
+    tx.execute(
+        "DELETE FROM hub_issue_overlap_deliveries WHERE url=?1 AND first_id=?2 AND second_id=?3",
+        params![url, first, second],
+    )?;
+    Ok(())
+}
+
+/// The recipients the pair of `overlap` reached.
+fn delivered(db: &Connection, overlap: &Overlap) -> Result<HashSet<String>> {
+    let (first, second) = pair(overlap);
+    Ok(db
+        .prepare(
+            "SELECT recipient FROM hub_issue_overlap_deliveries
+                WHERE url=?1 AND first_id=?2 AND second_id=?3",
+        )?
+        .query_map(params![overlap.url, first, second], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Record that `recipient` received its alert of `overlap`.
+fn record_delivered(tx: &Write<'_>, overlap: &Overlap, recipient: &str) -> Result<()> {
+    let (first, second) = pair(overlap);
+    tx.execute(
+        "INSERT OR IGNORE INTO hub_issue_overlap_deliveries(url,first_id,second_id,recipient)
+            VALUES (?1,?2,?3,?4)",
+        params![overlap.url, first, second, recipient],
     )?;
     Ok(())
 }

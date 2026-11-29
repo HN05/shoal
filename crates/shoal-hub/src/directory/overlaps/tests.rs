@@ -5,7 +5,9 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::directory::Listed;
 use shoal_store::test_support::migrated;
 
-use super::{Overlap, RETRY_AFTER, due_overlaps, record_told};
+use super::{
+    Overlap, RETRY_AFTER, delivered, deliveries, due_overlaps, record_delivered, record_told,
+};
 use crate::time::UnixTime;
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
@@ -148,4 +150,50 @@ fn each_side_takes_the_nearest_space_above_with_an_agent_as_its_coordinator() {
     let lead = Some(SpaceId::from("lead".to_owned()));
     assert_eq!(overlaps[0].reported.coordinator, lead);
     assert_eq!(overlaps[0].other.coordinator, lead);
+}
+
+/// The recipients of `overlap`'s alerts.
+fn recipients(overlap: &Overlap) -> Vec<String> {
+    (deliveries(overlap, &[]).into_iter())
+        .map(|delivery| delivery.recipient)
+        .collect()
+}
+
+#[test]
+fn a_shared_coordinator_is_one_recipient_of_the_pair() {
+    let mut db = migrated().unwrap();
+    let spaces = [
+        with_agent("laptop", "lead", None),
+        listed("laptop", "a", Some("lead"), &[ISSUE]),
+        listed("desktop", "b", Some("lead"), &[ISSUE]),
+    ];
+
+    let overlaps = found(&mut db, &spaces, &["a"]);
+
+    assert_eq!(
+        recipients(&overlaps[0]),
+        ["space a", "space b", "coordinator lead"]
+    );
+}
+
+#[test]
+fn a_recipient_that_received_its_alert_is_left_out_of_a_retry() {
+    let mut db = migrated().unwrap();
+    let spaces = [
+        listed("laptop", "a", None, &[ISSUE]),
+        listed("desktop", "b", None, &[ISSUE]),
+    ];
+    let overlaps = found(&mut db, &spaces, &["a"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    record_delivered(&tx, &overlaps[0], "space a").unwrap();
+    tx.commit().unwrap();
+
+    let late = UnixTime::now() + RETRY_AFTER * 2;
+    let retried = due(&mut db, &spaces, &[], late);
+
+    let done = delivered(&db, &retried[0]).unwrap();
+    let outstanding: Vec<_> = (recipients(&retried[0]).into_iter())
+        .filter(|recipient| !done.contains(recipient))
+        .collect();
+    assert_eq!(outstanding, ["space b", "user"]);
 }
