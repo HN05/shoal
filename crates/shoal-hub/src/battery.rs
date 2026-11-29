@@ -3,7 +3,7 @@
 //! such as a mouse.
 use std::sync::OnceLock;
 
-use shoal_protocol::hub::sleep::Power;
+use shoal_protocol::hub::dark::Power;
 
 /// Whether this machine has a battery, read once.
 pub(crate) fn present() -> bool {

@@ -49,10 +49,10 @@ fn kept(spaces: &[(&str, Option<&str>)]) -> HashMap<SpaceId, Continuation> {
         .collect()
 }
 
-fn sleeper(lags: &[(&str, Option<UnixTime>)]) -> Sleeper {
-    Sleeper {
+fn dark_machine(lags: &[(&str, Option<UnixTime>)]) -> DarkMachine {
+    DarkMachine {
         member: MemberId::from("laptop".to_owned()),
-        asleep_at: UnixTime::from_seconds(10_000),
+        dark_at: UnixTime::from_seconds(10_000),
         lags: (lags.iter())
             .map(|(space, since)| (id(space), *since))
             .collect(),
@@ -86,13 +86,13 @@ fn a_space_with_work_goes_and_an_idle_one_stays_until_an_update_waits_for_it() {
         ("elsewhere", None),
     ]);
     let held = HashSet::from([id("told")]);
-    let groups = movable(&directory, &sleeper(&[]), &kept, &held);
+    let groups = movable(&directory, &dark_machine(&[]), &kept, &held);
     assert_eq!(moved(groups), [["queued"], ["told"], ["working"]]);
 }
 
 #[test]
 fn a_package_that_lags_too_far_or_by_an_unknown_time_keeps_its_space() {
-    let asleep_at = sleeper(&[]).asleep_at;
+    let dark_at = dark_machine(&[]).dark_at;
     let directory = Directory {
         spaces: ["current", "behind", "far", "unknown"]
             .map(|space| listed("laptop", space, json!({"agent_state": "working"})))
@@ -105,9 +105,9 @@ fn a_package_that_lags_too_far_or_by_an_unknown_time_keeps_its_space() {
         ("far", None),
         ("unknown", None),
     ]);
-    let lags = sleeper(&[
-        ("behind", Some(asleep_at - Duration::from_secs(14 * 60))),
-        ("far", Some(asleep_at - LAG_LIMIT)),
+    let lags = dark_machine(&[
+        ("behind", Some(dark_at - Duration::from_secs(14 * 60))),
+        ("far", Some(dark_at - LAG_LIMIT)),
         ("unknown", None),
     ]);
     let groups = movable(&directory, &lags, &kept, &HashSet::new());
@@ -136,10 +136,10 @@ fn a_chat_in_a_worktree_goes_after_its_workspace_and_only_with_it() {
         ("plan-chat", Some("plan")),
     ]);
     // The chat's work takes its workspace along.
-    let groups = movable(&directory, &sleeper(&[]), &kept, &HashSet::new());
+    let groups = movable(&directory, &dark_machine(&[]), &kept, &HashSet::new());
     assert_eq!(moved(groups), [["fix", "fix-chat"], ["plan", "plan-chat"]]);
     // A chat whose package lags too far keeps its workspace too.
-    let lagging = sleeper(&[("plan-chat", None)]);
+    let lagging = dark_machine(&[("plan-chat", None)]);
     let groups = movable(&directory, &lagging, &kept, &HashSet::new());
     assert_eq!(moved(groups), [["fix", "fix-chat"]]);
 }
@@ -154,7 +154,7 @@ fn a_space_without_a_start_or_a_package_stays() {
     };
     let mut kept = kept(&[("started", None), ("unstarted", None)]);
     kept.get_mut(&id("unstarted")).unwrap().start = None;
-    let groups = movable(&directory, &sleeper(&[]), &kept, &HashSet::new());
+    let groups = movable(&directory, &dark_machine(&[]), &kept, &HashSet::new());
     assert_eq!(moved(groups), [["started"]]);
 }
 
@@ -213,10 +213,10 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
 
 #[test]
 fn a_space_no_machine_could_take_is_tried_again() {
-    let sleeps = Sleeps::default();
+    let dark = DarkMachines::default();
     let (desk, fix) = (MemberId::from("desk".to_owned()), id("fix"));
-    assert!(sleeps.try_once(&desk, &fix));
-    assert!(!sleeps.try_once(&desk, &fix));
-    sleeps.try_again(&desk, std::slice::from_ref(&fix));
-    assert!(sleeps.try_once(&desk, &fix));
+    assert!(dark.try_once(&desk, &fix));
+    assert!(!dark.try_once(&desk, &fix));
+    dark.try_again(&desk, std::slice::from_ref(&fix));
+    assert!(dark.try_once(&desk, &fix));
 }

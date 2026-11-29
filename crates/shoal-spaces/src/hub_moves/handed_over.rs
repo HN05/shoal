@@ -37,7 +37,7 @@ impl Spaces {
             ImportedMove::Failed { error } => {
                 let left = match departure {
                     Departure::HandedOver => format!("which machine {from} handed over"),
-                    Departure::Slept => {
+                    Departure::WentDark => {
                         format!("which the hub took over from machine {from} as it slept")
                     }
                 };

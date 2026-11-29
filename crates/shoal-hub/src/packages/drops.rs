@@ -59,8 +59,8 @@ impl Hub {
     /// spaces had something to do, and was not alerted for that drop yet.
     async fn alert_drops(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
         let directory = self.local_directory(daemon).await?;
-        let asleep = self.store.read(super::sleeps::asleep_members).await?;
-        for (machine, dropped_at) in dropped(&directory, now, &asleep) {
+        let dark = self.store.read(super::dark::dark_members).await?;
+        for (machine, dropped_at) in dropped(&directory, now, &dark) {
             let id = machine.id.clone();
             let held = self.store.read(move |tx| held(tx, &id, dropped_at)).await?;
             let busy = busy_spaces(&directory, &machine.id, &held.spaces);
@@ -74,8 +74,8 @@ impl Hub {
             let id = machine.id.clone();
             let kept = self.store.read(move |tx| packaged(tx, &id)).await?;
             let away = now.duration_since(dropped_at);
-            let slept = asleep.contains(&machine.id);
-            let away = (dropped_at, away, slept);
+            let went_dark = dark.contains(&machine.id);
+            let away = (dropped_at, away, went_dark);
             let message = drop_message(machine, away, (&busy, &kept), held.others);
             (self.notify(
                 daemon,
@@ -106,18 +106,18 @@ impl Hub {
 
 /// The machines of `directory` that have been unreachable for
 /// [`UNREACHABLE_FOR`] at `now`, each with when the hub last saw it: the
-/// intermittent ones, and any that announced its sleep, as `asleep` lists,
+/// intermittent ones, and any that went dark, as `dark` lists,
 /// whose spaces the hub could not take over.
 fn dropped<'a>(
     directory: &'a Directory,
     now: UnixTime,
-    asleep: &HashSet<MemberId>,
+    dark: &HashSet<MemberId>,
 ) -> Vec<(&'a Member, UnixTime)> {
     (directory.machines.iter())
         .filter(|machine| !machine.hub && !machine.connected)
         .filter(|machine| {
             let availability = machine.availability.map(|told| told.availability);
-            availability == Some(Availability::Intermittent) || asleep.contains(&machine.id)
+            availability == Some(Availability::Intermittent) || dark.contains(&machine.id)
         })
         .filter_map(|machine| Some((machine, machine.last_seen?)))
         .filter(|(_, seen)| now.duration_since(*seen) >= UNREACHABLE_FOR)
@@ -169,15 +169,15 @@ pub(super) fn had_work(listed: &Listed, held: &HashSet<SpaceId>) -> bool {
 
 /// The alert that `machine` dropped while its `busy` spaces had something
 /// to do. It names when the machine was last seen and how long it has been
-/// away, whether it `slept`, the packages the hub `kept`, and the `others`
+/// away, whether it `went_dark`, the packages the hub `kept`, and the `others`
 /// requests that wait for it.
 fn drop_message(
     machine: &Member,
-    (dropped_at, away, slept): (UnixTime, Duration, bool),
+    (dropped_at, away, went_dark): (UnixTime, Duration, bool),
     (busy, kept): (&[&Listed], &HashMap<SpaceId, UnixTime>),
     others: usize,
 ) -> String {
-    let mut message = match slept {
+    let mut message = match went_dark {
         true => format!(
             "Machine {} has slept for {}, and the hub could not take these of its spaces over to another machine.",
             machine.name,

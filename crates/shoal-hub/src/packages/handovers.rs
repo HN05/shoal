@@ -321,7 +321,7 @@ impl Hub {
                 format!("which machine {from} handed over"),
                 format!("where shoal resume {id} continues it once that machine is back"),
             ),
-            Departure::Slept => (
+            Departure::WentDark => (
                 format!("which the hub took over from machine {from} as it slept"),
                 "where it goes on once that machine wakes".to_owned(),
             ),

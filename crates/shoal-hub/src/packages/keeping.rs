@@ -196,7 +196,7 @@ impl Hub {
         let recorded = (self.store)
             .write(move |tx| {
                 record(tx, (&member, &space), (built_at, size), &continuation)?;
-                super::sleeps::caught_up(tx, &member, &space, arrived_at)
+                super::dark::caught_up(tx, &member, &space, arrived_at)
             })
             .await;
         if recorded.is_err() {

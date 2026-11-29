@@ -15,6 +15,7 @@ use crate::time::UnixTime;
 pub mod alerts;
 pub mod app_servers;
 pub mod availability;
+pub mod dark;
 pub mod directory;
 pub mod link;
 pub mod numbering;
@@ -26,7 +27,6 @@ pub mod routing;
 pub mod shared_config;
 pub mod shared_repositories;
 pub mod sharing;
-pub mod sleep;
 
 states! {
     /// What a credential belongs to, which the joiner states and the hub

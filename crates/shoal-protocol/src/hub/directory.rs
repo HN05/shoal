@@ -149,7 +149,7 @@ pub enum Report {
 impl Report {
     /// This report with since when each space has unsent changes on the
     /// hub's clock, as `clocks` carry it over.
-    pub fn on_hub_clock(mut self, clocks: super::sleep::Clocks) -> Self {
+    pub fn on_hub_clock(mut self, clocks: super::dark::Clocks) -> Self {
         let summaries = match &mut self {
             Self::Whole(summaries) => summaries,
             Self::Changes { changed, .. } => changed,

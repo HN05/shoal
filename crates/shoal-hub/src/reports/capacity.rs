@@ -9,8 +9,8 @@ use shoal_daemon_base::run_usage::{MedianDuration, median_durations};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     hub::{
+        dark::Power,
         placement::{Unreportable, Unreported},
-        sleep::Power,
     },
     model::Repository,
 };

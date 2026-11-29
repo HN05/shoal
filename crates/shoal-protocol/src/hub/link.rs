@@ -336,7 +336,7 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repositories: Option<Vec<super::directory::RegisteredRepository>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        power: Option<super::sleep::Power>,
+        power: Option<super::dark::Power>,
         /// When the machine sent it, by its own clock, which the hub
         /// carries the report's times over to its own by.
         sent_at: UnixTime,
@@ -390,12 +390,12 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         within: Option<SpaceId>,
     },
-    /// A machine's notice that it goes to sleep now, sent before any package
-    /// it sends for the sleep, with the spaces whose kept packages lack
-    /// changes. Answered with [`Reply::Delivered`].
-    Sleeping {
+    /// A machine's notice that it goes dark now, as it sleeps or shuts
+    /// down, sent before any package it sends for that, with the spaces
+    /// whose kept packages lack changes. Answered with [`Reply::Delivered`].
+    GoingDark {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        lagging: Vec<super::sleep::Lagging>,
+        lagging: Vec<super::dark::Lagging>,
         /// When the machine sent it, by its own clock, which the hub
         /// carries the lags' times over to its own by.
         sent_at: UnixTime,

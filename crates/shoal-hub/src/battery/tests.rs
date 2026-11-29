@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use shoal_protocol::hub::sleep::Power;
+use shoal_protocol::hub::dark::Power;
 
 use super::{powers_system_from_battery, system_battery_power};
 

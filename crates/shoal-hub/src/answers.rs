@@ -3,9 +3,9 @@
 use anyhow::{Result, anyhow};
 use shoal_protocol::hub::{
     Member, MemberKind, Overview, Revoked,
+    dark::Clocks,
     link::{Call, Reply},
     pairing::Pairing,
-    sleep::Clocks,
 };
 
 use std::sync::Arc;
@@ -108,7 +108,7 @@ impl Hub {
             } => {
                 ensure_machine(member)?;
                 let report = report.on_hub_clock(arrived(sent_at));
-                self.sleeps.powered(&member.id, power);
+                self.dark.powered(&member.id, power);
                 // A report from a link another replaced describes nothing.
                 if let Some(link) = self.links.serving(&member.id, calls) {
                     self.capacities
@@ -262,13 +262,13 @@ impl Hub {
                 self.hear_release(daemon, &member.id, &space)?;
                 Reply::Delivered
             }
-            Call::Sleeping { lagging, sent_at } => {
+            Call::GoingDark { lagging, sent_at } => {
                 ensure_machine(member)?;
                 let clocks = arrived(sent_at);
                 let lagging = (lagging.into_iter())
                     .map(|lag| lag.on_hub_clock(clocks))
                     .collect();
-                self.hear_sleep(&member.id, lagging).await?;
+                self.hear_going_dark(&member.id, lagging).await?;
                 Reply::Delivered
             }
             Call::CutOff { jobs, sent_at } => {
@@ -405,7 +405,7 @@ impl Hub {
                 alerts::forget(tx, &member.id)?;
                 super::queue::forget(tx, &member.id)?;
                 directory::takeovers::forget(tx, &member.id)?;
-                packages::forget_sleep(tx, &member.id)?;
+                packages::forget_dark(tx, &member.id)?;
                 packages::forget(tx, &member.id)?;
                 let fetched = super::value_fetches::of(tx, &member.id)?;
                 Ok(Revoked { member, fetched })
@@ -431,7 +431,7 @@ impl Hub {
                 alerts::forget(tx, &member)?;
                 super::queue::forget(tx, &member)?;
                 directory::takeovers::forget(tx, &member)?;
-                packages::forget_sleep(tx, &member)?;
+                packages::forget_dark(tx, &member)?;
                 packages::forget(tx, &member)
             })
             .await?;

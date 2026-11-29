@@ -1,4 +1,5 @@
-//! What a machine tells the hub of its power and its sleep.
+//! What a machine tells the hub as it may go dark: its power, and the
+//! packages that lag as it goes.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -27,7 +28,7 @@ impl Power {
 }
 
 /// A space whose package the hub keeps lacks changes as its machine goes
-/// to sleep: since when, none where the machine cannot tell, as one that
+/// dark: since when, none where the machine cannot tell, as one that
 /// keeps no packages current.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Lagging {

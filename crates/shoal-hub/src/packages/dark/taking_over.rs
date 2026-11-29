@@ -1,5 +1,4 @@
-//! Taking a sleeping machine's spaces with work over once it has stayed
-//! away.
+//! Taking a dark machine's spaces with work over once it has stayed away.
 use rusqlite::Connection;
 use std::{
     collections::{HashMap, HashSet},
@@ -22,7 +21,7 @@ use shoal_schedule::placement::snapshot::Request;
 
 use super::{
     super::{Continuation, drops},
-    Sleeps,
+    DarkMachines,
 };
 use crate::{
     Hub,
@@ -33,7 +32,7 @@ use crate::{
 };
 use shoal_store::records::Json;
 
-/// How long a sleeping machine stays away before the hub takes its spaces
+/// How long a dark machine stays away before the hub takes its spaces
 /// over.
 const AWAY_FOR: Duration = Duration::from_secs(10 * 60);
 
@@ -42,7 +41,7 @@ const AWAY_FOR: Duration = Duration::from_secs(10 * 60);
 const LAG_LIMIT: Duration = Duration::from_secs(15 * 60);
 
 /// Why the spaces this takes over leave their machine.
-const SLEPT: Departure = Departure::Slept;
+const WENT_DARK: Departure = Departure::WentDark;
 
 /// How often the hub looks for spaces to take over, besides when it holds
 /// a new update.
@@ -56,36 +55,36 @@ pub(super) struct Group {
     pub spaces: Vec<SpaceId>,
 }
 
-/// A sleeping machine: since when, and since when the packages of its
+/// A dark machine: since when, and since when the packages of its
 /// spaces lack changes, none for an unknown lag, of those that lack any.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Sleeper {
+pub(super) struct DarkMachine {
     pub member: MemberId,
-    pub asleep_at: UnixTime,
+    pub dark_at: UnixTime,
     pub lags: HashMap<SpaceId, Option<UnixTime>>,
 }
 
-fn sleepers(tx: &Connection) -> Result<Vec<Sleeper>> {
+fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
     let mut members =
-        tx.prepare("SELECT id, asleep_at FROM hub_members WHERE asleep_at IS NOT NULL")?;
-    let asleep = members.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    let mut lags = tx.prepare("SELECT space_id, since FROM hub_sleep_lags WHERE member_id=?1")?;
-    let mut sleepers = Vec::new();
-    for asleep in asleep {
-        let (member, asleep_at): (MemberId, UnixTime) = asleep?;
+        tx.prepare("SELECT id, dark_at FROM hub_members WHERE dark_at IS NOT NULL")?;
+    let dark = members.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let mut lags = tx.prepare("SELECT space_id, since FROM hub_dark_lags WHERE member_id=?1")?;
+    let mut dark_machines = Vec::new();
+    for dark in dark {
+        let (member, dark_at): (MemberId, UnixTime) = dark?;
         let rows = lags.query_map([&member], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        sleepers.push(Sleeper {
+        dark_machines.push(DarkMachine {
             lags: rows.collect::<rusqlite::Result<_>>()?,
             member,
-            asleep_at,
+            dark_at,
         });
     }
-    Ok(sleepers)
+    Ok(dark_machines)
 }
 
-impl Sleeps {
+impl DarkMachines {
     /// Record that the hub tried to take the space `id` of `member` over,
-    /// false when it already did during this sleep.
+    /// false when it already did while it is dark.
     fn try_once(&self, member: &MemberId, id: &SpaceId) -> bool {
         let mut tried = self.tried.lock().unwrap();
         tried.entry(member.clone()).or_default().insert(id.clone())
@@ -101,18 +100,18 @@ impl Sleeps {
 }
 
 impl Hub {
-    /// Take sleeping machines' spaces over as they become due, every
+    /// Take dark machines' spaces over as they become due, every
     /// [`LOOK_EVERY`], whenever the hub holds a new update and whenever a
     /// machine reports its capacity, which may make room for a space no
     /// machine could take, while this daemon is the hub, until it stops.
-    pub(crate) async fn keep_taking_over_sleepers(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
+    pub(crate) async fn keep_taking_over_dark_machines(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
         let mut every = tokio::time::interval(LOOK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut reported = self.capacities.watch();
         loop {
             tokio::select! {
                 _ = every.tick() => {}
-                () = self.sleeps.look.notified() => {}
+                () = self.dark.look.notified() => {}
                 changed = reported.changed() => {
                     if changed.is_err() {
                         return;
@@ -122,30 +121,30 @@ impl Hub {
             if !self.is_hub(&**daemon) {
                 continue;
             }
-            if let Err(error) = self.take_over_sleepers(daemon, UnixTime::now()).await {
-                log!("hub: could not look for sleeping machines' spaces: {error:#}");
+            if let Err(error) = self.take_over_dark_machines(daemon, UnixTime::now()).await {
+                log!("hub: could not look for dark machines' spaces: {error:#}");
             }
         }
     }
 
     /// Start taking over, in the background, each space of a machine that
-    /// has slept [`AWAY_FOR`] by `now` that is due and not tried yet.
-    async fn take_over_sleepers(
+    /// has been dark [`AWAY_FOR`] by `now` that is due and not tried yet.
+    async fn take_over_dark_machines(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         now: UnixTime,
     ) -> Result<()> {
         let connected = self.links.connected();
-        let sleepers: Vec<Sleeper> = (self.store.read(sleepers).await?.into_iter())
-            .filter(|sleeper| !connected.contains(&sleeper.member))
-            .filter(|sleeper| now.duration_since(sleeper.asleep_at) >= AWAY_FOR)
+        let dark_machines: Vec<DarkMachine> = (self.store.read(dark_machines).await?.into_iter())
+            .filter(|machine| !connected.contains(&machine.member))
+            .filter(|machine| now.duration_since(machine.dark_at) >= AWAY_FOR)
             .collect();
-        if sleepers.is_empty() {
+        if dark_machines.is_empty() {
             return Ok(());
         }
         let directory = self.local_directory(&**daemon).await?;
-        for sleeper in sleepers {
-            let (member, since) = (sleeper.member.clone(), sleeper.asleep_at);
+        for machine in dark_machines {
+            let (member, since) = (machine.member.clone(), machine.dark_at);
             let (kept, held) = (self.store)
                 .read(move |tx| {
                     Ok((
@@ -154,9 +153,8 @@ impl Hub {
                     ))
                 })
                 .await?;
-            for group in movable(&directory, &sleeper, &kept, &held) {
-                let fresh =
-                    (group.spaces.iter()).all(|id| self.sleeps.try_once(&sleeper.member, id));
+            for group in movable(&directory, &machine, &kept, &held) {
+                let fresh = (group.spaces.iter()).all(|id| self.dark.try_once(&machine.member, id));
                 if fresh {
                     let labels = group
                         .spaces
@@ -164,10 +162,10 @@ impl Hub {
                         .map(|id| label(&directory, id))
                         .collect();
                     let (hub, daemon, from) =
-                        (self.clone(), daemon.clone(), sleeper.member.clone());
-                    let asleep_at = sleeper.asleep_at;
+                        (self.clone(), daemon.clone(), machine.member.clone());
+                    let dark_at = machine.dark_at;
                     tokio::spawn(async move {
-                        let from = (&from, asleep_at);
+                        let from = (&from, dark_at);
                         hub.take_over_group(&*daemon, from, (group, labels)).await
                     });
                 }
@@ -176,31 +174,31 @@ impl Hub {
         Ok(())
     }
 
-    /// Move `group`, spaces of the machine `from`, asleep since
-    /// `asleep_at`, that the user knows by `labels`, to the machine
+    /// Move `group`, spaces of the machine `from`, dark since
+    /// `dark_at`, that the user knows by `labels`, to the machine
     /// placement chooses, one after another, telling the user where they
     /// went; what does not go stays on `from`. A group no machine can take
     /// waits for the next look.
     async fn take_over_group(
         &self,
         daemon: &dyn Daemon,
-        (from, asleep_at): (&MemberId, UnixTime),
+        (from, dark_at): (&MemberId, UnixTime),
         (group, labels): (Group, Vec<String>),
     ) {
         let decision = match self.place_elsewhere(daemon, from, group.start).await {
             Ok(Some(decision)) => decision,
             // The placement's log line says why.
-            Ok(None) => return self.sleeps.try_again(from, &group.spaces),
+            Ok(None) => return self.dark.try_again(from, &group.spaces),
             Err(error) => {
                 return log!("hub: could not place space {}: {error:#}", group.spaces[0]);
             }
         };
         let mut went = Vec::new();
         for (id, label) in group.spaces.iter().zip(&labels) {
-            let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), SLEPT);
+            let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), WENT_DARK);
             if let Err(error) = continued.await {
-                log!("hub: space {id} of sleeping machine {from} did not continue: {error:#}");
-                let failed = (&decision, SLEPT);
+                log!("hub: space {id} of dark machine {from} did not continue: {error:#}");
+                let failed = (&decision, WENT_DARK);
                 let message = (self.failed_message(daemon, id, from, failed, &error)).await;
                 (self.notify(
                     daemon,
@@ -216,7 +214,7 @@ impl Hub {
             went.push(label.as_str());
         }
         if !went.is_empty() {
-            let slept = UnixTime::now().duration_since(asleep_at);
+            let slept = UnixTime::now().duration_since(dark_at);
             let message = self
                 .taken_over_message(daemon, (from, slept), &went, &decision.name)
                 .await;
@@ -282,18 +280,18 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
         )
 }
 
-/// The groups of `sleeper`'s spaces in `directory` that go to another
+/// The groups of `machine`'s spaces in `directory` that go to another
 /// machine: those with something to do, by its last report or an update
 /// `held` for one, whose packages, as `kept`, are each current enough and
 /// whose first space has a start.
 pub(super) fn movable(
     directory: &Directory,
-    sleeper: &Sleeper,
+    machine: &DarkMachine,
     kept: &HashMap<SpaceId, Continuation>,
     held: &HashSet<SpaceId>,
 ) -> Vec<Group> {
     let listed: HashMap<&SpaceId, &Listed> = (directory.spaces.iter())
-        .filter(|listed| listed.machine == sleeper.member)
+        .filter(|listed| listed.machine == machine.member)
         .map(|listed| (&listed.space.id, listed))
         .collect();
     let mut within: HashMap<&SpaceId, Vec<&SpaceId>> = HashMap::new();
@@ -316,7 +314,7 @@ pub(super) fn movable(
         chats.sort();
         spaces.extend(chats);
         let busy = (spaces.iter()).any(|space| drops::had_work(listed[space], held));
-        let current = (spaces.iter()).all(|space| current_enough(sleeper, space));
+        let current = (spaces.iter()).all(|space| current_enough(machine, space));
         if let (true, true, Some(start)) = (busy, current, kept_start.start.clone()) {
             groups.push(Group { start, spaces });
         }
@@ -325,13 +323,13 @@ pub(super) fn movable(
     groups
 }
 
-/// Whether the package of the space `id` of `sleeper` is current, or
+/// Whether the package of the space `id` of `machine` is current, or
 /// lacked only changes from less than [`LAG_LIMIT`] before the notice.
-fn current_enough(sleeper: &Sleeper, id: &SpaceId) -> bool {
-    match sleeper.lags.get(id) {
+fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
+    match machine.lags.get(id) {
         None => true,
         Some(None) => false,
-        Some(Some(since)) => sleeper.asleep_at.duration_since(*since) < LAG_LIMIT,
+        Some(Some(since)) => machine.dark_at.duration_since(*since) < LAG_LIMIT,
     }
 }
 

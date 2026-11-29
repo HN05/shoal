@@ -60,7 +60,7 @@ impl Hub {
         // Its link may have opened since the hub looked.
         self.wake_delivery(&machine.id);
         // An update for a sleeping machine's space may take it over.
-        self.sleeps.look();
+        self.dark.look();
         Ok(Queued {
             machine: machine.id.clone(),
             name: machine.name.clone(),

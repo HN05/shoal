@@ -1,5 +1,6 @@
-//! The hub's record of its machines' sleep, kept in its store so a restart
-//! of the hub's daemon changes nothing.
+//! The hub's record of the machines that went dark, as by an announced
+//! sleep, kept in its store so a restart of the hub's daemon changes
+//! nothing.
 use rusqlite::Connection;
 use shoal_store::Write;
 use std::{
@@ -12,28 +13,28 @@ use rusqlite::params;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     availability::Availability,
+    dark::{Lagging, Power},
     directory::Directory,
-    sleep::{Lagging, Power},
 };
 use tokio::sync::Notify;
 
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
-/// What the hub keeps in memory of its machines' sleep.
+/// What the hub keeps in memory of the machines that may go dark.
 #[derive(Default)]
-pub(crate) struct Sleeps {
+pub(crate) struct DarkMachines {
     /// How each machine with a battery was powered as it last reported,
     /// and when.
     powers: Mutex<HashMap<MemberId, (Power, UnixTime)>>,
     /// Wakes the look for spaces to take over, as once the hub holds an
-    /// update for a machine that may sleep.
+    /// update for a machine that went dark.
     look: Notify,
-    /// The spaces of each sleeping machine whose takeover the hub tried,
+    /// The spaces of each dark machine whose takeover the hub tried,
     /// which it does not try again before that machine's link opens.
     tried: Mutex<HashMap<MemberId, HashSet<SpaceId>>>,
 }
 
-impl Sleeps {
+impl DarkMachines {
     /// Keep how `member` is powered as it reports now, none without a
     /// battery.
     pub(crate) fn powered(&self, member: &MemberId, power: Option<Power>) {
@@ -60,33 +61,37 @@ impl Sleeps {
 }
 
 impl Hub {
-    /// As the hub: take `member`'s notice that it goes to sleep now, with
-    /// the spaces whose packages lack changes, in place of any sleep it
-    /// recorded of it before.
-    pub(crate) async fn hear_sleep(&self, member: &MemberId, lagging: Vec<Lagging>) -> Result<()> {
+    /// As the hub: take `member`'s notice that it goes dark now, with the
+    /// spaces whose packages lack changes, in place of any record of it
+    /// going dark before.
+    pub(crate) async fn hear_going_dark(
+        &self,
+        member: &MemberId,
+        lagging: Vec<Lagging>,
+    ) -> Result<()> {
         let member = member.clone();
         let now = UnixTime::now();
         (self.store)
             .write(move |tx| record(tx, &member, now, &lagging))
             .await?;
-        self.sleeps.look();
+        self.dark.look();
         Ok(())
     }
 
-    /// As the hub: forget `member`'s sleep, once its link opened.
-    pub(crate) async fn hear_awake(&self, member: &MemberId) {
-        self.sleeps.tried.lock().unwrap().remove(member);
+    /// As the hub: forget that `member` went dark, once its link opened.
+    pub(crate) async fn hear_back(&self, member: &MemberId) {
+        self.dark.tried.lock().unwrap().remove(member);
         let id = member.clone();
         if let Err(error) = self.store.write(move |tx| forget(tx, &id)).await {
-            log!("hub: could not forget the sleep of machine {member}: {error:#}");
+            log!("hub: could not forget that machine {member} went dark: {error:#}");
         }
     }
 
-    /// As the hub: count the drop of `member`'s link as a sleep it
-    /// announced at its last report, when that report said its battery
-    /// was nearly empty, unless it announced one already.
+    /// As the hub: count the drop of `member`'s link as going dark at its
+    /// last report, when that report said its battery was nearly empty,
+    /// unless it went dark already.
     pub(crate) async fn hear_drop(&self, daemon: &dyn Daemon, member: &MemberId) {
-        let Some(at) = self.sleeps.ran_out_at(member) else {
+        let Some(at) = self.dark.ran_out_at(member) else {
             return;
         };
         let recorded = async {
@@ -94,11 +99,11 @@ impl Hub {
             let lagging = reported_lags(&directory, member);
             let member = member.clone();
             (self.store)
-                .write(move |tx| record_unless_asleep(tx, &member, at, &lagging))
+                .write(move |tx| record_unless_dark(tx, &member, at, &lagging))
                 .await
         };
         match recorded.await {
-            Ok(()) => self.sleeps.look(),
+            Ok(()) => self.dark.look(),
             Err(error) => {
                 log!("hub: could not record that machine {member} ran out of battery: {error:#}")
             }
@@ -127,16 +132,16 @@ fn reported_lags(directory: &Directory, member: &MemberId) -> Vec<Lagging> {
         .collect()
 }
 
-/// Record that `member` went to sleep at `at`, its packages lacking what
-/// `lagging` says, in place of any sleep recorded of it.
+/// Record that `member` went dark at `at`, its packages lacking what
+/// `lagging` says, in place of any record of it going dark before.
 fn record(tx: &Write<'_>, member: &MemberId, at: UnixTime, lagging: &[Lagging]) -> Result<()> {
     tx.execute(
-        "UPDATE hub_members SET asleep_at=?2 WHERE id=?1",
+        "UPDATE hub_members SET dark_at=?2 WHERE id=?1",
         params![member, at],
     )?;
-    tx.execute("DELETE FROM hub_sleep_lags WHERE member_id=?1", [member])?;
+    tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
     let mut insert = tx.prepare(
-        "INSERT INTO hub_sleep_lags(space_id, member_id, since) VALUES (?1,?2,?3)
+        "INSERT INTO hub_dark_lags(space_id, member_id, since) VALUES (?1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id, since=excluded.since",
     )?;
     for lag in lagging {
@@ -145,46 +150,43 @@ fn record(tx: &Write<'_>, member: &MemberId, at: UnixTime, lagging: &[Lagging]) 
     Ok(())
 }
 
-/// Record the sleep [`record`] records, unless one of `member` is
-/// recorded already.
-fn record_unless_asleep(
+/// Record what [`record`] records, unless `member` went dark already.
+fn record_unless_dark(
     tx: &Write<'_>,
     member: &MemberId,
     at: UnixTime,
     lagging: &[Lagging],
 ) -> Result<()> {
-    let asleep: Option<UnixTime> = tx.query_row(
-        "SELECT asleep_at FROM hub_members WHERE id=?1",
+    let dark: Option<UnixTime> = tx.query_row(
+        "SELECT dark_at FROM hub_members WHERE id=?1",
         [member],
         |row| row.get(0),
     )?;
-    match asleep {
+    match dark {
         Some(_) => Ok(()),
         None => record(tx, member, at, lagging),
     }
 }
 
-pub(super) fn asleep_members(tx: &Connection) -> Result<HashSet<MemberId>> {
-    let mut statement = tx.prepare("SELECT id FROM hub_members WHERE asleep_at IS NOT NULL")?;
+pub(super) fn dark_members(tx: &Connection) -> Result<HashSet<MemberId>> {
+    let mut statement = tx.prepare("SELECT id FROM hub_members WHERE dark_at IS NOT NULL")?;
     let ids = statement.query_map([], |row| row.get(0))?;
     Ok(ids.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Forget `member`'s sleep, as once its link opened or the hub revoked it.
+/// Forget that `member` went dark, as once its link opened or the hub
+/// revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_members SET asleep_at=NULL WHERE id=?1",
-        [member],
-    )?;
-    tx.execute("DELETE FROM hub_sleep_lags WHERE member_id=?1", [member])?;
+    tx.execute("UPDATE hub_members SET dark_at=NULL WHERE id=?1", [member])?;
+    tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
     Ok(())
 }
 
 /// Count the package of the space `id` that `member` sent as current when
-/// it began to arrive, at `arrived_at`, no earlier than the notice of its
-/// sleep. Both times are by the hub's clock, so a machine whose clock
-/// differs still catches up: it builds a package for its sleep after the
-/// notice.
+/// it began to arrive, at `arrived_at`, no earlier than its notice that it
+/// goes dark. Both times are by the hub's clock, so a machine whose clock
+/// differs still catches up: it builds the packages it sends as it goes
+/// dark after the notice.
 pub(super) fn caught_up(
     tx: &Write<'_>,
     member: &MemberId,
@@ -192,8 +194,8 @@ pub(super) fn caught_up(
     arrived_at: UnixTime,
 ) -> Result<()> {
     tx.execute(
-        "DELETE FROM hub_sleep_lags WHERE space_id=?1 AND member_id=?2
-            AND ?3 >= (SELECT asleep_at FROM hub_members WHERE id=?2)",
+        "DELETE FROM hub_dark_lags WHERE space_id=?1 AND member_id=?2
+            AND ?3 >= (SELECT dark_at FROM hub_members WHERE id=?2)",
         params![id, member, arrived_at],
     )?;
     Ok(())

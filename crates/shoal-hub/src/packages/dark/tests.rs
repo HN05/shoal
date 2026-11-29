@@ -15,21 +15,21 @@ fn id(id: &str) -> SpaceId {
 }
 
 /// Each space the hub records `member`'s packages lagging for, with
-/// since when, and when it recorded `member` asleep.
+/// since when, and when it recorded `member` dark.
 async fn recorded(hub: &Hub, member: &str) -> (Option<UnixTime>, Vec<(String, Option<UnixTime>)>) {
     let member = MemberId::from(member.to_owned());
     (hub.store)
         .read(move |tx| {
-            let asleep = tx.query_row(
-                "SELECT asleep_at FROM hub_members WHERE id=?1",
+            let dark = tx.query_row(
+                "SELECT dark_at FROM hub_members WHERE id=?1",
                 [&member],
                 |row| row.get(0),
             )?;
             let mut lags = tx.prepare(
-                "SELECT space_id, since FROM hub_sleep_lags WHERE member_id=?1 ORDER BY space_id",
+                "SELECT space_id, since FROM hub_dark_lags WHERE member_id=?1 ORDER BY space_id",
             )?;
             let lags = lags.query_map([&member], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            Ok((asleep, lags.collect::<rusqlite::Result<_>>()?))
+            Ok((dark, lags.collect::<rusqlite::Result<_>>()?))
         })
         .await
         .unwrap()
@@ -52,40 +52,40 @@ async fn a_package_sent_after_the_notice_catches_its_space_up_until_the_link_ope
             since: None,
         },
     ];
-    hub.hear_sleep(&laptop, lagging).await.unwrap();
-    let (asleep, lags) = recorded(&hub, "laptop").await;
-    assert!(asleep.is_some());
+    hub.hear_going_dark(&laptop, lagging).await.unwrap();
+    let (dark, lags) = recorded(&hub, "laptop").await;
+    assert!(dark.is_some());
     assert_eq!(
         lags,
         [("fix".to_owned(), Some(behind)), ("plan".to_owned(), None)]
     );
     // Its machine's clock runs behind the hub's.
-    let built_at = asleep.unwrap() - Duration::from_secs(5);
+    let built_at = dark.unwrap() - Duration::from_secs(5);
     let sent = send_built(&hub, ("laptop", "plan"), b"package", built_at);
     sent.await.unwrap();
     let (_, lags) = recorded(&hub, "laptop").await;
     assert_eq!(lags, [("fix".to_owned(), Some(behind))]);
-    hub.hear_awake(&laptop).await;
+    hub.hear_back(&laptop).await;
     assert_eq!(recorded(&hub, "laptop").await, (None, Vec::new()));
 }
 
 #[test]
 fn only_a_report_on_a_nearly_empty_battery_makes_a_drop_a_sleep() {
-    let sleeps = Sleeps::default();
+    let dark = DarkMachines::default();
     let laptop = MemberId::from("laptop".to_owned());
     let reported = |on_battery, percent| {
         let power = Power {
             on_battery,
             percent,
         };
-        sleeps.powered(&laptop, Some(power));
-        sleeps.ran_out_at(&laptop).is_some()
+        dark.powered(&laptop, Some(power));
+        dark.ran_out_at(&laptop).is_some()
     };
     assert!(!reported(true, 5));
     assert!(!reported(false, 1));
     assert!(reported(true, 4));
-    sleeps.powered(&laptop, None);
-    assert!(sleeps.ran_out_at(&laptop).is_none());
+    dark.powered(&laptop, None);
+    assert!(dark.ran_out_at(&laptop).is_none());
 }
 
 fn machine(name: &str, availability: Availability) -> Member {

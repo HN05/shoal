@@ -119,7 +119,7 @@ pub struct Hub {
     own_releases: packages::OwnReleases,
     /// As the hub: how its machines are powered, and what it tried to take
     /// over from those asleep.
-    sleeps: packages::Sleeps,
+    dark: packages::DarkMachines,
     /// As a member: the tree across machines it last learned, as its store
     /// keeps it.
     known_tree: std::sync::Mutex<Option<known_tree::Known>>,
@@ -181,7 +181,7 @@ impl Hub {
             packages: Default::default(),
             handovers: Default::default(),
             own_releases: Default::default(),
-            sleeps: Default::default(),
+            dark: Default::default(),
             known_tree: Default::default(),
             waiting: Default::default(),
             parent_permissions: Default::default(),
@@ -224,7 +224,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.escalate_waiting(&*daemon),
         hub.keep_marking_presence(&*daemon),
         hub.keep_alerting_drops(&*daemon),
-        hub.keep_taking_over_sleepers(&daemon),
+        hub.keep_taking_over_dark_machines(&daemon),
         hub.keep_rerunning_cut_off_jobs(&*daemon),
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),

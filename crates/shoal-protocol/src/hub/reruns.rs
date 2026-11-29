@@ -23,7 +23,7 @@ pub struct CutOffJob {
 impl CutOffJob {
     /// This job with its stop on the hub's clock, as `clocks` carry it
     /// over.
-    pub fn on_hub_clock(self, clocks: super::sleep::Clocks) -> Self {
+    pub fn on_hub_clock(self, clocks: super::dark::Clocks) -> Self {
         Self {
             stopped_at: clocks.on_hub(self.stopped_at),
             ..self

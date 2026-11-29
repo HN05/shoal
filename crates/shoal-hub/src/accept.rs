@@ -430,7 +430,7 @@ impl Hub {
             member.id.clone(),
             calls.clone(),
         ));
-        self.hear_awake(&member.id).await;
+        self.hear_back(&member.id).await;
         tokio::spawn((self.clone()).retire_taken_over(member.id.clone(), calls.clone()));
         let answer = |call| {
             let (hub, daemon, member, calls) =

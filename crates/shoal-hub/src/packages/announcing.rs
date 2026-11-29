@@ -7,8 +7,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{
         availability::Availability,
+        dark::Lagging,
         link::{Call, Reply},
-        sleep::Lagging,
     },
     model::Space,
     state::AgentState,
@@ -87,7 +87,7 @@ impl Hub {
             true => spaces,
             false => with_work(daemon, spaces).await?,
         };
-        let notice = Call::Sleeping {
+        let notice = Call::GoingDark {
             lagging,
             sent_at: UnixTime::now(),
         };

@@ -299,7 +299,7 @@ CREATE TABLE hub_members (
     last_seen INTEGER,
     revoked_at INTEGER
 , battery INTEGER CHECK(battery IN (0,1)), availability TEXT NOT NULL DEFAULT 'auto'
-    CHECK(availability IN ('auto','always_on','intermittent')), present_since INTEGER, drop_alerted INTEGER, asleep_at INTEGER, number INTEGER);
+    CHECK(availability IN ('auto','always_on','intermittent')), present_since INTEGER, drop_alerted INTEGER, dark_at INTEGER, number INTEGER);
 
 CREATE TABLE removal_directories (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -483,7 +483,7 @@ CREATE TABLE review_reopens (
     PRIMARY KEY(review_id, thread_id)
 );
 
-CREATE TABLE hub_sleep_lags (
+CREATE TABLE "hub_dark_lags" (
     space_id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
     since INTEGER
@@ -1257,8 +1257,6 @@ CREATE INDEX thread_post_changes_change ON thread_post_changes(change_id);
 
 CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
-CREATE INDEX hub_sleep_lags_member ON hub_sleep_lags(member_id);
-
 CREATE INDEX hub_alert_numbers_member ON hub_alert_numbers(member_id, spare);
 
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
@@ -1352,6 +1350,8 @@ CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle
 CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
+CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

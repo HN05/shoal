@@ -115,9 +115,9 @@ states! {
         /// Its machine handed it over, as it shut down or its user walked
         /// away.
         HandedOver => "handed_over",
-        /// Its machine slept with work to do, long enough for the hub to
-        /// take it over.
-        Slept => "slept",
+        /// Its machine went dark with work to do, and stayed away long
+        /// enough for the hub to take it over.
+        WentDark => "went_dark",
     }
 }
 
