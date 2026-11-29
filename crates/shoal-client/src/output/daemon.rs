@@ -26,6 +26,11 @@ pub struct Installed {
     /// Whether the install changed the definition of a daemon that kept
     /// running, which keeps its old settings until `shoal daemon restart`.
     pub restart_needed: bool,
+    /// The `PATH` the service gives the daemon.
+    pub path: String,
+    /// The agents the global config defines whose tools that `PATH` finds;
+    /// none while the config does not load.
+    pub path_agents: Option<Vec<String>>,
 }
 
 /// Whether a daemon runs, and its status when it answers.

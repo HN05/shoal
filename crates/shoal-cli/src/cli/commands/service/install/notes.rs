@@ -1,22 +1,40 @@
 //! What `shoal daemon install` points out once the service runs: what the
 //! machine still lacks, and what the user still has to do.
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsStr,
+    path::{Path, PathBuf},
+};
 
 use super::super::super::skill;
-use crate::{cli::shell, config::repo::ConfigLayers, paths::Paths, sessions::HostName, terminal};
+use crate::{
+    agents,
+    cli::shell,
+    config::{Effective, repo::ConfigLayers},
+    paths::Paths,
+    service,
+    sessions::HostName,
+    terminal,
+};
 
 pub(super) struct Notes {
     /// Whether the install changed the definition of a daemon that kept
     /// running.
     pub(super) restart_needed: bool,
     hosts: TerminalHosts,
+    /// None while the global config does not load.
+    pub(super) agent_tools: Option<AgentTools>,
 }
 
 impl Notes {
     pub(super) fn find(paths: &Paths, restart_needed: bool) -> Self {
+        let settings = crate::config::Config::load(paths)
+            .and_then(|config| config.resolve(&ConfigLayers::default()))
+            .ok();
         Self {
             restart_needed,
-            hosts: TerminalHosts::find(paths),
+            hosts: TerminalHosts::find(settings.as_ref()),
+            agent_tools: (settings.as_ref())
+                .map(|settings| AgentTools::find(settings, service::search_path())),
         }
     }
 
@@ -36,6 +54,9 @@ impl Notes {
             );
         }
         if let Some(note) = self.hosts.missing_default(config) {
+            outln!("\n{note}");
+        }
+        if let Some(note) = self.agent_tools.as_ref().and_then(AgentTools::missing) {
             outln!("\n{note}");
         }
         let zsh_directory = std::env::var_os("ZDOTDIR").map(PathBuf::from);
@@ -60,14 +81,10 @@ pub(super) struct TerminalHosts {
 }
 
 impl TerminalHosts {
-    fn find(paths: &Paths) -> Self {
-        let default = crate::config::Config::load(paths)
-            .and_then(|config| config.resolve(&ConfigLayers::default()))
-            .ok()
-            .map(|settings| settings.terminal.default_host);
+    fn find(settings: Option<&Effective>) -> Self {
         Self {
             installed: terminal::installed_hosts(),
-            default,
+            default: settings.map(|settings| settings.terminal.default_host),
         }
     }
 
@@ -84,6 +101,36 @@ impl TerminalHosts {
                 "No terminal host is installed, so agents cannot start from a terminal. Install {default}, the default host, or install another host and set terminal.default_host in {}.",
                 config.display()
             ),
+        })
+    }
+}
+
+/// The agents the global config defines whose tools the `PATH` the service
+/// gives the daemon finds.
+pub(super) struct AgentTools {
+    pub(super) path: String,
+    pub(super) found: Vec<String>,
+}
+
+impl AgentTools {
+    fn find(settings: &Effective, path: String) -> Self {
+        let installed = agents::installed_agents(settings, OsStr::new(&path));
+        Self {
+            found: (installed.iter())
+                .map(|agent| agent.name().to_owned())
+                .collect(),
+            path,
+        }
+    }
+
+    /// That the daemon cannot launch an agent, when `PATH` finds none of
+    /// their tools.
+    pub(super) fn missing(&self) -> Option<String> {
+        self.found.is_empty().then(|| {
+            format!(
+                "The daemon finds no agent tool on the PATH the service gives it, so it cannot launch agents: {}\nRerun `shoal daemon install` from a shell whose PATH finds them.",
+                self.path
+            )
         })
     }
 }

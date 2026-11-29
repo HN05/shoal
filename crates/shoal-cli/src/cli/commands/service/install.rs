@@ -46,6 +46,8 @@ pub(super) async fn install(
             shell_init: shell::INIT_COMMAND.to_owned(),
             installed_terminal_hosts: notes.installed_terminal_hosts(),
             restart_needed: notes.restart_needed,
+            path: service::search_path(),
+            path_agents: (notes.agent_tools.as_ref()).map(|tools| tools.found.clone()),
         },
     )?;
     if !ctx.json {

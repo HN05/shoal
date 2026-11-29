@@ -90,13 +90,18 @@ pub(super) struct Launch {
     pub(super) search_path: String,
 }
 
-/// The definition that runs `executable` with the `PATH` this process has.
+/// The definition that runs `executable` with [`search_path`].
 pub fn definition(paths: &Paths, executable: &Path, platform: Platform) -> Result<Definition> {
     let launch = Launch {
         executable: executable.to_owned(),
-        search_path: std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into()),
+        search_path: search_path(),
     };
     render(paths, &launch, platform)
+}
+
+/// The `PATH` a definition this process writes gives the daemon: its own.
+pub fn search_path() -> String {
+    std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())
 }
 
 /// The definition at `paths`' service file that starts `launch`.

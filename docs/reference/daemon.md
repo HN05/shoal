@@ -52,6 +52,10 @@ Installing prints hints for what is missing:
   `ZDOTDIR` when set) runs it;
 - the default terminal host, when it is not installed, with one to install or
   an installed host to set as `terminal.default_host`;
+- the `PATH` the service gives the daemon, when it finds none of the agent
+  tools the global config defines, such as when the shell that ran install
+  never read `~/.bashrc`. `--json` lists the agents it finds as
+  `path_agents`;
 - `shoal skill install`, when no AI tool has Shoal's skill.
 
 A running daemon of a compatible release keeps running, with its commands,

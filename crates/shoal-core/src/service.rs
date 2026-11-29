@@ -14,7 +14,7 @@ pub mod work;
 pub use control::HANDOVER_TIMEOUT;
 use control::{command, domain};
 use definition::{check_state_dir, text, write_definition};
-pub use definition::{definition, executable, file};
+pub use definition::{definition, executable, file, search_path};
 pub use refresh::refresh;
 
 const LABEL: &str = "com.shoal.daemon";
