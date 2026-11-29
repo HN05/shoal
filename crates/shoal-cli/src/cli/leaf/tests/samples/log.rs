@@ -436,6 +436,15 @@ fn work(log: &mut Log) {
         "peak": 1073741824,
         "whole": false,
     }}));
+    for source in ["own", "family", "repository"] {
+        log.event(json!({"kind": "command_ran", "command": {
+            "command": {"named": "build"},
+            "duration_ms": 30000,
+            "peak": 1610612736,
+            "whole": true,
+            "estimate": {"memory": 1073741824, "source": source},
+        }}));
+    }
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT, "pr": PR}}));
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT}}));
 }

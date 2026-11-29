@@ -408,6 +408,23 @@
     "BranchName": {
       "type": "string"
     },
+    "CommandEstimate": {
+      "properties": {
+        "memory": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/EstimateSource"
+        }
+      },
+      "required": [
+        "memory",
+        "source"
+      ],
+      "type": "object"
+    },
     "CommandKey": {
       "oneOf": [
         {
@@ -448,6 +465,16 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommandEstimate"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "oom_killed": {
           "type": "boolean"
@@ -518,6 +545,22 @@
         "SIGKILL"
       ],
       "type": "string"
+    },
+    "EstimateSource": {
+      "oneOf": [
+        {
+          "const": "own",
+          "type": "string"
+        },
+        {
+          "const": "family",
+          "type": "string"
+        },
+        {
+          "const": "repository",
+          "type": "string"
+        }
+      ]
     },
     "EventCause": {
       "enum": [
