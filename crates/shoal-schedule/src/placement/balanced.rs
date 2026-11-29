@@ -188,8 +188,6 @@ fn waits(request: &Request, machine: &Machine) -> Stage<bool> {
     (request.heavy && !admits_now(request, machine), None)
 }
 
-/// Whether `machine` starts `request` now: a heavy start where it admits a
-/// heavy agent now, a light one where it admits a light agent.
 /// Whether `machine` may go dark soon, so it takes no lasting work.
 fn at_risk(machine: &Machine) -> bool {
     (machine.capacity.as_ref()).is_some_and(|capacity| capacity.at_risk)
@@ -201,6 +199,8 @@ fn lasts(machine: &Machine) -> bool {
     machine.always_on && !at_risk(machine)
 }
 
+/// Whether `machine` starts `request` now: a heavy start where it admits a
+/// heavy agent now, a light one where it admits a light agent.
 fn admits_now(request: &Request, machine: &Machine) -> bool {
     let capacity = machine.capacity.as_ref();
     match request.heavy {
