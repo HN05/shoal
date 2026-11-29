@@ -1,11 +1,20 @@
 //! Triggers across the daemon's subsystems: a scoped caller's run, which
 //! its `triggers` permission decides and the launch `shoal start` uses
-//! starts.
+//! starts, and the issues spaces work on and wait for, which
+//! `unowned_issue` triggers read.
 use crate::daemon::scope::Access;
 use std::sync::Arc;
 
-use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome};
-use shoal_runner::daemon::Daemon;
+use shoal_forge_types::items::reference::ItemRef;
+use shoal_protocol::{
+    assignments::Done,
+    files::Attacher,
+    progress::{Blocker, ProgressChange},
+    space_names::SpaceSelector,
+    triggers::{Fired, RunOrigin, RunOutcome},
+};
+use shoal_runner::daemon::{Assignments, Blockers, Daemon};
+use shoal_store::test_support::seeds;
 
 use crate::{
     daemon::{
@@ -98,4 +107,53 @@ async fn a_scoped_run_follows_the_triggers_permission() {
             .iter()
             .any(|chat| Some(&chat.id) == run.space_id.as_ref())
     );
+}
+
+#[tokio::test]
+async fn an_issue_is_worked_on_until_its_space_is_done_and_waited_for_by_blockers() {
+    let (_temp, manager, repo) = with_triggers("").await;
+    let issue = |number: u32| format!("https://github.com/team/repo/issues/{number}");
+    let fixing = (manager.create_workspace(&repo.id, "fixing".into(), None, None, None))
+        .await
+        .unwrap();
+    let finished = (manager.create_workspace(&repo.id, "finished".into(), None, None, None))
+        .await
+        .unwrap();
+    let planning = chat(&manager, "planning", "chat", Some(&repo), None).await;
+    let assigned = [
+        (fixing.id.clone(), issue(1)),
+        (finished.id.clone(), issue(2)),
+        (planning.id.clone(), issue(3)),
+    ];
+    (manager.store)
+        .write(move |tx| {
+            for (space, url) in &assigned {
+                seeds::assigned_issue(tx, space, url)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let done = SpaceSelector::id(&finished.id);
+    (manager
+        .spaces
+        .mark_space_done(&*manager, &done, Done::default(), &Attacher::User))
+    .await
+    .unwrap();
+    let block = ProgressChange::AddBlocker {
+        blocker: Blocker::Issue(issue(4).parse().unwrap()),
+        step: None,
+        reason: "main is broken".into(),
+    };
+    let blocked = SpaceSelector::id(&planning.id);
+    (manager.spaces.set_progress(&*manager, &blocked, block))
+        .await
+        .unwrap();
+
+    let in_work = Assignments::assigned_issues(&*manager).await.unwrap();
+    let blocking = Blockers::blocking_issues(&*manager).await.unwrap();
+
+    let url = |number| issue(number).parse::<ItemRef>().unwrap();
+    assert_eq!(in_work, [url(1), url(3)].into());
+    assert_eq!(blocking, [(url(4), vec![planning.id.clone()])].into());
 }

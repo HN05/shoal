@@ -6,7 +6,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use rusqlite::Connection;
 use shoal_store::Write;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 
@@ -16,6 +16,7 @@ use crate::{
     state::BlockerKind,
     time::UnixTime,
 };
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::events::BlockerEvent;
 
@@ -42,6 +43,29 @@ impl Spaces {
                 )
             })
             .collect())
+    }
+
+    /// The issues spaces' blockers name, each with those spaces. A blocker
+    /// goes once its issue closes, so each was open at the last lookup.
+    pub async fn blocking_issues(&self) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
+        let blocked = self.store.read(blocked_plans).await?;
+        let mut issues: HashMap<ItemRef, Vec<SpaceId>> = HashMap::new();
+        for blocked in blocked {
+            let targets = blocked
+                .plan
+                .targets()
+                .filter(|(kind, _)| *kind == BlockerKind::Issue);
+            for (_, target) in targets {
+                let Ok(url) = target.parse::<ItemRef>() else {
+                    continue;
+                };
+                let spaces = issues.entry(url).or_default();
+                if !spaces.contains(&blocked.space) {
+                    spaces.push(blocked.space.clone());
+                }
+            }
+        }
+        Ok(issues)
     }
 
     /// Journals each, and returns what changed of the spaces where any

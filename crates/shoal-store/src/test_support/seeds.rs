@@ -108,6 +108,15 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
     })
 }
 
+/// Record that the space `space` links the issue at `url` as assigned.
+pub fn assigned_issue(db: &Connection, space: &SpaceId, url: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
+        params![space, url],
+    )?;
+    Ok(())
+}
+
 /// Run `record` in a savepoint of its own, which on a connection outside a
 /// transaction is one: a space's kind row goes in before its `spaces` row,
 /// which journals both, so the key between them holds only at its end.

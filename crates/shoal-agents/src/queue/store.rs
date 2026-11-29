@@ -1,6 +1,9 @@
 //! The queue's rows.
+use std::collections::HashSet;
+
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::Write;
@@ -9,8 +12,8 @@ use shoal_store::records::Json;
 mod plans;
 
 use plans::PlannedColumns;
-pub use plans::planned_start;
 pub use plans::{LaunchEnv, read_source};
+pub use plans::{planned_issue, planned_start};
 
 use super::blockers;
 use crate::daemon::{Records, Removals};
@@ -65,6 +68,14 @@ pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The issues the queue's launches start on, waiting or starting.
+pub fn queued_issues(db: &rusqlite::Connection) -> Result<HashSet<ItemRef>> {
+    let mut statement = db.prepare("SELECT plan FROM agent_queue WHERE kind=?1")?;
+    let issues = statement.query_map([QueueKind::Launch], planned_issue)?;
+    let issues = issues.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(issues.into_iter().flatten().collect())
 }
 
 /// A waiting launch in a repository, with the labels of its issue as it

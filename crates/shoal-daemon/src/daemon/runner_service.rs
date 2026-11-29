@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_runner::daemon::{
-    Agents, Daemon, Executions, Hub, Launches, Leases, Permissions, Queue, Repositories, Settings,
-    Spaces, Stops, Usage, Workspaces,
+    Agents, Assignments, Blockers, Daemon, Executions, Hub, Launches, Leases, Permissions, Queue,
+    Repositories, Settings, Spaces, Stops, Usage, Workspaces,
 };
 
 use crate::daemon::Manager;
@@ -48,6 +48,14 @@ impl Daemon for Manager {
     }
 
     fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn assignments(&self) -> &dyn Assignments {
+        self
+    }
+
+    fn blockers(&self) -> &dyn Blockers {
         self
     }
 

@@ -1,7 +1,7 @@
 //! What the triggers and the runner need of the rest of the daemon, one
 //! interface per capability of the subsystem that provides it.
 use shoal_store::Write;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
@@ -39,6 +40,8 @@ pub trait Daemon: Send + Sync {
     fn launches(self: Arc<Self>) -> Arc<dyn Launches>;
     fn permissions(&self) -> &dyn Permissions;
     fn spaces(&self) -> &dyn Spaces;
+    fn assignments(&self) -> &dyn Assignments;
+    fn blockers(&self) -> &dyn Blockers;
     fn usage(&self) -> &dyn Usage;
     fn executions(&self) -> &dyn Executions;
     fn stops(&self) -> &dyn Stops;
@@ -54,6 +57,10 @@ pub trait Repositories: Send + Sync {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
 
     fn repository<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Repository>>;
+
+    /// The registered repository `name` names, as `shoal start` reads a
+    /// launch's repository.
+    fn named_repository<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Repository>>;
 
     /// The repository a request made in `context` acts in: none without a
     /// context, or for a chat without a repository.
@@ -102,6 +109,9 @@ pub trait Queue: Send + Sync {
         &'a self,
         entry: &'a QueueEntryId,
     ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+
+    /// The issues the agent queue's launches start on.
+    fn queued_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>>;
 
     /// Whether some CI job could start now beside the agents and jobs in
     /// use.
@@ -162,6 +172,21 @@ pub trait Spaces: Send + Sync {
 
     fn select_space_id<'a>(&'a self, selector: &'a SpaceSelector)
     -> BoxFuture<'a, Result<SpaceId>>;
+}
+
+/// The issues spaces are assigned.
+#[interface]
+pub trait Assignments: Send + Sync {
+    /// The issues a space that is not done, a workspace or a chat, links
+    /// as assigned.
+    fn assigned_issues(&self) -> BoxFuture<'_, Result<HashSet<ItemRef>>>;
+}
+
+/// What blocks spaces.
+#[interface]
+pub trait Blockers: Send + Sync {
+    /// The issues the blockers of spaces name, each with those spaces.
+    fn blocking_issues(&self) -> BoxFuture<'_, Result<HashMap<ItemRef, Vec<SpaceId>>>>;
 }
 
 /// What workspaces use, as the daemon samples it.

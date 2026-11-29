@@ -28,6 +28,7 @@ use crate::model::Workspace;
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::{
@@ -575,6 +576,11 @@ impl Agents {
         super::store::read_source(&source)
             .inspect_err(|error| crate::log!("launch source of {id} not read: {error:#}"))
             .ok()
+    }
+
+    /// The issues the queue's launches start on.
+    pub async fn queued_issues(&self) -> Result<HashSet<ItemRef>> {
+        self.store.read(super::store::queued_issues).await
     }
 
     /// The workspace the launch `entry`, which left the queue, started its
