@@ -9,7 +9,7 @@ fn a_held_mark_names_each_alert_at_the_place_of_its_number() -> Result<()> {
             (1,'{"mark_alerts":{"machine":"desk","marks":{"read":[4],"deleted":[5]}}}',0),
             (2,'{"report":{}}',0);"#,
     )?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 348)?;
     assert_eq!(
         rows(&db, "hub_outbox")?,
         [

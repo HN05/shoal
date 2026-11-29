@@ -11,7 +11,7 @@ use shoal_protocol::hub::directory::{
 };
 
 use super::{super::members, numbers, repositories, stored::Stored, takeovers};
-use crate::time::UnixTime;
+use crate::{log, time::UnixTime};
 
 /// Apply `member`'s `report`, and the conflicts it newly raised: the space
 /// IDs it reported that another machine owns. A member the hub revoked
@@ -68,10 +68,18 @@ pub(super) fn read(tx: &Connection) -> Result<(Vec<Listed>, Vec<Conflict>)> {
     })?;
     let mut spaces = Vec::new();
     for row in listed {
-        let (machine, id, stored, reported_at) = row?;
+        let (machine, id, stored, reported_at): (MemberId, _, Stored, _) = row?;
+        // The machine's next report replaces one this release no longer reads.
+        let space = match stored.summary(&id) {
+            Ok(space) => space,
+            Err(error) => {
+                log!("hub: left out space {id} of {machine}: {error:#}");
+                continue;
+            }
+        };
         spaces.push(Listed {
             machine,
-            space: stored.summary(&id)?,
+            space,
             reported_at,
         });
     }
@@ -373,9 +381,16 @@ fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
     })?;
     let mut conflicts = Vec::new();
     for row in rows {
-        let (space, copy, stored, since, owner) = row?;
+        let (space, copy, stored, since, owner): (SpaceId, MemberId, Stored, _, _) = row?;
+        let summary = match stored.summary(&space) {
+            Ok(summary) => summary,
+            Err(error) => {
+                log!("hub: left out the copy of {space} on {copy}: {error:#}");
+                continue;
+            }
+        };
         conflicts.push(Conflict {
-            name: stored.summary(&space)?.name,
+            name: summary.name,
             space,
             owner,
             copy,

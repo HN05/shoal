@@ -2,6 +2,7 @@
 //! in order once it connects.
 use rusqlite::Connection;
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -15,7 +16,13 @@ use shoal_protocol::hub::{
 use shoal_protocol::protocol::{Body, Response};
 
 use super::session::{Calls, Unanswered, Unsent};
-use crate::{Hub, daemon::Daemon, log, time::UnixTime};
+use crate::{
+    Hub,
+    daemon::Daemon,
+    kept_messages::{self, KeptMessage},
+    log,
+    time::UnixTime,
+};
 
 /// How long the hub holds a request or event for an offline machine.
 pub(super) const LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -286,7 +293,7 @@ fn push(
             to,
             held.sender,
             held.sender_space,
-            serde_json::to_string(&held.call)?,
+            kept_messages::column(&held.call)?,
             held.summary,
             now,
             expires_at,
@@ -298,18 +305,29 @@ fn push(
 /// Claim the oldest call held for `member` that the hub has not sent and
 /// that has not expired by `now`, with its place in the queue.
 fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Option<(i64, Lapsed)>> {
-    let row = tx
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND NOT delivering AND expires_at > ?2 ORDER BY seq LIMIT 1"),
-            params![member, now],
-            row,
-        )
-        .optional()?;
-    let Some((seq, lapsed)) = row.map(decode).transpose()? else {
-        return Ok(None);
-    };
-    tx.execute("UPDATE hub_queue SET delivering=1 WHERE seq=?1", [seq])?;
-    Ok(Some((seq, lapsed)))
+    loop {
+        let row = tx
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM hub_queue WHERE member_id=?1 AND NOT delivering AND expires_at > ?2 ORDER BY seq LIMIT 1"),
+                params![member, now],
+                row,
+            )
+            .optional()?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let seq = row.0;
+        match decode(row) {
+            Ok((seq, lapsed)) => {
+                tx.execute("UPDATE hub_queue SET delivering=1 WHERE seq=?1", [seq])?;
+                return Ok(Some((seq, lapsed)));
+            }
+            Err(error) => {
+                log!("hub: dropped a held call: {error:#}");
+                remove(tx, seq)?;
+            }
+        }
+    }
 }
 
 /// Take the calls held for `member` that the hub sent without hearing
@@ -325,7 +343,7 @@ fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
         "DELETE FROM hub_queue WHERE member_id=?1 AND delivering",
         [member],
     )?;
-    rows.into_iter().map(|row| Ok(decode(row)?.1)).collect()
+    Ok(readable(rows))
 }
 
 fn release(tx: &Write<'_>, seq: i64) -> Result<()> {
@@ -341,7 +359,7 @@ type Row = (
     MemberId,
     MemberId,
     Option<SpaceId>,
-    String,
+    Json<KeptMessage>,
     String,
     UnixTime,
 );
@@ -364,7 +382,7 @@ fn decode(row: Row) -> Result<(i64, Lapsed)> {
     let held = Held {
         sender,
         sender_space,
-        call: serde_json::from_str(&call).context("unreadable held call")?,
+        call: kept_messages::read(call).with_context(|| format!("the call held as {seq}"))?,
         summary,
     };
     let lapsed = Lapsed {
@@ -375,14 +393,29 @@ fn decode(row: Row) -> Result<(i64, Lapsed)> {
     Ok((seq, lapsed))
 }
 
-/// The calls the hub holds for `member` that it took since `since`.
+/// The held calls `rows` hold, leaving out and logging those this release
+/// no longer reads.
+fn readable(rows: Vec<Row>) -> Vec<Lapsed> {
+    let decoded = rows.into_iter().map(decode);
+    let readable = decoded.filter_map(|decoded| {
+        decoded
+            .inspect_err(|error| log!("hub: dropped a held call: {error:#}"))
+            .ok()
+    });
+    readable.map(|(_, lapsed)| lapsed).collect()
+}
+
+/// The calls the hub holds for `member` that it took since `since`, but
+/// those this release no longer reads.
 pub(super) fn held_since(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Vec<Call>> {
     let mut statement =
         tx.prepare("SELECT call FROM hub_queue WHERE member_id=?1 AND queued_at>=?2")?;
-    let calls = statement.query_map(params![member, since], |row| row.get::<_, String>(0))?;
-    calls
-        .map(|call| serde_json::from_str(&call?).context("unreadable held call"))
-        .collect()
+    let calls = statement.query_map(params![member, since], |row| row.get(0))?;
+    let calls = calls.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(calls
+        .into_iter()
+        .filter_map(|call| kept_messages::read(call).ok())
+        .collect())
 }
 
 fn remove(tx: &Write<'_>, seq: i64) -> Result<()> {
@@ -402,7 +435,7 @@ fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
         "DELETE FROM hub_queue WHERE expires_at <= ?1 AND NOT delivering",
         [now],
     )?;
-    rows.into_iter().map(|row| Ok(decode(row)?.1)).collect()
+    Ok(readable(rows))
 }
 
 /// The space the held `call` is for, an event's or a request's, none for
@@ -423,8 +456,11 @@ pub(super) fn redirect(tx: &Write<'_>, id: &SpaceId, from: &MemberId, to: &Membe
     let rows = statement.query_map([from], |row| Ok((row.get::<_, i64>(0)?, row.get(1)?)))?;
     let mut moved = Vec::new();
     for row in rows {
-        let (seq, call): (i64, String) = row?;
-        let call: Call = serde_json::from_str(&call).context("unreadable held call")?;
+        let (seq, call) = row?;
+        // A call this release no longer reads stays, for its delivery to drop.
+        let Ok(call) = kept_messages::read::<Call>(call) else {
+            continue;
+        };
         if held_for(&call) == Some(id) {
             moved.push(seq);
         }

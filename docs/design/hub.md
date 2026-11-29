@@ -98,6 +98,26 @@ auto_update` turns following off.
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.
 
+### What the hub keeps as sent
+
+The hub and its machines keep some link messages as they were sent, in the
+release's wire shape:
+
+- the calls a machine's outbox and the hub's queue hold;
+- the hub's copies of each machine's spaces, repositories and alerts to the
+  user;
+- the start kept with a package.
+
+Each row records the release that wrote it beside the message. A reader
+takes only its own release's rows, and leaves out and logs another's. A
+changed shape can still decode with defaults, so the release decides, not
+whether the message decodes. A wire
+change thus drops what an earlier release kept, as the link refuses another
+release's messages. A machine's next report replaces its copies, and a call
+it kept is lost. The store pins these rows only as JSON, so the wire changes
+freely without a migration; [the daemon](daemon.md#stored-json) says how the
+store pins its other records.
+
 ## The directory of spaces
 
 Each machine owns its spaces' records. It reports a summary of each space to

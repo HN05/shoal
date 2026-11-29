@@ -24,6 +24,7 @@ hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 ring = "0.17"
 rusqlite = { workspace = true, features = ["bundled"] }
+schemars.workspace = true
 serde.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json.workspace = true

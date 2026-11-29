@@ -232,6 +232,13 @@ shapes by a kind, such as the journal's events, holds one enum of them. The
 declaration's test pins the record's schema and samples in golden files under
 the store's `tests/fixtures/records`, one pair per column.
 
+A record is a type its writer's crate owns, never a protocol type written
+whole, so a change to the wire or to `--json` output leaves the store alone.
+It keeps nesting a protocol type whose shape is the one to store, and its pin
+then decides any change there. The hub's link messages are the exception:
+the hub keeps them as sent, with the release that wrote them, as
+[the hub](hub.md#what-the-hub-keeps-as-sent) describes.
+
 ### Migrations
 
 Shoal makes its earlier versions no compatibility promise, and the store

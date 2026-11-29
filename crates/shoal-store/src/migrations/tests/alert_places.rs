@@ -31,7 +31,7 @@ fn the_hub_s_copy_of_another_machine_s_alert_takes_its_place() -> Result<()> {
             VALUES ('desk','machine','desk','k1',1);
         INSERT INTO hub_user_alerts(member_id,id,alert) VALUES ('desk',4,'{\"id\":4}');",
     )?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 348)?;
     assert_eq!(
         rows(&db, "hub_user_alerts")?,
         [r#"('desk', 4, '{"id":4,"seq":4}', 0, 0, 4)"#]

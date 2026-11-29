@@ -3083,6 +3083,7 @@ dependencies = [
  "ring",
  "rusqlite",
  "rustls",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",

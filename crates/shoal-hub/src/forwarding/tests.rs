@@ -95,11 +95,11 @@ async fn a_request_told_while_the_hub_cannot_be_reached_waits_in_the_outbox() {
         .unwrap();
     let Some((
         _,
-        Call::Forward {
+        Ok(Call::Forward {
             machine,
             request,
             delivery,
-        },
+        }),
     )) = kept
     else {
         panic!("the outbox kept {kept:?}");

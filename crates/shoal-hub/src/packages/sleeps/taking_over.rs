@@ -24,7 +24,14 @@ use super::{
     super::{Continuation, drops},
     Sleeps,
 };
-use crate::{Hub, daemon::Daemon, log, queue, time::UnixTime};
+use crate::{
+    Hub,
+    daemon::Daemon,
+    kept_messages::{self, KeptMessage},
+    log, queue,
+    time::UnixTime,
+};
+use shoal_store::records::Json;
 
 /// How long a sleeping machine stays away before the hub takes its spaces
 /// over.
@@ -333,13 +340,21 @@ fn kept_starts(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Co
     let mut statement =
         tx.prepare("SELECT space_id, start, within FROM hub_packages WHERE member_id=?1")?;
     let rows = statement.query_map(params![member], |row| {
-        let start: Option<String> = row.get(1)?;
+        let start: Option<Json<KeptMessage>> = row.get(1)?;
         Ok((row.get(0)?, start, row.get(2)?))
     })?;
     let mut kept = HashMap::new();
     for row in rows {
-        let (id, start, within) = row?;
-        let start = start.and_then(|start| serde_json::from_str(&start).ok());
+        let (id, start, within): (SpaceId, _, _) = row?;
+        // A start this release no longer reads is lost: the space restarts
+        // without one.
+        let start = start.and_then(|start| match kept_messages::read(start) {
+            Ok(start) => Some(start),
+            Err(error) => {
+                log!("hub: the start kept with the package of {id}: {error:#}");
+                None
+            }
+        });
         kept.insert(id, Continuation { start, within });
     }
     Ok(kept)

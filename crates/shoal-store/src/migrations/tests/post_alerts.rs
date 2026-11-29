@@ -12,7 +12,7 @@ fn a_summarized_post_names_its_alert_at_the_place_of_its_number() -> Result<()> 
             '{"id":"w1","number":4,"threads":[{"posts":[{"id":1,"alert_id":9},
                 {"id":2,"ui":{"dataModel":{"alert_id":3}}}]}]}',10);"#,
     )?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 350)?;
     let summary: String = db.query_row("SELECT summary FROM hub_spaces", [], |row| row.get(0))?;
     let summary: serde_json::Value = serde_json::from_str(&summary)?;
     assert_eq!(

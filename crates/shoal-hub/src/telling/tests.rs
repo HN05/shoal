@@ -26,8 +26,8 @@ fn the_outbox_sends_in_the_order_events_came() {
     }
     let mut sent = Vec::new();
     while let Some((seq, call)) = first_outbox(&tx).unwrap() {
-        let Call::Tell { told } = call else {
-            panic!("the outbox held {call:?}");
+        let Call::Tell { told } = call.unwrap() else {
+            panic!("the outbox held another call");
         };
         sent.push(told.record.texts().1);
         remove_outbox(&tx, seq).unwrap();

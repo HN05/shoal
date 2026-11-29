@@ -15,7 +15,7 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::{membership, session::Calls};
-use crate::{Hub, daemon::Daemon, daemon::Receiver, log, time::UnixTime};
+use crate::{Hub, daemon::Daemon, daemon::Receiver, kept_messages, log, time::UnixTime};
 use shoal_daemon_base::alerts::{About, NewAlert, Sender};
 
 /// How often the outbox looks for what it keeps, besides when it keeps
@@ -154,6 +154,16 @@ impl Hub {
                 Err(error) => return log!("hub: could not read the outbox: {error:#}"),
             };
             let (seq, call) = next;
+            let call = match call {
+                Ok(call) => call,
+                Err(error) => {
+                    log!("hub: dropped an event from the outbox: {error:#}");
+                    if let Err(error) = self.store.write(move |tx| remove_outbox(tx, seq)).await {
+                        return log!("hub: could not drop an unreadable event: {error:#}");
+                    }
+                    continue;
+                }
+            };
             match calls.call(call).await {
                 Ok(_) => {}
                 // The hub answered, but could not deliver it, as for a space
@@ -307,26 +317,22 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
 fn push_outbox(tx: &Write<'_>, call: &Call, queued_at: UnixTime) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_outbox (call, queued_at) VALUES (?1, ?2)",
-        params![serde_json::to_string(call)?, queued_at],
+        params![kept_messages::column(call)?, queued_at],
     )?;
     Ok(())
 }
 
-pub(super) fn first_outbox(tx: &Connection) -> Result<Option<(i64, Call)>> {
+/// The first call in the outbox, with its place, or why this release no
+/// longer takes it.
+pub(super) fn first_outbox(tx: &Connection) -> Result<Option<(i64, Result<Call>)>> {
     let row = tx
         .query_row(
             "SELECT seq, call FROM hub_outbox ORDER BY seq LIMIT 1",
             [],
-            |row| Ok((row.get(0)?, row.get::<_, String>(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    row.map(|(seq, call)| {
-        Ok((
-            seq,
-            serde_json::from_str(&call).context("unreadable event")?,
-        ))
-    })
-    .transpose()
+    Ok(row.map(|(seq, call)| (seq, kept_messages::read(call))))
 }
 
 fn remove_outbox(tx: &Write<'_>, seq: i64) -> Result<()> {

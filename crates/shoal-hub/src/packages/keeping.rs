@@ -275,7 +275,7 @@ fn record(
         "space {id} ended on this machine while its package came"
     );
     let start = (continuation.start.as_ref())
-        .map(serde_json::to_string)
+        .map(crate::kept_messages::column)
         .transpose()?;
     tx.execute(
         "INSERT INTO hub_packages(space_id, member_id, built_at, size, kept_at, start, within)

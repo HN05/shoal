@@ -16,7 +16,11 @@ use shoal_protocol::{
 };
 use tokio::sync::broadcast;
 
-use crate::members;
+use crate::{
+    kept_messages::{self, KeptMessage},
+    log, members,
+};
+use shoal_store::records::Json;
 
 /// How many changes a follower may fall behind before it reads every copy
 /// again.
@@ -101,7 +105,7 @@ pub(crate) fn record(
                 member,
                 alert.id,
                 alert.seq,
-                serde_json::to_string(&alert)?,
+                kept_messages::column(&alert)?,
                 read_marked
             ],
         )?;
@@ -130,7 +134,7 @@ pub(crate) fn mark(
         alert.read = true;
         tx.execute(
             "UPDATE hub_user_alerts SET alert=?3, read_marked=1 WHERE member_id=?1 AND id=?2",
-            params![member, marked.id, serde_json::to_string(&alert)?],
+            params![member, marked.id, kept_messages::column(&alert)?],
         )?;
         changed.push(alert);
     }
@@ -180,9 +184,9 @@ pub(crate) fn others(db: &Connection, except: &MemberId) -> Result<Vec<Alert>> {
         "SELECT alert FROM hub_user_alerts WHERE member_id<>?1 AND deleted=0
             ORDER BY member_id, id",
     )?;
-    let rows = statement.query_map([except], |row| row.get::<_, String>(0))?;
-    rows.map(|alert| Ok(serde_json::from_str(&alert?)?))
-        .collect()
+    let rows = statement.query_map([except], |row| row.get(0))?;
+    let kept = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(kept.into_iter().filter_map(readable).collect())
 }
 
 /// Drop `member`'s alerts, as once the hub revoked it.
@@ -243,7 +247,7 @@ fn cleared(db: &Connection, member: &MemberId, id: i64) -> Result<bool> {
 /// The hub's copy of `member`'s alert `marked`, unless another machine
 /// cleared it.
 fn shown(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Option<Alert>> {
-    let alert: Option<String> = db
+    let alert = db
         .query_row(
             "SELECT alert FROM hub_user_alerts
                 WHERE member_id=?1 AND id=?2 AND seq=?3 AND deleted=0",
@@ -251,9 +255,15 @@ fn shown(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Opti
             |row| row.get(0),
         )
         .optional()?;
-    alert
-        .map(|alert| Ok(serde_json::from_str(&alert)?))
-        .transpose()
+    Ok(alert.and_then(readable))
+}
+
+/// The alert `kept` holds, none when this release no longer reads it,
+/// which the machine's next copies replace.
+fn readable(kept: Json<KeptMessage>) -> Option<Alert> {
+    kept_messages::read(kept)
+        .inspect_err(|error| log!("hub: left out a copy of an alert: {error:#}"))
+        .ok()
 }
 
 /// What other machines did to an alert that its machine has not reported

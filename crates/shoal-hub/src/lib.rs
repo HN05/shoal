@@ -37,6 +37,7 @@ mod forwarding;
 mod held_back;
 pub mod identity;
 mod installer;
+mod kept_messages;
 mod known_tree;
 pub mod links;
 pub mod listener;
