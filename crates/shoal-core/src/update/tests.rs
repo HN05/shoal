@@ -59,7 +59,7 @@ fn an_exact_release_updates_unless_it_runs_already() -> Result<()> {
 #[test]
 fn homebrew_kegs_are_refused() {
     let keg = Installed::of(Path::new("/opt/homebrew/Cellar/shoal/0.9.5/libexec/shoal"));
-    assert_eq!(keg, Installed::Homebrew);
+    assert!(matches!(keg, Installed::Homebrew(_)));
     assert!(keg.downloaded().is_err());
     let downloaded = Installed::of(Path::new("/Users/me/.local/bin/shoal"));
     assert!(downloaded.downloaded().is_ok());

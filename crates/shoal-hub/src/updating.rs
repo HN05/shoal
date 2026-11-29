@@ -35,7 +35,7 @@ impl Hub {
     /// one that Homebrew installed or a development build.
     pub(super) async fn update_own_installation(&self) -> Result<HubUpdate> {
         let installation = match Installed::current()? {
-            Installed::Homebrew => {
+            Installed::Homebrew(_) => {
                 return Err(Refusal::new(
                     Reason::NotReady,
                     format!("Homebrew installed Shoal on the hub; run {HOMEBREW_UPGRADE} there"),

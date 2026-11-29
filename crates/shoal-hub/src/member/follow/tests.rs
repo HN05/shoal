@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use shoal_core::update::{Installation, Installed};
 
@@ -43,5 +43,12 @@ fn only_a_downloaded_release_build_following_the_hub_installs_its_version() {
         Way::Manual { .. }
     ));
     assert!(matches!(way(true, true, downloaded()), Way::Manual { .. }));
-    assert_eq!(way(true, false, Installed::Homebrew), Way::Homebrew);
+    assert_eq!(
+        way(
+            true,
+            false,
+            Installed::of(Path::new("/opt/homebrew/Cellar/shoal/0.9.5/bin/shoal"))
+        ),
+        Way::Homebrew
+    );
 }

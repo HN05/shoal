@@ -16,8 +16,18 @@ use crate::tools::Tool;
 
 /// Where Shoal's releases are published.
 pub const RELEASES: &str = "https://github.com/HN05/shoal/releases";
+/// Shoal's formula in its Homebrew tap.
+macro_rules! formula {
+    () => {
+        "hn05/tap/shoal"
+    };
+}
 /// The command that updates a Homebrew installation.
-pub const HOMEBREW_UPGRADE: &str = "brew upgrade hn05/tap/shoal";
+pub const HOMEBREW_UPGRADE: &str = concat!("brew upgrade ", formula!());
+
+// After `formula!`, which it names.
+mod homebrew;
+pub use homebrew::Homebrew;
 
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_CHECKSUMS_BYTES: usize = 64 * 1024;
@@ -25,7 +35,7 @@ const MAX_CHECKSUMS_BYTES: usize = 64 * 1024;
 /// How the Shoal this process runs was installed.
 #[derive(Debug, PartialEq)]
 pub enum Installed {
-    Homebrew,
+    Homebrew(Homebrew),
     Downloaded(Installation),
 }
 
@@ -37,10 +47,11 @@ impl Installed {
         Ok(Self::of(&path))
     }
 
-    fn of(binary: &Path) -> Self {
-        match homebrew_installed(binary) {
-            true => Self::Homebrew,
-            false => Self::Downloaded(Installation::of(binary)),
+    /// The installation of `binary`, a path without symlinks.
+    pub fn of(binary: &Path) -> Self {
+        match Homebrew::of(binary) {
+            Some(homebrew) => Self::Homebrew(homebrew),
+            None => Self::Downloaded(Installation::of(binary)),
         }
     }
 
@@ -49,7 +60,7 @@ impl Installed {
     pub fn downloaded(self) -> Result<Installation> {
         match self {
             Self::Downloaded(installation) => Ok(installation),
-            Self::Homebrew => {
+            Self::Homebrew(_) => {
                 bail!("Homebrew installed this shoal; update it with {HOMEBREW_UPGRADE}")
             }
         }
@@ -139,11 +150,6 @@ fn exchange(_from: &Path, _to: &Path) -> io::Result<()> {
         io::ErrorKind::Unsupported,
         "only macOS installs Shoal as an app bundle",
     ))
-}
-
-fn homebrew_installed(path: &Path) -> bool {
-    path.components()
-        .any(|component| component.as_os_str() == "Cellar")
 }
 
 /// The release asset platform for this machine, as in `release-targets.txt`.

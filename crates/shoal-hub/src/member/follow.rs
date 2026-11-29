@@ -69,7 +69,7 @@ enum Way {
 /// release.
 fn way(auto_update: bool, development: bool, installed: Installed) -> Way {
     match installed {
-        Installed::Homebrew => Way::Homebrew,
+        Installed::Homebrew(_) => Way::Homebrew,
         Installed::Downloaded(_) if development => Way::Manual {
             why: "this is a development build",
         },
@@ -97,10 +97,10 @@ fn homebrew_reaches(version: &str) -> bool {
 /// version tells the user.
 pub(super) fn join_advice(version: &str) -> String {
     match Installed::current() {
-        Ok(Installed::Homebrew) if !homebrew_reaches(version) => {
+        Ok(Installed::Homebrew(_)) if !homebrew_reaches(version) => {
             "update the hub, then join again".to_owned()
         }
-        Ok(Installed::Homebrew) => format!("run {HOMEBREW_UPGRADE} here, then join again"),
+        Ok(Installed::Homebrew(_)) => format!("run {HOMEBREW_UPGRADE} here, then join again"),
         _ => format!("run shoal update --version {version} here, then join again"),
     }
 }
