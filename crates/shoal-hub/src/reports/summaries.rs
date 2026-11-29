@@ -97,6 +97,7 @@ impl Hub {
         };
         let repositories = daemon.registrations().repositories().await?;
         let unsent = self.unsent_changes().await?;
+        let mut unfinished = daemon.spaces().unfinished_branches().await?;
         let mut summaries = HashMap::new();
         for space in spaces {
             let repository = (space.repository_id.as_ref())
@@ -115,6 +116,7 @@ impl Hub {
             summary.permissions = permissions;
             summary.chat_modes = chat_modes;
             summary.unsent_since = unsent.get(&summary.id).copied();
+            summary.unfinished = unfinished.remove(&summary.id).map(Box::new);
             summaries.insert(summary.id.clone(), summary);
         }
         Ok(summaries)
@@ -244,6 +246,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         unsent_since: None,
         issues,
         prs,
+        unfinished: None,
     }
 }
 

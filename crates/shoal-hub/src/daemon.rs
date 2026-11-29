@@ -19,7 +19,7 @@ use shoal_protocol::{
     files::SentFile,
     hub::{
         Member,
-        directory::KeptRemoved,
+        directory::{KeptRemoved, UnfinishedBranch},
         packages::Departure,
         reruns::{CutOffJob, CutOffRerun},
         routing::ChainedMode,
@@ -90,6 +90,9 @@ pub trait Spaces: Send + Sync {
 
     /// The spaces here whose agent runs.
     fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+
+    /// The branch of each workspace here whose work is not done.
+    fn unfinished_branches(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnfinishedBranch>>>;
 }
 
 /// Who receives what is told up a tree from a space.

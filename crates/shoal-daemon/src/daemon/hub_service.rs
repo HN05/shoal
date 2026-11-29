@@ -21,7 +21,11 @@ use shoal_protocol::{
     approvals::ApprovalRequest,
     config::permissions::Permissions,
     files::SentFile,
-    hub::{Member, directory::KeptRemoved, routing::ChainedMode},
+    hub::{
+        Member,
+        directory::{KeptRemoved, UnfinishedBranch},
+        routing::ChainedMode,
+    },
     model::{QueueEntry, Repository, RunningAgent, Space},
     protocol::{AppMethod, Request},
     saved::SavedSummary,
@@ -168,6 +172,10 @@ impl Spaces for Manager {
                 .read(move |db| tree::with_agents(db, &agents))
                 .await
         })
+    }
+
+    fn unfinished_branches(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnfinishedBranch>>> {
+        Box::pin(self.spaces.unfinished_branches())
     }
 }
 

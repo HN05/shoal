@@ -7,6 +7,7 @@ use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
+use shoal_refs::BranchName;
 
 use super::Member;
 use crate::{
@@ -95,6 +96,26 @@ pub struct SpaceSummary {
     /// Its assigned PRs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prs: Vec<ItemRef>,
+    /// Its branch while it is a workspace whose work is not done, which
+    /// other machines check their own workspaces' branches against.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unfinished: Option<Box<UnfinishedBranch>>,
+}
+
+/// The branch of a workspace whose work is not done, as
+/// [conflicts between spaces](../../../../docs/design/git.md#conflicts-between-spaces)
+/// reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UnfinishedBranch {
+    pub branch: BranchName,
+    /// The workspace whose branch it builds on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<SpaceId>,
+    /// The URL of its assigned PR, else of a PR it opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<String>,
+    /// When its workspace was created, which tells the younger of two.
+    pub started_at: UnixTime,
 }
 
 impl SpaceSummary {
@@ -299,6 +320,7 @@ impl Listed {
                 unsent_since: space.unsent_since,
                 issues: space.issues.clone(),
                 prs: space.prs.clone(),
+                unfinished: space.unfinished.clone(),
             },
             reported_at: self.reported_at,
         }

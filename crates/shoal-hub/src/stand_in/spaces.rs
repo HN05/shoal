@@ -1,11 +1,11 @@
 //! A machine with no spaces.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{Absent, callers::Caller};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::Space;
+use shoal_protocol::{hub::directory::UnfinishedBranch, model::Space};
 use shoal_schedule::priority::Priority;
 
 use crate::daemon::{Receiver, Spaces};
@@ -44,5 +44,9 @@ impl Spaces for NoSpaces {
 
     fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
         Absent.with_agents()
+    }
+
+    fn unfinished_branches(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnfinishedBranch>>> {
+        Box::pin(async { Ok(HashMap::new()) })
     }
 }
