@@ -1,35 +1,37 @@
-//! A stand-in for the rest of the daemon, which the tests of demos build
-//! the service over. It does not stop or inspect executions, so tests of
+//! The service over stand-ins for the rest of the daemon, which the tests
+//! of demos build. It does not stop or inspect executions, so tests of
 //! those live in `shoal-daemon`.
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context as _, Result, bail};
-use futures_util::future::BoxFuture;
-use shoal_daemon_base::callers::Caller;
+use anyhow::{Context as _, Result};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Launch, Running};
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
 
 use crate::{
     Demos,
-    daemon::{Executions, Joining, Ports, Proof, Reserved, Spaces},
-    model::{Execution, PortRequest, Space, Workspace},
+    daemon::{Daemon, Executions, Ports, Spaces, Stops},
+    model::{Space, Workspace},
     paths::{Paths, StateFiles as _},
-    process::{execution::Processes, identity::Scan},
     records,
 };
 
-/// The service over a stand-in daemon.
+mod executions;
+mod ports;
+mod spaces;
+mod stops;
+
+/// The service over the stand-ins of the fixture's records.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) demos: Arc<Demos>,
-    pub(crate) daemon: Arc<StandIn>,
+    pub(crate) daemon: Arc<Supplied>,
     pub(crate) paths: Paths,
+    recorded: Recorded,
 }
 
 impl Fixture {
@@ -40,17 +42,19 @@ impl Fixture {
         let store = shoal_store::test_support::unsynced_store(paths.database())
             .await
             .unwrap();
+        let recorded = Recorded(Arc::new(State {
+            store: store.clone(),
+            spaces: Mutex::default(),
+            completing: Mutex::default(),
+            asked_to_stop: Mutex::default(),
+            ports: Mutex::default(),
+        }));
         Self {
             root,
-            demos: Arc::new(Demos::new(store.clone(), paths.clone())),
-            daemon: Arc::new(StandIn {
-                store,
-                spaces: Mutex::default(),
-                completing: Mutex::default(),
-                asked_to_stop: Mutex::default(),
-                ports: Mutex::default(),
-            }),
+            demos: Arc::new(Demos::new(store, paths.clone())),
+            daemon: Arc::new(Supplied::recorded(&recorded)),
             paths,
+            recorded,
         }
     }
 
@@ -69,7 +73,7 @@ impl Fixture {
             .await
             .unwrap();
         let space = shoal_protocol::test_support::space(&workspace);
-        self.daemon.spaces.lock().unwrap().push(space);
+        self.recorded.0.spaces.lock().unwrap().push(space);
         workspace
     }
 
@@ -92,29 +96,38 @@ impl Fixture {
             .find(|demo| demo.execution_id == execution)
             .expect("the demo runs")
     }
+
+    /// Say that `execution` is completing, as its wrapper's end does.
+    pub(crate) fn complete(&self, execution: &ExecutionId) {
+        (self.recorded.0.completing.lock().unwrap()).insert(execution.clone());
+    }
+
+    /// The executions asked to stop, whose wrappers all listen.
+    pub(crate) fn asked_to_stop(&self) -> Vec<ExecutionId> {
+        self.recorded.0.asked_to_stop.lock().unwrap().clone()
+    }
 }
 
-/// The rest of the daemon, as the fixture records it, with the store its
-/// executions' records are in.
-pub(crate) struct StandIn {
+/// What the fixture records of the rest of the daemon, which its own
+/// stand-ins read.
+#[derive(Clone)]
+struct Recorded(Arc<State>);
+
+struct State {
+    /// The store the executions' records are in.
     store: Store,
     spaces: Mutex<Vec<Space>>,
     /// The executions a test says are completing.
     completing: Mutex<HashSet<ExecutionId>>,
+    /// The executions asked to stop.
+    asked_to_stop: Mutex<Vec<ExecutionId>>,
     /// The ports reserved, by name.
     ports: Mutex<BTreeMap<String, u16>>,
-    /// The executions asked to stop, whose wrappers all listen.
-    pub(crate) asked_to_stop: Mutex<Vec<ExecutionId>>,
 }
 
-impl StandIn {
-    /// Say that `execution` is completing, as its wrapper's end does.
-    pub(crate) fn complete(&self, execution: &ExecutionId) {
-        self.completing.lock().unwrap().insert(execution.clone());
-    }
-
+impl Recorded {
     fn find(&self, id: &SpaceId) -> Option<Space> {
-        let spaces = self.spaces.lock().unwrap();
+        let spaces = self.0.spaces.lock().unwrap();
         spaces.iter().find(|space| space.id == *id).cloned()
     }
 
@@ -124,96 +137,43 @@ impl StandIn {
     }
 }
 
-/// What a test reached that the stand-in does not offer.
-const NOT_HERE: &str = "the demos' stand-in has no such space";
+/// What a test reached that the fixture did not record.
+const NOT_HERE: &str = "the demos' fixture has no such space";
 
-impl Spaces for StandIn {
-    fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
-        let space = (selector.given_id())
-            .and_then(|id| self.find(id))
-            .with_context(|| format!("{NOT_HERE}: {selector}"));
-        Box::pin(async { space })
-    }
+/// One stand-in per interface demos take of the rest of the daemon.
+pub(crate) struct Supplied {
+    spaces: Box<dyn Spaces>,
+    executions: Box<dyn Executions>,
+    stops: Box<dyn Stops>,
+    ports: Box<dyn Ports>,
+}
 
-    fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
-        let space = self.find(id);
-        Box::pin(async { Ok(space) })
+impl Supplied {
+    /// The fixture's records for every interface.
+    fn recorded(recorded: &Recorded) -> Self {
+        Self {
+            spaces: Box::new(recorded.clone()),
+            executions: Box::new(recorded.clone()),
+            stops: Box::new(recorded.clone()),
+            ports: Box::new(recorded.clone()),
+        }
     }
 }
 
-impl Executions for StandIn {
-    fn launch_ended_unrun(&self, _: &str) -> bool {
-        false
+impl Daemon for Supplied {
+    fn spaces(&self) -> &dyn Spaces {
+        &*self.spaces
     }
 
-    fn completing(&self, execution: &ExecutionId) -> bool {
-        self.completing.lock().unwrap().contains(execution)
+    fn executions(&self) -> &dyn Executions {
+        &*self.executions
     }
 
-    fn execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<Option<Execution>>> {
-        let id = id.to_owned();
-        Box::pin((self.store).read(move |db| shoal_store::find_execution(db, &id)))
+    fn stops(&self) -> &dyn Stops {
+        &*self.stops
     }
 
-    fn scope_token<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<ScopeToken>> {
-        let id = id.to_owned();
-        Box::pin((self.store).read(move |db| {
-            shoal_store::scope_token(db, &id)?.context("the execution has no scope token")
-        }))
-    }
-
-    fn ask_to_stop(
-        &self,
-        executions: Vec<ExecutionId>,
-        _: String,
-    ) -> BoxFuture<'_, Vec<ExecutionId>> {
-        self.asked_to_stop.lock().unwrap().extend(executions);
-        Box::pin(async { Vec::new() })
-    }
-
-    fn stop_disconnected<'a>(&'a self, _: &'a Execution, _: Proof) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { bail!("{NOT_HERE}: stopping executions") })
-    }
-
-    fn inspect_execution<'a>(
-        &'a self,
-        _: &'a Execution,
-        _: &'a Scan,
-    ) -> BoxFuture<'a, Result<Processes>> {
-        Box::pin(async { bail!("{NOT_HERE}: inspecting executions") })
-    }
-
-    fn forget_execution<'a>(&'a self, _: &'a ExecutionId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { bail!("{NOT_HERE}: forgetting executions") })
-    }
-
-    fn joining<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Joining>> {
-        let joining = self.workspace(id).map(|workspace| Joining {
-            space: (&workspace).into(),
-            configured: BTreeMap::new(),
-            ports: Vec::new(),
-        });
-        Box::pin(async { joining })
-    }
-}
-
-impl Ports for StandIn {
-    fn reserve_port<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        name: String,
-        request: PortRequest,
-        _: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Reserved>> {
-        let mut ports = self.ports.lock().unwrap();
-        let port = *ports.entry(name).or_insert_with(|| {
-            request.port.unwrap_or_else(|| {
-                // One the system gave out, so tests running at once do not
-                // reach each other's viewers.
-                let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-                free.local_addr().unwrap().port()
-            })
-        });
-        Box::pin(async move { Ok(Reserved::Port(port)) })
+    fn ports(&self) -> &dyn Ports {
+        &*self.ports
     }
 }

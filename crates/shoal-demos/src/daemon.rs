@@ -1,4 +1,5 @@
-//! What demos need of the rest of the daemon.
+//! What demos need of the rest of the daemon, one interface per capability
+//! of the subsystem that provides it.
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
@@ -8,19 +9,31 @@ use shoal_core::process::{execution::Processes, identity::Scan};
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_interface_derive::interface;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::model::{Execution, ExecutionSpace, PortRequest, PortReservation, Space};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 
+/// The rest of the daemon, which each operation that reaches beyond demos
+/// takes, as one interface per capability.
+pub trait Daemon: Send + Sync {
+    fn spaces(&self) -> &dyn Spaces;
+    fn executions(&self) -> &dyn Executions;
+    fn stops(&self) -> &dyn Stops;
+    fn ports(&self) -> &dyn Ports;
+}
+
 /// The spaces demos run in.
+#[interface]
 pub trait Spaces: Send + Sync {
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>>;
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
 }
 
-/// The executions that run demos, and their processes.
+/// The executions that run demos.
+#[interface]
 pub trait Executions: Send + Sync {
     /// Whether the launch `launch` ended before its command ran.
     fn launch_ended_unrun(&self, launch: &str) -> bool;
@@ -32,6 +45,14 @@ pub trait Executions: Send + Sync {
     /// The scope token the commands of the execution `id` act under.
     fn scope_token<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<ScopeToken>>;
 
+    /// What the space `id` gives a process that joins one of its
+    /// executions, as it gives a new execution's command.
+    fn joining<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Joining>>;
+}
+
+/// The stops of executions and of their processes.
+#[interface]
+pub trait Stops: Send + Sync {
     /// Ask the connected wrappers among `executions` to stop for `reason`,
     /// saving nothing, and return the rest.
     fn ask_to_stop(
@@ -58,10 +79,6 @@ pub trait Executions: Send + Sync {
     /// Delete the record of `execution`, whose processes were proven
     /// stopped.
     fn forget_execution<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, Result<()>>;
-
-    /// What the space `id` gives a process that joins one of its
-    /// executions, as it gives a new execution's command.
-    fn joining<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Joining>>;
 }
 
 /// The proof a stop of an execution whose wrapper is away needs.
@@ -83,6 +100,7 @@ pub struct Joining {
 }
 
 /// The ports viewers serve on.
+#[interface]
 pub trait Ports: Send + Sync {
     /// Reserve the port `name` of the workspace `workspace` as `request`
     /// asks, as `caller` reserves it.
@@ -106,7 +124,3 @@ pub enum Reserved {
     /// It reserved none.
     Unreserved,
 }
-
-pub trait Daemon: Spaces + Executions + Ports {}
-
-impl<T: Spaces + Executions + Ports> Daemon for T {}

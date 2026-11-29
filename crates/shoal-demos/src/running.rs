@@ -9,7 +9,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     Demos,
-    daemon::{Daemon, Executions, Proof, Spaces},
+    daemon::{Daemon, Proof},
     model::Execution,
     process::identity as process,
     records,
@@ -20,12 +20,12 @@ impl Demos {
     /// those of every workspace.
     pub async fn list(
         &self,
-        daemon: &dyn Spaces,
+        daemon: &dyn Daemon,
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<Running>> {
         let workspace = match selector {
             Some(selector) => {
-                let space = daemon.space(selector).await?;
+                let space = daemon.spaces().space(selector).await?;
                 if space.worktree().is_none() {
                     return Ok(Vec::new());
                 }
@@ -41,7 +41,7 @@ impl Demos {
         for demo in recorded {
             // Its record goes with its workspace, which a removal may
             // delete meanwhile.
-            if let Some(space) = daemon.find_space(&demo.workspace_id).await? {
+            if let Some(space) = daemon.spaces().find_space(&demo.workspace_id).await? {
                 demos.push(demo.running(space.name));
             }
         }
@@ -71,7 +71,7 @@ impl Demos {
                 demo: Box::new(demo),
             },
             Some(_) => Progress::Starting,
-            None if daemon.launch_ended_unrun(launch) => Progress::Ended,
+            None if daemon.executions().launch_ended_unrun(launch) => Progress::Ended,
             None => Progress::Starting,
         })
     }
@@ -98,7 +98,7 @@ impl Demos {
         if let Some(name) = &name {
             validate_name(name)?;
         }
-        let space = daemon.space(selector).await?.id;
+        let space = daemon.spaces().space(selector).await?.id;
         let executions: Vec<ExecutionId> = self
             .list(daemon, Some(&SpaceSelector::id(&space)))
             .await?
@@ -126,9 +126,9 @@ impl Demos {
         executions: Vec<ExecutionId>,
         reason: String,
     ) -> Result<()> {
-        let disconnected = daemon.ask_to_stop(executions, reason).await;
+        let disconnected = daemon.stops().ask_to_stop(executions, reason).await;
         for id in disconnected {
-            if let Some(execution) = daemon.execution(&id).await? {
+            if let Some(execution) = daemon.executions().execution(&id).await? {
                 self.stop_disconnected(daemon, &execution).await?;
             }
         }
@@ -139,27 +139,26 @@ impl Demos {
     /// first run registers or once the last run's stop was proven, nothing
     /// names a process group, so the proof is that nothing carrying the
     /// execution's marker survives and every live process could be read.
-    async fn stop_disconnected(
-        &self,
-        daemon: &dyn Executions,
-        execution: &Execution,
-    ) -> Result<()> {
+    async fn stop_disconnected(&self, daemon: &dyn Daemon, execution: &Execution) -> Result<()> {
         let between_runs = execution.child.is_none() && execution.group_id.is_none();
         if !between_runs {
-            return daemon.stop_disconnected(execution, Proof::Complete).await;
+            return daemon
+                .stops()
+                .stop_disconnected(execution, Proof::Complete)
+                .await;
         }
-        daemon
+        (daemon.stops())
             .stop_disconnected(execution, Proof::ForRemoval)
             .await?;
         let scan = process::scan(HashSet::from([execution.id.clone()])).await?;
         ensure!(
-            daemon
+            (daemon.stops())
                 .inspect_execution(execution, &scan)
                 .await?
                 .command_stopped(),
             "process state of the demo remains uncertain; check its processes, then stop it again"
         );
-        daemon.forget_execution(&execution.id).await
+        daemon.stops().forget_execution(&execution.id).await
     }
 
     /// Stop the verified processes of the demo `execution` runs, whose
@@ -167,17 +166,17 @@ impl Demos {
     /// viewer, which outlives the demo's runs; returns whether any ran.
     pub async fn restart_command(
         &self,
-        daemon: &dyn Executions,
+        daemon: &dyn Daemon,
         execution: &ExecutionId,
     ) -> Result<bool> {
         // A viewer spawning meanwhile is spared once recorded.
         let spawning = self.viewers.spawn_lock(execution);
         let _spawning = spawning.lock().await;
-        let Some(record) = daemon.execution(execution).await? else {
+        let Some(record) = daemon.executions().execution(execution).await? else {
             return Ok(false);
         };
         let scan = process::scan(HashSet::from([record.id.clone()])).await?;
-        let mut processes = daemon.inspect_execution(&record, &scan).await?;
+        let mut processes = daemon.stops().inspect_execution(&record, &scan).await?;
         if let Some(viewer) = self.running_viewer(execution).await? {
             processes.spare_group(viewer.process.pid);
         }

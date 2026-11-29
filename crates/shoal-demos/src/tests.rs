@@ -65,7 +65,7 @@ async fn stopping_every_demo_stops_those_of_every_workspace() {
         .stop_all(&*fixture.daemon, "paused".into())
         .await
         .unwrap();
-    let mut asked = fixture.daemon.asked_to_stop.lock().unwrap().clone();
+    let mut asked = fixture.asked_to_stop();
     asked.sort();
     let mut running = vec![site.execution_id, tui.execution_id];
     running.sort();

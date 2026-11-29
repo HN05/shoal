@@ -181,7 +181,7 @@ async fn a_viewer_an_earlier_daemon_started_is_the_demo_s_until_it_exits() {
 async fn a_demo_whose_execution_is_completing_starts_no_viewer() {
     let fixture = Fixture::new().await;
     let (_, demo) = running(&fixture, Some(ECHO_VIEWER)).await;
-    fixture.daemon.complete(&demo.execution_id);
+    fixture.complete(&demo.execution_id);
     let refused = open(&fixture, &demo).await.err().unwrap();
     assert_eq!(Reason::of(&refused), Some(Reason::NotReady), "{refused:#}");
     let viewer = fixture

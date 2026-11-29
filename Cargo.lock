@@ -3012,6 +3012,7 @@ dependencies = [
  "shoal-core",
  "shoal-daemon-base",
  "shoal-ids",
+ "shoal-interface-derive",
  "shoal-protocol",
  "shoal-store",
  "tempfile",

@@ -1,9 +1,9 @@
-//! The spaces demos run in, the executions that run them and the ports
-//! their viewers serve on.
+//! The spaces demos run in, the executions that run them, their stops and
+//! the ports their viewers serve on.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
-use shoal_demos::daemon::{Executions, Joining, Ports, Proof, Reserved, Spaces};
+use shoal_demos::daemon::{Daemon, Executions, Joining, Ports, Proof, Reserved, Spaces, Stops};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_leases::{allocation::Allocation, ports::Acquisition};
@@ -18,6 +18,24 @@ use crate::{
     model::{Execution, PortRequest, Space},
     process::{execution::Processes, identity::Scan},
 };
+
+impl Daemon for Manager {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn executions(&self) -> &dyn Executions {
+        self
+    }
+
+    fn stops(&self) -> &dyn Stops {
+        self
+    }
+
+    fn ports(&self) -> &dyn Ports {
+        self
+    }
+}
 
 impl Spaces for Manager {
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
@@ -46,6 +64,20 @@ impl Executions for Manager {
         Box::pin(self.agents.execution_scope_token(id))
     }
 
+    fn joining<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Joining>> {
+        Box::pin(async move {
+            let home = self.agents.execution_home(self, id).await?;
+            let (home, configured, ports) = self.agents.joining_environment(home).await?;
+            Ok(Joining {
+                space: home.plan_space(),
+                configured,
+                ports,
+            })
+        })
+    }
+}
+
+impl Stops for Manager {
     fn ask_to_stop(
         &self,
         executions: Vec<ExecutionId>,
@@ -90,18 +122,6 @@ impl Executions for Manager {
 
     fn forget_execution<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.agents.forget_execution(self, execution))
-    }
-
-    fn joining<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Joining>> {
-        Box::pin(async move {
-            let home = self.agents.execution_home(self, id).await?;
-            let (home, configured, ports) = self.agents.joining_environment(home).await?;
-            Ok(Joining {
-                space: home.plan_space(),
-                configured,
-                ports,
-            })
-        })
     }
 }
 

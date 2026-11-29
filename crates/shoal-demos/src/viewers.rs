@@ -25,7 +25,7 @@ use tokio::{
 
 use crate::{
     Demos,
-    daemon::{Daemon, Executions, Joining, Ports, Reserved},
+    daemon::{Daemon, Joining, Reserved},
     env, log,
     model::{ExecutionSpace, PortRequest},
     paths::{Paths, StateFiles as _},
@@ -136,14 +136,14 @@ impl Demos {
     /// while no stop of the demo's survivors can take it for one.
     async fn spawn_recorded_viewer(
         &self,
-        daemon: &dyn Executions,
+        daemon: &dyn Daemon,
         demo: &Running,
         port: u16,
         place: &Place,
     ) -> Result<Starting> {
         let spawning = self.viewers.spawn_lock(&demo.execution_id);
         let _spawning = spawning.lock().await;
-        if daemon.completing(&demo.execution_id) {
+        if daemon.executions().completing(&demo.execution_id) {
             let message = format!("demo {} is stopping", demo.launch.name);
             return Err(Refusal::new(Reason::NotReady, message).into());
         }
@@ -254,13 +254,13 @@ impl Demos {
 
     /// Where `demo`'s viewer runs: the demo's verified worktree, with the
     /// environment the demo's execution gives its commands, scope included.
-    async fn viewer_place(&self, daemon: &dyn Executions, demo: &Running) -> Result<Place> {
+    async fn viewer_place(&self, daemon: &dyn Daemon, demo: &Running) -> Result<Place> {
         let Joining {
             space,
             configured,
             ports,
-        } = daemon.joining(&demo.workspace_id).await?;
-        let token = daemon.scope_token(&demo.execution_id).await?;
+        } = daemon.executions().joining(&demo.workspace_id).await?;
+        let token = daemon.executions().scope_token(&demo.execution_id).await?;
         let execution = env::execution_environment(&space, &self.paths, &ports, &token);
         let paths = self.paths.clone();
         Ok(Place {
@@ -321,7 +321,7 @@ impl Demos {
 /// The port reserved for `demo`'s viewer, under the demo's name, as
 /// `caller` reserves it; refused while it waits for approval.
 async fn reserve_viewer_port(
-    daemon: &dyn Ports,
+    daemon: &dyn Daemon,
     demo: &Running,
     caller: Option<&Caller>,
 ) -> Result<u16> {
@@ -332,7 +332,9 @@ async fn reserve_viewer_port(
         reason: Some(format!("The viewer of demo {name}")),
         on_conflict: Some(ConflictPolicy::Auto),
     };
-    let reserved = (daemon.reserve_port(&demo.workspace_id, name.clone(), request, caller)).await?;
+    let reserved = (daemon.ports())
+        .reserve_port(&demo.workspace_id, name.clone(), request, caller)
+        .await?;
     match reserved {
         Reserved::Port(port) => Ok(port),
         Reserved::Busy(message) => anyhow::bail!(message),
