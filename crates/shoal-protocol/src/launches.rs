@@ -118,10 +118,10 @@ pub struct Launch {
     /// and the caller attaches to its agent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub here: bool,
-    /// The caller runs the agent only on this machine: one that runs its
-    /// own way, outside Shoal's terminal hosts, or one it waits for without
-    /// a terminal, which attaches to no agent on another machine. Placement
-    /// leaves the launch here.
+    /// The caller runs the agent only on this machine: one `--here` asks
+    /// for, one that runs its own way, outside Shoal's terminal hosts, or
+    /// one it waits for without a terminal, which attaches to no agent on
+    /// another machine. Placement leaves the launch here.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub needs_this_machine: bool,
     /// What the agent is told to do, passed on to it.

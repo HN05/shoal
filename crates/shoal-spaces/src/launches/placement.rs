@@ -1,10 +1,9 @@
 //! Placing a launch that names no machine on a machine of the hub. A launch
-//! stays here when it needs this machine (an agent its caller runs that
-//! cannot be attached to from here, an existing workspace, one it would
-//! reopen, a copy, a fork, a worktree path, a repository setup, blockers,
-//! or a repository this machine has not registered or that has no origin,
-//! since placement never clones one), and when the hub cannot be asked. See
-//! `docs/design/hub.md`.
+//! stays here when it needs this machine (an agent its caller runs only
+//! here, an existing workspace, one it would reopen, a copy, a fork, a
+//! worktree path, a repository setup, blockers, or a repository this machine
+//! has not registered or that has no origin, since placement never clones
+//! one), and when the hub cannot be asked. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;

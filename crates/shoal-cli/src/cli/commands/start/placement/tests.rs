@@ -1,4 +1,4 @@
-use super::{StartOptions, starts_now, waits};
+use super::{StartOptions, needs_this_machine, starts_now, waits};
 use shoal_protocol::launches::Launch;
 
 /// A launch whose agent is told `task`, or waits for the user without one.
@@ -64,4 +64,14 @@ fn an_agent_waiting_for_work_queues() {
 fn a_workspaces_linked_issue_prompts_its_worker_as_a_named_one_does() {
     assert!(waits(&told(&[]), false));
     assert!(!waits(&told(&[]), true));
+}
+
+#[test]
+fn a_start_here_stays_on_this_machine_while_one_beside_the_terminal_is_placed() {
+    let here = StartOptions {
+        here: true,
+        ..Default::default()
+    };
+    assert!(needs_this_machine(&here, true, false));
+    assert!(!needs_this_machine(&StartOptions::default(), true, false));
 }

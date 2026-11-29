@@ -73,11 +73,20 @@ pub(in crate::cli::commands) fn in_caller(
     options: &StartOptions,
 ) {
     launch.here = true;
-    launch.needs_this_machine = !ctx.on_terminal() || own_way(agent, settings);
+    launch.needs_this_machine =
+        needs_this_machine(options, ctx.on_terminal(), own_way(agent, settings));
     let setting = settings.focus(&mode(launch));
     let waits_for_user = ctx.on_terminal() && waits(launch, issue_linked);
     let now = starts_now(launch, setting, options, waits_for_user);
     launch.now |= !crate::env::is_scoped() && now;
+}
+
+/// `--here` asks for the agent on this machine, so the hub never places it
+/// elsewhere and a machine that cannot run it refuses the start. A caller
+/// without a terminal waits for an agent it cannot attach to elsewhere, and
+/// nothing attaches to one that runs its own way.
+fn needs_this_machine(options: &StartOptions, on_terminal: bool, own_way: bool) -> bool {
+    options.here || !on_terminal || own_way
 }
 
 /// The user waits for one `--focus` focuses, or for one that waits for input on

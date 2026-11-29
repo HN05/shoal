@@ -617,11 +617,16 @@ after it is created. Rebalancing running work is a [move](moves.md).
 A start whose agent would run in the caller's terminal is placed too, since
 the terminal attaches to an agent on any machine of the hub. The machine it
 goes to starts the agent detached and at once, and the caller attaches to it
-as `shoal attach` does. Two such agents need the caller's machine, which the
-launch records apart from whether its agent runs in the caller: one that runs
-its own way, outside Shoal's terminal hosts, which nothing attaches to from
-another machine, and one a caller without a terminal waits for. Those starts
-stay, and so does one whose agent a space's process runs, since
+as `shoal attach` does. Some such agents need the caller's machine, which the
+launch records apart from whether its agent runs in the caller:
+
+- one `--here` asks for, since the caller chose this machine's terminal, so a
+  machine that cannot run it refuses the start instead;
+- one that runs its own way, outside Shoal's terminal hosts, which nothing
+  attaches to from another machine;
+- one a caller without a terminal waits for.
+
+Those starts stay, and so does one whose agent a space's process runs, since
 `shoal attach` refuses that process.
 
 Placement is a policy in `shoal-schedule`, beside the queue's scheduler, under
