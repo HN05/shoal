@@ -557,18 +557,26 @@ async fn serve(
     operation_guard: OperationGuard,
 ) -> Result<()> {
     match read_request(&mut stream).await? {
-        Some(request) => {
-            let span = request_span(&request);
-            let served = serve_request(stream, server, request, operation_guard);
-            crate::profile::within(&span, served).await
-        }
+        Some(request) => serve_request(stream, server, request, operation_guard).await,
         None => Ok(()),
     }
 }
 
+/// Answer a connection's request within its profile span.
+async fn serve_request(
+    stream: UnixStream,
+    server: Server,
+    request: Request,
+    operation_guard: OperationGuard,
+) -> Result<()> {
+    let span = request_span(&request);
+    let answered = answer_request(stream, server, request, operation_guard);
+    crate::profile::within(&span, answered).await
+}
+
 /// Admit a connection's request, resume an execution or accept it, then
 /// answer it.
-async fn serve_request(
+async fn answer_request(
     mut stream: UnixStream,
     server: Server,
     request: Request,
