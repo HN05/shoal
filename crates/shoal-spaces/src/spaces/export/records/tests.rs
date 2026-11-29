@@ -1,6 +1,6 @@
 use super::*;
 use crate::removal::UnsavedWork;
-use crate::transfer::{Carrying, SshDestination};
+use crate::transfer::{Carrying, MoveDestination, SshDestination};
 use shoal_ids::move_tickets::MoveTicket;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;

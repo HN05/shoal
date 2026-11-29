@@ -1,0 +1,20 @@
+[
+  {
+    "confirmed": {
+      "children": [
+        "child"
+      ],
+      "detached_head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "files": true,
+      "files_restorable": true
+    }
+  },
+  {
+    "confirmed": {
+      "detached_head": null,
+      "files": false,
+      "files_restorable": false
+    }
+  },
+  "all"
+]

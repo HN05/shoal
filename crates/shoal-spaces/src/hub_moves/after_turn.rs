@@ -9,6 +9,7 @@ use rusqlite::Connection;
 use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::{
     protocol::operations::{Ended, Failure, OperationSpec, Outcome},
@@ -16,6 +17,10 @@ use crate::{
     transfer::{DeferredMove, MoveOrder},
     {alerts::AlertKind, log, scope::Caller},
 };
+
+mod order;
+
+use order::OrderRecord;
 
 impl Spaces {
     /// The caller's space is among them, or goes with one of them. A copy
@@ -42,7 +47,10 @@ impl Spaces {
 
     /// Replaces a move it recorded before.
     pub async fn move_after_turn(&self, caller: &Caller, order: MoveOrder) -> Result<DeferredMove> {
-        let (space, order) = (caller.space_id.clone(), serde_json::to_string(&order)?);
+        let (space, order) = (
+            caller.space_id.clone(),
+            Json::<OrderRecord>::new(order.into()),
+        );
         let recorded = space.clone();
         (self.store)
             .write(move |tx| {
@@ -170,13 +178,11 @@ impl Spaces {
 pub fn waiting_moves(db: &Connection) -> Result<Vec<(SpaceId, MoveOrder)>> {
     let mut statement =
         db.prepare("SELECT space_id,move_order FROM pending_moves WHERE operation_id IS NULL")?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?;
-    let mut moves = Vec::new();
-    for row in rows {
-        let (space, order) = row?;
-        moves.push((space, serde_json::from_str(&order)?));
-    }
-    Ok(moves)
+    let rows = statement.query_map([], |row| {
+        let order: Json<OrderRecord> = row.get(1)?;
+        Ok((row.get(0)?, order.into_inner().into()))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Returns the space of its agent.

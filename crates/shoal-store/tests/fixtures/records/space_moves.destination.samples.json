@@ -1,0 +1,19 @@
+[
+  {
+    "host": "far",
+    "resume": true,
+    "shoal": "/opt/shoal/bin/shoal"
+  },
+  {
+    "host": "user@near",
+    "resume": false
+  },
+  {
+    "machine": "laptop",
+    "resume": true
+  },
+  {
+    "path": "/backups/space.shoal"
+  },
+  {}
+]

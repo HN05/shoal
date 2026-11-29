@@ -7,18 +7,20 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::refusal::{Reason, Refusal};
-use crate::store;
 use crate::time::UnixTime;
-use crate::transfer::{MoveDestination, MovePhase, MoveRecord};
-use rusqlite::types::Value as SqlValue;
+use crate::transfer::{MovePhase, MoveRecord};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::split::{self, Column};
+use shoal_store::records::Json;
+
+mod stored;
+
+use stored::{
+    CarryingRecord, CheckpointsRecord, DestinationKind, DestinationRecord, SavedBeforeRecord,
+    StoredDestination, UnsavedRecord,
+};
 
 const COLUMNS: &str =
     "space_id,destination,destination_kind,ticket,carrying,unsaved,phase,checkpoints,saved_before";
-
-/// The column that keeps the destination's kind, which a query reads.
-const DESTINATION: &[Column] = &[("destination_kind", &["kind"])];
 
 /// Refuses a space another move already takes.
 pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
@@ -26,20 +28,20 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
         let message = "another move of this space is recorded; Shoal finishes it first";
         return Err(Refusal::new(Reason::MoveInProgress, message).into());
     }
-    let (destination, kind) = destination_columns(&record.destination)?;
+    let (destination, kind) = StoredDestination::split(&record.destination);
     tx.execute(
         "INSERT INTO space_moves(space_id,destination,destination_kind,ticket,carrying,unsaved,
             phase,checkpoints,saved_before,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         params![
             record.space,
-            destination,
+            Json::<DestinationRecord>::new(destination),
             kind,
             record.ticket,
-            serde_json::to_string(&record.carrying)?,
-            serde_json::to_string(&record.unsaved)?,
+            Json::<CarryingRecord>::new(record.carrying.clone().into()),
+            Json::<UnsavedRecord>::new(record.unsaved.clone().into()),
             record.phase,
-            serde_json::to_string(&record.checkpoints)?,
-            serde_json::to_string(&record.saved_before)?,
+            checkpoints(record),
+            Json::<SavedBeforeRecord>::new(record.saved_before.clone()),
             UnixTime::now(),
         ],
     )?;
@@ -50,11 +52,7 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
 pub(super) fn advance(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
     let changed = tx.execute(
         "UPDATE space_moves SET phase=?2,checkpoints=?3 WHERE space_id=?1",
-        params![
-            record.space,
-            record.phase,
-            serde_json::to_string(&record.checkpoints)?
-        ],
+        params![record.space, record.phase, checkpoints(record)],
     )?;
     anyhow::ensure!(changed == 1, "the move of this space ended meanwhile");
     Ok(())
@@ -80,10 +78,9 @@ pub fn all(db: &Connection) -> Result<Vec<MoveRecord>> {
 /// Those whose move holds its package for the joined machine that started
 /// it and waits for that machine after `now`.
 pub(super) fn held_after(db: &Connection, now: UnixTime) -> Result<HashSet<SpaceId>> {
-    let (_, held) = destination_columns(&MoveDestination::Held)?;
     Ok(db
         .prepare("SELECT space_id FROM space_moves WHERE destination_kind=?1 AND held_until>?2")?
-        .query_map(params![held, now], |row| row.get(0))?
+        .query_map(params![DestinationKind::Held, now], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
@@ -112,28 +109,37 @@ pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
 }
 
 fn record(row: &Row<'_>) -> rusqlite::Result<MoveRecord> {
+    let destination: Json<DestinationRecord> = row.get("destination")?;
+    let destination = (destination.into_inner())
+        .destination(row.get("destination_kind")?)
+        .map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, error.into())
+        })?;
     Ok(MoveRecord {
         space: row.get("space_id")?,
-        destination: split::decode_row(row, "destination", DESTINATION)?,
+        destination,
         ticket: row.get("ticket")?,
-        carrying: required(row, "carrying")?,
-        unsaved: required(row, "unsaved")?,
+        carrying: row
+            .get::<_, Json<CarryingRecord>>("carrying")?
+            .into_inner()
+            .into(),
+        unsaved: row
+            .get::<_, Json<UnsavedRecord>>("unsaved")?
+            .into_inner()
+            .into(),
         phase: row.get::<_, MovePhase>("phase")?,
-        checkpoints: required(row, "checkpoints")?,
-        saved_before: required(row, "saved_before")?,
+        checkpoints: row
+            .get::<_, Json<CheckpointsRecord>>("checkpoints")?
+            .into_inner(),
+        saved_before: row
+            .get::<_, Json<SavedBeforeRecord>>("saved_before")?
+            .into_inner(),
     })
 }
 
-/// The destination's JSON without its kind, and its kind.
-fn destination_columns(destination: &MoveDestination) -> Result<(String, SqlValue)> {
-    let (json, mut kind) = split::split(destination, DESTINATION)?;
-    Ok((json, kind.remove(0)))
-}
-
-/// The JSON column `name`, which is never `NULL`.
-fn required<T: serde::de::DeserializeOwned>(row: &Row<'_>, name: &str) -> rusqlite::Result<T> {
-    store::json_column(row, name)?
-        .ok_or_else(|| rusqlite::Error::InvalidColumnName(name.to_owned()))
+/// The column value of the checkpoints `record`'s package holds.
+fn checkpoints(record: &MoveRecord) -> Json<CheckpointsRecord> {
+    Json::new(record.checkpoints.clone())
 }
 
 #[cfg(test)]
