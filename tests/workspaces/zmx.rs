@@ -4,16 +4,30 @@ use super::*;
 
 /// Wait until no session `PASSTHROUGH_ZMX` detached under `home` still runs
 /// sent text. Those run in sessions of their own, which outlive the test.
+/// One that never ends fails the test with what it printed.
 pub(crate) fn wait_zmx_sessions_ended(home: &Path) {
-    wait_until("zmx sessions ended", || {
-        !fs::read_dir(home).unwrap().any(|entry| {
-            entry
-                .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .ends_with(".running")
+    let running = || -> Vec<String> {
+        (fs::read_dir(home).unwrap())
+            .filter_map(|entry| {
+                let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+                Some(name.strip_suffix(".running")?.to_owned())
+            })
+            .collect()
+    };
+    if try_wait_for(|| running().is_empty().then_some(())).is_some() {
+        return;
+    }
+    let printed: Vec<String> = (running().iter())
+        .map(|session| {
+            let log = home.join(format!("{session}.log"));
+            let output = fs::read_to_string(&log).unwrap_or_default();
+            format!("{session} still runs; it printed:\n{output}")
         })
-    });
+        .collect();
+    panic!(
+        "timed out waiting for zmx sessions ended\n{}",
+        printed.join("\n")
+    );
 }
 
 /// The `zmx list` line of session `name`, one Shoal created for `workspace`
