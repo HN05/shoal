@@ -16,6 +16,7 @@ pub mod kept_branches;
 pub mod location;
 pub mod merge;
 pub mod ownership;
+mod parents;
 pub mod refresh;
 pub mod reservation;
 pub mod stack;
