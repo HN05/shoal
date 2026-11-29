@@ -76,8 +76,6 @@ pub struct LabelledLaunch {
     pub labels: Vec<String>,
 }
 
-/// The waiting launches in a repository that were queued with their
-/// issue's labels, in order.
 /// The spaces whose agent's restore waits in the queue or starts now.
 pub fn restoring_spaces(db: &rusqlite::Connection) -> Result<Vec<SpaceId>> {
     let mut statement = db.prepare(
@@ -91,6 +89,8 @@ pub fn restoring_spaces(db: &rusqlite::Connection) -> Result<Vec<SpaceId>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The waiting launches in a repository that were queued with their
+/// issue's labels, in order.
 pub fn labelled_launches(db: &rusqlite::Connection) -> Result<Vec<LabelledLaunch>> {
     let rows = db
         .prepare(
