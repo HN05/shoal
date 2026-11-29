@@ -67,8 +67,14 @@ impl Forge {
 }
 
 /// The forge's answer: issue #12 open with its label, alone in a listing,
-/// whose short page is its last, or read on its own.
+/// whose short page is its last, or read on its own; #11 is gone.
 fn reply(request: &Received) -> (u16, Vec<String>, Vec<u8>) {
+    if request
+        .line
+        .starts_with("GET /api/v1/repos/team/repo/issues/11 ")
+    {
+        return (404, Vec::new(), b"{}".to_vec());
+    }
     let issue =
         r#"{"number":12,"title":"main fails","state":"open","labels":[{"name":"main-broken"}]}"#;
     let body = match request
@@ -386,4 +392,32 @@ async fn a_manual_run_fires_for_no_issue_an_earlier_run_of_it_took() {
     .unwrap();
 
     assert_eq!(fired.len(), 1, "{fired:?}");
+}
+
+#[tokio::test]
+async fn an_issue_that_cannot_be_read_fails_alone() {
+    let forge = Forge::new(BLOCKING).await;
+    let fixture = &forge.fixture;
+    let gone = format!("http://{}/team/repo/issues/11", forge.server.host);
+    let gone: ItemRef = gone.parse().unwrap();
+    let mut blocking = fixture.recorded.blocking.lock().unwrap();
+    for issue in [gone.clone(), forge.issue()] {
+        blocking.insert(issue, vec![SpaceId::from("blocked-space")]);
+    }
+    drop(blocking);
+    let start = UnixTime::now();
+    pass(fixture, start).await;
+
+    pass(fixture, start + 10 * MINUTE).await;
+
+    let first = runs(fixture, "unblock").await;
+    assert_eq!(outcomes(&first), [RunOutcome::Failed, RunOutcome::Started]);
+    assert_eq!(first[0].issue.as_ref(), Some(&gone));
+    // The failed issue waits out the delay again; the other is held a day.
+    pass(fixture, start + 15 * MINUTE).await;
+    pass(fixture, start + 20 * MINUTE).await;
+    assert_eq!(
+        outcomes(&runs(fixture, "unblock").await),
+        [RunOutcome::Failed, RunOutcome::Started, RunOutcome::Failed]
+    );
 }

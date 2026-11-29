@@ -6,6 +6,7 @@ use std::{collections::HashSet, sync::Arc, time::Duration};
 use anyhow::{Context as _, Result};
 use shoal_core::triggers::{
     Source,
+    input::Input,
     unowned_issue::{self, Matched, UnownedIssue},
 };
 use shoal_forge::items::item::ItemRequests as _;
@@ -177,7 +178,8 @@ impl Runner {
 
     /// Fire the trigger for `candidate`, an issue it matched while unowned
     /// as `tracked` says, then hold its next firing for the issue: for the
-    /// key window after a run, for the delay after the filter dropped it.
+    /// key window after a run, for the delay after the filter dropped it or
+    /// the issue could not be read, which fails only this issue's firing.
     /// None when the issue closed meanwhile.
     async fn fire_issue(
         &self,
@@ -188,20 +190,29 @@ impl Runner {
         origin: RunOrigin,
         now: UnixTime,
     ) -> Result<Option<Fired>> {
-        let Some(matched) = self.matched(watching, candidate, tracked).await? else {
-            return Ok(None);
-        };
         let url = tracked.url.clone();
-        let firing = Firing {
+        let firing = |input| Firing {
             origin,
-            input: unowned_issue::input(&watching.trigger.name, &matched),
+            input,
             at: now,
             issue: Some(url.clone()),
         };
-        let fired = self.fire_trigger(daemon, watching.trigger, firing).await?;
-        let held = match &fired {
-            Fired::Ran { .. } => watching.trigger.trigger.key_window,
-            Fired::Dropped { .. } => watching.source.delay,
+        let (trigger, delay) = (watching.trigger, watching.source.delay);
+        let (fired, held) = match self.matched(watching, candidate, tracked).await {
+            Ok(None) => return Ok(None),
+            Ok(Some(matched)) => {
+                let input = unowned_issue::input(&trigger.name, &matched);
+                let fired = self.fire_trigger(daemon, trigger, firing(input)).await?;
+                let held = match &fired {
+                    Fired::Ran { .. } => trigger.trigger.key_window,
+                    Fired::Dropped { .. } => delay,
+                };
+                (fired, held)
+            }
+            Err(error) => {
+                let failed = firing(Input::default());
+                (self.fail_firing(trigger, &failed, error).await?, delay)
+            }
         };
         let until = now + held.duration();
         let (scope, name) = (watching.trigger.scope(), watching.trigger.name.clone());

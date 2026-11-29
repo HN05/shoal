@@ -247,6 +247,20 @@ impl Runner {
             .await
     }
 
+    /// Record `firing` as a failed run of `trigger`, since `error` kept its
+    /// source from reading the firing's input.
+    pub(super) async fn fail_firing(
+        &self,
+        trigger: &Configured,
+        firing: &Firing,
+        error: anyhow::Error,
+    ) -> Result<Fired> {
+        let run = run(firing, RunOutcome::Failed, Some(format!("{error:#}")));
+        self.record_trigger_run(trigger, &run.clone().into())
+            .await?;
+        Ok(Fired::Ran { run })
+    }
+
     async fn record_trigger_run(&self, trigger: &Configured, ran: &Ran) -> Result<()> {
         let (scope, name) = (trigger.scope(), trigger.name.clone());
         let (run, waiting) = (ran.run.clone(), ran.waiting.clone());

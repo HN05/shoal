@@ -98,7 +98,8 @@ when the trigger resumes. When it became unowned outlives restarts.
 A run for an issue holds the next firing for it for the trigger's
 `key_window`. By default, an agent that leaves the issue open is followed by
 at most one more a day. A firing that the filter drops holds the next for the
-delay.
+delay. So does a firing for an issue the forge cannot read, which fails for that
+issue alone.
 
 A repository's trigger matches that repository's issues, and a global one
 those of the repository its `repository` names. Shoal ships no such trigger.
