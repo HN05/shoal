@@ -1,6 +1,6 @@
 [
   {
-    "merge": "deny",
+    "merge": "gate",
     "push": "propose"
   }
 ]
