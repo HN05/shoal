@@ -3,6 +3,7 @@
 mod actions;
 mod approvals;
 mod elsewhere;
+mod interfaces;
 pub mod issue;
 mod listing;
 mod merge_path;
@@ -16,6 +17,7 @@ mod pushes;
 mod raw;
 mod reads;
 pub(crate) mod records;
+mod repositories;
 mod revert;
 mod routing;
 mod runs;

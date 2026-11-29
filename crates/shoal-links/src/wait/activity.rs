@@ -67,7 +67,7 @@ impl Links {
             stale,
         };
         let (id, records) = (id.to_owned(), self.records.clone());
-        let agents = daemon.own_agents().await?;
+        let agents = daemon.agents().own_agents().await?;
         self.store
             .write(move |tx| record_observations(&*records, tx, &id, observations, &poll, &agents))
             .await
@@ -88,13 +88,13 @@ impl Links {
         deliveries: Vec<String>,
     ) -> Result<()> {
         // A chat without a repository has no checkout, but its own deliveries.
-        let id = daemon.space(selector).await?.id.to_owned();
+        let id = daemon.spaces().space(selector).await?.id.to_owned();
         // Without the PR gate: an agent's hook acknowledges within its timeout.
         // One transaction removes exactly the acknowledged deliveries, so
         // whatever a poll or a split queues meanwhile stays pending. A chat's
         // watch shares its delivery with the chat's hooks.
         let (waits, records) = (self.waits().clone(), self.records.clone());
-        let agents = daemon.own_agents().await?;
+        let agents = daemon.agents().own_agents().await?;
         self.store
             // The commit happens inside `with_unwatched`, so no wait starts
             // before the acknowledgement lands.
@@ -102,7 +102,7 @@ impl Links {
                 shoal_store::require_ready_space(&tx, &id)?;
                 // The agent also received the updates of the spaces below it
                 // that it works on.
-                let delivered = records.receiving_paths(&tx, &id, &agents)?;
+                let delivered = records.tree().receiving_paths(&tx, &id, &agents)?;
                 // A delivering wait has ended, so a wait running in one of
                 // these spaces, or in one receiving their activity above them,
                 // whatever its kind, started after it and must report their
@@ -196,7 +196,7 @@ fn recorded_urls(
     // reports, and a completion recorded since ends its check; a chat works
     // on none.
     let branch = if watches_branch(selection) && branch_report(&items) == poll.report {
-        records.checked_branch(db, id)?
+        checked_branch(db, id)?
     } else {
         None
     };
@@ -207,6 +207,16 @@ fn recorded_urls(
             .chain(branch)
             .collect(),
     ))
+}
+
+/// The branch of the workspace `id` while its conflicts are checked: none
+/// for a chat, a workspace at a commit and one whose assignment is done.
+fn checked_branch(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<String>> {
+    if shoal_store::spaces::done(db, id)? {
+        return Ok(None);
+    }
+    let workspace = shoal_store::spaces::find_workspace(db, id)?;
+    Ok(workspace.and_then(|workspace| Some(workspace.branch()?.as_str().to_owned())))
 }
 
 /// Record `change`, which the space `id` made, on its cursor and on those of
@@ -221,7 +231,7 @@ pub(crate) fn record_received_change(
     change: OwnChange<'_>,
     agents: &OwnAgents,
 ) -> Result<()> {
-    for child in records.delegated(db, id, agents)? {
+    for child in records.tree().delegated(db, id, agents)? {
         if follows(db, &child.id, change.url)? {
             record_own_change(db, &child.id, change.clone())?;
         }
@@ -241,7 +251,7 @@ pub(crate) fn links_kind(
     if kind.is_none() || !followed_items(db, id, kind)?.is_empty() {
         return Ok(true);
     }
-    for child in records.delegated(db, id, agents)? {
+    for child in records.tree().delegated(db, id, agents)? {
         if !followed_items(db, &child.id, kind)?.is_empty() {
             return Ok(true);
         }

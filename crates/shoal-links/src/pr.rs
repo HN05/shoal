@@ -170,7 +170,7 @@ impl Links {
         check: WatchCheck,
     ) -> Result<()> {
         if !matches!(action, Action::Clear | Action::Unwatch { .. }) {
-            daemon.verify_space(space).await?;
+            daemon.spaces().verify_space(space).await?;
         }
         let previous = match self.pr_registration(&space.id).await {
             Ok(previous) => previous,
@@ -219,6 +219,7 @@ impl Links {
         // it while PR cleanup is off.
         ensure!(
             daemon
+                .settings()
                 .workspace_settings(&workspace)
                 .await?
                 .cleanup

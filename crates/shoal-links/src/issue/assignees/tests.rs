@@ -12,7 +12,7 @@ use shoal_protocol::{
 use crate::{
     Links,
     issue::Assignment,
-    stand_in::{StandIn, record, service},
+    stand_in::{StandIn, StandInRecords, ready_marks::Unmarked, record, service_over},
 };
 
 /// The config that assigns the user's own login.
@@ -68,7 +68,12 @@ impl Fixture {
         );
         let origin = format!("http://{host}/team/repo");
         git(&path, &["remote", "add", "origin", &origin]);
-        let links = service(root.path(), store, &text);
+        // Unlinking an issue forgets the ready marks its space holds on it.
+        let records = StandInRecords {
+            ready_marks: Box::new(Unmarked),
+            ..StandInRecords::default()
+        };
+        let links = service_over(root.path(), store, &text, records);
         let daemon = StandIn {
             workspaces: vec![workspace.clone()],
             config: Some(global_config(&text)),

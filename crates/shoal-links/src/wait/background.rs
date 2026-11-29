@@ -61,7 +61,7 @@ impl Links {
     /// ready space of a repository, whether or not its agent runs. A space
     /// without a repository records no links to read.
     pub async fn polled_spaces(&self, daemon: &dyn Daemon) -> Result<Vec<LinkSpace>> {
-        let spaces = daemon.present_spaces().await?.into_iter();
+        let spaces = daemon.spaces().present_spaces().await?.into_iter();
         (spaces.filter(|space| space.repository_id.is_some() && is_ready(space)))
             .map(LinkSpace::own)
             .collect()
@@ -143,11 +143,13 @@ impl Links {
         activity: Vec<(String, Snapshot)>,
     ) -> Result<()> {
         let seen = (self.record_background_activity(daemon, &space.id, activity)).await?;
+        // Other workspaces' conflict checks read the default branch.
         if seen.merged {
-            daemon.item_merged(space.repository_id());
+            daemon.repositories().request_sync(space.repository_id());
         }
+        // A PR's progress section follows its draft state.
         if seen.changed_draft {
-            daemon.draft_changed(&space.id);
+            daemon.progress().request_publication(&space.id);
         }
         if seen.lost_assignee {
             self.agent_settles().request(&space.id);

@@ -149,7 +149,7 @@ fn record_opened(
     url: &str,
     title: &str,
 ) -> Result<bool> {
-    let recorded = links.records.accepts_links(tx, id)?;
+    let recorded = links.records.spaces().accepts_links(tx, id)?;
     if recorded {
         links.record(tx, id, Relation::Opened, kind, url, Some(title))?;
     }

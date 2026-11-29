@@ -39,7 +39,8 @@ pub async fn branch_in_reach(
     repository: &RepositoryId,
     branch: &str,
 ) -> Result<bool> {
-    let workspaces = daemon.reached_workspaces(caller).await?;
+    let root = daemon.scope().reach_root(caller).await?;
+    let workspaces = daemon.spaces().workspaces_within(root.as_ref()).await?;
     let reached = workspaces.iter().any(|workspace| {
         workspace.repository() == repository
             && workspace.branch().is_some_and(|own| own.as_str() == branch)
@@ -47,7 +48,7 @@ pub async fn branch_in_reach(
     if reached {
         return Ok(true);
     }
-    let checkout = daemon.repository(repository).await?;
+    let checkout = daemon.repositories().repository(repository).await?;
     let default = git::default_branch::resolve(&checkout.path, DefaultBranchLookup::Cached);
     Ok(default.await?.as_str() == branch)
 }

@@ -48,7 +48,7 @@ impl Links {
         // workspace between opening the PR and linking it.
         let (workspace, _gate) = self.lock_pr_gate(daemon, selector).await?;
         let branch = workspace.require_branch("shoal pr open")?.clone();
-        daemon.verify_worktree(&workspace).await?;
+        daemon.spaces().verify_worktree(&workspace).await?;
         let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;
         let push = match push_held {
             true => Some(
@@ -61,7 +61,7 @@ impl Links {
             workspace.state.accepts_links(),
             "workspace cannot accept a PR in its current state"
         );
-        let settings = daemon.workspace_settings(&workspace).await?;
+        let settings = daemon.settings().workspace_settings(&workspace).await?;
         let required = &settings.pr.required_labels;
         let (forge, account) = self.workspace_forge_account(&workspace).await?;
         let head_repository = head_repository(&workspace.path, &branch, &forge).await?;
@@ -81,7 +81,10 @@ impl Links {
                 (item, None, None)
             }
             None => {
-                daemon.require_pr_review(&workspace, &head, caller).await?;
+                daemon
+                    .reviews()
+                    .require_pr_review(&workspace, &head, caller)
+                    .await?;
                 conventions::require(&forge, &account, ItemKind::Pr, required, &options.labels)
                     .await?;
                 let pull = NewPull {
@@ -149,12 +152,12 @@ impl Links {
         selector: &SpaceSelector,
         caller: Option<&Caller>,
     ) -> Result<()> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let Some(branch) = workspace.branch().cloned() else {
             return Ok(());
         };
-        let settings = daemon.workspace_settings(&workspace).await?;
-        if !daemon.pr_review_required(&settings, caller) {
+        let settings = daemon.settings().workspace_settings(&workspace).await?;
+        if !daemon.reviews().pr_review_required(&settings, caller) {
             return Ok(());
         }
         let (forge, account) = self.workspace_forge_account(&workspace).await?;
@@ -166,7 +169,10 @@ impl Links {
             Some(_) => Ok(()),
             None => {
                 let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;
-                daemon.require_pr_review(&workspace, &head, caller).await
+                daemon
+                    .reviews()
+                    .require_pr_review(&workspace, &head, caller)
+                    .await
             }
         }
     }
@@ -248,6 +254,7 @@ impl Links {
             return Ok(false);
         };
         let permissions = daemon
+            .permissions()
             .caller_permissions(caller, Some(workspace.repository()))
             .await?;
         Ok(permissions.pr_open.value != Opening::Direct)

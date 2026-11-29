@@ -19,7 +19,7 @@ impl Links {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<MergePath> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let workspace = space.worktree().is_some();
         let name = space.name.to_string();
         let open = match space.repository_id.is_some() {

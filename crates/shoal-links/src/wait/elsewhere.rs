@@ -19,13 +19,13 @@ impl Links {
     /// a coordinator on another machine receives, while one above them
     /// there has an agent.
     pub async fn pass_up_delegated_activity(&self, daemon: &dyn Daemon) -> Result<()> {
-        if !daemon.reaches_hub() {
+        if !daemon.hub().reaches_hub() {
             return Ok(());
         }
-        let agents = daemon.own_agents().await?;
+        let agents = daemon.agents().own_agents().await?;
         let records = self.records.clone();
         let groups = (self.store)
-            .read(move |db| records.delegated_elsewhere(db, &agents))
+            .read(move |db| records.tree().delegated_elsewhere(db, &agents))
             .await?;
         for (above, spaces) in groups {
             self.pass_up_group(daemon, &above, &spaces).await;
@@ -90,7 +90,10 @@ impl Links {
     ) -> Result<()> {
         let deliveries = updates.iter().map(|update| update.delivery.clone());
         let deliveries = deliveries.collect::<Vec<_>>();
-        (daemon.pass_up_activity(above.clone(), space, activity_message(updates))).await?;
+        (daemon
+            .relay()
+            .pass_up_activity(above.clone(), space, activity_message(updates)))
+        .await?;
         let id = space.id.clone();
         (self.store)
             .write(move |tx| acknowledge_deliveries(tx, &[id], &deliveries))
@@ -111,7 +114,7 @@ impl Coordinated<'_> {
     async fn has_agent(&mut self, daemon: &dyn Daemon) -> bool {
         match self.known {
             Some(known) => known,
-            None => *(self.known).insert(daemon.coordinator_elsewhere(self.below).await),
+            None => *(self.known).insert(daemon.hub().coordinator_elsewhere(self.below).await),
         }
     }
 }

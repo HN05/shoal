@@ -103,13 +103,16 @@ async fn tell_pair(
     let kind = AlertKind::IssueShared;
     let (me, them) = (&claimer.worker, &other.worker);
     let mine = format!("{them} also works {url}; this space {cause}.");
-    daemon.tell_space(&me.id, kind, mine).await;
+    daemon.alerts().tell_space(&me.id, kind, mine).await;
     let theirs = format!("{me} now also works {url}; it {cause}.");
-    daemon.tell_space(&them.id, kind, theirs).await;
+    daemon.alerts().tell_space(&them.id, kind, theirs).await;
     let pair = format!("{me} and {them} both work {url}; {me} {cause}.");
-    daemon.notify_about(about(me), kind, pair.clone()).await;
+    daemon
+        .alerts()
+        .notify_about(about(me), kind, pair.clone())
+        .await;
     if claimer.route != other.route {
-        daemon.notify_about(about(them), kind, pair).await;
+        daemon.alerts().notify_about(about(them), kind, pair).await;
     }
 }
 
@@ -122,6 +125,6 @@ fn about(worker: &Worker) -> About {
 }
 
 async fn party(daemon: &dyn Daemon, worker: Worker) -> Result<Party> {
-    let route = daemon.coordinator_route(&worker.id).await?;
+    let route = daemon.routing().coordinator_route(&worker.id).await?;
     Ok(Party { worker, route })
 }

@@ -59,8 +59,8 @@ impl Links {
         let pull = self.target_item(daemon, target, input, ItemKind::Pr, Access::Read, caller);
         let (target, url) = pull.await?;
         let repository = target_repository(daemon, &self.forges, &target).await?;
-        let settings = daemon.settings_in(repository.as_ref()).await?;
-        if !daemon.merge_review_required(&settings, caller) {
+        let settings = daemon.settings().settings_in(repository.as_ref()).await?;
+        if !daemon.reviews().merge_review_required(&settings, caller) {
             return Ok(None);
         }
         let forge = target.forge()?;
@@ -75,7 +75,10 @@ impl Links {
             Some(head) => head,
             None => (pull.head_commit.clone()).context("the forge names no PR head")?,
         };
-        (daemon.require_merge_review(&owner, &head, &url, caller)).await?;
+        (daemon
+            .reviews()
+            .require_merge_review(&owner, &head, &url, caller))
+        .await?;
         Ok(Some(head))
     }
 }
@@ -92,7 +95,7 @@ async fn target_repository(
         return Ok(Some(place.repository_id().clone()));
     }
     let forge = target.forge()?;
-    for repository in daemon.repositories().await? {
+    for repository in daemon.repositories().repositories().await? {
         if forges.origin_forge(&repository.path).await.ok().as_ref() == Some(forge) {
             return Ok(Some(repository.id));
         }
@@ -113,10 +116,13 @@ async fn pull_owner(
         return Ok(None);
     };
     if pull.fork {
-        return (daemon.pull_workspace(repository, &pull.url, pull.number)).await;
+        return (daemon
+            .spaces()
+            .pull_workspace(repository, &pull.url, pull.number))
+        .await;
     }
-    match daemon.branch_owner(repository, &pull.head).await? {
-        Some(owner) => daemon.workspace_by_id(&owner).await.map(Some),
+    match daemon.spaces().branch_owner(repository, &pull.head).await? {
+        Some(owner) => daemon.spaces().workspace_by_id(&owner).await.map(Some),
         None => Ok(None),
     }
 }

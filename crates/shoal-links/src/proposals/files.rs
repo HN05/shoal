@@ -37,7 +37,7 @@ impl Links {
         if attachments.is_empty() {
             return Ok(());
         }
-        let repository = daemon.repository(repository).await?;
+        let repository = daemon.repositories().repository(repository).await?;
         let dir = ShoalDir::of(&repository, Contents::ProposalFiles);
         let (owner, text, originals) = (owner.to_owned(), body.clone(), attachments.clone());
         let copies = tokio::task::spawn_blocking(move || {
@@ -62,7 +62,7 @@ impl Links {
     /// workspace or repository.
     pub async fn sweep_proposal_files(&self, daemon: &dyn Daemon) -> Result<()> {
         let _files = self.gates.lock_proposal_files().await;
-        let dirs = (daemon.repositories().await?.iter())
+        let dirs = (daemon.repositories().repositories().await?.iter())
             .map(|repository| ShoalDir::of(repository, Contents::ProposalFiles))
             .collect();
         self.remove_unattached_files(dirs).await
@@ -75,7 +75,7 @@ impl Links {
         let pruned = async {
             let dirs = match self.proposal_repository(daemon, request).await {
                 Some(id) => vec![ShoalDir::of(
-                    &daemon.repository(&id).await?,
+                    &daemon.repositories().repository(&id).await?,
                     Contents::ProposalFiles,
                 )],
                 None => Vec::new(),
@@ -96,8 +96,12 @@ impl Links {
     ) -> Option<RepositoryId> {
         match &request.repository_id {
             Some(repository) => Some(repository.clone()),
-            None => (daemon.workspace_by_id(&request.space_id).await.ok())
-                .and_then(|workspace| workspace.repository_id),
+            None => (daemon
+                .spaces()
+                .workspace_by_id(&request.space_id)
+                .await
+                .ok())
+            .and_then(|workspace| workspace.repository_id),
         }
     }
 

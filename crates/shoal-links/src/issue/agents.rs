@@ -40,7 +40,9 @@ impl Links {
         for warning in warnings {
             let about = About::space(&space.name, id);
             let alert = NewAlert::shoal(AlertKind::UnassignFailed, about, warning);
-            self.notifications.notify(daemon, alert).await;
+            self.notifications
+                .notify(daemon.coordinators(), alert)
+                .await;
         }
     }
 
@@ -90,7 +92,7 @@ impl Links {
         space: &LinkSpace,
         issues: &[ItemRef],
     ) -> Vec<String> {
-        match daemon.acting_settings(space).await {
+        match daemon.settings().acting_settings(space).await {
             Ok(settings) if !settings.issue.assign.agent() => return Vec::new(),
             Ok(_) => {}
             Err(error) => return issues.iter().map(|url| unsettled(url, &error)).collect(),
@@ -215,10 +217,11 @@ impl Links {
         let space = self
             .link_space(daemon, &SpaceSelector::id(&linker.id))
             .await?;
-        if !daemon.acting_settings(&space).await?.issue.assign.agent() {
+        let settings = daemon.settings().acting_settings(&space).await?;
+        if !settings.issue.assign.agent() {
             return Ok(false);
         }
-        let agent = daemon.space_agent(&linker.id).await?;
+        let agent = daemon.agents().space_agent(&linker.id).await?;
         if agent.done {
             return Ok(false);
         }

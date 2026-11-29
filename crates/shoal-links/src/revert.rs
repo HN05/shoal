@@ -42,16 +42,17 @@ impl Links {
         // workspace between opening the revert and recording it.
         let _gate = self.gates.lock_prs([&id]).await;
         let space = self.link_space(daemon, &SpaceSelector::id(&id)).await?;
-        daemon.verify_space(&space).await?;
+        daemon.spaces().verify_space(&space).await?;
         if let Some(workspace) = space.to_workspace() {
             ensure!(
                 workspace.state.accepts_links(),
                 "workspace cannot accept a PR in its current state"
             );
         }
-        let settings = daemon.acting_settings(&space).await?;
+        let settings = daemon.settings().acting_settings(&space).await?;
         if let Some(caller) = caller {
             let permissions = daemon
+                .permissions()
                 .caller_permissions(caller, Some(space.repository_id()))
                 .await?;
             ensure!(
@@ -118,7 +119,7 @@ impl Links {
         input: Option<ItemInput>,
     ) -> Result<MergedPull> {
         let space = self.link_space(daemon, selector).await?;
-        daemon.verify_space(&space).await?;
+        daemon.spaces().verify_space(&space).await?;
         let (forge, account) = (
             forges::of_space(&self.forges, &space).await?,
             self.forges.agent_account(),

@@ -104,7 +104,12 @@ async fn checkout_workspaces(
     checkout: Option<&Repository>,
 ) -> Result<Vec<Workspace>> {
     match checkout {
-        Some(checkout) => daemon.repository_workspaces(&checkout.id).await,
+        Some(checkout) => {
+            daemon
+                .repositories()
+                .repository_workspaces(&checkout.id)
+                .await
+        }
         None => Ok(Vec::new()),
     }
 }
@@ -113,7 +118,12 @@ async fn checkout_workspaces(
 /// another one.
 async fn target_checkout(daemon: &dyn Daemon, target: &ForgeTarget) -> Result<Option<Repository>> {
     match target.own_place() {
-        Some(place) => Ok(Some(daemon.repository(place.repository_id()).await?)),
+        Some(place) => Ok(Some(
+            daemon
+                .repositories()
+                .repository(place.repository_id())
+                .await?,
+        )),
         None => Ok(None),
     }
 }

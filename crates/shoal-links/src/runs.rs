@@ -87,7 +87,7 @@ impl Links {
     async fn ensure_links_accepted(&self, id: &SpaceId) -> Result<()> {
         let (id, records) = (id.to_owned(), self.records.clone());
         self.store
-            .read(move |db| records.ensure_accepts_links(db, &id))
+            .read(move |db| records.spaces().ensure_accepts_links(db, &id))
             .await
     }
 

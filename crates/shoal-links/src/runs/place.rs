@@ -152,6 +152,7 @@ impl Links {
             return Ok(());
         };
         if daemon
+            .spaces()
             .space(selector)
             .await?
             .repository_id

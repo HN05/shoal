@@ -144,12 +144,12 @@ impl Links {
         kind: ProposalKind,
         files: tokio::sync::MutexGuard<'_, ()>,
     ) -> Result<Proposed> {
-        daemon.ensure_gate_hears(&request).await?;
+        daemon.gate().ensure_gate_hears(&request).await?;
         let (request, new) = self.store_proposal(request, kind).await?;
         drop(files);
         self.prune_proposal_files(daemon, &request).await;
         if new {
-            daemon.announce(&request).await;
+            daemon.approvals().announce(&request).await;
         }
         Ok(Proposed {
             proposed: Box::new(request),
@@ -227,6 +227,7 @@ impl Links {
         self.prune_proposal_files(daemon, request).await;
         if let Some(space) = space {
             daemon
+                .alerts()
                 .tell_space(&space.id, AlertKind::ApprovalDecided, message)
                 .await;
         }
@@ -362,15 +363,18 @@ impl Links {
         space: Option<&LinkSpace>,
     ) -> Result<(Effective, PathBuf)> {
         if let Some(space) = space {
-            let settings = daemon.acting_settings(space).await?;
+            let settings = daemon.settings().acting_settings(space).await?;
             return Ok((settings, space.origin_path().to_owned()));
         }
         let repository = request
             .repository_id
             .as_ref()
             .context("the space that made the proposal is gone")?;
-        let settings = daemon.repository_settings(repository).await?;
-        Ok((settings, daemon.repository(repository).await?.path))
+        let settings = daemon.settings().repository_settings(repository).await?;
+        Ok((
+            settings,
+            daemon.repositories().repository(repository).await?.path,
+        ))
     }
 
     /// Open the proposed issue as the agent account, through the space while
@@ -542,7 +546,7 @@ impl Links {
         request: &mut ApprovalRequest,
         workspace: &Workspace,
     ) -> Result<(Item, bool)> {
-        daemon.verify_worktree(workspace).await?;
+        daemon.spaces().verify_worktree(workspace).await?;
         ensure!(
             workspace.state.accepts_links(),
             "workspace cannot accept a PR in its current state"
@@ -617,6 +621,7 @@ impl Links {
             request.subject()
         );
         daemon
+            .alerts()
             .tell_space(&request.space_id, AlertKind::ApprovalDecided, message)
             .await;
         Ok(Moved(Box::new(request.clone())))
@@ -794,7 +799,7 @@ impl Links {
     ) -> Result<(ForgeRepo, Account)> {
         if let Some(space) = space {
             // The worktree may have been replaced while the proposal waited.
-            daemon.verify_space(space).await?;
+            daemon.spaces().verify_space(space).await?;
             return Ok((
                 crate::forges::of_space(&self.forges, space).await?,
                 self.forges.agent_account(),
@@ -804,7 +809,7 @@ impl Links {
             .repository_id
             .as_ref()
             .context("the space that made the proposal is gone")?;
-        let repository = daemon.repository(repository).await?;
+        let repository = daemon.repositories().repository(repository).await?;
         self.checkout_forge_account(&repository).await
     }
 }

@@ -19,7 +19,7 @@ impl Links {
             return Ok(None);
         };
         let mut found = Vec::new();
-        for repository in daemon.repositories().await? {
+        for repository in daemon.repositories().repositories().await? {
             if self.answers_to(&repository, named).await? {
                 found.push(repository);
             }

@@ -32,14 +32,10 @@ fn a_started_run_is_linked_only_where_shoal_reads_runs() -> Result<()> {
 #[tokio::test]
 async fn a_list_of_every_branchs_runs_names_no_branch() {
     use shoal_core::test_support::{git, global_config, repository};
-    use shoal_daemon_base::{
-        config_state::ConfigState, file_access::FileAccess, forge_access::ForgeAccess,
-        gates::Gates, notifications::Notifications, operations::Operations,
-    };
     use shoal_forge::test_support::Server;
-    use shoal_protocol::{paths::Paths, protocol::ItemContext, space_names::SpaceSelector};
+    use shoal_protocol::{protocol::ItemContext, space_names::SpaceSelector};
 
-    use crate::stand_in::{StandIn, StandInRecords};
+    use crate::stand_in::{StandIn, service};
 
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
@@ -63,20 +59,7 @@ async fn a_list_of_every_branchs_runs_names_no_branch() {
         ],
     );
     let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "fix", &path);
-    let gates = Arc::new(Gates::default());
-    let config = Arc::new(ConfigState::new(global_config(&text)));
-    let forges = ForgeAccess::new(store.clone(), gates.clone(), config.clone());
-    let links = Links::new(
-        store.clone(),
-        gates.clone(),
-        config,
-        Arc::new(Notifications::new(store)),
-        Arc::new(shoal_daemon_base::signals::Signals::default()),
-        Arc::new(FileAccess::default()),
-        Arc::new(forges),
-        Arc::new(Operations::new(Paths::for_test(root.path()), gates)),
-        Arc::new(StandInRecords),
-    );
+    let links = service(root.path(), store, &text);
     let daemon = StandIn {
         workspaces: vec![workspace.clone()],
         config: Some(global_config(&text)),

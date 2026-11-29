@@ -43,7 +43,7 @@ impl Links {
             selection.input.is_none() || selection.kind.is_some(),
             "explicit items need a kind"
         );
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let repository = (self.watched_repository(daemon, &space, selection, repository)).await?;
         let watch = Watch {
             selection,
@@ -81,7 +81,7 @@ impl Links {
                 () = wait.superseded.notified() => return Ok(Updates::superseded()),
             }
         }
-        let unread = daemon.unread_messages(&space.id).await?;
+        let unread = daemon.messages().unread_messages(&space.id).await?;
         let mut messages = unread.alerts;
         if !unread.wakes {
             // A cancelled poll leaves its deliveries pending for the newer wait.
@@ -92,7 +92,7 @@ impl Links {
                     let updates = updates?;
                     // Including settled ones queued while the wait ran. A
                     // newer delivery may take them and the updates meanwhile.
-                    let unread = daemon.deliverable_messages(space).await?;
+                    let unread = daemon.messages().deliverable_messages(space).await?;
                     if !wait.is_current() {
                         return Ok(Updates::superseded());
                     }
@@ -104,7 +104,7 @@ impl Links {
         }
         // Messages still settling at the deadline wait for a later delivery.
         let messages = tokio::select! {
-            settled = daemon.settled_messages(space, messages) => settled?,
+            settled = daemon.messages().settled_messages(space, messages) => settled?,
             () = wait.superseded.notified() => return Ok(Updates::superseded()),
             () = until(deadline) => return Ok(Updates::timed_out()),
         };
@@ -125,7 +125,7 @@ impl Links {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Updates> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let log = WakeWaitLog::start(&space.name);
         let watch = Watch {
             selection: &Selection::default(),
@@ -149,15 +149,16 @@ impl Links {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Updates> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let id = space.id.clone();
         let delivery = self.waits().start(&id);
-        let messages = daemon.deliverable_messages(&space).await?;
+        let messages = daemon.messages().deliverable_messages(&space).await?;
         // The messages, then the leftovers, share the response with the
         // updates.
         let messages_size = serde_json::to_vec(&messages)?.len();
-        let leftovers =
-            daemon.undelivered_leftovers(&id, RESPONSE_LIMIT.saturating_sub(messages_size))?;
+        let leftovers = daemon
+            .leftovers()
+            .undelivered_leftovers(&id, RESPONSE_LIMIT.saturating_sub(messages_size))?;
         let reserved = messages_size + serde_json::to_vec(&leftovers)?.len();
         let children = self.delegated_spaces(daemon, &id).await?;
         let updates = match self.gates.try_lock_prs(receiving(&id, &children)) {
@@ -174,7 +175,7 @@ impl Links {
             alerts: messages,
             updates,
             leftovers,
-            built_directly: daemon.rise_after_call(&id),
+            built_directly: daemon.usage().rise_after_call(&id),
             timed_out: false,
             superseded: false,
         })
@@ -298,9 +299,9 @@ impl Links {
         id: &SpaceId,
     ) -> Result<Vec<SpaceRef>> {
         let (id, records) = (id.to_owned(), self.records.clone());
-        let agents = daemon.own_agents().await?;
+        let agents = daemon.agents().own_agents().await?;
         (self.store)
-            .read(move |db| records.delegated(db, &id, &agents))
+            .read(move |db| records.tree().delegated(db, &id, &agents))
             .await
     }
 }
@@ -321,7 +322,7 @@ async fn held_wakes(
     id: &SpaceId,
     queued: &mut tokio::sync::watch::Receiver<u64>,
 ) -> Result<()> {
-    while daemon.wakes_held(id).await? {
+    while daemon.agents().wakes_held(id).await? {
         tokio::select! {
             changed = queued.changed() => changed?,
             () = tokio::time::sleep(POLL_INTERVAL) => {}
@@ -338,7 +339,7 @@ pub async fn next_agent_messages(
 ) -> Result<Vec<Alert>> {
     loop {
         queued.changed().await?;
-        let unread = daemon.unread_messages(id).await?;
+        let unread = daemon.messages().unread_messages(id).await?;
         if unread.wakes {
             return Ok(unread.alerts);
         }

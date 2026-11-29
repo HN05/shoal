@@ -1,15 +1,20 @@
-//! What links read of a space in their own transactions: whether it takes
-//! link changes, its place in the space tree and its checked branch.
+//! What links read and write of other subsystems' records in their own
+//! transactions: whether a space takes link changes, the ready marks it
+//! holds, the bases workspaces build on, their conflict checks, the space
+//! tree, approval requests and queued alerts.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
-use shoal_links::daemon::{ProposalKind, Records};
+use shoal_links::daemon::{
+    AlertRecords, ApprovalRecords, BaseRecords, ConflictRecords, ProposalKind, ReadyMarkRecords,
+    Records, SpaceRecords, TreeRecords,
+};
 use shoal_protocol::model::{ChangedOnBothSides, SpaceRef};
 use shoal_store::Write;
 
 use crate::daemon::{
     agent_service::AgentRecords,
-    alerts::AlertKind,
+    alerts::NewAlert,
     approvals::{self, ApprovalRequest, proposals},
     events::{self, EventKind},
     item_numbers::ItemNumber,
@@ -19,10 +24,40 @@ use crate::daemon::{
 };
 use crate::model::EventCause;
 
-/// The space records links read, which the daemon keeps.
+/// The records of other subsystems that links read and write.
 pub(crate) struct LinkRecords;
 
 impl Records for LinkRecords {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+
+    fn ready_marks(&self) -> &dyn ReadyMarkRecords {
+        self
+    }
+
+    fn bases(&self) -> &dyn BaseRecords {
+        self
+    }
+
+    fn conflicts(&self) -> &dyn ConflictRecords {
+        self
+    }
+
+    fn tree(&self) -> &dyn TreeRecords {
+        self
+    }
+
+    fn approvals(&self) -> &dyn ApprovalRecords {
+        self
+    }
+
+    fn alerts(&self) -> &dyn AlertRecords {
+        self
+    }
+}
+
+impl SpaceRecords for LinkRecords {
     fn ensure_accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<()> {
         super::ensure_accepts_links(db, id)
     }
@@ -30,11 +65,52 @@ impl Records for LinkRecords {
     fn accepts_links(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
         super::accepts_links(db, id)
     }
+}
 
+impl ReadyMarkRecords for LinkRecords {
     fn forget_ready_marks(&self, db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
         crate::daemon::ready_marks::forget(db, id, urls)
     }
+}
 
+impl BaseRecords for LinkRecords {
+    fn builds_on(&self, db: &Connection, base: &SpaceId, id: &SpaceId) -> Result<bool> {
+        Ok(db.query_row(
+            "WITH RECURSIVE up(id) AS (SELECT ?1
+                UNION SELECT workspaces.base_workspace_id FROM workspaces JOIN up USING(id)
+                    WHERE workspaces.base_workspace_id IS NOT NULL)
+             SELECT EXISTS(SELECT 1 FROM up WHERE id=?2)",
+            rusqlite::params![base, id],
+            |row| row.get(0),
+        )?)
+    }
+
+    fn change_base(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        base: &SpaceId,
+        new_base: Option<&SpaceId>,
+        cause: EventCause,
+    ) -> Result<bool> {
+        let changed = tx.execute(
+            "UPDATE workspaces SET base_workspace_id=?3 WHERE id=?1 AND base_workspace_id=?2",
+            rusqlite::params![id, base, new_base],
+        )?;
+        if changed > 0 {
+            record_base_changed(tx, id, cause)?;
+        }
+        Ok(changed > 0)
+    }
+}
+
+impl ConflictRecords for LinkRecords {
+    fn changed_on_both_sides(&self, db: &Connection) -> Result<Vec<(SpaceId, ChangedOnBothSides)>> {
+        crate::daemon::workspace::conflicts::recorded::listing_files(db)
+    }
+}
+
+impl TreeRecords for LinkRecords {
     fn delegated(
         &self,
         db: &Connection,
@@ -60,11 +136,9 @@ impl Records for LinkRecords {
     ) -> Result<Vec<(SpaceId, Vec<SpaceRef>)>> {
         tree::delegated_elsewhere(db, agents)
     }
+}
 
-    fn changed_on_both_sides(&self, db: &Connection) -> Result<Vec<(SpaceId, ChangedOnBothSides)>> {
-        crate::daemon::workspace::conflicts::recorded::listing_files(db)
-    }
-
+impl ApprovalRecords for LinkRecords {
     fn record_proposal(
         &self,
         tx: &Write<'_>,
@@ -110,61 +184,10 @@ impl Records for LinkRecords {
     ) -> Result<Vec<ApprovalRequest>> {
         approvals::list_of_space(db, space)
     }
-
-    fn builds_on(&self, db: &Connection, base: &SpaceId, id: &SpaceId) -> Result<bool> {
-        Ok(db.query_row(
-            "WITH RECURSIVE up(id) AS (SELECT ?1
-                UNION SELECT workspaces.base_workspace_id FROM workspaces JOIN up USING(id)
-                    WHERE workspaces.base_workspace_id IS NOT NULL)
-             SELECT EXISTS(SELECT 1 FROM up WHERE id=?2)",
-            rusqlite::params![base, id],
-            |row| row.get(0),
-        )?)
-    }
-
-    fn change_base(
-        &self,
-        tx: &Write<'_>,
-        id: &SpaceId,
-        base: &SpaceId,
-        new_base: Option<&SpaceId>,
-        cause: EventCause,
-    ) -> Result<bool> {
-        let changed = tx.execute(
-            "UPDATE workspaces SET base_workspace_id=?3 WHERE id=?1 AND base_workspace_id=?2",
-            rusqlite::params![id, base, new_base],
-        )?;
-        if changed > 0 {
-            record_base_changed(tx, id, cause)?;
-        }
-        Ok(changed > 0)
-    }
-
-    fn queue_shoal_message(
-        &self,
-        tx: &Write<'_>,
-        id: &SpaceId,
-        kind: AlertKind,
-        message: &str,
-    ) -> Result<()> {
-        messages::queue_shoal_message(tx, &AgentRecords, id, kind, message).map(drop)
-    }
-
-    fn checked_branch(&self, db: &Connection, id: &SpaceId) -> Result<Option<String>> {
-        checked_branch(db, id)
-    }
 }
 
-/// The branch of the workspace `id` while its conflicts are checked: a
-/// chat, a workspace at a commit and one whose assignment is done have none.
-fn checked_branch(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<String>> {
-    Ok(db
-        .query_row(
-            "SELECT branch FROM workspaces WHERE id=?1
-             AND NOT EXISTS (SELECT 1 FROM space_completion WHERE space_id=?1)",
-            [id],
-            |row| row.get::<_, Option<String>>(0),
-        )
-        .optional()?
-        .flatten())
+impl AlertRecords for LinkRecords {
+    fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<()> {
+        messages::queue_in(tx, &AgentRecords, id, alert).map(drop)
+    }
 }

@@ -93,7 +93,7 @@ async fn refusal(
     }
     if let (Some(space), Some(caller)) = (&branch.space, caller)
         && space.state == SpaceWork::Active
-        && !daemon.reaches(caller, &space.id).await?
+        && !daemon.scope().reaches(caller, &space.id).await?
     {
         let (number, space) = (space.number, &space.name);
         return Ok(Some(format!(
@@ -127,11 +127,17 @@ async fn authorize_deletions(
         return Ok(());
     };
     let repository = read.checkout.as_ref().map(|checkout| checkout.id.clone());
-    (daemon.refuse_denied(caller, PermissionKey::Push, repository.as_ref())).await?;
+    (daemon
+        .permissions()
+        .refuse_denied(caller, PermissionKey::Push, repository.as_ref()))
+    .await?;
     let actions = (doomed.iter())
         .map(|branch| deletion(read, branch))
         .collect();
-    daemon.authorize_actions(Some(caller), actions).await
+    daemon
+        .permissions()
+        .authorize_actions(Some(caller), actions)
+        .await
 }
 
 /// Refuse every one of `doomed` before any is deleted, or any approval used,

@@ -168,7 +168,7 @@ fn start_followed(
     starting: &Starting,
 ) -> Result<Vec<(String, bool)>> {
     // A workspace links its issue while it is set up.
-    records.ensure_accepts_links(tx, id)?;
+    records.spaces().ensure_accepts_links(tx, id)?;
     let mut started = Vec::new();
     for (url, snapshot) in reads {
         if !follows(tx, id, &url)? {

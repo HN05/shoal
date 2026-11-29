@@ -68,9 +68,11 @@ pub struct Proposer {
 /// callers open directly.
 pub async fn proposer(daemon: &dyn Daemon, caller: Option<&Caller>) -> Option<Proposer> {
     let caller = caller?;
-    Some(Proposer {
-        agent: daemon.proposing_agent(caller).await,
-    })
+    let agent = match caller.execution_id() {
+        Some(execution) => daemon.agents().agent_of(execution).await,
+        None => None,
+    };
+    Some(Proposer { agent })
 }
 
 impl Links {
@@ -282,8 +284,9 @@ impl Links {
         self.record_own_action(daemon, id, target, action.name(), own)
             .await
             .map_err(|error| shoal_forge::items::action::after_send(error, true))?;
+        // A PR's progress section follows its draft state.
         if changed_draft {
-            daemon.draft_changed(id);
+            daemon.progress().request_publication(id);
         }
         Ok(acted.item)
     }
@@ -331,7 +334,7 @@ impl Links {
         own: Own,
     ) -> Result<()> {
         let id = id.to_owned();
-        let (agents, records) = (daemon.own_agents().await?, self.records.clone());
+        let (agents, records) = (daemon.agents().own_agents().await?, self.records.clone());
         let Target { kind, url, .. } = target;
         let Own {
             state,
@@ -365,9 +368,14 @@ pub async fn configure_merge(
         return Ok(());
     }
     let settings = match place {
-        Some(Place::Space(space)) => daemon.acting_settings(space).await?,
-        Some(place) => daemon.repository_settings(place.repository_id()).await?,
-        None => daemon.settings_in(None).await?,
+        Some(Place::Space(space)) => daemon.settings().acting_settings(space).await?,
+        Some(place) => {
+            daemon
+                .settings()
+                .repository_settings(place.repository_id())
+                .await?
+        }
+        None => daemon.settings().settings_in(None).await?,
     };
     if let Some(method) = settings.merge.method {
         action.default_merge_method(method);
@@ -385,7 +393,7 @@ fn sync_after_merge(
     item: &Item,
 ) {
     if action.merges() && item.state == ItemState::Merged {
-        daemon.item_merged(repository_id);
+        daemon.repositories().request_sync(repository_id);
     }
 }
 

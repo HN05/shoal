@@ -1,6 +1,6 @@
 //! Moving stacked workspaces onto the branch their base's work merged into.
 use anyhow::{Result, ensure};
-use shoal_daemon_base::alerts::AlertKind;
+use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_forge::{
     RepoRequests, items::retarget::RetargetRequests, transport::account::Account, updates::Edited,
@@ -77,6 +77,7 @@ impl Links {
         // Reload: they may have moved since. The caller holds the PR gates of
         // those stacked when it read `base`, so one stacked since waits.
         let stacked = daemon
+            .spaces()
             .workspace_by_id(&base.id)
             .await?
             .worktree
@@ -144,7 +145,7 @@ impl Links {
             target,
             ..
         } = *restack;
-        let workspace = daemon.workspace_by_id(&stacked.id).await?;
+        let workspace = daemon.spaces().workspace_by_id(&stacked.id).await?;
         self.verify_checked(daemon, &workspace).await?;
         let id = workspace.id.clone();
         let items = (self.store)
@@ -249,7 +250,7 @@ impl Links {
             .checked(
                 &self.notifications,
                 &workspace.path,
-                daemon.verify_worktree(workspace),
+                daemon.spaces().verify_worktree(workspace),
             )
             .await
     }
@@ -262,7 +263,7 @@ impl Links {
         head: &CommitId,
     ) -> Result<()> {
         let current = async {
-            daemon.verify_worktree(base).await?;
+            daemon.spaces().verify_worktree(base).await?;
             current_head(base).await
         };
         anyhow::ensure!(
@@ -415,19 +416,23 @@ fn record_restack(
     let id = &stacked.id;
     if let Some(new_base) = &stacked.new_base {
         ensure!(
-            !records.builds_on(tx, new_base, id)?,
+            !records.bases().builds_on(tx, new_base, id)?,
             "the workspace's new base builds on it; stacking it there would make a cycle"
         );
     }
     let new_base = stacked.new_base.as_ref();
-    if !records.change_base(tx, id, &stacked.base, new_base, stacked.cause)? {
+    if !records
+        .bases()
+        .change_base(tx, id, &stacked.base, new_base, stacked.cause)?
+    {
         return Ok(());
     }
     for update in updates {
         queue_update(tx, id, update)?;
     }
     if let Some(message) = message {
-        records.queue_shoal_message(tx, id, AlertKind::BaseChanged, &message)?;
+        let alert = NewAlert::shoal(AlertKind::BaseChanged, About::default(), message);
+        records.alerts().queue_alert_in(tx, id, &alert)?;
     }
     for (url, edited) in retargeted {
         let change = OwnChange {

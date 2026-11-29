@@ -11,7 +11,8 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests of links read: whether a space's wait runs.
+# What the daemon's tests of links read: whether a space's wait runs, and
+# the `Absent` stand-in of each interface.
 test-support = []
 
 [dependencies]
@@ -25,6 +26,7 @@ shoal-daemon-base.workspace = true
 shoal-forge.workspace = true
 shoal-forge-types = { workspace = true, features = ["rusqlite"] }
 shoal-ids = { workspace = true, features = ["rusqlite"] }
+shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs.workspace = true
 shoal-store.workspace = true

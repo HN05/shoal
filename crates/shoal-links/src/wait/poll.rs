@@ -164,6 +164,7 @@ impl Links {
         }
         let only_sensitive = report == BranchReport::ChangedOnBothSides;
         let check = daemon
+            .conflicts()
             .watched_conflicts(&SpaceSelector::id(&space.id), only_sensitive)
             .await;
         Some((branch, branch_conflicts(check.transpose()?, report)))

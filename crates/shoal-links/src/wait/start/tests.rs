@@ -19,7 +19,7 @@ use shoal_store::Store;
 
 use crate::{
     Links,
-    stand_in::{StandIn, record, service},
+    stand_in::{StandIn, StandInRecords, record, service_over, tree::Apart},
     wait::branch_report::BranchReport,
 };
 
@@ -68,7 +68,12 @@ async fn served(forge: &Server) -> Served {
     git(&path, &["remote", "add", "origin", &origin]);
     let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "fix", &path);
     record(&store, &workspace).await;
-    let links = service(root.path(), store.clone(), &config);
+    // Acknowledging a delivery reaches the spaces that received it.
+    let records = StandInRecords {
+        tree: Box::new(Apart),
+        ..StandInRecords::default()
+    };
+    let links = service_over(root.path(), store.clone(), &config, records);
     let daemon = StandIn {
         workspaces: vec![workspace.clone()],
         config: Some(global_config(&config)),

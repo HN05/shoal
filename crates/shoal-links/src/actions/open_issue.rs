@@ -114,7 +114,7 @@ impl Links {
         else {
             return Ok(None);
         };
-        let space = daemon.space(space).await.ok();
+        let space = daemon.spaces().space(space).await.ok();
         Ok(space.filter(|space| space.repository_id.is_none()))
     }
 
@@ -140,7 +140,10 @@ impl Links {
         };
         if let Some(caller) = caller {
             // No registered repository's config applies, so the global one does.
-            let permissions = daemon.caller_permissions(caller, None).await?;
+            let permissions = daemon
+                .permissions()
+                .caller_permissions(caller, None)
+                .await?;
             anyhow::ensure!(
                 destination.opening(&permissions)? == Opening::Direct,
                 "agents propose issues only in registered repositories from a chat without a \
@@ -185,7 +188,7 @@ impl Links {
         // issue's place meanwhile.
         let _gate = self.gates.lock_prs([&space.id]).await;
         let directory = self.issue_directory(daemon, &space).await?;
-        let settings = daemon.acting_settings(&space).await?;
+        let settings = daemon.settings().acting_settings(&space).await?;
         let own = self.forges.origin_forge(&directory).await?;
         let destination = self.issue_destination(own, repository.as_deref()).await?;
         anyhow::ensure!(
@@ -194,7 +197,9 @@ impl Links {
         );
         let opening = match caller {
             Some(caller) => {
-                let permissions = daemon.caller_permissions(caller, Some(space.repository_id()));
+                let permissions = daemon
+                    .permissions()
+                    .caller_permissions(caller, Some(space.repository_id()));
                 destination.opening(&permissions.await?)?
             }
             None => Opening::Direct,
@@ -253,10 +258,11 @@ impl Links {
     /// read again, under the gate the caller holds.
     async fn issue_directory(&self, daemon: &dyn Daemon, space: &LinkSpace) -> Result<PathBuf> {
         if space.worktree().is_none() {
-            return Ok(daemon.repository(space.repository_id()).await?.path);
+            let checkout = daemon.repositories().repository(space.repository_id());
+            return Ok(checkout.await?.path);
         }
-        let workspace = daemon.workspace_by_id(&space.id).await?;
-        daemon.verify_worktree(&workspace).await?;
+        let workspace = daemon.spaces().workspace_by_id(&space.id).await?;
+        daemon.spaces().verify_worktree(&workspace).await?;
         // Refuse before creating anything that could not then be recorded
         // or linked.
         anyhow::ensure!(
@@ -305,8 +311,8 @@ impl Links {
         repository: Option<String>,
         account: Account,
     ) -> Result<OpenOutcome> {
-        let checkout = daemon.repository(id).await?;
-        let settings = daemon.repository_settings(&checkout.id).await?;
+        let checkout = daemon.repositories().repository(id).await?;
+        let settings = daemon.settings().repository_settings(&checkout.id).await?;
         let own = self.forges.checkout_forge(&checkout).await?;
         let destination = self.issue_destination(own, repository.as_deref()).await?;
         let required = destination.required(&settings);

@@ -1,15 +1,13 @@
-//! The approval requests proposals and pushes wait for, the operations
-//! that run approved pushes, and the reviews a new PR and a PR merge wait
-//! for, as links reach them.
-use std::collections::BTreeMap;
-
+//! The approval requests proposals and pushes wait for, the alerts that
+//! tell how they went, the gate agent, and the reviews a new PR and a PR
+//! merge wait for, as links reach them.
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
-use shoal_links::daemon::{Approvals, Reviews};
+use shoal_links::daemon::{Alerts, Approvals, Gate, Reviews};
 use shoal_refs::CommitId;
-use shoal_reviews::required::{Gate, Unreviewed};
+use shoal_reviews::required::{self, Unreviewed};
 
 use crate::{
     config::Effective,
@@ -21,18 +19,15 @@ use crate::{
     },
     forge::items::reference::ItemRef,
     model::Workspace,
-    protocol::operations::OperationSpec,
 };
 
 impl Approvals for Manager {
     fn announce<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()> {
         Box::pin(self.coordination.notify_approval(self, request))
     }
+}
 
-    fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.reviews.ensure_gate_hears(self, request))
-    }
-
+impl Alerts for Manager {
     fn tell_space<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -45,19 +40,17 @@ impl Approvals for Manager {
     fn notify_about(&self, about: About, kind: AlertKind, message: String) -> BoxFuture<'_, ()> {
         Box::pin(self.coordination.notify_about(self, about, kind, message))
     }
+}
 
-    fn start_operation(
-        &self,
-        spec: OperationSpec,
-        env: Option<BTreeMap<String, String>>,
-    ) -> BoxFuture<'_, Result<String>> {
-        Box::pin(self.spaces.start_operation(spec, env, None))
+impl Gate for Manager {
+    fn ensure_gate_hears<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.reviews.ensure_gate_hears(self, request))
     }
 }
 
 impl Reviews for Manager {
     fn merge_review_required(&self, settings: &Effective, caller: Option<&Caller>) -> bool {
-        Gate::Merge.holds(settings, caller)
+        required::Gate::Merge.holds(settings, caller)
     }
 
     fn require_merge_review<'a>(
@@ -69,7 +62,7 @@ impl Reviews for Manager {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let checked = (self.reviews)
-                .check_reviewed(owner, Gate::Merge, head)
+                .check_reviewed(owner, required::Gate::Merge, head)
                 .await;
             self.queue_pull_review(checked, owner, head, url, caller)
                 .await
@@ -77,7 +70,7 @@ impl Reviews for Manager {
     }
 
     fn pr_review_required(&self, settings: &Effective, caller: Option<&Caller>) -> bool {
-        Gate::Pr.holds(settings, caller)
+        required::Gate::Pr.holds(settings, caller)
     }
 
     fn require_pr_review<'a>(
@@ -88,7 +81,7 @@ impl Reviews for Manager {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(
             self.reviews
-                .require(self, workspace, Gate::Pr, head, caller),
+                .require(self, workspace, required::Gate::Pr, head, caller),
         )
     }
 }

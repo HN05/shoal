@@ -1,22 +1,15 @@
 use shoal_store::test_support::seeds;
 use std::sync::Arc;
 
-use shoal_core::test_support::global_config;
-use shoal_daemon_base::forge_access::ForgeAccess;
-use shoal_daemon_base::operations::Operations;
-use shoal_daemon_base::{
-    config_state::ConfigState, file_access::FileAccess, gates::Gates, notifications::Notifications,
-};
 use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::paths::Paths;
 use shoal_protocol::{
     links::pr::{Registration, RegistrationKind},
     model::Relation,
 };
 
 use super::*;
-use crate::stand_in::StandInRecords;
+use crate::stand_in::{StandInRecords, ready_marks::Unmarked, service_over};
 
 /// The links' service over a temporary store, with records that take every
 /// link change.
@@ -24,20 +17,12 @@ async fn service(root: &std::path::Path) -> Arc<Links> {
     let store = shoal_store::test_support::unsynced_store(root.join("state.db"))
         .await
         .unwrap();
-    let gates = Arc::new(Gates::default());
-    let config = Arc::new(ConfigState::new(global_config("")));
-    let forges = ForgeAccess::new(store.clone(), gates.clone(), config.clone());
-    Arc::new(Links::new(
-        store.clone(),
-        gates.clone(),
-        config,
-        Arc::new(Notifications::new(store)),
-        Arc::new(shoal_daemon_base::signals::Signals::default()),
-        Arc::new(FileAccess::default()),
-        Arc::new(forges),
-        Arc::new(Operations::new(Paths::for_test(root), gates.clone())),
-        Arc::new(StandInRecords),
-    ))
+    // Relinking a PR forgets the ready marks its space holds on it.
+    let records = StandInRecords {
+        ready_marks: Box::new(Unmarked),
+        ..StandInRecords::default()
+    };
+    service_over(root, store, "", records)
 }
 
 #[tokio::test]

@@ -102,14 +102,15 @@ impl Links {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<MergeTarget>> {
-        let space = daemon.space(&SpaceSelector::id(id)).await?;
+        let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
         let Some(repository) = space.repository_id.clone() else {
             return Ok(None);
         };
-        if !daemon.space_settings(&space).await?.pr.watch_merge_runs {
+        let settings = daemon.settings().space_settings(&space).await?;
+        if !settings.pr.watch_merge_runs {
             return Ok(None);
         }
-        let checkout = daemon.repository(&repository).await?;
+        let checkout = daemon.repositories().repository(&repository).await?;
         let default_branch =
             git::default_branch::resolve(&checkout.path, DefaultBranchLookup::Cached).await?;
         Ok(Some(MergeTarget { default_branch }))
@@ -251,7 +252,7 @@ pub fn record_merge_runs(
     now: UnixTime,
 ) -> Result<()> {
     // A space being removed takes no links; its lookup goes with it.
-    if !links.records.accepts_links(tx, id)? {
+    if !links.records.spaces().accepts_links(tx, id)? {
         return Ok(());
     }
     link_new_runs(links, tx, id, &mut lookup, runs)?;

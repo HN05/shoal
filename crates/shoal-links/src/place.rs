@@ -92,12 +92,12 @@ impl Links {
         access: Access,
     ) -> Result<Place> {
         match context {
-            ItemContext::Checkout(repository) => {
-                Ok(Place::Checkout(daemon.repository(repository).await?))
-            }
+            ItemContext::Checkout(repository) => Ok(Place::Checkout(
+                daemon.repositories().repository(repository).await?,
+            )),
             ItemContext::Space { .. } => {
                 let space = self.context_space(daemon, context).await?;
-                daemon.verify_space(&space).await?;
+                daemon.spaces().verify_space(&space).await?;
                 anyhow::ensure!(
                     access == Access::Read || space.keeps_links() || space.running,
                     "no running chat {}",
@@ -116,7 +116,7 @@ impl Links {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<LinkSpace> {
-        self.own_link_space(daemon, daemon.space(selector).await?)
+        self.own_link_space(daemon, daemon.spaces().space(selector).await?)
             .await
     }
 
@@ -128,7 +128,8 @@ impl Links {
         if !pending {
             return Ok(linked);
         }
-        let checkout = daemon.repository(linked.repository_id()).await?.path;
+        let checkout = daemon.repositories().repository(linked.repository_id());
+        let checkout = checkout.await?.path;
         Ok(linked.origin_in(checkout))
     }
 
@@ -149,7 +150,7 @@ impl Links {
                 space,
                 repository: Some(repository),
             } => {
-                let space = daemon.space(space).await?;
+                let space = daemon.spaces().space(space).await?;
                 self.space_acting_in(daemon, space, repository).await
             }
             ItemContext::Checkout(_) => bail!("a registered checkout is no space"),
@@ -164,7 +165,7 @@ impl Links {
         id: &SpaceId,
         repository: Option<&RepositoryId>,
     ) -> Result<Option<LinkSpace>> {
-        let Some(space) = daemon.find_space(id).await? else {
+        let Some(space) = daemon.spaces().find_space(id).await? else {
             return Ok(None);
         };
         let outside = space.repository_id.is_none();
@@ -195,7 +196,7 @@ impl Links {
             }
             None => Ok(LinkSpace::acting_in(
                 space,
-                daemon.repository(repository).await?,
+                daemon.repositories().repository(repository).await?,
             )),
         }
     }

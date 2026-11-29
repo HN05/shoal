@@ -2,6 +2,10 @@ use std::sync::Arc;
 
 use shoal_protocol::model::Assigner;
 
+use crate::issue::Assignment;
+
+use shoal_forge_types::items::link::LinkKind;
+
 use super::*;
 use crate::stand_in::{record, service};
 
@@ -20,7 +24,8 @@ async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, Space
     store
         .write(move |tx| {
             for url in &urls {
-                assigning.assign(tx, &id, url, None, Assigner::User)?;
+                let issue = ItemRef::parse_kind(LinkKind::Issue, url)?;
+                assigning.assign(tx, &id, &issue, &Assignment::sole(Assigner::User))?;
             }
             Ok(())
         })

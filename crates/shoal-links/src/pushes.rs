@@ -53,7 +53,7 @@ impl Links {
         selector: &SpaceSelector,
         caller: Option<&Caller>,
     ) -> Result<bool> {
-        let workspace = daemon.workspace(selector).await?;
+        let workspace = daemon.spaces().workspace(selector).await?;
         let pushes = self.scoped_pushes(daemon, &workspace, caller).await?;
         if pushes.value == Pushes::Direct {
             return Ok(false);
@@ -89,6 +89,7 @@ impl Links {
             });
         };
         let permissions = daemon
+            .permissions()
             .caller_permissions(caller, Some(workspace.repository()))
             .await?;
         Ok(permissions.push)
@@ -209,7 +210,7 @@ impl Links {
     ) -> Result<ApprovalRequest> {
         self.gates.admit()?;
         let workspace = workspace.context("the workspace that asked for the push is gone")?;
-        daemon.verify_worktree(workspace).await?;
+        daemon.spaces().verify_worktree(workspace).await?;
         if !push_current(workspace, &request).await? {
             return Err(self.outdate_push(daemon, &request).await);
         }
@@ -223,7 +224,8 @@ impl Links {
             approval: request.key.clone(),
             push,
         };
-        request.operation = Some(daemon.start_operation(spec, env).await?);
+        let operation = (self.operations).spawn(workspace.id.clone(), spec, env, None);
+        request.operation = Some(operation.await?);
         self.save_proposal(request.clone()).await?;
         Ok(request)
     }
@@ -250,6 +252,7 @@ impl Links {
             request.subject()
         );
         daemon
+            .alerts()
             .tell_space(&request.space_id, AlertKind::ApprovalDecided, message)
             .await;
         anyhow!(
@@ -290,6 +293,7 @@ impl Links {
                 request.subject()
             );
             daemon
+                .alerts()
                 .notify_about(
                     About {
                         name: request.space.clone(),
@@ -327,6 +331,7 @@ impl Links {
     ) -> Result<ApprovalRequest> {
         request.operation = None;
         let workspace = daemon
+            .spaces()
             .find_space(&request.space_id)
             .await?
             .and_then(|space| space.into_workspace().ok())
@@ -416,8 +421,8 @@ impl Links {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<(Workspace, PrGuard)> {
-        let id = daemon.workspace(selector).await?.id;
+        let id = daemon.spaces().workspace(selector).await?.id;
         let guard = self.gates.lock_prs([&id]).await;
-        Ok((daemon.workspace_by_id(&id).await?, guard))
+        Ok((daemon.spaces().workspace_by_id(&id).await?, guard))
     }
 }

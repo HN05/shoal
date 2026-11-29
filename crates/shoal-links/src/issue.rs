@@ -105,7 +105,7 @@ impl Links {
         assignment: Assignment,
     ) -> Result<Vec<String>> {
         let space = self.link_space(daemon, selector).await?;
-        daemon.verify_space(&space).await?;
+        daemon.spaces().verify_space(&space).await?;
         let (forge, url) = self.issue_forge(space.origin_path(), input).await?;
         let sharing = assignment.sharing.clone();
         let assigned = self
@@ -152,7 +152,7 @@ impl Links {
         url: &ItemRef,
         fresh: bool,
     ) -> Vec<String> {
-        let assign = match daemon.acting_settings(space).await {
+        let assign = match daemon.settings().acting_settings(space).await {
             Ok(settings) => settings.issue.assign,
             Err(error) => return vec![assignees::unassigned(url, &error)],
         };
@@ -241,7 +241,7 @@ impl Links {
         issue: &ItemRef,
         assignment: &Assignment,
     ) -> Result<Assigned> {
-        self.records.ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(db, id)?;
         let new = !crate::linked::assigned_urls(db, id)?.contains(issue);
         let shared = match new {
             true => {
@@ -297,7 +297,7 @@ impl Links {
         id: &SpaceId,
         selected: Option<&str>,
     ) -> Result<(Vec<ItemRef>, Vec<Dropped>)> {
-        self.records.ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(db, id)?;
         let mut removed = crate::linked::assigned_urls(db, id)?;
         if let Some(url) = selected {
             removed.retain(|issue| issue.url() == url);

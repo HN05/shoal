@@ -137,7 +137,7 @@ impl Links {
         id: &SpaceId,
         kind: Option<LinkKind>,
     ) -> Result<()> {
-        let agents = daemon.own_agents().await?;
+        let agents = daemon.agents().own_agents().await?;
         let (id, records) = (id.to_owned(), self.records.clone());
         let links = (self.store).read(move |db| links_kind(&*records, db, &id, kind, &agents));
         ensure!(links.await?, "{NO_LINKED_ITEMS}");

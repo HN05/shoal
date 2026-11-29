@@ -134,5 +134,5 @@ async fn authorize_approval(
     };
     let action = Action::new(PermissionKey::CiApprove, approval)
         .in_repository(place.repository_id().clone());
-    daemon.authorize_action(caller, action).await
+    daemon.permissions().authorize_action(caller, action).await
 }

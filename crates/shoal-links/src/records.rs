@@ -77,7 +77,7 @@ impl Links {
         if relation == Relation::Assigned {
             bail!("assigned items are linked through their issue or PR watch");
         }
-        self.records.ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(db, id)?;
         ensure_unassigned(db, id, kind, url)?;
         drop_recorded(db, id, url, Some(relation))?;
         let added = db.execute(
@@ -107,7 +107,7 @@ impl Links {
         kind: Option<LinkKind>,
         url: Option<&str>,
     ) -> Result<usize> {
-        self.records.ensure_accepts_links(db, id)?;
+        self.records.spaces().ensure_accepts_links(db, id)?;
         let removed = db
             .prepare(
                 "DELETE FROM space_items WHERE space_id=?1 AND relation=?2
@@ -147,7 +147,9 @@ impl Links {
     ) -> Result<()> {
         let urls: Vec<String> = urls.iter().map(ToString::to_string).collect();
         forget_activity(db, id, &urls)?;
-        self.records.forget_ready_marks(db, id, &urls)?;
+        self.records
+            .ready_marks()
+            .forget_ready_marks(db, id, &urls)?;
         for url in &urls {
             events::record_link(db, id, EventKind::Unlinked, Relation::Assigned, kind, url)?;
         }

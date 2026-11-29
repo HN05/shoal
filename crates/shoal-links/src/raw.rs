@@ -62,7 +62,10 @@ impl Links {
         if let (Some(write), Some(place)) = (write, target.own_place()) {
             let repository = Some(place.repository_id().clone());
             let action = Action::request(PermissionKey::ApiWrites, write, repository);
-            daemon.authorize_action(Some(caller), action).await?;
+            daemon
+                .permissions()
+                .authorize_action(Some(caller), action)
+                .await?;
         }
         Ok((target.into_forge()?, self.forges.agent_account()))
     }

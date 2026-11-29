@@ -165,7 +165,7 @@ impl Links {
             space,
             repository: None,
         } = context
-            && daemon.space(space).await?.repository_id.is_none()
+            && daemon.spaces().space(space).await?.repository_id.is_none()
         {
             return Ok(None);
         }

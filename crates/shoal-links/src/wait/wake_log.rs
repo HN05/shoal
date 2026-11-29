@@ -16,7 +16,7 @@ impl Links {
         selector: &SpaceSelector,
         ended: &WakeEnd,
     ) -> Result<()> {
-        let space = daemon.space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let name = &space.name;
         match ended {
             WakeEnd::AgentExited => log!("wake hook of {name} ended: its agent exited"),

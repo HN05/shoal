@@ -90,6 +90,7 @@ impl Links {
     ) -> Result<Vec<SelectedItem>> {
         match target.own_place().and_then(Place::space) {
             Some(space) => Ok(daemon
+                .spaces()
                 .select_items(space, selection, elsewhere)
                 .await?
                 .items),

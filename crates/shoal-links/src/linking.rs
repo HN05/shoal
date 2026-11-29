@@ -183,7 +183,7 @@ impl Links {
         title: Option<String>,
     ) -> Result<()> {
         let space = self.link_space(daemon, selector).await?;
-        daemon.verify_space(&space).await?;
+        daemon.spaces().verify_space(&space).await?;
         let url = self.space_item(&space, kind, input).await?;
         let item = LinkedItem { url, title };
         self.record_items(&space.id, vec![(relation, item)]).await
@@ -200,7 +200,7 @@ impl Links {
         input: Option<&ItemInput>,
     ) -> Result<()> {
         let space = self.link_space(daemon, selector).await?;
-        daemon.verify_space(&space).await?;
+        daemon.spaces().verify_space(&space).await?;
         let url = match (kind, input) {
             (Some(kind), Some(input)) => Some(self.space_item(&space, kind, input).await?),
             _ => None,

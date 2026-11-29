@@ -3,12 +3,12 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
-use shoal_links::daemon::Elsewhere;
+use shoal_links::daemon::{Hub, Relay};
 use shoal_protocol::model::SpaceRef;
 
 use crate::daemon::{Manager, alerts::AlertKind, hub_service::Event};
 
-impl Elsewhere for Manager {
+impl Hub for Manager {
     fn reaches_hub(&self) -> bool {
         self.hub.reaches_hub(self)
     }
@@ -16,7 +16,9 @@ impl Elsewhere for Manager {
     fn coordinator_elsewhere<'a>(&'a self, below: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(self.hub.coordinator_elsewhere(self, below))
     }
+}
 
+impl Relay for Manager {
     fn pass_up_activity<'a>(
         &'a self,
         above: SpaceId,
