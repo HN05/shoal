@@ -3,21 +3,36 @@
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use crate::execution::recovery::LastSessionExt;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{
+    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
+};
 use std::collections::BTreeSet;
 
 use anyhow::Result;
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     agent::Agent,
-    conversions::handoff::Leaving,
     execution::recovery::{self, LastSession},
     paths::Paths,
+    sessions::Origin,
     state::ExecutionState,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{ReportedSession, SpaceSessions};
+
+/// Its tool, the session it reported last, the execution it ran as and
+/// where it ran.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Leaving {
+    pub agent: Agent,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<AgentSessionId>,
+    pub execution: ExecutionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+}
 
 impl Spaces {
     /// With the tools the space's settings give them and the environments

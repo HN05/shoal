@@ -12,7 +12,7 @@ use anyhow::Result;
 
 use super::{
     Pending,
-    handoff::{Leaving, Taking},
+    handoff::Taking,
     pending::{Carrying, ConvertedChat, ToAgent, ToChat, ToWorkspace},
     record::ChatRow,
 };
@@ -22,6 +22,7 @@ use crate::{
     config::modes::ModeName,
     execution::recovery::{self, LastSession, LastSessionExt},
     sessions::Origin,
+    spaces::sessions::Leaving,
     state::WorkspaceState,
     {
         log,

@@ -2,9 +2,7 @@
 //! its sessions in its attached files. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_ids::{
-    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
-};
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -14,6 +12,7 @@ use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
     execution::recovery::{HandoffBrief, LastSession, LastSessionExt as _, StagedLastSession},
     sessions::Origin,
+    spaces::sessions::Leaving,
     stops::StopRequest,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -23,18 +22,6 @@ mod brief;
 mod copies;
 
 pub use copies::Listed;
-
-/// Its tool, the session it reported last, the execution it ran as and
-/// where it ran.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Leaving {
-    pub agent: Agent,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session: Option<AgentSessionId>,
-    pub execution: ExecutionId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<Origin>,
-}
 
 /// Its tool and mode, the model asked of it, the permissions given to it and
 /// the note it is told after its mode's instructions.
