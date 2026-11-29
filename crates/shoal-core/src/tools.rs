@@ -49,6 +49,7 @@ tools! {
     Plutil => ("/usr/bin/plutil", None),
     Launchctl => ("launchctl", None),
     Systemctl => ("systemctl", None),
+    Loginctl => ("loginctl", None),
     SystemdRun => ("systemd-run", None),
 }
 

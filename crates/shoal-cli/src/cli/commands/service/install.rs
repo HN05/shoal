@@ -34,7 +34,7 @@ pub(super) async fn install(
         .await?;
     ctx.progress("Waiting for daemon", client::wait(&ctx.paths, true))
         .await?;
-    let notes = Notes::find(&ctx.paths, changed && preserve_running);
+    let notes = Notes::find(&ctx.paths, changed && preserve_running).await;
     ctx.emit_styled(
         Style::Success,
         "Daemon service installed and running",
@@ -48,6 +48,7 @@ pub(super) async fn install(
             restart_needed: notes.restart_needed,
             path: service::search_path(),
             path_agents: (notes.agent_tools.as_ref()).map(|tools| tools.found.clone()),
+            linger: notes.linger,
         },
     )?;
     if !ctx.json {

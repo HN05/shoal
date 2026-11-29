@@ -23,10 +23,13 @@ pub(super) struct Notes {
     hosts: TerminalHosts,
     /// None while the global config does not load.
     pub(super) agent_tools: Option<AgentTools>,
+    /// Whether systemd keeps the daemon running after the user's last
+    /// session ends, none where it cannot tell.
+    pub(super) linger: Option<bool>,
 }
 
 impl Notes {
-    pub(super) fn find(paths: &Paths, restart_needed: bool) -> Self {
+    pub(super) async fn find(paths: &Paths, restart_needed: bool) -> Self {
         let settings = crate::config::Config::load(paths)
             .and_then(|config| config.resolve(&ConfigLayers::default()))
             .ok();
@@ -35,6 +38,7 @@ impl Notes {
             hosts: TerminalHosts::find(settings.as_ref()),
             agent_tools: (settings.as_ref())
                 .map(|settings| AgentTools::find(settings, service::search_path())),
+            linger: service::lingers().await,
         }
     }
 
@@ -58,6 +62,11 @@ impl Notes {
         }
         if let Some(note) = self.agent_tools.as_ref().and_then(AgentTools::missing) {
             outln!("\n{note}");
+        }
+        if self.linger == Some(false) {
+            outln!(
+                "\nLinger is off for this user, so systemd stops the daemon and its agents when the user's last session ends. `loginctl enable-linger` keeps them running."
+            );
         }
         let zsh_directory = std::env::var_os("ZDOTDIR").map(PathBuf::from);
         if !shell::init_configured(&paths.home, zsh_directory.as_deref()) {

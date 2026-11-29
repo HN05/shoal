@@ -56,6 +56,11 @@ Installing prints hints for what is missing:
   tools the global config defines, such as when the shell that ran install
   never read `~/.bashrc`. `--json` lists the agents it finds as
   `path_agents`;
+- on Linux, `loginctl enable-linger`, when linger is off for the user: systemd
+  then stops the daemon and its agents when the user's last session ends.
+  Installing never enables it, and skips the check where `loginctl` is
+  missing or fails, as in a container without logind. `--json` sets
+  `linger`;
 - `shoal skill install`, when no AI tool has Shoal's skill.
 
 A running daemon of a compatible release keeps running, with its commands,

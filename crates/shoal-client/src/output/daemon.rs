@@ -31,6 +31,9 @@ pub struct Installed {
     /// The agents the global config defines whose tools that `PATH` finds;
     /// none while the config does not load.
     pub path_agents: Option<Vec<String>>,
+    /// Whether systemd keeps the daemon running after the user's last
+    /// session ends; none on macOS and where `loginctl` cannot tell.
+    pub linger: Option<bool>,
 }
 
 /// Whether a daemon runs, and its status when it answers.
