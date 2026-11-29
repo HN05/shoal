@@ -202,7 +202,9 @@ impl Hub {
     /// its coordinator.
     async fn notify(&self, daemon: &dyn Daemon, about: About, kind: AlertKind, message: String) {
         let alert = NewAlert::shoal(kind, about, message);
-        self.notifications.notify(daemon, alert).await;
+        self.notifications
+            .notify(daemon.coordinators(), alert)
+            .await;
     }
 }
 

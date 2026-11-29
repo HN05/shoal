@@ -14,7 +14,8 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
     ) -> Option<shoal_core::config::machine::Hub> {
-        (daemon.acts_on_global_config()).then(|| self.config.current().machine.hub.clone())
+        (daemon.settings().acts_on_global_config())
+            .then(|| self.config.current().machine.hub.clone())
     }
 
     pub fn is_hub(&self, daemon: &dyn Daemon) -> bool {

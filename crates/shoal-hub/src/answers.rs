@@ -213,9 +213,7 @@ impl Hub {
                 stream,
             } => {
                 let (out, _) = calls.streams().answering(stream, false);
-                daemon
-                    .clone()
-                    .serve_app_request(member, method, data, out)?;
+                (daemon.clone().apps()).serve_app_request(member, method, data, out)?;
                 Reply::Streaming
             }
             Call::Keep {

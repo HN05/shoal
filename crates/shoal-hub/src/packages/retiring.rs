@@ -96,7 +96,7 @@ impl Hub {
     /// package the hub kept.
     async fn retire_one(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
         let diverged = self.diverged(daemon, space).await;
-        let opens = daemon.retire_space(space).await?;
+        let opens = daemon.packages().retire_space(space).await?;
         if diverged {
             let about = About::space(&space.name, &space.id);
             let message = diverged_message(space, &opens);
@@ -110,7 +110,7 @@ impl Hub {
     async fn diverged(&self, daemon: &dyn Daemon, space: &Space) -> bool {
         let id = space.id.clone();
         let sent = self.store.read(move |tx| sending::sent_state(tx, &id));
-        match (sent.await, daemon.package_state(space).await) {
+        match (sent.await, daemon.packages().package_state(space).await) {
             (Ok(Some(sent)), Ok(now)) => sent != now,
             _ => true,
         }
@@ -122,7 +122,7 @@ impl Hub {
 async fn found_spaces(daemon: &dyn Daemon, ids: Vec<SpaceId>) -> (Vec<Space>, Vec<SpaceId>) {
     let (mut found, mut gone) = (Vec::new(), Vec::new());
     for id in ids {
-        match daemon.find_space(&id).await {
+        match daemon.spaces().find_space(&id).await {
             Ok(Some(space)) => found.push(space),
             Ok(None) => gone.push(id),
             Err(error) => {

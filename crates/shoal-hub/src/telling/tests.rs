@@ -46,7 +46,7 @@ async fn a_message_no_coordinator_takes_reaches_the_user_from_its_space() {
         message: "from elsewhere".into(),
         files: Vec::new(),
     };
-    (hub.deliver_told(&crate::stand_in::StandIn::default(), event))
+    (hub.deliver_told(&crate::stand_in::StandIn::default().without_spaces(), event))
         .await
         .unwrap();
     let alerts = hub.notifications.list(true, 10).await.unwrap();
@@ -73,7 +73,7 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
         serde_json::from_value(file).unwrap()
     };
     let kept = file(7, "kept.md", json!({"path": "/shoal/kept.md"}));
-    let daemon = crate::stand_in::StandIn::keeping(vec![kept]);
+    let daemon = crate::stand_in::StandIn::keeping(vec![kept]).without_spaces();
     // The record the daemon keeps of it, by which the user's alerts list it.
     (hub.store)
         .write(|tx| {

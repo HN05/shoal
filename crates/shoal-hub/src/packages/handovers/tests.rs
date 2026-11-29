@@ -106,7 +106,7 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
         MemberId::from("laptop".to_owned()),
         SpaceId::from("plan".to_owned()),
     );
-    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
+    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default().continuing_none());
     hub.hear_release(&daemon, &laptop, &plan).unwrap();
     assert!(hub.hear_release(&daemon, &laptop, &plan).is_err());
     // The stand-in continues nothing, so the user hears the space stays.

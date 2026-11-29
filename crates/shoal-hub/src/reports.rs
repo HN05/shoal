@@ -84,7 +84,7 @@ impl Hub {
     ) -> Result<()> {
         // Watch before reading, so a change in between still reports.
         let mut stored = self.store.watch_changes();
-        let mut agents = daemon.watch_agents();
+        let mut agents = daemon.signals().watch_agents();
         // Apart, so a registration read before its checkout had an origin
         // keeps no space's summary from naming it.
         let (mut origins, mut registered_origins) = Default::default();
@@ -215,8 +215,8 @@ impl Hub {
         (self.store)
             .read(move |db| {
                 Ok(Held {
-                    reserved: records.reserved_numbers(db)?,
-                    kept: records.kept_removed(db)?,
+                    reserved: records.spaces().reserved_numbers(db)?,
+                    kept: records.spaces().kept_removed(db)?,
                 })
             })
             .await

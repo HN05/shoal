@@ -63,37 +63,39 @@ impl Hub {
         daemon: &dyn Daemon,
         origins: &mut Origins,
     ) -> Result<HashMap<SpaceId, SpaceSummary>> {
-        let spaces = daemon.listed_spaces(None).await?;
-        let saved = daemon.saved_summaries(None).await?;
+        let spaces = daemon.spaces().listed_spaces(None).await?;
+        let saved = daemon.saved().saved_summaries(None).await?;
         let stopped = (saved.iter())
             .filter(|saved| saved.unfinished)
             .map(|saved| saved.space.clone())
             .collect();
-        let mut threads = daemon.open_threads().await?;
+        let mut threads = daemon.threads().open_threads().await?;
         // Only a pending review's writer's side reads its comments, which
         // another machine cannot check.
         threads.retain(|thread| !thread.held);
         // Other machines read them, where their files' paths name nothing.
         let machine = self.machine_name(daemon).await;
         (threads.iter_mut()).for_each(|thread| thread.files_kept_on(&machine));
-        let mut approvals = daemon.approval_requests(None).await?;
+        let mut approvals = daemon.approvals().approval_requests(None).await?;
         approvals.retain(|request| request.status == DecisionStatus::Pending);
-        let running = running_agents(daemon.running_agents().await?);
+        let running = running_agents(daemon.agents().running_agents().await?);
         let records = self.records.clone();
-        let parents = (self.store).read(move |db| records.parent_ids(db)).await?;
-        let with_agents = daemon.with_agents().await?;
+        let parents = (self.store)
+            .read(move |db| records.spaces().parent_ids(db))
+            .await?;
+        let with_agents = daemon.spaces().with_agents().await?;
         let around = Around {
             stopped,
             saved: saved.into_iter().map(|saved| saved.space).collect(),
-            stoppable: daemon.stoppable().await?,
-            queued: daemon.visible_queue().await?,
+            stoppable: daemon.agents().stoppable().await?,
+            queued: daemon.queue_view().visible_queue().await?,
             threads,
             approvals,
             parents,
             agents: with_agents,
             running,
         };
-        let repositories = daemon.repositories().await?;
+        let repositories = daemon.registrations().repositories().await?;
         let unsent = self.unsent_changes().await?;
         let mut summaries = HashMap::new();
         for space in spaces {
@@ -104,7 +106,11 @@ impl Hub {
                 None => None,
             };
             let permissions = self.reported_permissions(daemon, &space).await;
-            let chat_modes = daemon.chat_modes(&space).await.unwrap_or_default();
+            let chat_modes = daemon
+                .permissions()
+                .chat_modes(&space)
+                .await
+                .unwrap_or_default();
             let mut summary = summary(space, repository, &around);
             summary.permissions = permissions;
             summary.chat_modes = chat_modes;
@@ -123,7 +129,7 @@ impl Hub {
         origins: &mut Origins,
     ) -> Result<Vec<RegisteredRepository>> {
         let mut registered = Vec::new();
-        for repository in daemon.repositories().await? {
+        for repository in daemon.registrations().repositories().await? {
             registered.push(RegisteredRepository {
                 repository: origins.of(&repository).await,
                 shared: repository.shared_url.is_some(),
@@ -141,7 +147,11 @@ impl Hub {
         space: &Space,
     ) -> Option<Permissions> {
         let repository = space.repository_id.as_ref();
-        match daemon.space_permissions(&space.id, repository).await {
+        match daemon
+            .permissions()
+            .space_permissions(&space.id, repository)
+            .await
+        {
             Ok(permissions) => Some(permissions),
             Err(error) => {
                 log!(

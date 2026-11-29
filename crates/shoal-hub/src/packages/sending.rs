@@ -51,7 +51,7 @@ impl Hub {
     /// hub tells it it is intermittent, for as long as the link `calls`
     /// stays open: at once, then as turns end and every [`CHECK_EVERY`].
     pub(crate) async fn keep_packaging(&self, daemon: &dyn Daemon, calls: &Calls) -> Infallible {
-        let mut agents = daemon.watch_agents();
+        let mut agents = daemon.signals().watch_agents();
         let mut every = tokio::time::interval(CHECK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut turns = HashMap::new();
@@ -102,7 +102,7 @@ impl Hub {
         every_space: bool,
         turns: &mut HashMap<SpaceId, UnixTime>,
     ) -> Result<Vec<Space>> {
-        let spaces = daemon.listed_spaces(None).await?;
+        let spaces = daemon.spaces().listed_spaces(None).await?;
         Ok((spaces.into_iter())
             .filter(packageable)
             .filter(|space| {
@@ -155,7 +155,7 @@ impl Hub {
         space: &Space,
         now: UnixTime,
     ) -> Result<Look> {
-        let state = daemon.package_state(space).await?;
+        let state = daemon.packages().package_state(space).await?;
         self.record_look(&space.id, state, now).await
     }
 
@@ -218,8 +218,8 @@ impl Hub {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
         let built_at = UnixTime::now();
-        let packaged = daemon.write_package(space, &file).await?;
-        let start = match daemon.package_start(space, &packaged).await {
+        let packaged = daemon.packages().write_package(space, &file).await?;
+        let start = match daemon.packages().package_start(space, &packaged).await {
             Ok(start) => Some(start),
             Err(error) => {
                 log!(
@@ -258,7 +258,7 @@ impl Hub {
         every: bool,
     ) {
         let sends = spaces.iter().map(|space| async move {
-            let state = match daemon.package_state(space).await {
+            let state = match daemon.packages().package_state(space).await {
                 Ok(state) => state,
                 Err(error) => {
                     return log!(

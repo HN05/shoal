@@ -106,7 +106,7 @@ impl Hub {
             scope: Some(held.token.clone()),
             ..Request::new(method)
         };
-        let frames = daemon.answer(request).await;
+        let frames = daemon.dispatch().answer(request).await;
         drop(held);
         Ok(Answered { frames: frames? })
     }
@@ -154,7 +154,10 @@ impl Hub {
             ..Request::new(method)
         };
         let started = Box::new(move || drop(held));
-        let streamed = daemon.stream(request, &mut out, up, started).await;
+        let streamed = daemon
+            .dispatch()
+            .stream(request, &mut out, up, started)
+            .await;
         out.end(streamed.err().map(|error| format!("{error:#}")))
             .await;
     }

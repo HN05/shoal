@@ -123,7 +123,7 @@ impl Hub {
     /// Load the config the hub's copies make, telling the user when it
     /// does not load, which leaves the previous settings in place.
     async fn reload_shared(&self, daemon: &dyn Daemon) {
-        if let Err(error) = daemon.reload_config().await {
+        if let Err(error) = daemon.global_config().reload_config().await {
             let message = format!(
                 "The shared config the hub sent does not load on this machine, which keeps its previous settings: {error:#}; fix it, then run shoal config reload"
             );

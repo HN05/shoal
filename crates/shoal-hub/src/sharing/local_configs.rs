@@ -144,7 +144,7 @@ async fn local_configs(
     agreed: &Agreed<SharedLocalConfigs>,
     joining: &BTreeSet<Origin>,
 ) -> Result<Items<SharedLocalConfigs>> {
-    let mut shared = shared_registrations(daemon.repositories().await?);
+    let mut shared = shared_registrations(daemon.registrations().repositories().await?);
     shared.retain(|origin, _| !joining.contains(origin));
     let agreed_value = |origin: &Origin| agreed.get(origin).and_then(|copy| copy.value.clone());
     let mut items: Items<SharedLocalConfigs> = (agreed.keys())
@@ -152,7 +152,11 @@ async fn local_configs(
         .filter_map(|origin| Some((origin.clone(), agreed_value(origin)?)))
         .collect();
     for (origin, registrations) in shared {
-        let text = match daemon.local_config_text(&registrations[0].id).await {
+        let text = match daemon
+            .registrations()
+            .local_config_text(&registrations[0].id)
+            .await
+        {
             Ok(text) => text,
             Err(error) => {
                 log!("hub: could not read a shared local config: {error:#}");
@@ -225,7 +229,7 @@ impl Hub {
         agreed: &Agreed<SharedLocalConfigs>,
         sent: &[Edit<SharedLocalConfigs>],
     ) -> Result<Vec<Copy<SharedLocalConfigs>>> {
-        let shared = shared_registrations(daemon.repositories().await?);
+        let shared = shared_registrations(daemon.registrations().repositories().await?);
         let (mut taken, mut kept) = (Vec::new(), Vec::new());
         for copy in copies {
             let agreed = agreed.get(&copy.key);
@@ -374,12 +378,15 @@ async fn take_local_config(
     agreed: Option<&Copy<SharedLocalConfigs>>,
     sent: Option<&Edit<SharedLocalConfigs>>,
 ) -> Result<Option<PathBuf>> {
-    let file = daemon.local_config_text(id).await?;
+    let file = daemon.registrations().local_config_text(id).await?;
     match taking::<SharedLocalConfigs>(copy, file.as_ref(), agreed, sent) {
         Taking::Stale | Taking::Agree => Ok(None),
         Taking::Write { keep } => {
             let text = copy.value.clone();
-            daemon.take_local_config_copy(id, file, text, keep).await
+            daemon
+                .registrations()
+                .take_local_config_copy(id, file, text, keep)
+                .await
         }
     }
 }

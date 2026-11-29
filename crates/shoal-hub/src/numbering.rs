@@ -49,7 +49,7 @@ impl Hub {
         let kind = AlertKind::SpaceRenumbered;
         let about = About::space(name, id);
         self.notify(daemon, about, kind, message.clone()).await;
-        let told = daemon.message_next_turn(id, kind, message);
+        let told = daemon.messages().message_next_turn(id, kind, message);
         if let Err(error) = told.await {
             log!("hub: could not tell space {id} its new number: {error:#}");
         }
@@ -185,7 +185,7 @@ fn renumber(
 ) -> Result<Vec<Renumbered>> {
     let mut done = Vec::new();
     for Renumbering { space, number } in renumbered {
-        let Some((name, from)) = records.space_number(tx, space)? else {
+        let Some((name, from)) = records.spaces().space_number(tx, space)? else {
             continue;
         };
         if from == *number {
@@ -197,7 +197,7 @@ fn renumber(
             log!("hub: space {space} keeps {from} while a space here holds {number}");
             continue;
         }
-        records.renumber_space(tx, space, from, *number)?;
+        records.spaces().renumber_space(tx, space, from, *number)?;
         done.push(Renumbered {
             id: space.clone(),
             name,

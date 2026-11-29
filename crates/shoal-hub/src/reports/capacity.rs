@@ -100,7 +100,7 @@ impl Hub {
         daemon: &dyn Daemon,
         origins: &mut Origins,
     ) -> Result<Capacity> {
-        let room = daemon.queue_room().await?;
+        let room = daemon.queue().queue_room().await?;
         let mut launchable = self.launchable(daemon, origins).await?;
         let demand = self.demand_by_origin(daemon, origins).await?;
         for registered in &mut launchable.repositories {
@@ -116,7 +116,7 @@ impl Hub {
     /// The medians of this machine's runs, by the origins of their
     /// repositories.
     async fn measure_medians(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Result<Medians> {
-        let origins = by_origin(&daemon.repositories().await?, origins).await;
+        let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
         let now = UnixTime::now();
         let medians = (self.store)
             .read(move |db| median_durations(db, now))
@@ -131,9 +131,9 @@ impl Hub {
         daemon: &dyn Daemon,
         origins: &mut Origins,
     ) -> Result<BTreeMap<String, Demand>> {
-        let origins = by_origin(&daemon.repositories().await?, origins).await;
+        let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
         let mut demand = BTreeMap::new();
-        for (id, asked) in daemon.repository_demand().await? {
+        for (id, asked) in daemon.queue().repository_demand().await? {
             if let Some(origin) = origins.get(&id) {
                 *demand.entry(origin.clone()).or_default() += asked;
             }

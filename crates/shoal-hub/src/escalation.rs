@@ -70,20 +70,22 @@ impl Hub {
             now,
             after,
         };
-        for request in daemon.approval_requests(None).await? {
+        for request in daemon.approvals().approval_requests(None).await? {
             let Some(decider) = request.decider.as_ref() else {
                 continue;
             };
             // This machine's own rules cover a decider here, which the hub
             // may not list yet.
             if request.status != DecisionStatus::Pending
-                || daemon.find_space(decider).await?.is_some()
+                || daemon.spaces().find_space(decider).await?.is_some()
             {
                 continue;
             }
             match deciders.unavailable(decider, request.created_at) {
-                Some(Unavailable::Offline) => daemon.pass_over_offline(&request).await?,
-                Some(Unavailable::Gone) => daemon.pass_to_user(&request).await?,
+                Some(Unavailable::Offline) => {
+                    daemon.approvals().pass_over_offline(&request).await?
+                }
+                Some(Unavailable::Gone) => daemon.approvals().pass_to_user(&request).await?,
                 None => {}
             }
         }
@@ -92,7 +94,7 @@ impl Hub {
             (offline.get(decider))
                 .is_some_and(|since| now.duration_since(created.max(*since)) >= after)
         };
-        let waiting: Vec<Waiting> = (daemon.open_threads().await?.into_iter())
+        let waiting: Vec<Waiting> = (daemon.threads().open_threads().await?.into_iter())
             .filter_map(Waiting::of)
             .collect();
         let kept = waiting.clone();

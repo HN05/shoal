@@ -45,7 +45,7 @@ impl Hub {
         let found = async {
             let records = self.records.clone();
             let pairs = (self.store)
-                .read(move |db| records.below_elsewhere(db))
+                .read(move |db| records.spaces().below_elsewhere(db))
                 .await?;
             if pairs.is_empty() {
                 return anyhow::Ok(Vec::new());
@@ -105,7 +105,7 @@ impl Hub {
         caller: &Caller,
         id: &SpaceId,
     ) -> Result<bool> {
-        let Some(root) = daemon.reach_root(Some(caller)).await? else {
+        let Some(root) = daemon.scopes().reach_root(Some(caller)).await? else {
             return Ok(true);
         };
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
@@ -150,12 +150,12 @@ impl Hub {
         let owned = id.clone();
         let records = self.records.clone();
         let parent = (self.store)
-            .read(move |db| records.parent_id(db, &owned))
+            .read(move |db| records.spaces().parent_id(db, &owned))
             .await?;
         let Some(parent) = parent else {
             return Ok(None);
         };
-        if daemon.find_space(&parent).await?.is_some() {
+        if daemon.spaces().find_space(&parent).await?.is_some() {
             return Ok(None);
         }
         let listed = match self.hub_directory(daemon).await {
@@ -239,6 +239,7 @@ impl Hub {
         };
         match (repository, permissions) {
             (Some(repository), _) if !chain.is_empty() => daemon
+                .permissions()
                 .chained_permissions(&chain, repository)
                 .await
                 .map(Some),
@@ -260,7 +261,7 @@ impl Hub {
         let owned = id.clone();
         let records = self.records.clone();
         let first = (self.store)
-            .read(move |db| records.first_absent_above(db, &owned))
+            .read(move |db| records.spaces().first_absent_above(db, &owned))
             .await?;
         let Some(first) = first else {
             return Ok(None);
@@ -299,7 +300,7 @@ impl Hub {
         let Some(origin) = self.origin_elsewhere(daemon, id).await? else {
             return Ok(SpaceRepository::Without);
         };
-        let repositories = daemon.repositories().await?;
+        let repositories = daemon.registrations().repositories().await?;
         let registered = crate::repository::with_origin(&repositories, &origin).await;
         Ok(match registered {
             Some(repository) => SpaceRepository::Registered(repository.id.clone()),
@@ -345,7 +346,7 @@ impl Hub {
         daemon: &dyn Daemon,
         id: &RepositoryId,
     ) -> Result<Option<String>> {
-        let repositories = daemon.repositories().await?;
+        let repositories = daemon.registrations().repositories().await?;
         let Some(repository) = repositories.iter().find(|repository| &repository.id == id) else {
             return Ok(None);
         };
@@ -375,12 +376,12 @@ impl Hub {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<(Vec<SpaceId>, Directory)>> {
-        let start = match daemon.find_space(id).await? {
+        let start = match daemon.spaces().find_space(id).await? {
             Some(_) => {
                 let owned = id.clone();
                 let records = self.records.clone();
                 let first = (self.store)
-                    .read(move |db| records.first_absent_above(db, &owned))
+                    .read(move |db| records.spaces().first_absent_above(db, &owned))
                     .await?;
                 let Some(first) = first else {
                     return Ok(None);

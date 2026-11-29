@@ -8,9 +8,11 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::alerts::{AlertKind, NewAlert};
+use shoal_daemon_base::notifications::Coordinators;
 use shoal_hub::daemon::{
-    Approvals, Apps, Dispatch, GlobalConfig, Messages, Packages, Receiver, Records, Registrations,
-    SpacePermissions, Spaces,
+    Agents, AlertRecords, Approvals, Apps, Daemon, Dispatch, Files, GlobalConfig, Messages,
+    Packages, QueueView, Receiver, Records, Registrations, Saved, Scopes, Settings, Signals,
+    SpacePermissions, SpaceRecords, Spaces, Threads,
 };
 
 use shoal_ids::repository_ids::RepositoryId;
@@ -31,13 +33,91 @@ use super::{Manager, approvals, messages, scope::Caller, tree, workspace_files};
 
 pub(crate) use shoal_hub::{Elsewhere, Event, Incoming, Outgoing, Unanswered, numbering};
 
+impl Daemon for Manager {
+    fn spaces(&self) -> &dyn Spaces {
+        self
+    }
+
+    fn signals(&self) -> &dyn Signals {
+        self
+    }
+
+    fn scopes(&self) -> &dyn Scopes {
+        self
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        self
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn registrations(&self) -> &dyn Registrations {
+        self
+    }
+
+    fn permissions(&self) -> &dyn SpacePermissions {
+        self
+    }
+
+    fn messages(&self) -> &dyn Messages {
+        self
+    }
+
+    fn files(&self) -> &dyn Files {
+        self
+    }
+
+    fn approvals(&self) -> &dyn Approvals {
+        self
+    }
+
+    fn threads(&self) -> &dyn Threads {
+        self
+    }
+
+    fn saved(&self) -> &dyn Saved {
+        self
+    }
+
+    fn queue_view(&self) -> &dyn QueueView {
+        self
+    }
+
+    fn dispatch(&self) -> &dyn Dispatch {
+        self
+    }
+
+    fn apps(self: Arc<Self>) -> Arc<dyn Apps> {
+        self
+    }
+
+    fn packages(&self) -> &dyn Packages {
+        self
+    }
+
+    fn global_config(&self) -> &dyn GlobalConfig {
+        self
+    }
+
+    fn queue(&self) -> &dyn shoal_hub::daemon::Queue {
+        self
+    }
+
+    fn cut_off_jobs(&self) -> &dyn shoal_hub::daemon::CutOffJobs {
+        self
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        self
+    }
+}
+
 impl Spaces for Manager {
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
         Box::pin(self.spaces.space_by_id(id))
-    }
-
-    fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
-        self.signals.watch_agents()
     }
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
@@ -57,13 +137,6 @@ impl Spaces for Manager {
 
     fn priority<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Priority>> {
         Box::pin(self.spaces.space_priority(id))
-    }
-
-    fn reach_root<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(self.coordination.reach_root(caller))
     }
 
     fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
@@ -88,10 +161,6 @@ impl Spaces for Manager {
         })
     }
 
-    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
-        Box::pin(self.agents.running_agents())
-    }
-
     fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
         Box::pin(async move {
             let agents = self.spaces.tracked_agents(self).await;
@@ -99,6 +168,27 @@ impl Spaces for Manager {
                 .read(move |db| tree::with_agents(db, &agents))
                 .await
         })
+    }
+}
+
+impl Signals for Manager {
+    fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.signals.watch_agents()
+    }
+}
+
+impl Scopes for Manager {
+    fn reach_root<'a>(
+        &'a self,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Box::pin(self.coordination.reach_root(caller))
+    }
+}
+
+impl Agents for Manager {
+    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
+        Box::pin(self.agents.running_agents())
     }
 
     fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
@@ -108,11 +198,9 @@ impl Spaces for Manager {
             Ok(targets.into_iter().map(|space| space.id).collect())
         })
     }
+}
 
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.repositories.list())
-    }
-
+impl Settings for Manager {
     fn repository_settings<'a>(
         &'a self,
         id: &'a RepositoryId,
@@ -192,7 +280,9 @@ impl Messages for Manager {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move { self.agents.queue_alert(id, alert, for_user).await.map(drop) })
     }
+}
 
+impl Files for Manager {
     fn kept_copies(&self, files: Vec<SentFile>) -> BoxFuture<'_, Result<Vec<SentFile>>> {
         Box::pin(self.spaces.kept_sent_files(files))
     }
@@ -206,10 +296,6 @@ impl Approvals for Manager {
         Box::pin(self.coordination.approval_requests(self, selector))
     }
 
-    fn open_threads(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::threads::Thread>>> {
-        Box::pin(self.coordination.open_threads())
-    }
-
     fn pass_over_offline<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.coordination.pass_over_offline(self, request))
     }
@@ -217,14 +303,24 @@ impl Approvals for Manager {
     fn pass_to_user<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.coordination.pass_to_user(self, request))
     }
+}
 
+impl Threads for Manager {
+    fn open_threads(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::threads::Thread>>> {
+        Box::pin(self.coordination.open_threads())
+    }
+}
+
+impl Saved for Manager {
     fn saved_summaries<'a>(
         &'a self,
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Vec<SavedSummary>>> {
         Box::pin(self.agents.saved_summaries(self, caller))
     }
+}
 
+impl QueueView for Manager {
     fn visible_queue(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
         Box::pin(self.coordination.visible_queue(self))
     }
@@ -328,6 +424,10 @@ impl shoal_hub::daemon::Queue for Manager {
 }
 
 impl Registrations for Manager {
+    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
+        Box::pin(self.repositories.list())
+    }
+
     fn register_clone(&self, url: String, name: String) -> BoxFuture<'_, Result<Repository>> {
         Box::pin(self.repositories.register_clone(url, name))
     }
@@ -369,6 +469,16 @@ impl GlobalConfig for Manager {
 pub(crate) struct HubRecords;
 
 impl Records for HubRecords {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        self
+    }
+
+    fn alerts(&self) -> &dyn AlertRecords {
+        self
+    }
+}
+
+impl SpaceRecords for HubRecords {
     fn parent_id(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
         tree::parent_id(db, id)
     }
@@ -414,14 +524,6 @@ impl Records for HubRecords {
             .optional()?)
     }
 
-    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
-        if !shoal_daemon_base::alerts::numbering::renumber(tx, from, to)? {
-            return Ok(false);
-        }
-        shoal_coordination::threads::renumber_alert(tx, from, to)?;
-        Ok(true)
-    }
-
     fn renumber_space(
         &self,
         tx: &Write<'_>,
@@ -432,6 +534,16 @@ impl Records for HubRecords {
         // Its threads follow its number.
         tx.execute("UPDATE spaces SET number=?2 WHERE id=?1", params![id, to])?;
         approvals::renumber(tx, id, from, to)
+    }
+}
+
+impl AlertRecords for HubRecords {
+    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
+        if !shoal_daemon_base::alerts::numbering::renumber(tx, from, to)? {
+            return Ok(false);
+        }
+        shoal_coordination::threads::renumber_alert(tx, from, to)?;
+        Ok(true)
     }
 }
 

@@ -1,0 +1,48 @@
+//! A machine with no spaces.
+use std::collections::HashSet;
+
+use anyhow::Result;
+use futures_util::future::BoxFuture;
+use shoal_daemon_base::{Absent, callers::Caller};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::Space;
+use shoal_schedule::priority::Priority;
+
+use crate::daemon::{Receiver, Spaces};
+
+/// This machine has no space, so none receives what is told up here.
+pub(super) struct NoSpaces;
+
+impl Spaces for NoSpaces {
+    fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
+        Absent.space(id)
+    }
+
+    fn find_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn listed_spaces<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Vec<Space>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>> {
+        Absent.spaces_within(root)
+    }
+
+    fn priority<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Priority>> {
+        Absent.priority(id)
+    }
+
+    fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Absent.coordinator(id)
+    }
+
+    fn receiver_from<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+        Absent.with_agents()
+    }
+}

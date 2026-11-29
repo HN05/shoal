@@ -64,7 +64,7 @@ impl Hub {
         if !hands_over && leaving == Leaving::Away {
             return None;
         }
-        let spaces = match daemon.listed_spaces(None).await {
+        let spaces = match daemon.spaces().listed_spaces(None).await {
             Ok(spaces) => spaces,
             Err(error) => {
                 log!("hub: could not list the spaces to hand over: {error:#}");
@@ -235,9 +235,9 @@ impl Hub {
         let file = directory.path().join("package.shoal");
         let built_at = UnixTime::now();
         // Taken before the package, so a copy that changes after it differs.
-        let state = daemon.package_state(space).await?;
-        let packaged = daemon.write_package(space, &file).await?;
-        let start = daemon.package_start(space, &packaged).await?;
+        let state = daemon.packages().package_state(space).await?;
+        let packaged = daemon.packages().write_package(space, &file).await?;
+        let start = daemon.packages().package_start(space, &packaged).await?;
         let hand_over = |stream| Call::HandOver {
             space: space.id.clone(),
             built_at,

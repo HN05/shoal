@@ -47,11 +47,15 @@ impl Hub {
     ) -> Result<Settings> {
         let global = self.config.current().resolve(&Default::default())?;
         let mut repositories = Vec::new();
-        for repository in daemon.repositories().await? {
+        for repository in daemon.registrations().repositories().await? {
             let Some(origin) = origins.of(&repository).await.origin else {
                 continue;
             };
-            let settings = daemon.repository_settings(&repository.id).await.ok();
+            let settings = daemon
+                .settings()
+                .repository_settings(&repository.id)
+                .await
+                .ok();
             repositories.push((origin, settings));
         }
         Ok(Settings {

@@ -185,7 +185,7 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
         .await
         .unwrap();
     let laptop = MemberId::from("laptop".to_owned());
-    let daemon = crate::stand_in::StandIn::default();
+    let daemon = crate::stand_in::StandIn::default().without_spaces();
     (hub.redirect_held(&daemon, &id("plan"), (&laptop, &own))).await;
     // What is left for the hub's own machine; its sender hears of any
     // refusal.

@@ -65,9 +65,9 @@ impl Hub {
         let file = incoming.path().join("package.shoal");
         let built_at = UnixTime::now();
         // Taken before the package, so a copy that changes after it differs.
-        let state = daemon.package_state(space).await?;
-        let packaged = daemon.write_package(space, &file).await?;
-        let start = daemon.package_start(space, &packaged).await?;
+        let state = daemon.packages().package_state(space).await?;
+        let packaged = daemon.packages().write_package(space, &file).await?;
+        let start = daemon.packages().package_start(space, &packaged).await?;
         let size = file_size(&file).await?;
         let sent = Sent {
             member: own.clone(),

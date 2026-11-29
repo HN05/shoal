@@ -28,14 +28,14 @@ impl Hub {
         // Callers list live spaces; only routing reads where removed ones'
         // records and files are kept.
         directory.kept.clear();
-        if let Some(root) = daemon.reach_root(caller).await? {
-            let reached = daemon.spaces_within(Some(&root)).await?;
+        if let Some(root) = daemon.scopes().reach_root(caller).await? {
+            let reached = daemon.spaces().spaces_within(Some(&root)).await?;
             let reached = reached.into_iter().map(|space| space.id).collect();
             within_reach(&mut directory, &reached);
         }
         let records = self.records.clone();
         let mut below_elsewhere = (self.store)
-            .read(move |db| records.below_elsewhere(db))
+            .read(move |db| records.spaces().below_elsewhere(db))
             .await?;
         // A scoped caller sees those below the other machines' spaces it sees.
         below_elsewhere.retain(|(_, parent)| {

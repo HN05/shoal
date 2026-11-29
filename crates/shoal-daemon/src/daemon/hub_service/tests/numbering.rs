@@ -1,5 +1,5 @@
 use anyhow::{Context as _, Result};
-use shoal_hub::daemon::Records as _;
+use shoal_hub::daemon::SpaceRecords as _;
 use shoal_hub::numbering::{forget_unless_joined, keep_spares, next};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{

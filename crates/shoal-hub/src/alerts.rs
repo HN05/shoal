@@ -93,8 +93,13 @@ impl Hub {
         );
         let message = shoal_text::cut_bytes(message, 512);
         let kind = AlertKind::AlertRenumbered;
-        let told = match daemon.find_space(&sender).await {
-            Ok(Some(_)) => daemon.message_next_turn(&sender, kind, message).await,
+        let told = match daemon.spaces().find_space(&sender).await {
+            Ok(Some(_)) => {
+                daemon
+                    .messages()
+                    .message_next_turn(&sender, kind, message)
+                    .await
+            }
             Ok(None) => self.message_elsewhere(daemon, &sender, kind, message).await,
             Err(error) => Err(error),
         };

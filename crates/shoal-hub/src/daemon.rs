@@ -1,4 +1,5 @@
-//! The interfaces through which the hub reaches the rest of the daemon.
+//! What the hub needs of the rest of the daemon, one interface per
+//! capability of the subsystem that provides it.
 use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::{alerts::NewAlert, callers::Caller, notifications::Coordinators};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_interface_derive::interface;
 use shoal_protocol::{
     alerts::AlertKind,
     approvals::ApprovalRequest,
@@ -35,12 +37,36 @@ use shoal_schedule::{
 
 use crate::streams::{Incoming, Outgoing};
 
+/// Everything the hub needs of the daemon, which each of its operations
+/// that reaches beyond it takes, as one interface per capability.
+pub trait Daemon: Send + Sync {
+    fn spaces(&self) -> &dyn Spaces;
+    fn signals(&self) -> &dyn Signals;
+    fn scopes(&self) -> &dyn Scopes;
+    fn agents(&self) -> &dyn Agents;
+    fn settings(&self) -> &dyn Settings;
+    fn registrations(&self) -> &dyn Registrations;
+    fn permissions(&self) -> &dyn SpacePermissions;
+    fn messages(&self) -> &dyn Messages;
+    fn files(&self) -> &dyn Files;
+    fn approvals(&self) -> &dyn Approvals;
+    fn threads(&self) -> &dyn Threads;
+    fn saved(&self) -> &dyn Saved;
+    fn queue_view(&self) -> &dyn QueueView;
+    fn dispatch(&self) -> &dyn Dispatch;
+    /// The app store, whose requests it answers in the background.
+    fn apps(self: Arc<Self>) -> Arc<dyn Apps>;
+    fn packages(&self) -> &dyn Packages;
+    fn global_config(&self) -> &dyn GlobalConfig;
+    fn queue(&self) -> &dyn Queue;
+    fn cut_off_jobs(&self) -> &dyn CutOffJobs;
+    fn coordinators(&self) -> &dyn Coordinators;
+}
+
 /// The spaces of this machine the hub reads.
+#[interface]
 pub trait Spaces: Send + Sync {
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
-
-    /// Changes whenever an agent here starts or ends.
-    fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64>;
 
     /// The space `id`, while this machine has it.
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
@@ -54,12 +80,6 @@ pub trait Spaces: Send + Sync {
 
     fn priority<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Priority>>;
 
-    /// The space whose tree `caller`'s scope covers, none for the user.
-    fn reach_root<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
-
     /// The nearest space above the space `id` here with an agent running.
     fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 
@@ -68,28 +88,8 @@ pub trait Spaces: Send + Sync {
     /// that this machine has not.
     fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>>;
 
-    /// The agents running here, by the space each runs in.
-    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>>;
-
     /// The spaces here whose agent runs.
     fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
-
-    /// The spaces here that `shoal stop --all` stops: those with a running
-    /// execution, an agent whose restore is queued or requested, or an
-    /// agent launch waiting to start.
-    fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
-
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
-
-    /// The settings a launch in the repository `id` starts under.
-    fn repository_settings<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<crate::config::Effective>>;
-
-    /// Whether this daemon acts on what the global config sets up for the
-    /// machine, such as its hub role.
-    fn acts_on_global_config(&self) -> bool;
 }
 
 /// Who receives what is told up a tree from a space.
@@ -102,8 +102,88 @@ pub enum Receiver {
     Elsewhere(SpaceId),
 }
 
+/// What signals the changes of this machine's agents.
+#[interface]
+pub trait Signals: Send + Sync {
+    /// Changes whenever an agent here starts or ends.
+    fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64>;
+}
+
+/// The scopes of the callers whose requests the hub forwards.
+#[interface]
+pub trait Scopes: Send + Sync {
+    /// The space whose tree `caller`'s scope covers, none for the user.
+    fn reach_root<'a>(
+        &'a self,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+}
+
+/// The agents of this machine.
+#[interface]
+pub trait Agents: Send + Sync {
+    /// The agents running here, by the space each runs in.
+    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>>;
+
+    /// The spaces here that `shoal stop --all` stops: those with a running
+    /// execution, an agent whose restore is queued or requested, or an
+    /// agent launch waiting to start.
+    fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+}
+
+/// The settings of the repositories launches start in.
+#[interface]
+pub trait Settings: Send + Sync {
+    /// The settings a launch in the repository `id` starts under.
+    fn repository_settings<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<crate::config::Effective>>;
+
+    /// Whether this daemon acts on what the global config sets up for the
+    /// machine, such as its hub role.
+    fn acts_on_global_config(&self) -> bool;
+}
+
+/// The registrations of the repositories a hub's machines share, with
+/// their local configs.
+#[interface]
+pub trait Registrations: Send + Sync {
+    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
+
+    /// Register a clone of `url`, which another machine has as `name`.
+    fn register_clone(&self, url: String, name: String) -> BoxFuture<'_, Result<Repository>>;
+
+    /// Record that the repository `id` is shared under the clone URL `url`,
+    /// or with none, that it is not.
+    fn share_repository_as<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+        url: Option<String>,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// The text of the repository `id`'s local config, none without one.
+    fn local_config_text<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+    ) -> BoxFuture<'a, Result<Option<String>>>;
+
+    /// Make the repository `id`'s local config read `text`, the hub's copy
+    /// of it, removing it for none, unless it no longer reads `expected`;
+    /// with `keep`, the file it replaces stays as a backup, which is
+    /// returned once there was a file to keep.
+    fn take_local_config_copy<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+        expected: Option<String>,
+        text: Option<String>,
+        keep: bool,
+    ) -> BoxFuture<'a, Result<Option<PathBuf>>>;
+}
+
 /// The permissions of the spaces whose requests the hub forwards and
 /// reports.
+#[interface]
 pub trait SpacePermissions: Send + Sync {
     /// The permissions `caller` acts with in `repository`.
     fn caller_permissions<'a>(
@@ -132,6 +212,7 @@ pub trait SpacePermissions: Send + Sync {
 }
 
 /// The messages that reach the agents of spaces here.
+#[interface]
 pub trait Messages: Send + Sync {
     /// Queue Shoal's `message`, an alert of `kind`, for the agents of the
     /// space `id`, starting their next turn.
@@ -159,15 +240,19 @@ pub trait Messages: Send + Sync {
         alert: NewAlert,
         for_user: bool,
     ) -> BoxFuture<'a, Result<()>>;
+}
 
+/// The files spaces here sent, which this machine keeps copies of.
+#[interface]
+pub trait Files: Send + Sync {
     /// The records of `files`, which spaces here sent, with the paths of
     /// the copies this machine keeps, in their order; a file whose record
     /// is gone drops out.
     fn kept_copies(&self, files: Vec<SentFile>) -> BoxFuture<'_, Result<Vec<SentFile>>>;
 }
 
-/// The approval requests and threads that pass between machines, and
-/// what a space's machine reports of its work.
+/// The approval requests that pass between machines.
+#[interface]
 pub trait Approvals: Send + Sync {
     /// The approval requests of the space `selector` names, or every one.
     fn approval_requests<'a>(
@@ -175,27 +260,40 @@ pub trait Approvals: Send + Sync {
         selector: Option<&'a SpaceSelector>,
     ) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>>;
 
-    /// The open threads that have a post.
-    fn open_threads(&self) -> BoxFuture<'_, Result<Vec<Thread>>>;
-
     /// Pass `request`, whose decider's machine is offline, to the next
     /// decider above.
     fn pass_over_offline<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
 
     fn pass_to_user<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
+}
 
+/// The threads that pass between machines.
+#[interface]
+pub trait Threads: Send + Sync {
+    /// The open threads that have a post.
+    fn open_threads(&self) -> BoxFuture<'_, Result<Vec<Thread>>>;
+}
+
+/// What a space's machine reports of its stopped work.
+#[interface]
+pub trait Saved: Send + Sync {
     /// The stopped work `caller` sees.
     fn saved_summaries<'a>(
         &'a self,
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Vec<SavedSummary>>>;
+}
 
+/// The agent queue as the user sees it.
+#[interface]
+pub trait QueueView: Send + Sync {
     /// The agent queue's entries, as the user sees them.
     fn visible_queue(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>>;
 }
 
 /// The daemon's own answering of requests, which answers those another
 /// machine forwards here as it answers its own callers'.
+#[interface]
 pub trait Dispatch: Send + Sync {
     /// The frames the daemon answers `request` with.
     fn answer(&self, request: Request) -> BoxFuture<'_, Result<Vec<serde_json::Value>>>;
@@ -213,6 +311,7 @@ pub trait Dispatch: Send + Sync {
 }
 
 /// The app store, as a member's request of it reaches the hub.
+#[interface]
 pub trait Apps: Send + Sync {
     /// Answer `member`'s request `method` of the app store, with `data`
     /// its upload, on `out`, in the background.
@@ -227,6 +326,7 @@ pub trait Apps: Send + Sync {
 
 /// The packages of this machine's spaces that an intermittent machine
 /// keeps on the hub, and those a machine shutting down hands over.
+#[interface]
 pub trait Packages: Send + Sync {
     /// What a package of `space` taken now would hold, as a digest that
     /// changes with it.
@@ -267,46 +367,15 @@ pub trait Packages: Send + Sync {
 }
 
 /// The global config the daemon runs under.
+#[interface]
 pub trait GlobalConfig: Send + Sync {
     /// Load the global files again, as `shoal config reload` does, leaving
     /// the previous settings in place when they do not load.
     fn reload_config(&self) -> BoxFuture<'_, Result<()>>;
 }
 
-/// The registrations of the repositories a hub's machines share, with
-/// their local configs.
-pub trait Registrations: Send + Sync {
-    /// Register a clone of `url`, which another machine has as `name`.
-    fn register_clone(&self, url: String, name: String) -> BoxFuture<'_, Result<Repository>>;
-
-    /// Record that the repository `id` is shared under the clone URL `url`,
-    /// or with none, that it is not.
-    fn share_repository_as<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-        url: Option<String>,
-    ) -> BoxFuture<'a, Result<()>>;
-
-    /// The text of the repository `id`'s local config, none without one.
-    fn local_config_text<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Option<String>>>;
-
-    /// Make the repository `id`'s local config read `text`, the hub's copy
-    /// of it, removing it for none, unless it no longer reads `expected`;
-    /// with `keep`, the file it replaces stays as a backup, which is
-    /// returned once there was a file to keep.
-    fn take_local_config_copy<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-        expected: Option<String>,
-        text: Option<String>,
-        keep: bool,
-    ) -> BoxFuture<'a, Result<Option<PathBuf>>>;
-}
-
 /// This machine's agent queue, whose room its reports carry.
+#[interface]
 pub trait Queue: Send + Sync {
     /// What the queue has room for now, without the machine's
     /// repositories.
@@ -317,50 +386,24 @@ pub trait Queue: Send + Sync {
 }
 
 /// Rerunning the CI jobs that machines asleep or shut down cut off.
+#[interface]
 pub trait CutOffJobs: Send + Sync {
     /// Rerun `job` on its forge as the user once its run has finished, or
     /// say this machine has no login of the user's for that forge.
     fn rerun_cut_off<'a>(&'a self, job: &'a CutOffJob) -> BoxFuture<'a, Result<CutOffRerun>>;
 }
 
-/// Everything the hub needs of the daemon, which each of its operations
-/// that reaches beyond it takes.
-pub trait Daemon:
-    Spaces
-    + Queue
-    + SpacePermissions
-    + Messages
-    + Approvals
-    + Dispatch
-    + Apps
-    + Packages
-    + GlobalConfig
-    + Registrations
-    + CutOffJobs
-    + Coordinators
-{
-}
-
-impl<T> Daemon for T where
-    T: Spaces
-        + Queue
-        + SpacePermissions
-        + Messages
-        + Approvals
-        + Dispatch
-        + Apps
-        + Packages
-        + GlobalConfig
-        + Registrations
-        + CutOffJobs
-        + Coordinators
-{
-}
-
-/// The records of the spaces the hub reads and renumbers, in its own
-/// connection or transaction. Its methods run on the store's thread, so
-/// they are not futures.
+/// The records of other subsystems the hub reads and renumbers in its own
+/// connection or transaction, one interface per subsystem. Their methods run
+/// on the store's thread, so they are not futures.
 pub trait Records: Send + Sync {
+    fn spaces(&self) -> &dyn SpaceRecords;
+    fn alerts(&self) -> &dyn AlertRecords;
+}
+
+/// The spaces' records.
+#[interface]
+pub trait SpaceRecords: Send + Sync {
     fn parent_id(&self, db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>>;
 
     /// Every space with a parent, with that parent.
@@ -387,10 +430,6 @@ pub trait Records: Send + Sync {
         id: &SpaceId,
     ) -> Result<Option<(SpaceName, SpaceNumber)>>;
 
-    /// Give the alert `from` the number `to`, and the posts it carried
-    /// with it, unless an alert here holds `to`; whether it did.
-    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool>;
-
     /// Give the space `id` the number `to` instead of `from`, and its
     /// threads and approval requests with it.
     fn renumber_space(
@@ -400,4 +439,12 @@ pub trait Records: Send + Sync {
         from: SpaceNumber,
         to: SpaceNumber,
     ) -> Result<()>;
+}
+
+/// The alerts' records.
+#[interface]
+pub trait AlertRecords: Send + Sync {
+    /// Give the alert `from` the number `to`, and the posts it carried
+    /// with it, unless an alert here holds `to`; whether it did.
+    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool>;
 }

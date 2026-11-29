@@ -173,7 +173,7 @@ impl Hub {
     /// Otherwise pass it on to the machine where the tree goes on, or tell the
     /// user what is for the user.
     pub(super) async fn deliver_told(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {
-        let receiver = daemon.receiver_from(&told.above).await?;
+        let receiver = daemon.spaces().receiver_from(&told.above).await?;
         let kind = told.record.kind();
         let (agent, user) = told.record.texts();
         match (receiver, told.about) {
@@ -183,7 +183,7 @@ impl Hub {
                 });
                 let files = self.files_here(daemon, told.record.files()).await?;
                 let alert = told_alert(kind, about, agent, files);
-                (daemon.alert(&coordinator, alert, told.for_user)).await
+                (daemon.messages().alert(&coordinator, alert, told.for_user)).await
             }
             (Some(Receiver::Elsewhere(next)), about) => {
                 let told = Told {
@@ -216,7 +216,7 @@ impl Hub {
         if back.is_empty() {
             return Ok(elsewhere);
         }
-        let mut here = daemon.kept_copies(back).await?;
+        let mut here = daemon.files().kept_copies(back).await?;
         here.extend(elsewhere);
         Ok(here)
     }
@@ -239,6 +239,7 @@ impl Hub {
         };
         if let Some(space) = &expired.from
             && (daemon
+                .messages()
                 .message(space, AlertKind::HubExpired, message.clone())
                 .await)
                 .is_ok()

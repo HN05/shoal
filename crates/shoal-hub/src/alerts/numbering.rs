@@ -220,7 +220,7 @@ fn renumber(
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let renumbered = records.renumber_alert(tx, from, to)?;
+    let renumbered = records.alerts().renumber_alert(tx, from, to)?;
     if !shoal_daemon_base::alerts::exists(tx, from)? {
         confirmed(tx, from)?;
     }

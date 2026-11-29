@@ -38,7 +38,8 @@ async fn a_space_the_returning_machine_no_longer_has_counts_as_retired() {
     let hub = hub(&root, "", &[]).await;
     let spaces = vec![SpaceId::from("plan".to_owned())];
     assert_eq!(
-        hub.retire(&StandIn::default(), spaces.clone()).await,
+        hub.retire(&StandIn::default().without_spaces(), spaces.clone())
+            .await,
         spaces
     );
 }

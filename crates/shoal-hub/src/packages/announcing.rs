@@ -76,7 +76,7 @@ impl Hub {
         calls: &Calls,
         intermittent: bool,
     ) -> Result<Vec<Space>> {
-        let spaces = daemon.listed_spaces(None).await?;
+        let spaces = daemon.spaces().listed_spaces(None).await?;
         let spaces: Vec<Space> = spaces.into_iter().filter(packageable).collect();
         let unsent = match intermittent {
             true => Some(self.store.read(sending::unsent).await?),
@@ -121,7 +121,7 @@ fn lags<'a>(
 
 /// Those of `spaces` with work: an agent working, or one queued.
 async fn with_work(daemon: &dyn Daemon, spaces: Vec<Space>) -> Result<Vec<Space>> {
-    let queued: HashSet<SpaceId> = (daemon.visible_queue().await?.into_iter())
+    let queued: HashSet<SpaceId> = (daemon.queue_view().visible_queue().await?.into_iter())
         .filter_map(|entry| entry.space_id)
         .collect();
     let working = |space: &Space| {

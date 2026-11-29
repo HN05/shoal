@@ -434,12 +434,15 @@ impl Hub {
         let Some(caller) = caller else {
             return Ok(Vouched::User);
         };
-        let everywhere = daemon.reach_root(Some(caller)).await?.is_none();
-        let space = daemon.space(&caller.space_id).await?;
+        let everywhere = daemon.scopes().reach_root(Some(caller)).await?.is_none();
+        let space = daemon.spaces().space(&caller.space_id).await?;
         let repository = space.repository_id.as_ref();
-        let permissions = daemon.caller_permissions(caller, repository).await?;
-        let chat_modes = daemon.chat_modes(&space).await?;
-        let priority = daemon.priority(&caller.space_id).await?;
+        let permissions = daemon
+            .permissions()
+            .caller_permissions(caller, repository)
+            .await?;
+        let chat_modes = daemon.permissions().chat_modes(&space).await?;
+        let priority = daemon.spaces().priority(&caller.space_id).await?;
         Ok(Vouched::Space(VouchedSpace {
             space: caller.space_id.clone(),
             everywhere,

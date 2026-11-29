@@ -46,7 +46,7 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
         .await
         .unwrap();
     // Unpaused, the hub retires its copy and forgets the takeover.
-    hub.stay_own(&StandIn::default()).await;
+    hub.stay_own(&StandIn::default().without_spaces()).await;
     let taken = (hub.store).read(|tx| {
         let count = "SELECT COUNT(*) FROM hub_takeovers";
         Ok(tx.query_row(count, [], |row| row.get::<_, i64>(0))?)

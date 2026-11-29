@@ -208,6 +208,7 @@ async fn a_registration_that_comes_to_be_shared_takes_the_hub_s_copy() {
     for (id, url) in [("app", APP), ("fresh", OTHER)] {
         let id = RepositoryId::from(id);
         daemon
+            .registrations()
             .share_repository_as(&id, Some(url.into()))
             .await
             .unwrap();
@@ -242,6 +243,7 @@ async fn a_registration_shared_without_a_copy_goes_only_once_the_hub_s_copies_ar
     round().await.unwrap();
     let id = RepositoryId::from("app");
     daemon
+        .registrations()
         .share_repository_as(&id, Some(APP.into()))
         .await
         .unwrap();

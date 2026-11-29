@@ -1,5 +1,5 @@
 use super::*;
-use crate::stand_in::StandInRecords;
+use crate::stand_in::SuppliedRecords;
 
 /// A machine the hub numbers, with an unconfirmed alert 6 and the read
 /// alerts `read`, each numbered and recorded at the time it pairs.
@@ -40,7 +40,7 @@ fn a_renumbered_alert_leaves_the_spares_below_its_number_to_later_ones() {
         ..AlertNumbering::default()
     };
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    take(&tx, &SuppliedRecords, &reported, &answer, UnixTime::now()).unwrap();
     let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
     assert_eq!(next, Some(2));
     assert_eq!(reported_after(&tx).held, [25]);
@@ -62,7 +62,7 @@ fn a_number_given_again_displaces_the_read_alert_that_had_it_before() {
         ..AlertNumbering::default()
     };
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    take(&tx, &StandInRecords, &reported, &answer, now).unwrap();
+    take(&tx, &SuppliedRecords, &reported, &answer, now).unwrap();
     // The alert recorded since the quiet period began took 3 after the
     // hub gave it, so it stays, and 3 is no spare any longer.
     assert_eq!(ids(&tx), [3, 4, 6]);
@@ -87,7 +87,7 @@ fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
         spares: vec![5, 6, 7],
         ..AlertNumbering::default()
     };
-    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    take(&tx, &SuppliedRecords, &reported, &answer, UnixTime::now()).unwrap();
     let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
     assert_eq!((used, next), (Some(5), Some(6)));
 }
@@ -110,7 +110,7 @@ fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() 
         spares: vec![21, 22],
         ..AlertNumbering::default()
     };
-    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    take(&tx, &SuppliedRecords, &reported, &answer, UnixTime::now()).unwrap();
     let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
     assert_eq!((used, next), (Some(21), Some(22)));
 }
@@ -127,7 +127,7 @@ fn a_new_number_an_alert_here_took_meanwhile_waits_for_the_next_report() {
         renumbered: vec![AlertRenumbering { from: 6, to: 7 }],
         ..AlertNumbering::default()
     };
-    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    take(&tx, &SuppliedRecords, &reported, &answer, UnixTime::now()).unwrap();
     assert_eq!(used, Some(7));
     assert_eq!(ids(&tx), [6]);
     assert_eq!(reported_after(&tx).unconfirmed, [6, 7]);
@@ -150,7 +150,7 @@ fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare(
         spares: vec![1, 2],
         ..AlertNumbering::default()
     };
-    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    take(&tx, &SuppliedRecords, &reported, &answer, UnixTime::now()).unwrap();
     let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
     assert_eq!(next, Some(2));
 }
@@ -174,7 +174,7 @@ fn numbering_on_its_own_after_a_first_answer_passes_every_number_the_store_gave(
         spares: vec![1, 2, 3],
         ..AlertNumbering::default()
     };
-    take(&tx, &StandInRecords, &reported, &answer, UnixTime::now()).unwrap();
+    take(&tx, &SuppliedRecords, &reported, &answer, UnixTime::now()).unwrap();
     let next = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
     assert_eq!(next, Some(4));
 }

@@ -67,7 +67,13 @@ impl Kind for SharedRepositories {
         daemon: &'a dyn Daemon,
         agreed: &'a Agreed<Self>,
     ) -> BoxFuture<'a, Result<Items<Self>>> {
-        async move { Ok(shared(&daemon.repositories().await?, agreed)) }.boxed()
+        async move {
+            Ok(shared(
+                &daemon.registrations().repositories().await?,
+                agreed,
+            ))
+        }
+        .boxed()
     }
 
     fn sendable<'a>(
@@ -169,7 +175,7 @@ impl Hub {
         agreed: &Agreed<SharedRepositories>,
         sent: &[Edit<SharedRepositories>],
     ) -> Result<Vec<Copy<SharedRepositories>>> {
-        let repositories = daemon.repositories().await?;
+        let repositories = daemon.registrations().repositories().await?;
         let items = shared(&repositories, agreed);
         let mut taken = Vec::new();
         for copy in copies {
@@ -204,12 +210,18 @@ impl Hub {
         match applied {
             Applying::Share(ids, url) => {
                 for id in &ids {
-                    daemon.share_repository_as(id, url.clone()).await?;
+                    daemon
+                        .registrations()
+                        .share_repository_as(id, url.clone())
+                        .await?;
                 }
                 Ok(true)
             }
             Applying::Join(id, url) => {
-                daemon.share_repository_as(&id, Some(url)).await?;
+                daemon
+                    .registrations()
+                    .share_repository_as(&id, Some(url))
+                    .await?;
                 (self.shared_registration_joined(&**daemon, &id, &copy.key)).await;
                 Ok(true)
             }
@@ -252,7 +264,10 @@ impl Hub {
             cloning.end(&origin);
             return;
         };
-        let cloned = daemon.register_clone(url.clone(), name.clone()).await;
+        let cloned = daemon
+            .registrations()
+            .register_clone(url.clone(), name.clone())
+            .await;
         let _round = self.shared_repositories.sharing.hold_rounds().await;
         let copy = cloning.end(&origin);
         let shared = match (cloned, copy) {
@@ -282,7 +297,10 @@ impl Hub {
         }
         let url = copy.value.as_ref().map(|value| value.url.clone());
         let joined = url.is_some();
-        daemon.share_repository_as(&repository.id, url).await?;
+        daemon
+            .registrations()
+            .share_repository_as(&repository.id, url)
+            .await?;
         if joined {
             (self.shared_registration_joined(&**daemon, &repository.id, &copy.key)).await;
         }

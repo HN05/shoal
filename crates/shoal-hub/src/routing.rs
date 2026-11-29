@@ -239,11 +239,14 @@ impl Hub {
                 departure,
             } => {
                 daemon
+                    .packages()
                     .continue_handed_over(&space, &from, departure)
                     .await?;
                 Ok(Reply::Delivered)
             }
-            Call::RerunCutOff { job } => Ok(Reply::CutOffRerun(daemon.rerun_cut_off(&job).await?)),
+            Call::RerunCutOff { job } => Ok(Reply::CutOffRerun(
+                daemon.cut_off_jobs().rerun_cut_off(&job).await?,
+            )),
             _ => bail!("a machine answers only what the hub passes it from other machines"),
         }
     }

@@ -143,7 +143,7 @@ impl Hub {
         machines: &[Member],
         job: &CutOffJob,
     ) -> Result<CutOffRerun> {
-        let mut rerun = daemon.rerun_cut_off(job).await;
+        let mut rerun = daemon.cut_off_jobs().rerun_cut_off(job).await;
         for machine in machines {
             if answered(&rerun) {
                 break;

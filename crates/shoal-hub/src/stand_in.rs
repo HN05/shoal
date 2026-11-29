@@ -1,55 +1,45 @@
-//! A stand-in for the rest of the daemon, which the tests of the hub's own
-//! operations build the service over.
-use shoal_store::Write;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+//! The stand-ins for the rest of the daemon, which the tests of the hub's
+//! own operations build the service over. Each interface is `Absent` unless
+//! the fixture's records stand in for it.
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use futures_util::future::BoxFuture;
-use rusqlite::Connection;
 use shoal_core::config::Config;
 use shoal_daemon_base::{
-    alerts::{NewAlert, Sent},
-    callers::Caller,
+    Absent,
     config_state::ConfigState,
     gates::Gates,
-    notifications::{Coordinators, Notifications, Source},
+    notifications::{Coordinators, Notifications},
 };
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::{
-    alerts::AlertKind,
-    approvals::ApprovalRequest,
-    config::permissions::Permissions,
-    files::SentFile,
-    hub::{
-        Member,
-        directory::KeptRemoved,
-        reruns::{CutOffJob, CutOffRerun},
-        routing::ChainedMode,
-    },
-    model::{QueueEntry, Repository, RunningAgent, Space},
-    paths::Paths,
-    protocol::{AppMethod, Request},
-    saved::SavedSummary,
-    space_names::{SpaceName, SpaceSelector},
-    threads::Thread,
-};
-use shoal_schedule::{
-    placement::snapshot::{Capacity, Demand},
-    priority::Priority,
-};
+use shoal_protocol::{files::SentFile, hub::reruns::CutOffRerun, model::Repository, paths::Paths};
+use shoal_schedule::placement::snapshot::Capacity;
 
 use crate::{
     Hub,
     daemon::{
-        Approvals, Apps, CutOffJobs, Dispatch, GlobalConfig, Messages, Packages, Queue, Receiver,
-        Records, Registrations, SpacePermissions, Spaces,
+        Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Dispatch, Files, GlobalConfig,
+        Messages, Packages, Queue, QueueView, Records, Registrations, Saved, Scopes, Settings,
+        Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
     },
-    streams::{Incoming, Outgoing},
 };
+
+mod alert_records;
+mod approvals;
+mod cut_off_jobs;
+mod files;
+mod global_config;
+mod packages;
+mod queue;
+mod registrations;
+mod saved;
+mod settings;
+mod signals;
+mod spaces;
+mod threads;
 
 /// How long a test waits for what should come at once before it fails, a
 /// guard against hanging, not a limit it tests.
@@ -67,7 +57,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
         Arc::new(ConfigState::new(config)),
         Arc::new(Notifications::new(store)),
         Paths::for_test(root.path()),
-        Arc::new(StandInRecords),
+        Arc::new(SuppliedRecords),
     ))
 }
 
@@ -90,21 +80,36 @@ pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
     );
 }
 
-/// A daemon with no spaces, agents, approvals or app store, and the
-/// repositories a test registers.
-#[derive(Default)]
+/// The rest of the daemon: the repositories a test registers and the files
+/// it keeps here, with one stand-in per interface.
 pub(crate) struct StandIn {
-    registered: std::sync::Mutex<Vec<Registered>>,
-    /// The repositories whose local config a write fails to replace.
-    refusing: std::sync::Mutex<HashSet<RepositoryId>>,
-    /// The records of the files a test keeps here, with their paths.
-    kept: Vec<SentFile>,
-    /// What a rerun of a CI job another machine cut off finds, none for a
-    /// machine without the user's login for its forge.
-    rerun: std::sync::Mutex<Option<CutOffRerun>>,
-    /// The error every read of the approval requests fails with, none
-    /// while they read.
-    unreadable_approvals: Option<String>,
+    recorded: Recorded,
+    spaces: Box<dyn Spaces>,
+    signals: Box<dyn Signals>,
+    scopes: Box<dyn Scopes>,
+    agents: Box<dyn Agents>,
+    settings: Box<dyn Settings>,
+    registrations: Box<dyn Registrations>,
+    permissions: Box<dyn SpacePermissions>,
+    messages: Box<dyn Messages>,
+    files: Box<dyn Files>,
+    approvals: Box<dyn Approvals>,
+    threads: Box<dyn Threads>,
+    saved: Box<dyn Saved>,
+    queue_view: Box<dyn QueueView>,
+    dispatch: Box<dyn Dispatch>,
+    apps: Arc<dyn Apps>,
+    packages: Box<dyn Packages>,
+    global_config: Box<dyn GlobalConfig>,
+    queue: Box<dyn Queue>,
+    cut_off_jobs: Box<dyn CutOffJobs>,
+    coordinators: Box<dyn Coordinators>,
+}
+
+impl Default for StandIn {
+    fn default() -> Self {
+        Self::recorded(Recorded::default())
+    }
 }
 
 /// A repository a test registers with the stand-in, with the text of its
@@ -116,34 +121,93 @@ pub(crate) struct Registered {
 }
 
 impl StandIn {
+    /// The stand-ins of what `recorded` holds for the registrations, their
+    /// settings, the kept files and the reruns of cut-off jobs, and `Absent`
+    /// for the rest.
+    fn recorded(recorded: Recorded) -> Self {
+        Self {
+            spaces: Box::new(Absent),
+            signals: Box::new(Absent),
+            scopes: Box::new(Absent),
+            agents: Box::new(Absent),
+            settings: Box::new(recorded.clone()),
+            registrations: Box::new(recorded.clone()),
+            permissions: Box::new(Absent),
+            messages: Box::new(Absent),
+            files: Box::new(recorded.clone()),
+            approvals: Box::new(Absent),
+            threads: Box::new(Absent),
+            saved: Box::new(Absent),
+            queue_view: Box::new(Absent),
+            dispatch: Box::new(Absent),
+            apps: Arc::new(Absent),
+            packages: Box::new(Absent),
+            global_config: Box::new(Absent),
+            queue: Box::new(Absent),
+            cut_off_jobs: Box::new(recorded.clone()),
+            coordinators: Box::new(Absent),
+            recorded,
+        }
+    }
+
     /// A stand-in with `registered` repositories.
     pub(crate) fn registering(registered: Vec<Registered>) -> Self {
-        Self {
-            registered: std::sync::Mutex::new(registered),
-            ..Self::default()
-        }
+        Self::recorded(Recorded(Arc::new(State {
+            registered: Mutex::new(registered),
+            ..State::default()
+        })))
     }
 
     /// A stand-in that keeps the files `kept` here.
     pub(crate) fn keeping(kept: Vec<SentFile>) -> Self {
-        Self {
+        Self::recorded(Recorded(Arc::new(State {
             kept,
-            ..Self::default()
+            ..State::default()
+        })))
+    }
+
+    /// A stand-in on a machine with nothing to report whose approval
+    /// requests fail to read with `error`.
+    pub(crate) fn unreadable_approvals(error: &str) -> Self {
+        Self {
+            signals: Box::new(signals::Quiet),
+            saved: Box::new(saved::NothingSaved),
+            threads: Box::new(threads::NoThreads),
+            approvals: Box::new(approvals::Unreadable(error.to_owned())),
+            queue: Box::new(queue::Idle),
+            ..Self::default().without_spaces()
         }
     }
 
-    /// A stand-in whose approval requests fail to read with `error`.
-    pub(crate) fn unreadable_approvals(error: &str) -> Self {
+    /// This stand-in on a machine with no spaces.
+    pub(crate) fn without_spaces(self) -> Self {
         Self {
-            unreadable_approvals: Some(error.to_owned()),
-            ..Self::default()
+            spaces: Box::new(spaces::NoSpaces),
+            ..self
+        }
+    }
+
+    /// This stand-in under a global config that reloads.
+    pub(crate) fn reloading(self) -> Self {
+        Self {
+            global_config: Box::new(global_config::Reloads),
+            ..self
+        }
+    }
+
+    /// This stand-in on a machine that cannot continue a space handed over
+    /// to it.
+    pub(crate) fn continuing_none(self) -> Self {
+        Self {
+            packages: Box::new(packages::ContinuesNone),
+            ..self
         }
     }
 
     /// Fail every write of the local config of the repository `id` while
     /// `refuse` holds.
     pub(crate) fn refuse_writes(&self, id: &RepositoryId, refuse: bool) {
-        let mut refusing = self.refusing.lock().unwrap();
+        let mut refusing = self.recorded.refusing.lock().unwrap();
         match refuse {
             true => refusing.insert(id.clone()),
             false => refusing.remove(id),
@@ -152,10 +216,41 @@ impl StandIn {
 
     /// Have each rerun of a CI job another machine cut off find `rerun`.
     pub(crate) fn rerun_finds(&self, rerun: CutOffRerun) {
-        *self.rerun.lock().unwrap() = Some(rerun);
+        *self.recorded.rerun.lock().unwrap() = Some(rerun);
     }
 
     pub(crate) fn registered(&self) -> Vec<Registered> {
+        self.recorded.registered()
+    }
+}
+
+/// What the fixture records of the rest of the daemon, which its own
+/// stand-ins read.
+#[derive(Clone, Default)]
+pub(crate) struct Recorded(Arc<State>);
+
+#[derive(Default)]
+pub(crate) struct State {
+    registered: Mutex<Vec<Registered>>,
+    /// The repositories whose local config a write fails to replace.
+    refusing: Mutex<HashSet<RepositoryId>>,
+    /// The records of the files a test keeps here, with their paths.
+    kept: Vec<SentFile>,
+    /// What a rerun of a CI job another machine cut off finds, none for a
+    /// machine without the user's login for its forge.
+    rerun: Mutex<Option<CutOffRerun>>,
+}
+
+impl std::ops::Deref for Recorded {
+    type Target = State;
+
+    fn deref(&self) -> &State {
+        &self.0
+    }
+}
+
+impl State {
+    fn registered(&self) -> Vec<Registered> {
         self.registered.lock().unwrap().clone()
     }
 
@@ -180,375 +275,98 @@ impl StandIn {
     }
 }
 
-/// What a stand-in that has none of it answers when asked for `what`.
-fn none<T>(what: &str) -> BoxFuture<'static, Result<T>> {
-    let message = format!("the stand-in daemon has no {what}");
-    Box::pin(async move { bail!(message) })
-}
-
-impl Registrations for StandIn {
-    fn register_clone(&self, _: String, _: String) -> BoxFuture<'_, Result<Repository>> {
-        none("repositories to clone")
+impl Daemon for StandIn {
+    fn spaces(&self) -> &dyn Spaces {
+        &*self.spaces
     }
 
-    fn share_repository_as<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-        url: Option<String>,
-    ) -> BoxFuture<'a, Result<()>> {
-        let shared = self.change(id, |found| found.repository.shared_url = url);
-        Box::pin(async move { shared })
+    fn signals(&self) -> &dyn Signals {
+        &*self.signals
     }
 
-    fn local_config_text<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Option<String>>> {
-        let text = self.local_config(id);
-        Box::pin(async move { text })
+    fn scopes(&self) -> &dyn Scopes {
+        &*self.scopes
     }
 
-    /// Keeps a replaced file at `<repository directory>/config.toml.backup`.
-    fn take_local_config_copy<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-        expected: Option<String>,
-        text: Option<String>,
-        keep: bool,
-    ) -> BoxFuture<'a, Result<Option<std::path::PathBuf>>> {
-        let taken = (|| {
-            if self.local_config(id)? != expected {
-                bail!("the local config of {id} changed");
-            }
-            if self.refusing.lock().unwrap().contains(id) {
-                bail!("the local config of {id} cannot be written");
-            }
-            let mut kept = None;
-            self.change(id, |found| {
-                let backup = found.repository.workspaces_dir.join("config.toml.backup");
-                kept = (keep && found.local_config.is_some()).then_some(backup);
-                found.local_config = text;
-            })?;
-            Ok(kept)
-        })();
-        Box::pin(async move { taken })
-    }
-}
-
-impl Spaces for StandIn {
-    fn space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
-        none("spaces")
+    fn agents(&self) -> &dyn Agents {
+        &*self.agents
     }
 
-    fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
-        tokio::sync::watch::channel(0).1
+    fn settings(&self) -> &dyn Settings {
+        &*self.settings
     }
 
-    fn find_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
-        Box::pin(async { Ok(None) })
+    fn registrations(&self) -> &dyn Registrations {
+        &*self.registrations
     }
 
-    fn listed_spaces<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Vec<Space>>> {
-        Box::pin(async { Ok(Vec::new()) })
+    fn permissions(&self) -> &dyn SpacePermissions {
+        &*self.permissions
     }
 
-    fn spaces_within<'a>(&'a self, _: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>> {
-        Box::pin(async { Ok(Vec::new()) })
+    fn messages(&self) -> &dyn Messages {
+        &*self.messages
     }
 
-    fn priority<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Priority>> {
-        none("spaces")
+    fn files(&self) -> &dyn Files {
+        &*self.files
     }
 
-    fn reach_root<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(async { Ok(None) })
+    fn approvals(&self) -> &dyn Approvals {
+        &*self.approvals
     }
 
-    fn coordinator<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(async { Ok(None) })
+    fn threads(&self) -> &dyn Threads {
+        &*self.threads
     }
 
-    fn receiver_from<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>> {
-        Box::pin(async { Ok(None) })
+    fn saved(&self) -> &dyn Saved {
+        &*self.saved
     }
 
-    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
-        Box::pin(async { Ok(Vec::new()) })
+    fn queue_view(&self) -> &dyn QueueView {
+        &*self.queue_view
     }
 
-    fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(async { Ok(HashSet::new()) })
+    fn dispatch(&self) -> &dyn Dispatch {
+        &*self.dispatch
     }
 
-    fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
-        Box::pin(async { Ok(HashSet::new()) })
+    fn apps(self: Arc<Self>) -> Arc<dyn Apps> {
+        self.apps.clone()
     }
 
-    fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        let registered = self.registered().into_iter();
-        let repositories = registered.map(|r| r.repository).collect();
-        Box::pin(async { Ok(repositories) })
+    fn packages(&self) -> &dyn Packages {
+        &*self.packages
     }
 
-    /// Under the default global config, with the repository's local config
-    /// as its layer.
-    fn repository_settings<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<crate::config::Effective>> {
-        let settings = self.local_config(id).and_then(|text| {
-            let local_config = match text {
-                Some(text) => crate::config::repo::parse(&text)?,
-                None => Default::default(),
-            };
-            let layers = crate::config::repo::ConfigLayers {
-                local_config,
-                ..Default::default()
-            };
-            Config::from_toml("")?.resolve(&layers)
-        });
-        Box::pin(async { settings })
+    fn global_config(&self) -> &dyn GlobalConfig {
+        &*self.global_config
     }
 
-    fn acts_on_global_config(&self) -> bool {
-        true
+    fn queue(&self) -> &dyn Queue {
+        &*self.queue
+    }
+
+    fn cut_off_jobs(&self) -> &dyn CutOffJobs {
+        &*self.cut_off_jobs
+    }
+
+    fn coordinators(&self) -> &dyn Coordinators {
+        &*self.coordinators
     }
 }
 
-impl SpacePermissions for StandIn {
-    fn caller_permissions<'a>(
-        &'a self,
-        _: &'a Caller,
-        _: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<Permissions>> {
-        none("spaces")
+/// The alerts' records as the store holds them, and `Absent` for the
+/// spaces'.
+pub(crate) struct SuppliedRecords;
+
+impl Records for SuppliedRecords {
+    fn spaces(&self) -> &dyn SpaceRecords {
+        &Absent
     }
 
-    fn chained_permissions<'a>(
-        &'a self,
-        _: &'a [ChainedMode],
-        _: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<Permissions>> {
-        none("repositories")
-    }
-
-    fn chat_modes<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<Vec<ChainedMode>>> {
-        none("spaces")
-    }
-
-    fn space_permissions<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: Option<&'a RepositoryId>,
-    ) -> BoxFuture<'a, Result<Permissions>> {
-        none("spaces")
-    }
-}
-
-impl Messages for StandIn {
-    fn message<'a>(&'a self, _: &'a SpaceId, _: AlertKind, _: String) -> BoxFuture<'a, Result<()>> {
-        none("agents")
-    }
-
-    fn message_next_turn<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: AlertKind,
-        _: String,
-    ) -> BoxFuture<'a, Result<()>> {
-        none("agents")
-    }
-
-    fn alert<'a>(&'a self, _: &'a SpaceId, _: NewAlert, _: bool) -> BoxFuture<'a, Result<()>> {
-        none("agents")
-    }
-
-    fn kept_copies(&self, files: Vec<SentFile>) -> BoxFuture<'_, Result<Vec<SentFile>>> {
-        let kept = (files.iter())
-            .filter_map(|file| {
-                (self.kept.iter()).find(|kept| (kept.id, &kept.space) == (file.id, &file.space))
-            })
-            .cloned()
-            .collect();
-        Box::pin(async { Ok(kept) })
-    }
-}
-
-impl Approvals for StandIn {
-    fn approval_requests<'a>(
-        &'a self,
-        _: Option<&'a SpaceSelector>,
-    ) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>> {
-        let read = match &self.unreadable_approvals {
-            Some(error) => Err(anyhow::anyhow!("{error}")),
-            None => Ok(Vec::new()),
-        };
-        Box::pin(async { read })
-    }
-
-    fn open_threads(&self) -> BoxFuture<'_, Result<Vec<Thread>>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-
-    fn pass_over_offline<'a>(&'a self, _: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        none("approval requests")
-    }
-
-    fn pass_to_user<'a>(&'a self, _: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        none("approval requests")
-    }
-
-    fn saved_summaries<'a>(
-        &'a self,
-        _: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<SavedSummary>>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-
-    fn visible_queue(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-}
-
-impl Dispatch for StandIn {
-    fn answer(&self, _: Request) -> BoxFuture<'_, Result<Vec<serde_json::Value>>> {
-        none("requests to answer")
-    }
-
-    fn stream<'a>(
-        &'a self,
-        _: Request,
-        _: &'a mut Outgoing,
-        _: Option<Incoming>,
-        _: Box<dyn FnOnce() + Send + 'a>,
-    ) -> BoxFuture<'a, Result<()>> {
-        none("requests to answer")
-    }
-}
-
-impl Apps for StandIn {
-    fn serve_app_request(
-        self: Arc<Self>,
-        _: &Member,
-        _: AppMethod,
-        _: Option<String>,
-        _: Outgoing,
-    ) -> Result<()> {
-        bail!("the stand-in daemon has no app store")
-    }
-}
-
-impl Packages for StandIn {
-    fn package_state<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<String>> {
-        Box::pin(async { bail!("the stand-in daemon has no spaces to package") })
-    }
-
-    fn write_package<'a>(
-        &'a self,
-        _: &'a Space,
-        _: &'a std::path::Path,
-    ) -> BoxFuture<'a, Result<shoal_protocol::model::RemovedSpace>> {
-        Box::pin(async { bail!("the stand-in daemon has no spaces to package") })
-    }
-
-    fn retire_space<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<String>> {
-        Box::pin(async { bail!("the stand-in daemon has no spaces to retire") })
-    }
-
-    fn package_start<'a>(
-        &'a self,
-        _: &'a Space,
-        _: &'a shoal_protocol::model::RemovedSpace,
-    ) -> BoxFuture<'a, Result<shoal_schedule::placement::snapshot::Request>> {
-        Box::pin(async { bail!("the stand-in daemon hands no spaces over") })
-    }
-
-    fn continue_handed_over<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: &'a str,
-        _: shoal_protocol::hub::packages::Departure,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { bail!("the stand-in daemon continues no spaces") })
-    }
-}
-
-impl Queue for StandIn {
-    fn queue_room(&self) -> BoxFuture<'_, Result<Capacity>> {
-        Box::pin(async { Ok(Capacity::default()) })
-    }
-
-    fn repository_demand(&self) -> BoxFuture<'_, Result<HashMap<RepositoryId, Demand>>> {
-        Box::pin(async { Ok(HashMap::new()) })
-    }
-}
-
-impl GlobalConfig for StandIn {
-    fn reload_config(&self) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
-impl CutOffJobs for StandIn {
-    fn rerun_cut_off<'a>(&'a self, _: &'a CutOffJob) -> BoxFuture<'a, Result<CutOffRerun>> {
-        let rerun = self.rerun.lock().unwrap().unwrap_or(CutOffRerun::NoLogin);
-        Box::pin(async move { Ok(rerun) })
-    }
-}
-
-impl Coordinators for StandIn {
-    fn tell<'a>(&'a self, _: NewAlert, _: bool, _: Source) -> BoxFuture<'a, Option<Sent>> {
-        Box::pin(async { None })
-    }
-}
-
-/// The records of a store with no spaces in it.
-pub(crate) struct StandInRecords;
-
-impl Records for StandInRecords {
-    fn parent_id(&self, _: &Connection, _: &SpaceId) -> Result<Option<SpaceId>> {
-        Ok(None)
-    }
-
-    fn parent_ids(&self, _: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
-        Ok(HashMap::new())
-    }
-
-    fn below_elsewhere(&self, _: &Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
-        Ok(Vec::new())
-    }
-
-    fn first_absent_above(&self, _: &Connection, _: &SpaceId) -> Result<Option<SpaceId>> {
-        Ok(None)
-    }
-
-    fn reserved_numbers(&self, _: &Connection) -> Result<Vec<SpaceNumber>> {
-        Ok(Vec::new())
-    }
-
-    fn kept_removed(&self, _: &Connection) -> Result<KeptRemoved> {
-        Ok(KeptRemoved::default())
-    }
-
-    fn space_number(
-        &self,
-        _: &Connection,
-        _: &SpaceId,
-    ) -> Result<Option<(SpaceName, SpaceNumber)>> {
-        Ok(None)
-    }
-
-    fn renumber_alert(&self, tx: &Write<'_>, from: i64, to: i64) -> Result<bool> {
-        shoal_daemon_base::alerts::numbering::renumber(tx, from, to)
-    }
-
-    fn renumber_space(
-        &self,
-        _: &Write<'_>,
-        _: &SpaceId,
-        _: SpaceNumber,
-        _: SpaceNumber,
-    ) -> Result<()> {
-        bail!("the stand-in store has no spaces")
+    fn alerts(&self) -> &dyn AlertRecords {
+        &alert_records::Stored
     }
 }
