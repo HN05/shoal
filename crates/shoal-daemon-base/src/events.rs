@@ -14,10 +14,9 @@ pub use shoal_protocol::events::{
     FileEvent, FileEventDetails, JobEndedEvent, JournaledSpaceEvent, ShoalEvent, ShoalEventDetails,
     ShoalEventKind, SpaceEvent, StoppedProcess,
 };
-use shoal_protocol::events::{
-    FileEventKind, ItemActivityEvent, ItemActivityUpdate, ItemEvent, LinkEvent,
-};
-use shoal_store::journal;
+use shoal_protocol::events::{ItemActivityEvent, ItemActivityUpdate, ItemEvent, LinkEvent};
+use shoal_store::journal::{self, EventRecord, JournalRecord};
+use shoal_store::records::Json;
 
 /// The columns [`Stored::read`] reads a journal row by.
 const STORED: &str = "id,created_at,kind,record";
@@ -46,37 +45,26 @@ impl Stored {
     /// The event the row holds, with its journal ID and time.
     fn decode(self) -> Result<EventItem> {
         let (id, created_at) = (self.id, self.created_at);
-        let item = if is_kind::<FileEventKind>(&self.kind) {
-            EventItem::File(Box::new(FileEvent {
+        let record = Json::<EventRecord>::decode(&self.record)
+            .with_context(|| format!("decode journal event {} of kind {}", self.id, self.kind))?;
+        Ok(match record {
+            JournalRecord::File(details) => EventItem::File(Box::new(FileEvent {
                 id,
                 created_at,
-                details: self.details()?,
-            }))
-        } else if is_kind::<ShoalEventKind>(&self.kind) {
-            EventItem::Shoal(Box::new(ShoalEvent {
+                details: *details,
+            })),
+            JournalRecord::Shoal(details) => EventItem::Shoal(Box::new(ShoalEvent {
                 id,
                 created_at,
-                details: self.details()?,
-            }))
-        } else {
-            EventItem::Event(Box::new(JournaledSpaceEvent {
+                details,
+            })),
+            JournalRecord::Space(details) => EventItem::Event(Box::new(JournaledSpaceEvent {
                 id,
                 created_at,
-                details: self.details()?,
-            }))
-        };
-        Ok(item)
+                details: *details,
+            })),
+        })
     }
-
-    fn details<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
-        serde_json::from_str(&self.record)
-            .with_context(|| format!("decode journal event {} of kind {}", self.id, self.kind))
-    }
-}
-
-/// Whether `kind` names a kind of `T`.
-fn is_kind<T: serde::de::DeserializeOwned>(kind: &str) -> bool {
-    serde_json::from_value::<T>(kind.into()).is_ok()
 }
 
 /// The log entry of the journal's `item`; a gap is none.

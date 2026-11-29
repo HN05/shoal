@@ -12,11 +12,15 @@ use shoal_protocol::events::{
 use shoal_protocol::model::{EventCause, SpaceKind, WorkspaceRef};
 use shoal_protocol::space_names::SpaceName;
 
+use crate::records::Json;
+
 mod files;
 mod functions;
+mod record;
 mod sources;
 
 pub use functions::register;
+pub use record::{EventRecord, JournalRecord};
 
 /// Record `event` for the space `id`, in the transaction that makes the
 /// change it records. A space that is gone records nothing.
@@ -56,7 +60,7 @@ fn record_caused(
 /// Store `details`, an event built whole, as [`append_caused`] stores the
 /// one it builds.
 pub(crate) fn store_space_event(db: &Connection, details: &EventDetails) -> Result<()> {
-    insert(db, &Row::space_event(details)?)
+    insert(db, &Row::space_event(details))
 }
 
 /// The workspace the workspace `id` builds on, as an event names it.
@@ -100,7 +104,7 @@ fn workspace_ref(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> 
 /// Give the journaled creation of the workspace `id` the ref it started
 /// from, `base_ref`, which its setup records after the creation.
 pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Result<()> {
-    let created: Option<(i64, String)> = db
+    let created: Option<(i64, Json<EventRecord>)> = db
         .query_row(
             "SELECT id,record FROM space_events WHERE space_id=?1 AND kind=?2
                 ORDER BY id DESC LIMIT 1",
@@ -108,10 +112,11 @@ pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Resu
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let Some((row, record)) = created else {
+    let Some((row, JournalRecord::Space(mut details))) =
+        created.map(|(row, record)| (row, record.into_inner()))
+    else {
         return Ok(());
     };
-    let mut details: EventDetails = serde_json::from_str(&record)?;
     if let SpaceEvent::Created {
         base_ref: recorded, ..
     } = &mut details.event
@@ -120,7 +125,7 @@ pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Resu
     }
     db.execute(
         "UPDATE space_events SET record=?2 WHERE id=?1",
-        params![row, serde_json::to_string(&details)?],
+        params![row, Json::<EventRecord>::new(JournalRecord::Space(details))],
     )?;
     Ok(())
 }
@@ -143,7 +148,7 @@ fn workspaces_only(event: &SpaceEvent) -> bool {
 
 /// Record `details`, an event of Shoal itself, which belongs to no space.
 pub fn append_shoal(db: &Write<'_>, details: &ShoalEventDetails) -> Result<()> {
-    insert(db, &Row::shoal_event(details)?)
+    insert(db, &Row::shoal_event(details))
 }
 
 fn insert(db: &Connection, row: &Row<'_>) -> Result<()> {
@@ -170,41 +175,41 @@ struct Row<'a> {
     bulk: bool,
     repository_id: Option<&'a RepositoryId>,
     child_id: Option<&'a SpaceId>,
-    record: String,
+    record: Json<EventRecord>,
 }
 
 impl<'a> Row<'a> {
-    fn shoal_event(details: &ShoalEventDetails) -> Result<Self> {
-        Ok(Self {
+    fn shoal_event(details: &ShoalEventDetails) -> Self {
+        Self {
             space_id: None,
             kind: details.kind.as_str(),
             bulk: false,
             repository_id: None,
             child_id: None,
-            record: serde_json::to_string(details)?,
-        })
+            record: Json::new(JournalRecord::Shoal(details.clone())),
+        }
     }
 
-    fn space_event(details: &'a EventDetails) -> Result<Self> {
-        Ok(Self {
+    fn space_event(details: &'a EventDetails) -> Self {
+        Self {
             space_id: Some(&details.space_id),
             kind: details.kind().as_str(),
             bulk: details.event.is_bulk(),
             repository_id: details.repository_id.as_ref(),
             child_id: details.event.child().map(|child| &child.id),
-            record: serde_json::to_string(details)?,
-        })
+            record: Json::new(JournalRecord::Space(Box::new(details.clone()))),
+        }
     }
 
-    fn file_event(details: &'a FileEventDetails) -> Result<Self> {
-        Ok(Self {
+    fn file_event(details: &'a FileEventDetails) -> Self {
+        Self {
             space_id: Some(&details.space_id),
             kind: details.kind.as_str(),
             bulk: false,
             repository_id: details.repository_id.as_ref(),
             child_id: None,
-            record: serde_json::to_string(details)?,
-        })
+            record: Json::new(JournalRecord::File(Box::new(details.clone()))),
+        }
     }
 }
 

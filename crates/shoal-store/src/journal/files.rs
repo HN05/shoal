@@ -17,7 +17,7 @@ pub(super) fn append(db: &Connection, kind: FileEventKind, source: &str) -> Resu
     let file: FileRow =
         serde_json::from_str(source).with_context(|| format!("invalid file record {source}"))?;
     let details = file.details(db, kind)?;
-    super::insert(db, &super::Row::file_event(&details)?)
+    super::insert(db, &super::Row::file_event(&details))
 }
 
 /// A `space_files` row, by its column names.

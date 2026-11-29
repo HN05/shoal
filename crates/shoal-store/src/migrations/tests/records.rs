@@ -68,7 +68,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("space_changes", "removed"),
     ("space_completion", "record"),
     ("space_conversions", "record"),
-    ("space_events", "record"),
     ("space_files", "attached_by"),
     ("space_files", "session"),
     ("space_item_activity", "record"),
