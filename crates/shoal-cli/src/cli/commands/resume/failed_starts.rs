@@ -1,5 +1,7 @@
 //! `--focus` on a space whose agent's launch failed: the launch queues again as
 //! it was and starts in this terminal.
+use crate::cli::{context::CommandContext, leaf::Prints};
+use crate::client::output::starts::Started;
 use anyhow::Result;
 
 use crate::{
@@ -19,8 +21,8 @@ pub(super) async fn of(ctx: &Context, selector: &SpaceSelector) -> Result<Option
         .find(|entry| entry.space() == Some(&space.id)))
 }
 
-pub(super) async fn retry_here(
-    ctx: &Context,
+pub(super) async fn retry_here<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
     failed: &QueueEntry,
     change: Option<&PermissionChange>,
 ) -> Result<i32> {

@@ -1,5 +1,7 @@
 //! A start in an existing workspace whose stopped or asleep agent it does not
 //! replace. Without a terminal, the daemon's refusal stands.
+use crate::cli::commands::resume::Resumes;
+use crate::cli::context::CommandContext;
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::space_names::SpaceSelector;
@@ -20,8 +22,8 @@ pub(super) enum Checked {
 }
 
 /// Replacing the stopped agent makes `launch` replace it.
-pub(super) async fn checked(
-    ctx: &Context,
+pub(super) async fn checked<C: Resumes>(
+    ctx: &CommandContext<C>,
     launch: &mut Launch,
     options: &StartOptions,
 ) -> Result<Checked> {
@@ -48,8 +50,8 @@ pub(super) async fn checked(
 }
 
 /// Without a terminal nothing asks, and the launch meets the daemon's refusal.
-pub(super) async fn resumed(
-    ctx: &Context,
+pub(super) async fn resumed<C: Resumes>(
+    ctx: &CommandContext<C>,
     launch: &mut Launch,
     options: &StartOptions,
 ) -> Result<Option<i32>> {
@@ -84,8 +86,8 @@ async fn replaced_workspace(
         .context("the start goes into no existing workspace")
 }
 
-async fn resume_agent(
-    ctx: &Context,
+async fn resume_agent<C: Resumes>(
+    ctx: &CommandContext<C>,
     workspace: &Workspace,
     launch: &Launch,
     options: &StartOptions,

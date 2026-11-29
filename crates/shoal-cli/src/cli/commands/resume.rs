@@ -3,14 +3,39 @@
 //! terminal stays here: `--focus` resumes one agent in it.
 use crate::client::output::agents::Skipped;
 use crate::client::output::restore::Reopened;
+use crate::client::output::{
+    resume::{Queued, Resumable, Resumed, StoppedCommands},
+    starts::Started,
+};
 use crate::{
-    cli::{args::SpaceTargets, context::Context},
+    cli::{
+        args::{SpaceTargets, sessions::ResumeArgs},
+        context::{CommandContext, Context},
+        leaf::{LeafCommand, Prints},
+    },
     config::permissions::PermissionChange,
 };
 use anyhow::{Result, bail, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::model::AgentResume;
 use targets::{Selected, Taking, Target};
+
+impl LeafCommand for ResumeArgs {
+    const PATH: &'static [&'static str] = &["resume"];
+    type Output = Resumed;
+}
+
+/// What a command that resumes agents prints of them, as `shoal resume` and
+/// `shoal restore` do.
+pub(in crate::cli::commands) trait Resumes:
+    Prints<Queued> + Prints<StoppedCommands> + Prints<Resumable> + Prints<Started>
+{
+}
+
+impl<C> Resumes for C where
+    C: Prints<Queued> + Prints<StoppedCommands> + Prints<Resumable> + Prints<Started>
+{
+}
 
 pub struct Options {
     pub execution: Option<ExecutionId>,
@@ -21,7 +46,11 @@ pub struct Options {
     pub change: Option<PermissionChange>,
 }
 
-pub(super) async fn run(ctx: &Context, targets: SpaceTargets, options: Options) -> Result<i32> {
+pub(super) async fn run<C: Resumes>(
+    ctx: &CommandContext<C>,
+    targets: SpaceTargets,
+    options: Options,
+) -> Result<i32> {
     if crate::process::scoped::inherits_scope(&ctx.paths.state) {
         ensure_queued()?;
     }
@@ -46,8 +75,8 @@ pub(super) async fn run(ctx: &Context, targets: SpaceTargets, options: Options) 
     resume(ctx, resuming, options).await
 }
 
-pub(in crate::cli::commands) async fn reopened(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn reopened<C: Resumes>(
+    ctx: &CommandContext<C>,
     mut reopened: Vec<Reopened>,
     options: Options,
 ) -> Result<i32> {
@@ -81,7 +110,11 @@ enum Chosen {
     Reopened,
 }
 
-async fn resume(ctx: &Context, resuming: Resuming, options: Options) -> Result<i32> {
+async fn resume<C: Resumes>(
+    ctx: &CommandContext<C>,
+    resuming: Resuming,
+    options: Options,
+) -> Result<i32> {
     ensure_resumable(ctx, &resuming, &options).await?;
     if options.focus && !crate::process::scoped::inherits_scope(&ctx.paths.state) {
         return focus::here(ctx, resuming, options).await;

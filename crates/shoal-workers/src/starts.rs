@@ -11,11 +11,14 @@ pub use placed::{Attach, Placed, execute_place, run};
 pub use prepared::{enter_workspace, finish_workspace, follow_preparation, shell_in, unprepared};
 pub use run::run_entry;
 
-use crate::{hosting::Caller, model::Workspace, preparation::Frontend};
+use crate::{
+    client::output::starts::Started, hosting::Caller, model::Workspace, preparation::Frontend,
+    report::Report,
+};
 
 /// What a process that carries out a start does its own way, besides
 /// following preparations as its [`Frontend`] does.
-pub trait Starting: Frontend {
+pub trait Starting: Frontend + Report<Started> {
     /// What hosting reads of the process.
     fn caller(&self) -> Caller<'_>;
 

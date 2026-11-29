@@ -1,4 +1,5 @@
 //! What `shoal restore` reopens.
+use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use anyhow::{Result, bail};
 
 use crate::client::output::restore::Restorable;
@@ -11,7 +12,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// Each once, and a workspace before a chat in its worktree. `None` once it
 /// listed them, without a terminal or anything to pick.
 pub(super) async fn removed(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     names: Vec<SpaceSelector>,
 ) -> Result<Option<Vec<RemovedSpace>>> {
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
@@ -25,7 +26,7 @@ pub(super) async fn removed(
             Some(picked) => picked,
             None => {
                 let restorable = Restorable { removed };
-                ctx.show(&restorable, print_restorable)?;
+                ctx.show(restorable, print_restorable)?;
                 return Ok(None);
             }
         },

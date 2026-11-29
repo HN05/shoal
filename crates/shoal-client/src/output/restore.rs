@@ -3,9 +3,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
-use super::resume::Queued;
+use super::{
+    resume::{Queued, Resumable, StoppedCommands},
+    starts::Started,
+    transfer::Imports,
+};
 use crate::output::{batch::Failure, outputs};
-use shoal_protocol::model::{QueueEntry, RemovedSpace, Space};
+use shoal_protocol::model::{Checkpoint, QueueEntry, RemovedSpace, RestoredCheckpoint, Space};
 
 /// A space opened again from a removal record with its PRs linked, a
 /// workspace set up.
@@ -42,6 +46,25 @@ pub struct DiscardedAgents {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Restorable {
     pub removed: Vec<RemovedSpace>,
+}
+
+crate::output::one_of! {
+    /// What `shoal restore` prints: the spaces it reopened or imported with
+    /// the agents it resumed, the agents it discarded, a checkpoint it
+    /// returned to, or what it picks among.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum Restored {
+        Reopened(Reopened),
+        Imports(Imports),
+        Discarded(DiscardedAgents),
+        Checkpoint(RestoredCheckpoint),
+        Checkpoints(Vec<Checkpoint>),
+        Restorable(Restorable),
+        Queued(Queued),
+        Commands(StoppedCommands),
+        Resumable(Resumable),
+        Started(Started),
+    }
 }
 
 outputs!(Reopened, DiscardedAgents, Restorable);

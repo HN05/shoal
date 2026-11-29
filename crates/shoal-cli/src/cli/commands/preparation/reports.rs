@@ -1,5 +1,7 @@
 //! What a start reports of the workspace a launch recorded, and how a
 //! creation without an agent enters it.
+use crate::cli::{context::CommandContext, leaf::Prints};
+use crate::client::output::starts;
 use anyhow::Result;
 
 use super::prepared;
@@ -27,8 +29,8 @@ use shoal_workers::starts::{Starting, finish_workspace};
 
 /// `None` where the caller follows the preparation itself, as an agent's
 /// creation does.
-pub(in crate::cli::commands) async fn enter_created(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
+    ctx: &CommandContext<C>,
     launch: &Launch,
     started: &StartedWorkspace,
 ) -> Result<Option<i32>> {
@@ -57,8 +59,8 @@ pub(in crate::cli::commands) async fn enter_created(
 /// Report once the workspace is recorded, or with `wait` once its preparation
 /// ends, unless the preparation waits for other work or disk space, which
 /// leaves nothing to follow yet.
-pub(in crate::cli::commands) async fn report_launched(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn report_launched<C: Prints<starts::Started>>(
+    ctx: &CommandContext<C>,
     launched: Launched,
     (wait, agent): (bool, Option<crate::agent::Agent>),
 ) -> Result<i32> {
@@ -81,7 +83,11 @@ pub(in crate::cli::commands) async fn report_launched(
     }
 }
 
-async fn follow_elsewhere(ctx: &Context, started: StartedWorkspace, machine: &str) -> Result<i32> {
+async fn follow_elsewhere<C: Prints<starts::Started>>(
+    ctx: &CommandContext<C>,
+    started: StartedWorkspace,
+    machine: &str,
+) -> Result<i32> {
     let reused = started.reused;
     let Prepared { workspace, agent } = prepared_on(ctx, started, Some(machine)).await?;
     ctx.prepared(&workspace, reused)?;
@@ -115,8 +121,8 @@ pub(in crate::cli::commands) async fn prepared_on(
     }
 }
 
-async fn follow_workspace(
-    ctx: &Context,
+async fn follow_workspace<C: Prints<starts::Started>>(
+    ctx: &CommandContext<C>,
     started: StartedWorkspace,
     agent: Option<crate::agent::Agent>,
 ) -> Result<i32> {
@@ -141,18 +147,24 @@ async fn follow_workspace(
     start::report_queued_in(ctx, &workspace.name, &entry)
 }
 
-fn report_worker(ctx: &Context, started: StartedWorkspace) -> Result<i32> {
+fn report_worker<C: Prints<starts::Started>>(
+    ctx: &CommandContext<C>,
+    started: StartedWorkspace,
+) -> Result<i32> {
     let StartedWorkspace {
         workspace, entry, ..
     } = started;
-    ctx.show(&*workspace, |_| ())?;
+    ctx.show(starts::Started::Workspace((*workspace).clone()), |_| ())?;
     match entry {
         Some(entry) => start::report_queued_in(ctx, &workspace.name, &entry),
         None => Ok(0),
     }
 }
 
-pub(super) fn report_workspace(ctx: &Context, started: StartedWorkspace) -> Result<i32> {
+pub(super) fn report_workspace<C: Prints<starts::Started>>(
+    ctx: &CommandContext<C>,
+    started: StartedWorkspace,
+) -> Result<i32> {
     links::print_warnings(&started.warnings);
     let StartedWorkspace {
         workspace,
@@ -160,15 +172,14 @@ pub(super) fn report_workspace(ctx: &Context, started: StartedWorkspace) -> Resu
         entry,
         ..
     } = started;
-    ctx.show(&*workspace, |workspace| {
-        outln!(
-            "{} {} {}; `shoal status {}` shows its preparation",
-            if reused { "Opened" } else { "Created" },
-            Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
-            location_phrase(workspace),
-            workspace.number,
-        );
-    })?;
+    let text = format!(
+        "{} {} {}; `shoal status {}` shows its preparation",
+        if reused { "Opened" } else { "Created" },
+        Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
+        location_phrase(&workspace),
+        workspace.number,
+    );
+    ctx.emit(&text, starts::Started::Workspace((*workspace).clone()))?;
     match entry {
         Some(entry) => start::report_queued_in(ctx, &workspace.name, &entry),
         None => Ok(0),

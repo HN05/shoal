@@ -8,9 +8,9 @@ use crate::cli::{
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: CreateCommand) -> Result<i32> {
     match command {
-        CreateCommand::Start(args) => start::run(&ctx, *args).await,
-        CreateCommand::Contribute(args) => contribute::contribute(&ctx, args).await,
-        CreateCommand::Create(args) => create::run(&ctx, *args).await,
+        CreateCommand::Start(args) => start::run(&ctx.typed(&*args), *args).await,
+        CreateCommand::Contribute(args) => contribute::contribute(&ctx.typed(&args), args).await,
+        CreateCommand::Create(args) => create::run(&ctx.typed(&*args), *args).await,
         CreateCommand::Convert { command } => match command {
             ConvertCommand::Workspace(args) => {
                 let ctx = ctx.typed(&args);

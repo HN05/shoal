@@ -104,9 +104,7 @@ async fn run_named(
         // reopens as any start's, verifying its worktree first.
         (None, Some(_)) if entry.is_none() => {
             // The reopening names its workspace, so it reports nothing.
-            if starting.json() {
-                print_json(&*space)?;
-            }
+            starting.report_json((*space).clone().into())?;
             let plan = PlacePlan::new(&space.id, None);
             return Box::pin(execute_place(starting, plan)).await;
         }
@@ -163,9 +161,7 @@ async fn run_beside(
         space: placed.space.name.clone(),
         agent: entry.map(|entry| entry.agent.clone()),
     };
-    if starting.json() {
-        print_json(&shown)?;
-    }
+    starting.report_json(shown.into())?;
     Ok(0)
 }
 
@@ -246,9 +242,7 @@ async fn start_held(
     if !claimed(starting, &space.name, entry).await? {
         return Ok(0);
     }
-    if starting.json() {
-        print_json(space)?;
-    }
+    starting.report_json(space.clone().into())?;
     Box::pin(run_entry(starting, &entry.id, place_name)).await
 }
 
@@ -257,23 +251,9 @@ async fn start_held(
 async fn claimed(starting: &impl Starting, name: &str, entry: &QueueEntry) -> Result<bool> {
     let claimed = crate::client::queue::claim(starting.caller().paths, &entry.id).await?;
     if claimed.state == QueueState::Queued {
-        print(
-            starting,
-            &output::queue::queued_in(name, &claimed),
-            &claimed,
-        )?;
+        let text = output::queue::queued_in(name, &claimed);
+        starting.report(&text, claimed.into())?;
         return Ok(false);
     }
     Ok(true)
-}
-
-/// Print `text`, or `value` as JSON where the process prints JSON.
-fn print(starting: &impl Starting, text: &str, value: &impl output::Output) -> Result<()> {
-    shoal_core::outln!("{}", output::line(starting.json(), text, value)?);
-    Ok(())
-}
-
-fn print_json(value: &impl output::Output) -> Result<()> {
-    shoal_core::outln!("{}", output::json(value)?);
-    Ok(())
 }

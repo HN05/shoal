@@ -1,4 +1,5 @@
 //! Opening removed spaces again from their removal records.
+use crate::cli::args::sessions::RestoreArgs;
 use crate::cli::commands::resume::reports::QueuedExt;
 use shoal_workers::{hosting, reopening};
 
@@ -19,7 +20,7 @@ use shoal_protocol::space_names::SpaceSelector;
 /// In the order given, so a workspace opens before a chat in its worktree. An
 /// error once one fails names those opened before it.
 pub(in crate::cli::commands) async fn reopen_each(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     removed: &[RemovedSpace],
 ) -> Result<Vec<Reopened>> {
     let mut reopened = Vec::new();
@@ -36,7 +37,7 @@ pub(in crate::cli::commands) async fn reopen_each(
     Ok(reopened)
 }
 
-async fn reopen(ctx: &Context, removed: &RemovedSpace) -> Result<Reopened> {
+async fn reopen(ctx: &CommandContext<RestoreArgs>, removed: &RemovedSpace) -> Result<Reopened> {
     let restore = crate::client::removal::restore(&ctx.paths, SpaceSelector::id(&removed.space_id));
     let restored = ctx.progress("Restoring", restore).await?;
     let opened = reopening::prepare_set_up(&ctx.paths, ctx, restored).await?;
@@ -67,7 +68,7 @@ impl Reopening {
 
 /// A workspace becomes the directory of a shell that follows the caller.
 pub(in crate::cli::commands) async fn finish_reopen(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     restored: RestoredSpace,
     action: &str,
     restore: bool,
@@ -80,7 +81,7 @@ pub(in crate::cli::commands) async fn finish_reopen(
         reopening::run_post_setup(&ctx.paths, ctx, &reopened).await?;
         reopening::queue_agents(&ctx.paths, ctx, &mut reopened).await;
     }
-    ctx.emit(&reopened.message(ctx, action), &reopened)?;
+    ctx.emit(&reopened.message(ctx, action), reopened.clone())?;
     if let Some(workspace) = reopened.space.worktree()
         && hosting::follows_caller(ctx.caller())
     {
@@ -133,7 +134,7 @@ impl ReopenedExt for Reopened {
 
 /// A command tells of the agents it restores as `shoal resume` does, and
 /// of each space a package carries as it opens it.
-impl reopening::Reopening for Context {
+impl<C> reopening::Reopening for CommandContext<C> {
     fn resuming(&self) -> impl shoal_workers::resume::Resuming + '_ {
         Reporting(self)
     }
@@ -142,17 +143,6 @@ impl reopening::Reopening for Context {
         if !self.json {
             outln!("{}", reopened.message(self, "Imported"));
         }
-    }
-}
-
-/// A typed context reopens as its command's context does.
-impl<C> reopening::Reopening for CommandContext<C> {
-    fn resuming(&self) -> impl shoal_workers::resume::Resuming + '_ {
-        Reporting(self)
-    }
-
-    fn carried(&self, reopened: &Reopened) {
-        (**self).carried(reopened)
     }
 }
 

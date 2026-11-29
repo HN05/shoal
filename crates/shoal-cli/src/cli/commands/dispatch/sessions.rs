@@ -3,21 +3,21 @@ use anyhow::Result;
 use crate::cli::{
     args::{
         SpaceTargets,
-        sessions::{AttachArgs, RestoreArgs, ResumeArgs, SessionsCommand},
+        sessions::{RestoreArgs, ResumeArgs, SessionsCommand},
     },
     commands::{caffeinate, demo, pause, queue, restart, restore, resume, sessions, triggers},
-    context::Context,
+    context::{CommandContext, Context},
 };
 use crate::config::permissions::PermissionChange;
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand) -> Result<i32> {
     match command {
-        SessionsCommand::Attach(AttachArgs { target, session }) => {
-            sessions::attach(&ctx, target, session).await
+        SessionsCommand::Attach(args) => {
+            sessions::attach(&ctx.typed(&args), args.target, args.session).await
         }
         SessionsCommand::Demo(args) => demo::run(ctx, args).await,
-        SessionsCommand::Resume(args) => resume_agents(&ctx, args).await,
-        SessionsCommand::Restore(args) => restore_spaces(&ctx, args).await,
+        SessionsCommand::Resume(args) => resume_agents(&ctx.typed(&args), args).await,
+        SessionsCommand::Restore(args) => restore_spaces(&ctx.typed(&args), args).await,
         SessionsCommand::Restart(args) => {
             let ctx = ctx.typed(&args);
             if args.cancel {
@@ -39,7 +39,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
     }
 }
 
-async fn resume_agents(ctx: &Context, args: ResumeArgs) -> Result<i32> {
+async fn resume_agents(ctx: &CommandContext<ResumeArgs>, args: ResumeArgs) -> Result<i32> {
     let ResumeArgs {
         targets,
         execution,
@@ -70,7 +70,7 @@ async fn resume_agents(ctx: &Context, args: ResumeArgs) -> Result<i32> {
     }
 }
 
-async fn restore_spaces(ctx: &Context, args: RestoreArgs) -> Result<i32> {
+async fn restore_spaces(ctx: &CommandContext<RestoreArgs>, args: RestoreArgs) -> Result<i32> {
     let RestoreArgs {
         space,
         all,

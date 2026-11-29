@@ -1,5 +1,6 @@
 //! `shoal attach`, and what the CLI does its own way in the attach steps
 //! [`shoal_workers::attach`] takes.
+use crate::cli::{context::CommandContext, leaf::Prints};
 
 use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
@@ -26,8 +27,13 @@ use shoal_protocol::{
     space_names::{SpaceName, SpaceSelector},
 };
 
-pub(super) async fn attach(
-    ctx: &Context,
+impl crate::cli::leaf::LeafCommand for crate::cli::args::sessions::AttachArgs {
+    const PATH: &'static [&'static str] = &["attach"];
+    type Output = QueueEntry;
+}
+
+pub(super) async fn attach<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
     target: Option<SpaceSelector>,
     session: Option<String>,
 ) -> Result<i32> {
@@ -67,8 +73,8 @@ async fn view_elsewhere(
     Ok(ended.code)
 }
 
-pub(in crate::cli::commands) async fn attach_started(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn attach_started<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
     space: SpaceId,
     machine: Option<&str>,
 ) -> Result<i32> {
@@ -78,8 +84,8 @@ pub(in crate::cli::commands) async fn attach_started(
     }
 }
 
-pub(in crate::cli::commands) async fn attach_for_viewer(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn attach_for_viewer<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
     space: SpaceId,
     viewer: Viewer,
     machine: String,
@@ -89,9 +95,9 @@ pub(in crate::cli::commands) async fn attach_for_viewer(
     shoal_workers::attach::for_viewer(&ctx.paths, space, viewer, machine, report, &callbacks).await
 }
 
-struct Callbacks<'a>(&'a Context);
+struct Callbacks<'a, C>(&'a CommandContext<C>);
 
-impl Attaching for Callbacks<'_> {
+impl<C: Prints<QueueEntry>> Attaching for Callbacks<'_, C> {
     fn pick_session<'s>(&self, sessions: &[&'s Session]) -> Result<&'s Session> {
         let labels: Vec<_> = sessions.iter().map(|session| session.label()).collect();
         let choices: Vec<_> = (sessions.iter().copied())
@@ -115,7 +121,8 @@ impl Attaching for Callbacks<'_> {
             QueueKind::Launch | QueueKind::Command | QueueKind::SeedBuild => "Starting",
             QueueKind::Restore | QueueKind::Job => "Resuming",
         };
-        self.0.emit(&format!("{starts} {}", entry.name), entry)
+        self.0
+            .emit(&format!("{starts} {}", entry.name), entry.clone())
     }
 }
 

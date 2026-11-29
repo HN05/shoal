@@ -665,6 +665,11 @@ impl LeafCommand for ImportMovedArgs {
     type Output = shoal_protocol::transfer::ImportedMove;
 }
 
+impl LeafCommand for PlaceWorkerArgs {
+    const PATH: &'static [&'static str] = internal!(workers::PLACE);
+    type Output = output::starts::Started;
+}
+
 impl LeafCommand for PlaceSessionsArgs {
     const PATH: &'static [&'static str] = internal!(workers::PLACE_SESSIONS);
     type Output = Text;
@@ -672,7 +677,7 @@ impl LeafCommand for PlaceSessionsArgs {
 
 impl LeafCommand for AttachWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::ATTACH);
-    type Output = Text;
+    type Output = crate::model::QueueEntry;
 }
 
 impl LeafCommand for ShowDemoArgs {

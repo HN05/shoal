@@ -1,4 +1,5 @@
 //! `shoal config setup`.
+use crate::cli::context::CommandContext;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -15,7 +16,15 @@ use shoal_protocol::space_names::SpaceName;
 /// The packaged default config is written first when there is none, once the
 /// agent is settled. The chat starts at once, focused beside this terminal
 /// unless `--here`, since the user works with it straight away.
-pub(super) async fn start(ctx: &Context, mut args: ConfigSetupArgs) -> Result<i32> {
+impl crate::cli::leaf::LeafCommand for ConfigSetupArgs {
+    const PATH: &'static [&'static str] = &["config", "setup"];
+    type Output = crate::client::output::starts::Started;
+}
+
+pub(super) async fn start(
+    ctx: &CommandContext<ConfigSetupArgs>,
+    mut args: ConfigSetupArgs,
+) -> Result<i32> {
     // Chosen before the config is written, so a refused agent leaves none.
     let settings = shoal_workers::settings::of(&ctx.paths, ConfigTarget::Global).await?;
     let agent = crate::cli::agents::start_agent(ctx, &settings, args.agent.take())?;

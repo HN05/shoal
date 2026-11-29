@@ -156,7 +156,8 @@ async fn launch(
         ..Default::default()
     };
     let args = args.into_iter().map(OsString::from).collect();
-    crate::launch::launch_agent(starting.caller(), agent, space, opening, args, options).await
+    let caller = starting.caller();
+    crate::launch::launch_agent(caller, starting, agent, space, opening, args, options).await
 }
 
 /// The scope a scoped process issues itself for the space whose agent it

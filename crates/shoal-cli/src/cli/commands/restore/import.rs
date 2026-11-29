@@ -1,5 +1,6 @@
 //! `shoal restore --from`.
 use super::reopen::ReopenedExt;
+use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use std::{
     io::IsTerminal,
     path::{Path, PathBuf},
@@ -37,7 +38,7 @@ pub(in crate::cli::commands) struct ImportOptions {
 }
 
 pub(in crate::cli::commands) async fn import(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     files: Vec<PathBuf>,
     options: ImportOptions,
 ) -> Result<i32> {
@@ -132,7 +133,11 @@ fn import_files(files: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-async fn import_each(ctx: &Context, files: &[PathBuf], options: &ImportOptions) -> ImportReport {
+async fn import_each(
+    ctx: &CommandContext<RestoreArgs>,
+    files: &[PathBuf],
+    options: &ImportOptions,
+) -> ImportReport {
     let mut report = ImportReport::default();
     for file in files {
         let imported = match import_package(ctx, file, options).await {
@@ -156,7 +161,7 @@ async fn import_each(ctx: &Context, files: &[PathBuf], options: &ImportOptions) 
 /// agents' restores once its post-setup hook succeeded when `options`
 /// says; whether it opened.
 async fn import_one(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     file: &Path,
     restored: RestoredSpace,
     options: &ImportOptions,
@@ -209,7 +214,7 @@ impl ImportReport {
         });
     }
 
-    fn report(self, ctx: &Context) -> Result<i32> {
+    fn report(self, ctx: &CommandContext<RestoreArgs>) -> Result<i32> {
         let imported = self.imported.len();
         let message = if self.failed.is_empty() {
             format!("Imported {imported} spaces")

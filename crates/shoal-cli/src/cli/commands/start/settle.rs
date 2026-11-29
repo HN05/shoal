@@ -1,6 +1,8 @@
 //! The one way every start settles its launch before sending it. Only the
 //! daemon decides the kind of space; this process reads what a mode says only
 //! to choose which pickers the launch leaves open.
+use crate::cli::commands::{resume::Resumes, start::Starts};
+use crate::cli::context::CommandContext;
 use anyhow::Result;
 use shoal_protocol::launches::Launch;
 
@@ -28,7 +30,10 @@ pub(in crate::cli::commands) use located::{launch_args, starting};
 pub(in crate::cli::commands) use pickers::{check_model, pick_start_source};
 
 /// Refuse what `args` alone refuse, then [`settle`] the launch.
-pub(in crate::cli::commands) async fn start(ctx: &Context, args: StartArgs) -> Result<i32> {
+pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
+    ctx: &CommandContext<C>,
+    args: StartArgs,
+) -> Result<i32> {
     arguments::check(&mut args.launch())?;
     arguments::ensure_nothing_dropped(&args)?;
     mode::ensure_located_fit(ctx, &args).await?;
@@ -38,8 +43,8 @@ pub(in crate::cli::commands) async fn start(ctx: &Context, args: StartArgs) -> R
 
 /// The order matters: what refuses goes before what asks, and the mode before
 /// the pickers it decides.
-pub(in crate::cli::commands) async fn settle(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
+    ctx: &CommandContext<C>,
     mut launch: Launch,
     options: &StartOptions,
 ) -> Result<i32> {

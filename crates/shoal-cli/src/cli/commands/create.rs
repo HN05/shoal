@@ -1,4 +1,5 @@
 //! `shoal create`: a workspace without an agent.
+use crate::cli::context::CommandContext;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_workers::hosting;
@@ -25,7 +26,12 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn run(ctx: &Context, args: CreateArgs) -> Result<i32> {
+impl crate::cli::leaf::LeafCommand for CreateArgs {
+    const PATH: &'static [&'static str] = &["create"];
+    type Output = crate::client::output::create::Created;
+}
+
+pub(super) async fn run(ctx: &CommandContext<CreateArgs>, args: CreateArgs) -> Result<i32> {
     super::start::ensure_scope_token(ctx)?;
     let parent = parent_space(ctx, args.parent.clone()).await?;
     if args.no_branch {
@@ -88,7 +94,11 @@ async fn parent_space(
     }
 }
 
-async fn at_commit(ctx: &Context, parent: Option<SpaceSelector>, args: &CreateArgs) -> Result<i32> {
+async fn at_commit(
+    ctx: &CommandContext<CreateArgs>,
+    parent: Option<SpaceSelector>,
+    args: &CreateArgs,
+) -> Result<i32> {
     let named = commit_named_repository(args)?;
     check_registered(ctx, named.clone()).await?;
     let copy = super::copies::source(ctx, args.copy.clone()).await?;
@@ -250,7 +260,7 @@ async fn follow_queuing(
     }
 }
 
-fn report(ctx: &Context, child: &Workspace) -> Result<()> {
+fn report(ctx: &CommandContext<CreateArgs>, child: &Workspace) -> Result<()> {
     let palette = Palette::stdout(ctx.json);
     let text = format!(
         "Created {} {}",

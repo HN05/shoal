@@ -197,12 +197,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             )
             .await
         }
-        InternalCommand::Attach(AttachWorkerArgs {
-            space,
-            viewer,
-            machine,
-            report,
-        }) => sessions::attach_for_viewer(&ctx, space, viewer, machine, report).await,
+        InternalCommand::Attach(args) => {
+            let ctx = ctx.typed(&args);
+            sessions::attach_for_viewer(&ctx, args.space, args.viewer, args.machine, args.report)
+                .await
+        }
         InternalCommand::ShowDemo(ShowDemoArgs {
             name,
             place,
@@ -243,14 +242,14 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
     }
 }
 
-async fn place_worker(mut ctx: Context, args: PlaceWorkerArgs) -> Result<i32> {
+async fn place_worker(mut ctx: Context, mut args: PlaceWorkerArgs) -> Result<i32> {
     let plan = serde_json::from_str(&args.plan).context("invalid place plan")?;
-    if let Some(host) = args.host {
+    if let Some(host) = args.host.take() {
         ctx.place = Some(hosting::Place::here(
             host,
             args.close_when_done,
             args.focused,
         )?);
     }
-    shoal_workers::starts::execute_place(&ctx, plan).await
+    shoal_workers::starts::execute_place(&ctx.typed(&args), plan).await
 }

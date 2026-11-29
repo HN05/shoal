@@ -1,4 +1,5 @@
 //! What `shoal resume` and `restore --discard-agent` act on.
+use crate::cli::{context::CommandContext, leaf::Prints};
 use anyhow::Result;
 use std::collections::HashSet;
 
@@ -59,8 +60,8 @@ pub(in crate::cli::commands) enum Taking {
 impl Selected {
     /// `None` once it listed the resumable spaces, without a terminal or
     /// anything to pick.
-    pub async fn load(
-        ctx: &Context,
+    pub async fn load<C: Prints<Resumable>>(
+        ctx: &CommandContext<C>,
         targets: SpaceTargets,
         taking: Taking,
     ) -> Result<Option<Self>> {
@@ -84,13 +85,16 @@ impl Selected {
 }
 
 /// `None` once they are listed instead, without a terminal or anything to pick.
-async fn picked(ctx: &Context, spaces: &Spaces) -> Result<Option<Vec<SpaceSelector>>> {
+async fn picked<C: Prints<Resumable>>(
+    ctx: &CommandContext<C>,
+    spaces: &Spaces,
+) -> Result<Option<Vec<SpaceSelector>>> {
     let resumable = resumable(ctx, spaces).await?;
     let elsewhere = everywhere::elsewhere(ctx, "the other machines' spaces").await;
     let picked = ui::select_resumable(ctx, &resumable, elsewhere).await?;
     if picked.is_none() {
         let resumable = Resumable { spaces: resumable };
-        ctx.show(&resumable, print_resumable)?;
+        ctx.show(resumable, print_resumable)?;
     }
     Ok(picked)
 }

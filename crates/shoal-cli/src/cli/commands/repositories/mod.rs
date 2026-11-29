@@ -37,6 +37,7 @@ pub(super) async fn run(ctx: Context, command: RepoCommand) -> Result<i32> {
             sharing::share(&ctx.typed(&args), args.repository, false).await
         }
         RepoCommand::Setup(args) => {
+            let ctx = ctx.typed(&args);
             let options = super::repo_setup::Options {
                 here: args.here,
                 agent: args.agent,

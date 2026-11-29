@@ -3,27 +3,28 @@ use shoal_workers::{hosting::Caller, starts::Starting};
 
 use crate::{
     cli::{
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::Prints,
         output::{Palette, Style},
         shell,
     },
+    client::output::starts::Started,
     model::Workspace,
 };
 
-impl Starting for Context {
+impl<C: Prints<Started>> Starting for CommandContext<C> {
     fn caller(&self) -> Caller<'_> {
         Context::caller(self)
     }
 
     fn prepared(&self, workspace: &Workspace, reused: bool) -> Result<()> {
-        self.show(workspace, |workspace| {
-            outln!(
-                "{} {} {}",
-                if reused { "Opened" } else { "Created" },
-                Palette::stdout(self.json).paint(Style::Heading, &workspace.name),
-                super::reports::location_phrase(workspace),
-            );
-        })
+        let text = format!(
+            "{} {} {}",
+            if reused { "Opened" } else { "Created" },
+            Palette::stdout(self.json).paint(Style::Heading, &workspace.name),
+            super::reports::location_phrase(workspace),
+        );
+        self.emit(&text, Started::Workspace(workspace.clone()))
     }
 
     fn not_integrated(&self) {

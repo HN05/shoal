@@ -1,11 +1,12 @@
 //! Starting the agent of a space that changed since its session stopped, the
 //! same way for a workspace and a chat.
+use crate::cli::{context::CommandContext, leaf::Prints};
+use crate::client::output::starts::Started;
 use anyhow::{Context as _, Result};
 use std::path::PathBuf;
 
 use super::reports;
 use crate::{
-    cli::context::Context,
     execution::recovery::{LastSession, LastSessionExt as _, changes::Change},
     model::Space,
     protocol::ConfigTarget,
@@ -28,8 +29,8 @@ struct ChangedStart {
 /// From a fork of its session where it may and its agent can, otherwise as a
 /// new agent told how the space changed. It consumes `records` once it has
 /// started.
-pub(super) async fn start_changed(
-    ctx: &Context,
+pub(super) async fn start_changed<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
     space: &Space,
     session: LastSession,
     change: Change,
@@ -53,7 +54,11 @@ pub(super) async fn start_changed(
 
 /// A handoff's new tool takes the model and effort asked of it over its
 /// configured ones; any other agent takes those it ran with.
-async fn launch_in(ctx: &Context, space: &Space, start: ChangedStart) -> Result<i32> {
+async fn launch_in<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
+    space: &Space,
+    start: ChangedStart,
+) -> Result<i32> {
     let ChangedStart {
         session,
         change,
@@ -94,6 +99,7 @@ async fn launch_in(ctx: &Context, space: &Space, start: ChangedStart) -> Result<
         },
     };
     let records = shoal_workers::homes::records(&ctx.paths, &SpaceSelector::id(&space.id)).await?;
-    shoal_workers::launch::launch_agent(ctx.caller(), launch, records, opening, vec![], options)
+    let caller = ctx.caller();
+    shoal_workers::launch::launch_agent(caller, ctx, launch, records, opening, vec![], options)
         .await
 }

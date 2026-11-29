@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::space_names::SpaceName;
 
-use super::restore::Reopened;
+use super::{restore::Reopened, starts::Started};
 use crate::output::{
     agents::{Agent, Skipped},
     batch::Failure,
@@ -80,6 +80,18 @@ impl ResumableSpace {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Resumable {
     pub spaces: Vec<ResumableSpace>,
+}
+
+crate::output::one_of! {
+    /// What `shoal resume` prints: the agents it queued or started, a
+    /// space's stopped commands alone, or what it picks among.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum Resumed {
+        Queued(Queued),
+        Commands(StoppedCommands),
+        Resumable(Resumable),
+        Started(Started),
+    }
 }
 
 outputs!(StoppedCommands, Queued, Resumable);

@@ -1,5 +1,6 @@
 //! `shoal restore --discard-agent`. Each space's daemon discards its own, one
 //! request per space, never waiting for an offline machine.
+use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use anyhow::{Result, ensure};
 
 use crate::cli::commands::resume::{
@@ -7,13 +8,13 @@ use crate::cli::commands::resume::{
     targets::{Selected, Taking, Target},
 };
 use crate::cli::commands::space_selection::on_machine;
-use crate::cli::{args::SpaceTargets, context::Context, ui};
+use crate::cli::{args::SpaceTargets, ui};
 use crate::client::assignments;
 use crate::client::output::restore::DiscardedAgents;
 use shoal_ids::execution_ids::ExecutionId;
 
 pub(in crate::cli::commands) async fn run(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     targets: SpaceTargets,
     execution: Option<ExecutionId>,
 ) -> Result<i32> {
@@ -84,8 +85,12 @@ fn ensure_one_here(spaces: &[Target], execution: Option<&ExecutionId>) -> Result
     Ok(())
 }
 
-fn report_discarded(ctx: &Context, discarded: &DiscardedAgents, names: &[String]) -> Result<()> {
-    ctx.show(discarded, |discarded| {
+fn report_discarded(
+    ctx: &CommandContext<RestoreArgs>,
+    discarded: &DiscardedAgents,
+    names: &[String],
+) -> Result<()> {
+    ctx.show(discarded.clone(), |discarded| {
         resume::reports::skipped_lines(&discarded.skipped);
         match names {
             [] if discarded.failed.is_empty() && discarded.skipped.is_empty() => {

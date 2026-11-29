@@ -1,4 +1,5 @@
 //! The agent queue's entries as `shoal start`, `list` and `queue` use them.
+use crate::client::output::starts::Started;
 
 use anyhow::Result;
 
@@ -20,7 +21,10 @@ pub(super) use crate::client::queue::Hold;
 
 /// Run the launch `entry`, which this process marked starting for itself,
 /// here, holding its slot until its agent takes it over.
-pub(super) async fn run_here(ctx: &Context, entry: &QueueEntryId) -> Result<i32> {
+pub(super) async fn run_here<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
+    entry: &QueueEntryId,
+) -> Result<i32> {
     shoal_workers::starts::run_entry(ctx, entry, None).await
 }
 

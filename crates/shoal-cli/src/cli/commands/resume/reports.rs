@@ -12,7 +12,8 @@ use crate::client::output::{
 };
 use crate::{
     cli::{
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::Prints,
         output::{Palette, Style},
         ui,
     },
@@ -47,12 +48,13 @@ impl Resuming for Reporting<'_> {
     }
 }
 
-pub(super) fn resumed(ctx: &Context, resumed: &Queued) -> Result<i32> {
+pub(super) fn resumed<C: Prints<Queued>>(ctx: &CommandContext<C>, resumed: &Queued) -> Result<i32> {
     if !resumed.reports_anything() {
         ctx.emit("No agents to resume", Queued::default())?;
         return Ok(0);
     }
-    ctx.show(resumed, |resumed| {
+    let code = if resumed.failed.is_empty() { 0 } else { 1 };
+    ctx.show(resumed.clone(), |resumed| {
         reopened_lines(ctx, &resumed.reopened);
         skipped_lines(&resumed.skipped);
         for continued in &resumed.continued {
@@ -67,7 +69,7 @@ pub(super) fn resumed(ctx: &Context, resumed: &Queued) -> Result<i32> {
             outln!("{summary}");
         }
     })?;
-    Ok(if resumed.failed.is_empty() { 0 } else { 1 })
+    Ok(code)
 }
 
 /// Tell why each of the `skipped` spaces was left, as of an offline
@@ -80,8 +82,11 @@ pub(in crate::cli::commands) fn skipped_lines(skipped: &[Skipped]) {
     }
 }
 
-pub(in crate::cli::commands) fn queued(ctx: &Context, queued: &Queued) -> Result<()> {
-    ctx.show(queued, |queued| {
+pub(in crate::cli::commands) fn queued<C: Prints<Queued>>(
+    ctx: &CommandContext<C>,
+    queued: &Queued,
+) -> Result<()> {
+    ctx.show(queued.clone(), |queued| {
         reopened_lines(ctx, &queued.reopened);
         if let Some(summary) = queued.summary() {
             outln!("{summary}");
@@ -154,8 +159,11 @@ pub(in crate::cli::commands) fn stopped_commands(
     }
 }
 
-pub(super) fn commands_only(ctx: &Context, report: &StoppedCommands) -> Result<()> {
-    ctx.show(report, |_| {})
+pub(super) fn commands_only<C: Prints<StoppedCommands>>(
+    ctx: &CommandContext<C>,
+    report: &StoppedCommands,
+) -> Result<()> {
+    ctx.show(report.clone(), |_| {})
 }
 
 pub(super) fn restoring(agent: impl Display, reason: &str) {

@@ -1,4 +1,7 @@
 //! Resuming one space's stopped agent or last session in this terminal.
+use super::Resumes;
+use crate::cli::{context::CommandContext, leaf::Prints};
+use crate::client::output::starts::Started;
 use anyhow::{Result, ensure};
 use shoal_workers::hosting;
 use std::path::PathBuf;
@@ -24,8 +27,8 @@ use shoal_workers::resume::{
 };
 
 /// An agent whose wrapper waits to restore it starts there at once.
-pub(super) async fn here(
-    ctx: &Context,
+pub(super) async fn here<C: Resumes>(
+    ctx: &CommandContext<C>,
     space: SpaceSelector,
     execution: Option<ExecutionId>,
     change: Option<&PermissionChange>,
@@ -49,7 +52,10 @@ pub(super) async fn present_space(ctx: &Context, selector: &SpaceSelector) -> Re
     resume::space::present_space(&ctx.paths, selector).await
 }
 
-async fn restore_agent(ctx: &Context, chosen: Restore) -> Result<i32> {
+async fn restore_agent<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
+    chosen: Restore,
+) -> Result<i32> {
     let Restore {
         space,
         picked,
@@ -67,7 +73,10 @@ async fn restore_agent(ctx: &Context, chosen: Restore) -> Result<i32> {
     restore(ctx, &space, session, picked.path, commands).await
 }
 
-async fn continue_last_session(ctx: &Context, chosen: Restore) -> Result<i32> {
+async fn continue_last_session<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
+    chosen: Restore,
+) -> Result<i32> {
     let Restore {
         space,
         picked,
@@ -84,8 +93,8 @@ async fn continue_last_session(ctx: &Context, chosen: Restore) -> Result<i32> {
 
 /// The caller claimed the stopped `commands`. It consumes their records once
 /// the agent runs.
-async fn restore(
-    ctx: &Context,
+async fn restore<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
     space: &Space,
     session: LastSession,
     path: PathBuf,

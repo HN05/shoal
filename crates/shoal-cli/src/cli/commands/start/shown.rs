@@ -1,22 +1,24 @@
 //! A start on another joined machine that this terminal shows, attaching to the
 //! agent through that machine: one `--machine` names with `--here` or
 //! `--focus`, or one whose agent would run here that the hub placed there.
+use crate::cli::context::CommandContext;
+use crate::client::output::starts;
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::{Launched, Started};
 
 use super::StartOptions;
-use crate::cli::{
-    commands::{links, preparation, sessions},
-    context::Context,
-};
+use crate::cli::commands::{links, preparation, sessions};
 
 pub(in crate::cli::commands) fn shown_elsewhere(launch: &Launch, options: &StartOptions) -> bool {
     launch.machine.is_some() && (options.here || options.focus)
 }
 
 /// A scoped caller is refused, as `shoal attach` refuses it.
-pub(in crate::cli::commands) async fn start(ctx: &Context, mut launch: Launch) -> Result<i32> {
+pub(in crate::cli::commands) async fn start<C: super::Starts>(
+    ctx: &CommandContext<C>,
+    mut launch: Launch,
+) -> Result<i32> {
     ensure!(
         !crate::process::scoped::inherits_scope(&ctx.paths.state),
         "--here and --focus attach your terminal to the agent on machine {}, as shoal attach does, which workspace processes do not; leave them out to start it there in the background",
@@ -33,8 +35,11 @@ pub(in crate::cli::commands) async fn start(ctx: &Context, mut launch: Launch) -
 /// Attach this terminal to the agent `launched` started on another machine,
 /// once a workspace's preparation there ends. JSON shows the space first, as
 /// a start whose agent runs here does.
-pub(super) async fn attach_launched(ctx: &Context, launched: Launched) -> Result<i32> {
-    ctx.show(&*launched.space, |_| ())?;
+pub(super) async fn attach_launched<C: super::Starts>(
+    ctx: &CommandContext<C>,
+    launched: Launched,
+) -> Result<i32> {
+    ctx.show(starts::Started::Space((*launched.space).clone()), |_| ())?;
     let (space, machine) = (launched.space.id.clone(), launched.machine.clone());
     if let Some(code) = await_preparation(ctx, launched, machine.as_deref()).await? {
         return Ok(code);
@@ -42,8 +47,8 @@ pub(super) async fn attach_launched(ctx: &Context, launched: Launched) -> Result
     sessions::attach_started(ctx, space, machine.as_deref()).await
 }
 
-async fn await_preparation(
-    ctx: &Context,
+async fn await_preparation<C: super::Starts>(
+    ctx: &CommandContext<C>,
     launched: Launched,
     machine: Option<&str>,
 ) -> Result<Option<i32>> {

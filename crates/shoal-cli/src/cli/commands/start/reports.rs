@@ -1,8 +1,9 @@
 //! What a start reports of the agent it started.
+use crate::cli::{context::CommandContext, leaf::Prints};
+use crate::client::output::starts::Started;
 use anyhow::{Context as _, Result, bail};
 
 use crate::{
-    cli::context::Context,
     model::{QueueEntry, Space},
     state::QueueState,
 };
@@ -12,9 +13,12 @@ use shoal_protocol::hub::placement::{Decision, Unanswered, missing_agent};
 use shoal_protocol::protocol::{self as launches, Launched};
 use shoal_schedule::placement::{Reason, SkippedBy, snapshot::Lifetime};
 
-pub(in crate::cli::commands) fn report_started(ctx: &Context, launched: Launched) -> Result<i32> {
+pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
+    launched: Launched,
+) -> Result<i32> {
     let space = &launched.space;
-    let text = match &launched.start {
+    let text: String = match &launched.start {
         launches::Started::Queued { waiting } => {
             let entry = (launched.entry.as_ref())
                 .context("the daemon queued the chat's agent without an entry")?;
@@ -34,7 +38,7 @@ pub(in crate::cli::commands) fn report_started(ctx: &Context, launched: Launched
             bail!("the daemon started the chat's agent in no chat")
         }
     };
-    ctx.emit(&text, &launched)?;
+    ctx.emit(&text, Started::Launched(launched))?;
     Ok(0)
 }
 
@@ -48,16 +52,20 @@ fn queued(space: &Space, entry: &QueueEntry, waiting: usize) -> String {
     )
 }
 
-pub(in crate::cli::commands) fn report_queued_in(
-    ctx: &Context,
+pub(in crate::cli::commands) fn report_queued_in<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
     name: &str,
     entry: &QueueEntry,
 ) -> Result<i32> {
-    ctx.emit(&crate::client::output::queue::queued_in(name, entry), entry)?;
+    let text = crate::client::output::queue::queued_in(name, entry);
+    ctx.emit(&text, Started::Queued(entry.clone()))?;
     Ok(0)
 }
 
-pub(in crate::cli::commands) fn report_placement(ctx: &Context, decision: &Decision) -> Result<()> {
+pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
+    ctx: &CommandContext<C>,
+    decision: &Decision,
+) -> Result<()> {
     let text = std::iter::once(placed(decision))
         .chain(decision.skipped.iter().map(|skipped| {
             let why = skipped_why(skipped.why, decision.agent.as_deref());
@@ -65,7 +73,7 @@ pub(in crate::cli::commands) fn report_placement(ctx: &Context, decision: &Decis
         }))
         .collect::<Vec<_>>()
         .join("\n");
-    ctx.emit(&text, decision)
+    ctx.emit(&text, Started::Placement(decision.clone()))
 }
 
 fn placed(decision: &Decision) -> String {

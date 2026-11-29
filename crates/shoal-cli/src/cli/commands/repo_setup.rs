@@ -1,4 +1,5 @@
 //! `shoal repo setup`.
+use crate::cli::{args::repository::RepoSetupArgs, context::CommandContext};
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -33,8 +34,13 @@ pub(super) struct Options {
     pub args: Vec<OsString>,
 }
 
+impl crate::cli::leaf::LeafCommand for RepoSetupArgs {
+    const PATH: &'static [&'static str] = &["repo", "setup"];
+    type Output = crate::client::output::starts::Start;
+}
+
 pub(super) async fn start(
-    ctx: &Context,
+    ctx: &CommandContext<RepoSetupArgs>,
     repository: Option<String>,
     options: Options,
 ) -> Result<i32> {

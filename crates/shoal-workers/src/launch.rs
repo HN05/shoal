@@ -7,6 +7,7 @@ mod sessions;
 mod tracked;
 mod trust;
 
+use crate::{client::output::starts::Started, report::Report};
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -198,6 +199,7 @@ pub fn runs_its_own_way(agent: &Agent, settings: &Effective) -> bool {
 /// say, giving it the prompt the way it accepts one.
 pub async fn launch_agent(
     caller: Caller<'_>,
+    report: &impl Report<Started>,
     agent: Agent,
     space: HomeRecords,
     opening: Opening,
@@ -247,7 +249,7 @@ pub async fn launch_agent(
     let Some(detached) = integration.detached() else {
         return tracked::tracked(caller, integration, launch).await;
     };
-    let code = detached::start(caller, integration, detached, launch).await?;
+    let code = detached::start(caller, report, integration, detached, launch).await?;
     // A launch of its own returns once its agent has started.
     for record in &replaces {
         shoal_core::execution::recovery::consume(record)?;

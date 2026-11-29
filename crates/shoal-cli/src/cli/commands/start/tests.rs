@@ -14,9 +14,10 @@ fn start(args: &[&str]) -> StartArgs {
 #[tokio::test]
 async fn the_setup_mode_starts_only_with_its_own_commands() {
     let home = tempfile::tempdir().unwrap();
-    let ctx = Context::new(crate::paths::Paths::for_test(home.path()), true);
     for args in [&["--mode", "setup"][..], &["--mode", "setup", "--here"]] {
-        let error = run(&ctx, start(args)).await.unwrap_err().to_string();
+        let args = start(args);
+        let ctx = Context::new(crate::paths::Paths::for_test(home.path()), true).typed(&args);
+        let error = run(&ctx, args).await.unwrap_err().to_string();
         assert!(error.contains("shoal config setup"), "{error}");
     }
 }

@@ -1,4 +1,5 @@
 //! `shoal checkpoint` and `shoal restore --checkpoint`.
+use crate::cli::args::sessions::RestoreArgs;
 use crate::cli::ui::Acting;
 use anyhow::{Context as _, Result, ensure};
 use shoal_refs::BranchName;
@@ -45,7 +46,7 @@ pub(in crate::cli::commands) async fn checkpoint(
 }
 
 pub(super) async fn run(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     spaces: Vec<SpaceSelector>,
     checkpoint: Option<CheckpointNumber>,
 ) -> Result<i32> {
@@ -71,11 +72,11 @@ pub(in crate::cli::commands) fn returning() -> Acting {
     Acting::request(|space| recovery::restore_checkpoint(space, CheckpointNumber::new(1)))
 }
 
-async fn choose(ctx: &Context, workspace: SpaceSelector) -> Result<i32> {
+async fn choose(ctx: &CommandContext<RestoreArgs>, workspace: SpaceSelector) -> Result<i32> {
     let checkpoints =
         (list(ctx, &workspace).await?).with_context(|| format!("no workspace {workspace}"))?;
     if checkpoints.is_empty() || !ctx.interactive() {
-        ctx.show(&checkpoints, |checkpoints| print_checkpoints(checkpoints))?;
+        ctx.show(checkpoints, |checkpoints| print_checkpoints(checkpoints))?;
         return Ok(0);
     }
     let entries = checkpoints
@@ -96,7 +97,7 @@ async fn list(ctx: &Context, workspace: &SpaceSelector) -> Result<Option<Vec<Che
 }
 
 async fn restore(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     workspace: SpaceSelector,
     checkpoint: CheckpointNumber,
 ) -> Result<i32> {
@@ -118,7 +119,7 @@ async fn restore(
             restored.checkpoint.number,
             restored.replaced.number
         ),
-        &restored,
+        restored,
     )?;
     Ok(0)
 }

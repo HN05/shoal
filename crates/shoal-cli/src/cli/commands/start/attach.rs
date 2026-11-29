@@ -1,11 +1,12 @@
 //! Sending a start whose agent runs in its caller, and the place worker that
 //! carries out its plan; [`shoal_workers::starts`] runs them.
+use crate::cli::context::{CommandContext, Context};
 use anyhow::Result;
 use shoal_workers::starts::{self, Placed};
 
 use super::placement::{self, Attach};
 use crate::{
-    cli::{commands::links, commands::preparation, context::Context},
+    cli::{commands::links, commands::preparation},
     config::Effective,
 };
 use shoal_protocol::hub::placement::Decision;
@@ -14,8 +15,8 @@ use shoal_protocol::protocol::{Launched, Started};
 
 /// An `issue_linked` workspace's own issue prompts the agent where the launch
 /// names nothing to start on.
-pub(in crate::cli::commands) async fn place(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn place<C: super::Starts>(
+    ctx: &CommandContext<C>,
     mut launch: Launch,
     issue_linked: bool,
     settings: &Effective,
@@ -40,8 +41,8 @@ pub(in crate::cli::commands) async fn place(
 
 /// The agent runs in this caller as `attach` says, unless the hub placed the
 /// start on another machine, which runs it there.
-pub(in crate::cli::commands) async fn send(
-    ctx: &Context,
+pub(in crate::cli::commands) async fn send<C: super::Starts>(
+    ctx: &CommandContext<C>,
     launch: Launch,
     (wait, agent): (bool, Option<crate::agent::Agent>),
     attach: Option<(Attach, &Effective)>,
@@ -72,8 +73,8 @@ pub(super) async fn launch_claimed(ctx: &Context, launch: Launch) -> Result<Laun
 
 /// A workspace's agent runs here once its preparation ends, unless it waits for
 /// other work or disk space, which leaves the agent to the queue.
-async fn run_here(
-    ctx: &Context,
+async fn run_here<C: super::Starts>(
+    ctx: &CommandContext<C>,
     launched: Launched,
     attach: (Attach, &Effective),
     agent: Option<crate::agent::Agent>,
@@ -94,14 +95,17 @@ async fn run_here(
 
 /// The terminal attaches to the agent the other machine started detached, as
 /// `--machine` with `--here` does. Only a terminal's launch goes there.
-async fn attach_elsewhere(ctx: &Context, mut launched: Launched) -> Result<i32> {
+async fn attach_elsewhere<C: super::Starts>(
+    ctx: &CommandContext<C>,
+    mut launched: Launched,
+) -> Result<i32> {
     let placement = launched.placement.take();
     with_placement(ctx, placement, super::shown::attach_launched(ctx, launched)).await
 }
 
 /// JSON puts the placement inside a chat's launch.
-async fn report_detached(
-    ctx: &Context,
+async fn report_detached<C: super::Starts>(
+    ctx: &CommandContext<C>,
     launched: Launched,
     (wait, agent): (bool, Option<crate::agent::Agent>),
 ) -> Result<i32> {
@@ -118,8 +122,8 @@ async fn report_detached(
 /// Text reports the machine the hub placed the start on before `start`, which
 /// may give the agent the terminal. JSON reports it after, so a start's first
 /// document stays its space.
-async fn with_placement(
-    ctx: &Context,
+async fn with_placement<C: super::Starts>(
+    ctx: &CommandContext<C>,
     placement: Option<Decision>,
     start: impl Future<Output = Result<i32>>,
 ) -> Result<i32> {

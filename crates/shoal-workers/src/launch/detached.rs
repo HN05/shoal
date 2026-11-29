@@ -1,6 +1,7 @@
 //! Agent sessions that run detached from any terminal, in an app such as
 //! Happy. The [`App`] says what it runs and delivers its first message.
 use crate::paths::StateFiles;
+use crate::{client::output::starts::Started, report::Report};
 use shoal_refs::BranchName;
 use std::{
     ffi::OsString,
@@ -19,7 +20,6 @@ use crate::{
         AgentHome, Integration,
         detached::{App, Delivered, Prepared, Session, model_args},
     },
-    client::output,
     config::Effective,
     hosting::Caller,
     model::Space,
@@ -34,6 +34,7 @@ use shoal_protocol::protocol::{DetachedRun, Launched};
 /// state.
 pub(super) async fn start(
     caller: Caller<'_>,
+    report: &impl Report<Started>,
     integration: &dyn Integration,
     app: &dyn App,
     launch: Launch,
@@ -90,7 +91,7 @@ pub(super) async fn start(
     )
     .await?;
     let (launch, delivered) = deliver_first_message(execution, prepared).await?;
-    report_session(caller, app, home, &launch, delivered)?;
+    report_session(report, app, home, &launch, delivered)?;
     Ok(0)
 }
 
@@ -160,7 +161,7 @@ async fn deliver_first_message(
 /// Report the session `launch` started at `home`, with what `delivered`
 /// says of its first message.
 fn report_session(
-    caller: Caller<'_>,
+    report: &impl Report<Started>,
     app: &dyn App,
     home: AgentHome<'_>,
     launch: &DetachedLaunch,
@@ -171,7 +172,7 @@ fn report_session(
         AgentHome::Chat { chat, .. } => chat.clone(),
     };
     let name = space.name.clone();
-    let report = Launched {
+    let launched = Launched {
         space: Box::new(space),
         entry: None,
         warnings: Vec::new(),
@@ -195,8 +196,7 @@ fn report_session(
         launch.log.display(),
         delivered.note,
     );
-    shoal_core::outln!("{}", output::line(caller.json, &message, &report)?);
-    Ok(())
+    report.report(&message, launched.into())
 }
 
 /// Where a session of agent `name` keeps its files: under its space's

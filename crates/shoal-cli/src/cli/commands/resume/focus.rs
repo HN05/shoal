@@ -1,11 +1,16 @@
 //! `--focus`: resuming one space's agent in this terminal.
+use super::Resumes;
+use crate::cli::context::CommandContext;
 use anyhow::{Result, bail};
 
 use super::{Options, Resuming, failed_starts, reports};
-use crate::cli::context::Context;
 use crate::client::output::resume::Queued;
 
-pub(super) async fn here(ctx: &Context, resuming: Resuming, options: Options) -> Result<i32> {
+pub(super) async fn here<C: Resumes>(
+    ctx: &CommandContext<C>,
+    resuming: Resuming,
+    options: Options,
+) -> Result<i32> {
     let [space] = resuming.spaces.as_slice() else {
         bail!("--focus resumes the agent of one space");
     };

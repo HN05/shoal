@@ -1,4 +1,5 @@
 //! `shoal contribute`.
+use crate::cli::context::CommandContext;
 use anyhow::Result;
 
 use crate::{
@@ -16,7 +17,15 @@ use crate::{
     model::Repository,
 };
 
-pub(super) async fn contribute(ctx: &Context, args: ContributeArgs) -> Result<i32> {
+impl crate::cli::leaf::LeafCommand for ContributeArgs {
+    const PATH: &'static [&'static str] = &["contribute"];
+    type Output = crate::client::output::starts::Start;
+}
+
+pub(super) async fn contribute(
+    ctx: &CommandContext<ContributeArgs>,
+    args: ContributeArgs,
+) -> Result<i32> {
     let ContributeArgs {
         here,
         focus,

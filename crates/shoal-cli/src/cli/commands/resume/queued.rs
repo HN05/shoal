@@ -1,5 +1,6 @@
 //! A queued restore the daemon started: the restored agent takes over the
 //! entry's slot.
+use crate::cli::{args::sessions::ResumeArgs, context::CommandContext};
 use anyhow::{Result, ensure};
 use shoal_workers::hosting;
 
@@ -12,7 +13,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 pub async fn start_entry(
-    ctx: &Context,
+    ctx: &CommandContext<ResumeArgs>,
     targets: SpaceTargets,
     execution: Option<ExecutionId>,
     entry: shoal_ids::queue_entry_ids::QueueEntryId,

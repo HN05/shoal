@@ -113,15 +113,6 @@ impl Context {
     pub fn emit_styled(&self, style: Style, message: &str, value: impl Output) -> Result<()> {
         self.emit(&Palette::stdout(self.json).paint(style, message), value)
     }
-
-    pub fn show<T: Output>(&self, value: &T, text: impl FnOnce(&T)) -> Result<()> {
-        if self.json {
-            outln!("{}", output::json(value)?);
-        } else {
-            text(value);
-        }
-        Ok(())
-    }
 }
 
 /// `" (detail)"`-style suffix for an optional field, empty when absent.

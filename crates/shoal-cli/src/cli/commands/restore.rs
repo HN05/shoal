@@ -1,12 +1,17 @@
 //! `shoal restore`.
+use crate::cli::{args::sessions::RestoreArgs, context::CommandContext};
 use anyhow::{Result, ensure};
 
 use super::resume;
-use crate::cli::context::Context;
 use crate::client::output::{restore::Reopened, resume::Queued};
 use crate::model::RemovedSpace;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::space_names::SpaceSelector;
+
+impl crate::cli::leaf::LeafCommand for RestoreArgs {
+    const PATH: &'static [&'static str] = &["restore"];
+    type Output = crate::client::output::restore::Restored;
+}
 
 pub(super) enum Action {
     /// Return the workspace to this checkpoint, or to one picked.
@@ -16,7 +21,11 @@ pub(super) enum Action {
     Reopen { resume: Option<resume::Options> },
 }
 
-pub(super) async fn run(ctx: &Context, spaces: Vec<SpaceSelector>, action: Action) -> Result<i32> {
+pub(super) async fn run(
+    ctx: &CommandContext<RestoreArgs>,
+    spaces: Vec<SpaceSelector>,
+    action: Action,
+) -> Result<i32> {
     match action {
         Action::Checkpoint(checkpoint) => checkpoints::run(ctx, spaces, checkpoint).await,
         Action::Reopen { resume } => match targets::removed(ctx, spaces).await? {
@@ -28,7 +37,7 @@ pub(super) async fn run(ctx: &Context, spaces: Vec<SpaceSelector>, action: Actio
 
 /// An error once one opened names those opened before it.
 async fn reopen(
-    ctx: &Context,
+    ctx: &CommandContext<RestoreArgs>,
     removed: Vec<RemovedSpace>,
     resume: Option<resume::Options>,
 ) -> Result<i32> {
@@ -47,7 +56,7 @@ async fn reopen(
     resumed.map_err(|error| reopening.explain(error))
 }
 
-fn report_reopened(ctx: &Context, reopened: Vec<Reopened>) -> Result<i32> {
+fn report_reopened(ctx: &CommandContext<RestoreArgs>, reopened: Vec<Reopened>) -> Result<i32> {
     let reopened = Queued {
         reopened,
         ..Queued::default()

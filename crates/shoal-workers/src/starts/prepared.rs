@@ -181,9 +181,7 @@ pub async fn unprepared(
 /// for it, which hosts the workspace; the caller's own terminal gets its
 /// shell back.
 pub async fn shell_in(starting: &impl Starting, workspace: &Workspace) -> Result<i32> {
-    if starting.json() {
-        shoal_core::outln!("{}", crate::client::output::json(workspace)?);
-    }
+    starting.report_json(workspace.clone().into())?;
     let caller = starting.caller();
     let owner = Owner::Workspace(&workspace.id);
     hosting::host_space(caller, owner, false, workspace.name.as_str()).await?;

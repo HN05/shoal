@@ -4,7 +4,8 @@ use anyhow::{Result, bail};
 use crate::{
     cli::{
         commands::{queued_agents, sessions},
-        context::Context,
+        context::{CommandContext, Context},
+        leaf::Prints,
     },
     model::QueueEntry,
 };
@@ -23,7 +24,10 @@ pub(super) async fn require_session(ctx: &Context, selector: &str) -> Result<()>
     }
 }
 
-pub(super) async fn started(ctx: &Context, entry: &QueueEntry) -> Result<i32> {
+pub(super) async fn started<C: Prints<QueueEntry>>(
+    ctx: &CommandContext<C>,
+    entry: &QueueEntry,
+) -> Result<i32> {
     let (workspace, session) =
         shoal_workers::attach::entry_session(&ctx.paths, entry, None).await?;
     sessions::attach(ctx, Some(SpaceSelector::id(&workspace)), Some(session)).await
