@@ -1,5 +1,5 @@
 use super::*;
-use crate::config::machine::KeepAwake;
+use shoal_protocol::keep_awake::KeepAwake;
 
 fn message(error: Error) -> String {
     error.to_string()

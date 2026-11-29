@@ -4,9 +4,8 @@
 use std::{collections::HashSet, time::Duration};
 
 use anyhow::Result;
-use shoal_core::config::machine::KeepAwake;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::packages::Leaving;
+use shoal_protocol::{hub::packages::Leaving, keep_awake::KeepAwake};
 use tokio::{sync::watch, time::Instant};
 
 use crate::{

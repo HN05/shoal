@@ -27,6 +27,7 @@ pub mod files;
 pub mod hub;
 pub mod integrations;
 pub mod item_numbers;
+pub mod keep_awake;
 pub mod launches;
 pub mod links;
 pub mod list_status;

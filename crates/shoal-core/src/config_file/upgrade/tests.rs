@@ -1,6 +1,7 @@
 use super::*;
-use crate::config::{Config, Shared, machine::KeepAwake};
+use crate::config::{Config, Shared};
 use crate::paths::Paths;
+use shoal_protocol::keep_awake::KeepAwake;
 
 #[test]
 fn a_boolean_keep_awake_becomes_its_level_keeping_the_comment() {

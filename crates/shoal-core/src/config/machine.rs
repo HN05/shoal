@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
+use shoal_protocol::keep_awake::KeepAwake;
+
 use super::{
     forges,
     memory_limit::{self, MemoryLimitSetting},
@@ -21,47 +23,12 @@ shoal_states::states! {
     }
 }
 
-shoal_states::states! {
-    #[derive(Default)]
-    KeepAwake: Variants {
-        #[default]
-        Off => "off",
-        Handover => "handover",
-        Finish => "finish",
-        On => "on",
-    }
-}
-
-impl KeepAwake {
-    pub fn stops_when_away(self) -> bool {
-        matches!(self, Self::Handover | Self::Finish)
-    }
-
-    /// A level by its name, refusing any other value with the names it takes.
-    fn deserialize<'de, D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let name = String::deserialize(deserializer).ok();
-        let level = Self::ALL
-            .iter()
-            .find(|level| Some(level.as_str()) == name.as_deref());
-        level.copied().ok_or_else(|| {
-            let names: Vec<String> = Self::ALL
-                .iter()
-                .map(|level| format!("\"{level}\""))
-                .collect();
-            serde::de::Error::custom(format!("keep_awake takes {}", names.join(", ")))
-        })
-    }
-}
-
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Machine {
     pub(crate) root_dir: Option<PathBuf>,
     pub(crate) load: overload::Load,
-    #[serde(deserialize_with = "KeepAwake::deserialize")]
+    #[serde(deserialize_with = "KeepAwake::deserialize_named")]
     pub keep_awake: KeepAwake,
     pub availability: shoal_protocol::hub::availability::AvailabilitySetting,
     pub max_heavy_agents: MachineLimit,

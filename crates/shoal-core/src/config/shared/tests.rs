@@ -1,11 +1,11 @@
 use super::*;
 use crate::config::{
     MachineLimit,
-    machine::KeepAwake,
     repo::{ConfigLayer, ConfigLayers},
     resolve::Stack,
 };
 use crate::test_support::write_beside_global_config;
+use shoal_protocol::keep_awake::KeepAwake;
 
 /// A temporary home whose global files hold `own` and `shared`.
 fn home(own: &str, shared: &str) -> (tempfile::TempDir, Paths) {

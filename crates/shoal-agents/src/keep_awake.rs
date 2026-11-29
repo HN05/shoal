@@ -5,8 +5,9 @@ use std::{process::Stdio, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
 use rusqlite::Connection;
-use shoal_core::config::{Config, machine::KeepAwake};
+use shoal_core::config::Config;
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_protocol::keep_awake::KeepAwake;
 use shoal_store::tree::OwnAgents;
 use tokio::{
     io::AsyncReadExt,

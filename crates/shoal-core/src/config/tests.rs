@@ -1,6 +1,6 @@
 use super::*;
-use crate::config::machine::KeepAwake;
 use crate::test_support::write_beside_global_config;
+use shoal_protocol::keep_awake::KeepAwake;
 
 const TEMPLATE: &str = include_str!("../../configs/default.toml");
 
