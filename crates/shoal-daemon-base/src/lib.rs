@@ -1,4 +1,8 @@
 //! The daemon code that more than one of its subsystems uses.
+// The interfaces declared here name `Absent` by the path `#[interface]` gives
+// it in every other crate.
+extern crate self as shoal_daemon_base;
+
 use shoal_core::{config, git, refusal};
 use shoal_forge_types as forge;
 use shoal_protocol::{model, protocol, state, time};

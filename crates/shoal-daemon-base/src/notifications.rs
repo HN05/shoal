@@ -8,6 +8,7 @@ use anyhow::Result;
 use rusqlite::params;
 
 use futures_util::future::BoxFuture;
+use shoal_interface_derive::interface;
 use tokio::sync::watch;
 
 pub use crate::alerts::About;
@@ -135,6 +136,7 @@ pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> Result<b
 
 /// What tells a space's coordinator, the agent of the nearest space above
 /// it with one, about an event that would otherwise reach the user.
+#[interface]
 pub trait Coordinators: Send + Sync {
     /// Queue `alert` for the coordinator of the space it names; `for_user`
     /// says the user would receive it without one, which the user then does

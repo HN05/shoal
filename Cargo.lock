@@ -2990,6 +2990,7 @@ dependencies = [
  "shoal-forge",
  "shoal-forge-types",
  "shoal-ids",
+ "shoal-interface-derive",
  "shoal-protocol",
  "shoal-schedule",
  "shoal-store",

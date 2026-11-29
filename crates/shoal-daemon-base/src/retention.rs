@@ -5,9 +5,11 @@ use shoal_ids::repository_ids::RepositoryId;
 use std::{collections::HashMap, time::Duration};
 
 use futures_util::future::BoxFuture;
+use shoal_interface_derive::interface;
 
 /// The retention of each repository, which the daemon reads from its
 /// settings.
+#[interface]
 pub trait Retention: Send + Sync {
     /// The retention of what Shoal keeps about `repository`, or about a
     /// chat without one and Shoal itself.
