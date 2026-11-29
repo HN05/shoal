@@ -4,6 +4,7 @@ use shoal_daemon_base::callers::{Access, Caller};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow};
+use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     hub::{
         Member,
@@ -232,6 +233,23 @@ impl Hub {
             return Ok(None);
         };
         Ok(kept_elsewhere(&directory, &own, selector, keeps))
+    }
+
+    /// The answer the joined machine `machine` gives `operation` from
+    /// `caller`, as [`Self::ask_machine`]; it fails at once while the hub
+    /// lists no such machine.
+    pub async fn ask_member(
+        &self,
+        daemon: &dyn Daemon,
+        machine: &MemberId,
+        operation: Operation,
+        caller: Option<&Caller>,
+    ) -> Result<Body> {
+        let directory = self.hub_directory(daemon).await?;
+        let member = (directory.as_ref())
+            .and_then(|(_, directory)| directory.machine(machine).cloned())
+            .ok_or_else(|| anyhow!("the hub lists no machine {machine}"))?;
+        self.ask_machine(daemon, &member, operation, caller).await
     }
 
     /// The answer `machine` gives `operation` from `caller`, which this

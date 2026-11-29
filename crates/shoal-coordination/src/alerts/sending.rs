@@ -6,7 +6,7 @@ use shoal_store::Write;
 
 use super::{About, Alert, NewAlert, Reader, Recipients, Route, Sender, Sent};
 use crate::{model::Space, repository::Selector, scope::Caller};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::{
     alerts::{AlertKind, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
@@ -318,10 +318,7 @@ impl Coordination {
                 seq,
                 machine: Some(machine),
             }) => {
-                let relay = daemon.relay();
-                return relay
-                    .withdraw_elsewhere(&machine, id, Some(seq), caller)
-                    .await;
+                return withdraw_elsewhere(daemon, &machine, id, Some(seq), caller).await;
             }
             Some(ShownAlert { seq, machine: None }) => Some(seq),
             None => None,
@@ -341,6 +338,32 @@ impl Coordination {
         };
         self.store.write(move |tx| withdrawn.delete(tx)).await
     }
+}
+
+/// Withdraw the alert `id` that the machine `machine` keeps, the one at
+/// `seq` when it names one, as `caller`, on that machine.
+async fn withdraw_elsewhere(
+    daemon: &dyn Daemon,
+    machine: &MemberId,
+    id: i64,
+    seq: Option<i64>,
+    caller: Option<&Caller>,
+) -> Result<Alert> {
+    // The alert is that machine's own there.
+    let shown = seq.map(|seq| ShownAlert { seq, machine: None });
+    let withdraw = AlertMethod::WithdrawAlert {
+        id,
+        shown,
+        space: None,
+        from: None,
+    };
+    let operation = Operation::Alert(withdraw);
+    Alert::try_from(
+        daemon
+            .relay()
+            .ask_member(machine, operation, caller)
+            .await?,
+    )
 }
 
 /// The message `message` the space `about` sends with Shoal's copies
@@ -387,9 +410,7 @@ impl Coordination {
             !alert.read,
             "alert {id} was already read; send a correction with shoal send"
         );
-        daemon
-            .relay()
-            .withdraw_elsewhere(&machine.id, id, None, caller)
+        withdraw_elsewhere(daemon, &machine.id, id, None, caller)
             .await
             .map(Some)
     }

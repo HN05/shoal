@@ -17,7 +17,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::alerts::{Alert, AlertKind, MarkedAlert};
+use shoal_protocol::alerts::{AlertKind, MarkedAlert};
 use shoal_protocol::approvals::{ApprovalRequest, ProposalDecision};
 use shoal_protocol::config::permissions::Permissions;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
@@ -402,14 +402,13 @@ impl Relay for Manager {
         Box::pin(self.hub.mark_alerts(self, machine, marks))
     }
 
-    fn withdraw_elsewhere<'a>(
+    fn ask_member<'a>(
         &'a self,
         machine: &'a MemberId,
-        id: i64,
-        seq: Option<i64>,
+        operation: Operation,
         caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Alert>> {
-        Box::pin(self.hub.withdraw_elsewhere(self, machine, id, seq, caller))
+    ) -> BoxFuture<'a, Result<Body>> {
+        Box::pin(self.hub.ask_member(self, machine, operation, caller))
     }
 }
 

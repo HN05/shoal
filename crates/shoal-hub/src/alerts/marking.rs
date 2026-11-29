@@ -1,15 +1,10 @@
-//! What a machine does to another machine's alerts to the user: reading,
-//! clearing and withdrawing them.
-use anyhow::{Result, anyhow};
-use shoal_daemon_base::callers::Caller;
+//! What a machine does to another machine's alerts to the user: reading
+//! and clearing them.
+use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::{
-    alerts::{Alert, ShownAlert},
-    hub::{
-        alerts::AlertMarks,
-        link::{Call, Reply},
-    },
-    protocol::{AlertMethod, Body, Operation},
+use shoal_protocol::hub::{
+    alerts::AlertMarks,
+    link::{Call, Reply},
 };
 
 use super::copies;
@@ -61,39 +56,5 @@ impl Hub {
             });
         }
         Ok(())
-    }
-
-    /// Withdraw the alert `id` to the user that the machine `machine`
-    /// keeps, the one at `seq` when it names one, as `caller`, which that
-    /// machine checks sent it: there at once, and failing at once, naming
-    /// that machine, while it is offline.
-    pub async fn withdraw_elsewhere(
-        &self,
-        daemon: &dyn Daemon,
-        machine: &MemberId,
-        id: i64,
-        seq: Option<i64>,
-        caller: Option<&Caller>,
-    ) -> Result<Alert> {
-        let view = self.hub_view(daemon, None).await?;
-        let member = (view.as_ref())
-            .and_then(|view| view.directory.machine(machine).cloned())
-            .ok_or_else(|| anyhow!("the hub lists no machine {machine}, which kept alert {id}"))?;
-        // The alert is that machine's own there.
-        let shown = seq.map(|seq| ShownAlert { seq, machine: None });
-        let withdraw = AlertMethod::WithdrawAlert {
-            id,
-            shown,
-            space: None,
-            from: None,
-        };
-        let operation = Operation::Alert(withdraw);
-        match self.ask_machine(daemon, &member, operation, caller).await? {
-            Body::Alert(alert) => Ok(alert),
-            body => Err(anyhow!(
-                "machine {} answered with an unexpected {body:?}",
-                member.name
-            )),
-        }
     }
 }

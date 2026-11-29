@@ -16,7 +16,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_interface_derive::interface;
 use shoal_protocol::alerts::AlertKind;
-use shoal_protocol::alerts::{Alert, MarkedAlert};
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::approvals::ProposalDecision;
 use shoal_protocol::config::permissions::Permissions;
@@ -306,16 +306,15 @@ pub trait Relay: Send + Sync {
         marks: AlertMarks,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Withdraw the alert `id` to the user that the machine `machine`
-    /// keeps, the one at `seq` when it names one, as `caller`, on that
-    /// machine.
-    fn withdraw_elsewhere<'a>(
+    /// Send `operation` from `caller` to the joined machine `machine`, by
+    /// its ID; its answer, or a failure at once while that machine is
+    /// offline or the hub lists none.
+    fn ask_member<'a>(
         &'a self,
         machine: &'a MemberId,
-        id: i64,
-        seq: Option<i64>,
+        operation: Operation,
         caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Alert>>;
+    ) -> BoxFuture<'a, Result<Body>>;
 }
 
 /// An event about a space passed up to a machine above.
