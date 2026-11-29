@@ -220,3 +220,19 @@ fn placement_reads_every_run_of_its_window_beside_the_estimate_s() {
         Some(&Duration::from_secs(30 * 600))
     );
 }
+
+/// Keys as the runs table keeps them, one of each kind.
+pub(super) fn keys() -> Vec<StoredKey> {
+    let keys = serde_json::json!([
+        ["ci.yml", "rust"],
+        {"named": "test"},
+        {"argv": ["cargo", "nextest", "run", "-E", "test(a)"]},
+        "seed",
+    ]);
+    serde_json::from_value(keys).unwrap()
+}
+
+/// Families as the runs table keeps them.
+pub(super) fn families() -> Vec<Vec<String>> {
+    vec![vec!["cargo".into(), "nextest".into(), "run".into()]]
+}

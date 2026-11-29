@@ -6,9 +6,12 @@ use std::{collections::HashMap, time::Duration};
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::runs::CommandKey;
 use shoal_schedule::placement::snapshot::DEMAND_WINDOW;
+use shoal_store::records::Json;
 
 use crate::time::UnixTime;
 
@@ -33,6 +36,19 @@ pub const MEDIAN_WINDOW: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// How long a key's runs are kept after its latest one ended.
 const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
+shoal_store::stored_record! {
+    /// A run's key as the runs table keeps it, within the kind its row
+    /// names.
+    KeyRecord(StoredKey) in run_usage.key;
+    samples = tests::keys();
+}
+
+shoal_store::stored_record! {
+    /// The family of a `shoal run` command's key, the words its runs share.
+    FamilyRecord(Vec<String>) in run_usage.family;
+    samples = tests::families();
+}
+
 /// What tells runs apart whose peaks one estimate reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunKey {
@@ -54,24 +70,40 @@ impl RunKey {
         }
     }
 
-    /// The text the runs table records it as, within its kind.
-    fn text(&self) -> String {
-        match self {
-            Self::CiJob { workflow, name } => serde_json::json!([workflow, name]).to_string(),
-            Self::Command(key) => serde_json::to_string(key).expect("a command key serializes"),
-            Self::SeedBuild => serde_json::json!("seed").to_string(),
-        }
+    /// The key the runs table records it as, within its kind.
+    fn stored(&self) -> Json<KeyRecord> {
+        Json::new(match self {
+            Self::CiJob { workflow, name } => StoredKey::CiJob(workflow.clone(), name.clone()),
+            Self::Command(key) => StoredKey::Command(key.clone()),
+            Self::SeedBuild => StoredKey::SeedBuild(Seed::Seed),
+        })
     }
 
-    /// The text the runs table records a command's family as, none for
-    /// other keys and configured commands.
-    fn family(&self) -> Option<String> {
+    /// The family the runs table records a command as, none for other keys
+    /// and configured commands.
+    fn family(&self) -> Option<Json<FamilyRecord>> {
         let Self::Command(key) = self else {
             return None;
         };
-        let family = key.family()?;
-        Some(serde_json::to_string(family).expect("a command's family serializes"))
+        Some(Json::new(key.family()?.to_vec()))
     }
+}
+
+/// A [`RunKey`] as the runs table keeps it, without the kind its row names.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum StoredKey {
+    /// A CI job's workflow and name.
+    CiJob(String, String),
+    Command(CommandKey),
+    SeedBuild(Seed),
+}
+
+/// The one key of the seed build.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Seed {
+    Seed,
 }
 
 /// What a run used.
@@ -103,7 +135,7 @@ pub fn record_run(
         params![
             repository,
             key.kind(),
-            key.text(),
+            key.stored(),
             key.family(),
             run.ended_at,
             i64::try_from(run.peak_memory).unwrap_or(i64::MAX),
@@ -238,7 +270,7 @@ fn whole_peaks(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Resu
          ORDER BY ended_at DESC, rowid DESC LIMIT ?4"
     ))?;
     let rows = statement.query_map(
-        params![repository, key.kind(), key.text(), WHOLE_RUNS],
+        params![repository, key.kind(), key.stored(), WHOLE_RUNS],
         |row| Ok(counted_peak(row.get(0)?, row.get(1)?)),
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -254,7 +286,7 @@ fn counted_peak(peak: i64, oom_killed: bool) -> f64 {
 fn highest_peak(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Option<u64>> {
     let peak: Option<i64> = db.query_row(
         &format!("SELECT max(peak_memory) FROM run_usage WHERE {KEY}"),
-        params![repository, key.kind(), key.text()],
+        params![repository, key.kind(), key.stored()],
         |row| row.get(0),
     )?;
     Ok(peak.and_then(|peak| u64::try_from(peak).ok()))
@@ -292,7 +324,7 @@ fn forget_unread_runs(
         params![
             repository,
             key.kind(),
-            key.text(),
+            key.stored(),
             WHOLE_RUNS,
             median_since,
             demand_since
