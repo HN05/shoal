@@ -295,3 +295,21 @@ async fn a_file_conflicts_with_a_directory_of_its_name() {
     change(&younger, "foo/bar", "a directory's file\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);
 }
+
+#[tokio::test]
+async fn of_two_started_in_the_same_second_exactly_one_stacks() {
+    let Pair {
+        fixture,
+        older,
+        younger,
+    } = pair(ON).await;
+    set_started_at(&fixture, &older, 2_000_000_000).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    check(&fixture).await;
+    let stacks = [reported(&fixture, &older), reported(&fixture, &younger)]
+        .iter()
+        .filter(|messages| messages[0].contains("This workspace started later"))
+        .count();
+    assert_eq!(stacks, 1);
+}

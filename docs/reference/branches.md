@@ -398,7 +398,9 @@ Conflicts with space 37 (Pin stored JSON), branch 3814-pin-json, PR https://git.
 ```
 
 The workspace started later stacks on the other or stops until it merges, as
-its agent decides; Shoal changes no branch. A commit on either side that leaves
+its agent decides; Shoal changes no branch. When the other runs on another
+machine, the update says to rebase onto its pushed branch, since
+`shoal branch base set` names only this machine's workspaces. A commit on either side that leaves
 the pair conflicting reports it again, and one that resolves it reports
 nothing.
 

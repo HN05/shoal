@@ -7,7 +7,7 @@ use shoal_daemon_base::{
 
 use super::{
     Found,
-    sides::{Pair, Side},
+    sides::{Pair, Side, Unfinished},
 };
 use crate::{Spaces, daemon::Daemon};
 
@@ -66,23 +66,32 @@ fn conflict(other: &Side, found: &Found) -> String {
 }
 
 /// What the pair's younger side does: stack on the older one, or stop
-/// until it merges. A side started at the same time as the other counts as
-/// the younger, so each of two such sides hears what to do.
+/// until it merges. Only a workspace here records its base, so a side whose
+/// other side runs elsewhere rebases onto its pushed branch instead.
 fn suggestion(pair: &Pair<'_>) -> String {
     let (side, other) = (&pair.side.workspace, &pair.other.workspace);
     let number = other.number;
-    if side.branch.started_at < other.branch.started_at {
+    if !younger(side, other) {
         return format!(
             "Space {number} started later, so its agent stacks it on this workspace or stops until this one merges"
         );
     }
-    let onto = match pair.other.here {
-        true => other.branch.branch.to_string(),
-        false => format!("origin/{}", other.branch.branch),
-    };
-    format!(
-        "This workspace started later: stack it on space {number} with `shoal branch base set {number}` and rebase onto {onto}, or stop until space {number} merges"
-    )
+    let branch = &other.branch.branch;
+    match pair.other.here {
+        true => format!(
+            "This workspace started later: stack it on space {number} with `shoal branch base set {number}` and rebase onto {branch}, or stop until space {number} merges"
+        ),
+        false => format!(
+            "This workspace started later: rebase it onto origin/{branch} to build on space {number}, which runs on another machine, or stop until space {number} merges"
+        ),
+    }
+}
+
+/// Whether `side` started after `other`. Of two started in the same second,
+/// the one with the greater ID counts as younger, so exactly one of them
+/// stacks or waits.
+fn younger(side: &Unfinished, other: &Unfinished) -> bool {
+    (side.branch.started_at, &side.id) > (other.branch.started_at, &other.id)
 }
 
 /// The first of `files`, and how many more there are.

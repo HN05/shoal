@@ -262,7 +262,12 @@ merged.
 
 A conflict goes to each side's agent as [links](links.md#merge-conflicts)
 says. The workspace started later stacks on the other, or stops until the
-other merges. Its agent decides: Shoal changes no branch.
+other merges. Of two started in the same second, the one with the greater ID
+counts as later, so exactly one of them yields. Its agent decides: Shoal
+changes no branch.
+
+Only this machine's workspaces record a base, so a workspace whose older side
+runs elsewhere is told to rebase onto that side's pushed branch instead.
 
 ## Merges
 
