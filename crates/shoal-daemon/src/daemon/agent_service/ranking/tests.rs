@@ -1,5 +1,5 @@
 use crate::forge::updates::SnapshotState;
-use shoal_forge::updates::WatchRecord;
+use shoal_forge::updates::{Snapshot, WatchRecord};
 use shoal_links::wait::{background::save_observation, cursor::save_cursor_record};
 use shoal_protocol::progress::Blocker;
 use shoal_store::test_support::seeds;
@@ -193,6 +193,41 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
     assert_eq!(edges, expected);
 }
 
+/// What a poll or a watch saw of an issue or PR labelled `labels`.
+fn item_labelled(labels: &[&str]) -> Snapshot {
+    let snapshot = serde_json::json!({
+        "comments": {}, "checks": {}, "conflict": null, "errors": {},
+        "details": {"title": "Item", "body": "", "labels": labels, "assignees": []},
+    });
+    serde_json::from_value(snapshot).unwrap()
+}
+
+/// Who saw an item's labels.
+#[derive(Clone, Copy)]
+enum Seen {
+    /// The space's background poll.
+    Polled,
+    /// The space's watch.
+    Watched,
+}
+
+/// Keep `labels` as what `seen` saw of the item at `url` for the space `id`.
+fn record_labels(
+    tx: &shoal_store::Write<'_>,
+    seen: Seen,
+    (id, url): (&SpaceId, &str),
+    labels: &[&str],
+) -> anyhow::Result<()> {
+    match seen {
+        Seen::Polled => save_observation(tx, id, url, &item_labelled(labels)),
+        Seen::Watched => {
+            let mut record = WatchRecord::default();
+            record.snapshot = item_labelled(labels);
+            save_cursor_record(tx, id, url, &record)
+        }
+    }
+}
+
 /// A watch's record of an item it last saw in `state`.
 fn watched(state: Option<SnapshotState>) -> WatchRecord {
     let mut record = WatchRecord::default();
@@ -289,12 +324,12 @@ const LABELS: &str = "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\n
      [priority.labels]\nurgent = 75\nlater = 25\n";
 
 /// Queue a launch in a new workspace `name` of `repo`, whose issue
-/// `number` is labelled `later` and `urgent` in the record of `table`.
+/// `number` is labelled `later` and `urgent` as `seen` saw it.
 async fn queue_labelled(
     manager: &Manager,
     repo: &crate::model::Repository,
     (name, number): (&str, u32),
-    table: &'static str,
+    seen: Seen,
 ) -> SpaceSelector {
     let workspace = create(manager, repo, name).await;
     let id = workspace.id.clone();
@@ -306,12 +341,7 @@ async fn queue_labelled(
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![id, url],
             )?;
-            let record = serde_json::json!({"details": {"labels": ["later", "urgent", "bug"]}});
-            db.execute(
-                &format!("INSERT INTO {table}(space_id,url,record) VALUES (?1,?2,?3)"),
-                params![id, url, record.to_string()],
-            )?;
-            Ok(())
+            record_labels(db, seen, (&id, &url), &["later", "urgent", "bug"])
         })
         .await
         .unwrap();
@@ -344,9 +374,9 @@ async fn a_space_without_a_priority_set_takes_the_highest_its_issues_labels_map_
     add(&manager, &repo, "running").await;
     // Labels as the background poll read them, as a watch read them, and
     // under a priority set on the space.
-    queue_labelled(&manager, &repo, ("polled", 1), "space_item_activity").await;
-    queue_labelled(&manager, &repo, ("watched", 2), "pr_activity").await;
-    let set = queue_labelled(&manager, &repo, ("set", 3), "space_item_activity").await;
+    queue_labelled(&manager, &repo, ("polled", 1), Seen::Polled).await;
+    queue_labelled(&manager, &repo, ("watched", 2), Seen::Watched).await;
+    let set = queue_labelled(&manager, &repo, ("set", 3), Seen::Polled).await;
     manager
         .spaces
         .set_priority(&*manager, None, &set, Priority::LOW)
@@ -382,11 +412,7 @@ async fn a_space_with_several_issues_takes_the_highest_any_of_their_labels_maps_
                     "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                     params![id, url],
                 )?;
-                let record = serde_json::json!({"details": {"labels": [label]}});
-                db.execute(
-                    "INSERT INTO space_item_activity(space_id,url,record) VALUES (?1,?2,?3)",
-                    params![id, url, record.to_string()],
-                )?;
+                record_labels(db, Seen::Polled, (&id, &url), &[label])?;
             }
             Ok(())
         })
@@ -411,8 +437,8 @@ async fn a_repository_whose_config_does_not_resolve_maps_no_labels_and_holds_up_
     let broken = register(&manager, &temp, "broken").await;
     manager.publish_config(global_config(LABELS));
     add(&manager, &repo, "running").await;
-    queue_labelled(&manager, &broken, ("broken", 1), "space_item_activity").await;
-    queue_labelled(&manager, &repo, ("labelled", 1), "space_item_activity").await;
+    queue_labelled(&manager, &broken, ("broken", 1), Seen::Polled).await;
+    queue_labelled(&manager, &repo, ("labelled", 1), Seen::Polled).await;
     std::fs::write(
         broken.path.join(".shoal.toml"),
         "[priority.labels]\nurgent = 101\n",
@@ -483,10 +509,11 @@ async fn assign_labelled(
     let id = workspace.id.clone();
     let issue_url = format!("https://forge.example/team/repo/issues/{number}");
     let pr_url = format!("https://forge.example/team/repo/pulls/{number}");
-    let labels = |labels: &[&str]| serde_json::json!({"details": {"labels": labels}}).to_string();
+    let owned =
+        |labels: &[&str]| -> Vec<String> { labels.iter().map(|&label| label.to_owned()).collect() };
     let records = [
-        (issue_url.clone(), labels(issue)),
-        (pr_url.clone(), labels(pr)),
+        (issue_url.clone(), owned(issue)),
+        (pr_url.clone(), owned(pr)),
     ];
     manager
         .store
@@ -499,11 +526,9 @@ async fn assign_labelled(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
                 params![id, serde_json::json!({"urls": [pr_url]}).to_string()],
             )?;
-            for (url, record) in records {
-                db.execute(
-                    "INSERT INTO space_item_activity(space_id,url,record) VALUES (?1,?2,?3)",
-                    params![id, url, record],
-                )?;
+            for (url, labels) in records {
+                let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                record_labels(db, Seen::Polled, (&id, &url), &labels)?;
             }
             Ok(())
         })
@@ -568,11 +593,7 @@ async fn a_launch_shares_the_areas_of_existing_workspaces_issues_and_prs() {
                 "INSERT INTO space_issue(space_id,url) VALUES (?1,?2)",
                 params![chat_id, chat_issue],
             )?;
-            let record = serde_json::json!({"details": {"labels": ["area/docs"]}});
-            db.execute(
-                "INSERT INTO space_item_activity(space_id,url,record) VALUES (?1,?2,?3)",
-                params![chat_id, chat_issue, record.to_string()],
-            )?;
+            record_labels(db, Seen::Polled, (&chat_id, chat_issue), &["area/docs"])?;
             Ok(())
         })
         .await
