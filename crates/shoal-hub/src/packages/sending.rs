@@ -95,7 +95,7 @@ impl Hub {
     /// `always_on` machine, so the next look sends it again; whether it
     /// could ask. What it sent of a space another machine took over stays,
     /// for the retirement that compares its copy with it.
-    async fn forget_packages_the_hub_lacks(&self, calls: &Calls) -> bool {
+    pub(super) async fn forget_packages_the_hub_lacks(&self, calls: &Calls) -> bool {
         let lacking = match calls.call(Call::PackagesLacking).await {
             Ok(Reply::PackagesLacking(lacking)) => lacking,
             Ok(reply) => {

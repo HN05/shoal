@@ -706,9 +706,9 @@ machine sends packages only as it announces one. The hub deletes them once it
 reports that it is not at risk, unless it went dark. A package of a space a
 [hand-over](#hand-over) sent stays, as do its later ones.
 
-Each time its link opens, and after any change of its availability, the machine
-asks the hub which of the spaces it lists under this machine lack a package,
-and sends those again.
+Each time its link opens, after any change of its availability and before it
+announces a sleep or a shutdown, the machine asks the hub which of the spaces
+it lists under this machine lack a package, and sends those again.
 
 The hub keeps one package per space in its state directory. It replaces a
 package only once the new one has arrived whole, and refuses one its machine

@@ -95,6 +95,11 @@ impl Hub {
         (gone, busy): (&HashSet<SpaceId>, &HashSet<SpaceId>),
     ) {
         let intermittent = self.member.has_availability(Availability::Intermittent);
+        // The packages it compares with may be gone from the hub since the
+        // packaging loop last asked.
+        if intermittent {
+            self.forget_packages_the_hub_lacks(calls).await;
+        }
         let noticed = self.send_dark_notice(daemon, calls, (intermittent, busy));
         let spaces = match noticed.await {
             Ok(spaces) => spaces,
