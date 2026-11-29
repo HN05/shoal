@@ -38,6 +38,16 @@ pub enum SeedCommand {
     Soft(&'static [&'static str]),
 }
 
+/// What a seed build's reset deletes of the outputs an earlier build left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reset {
+    /// What it made of the repository's own code, so third-party outputs
+    /// the build would reuse stay.
+    Own,
+    /// Everything, since another toolchain reuses none of it.
+    All,
+}
+
 impl SeedCommand {
     pub fn argv(self) -> &'static [&'static str] {
         match self {
@@ -78,13 +88,14 @@ impl Preset {
         }
     }
 
-    /// The command that deletes what the seed build made of the repository's
-    /// own code, run before a build whose outputs would otherwise keep
+    /// The command that deletes what `reset` covers of the seed build's
+    /// outputs, run before a build whose outputs would otherwise keep
     /// earlier builds beside it. Cargo never deletes a unit whose hash
-    /// changed; its clean keeps third-party units.
-    pub fn reset_command(self) -> Option<&'static [&'static str]> {
-        match self {
-            Self::Cargo => Some(&["cargo", "clean", "--workspace"]),
+    /// changed.
+    pub fn reset_command(self, reset: Reset) -> Option<&'static [&'static str]> {
+        match (self, reset) {
+            (Self::Cargo, Reset::Own) => Some(&["cargo", "clean", "--workspace"]),
+            (Self::Cargo, Reset::All) => Some(&["cargo", "clean"]),
             _ => None,
         }
     }

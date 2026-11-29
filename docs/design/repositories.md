@@ -307,6 +307,11 @@ hashes read has changed since the snapshot's build, and only then. It keeps
 third-party units. Most refreshes rebuild a few crates incrementally, while
 one that changes unit hashes rebuilds most of the workspace anyway.
 
+A toolchain update changes the hash of every unit, third-party ones too. So
+then the seed runs a full `cargo clean`, as it does when no snapshot records
+a toolchain. Otherwise each update would add a build of every dependency
+that no later build reads.
+
 ### Cargo's wrappers
 
 A seed serves the workspace crates only if their incremental state survives

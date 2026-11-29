@@ -231,11 +231,14 @@ the seed keeps the outputs of the other steps and notifies. New workspaces
 then start without clippy's outputs. The seed builds again only once the
 default branch or its settings change.
 
-The seed first runs `cargo clean --workspace` when any of these holds:
+The seed first runs `cargo clean`, which deletes every output, when its
+toolchain, as `rustc -vV` reports it in the seed worktree, changed since the
+snapshot's build, or the snapshot is missing.
 
-- its toolchain, as `rustc -vV` reports it in the seed worktree, or its
-  settings changed since the snapshot's build;
-- the snapshot is missing, or its commit is gone;
+Otherwise it first runs `cargo clean --workspace` when any of these holds:
+
+- its settings changed since the snapshot's build;
+- the snapshot's commit is gone;
 - the new commit changes `Cargo.lock`, a `Cargo.toml`, `rust-toolchain`,
   `rust-toolchain.toml` or `.cargo/config.toml`.
 

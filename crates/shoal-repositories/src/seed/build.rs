@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use shoal_core::{
     config::repo::Seed,
-    presets::{Preset, SeedCommand},
+    presets::{Preset, Reset, SeedCommand},
 };
 
 /// The output of each preset's toolchain command, as a build ran it.
@@ -67,29 +67,30 @@ impl Build {
             .collect()
     }
 
-    /// The presets whose outputs the build resets first: every one that has
-    /// a reset when no snapshot exists, else those whose outputs `previous`
-    /// built under other settings or another toolchain than `toolchains`,
-    /// or before a change to their reset files.
+    /// The presets whose outputs the build resets first, each with what it
+    /// deletes: all of every preset's when no snapshot exists, since no
+    /// toolchain is known for them, else what [`Previous::outdated`] says.
     pub fn resets(
         &self,
         previous: Option<&Previous>,
         settings: &str,
         toolchains: &Toolchains,
-    ) -> Vec<Preset> {
+    ) -> Vec<(Preset, Reset)> {
         self.presets()
             .iter()
-            .copied()
-            .filter(|preset| preset.reset_command().is_some())
-            .filter(|preset| {
-                previous.is_none_or(|previous| previous.outdates(*preset, settings, toolchains))
+            .filter_map(|preset| {
+                let reset = match previous {
+                    None => Reset::All,
+                    Some(previous) => previous.outdated(*preset, settings, toolchains)?,
+                };
+                preset.reset_command(reset).map(|_| (*preset, reset))
             })
             .collect()
     }
 
     /// The commands to run, in order: the reset of each of `resets`, then
     /// the build's own.
-    pub fn steps(&self, resets: &[Preset]) -> Vec<Step> {
+    pub fn steps(&self, resets: &[(Preset, Reset)]) -> Vec<Step> {
         match self {
             Self::Script(command) => vec![Step {
                 label: "setup.seed.command".into(),
@@ -97,7 +98,7 @@ impl Build {
                 soft: false,
             }],
             Self::Presets(presets) => (resets.iter())
-                .filter_map(|preset| preset.reset_command())
+                .filter_map(|(preset, reset)| preset.reset_command(*reset))
                 .map(required)
                 .chain(
                     (presets.iter())
@@ -117,16 +118,25 @@ impl Build {
 }
 
 impl Previous {
-    /// Whether `preset`'s outputs from this build depend on something that
-    /// differs in a build under `settings` and `toolchains`.
-    fn outdates(&self, preset: Preset, settings: &str, toolchains: &Toolchains) -> bool {
-        self.settings != settings
-            || self.toolchains.get(&preset) != toolchains.get(&preset)
-            || self.changed.as_ref().is_none_or(|changed| {
-                changed
-                    .iter()
-                    .any(|file| (preset.reset_files().iter()).any(|pattern| names(pattern, file)))
-            })
+    /// What a build under `settings` and `toolchains` resets of `preset`'s
+    /// outputs from this build: all of them under another toolchain, its
+    /// own code's under other settings or when its reset files may have
+    /// changed, else nothing.
+    fn outdated(&self, preset: Preset, settings: &str, toolchains: &Toolchains) -> Option<Reset> {
+        if self.toolchains.get(&preset) != toolchains.get(&preset) {
+            return Some(Reset::All);
+        }
+        (self.settings != settings || self.may_have_changed(preset)).then_some(Reset::Own)
+    }
+
+    /// Whether `preset`'s reset files changed since this build, which is
+    /// unknown once the repository lost its commit.
+    fn may_have_changed(&self, preset: Preset) -> bool {
+        self.changed.as_ref().is_none_or(|changed| {
+            changed
+                .iter()
+                .any(|file| (preset.reset_files().iter()).any(|pattern| names(pattern, file)))
+        })
     }
 }
 

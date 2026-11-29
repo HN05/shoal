@@ -124,9 +124,9 @@ async fn a_preset_builds_and_keeps_its_tool_outputs() {
     let log = fs::read_to_string(layout.log()).unwrap();
     let built = layout.worktree().join("target/debug/libseeded.rlib");
     assert!(built.is_file(), "{log}");
-    // The first build resets what an earlier one could have left.
+    // The first build deletes all that an earlier one could have left.
     assert!(log.starts_with("$ rustc -vV\n"), "{log}");
-    assert!(log.contains("$ cargo clean --workspace\n"), "{log}");
+    assert!(log.contains("$ cargo clean\n"), "{log}");
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&fixture, &layout).await;
     }

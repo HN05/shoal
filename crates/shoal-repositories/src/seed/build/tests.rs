@@ -75,9 +75,10 @@ fn a_script_keeps_the_settings_of_earlier_snapshots() {
 #[test]
 fn a_reset_runs_before_the_build_and_a_script_has_none() {
     let build = Build::Presets(vec![Preset::Bun, Preset::Cargo]);
+    // Without a snapshot, no toolchain is known for what the worktree holds.
     let resets = build.resets(None, "s", &Toolchains::new());
-    assert_eq!(resets, [Preset::Cargo]);
-    let mut expected = vec![Preset::Cargo.reset_command().unwrap().join(" ")];
+    assert_eq!(resets, [(Preset::Cargo, Reset::All)]);
+    let mut expected = vec!["cargo clean".to_owned()];
     expected.extend(labels(&build));
     let run: Vec<_> = (build.steps(&resets).into_iter())
         .map(|step| step.label)
@@ -103,7 +104,7 @@ fn previous(changed: &[&str]) -> Previous {
     }
 }
 
-fn resets(previous: &Previous, settings: &str, toolchains: &Toolchains) -> Vec<Preset> {
+fn resets(previous: &Previous, settings: &str, toolchains: &Toolchains) -> Vec<(Preset, Reset)> {
     let build = Build::Presets(vec![Preset::Cargo, Preset::Bun]);
     build.resets(Some(previous), settings, toolchains)
 }
@@ -119,27 +120,33 @@ fn a_build_resets_after_a_change_to_what_its_units_hash() {
     for file in ["Cargo.lock", "crates/a/Cargo.toml"] {
         assert_eq!(
             resets(&previous(&["src/lib.rs", file]), "s", &rust("1.100")),
-            [Preset::Cargo],
+            [(Preset::Cargo, Reset::Own)],
             "{file}"
         );
     }
 }
 
 #[test]
-fn a_build_resets_under_other_settings_or_toolchain() {
-    let unchanged = previous(&[]);
-    assert_eq!(resets(&unchanged, "t", &rust("1.100")), [Preset::Cargo]);
-    assert_eq!(resets(&unchanged, "s", &rust("1.101")), [Preset::Cargo]);
-    // A snapshot from before Shoal recorded toolchains, or of a commit the
-    // repository no longer has.
-    let unrecorded = Previous {
-        toolchains: Toolchains::new(),
-        ..previous(&[])
-    };
-    assert_eq!(resets(&unrecorded, "s", &rust("1.100")), [Preset::Cargo]);
+fn a_build_resets_its_own_code_under_other_settings_or_an_unknown_commit() {
+    let own = [(Preset::Cargo, Reset::Own)];
+    assert_eq!(resets(&previous(&[]), "t", &rust("1.100")), own);
     let unknown = Previous {
         changed: None,
         ..previous(&[])
     };
-    assert_eq!(resets(&unknown, "s", &rust("1.100")), [Preset::Cargo]);
+    assert_eq!(resets(&unknown, "s", &rust("1.100")), own);
+}
+
+#[test]
+fn a_build_under_another_toolchain_resets_everything() {
+    let all = [(Preset::Cargo, Reset::All)];
+    assert_eq!(resets(&previous(&[]), "s", &rust("1.100.1")), all);
+    // Settings and reset files that changed too leave it at everything.
+    assert_eq!(resets(&previous(&["Cargo.lock"]), "t", &rust("1.101")), all);
+    // A snapshot from before Shoal recorded toolchains.
+    let unrecorded = Previous {
+        toolchains: Toolchains::new(),
+        ..previous(&[])
+    };
+    assert_eq!(resets(&unrecorded, "s", &rust("1.100")), all);
 }
