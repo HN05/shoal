@@ -1,16 +1,24 @@
 //! How a thread's row holds its outcome: the kind and the cause of a
 //! closing in columns, which queries read, and the rest as JSON.
 use anyhow::{Result, bail};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::threads::{CloseCause, Outcome, OutcomeKind};
+use shoal_store::records::Json;
 
 use crate::item_numbers::ItemNumber;
 
+shoal_store::stored_record! {
+    /// What a thread's outcome says beside its kind and cause.
+    pub DetailsRecord(Details) in threads.outcome_details;
+    samples = tests::details();
+}
+
 /// What an outcome says beside its kind and cause, which the
 /// `outcome_details` column holds.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Details {
+pub struct Details {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36,7 +44,7 @@ impl Details {
 /// else it says as JSON, none when it says nothing else.
 pub(super) fn columns(
     outcome: &Outcome,
-) -> Result<(OutcomeKind, Option<CloseCause>, Option<String>)> {
+) -> (OutcomeKind, Option<CloseCause>, Option<Json<DetailsRecord>>) {
     let mut details = Details::default();
     let mut cause = None;
     match outcome.clone() {
@@ -49,11 +57,8 @@ pub(super) fn columns(
         Outcome::Duplicate { of } => details.of = Some(of),
         Outcome::Closed { cause: closed } => cause = Some(closed),
     }
-    let details = match details.is_empty() {
-        true => None,
-        false => Some(serde_json::to_string(&details)?),
-    };
-    Ok((outcome.kind(), cause, details))
+    let details = (!details.is_empty()).then(|| Json::new(details));
+    (outcome.kind(), cause, details)
 }
 
 /// The outcome of the kind `kind` that `cause` and `details` complete,
@@ -85,8 +90,8 @@ pub(super) fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<Outcome>>
     let Some(kind) = row.get("outcome")? else {
         return Ok(None);
     };
-    let details = shoal_store::json_column(row, "outcome_details")?;
-    outcome(kind, row.get("cause")?, details)
+    let details = row.get::<_, Option<Json<DetailsRecord>>>("outcome_details")?;
+    outcome(kind, row.get("cause")?, details.map(Json::into_inner))
         .map(Some)
         .map_err(|error| {
             let index = row.as_ref().column_index("outcome").unwrap_or_default();

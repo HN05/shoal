@@ -109,3 +109,115 @@ async fn details_the_gate_s_state_does_not_take_are_refused() -> Result<()> {
         })
         .await
 }
+
+/// Records as requests' rows keep them, which take every part of their
+/// shape.
+pub(super) fn records() -> Vec<Record> {
+    (specifications().into_iter().enumerate())
+        .map(|(index, specification)| {
+            let mut record = serde_json::json!({
+                "space": "worker", "specification": specification, "lifetime": "workspace",
+                "reason": "keep it for review", "created_at": 1, "decided_at": null,
+            });
+            match index {
+                0 => {
+                    let extra = serde_json::json!({
+                        "lifetime": "lease", "decided_at": 2, "routed": true,
+                        "url": "https://forge.example/team/repo/issues/12",
+                        "warnings": ["The issue repeats #11"], "gate": {"error": "no agent"},
+                    });
+                    record
+                        .as_object_mut()
+                        .unwrap()
+                        .extend(extra.as_object().unwrap().clone());
+                }
+                1 => {
+                    record["gate"] = serde_json::json!({"reason": "a force push", "rule": "pushes"})
+                }
+                2 => record["space"] = serde_json::Value::Null,
+                _ => {}
+            }
+            serde_json::from_value(record).unwrap()
+        })
+        .collect()
+}
+
+/// Specifications of every kind, which take every part of their shape.
+fn specifications() -> Vec<serde_json::Value> {
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let resource = |kind: &str, repo: Option<&str>| {
+        let mut config = serde_json::json!({"kind": kind, "capacity": 1});
+        if let Some(repo) = repo {
+            config["repo"] = repo.into();
+        }
+        serde_json::json!({"capacity": 1, "reason": null, "resources": {"devices": config}})
+    };
+    let full_edit = serde_json::json!({
+        "title": "Fix login", "body": "Details", "base": "main", "add_labels": ["bug"],
+        "remove_labels": ["triage"], "add_reviewers": ["reviewer"],
+        "remove_reviewers": ["other"], "add_assignees": ["agent"],
+        "remove_assignees": ["user"], "milestone": {"set": "v1"}, "draft": false,
+        "attachments": [{"path": "/files/shot.png", "alt": "Screenshot"}],
+    });
+    let push = serde_json::json!({
+        "remote": "origin", "url": "https://forge.example/team/repo.git",
+        "destination": "refs/heads/fix", "commit": commit, "replaces": commit,
+        "agent": "claude",
+    });
+    vec![
+        serde_json::json!({
+            "repository": {"id": "repo", "path": "/repo"}, "definition": resource("rwlock", Some("app")),
+            "member": "devices", "mode": "write",
+        }),
+        serde_json::json!({"definition": resource("semaphore", None), "member": "devices", "mode": "permit"}),
+        serde_json::json!({"definition": resource("repo", None), "member": "devices", "mode": "read"}),
+        serde_json::json!({"env": "PORT", "on_conflict": "auto", "preferred": null, "range": [4000, 4100]}),
+        serde_json::json!({"env": "WEB", "on_conflict": "suggest", "preferred": 4001, "range": [4000, 4100]}),
+        serde_json::json!({
+            "clean": true,
+            "profile": {"requires_approval": true, "approval_lifetime": "lease", "device": "iPhone", "runtime": "iOS 18"},
+        }),
+        serde_json::json!({"value": "sha256:0f1e", "tools": ["gh"]}),
+        serde_json::json!({"value": {"env": "TOKEN"}, "tools": []}),
+        serde_json::json!({"value": {"cmd": ["pass", "token"], "on": "laptop"}, "tools": ["gh"]}),
+        serde_json::json!({"value": {"cmd": ["pass", "token"]}, "tools": ["gh"]}),
+        serde_json::json!({
+            "branch": "fix", "head": commit, "method": "squash", "message": "Fix login",
+            "push": {"remote": "origin", "reference": "refs/heads/main"}, "unpushed": commit,
+            "changed_on_both_sides": ["crates/shoal-store/src/migrations.rs"],
+        }),
+        serde_json::json!({"branch": "fix", "head": commit, "method": "merge"}),
+        serde_json::json!({"branch": "fix", "head": commit, "method": "rebase"}),
+        serde_json::json!({"merge": 3, "branch": "fix", "source": commit, "result": commit}),
+        serde_json::json!({
+            "issue": {"title": "Fix login", "body": "Details", "labels": ["bug"], "assignees": ["agent"],
+                "milestone": "v1", "attachments": [{"path": "/files/log.txt"}]},
+            "repository": "team/other", "link": true,
+            "workspace": {"branch": "fix", "commit": commit}, "agent": "claude",
+            "duplicates": [{"body": "Same as #11", "attachments": [{"path": "/files/a.png"}]}],
+            "follow_up": full_edit,
+        }),
+        serde_json::json!({
+            "issue": {"title": "Flaky test", "body": "", "labels": []}, "link": false,
+            "workspace": {"branch": null, "commit": commit},
+            "duplicates": [{"body": "Maybe #9"}], "follow_up": {"milestone": "clear"},
+        }),
+        serde_json::json!({"issue": {"title": "Idea", "body": "", "labels": []}, "link": true}),
+        serde_json::json!({
+            "pull": {"title": "Fix login", "body": "Closes #12", "head": "fix",
+                "head_repository": "fork/repo", "base": "main", "draft": true, "labels": ["bug"],
+                "reviewers": ["reviewer"], "assignees": ["agent"], "milestone": "v1",
+                "attachments": []},
+            "commit": commit, "agent": "claude", "follow_up": {}, "push": push,
+        }),
+        serde_json::json!({
+            "pull": {"title": "Docs", "body": "", "head": "docs", "base": "main", "draft": false,
+                "labels": [], "reviewers": [], "attachments": []},
+            "commit": commit,
+        }),
+        serde_json::json!({"remote": "origin", "destination": "refs/heads/fix"}),
+        serde_json::json!({"hold": "review"}),
+        serde_json::json!({"action": "shoal config set", "repository": "repo"}),
+        serde_json::json!({"action": "shoal cleanup"}),
+    ]
+}

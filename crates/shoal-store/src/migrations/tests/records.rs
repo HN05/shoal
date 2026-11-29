@@ -15,7 +15,6 @@ use crate::test_support::records::{Column, marked_columns, records_dir};
 /// The columns the schema marks as JSON whose records are not pinned yet,
 /// which the crates that write them pin.
 const UNPINNED: &[(&str, &str)] = &[
-    ("access_requests", "record"),
     ("agent_queue", "env"),
     ("agent_queue", "issue_labels"),
     ("agent_queue", "narrowing"),
@@ -52,8 +51,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("session_cleanup", "origin"),
     ("session_cleanup", "owner"),
     ("shared_items", "value"),
-    ("space_changes", "added"),
-    ("space_changes", "removed"),
     ("space_completion", "record"),
     ("space_conversions", "record"),
     ("space_files", "attached_by"),
@@ -66,9 +63,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("space_moves", "unsaved"),
     ("space_progress", "record"),
     ("spaces", "narrowing"),
-    ("thread_posts", "answer"),
-    ("thread_posts", "ui"),
-    ("threads", "outcome_details"),
     ("waiting_preparations", "env"),
     ("waiting_preparations", "steps"),
     ("waiting_preparations", "waits"),

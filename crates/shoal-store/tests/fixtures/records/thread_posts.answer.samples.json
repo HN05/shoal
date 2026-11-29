@@ -1,0 +1,12 @@
+[
+  {
+    "action": "pick",
+    "post": 4,
+    "values": {
+      "database": "sqlite"
+    }
+  },
+  {
+    "action": "choice-1"
+  }
+]

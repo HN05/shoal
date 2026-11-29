@@ -1,0 +1,15 @@
+[
+  {
+    "reason": "the caller checks"
+  },
+  {
+    "issue": "#12"
+  },
+  {
+    "of": {
+      "item": 2,
+      "number": "3.2",
+      "space_number": 3
+    }
+  }
+]

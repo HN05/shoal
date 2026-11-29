@@ -1,6 +1,7 @@
 //! The rows of changes, and the snapshot base and running commands their
 //! recording diffs against.
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -17,6 +18,12 @@ use shoal_refs::CommitId;
 
 use crate::daemon::Records;
 use crate::time::UnixTime;
+
+shoal_store::stored_record! {
+    /// The lines a change removed or added, as its row keeps them.
+    LinesRecord(Vec<String>) in space_changes.removed, space_changes.added;
+    samples = vec![vec!["fn old() {}".into(), String::new()], Vec::new()];
+}
 
 /// A change to record: who made it, the file and its hunk, or its kind
 /// and size for a file without hunks, and the version it produced.
@@ -48,6 +55,12 @@ pub(super) const CHANGES: &str = "SELECT c.id,c.number,c.space_id,
         c.added
     FROM space_changes c LEFT JOIN spaces s ON s.id=c.space_id
         LEFT JOIN threads t ON t.id=c.thread_id";
+
+/// The column of the lines a hunk removed or added, none for a change
+/// without hunks.
+fn lines_column(lines: Option<&Vec<String>>) -> Json<LinesRecord> {
+    Json::new(lines.cloned().unwrap_or_default())
+}
 
 fn lines(row: &rusqlite::Row<'_>, start: &str, end: &str) -> rusqlite::Result<Option<Lines>> {
     Ok(match (row.get(start)?, row.get(end)?) {
@@ -96,8 +109,8 @@ pub(super) fn diff(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChangeDiff> {
     Ok(ChangeDiff {
         change: change(row)?,
         before: row.get("before_start")?,
-        removed_lines: (shoal_store::json_column(row, "removed")?).unwrap_or_default(),
-        added_lines: (shoal_store::json_column(row, "added")?).unwrap_or_default(),
+        removed_lines: row.get::<_, Json<LinesRecord>>("removed")?.into_inner(),
+        added_lines: row.get::<_, Json<LinesRecord>>("added")?.into_inner(),
         cut: false,
     })
 }
@@ -159,8 +172,8 @@ pub(super) fn insert(
                 new.blob,
                 new.size.and_then(|size| i64::try_from(size).ok()),
                 hunk.map_or(0, |hunk| hunk.before),
-                serde_json::to_string(hunk.map_or(&[][..], |hunk| &hunk.removed))?,
-                serde_json::to_string(hunk.map_or(&[][..], |hunk| &hunk.added))?,
+                lines_column(hunk.map(|hunk| &hunk.removed)),
+                lines_column(hunk.map(|hunk| &hunk.added)),
                 hunk.map_or(0, |hunk| hunk.removed.len() as i64),
                 hunk.map_or(0, |hunk| hunk.added.len() as i64),
                 CodeState::Unchanged,

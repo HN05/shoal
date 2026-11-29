@@ -28,6 +28,7 @@ mod forwarding;
 mod moving;
 mod outcomes;
 mod parties;
+mod post_columns;
 mod post_files;
 pub mod posting;
 mod reading;

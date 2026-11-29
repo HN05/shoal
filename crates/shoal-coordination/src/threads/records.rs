@@ -14,7 +14,7 @@ use shoal_protocol::{
     },
 };
 
-use super::post_files;
+use super::{post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
 use crate::time::UnixTime;
@@ -128,8 +128,8 @@ fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
         space,
         post: NewPost {
             text: row.get("text")?,
-            ui: shoal_store::json_column(row, "ui")?,
-            answer: shoal_store::json_column(row, "answer")?,
+            ui: (row.get::<_, Option<_>>("ui")?).map(post_columns::read_surface),
+            answer: (row.get::<_, Option<_>>("answer")?).map(post_columns::read_answer),
         },
         files: Vec::new(),
         code: Vec::new(),
@@ -492,12 +492,8 @@ fn insert_post_row(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
             sender.and_then(|space| space.name.as_ref()),
             sender.and_then(|space| space.number),
             new.post.text,
-            (new.post.ui.as_ref())
-                .map(serde_json::to_string)
-                .transpose()?,
-            (new.post.answer.as_ref())
-                .map(serde_json::to_string)
-                .transpose()?,
+            (new.post.ui.as_ref()).map(post_columns::surface_column),
+            (new.post.answer.as_ref()).map(post_columns::answer_column),
             new.in_chat,
             new.forwards.is_some(),
             forwarded_to.map(|space| &space.id),
@@ -601,7 +597,7 @@ pub(super) fn set_resolution(
 ) -> Result<()> {
     let (outcome, cause, details) = match resolution {
         Some(resolution) => {
-            let (kind, cause, details) = super::outcomes::columns(&resolution.outcome)?;
+            let (kind, cause, details) = super::outcomes::columns(&resolution.outcome);
             (Some(kind), cause, details)
         }
         None => (None, None, None),

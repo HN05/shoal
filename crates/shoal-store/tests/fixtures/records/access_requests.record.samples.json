@@ -1,0 +1,512 @@
+[
+  {
+    "created_at": 1,
+    "decided_at": 2,
+    "gate": {
+      "error": "no agent"
+    },
+    "lifetime": "lease",
+    "reason": "keep it for review",
+    "routed": true,
+    "space": "worker",
+    "specification": {
+      "definition": {
+        "capacity": 1,
+        "reason": null,
+        "resources": {
+          "devices": {
+            "approval_lifetime": "lease",
+            "capacity": 1,
+            "kind": "rwlock",
+            "reason": null,
+            "repo": "app",
+            "requires_approval": false
+          }
+        }
+      },
+      "member": "devices",
+      "mode": "write",
+      "repository": {
+        "id": "repo",
+        "path": "/repo"
+      }
+    },
+    "url": "https://forge.example/team/repo/issues/12",
+    "warnings": [
+      "The issue repeats #11"
+    ]
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "gate": {
+      "reason": "a force push",
+      "rule": "pushes"
+    },
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "definition": {
+        "capacity": 1,
+        "reason": null,
+        "resources": {
+          "devices": {
+            "approval_lifetime": "lease",
+            "capacity": 1,
+            "kind": "semaphore",
+            "reason": null,
+            "requires_approval": false
+          }
+        }
+      },
+      "member": "devices",
+      "mode": "permit"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": null,
+    "specification": {
+      "definition": {
+        "capacity": 1,
+        "reason": null,
+        "resources": {
+          "devices": {
+            "approval_lifetime": "lease",
+            "capacity": 1,
+            "kind": "repo",
+            "reason": null,
+            "requires_approval": false
+          }
+        }
+      },
+      "member": "devices",
+      "mode": "read"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "env": "PORT",
+      "on_conflict": "auto",
+      "preferred": null,
+      "range": [
+        4000,
+        4100
+      ]
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "env": "WEB",
+      "on_conflict": "suggest",
+      "preferred": 4001,
+      "range": [
+        4000,
+        4100
+      ]
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "clean": true,
+      "profile": {
+        "approval_lifetime": "lease",
+        "device": "iPhone",
+        "requires_approval": true,
+        "runtime": "iOS 18"
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "tools": [
+        "gh"
+      ],
+      "value": "sha256:0f1e"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "tools": [],
+      "value": {
+        "env": "TOKEN"
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "tools": [
+        "gh"
+      ],
+      "value": {
+        "cmd": [
+          "pass",
+          "token"
+        ],
+        "on": "laptop"
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "tools": [
+        "gh"
+      ],
+      "value": {
+        "cmd": [
+          "pass",
+          "token"
+        ]
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "branch": "fix",
+      "changed_on_both_sides": [
+        "crates/shoal-store/src/migrations.rs"
+      ],
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "message": "Fix login",
+      "method": "squash",
+      "push": {
+        "reference": "refs/heads/main",
+        "remote": "origin"
+      },
+      "unpushed": "0123456789abcdef0123456789abcdef01234567"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "branch": "fix",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "method": "merge"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "branch": "fix",
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "method": "rebase"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "branch": "fix",
+      "merge": 3,
+      "result": "0123456789abcdef0123456789abcdef01234567",
+      "source": "0123456789abcdef0123456789abcdef01234567"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "agent": "claude",
+      "duplicates": [
+        {
+          "attachments": [
+            {
+              "alt": null,
+              "path": "/files/a.png"
+            }
+          ],
+          "body": "Same as #11"
+        }
+      ],
+      "follow_up": {
+        "add_assignees": [
+          "agent"
+        ],
+        "add_labels": [
+          "bug"
+        ],
+        "add_reviewers": [
+          "reviewer"
+        ],
+        "attachments": [
+          {
+            "alt": "Screenshot",
+            "path": "/files/shot.png"
+          }
+        ],
+        "base": "main",
+        "body": "Details",
+        "draft": false,
+        "milestone": {
+          "set": "v1"
+        },
+        "remove_assignees": [
+          "user"
+        ],
+        "remove_labels": [
+          "triage"
+        ],
+        "remove_reviewers": [
+          "other"
+        ],
+        "title": "Fix login"
+      },
+      "issue": {
+        "assignees": [
+          "agent"
+        ],
+        "attachments": [
+          {
+            "alt": null,
+            "path": "/files/log.txt"
+          }
+        ],
+        "body": "Details",
+        "labels": [
+          "bug"
+        ],
+        "milestone": "v1",
+        "title": "Fix login"
+      },
+      "link": true,
+      "repository": "team/other",
+      "workspace": {
+        "branch": "fix",
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "duplicates": [
+        {
+          "body": "Maybe #9"
+        }
+      ],
+      "follow_up": {
+        "add_assignees": [],
+        "add_labels": [],
+        "add_reviewers": [],
+        "attachments": [],
+        "base": null,
+        "body": null,
+        "draft": null,
+        "milestone": "clear",
+        "remove_assignees": [],
+        "remove_labels": [],
+        "remove_reviewers": [],
+        "title": null
+      },
+      "issue": {
+        "assignees": [],
+        "attachments": [],
+        "body": "",
+        "labels": [],
+        "milestone": null,
+        "title": "Flaky test"
+      },
+      "link": false,
+      "workspace": {
+        "branch": null,
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "issue": {
+        "assignees": [],
+        "attachments": [],
+        "body": "",
+        "labels": [],
+        "milestone": null,
+        "title": "Idea"
+      },
+      "link": true
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "agent": "claude",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "follow_up": {
+        "add_assignees": [],
+        "add_labels": [],
+        "add_reviewers": [],
+        "attachments": [],
+        "base": null,
+        "body": null,
+        "draft": null,
+        "milestone": null,
+        "remove_assignees": [],
+        "remove_labels": [],
+        "remove_reviewers": [],
+        "title": null
+      },
+      "pull": {
+        "assignees": [
+          "agent"
+        ],
+        "attachments": [],
+        "base": "main",
+        "body": "Closes #12",
+        "draft": true,
+        "head": "fix",
+        "head_repository": "fork/repo",
+        "labels": [
+          "bug"
+        ],
+        "milestone": "v1",
+        "reviewers": [
+          "reviewer"
+        ],
+        "title": "Fix login"
+      },
+      "push": {
+        "agent": "claude",
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "destination": "refs/heads/fix",
+        "remote": "origin",
+        "replaces": "0123456789abcdef0123456789abcdef01234567",
+        "url": "https://forge.example/team/repo.git"
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "pull": {
+        "assignees": [],
+        "attachments": [],
+        "base": "main",
+        "body": "",
+        "draft": false,
+        "head": "docs",
+        "labels": [],
+        "milestone": null,
+        "reviewers": [],
+        "title": "Docs"
+      }
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "destination": "refs/heads/fix",
+      "remote": "origin"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "hold": "review"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "action": "shoal config set",
+      "repository": "repo"
+    }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "action": "shoal cleanup"
+    }
+  }
+]

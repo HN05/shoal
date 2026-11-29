@@ -1,0 +1,58 @@
+{
+  "$defs": {
+    "ItemNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number"
+      ],
+      "type": "object"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "issue": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "of": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "Details",
+  "type": "object"
+}

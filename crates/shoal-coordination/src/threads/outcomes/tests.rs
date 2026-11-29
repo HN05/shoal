@@ -31,11 +31,11 @@ fn each_outcome_comes_back_from_its_columns() -> Result<()> {
             cause: CloseCause::Removal,
         },
     ] {
-        let (kind, cause, details) = columns(&recorded)?;
-        let details = details
-            .map(|text| serde_json::from_str(&text))
-            .transpose()?;
-        assert_eq!(outcome(kind, cause, details)?, recorded);
+        let (kind, cause, details) = columns(&recorded);
+        assert_eq!(
+            outcome(kind, cause, details.map(Json::into_inner))?,
+            recorded
+        );
     }
     Ok(())
 }
@@ -52,4 +52,14 @@ fn columns_that_do_not_fit_the_kind_are_refused() {
     assert!(outcome(OutcomeKind::WontFix, None, None).is_err());
     assert!(outcome(OutcomeKind::Closed, None, None).is_err());
     assert!(outcome(OutcomeKind::Done, Some(CloseCause::Completion), None).is_err());
+}
+
+/// Details as threads' rows keep them, which take every part of their shape.
+pub(super) fn details() -> Vec<Details> {
+    let details = serde_json::json!([
+        {"reason": "the caller checks"},
+        {"issue": "#12"},
+        {"of": {"space_number": 3, "item": 2, "number": "3.2"}},
+    ]);
+    serde_json::from_value(details).unwrap()
 }

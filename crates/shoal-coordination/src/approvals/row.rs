@@ -2,10 +2,12 @@
 //! and the record that holds the rest of the request.
 use anyhow::{Context, Result, bail};
 use rusqlite::params;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{approvals::GateState, config::repo::Lifetime, space_names::SpaceName};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use super::{ApprovalRequest, DecisionStatus, GateStep, Specification, Target};
 use crate::{forge::items::reference::ItemRef, item_numbers::ItemNumber, time::UnixTime};
@@ -68,8 +70,14 @@ pub fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     })
 }
 
+shoal_store::stored_record! {
+    /// What an approval request's row keeps beside its columns.
+    RequestRecord(Record) in access_requests.record;
+    samples = tests::records();
+}
+
 /// What a request's record holds: each field no column of its row holds.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Record {
     space: Option<SpaceName>,
@@ -90,7 +98,7 @@ struct Record {
 
 /// What the gate's step says beside its state, which the `gate` column
 /// holds.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct GateDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -182,7 +190,7 @@ pub fn decode(row: Row) -> Result<ApprovalRequest> {
         url,
         warnings,
         gate,
-    } = serde_json::from_str(&row.record).with_context(invalid)?;
+    } = Json::<RequestRecord>::decode(&row.record).with_context(invalid)?;
     let gate = match row.gate {
         Some(state) => Some(gate.step(state).with_context(invalid)?),
         None if gate.is_empty() => None,
@@ -232,7 +240,7 @@ pub fn decode_each(
 }
 
 /// The record of `request`: each field no column of its row holds.
-fn record(request: &ApprovalRequest) -> Result<String> {
+fn record(request: &ApprovalRequest) -> Json<RequestRecord> {
     // Destructured whole, so that a new field is placed in a column or the
     // record.
     let ApprovalRequest {
@@ -258,7 +266,7 @@ fn record(request: &ApprovalRequest) -> Result<String> {
         operation: _,
         gate,
     } = request;
-    Ok(serde_json::to_string(&Record {
+    Json::new(Record {
         space: space.clone(),
         specification: specification.clone(),
         lifetime: *lifetime,
@@ -269,7 +277,7 @@ fn record(request: &ApprovalRequest) -> Result<String> {
         url: url.clone(),
         warnings: warnings.clone(),
         gate: gate.as_ref().map(GateDetails::of).unwrap_or_default(),
-    })?)
+    })
 }
 
 /// Record the new `request`. One its repository owns names its space as
@@ -295,7 +303,7 @@ pub fn insert(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
             request.decider,
             request.gate.as_ref().map(GateStep::state),
             request.operation,
-            record(request)?,
+            record(request),
             request.active,
             request.number.space,
             request.number.item
@@ -316,7 +324,7 @@ pub fn write(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
             request.decider,
             request.gate.as_ref().map(GateStep::state),
             request.operation,
-            record(request)?,
+            record(request),
             request.active
         ],
     )?;

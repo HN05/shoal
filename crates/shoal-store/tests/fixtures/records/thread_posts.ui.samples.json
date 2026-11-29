@@ -1,0 +1,16 @@
+[
+  {
+    "createSurface": {
+      "catalogId": "https://a2ui.org/specification/v1_0/basic_catalog.json",
+      "components": [
+        {
+          "component": "Text",
+          "id": "root",
+          "text": "Which database?"
+        }
+      ],
+      "surfaceId": "choice"
+    },
+    "version": "v1.0"
+  }
+]
