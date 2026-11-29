@@ -29,7 +29,8 @@ const AGENT: &str = "[agents.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
 
 /// An intermittent hub with a coordinator workspace in a repository with an
 /// origin, and an always_on server joined to it that registered a clone of
-/// that repository.
+/// that repository. The hub's fixed limit leaves it a heavy slot free
+/// whatever memory the runner has, for lasting work that overflows there.
 struct Machines {
     hub: Base,
     _server: Base,
@@ -48,7 +49,7 @@ fn machines_with(hub: &str, server: &str) -> Machines {
     let hub = Base::start(
         home(),
         &format!(
-            "machine.availability = \"intermittent\"\n{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}"
+            "machine.availability = \"intermittent\"\nmachine.max_heavy_agents = 2\n{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}"
         ),
         "app",
         &[],
