@@ -40,7 +40,9 @@ impl Links {
             let assignment = Assignment {
                 title: issue.title.clone(),
                 assigner: assigned_as(carried, &issue.url, caller),
-                sharing: Sharing::Carried,
+                sharing: Sharing::Carried {
+                    prs: (links.prs.iter()).map(|pr| pr.url.clone()).collect(),
+                },
             };
             match (self.set_issue(daemon, &selector, &input, assignment)).await {
                 Ok(assigned) => warnings.extend(assigned),

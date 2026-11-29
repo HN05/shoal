@@ -116,12 +116,15 @@ async fn a_restore_links_the_issue_again_and_tells_both() {
     let [first, second] = &fixture.workspaces[..] else {
         unreachable!()
     };
-    let issue = format!("http://{}/team/repo/issues/7", fixture.server.host);
+    let host = &fixture.server.host;
+    let item = |url: String| LinkedItem {
+        url: url.parse().unwrap(),
+        title: None,
+    };
+    let pr = format!("http://{host}/team/repo/pulls/8");
     let links = SpaceLinks {
-        issues: vec![LinkedItem {
-            url: issue.parse().unwrap(),
-            title: None,
-        }],
+        issues: vec![item(format!("http://{host}/team/repo/issues/7"))],
+        prs: vec![item(pr.clone())],
         ..SpaceLinks::default()
     };
 
@@ -133,6 +136,8 @@ async fn a_restore_links_the_issue_again_and_tells_both() {
     assert!(warnings.is_empty(), "{warnings:?}");
     let theirs = told(manager, first).await;
     assert!(theirs[0].contains("restore"), "{theirs:?}");
+    // The PR the restore links after the issue is named already.
+    assert!(theirs[0].contains(&pr), "{theirs:?}");
 }
 
 #[tokio::test]

@@ -38,12 +38,13 @@ pub struct Assignment {
 }
 
 /// What assigning an issue that other spaces work does.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum Sharing {
     /// As the request's claim says.
     Asked(Claim),
-    /// Goes ahead, as a restore or a move links the space's issues again.
-    Carried,
+    /// Goes ahead, as a restore or a move links the space's issues again,
+    /// with the PRs it carries, which its caller links after its issues.
+    Carried { prs: Vec<ItemRef> },
 }
 
 impl Assignment {
@@ -58,10 +59,10 @@ impl Assignment {
 }
 
 impl Sharing {
-    fn claim(self) -> Claim {
+    fn claim(&self) -> Claim {
         match self {
-            Self::Asked(claim) => claim,
-            Self::Carried => Claim::Shared,
+            Self::Asked(claim) => *claim,
+            Self::Carried { .. } => Claim::Shared,
         }
     }
 }
@@ -106,13 +107,13 @@ impl Links {
         let space = self.link_space(daemon, selector).await?;
         daemon.verify_space(&space).await?;
         let (forge, url) = self.issue_forge(space.origin_path(), input).await?;
-        let sharing = assignment.sharing;
+        let sharing = assignment.sharing.clone();
         let assigned = self
             .persist_issue_assignment(&space.id, &url, assignment)
             .await?;
         (self.start_linked_watches_gated(daemon, &space.id, vec![url.clone()])).await;
         if !assigned.shared.is_empty() {
-            (self.tell_overlaps(daemon, &space.id, &url, &assigned.shared, sharing)).await;
+            (self.tell_overlaps(daemon, &space.id, &url, &assigned.shared, &sharing)).await;
         }
         Ok(self
             .assign_linked(daemon, &space, &forge, &url, assigned.fresh)

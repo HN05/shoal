@@ -23,10 +23,18 @@ struct Party {
 
 impl Sharing {
     /// What the claiming space did, as the alerts say it.
-    fn cause(self) -> &'static str {
+    fn cause(&self) -> &'static str {
         match self {
             Self::Asked(_) => "took it on with --yes",
-            Self::Carried => "brought it back through a restore or a move",
+            Self::Carried { .. } => "brought it back through a restore or a move",
+        }
+    }
+
+    /// The PRs the claiming space carries that its records lack yet.
+    fn carried_prs(&self) -> &[ItemRef] {
+        match self {
+            Self::Asked(_) => &[],
+            Self::Carried { prs } => prs,
         }
     }
 }
@@ -40,9 +48,10 @@ impl Links {
         id: &SpaceId,
         url: &ItemRef,
         others: &[Worker],
-        sharing: Sharing,
+        sharing: &Sharing,
     ) {
-        let parties = match self.overlap_parties(daemon, id, others).await {
+        let claimer = (id, sharing.carried_prs());
+        let parties = match self.overlap_parties(daemon, claimer, others).await {
             Ok(parties) => parties,
             Err(error) => {
                 log!("cannot tell the spaces that share {url}: {error:#}");
@@ -55,17 +64,23 @@ impl Links {
         }
     }
 
-    /// The claiming space `id` and `others`, each with its route.
+    /// The claiming space `id`, with the PRs it `carried`, and `others`,
+    /// each with its route.
     async fn overlap_parties(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        (id, carried): (&SpaceId, &[ItemRef]),
         others: &[Worker],
     ) -> Result<(Party, Vec<Party>)> {
         let id = id.to_owned();
-        let claimer = (self.store)
+        let mut claimer = (self.store)
             .read(move |db| super::workers::space_worker(db, &id))
             .await?;
+        for pr in carried {
+            if !claimer.prs.contains(pr) {
+                claimer.prs.push(pr.clone());
+            }
+        }
         let claimer = party(daemon, claimer).await?;
         let mut parties = Vec::new();
         for other in others {
