@@ -55,7 +55,10 @@ Installing prints hints for what is missing:
 - `shoal skill install`, when no AI tool has Shoal's skill.
 
 A running daemon of a compatible release keeps running, with its commands,
-until it restarts. Installing restarts a daemon of an incompatible release.
+until it restarts. When installing changed its definition, such as its
+`PATH`, the daemon keeps its old settings until `shoal daemon restart`, which
+keeps its agents running. Installing says so, and `--json` sets
+`restart_needed`. Installing restarts a daemon of an incompatible release.
 
 ### Keep the service definition current
 

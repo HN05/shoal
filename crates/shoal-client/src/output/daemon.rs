@@ -23,6 +23,9 @@ pub struct Installed {
     /// The line that sets up shell integration.
     pub shell_init: String,
     pub installed_terminal_hosts: Vec<HostName>,
+    /// Whether the install changed the definition of a daemon that kept
+    /// running, which keeps its old settings until `shoal daemon restart`.
+    pub restart_needed: bool,
 }
 
 /// Whether a daemon runs, and its status when it answers.

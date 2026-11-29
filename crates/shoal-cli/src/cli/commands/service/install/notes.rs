@@ -3,17 +3,19 @@
 use std::path::{Path, PathBuf};
 
 use super::super::super::skill;
-use crate::{
-    cli::shell, config::repo::ConfigLayers, paths::Paths, sessions::HostName, terminal,
-};
+use crate::{cli::shell, config::repo::ConfigLayers, paths::Paths, sessions::HostName, terminal};
 
 pub(super) struct Notes {
+    /// Whether the install changed the definition of a daemon that kept
+    /// running.
+    pub(super) restart_needed: bool,
     hosts: TerminalHosts,
 }
 
 impl Notes {
-    pub(super) fn find(paths: &Paths) -> Self {
+    pub(super) fn find(paths: &Paths, restart_needed: bool) -> Self {
         Self {
+            restart_needed,
             hosts: TerminalHosts::find(paths),
         }
     }
@@ -27,6 +29,11 @@ impl Notes {
     pub(super) fn print(&self, paths: &Paths, config: &Path, config_created: bool) {
         if config_created {
             outln!("Wrote the defaults to {}", config.display());
+        }
+        if self.restart_needed {
+            outln!(
+                "\nThe running daemon keeps its old settings until `shoal daemon restart`, which keeps its agents running."
+            );
         }
         if let Some(note) = self.hosts.missing_default(config) {
             outln!("\n{note}");

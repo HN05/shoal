@@ -38,7 +38,10 @@ impl Platform {
     }
 }
 
-pub async fn setup(paths: &Paths, executable: &Path, preserve_running: bool) -> Result<()> {
+/// Install and start the service for `executable`, returning whether it
+/// changed the definition. A daemon it was told to `preserve_running`
+/// keeps the settings it started with until it restarts.
+pub async fn setup(paths: &Paths, executable: &Path, preserve_running: bool) -> Result<bool> {
     let platform = Platform::current()?;
     let definition = definition(paths, executable, platform)?;
     replacement::check(paths, &definition.path, platform).await?;
@@ -58,7 +61,8 @@ pub async fn setup(paths: &Paths, executable: &Path, preserve_running: bool) -> 
             }
         }
     }
-    start(paths).await
+    start(paths).await?;
+    Ok(changed)
 }
 
 pub async fn start(paths: &Paths) -> Result<()> {

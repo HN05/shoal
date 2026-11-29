@@ -26,14 +26,15 @@ pub(super) async fn install(
     }
     let preserve_running = running_service(ctx, platform).await?;
     let (config, config_created) = crate::config::Config::install(&ctx.paths)?;
-    ctx.progress(
-        "Installing daemon service",
-        service::setup(&ctx.paths, &executable, preserve_running),
-    )
-    .await?;
+    let changed = ctx
+        .progress(
+            "Installing daemon service",
+            service::setup(&ctx.paths, &executable, preserve_running),
+        )
+        .await?;
     ctx.progress("Waiting for daemon", client::wait(&ctx.paths, true))
         .await?;
-    let notes = Notes::find(&ctx.paths);
+    let notes = Notes::find(&ctx.paths, changed && preserve_running);
     ctx.emit_styled(
         Style::Success,
         "Daemon service installed and running",
@@ -44,6 +45,7 @@ pub(super) async fn install(
             config_created,
             shell_init: shell::INIT_COMMAND.to_owned(),
             installed_terminal_hosts: notes.installed_terminal_hosts(),
+            restart_needed: notes.restart_needed,
         },
     )?;
     if !ctx.json {
