@@ -298,6 +298,17 @@ jobs:
           else
             echo "the PR leaves the identity module and the dependencies alone: skipping the musl test"
           fi
+          # Only on musl does the binary's allocator decide whether a place
+          # watcher's memory stays bounded (docs/design/distribution.md). The
+          # test links every crate, so a PR runs it only when it changes the
+          # binary's own sources, the dependencies or this workflow.
+          if [ -z "$PR_BASE" ] || ! git cat-file -e "$PR_BASE^{commit}" 2>/dev/null ||
+              ! git diff --quiet "$PR_BASE" HEAD -- \
+                src Cargo.toml Cargo.lock .forgejo/workflows/ci.yml; then
+            cargo-zigbuild test --locked --target "$musl_target" -p shoal --bin shoal
+          else
+            echo "the PR leaves the binary and the dependencies alone: skipping the allocator test"
+          fi
 
   # A workspace build unifies the dependencies' features over every package;
   # each crate must also build alone. Each crate's own feature set misses the

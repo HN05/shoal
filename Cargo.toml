@@ -83,6 +83,10 @@ workspace = true
 shoal-cli.workspace = true
 shoal-daemon.workspace = true
 
+# Huge pages would give each idle process megabytes of arena it never uses.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", features = ["no_thp"] }
+
 [dev-dependencies]
 anyhow.workspace = true
 base64.workspace = true

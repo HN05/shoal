@@ -12,7 +12,8 @@ three jobs:
   profile, `cargo test --doc` and the Python release-script tests.
 - `musl` checks the build for the host's musl target with cargo-zigbuild. It
   runs the identity module's tests there when a PR changes them, the
-  dependencies or the workflow.
+  dependencies or the workflow, and the binary's tests when it changes the
+  binary, the dependencies or the workflow.
 - `crates` checks that each crate builds alone.
 
 The `rust` job also runs `scripts/check_stored_json.py`, whatever the change

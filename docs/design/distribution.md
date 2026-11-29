@@ -15,6 +15,15 @@ directory, so it travels as an archive.
 One table of release targets drives the cross-builds, the asset names and the
 Homebrew formula's platform selectors. A new target thus needs one entry.
 
+## The Linux allocator
+
+The Linux binaries link musl statically and allocate through mimalloc. musl's
+own allocator grows without bound in a process that spawns children from a
+multi-threaded runtime, as a place watcher does twice a second. mimalloc runs
+on normal pages there, since huge pages give each idle process megabytes it
+never uses. A test of the binary polls a host the way a watcher does and holds
+its memory under a fixed bound, and CI's `musl` job runs it on musl.
+
 ## Package managers
 
 Shoal generates its Homebrew formula, which lives in the shared HN05 tap. The
