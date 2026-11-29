@@ -1,20 +1,18 @@
 //! `shoal daemon install`.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
 
-use super::super::skill;
 use super::daemon::stop_daemon;
 use crate::client::output::daemon::Installed;
 use crate::{
     cli::{client, context::Context, output::Style, shell},
-    config::repo::ConfigLayers,
-    paths::Paths,
     protocol::{Exit, ExitRequest, ExitWhen},
     service::{self, Platform},
-    sessions::HostName,
-    terminal,
 };
+use notes::Notes;
+
+mod notes;
 
 pub(super) async fn install(
     ctx: &Context,
@@ -24,48 +22,9 @@ pub(super) async fn install(
     let executable = service::executable(executable)?;
     let platform = Platform::current()?;
     if dry_run {
-        let definition = service::definition(&ctx.paths, &executable, platform)?;
-        ctx.show(&definition, |definition| {
-            outln!("# {}\n{}", definition.path.display(), definition.content);
-        })?;
-        return Ok(0);
+        return show_definition(ctx, &executable, platform);
     }
-    let preserve_running = match ctx
-        .progress("Checking daemon", client::status(&ctx.paths))
-        .await
-    {
-        Ok(Some(status)) => {
-            ensure!(
-                status.managed,
-                "a foreground daemon is running; stop it before setting up the service"
-            );
-            true
-        }
-        Ok(None) => false,
-        Err(error) if error.is::<shoal_protocol::connection::ProtocolMismatch>() => {
-            // Use the service manager without speaking the incompatible
-            // protocol. Stop checks the installed state directory and waits for
-            // the socket to become unreachable before install can replace the
-            // definition.
-            ensure!(
-                service::file(&ctx.paths, platform).is_file(),
-                "daemon protocol mismatch and no installed service; stop the foreground daemon, then rerun `shoal daemon install`"
-            );
-            if !ctx.json {
-                eprintln!("Updating daemon service after a protocol change...");
-            }
-            let request = ExitRequest {
-                exit: Exit::Restart,
-                when: ExitWhen::Now,
-            };
-            let stopping = stop_daemon(&ctx.paths, request, |_| {});
-            ctx.progress("Stopping incompatible daemon", stopping).await.context(
-                "could not stop the incompatible daemon service; stop any foreground daemon before rerunning `shoal daemon install`",
-            )?;
-            false
-        }
-        Err(error) => return Err(error),
-    };
+    let preserve_running = running_service(ctx, platform).await?;
     let (config, config_created) = crate::config::Config::install(&ctx.paths)?;
     ctx.progress(
         "Installing daemon service",
@@ -74,7 +33,7 @@ pub(super) async fn install(
     .await?;
     ctx.progress("Waiting for daemon", client::wait(&ctx.paths, true))
         .await?;
-    let hosts = TerminalHosts::find(&ctx.paths);
+    let notes = Notes::find(&ctx.paths);
     ctx.emit_styled(
         Style::Success,
         "Daemon service installed and running",
@@ -84,66 +43,67 @@ pub(super) async fn install(
             config: config.clone(),
             config_created,
             shell_init: shell::INIT_COMMAND.to_owned(),
-            installed_terminal_hosts: hosts.installed.clone(),
+            installed_terminal_hosts: notes.installed_terminal_hosts(),
         },
     )?;
     if !ctx.json {
-        if config_created {
-            outln!("Wrote the defaults to {}", config.display());
-        }
-        if let Some(note) = hosts.missing_default(&config) {
-            outln!("\n{note}");
-        }
-        let zsh_directory = std::env::var_os("ZDOTDIR").map(PathBuf::from);
-        if !shell::init_configured(&ctx.paths.home, zsh_directory.as_deref()) {
-            outln!(
-                "\nAdd this line to ~/.zshrc or ~/.bashrc for directory navigation and tab completion:\n\n{}",
-                shell::INIT_COMMAND
-            );
-        }
-        // Suggest the skill only when the lookup finds none.
-        if !skill::installed_anywhere().unwrap_or(true) {
-            outln!("\nInstall the agent skill with `shoal skill install`.");
-        }
+        notes.print(&ctx.paths, &config, config_created);
     }
     Ok(0)
 }
 
-struct TerminalHosts {
-    installed: Vec<HostName>,
-    /// The global `terminal.default_host`, unknown while the config does not
-    /// load.
-    default: Option<HostName>,
+/// Print the definition install would write, writing nothing.
+fn show_definition(ctx: &Context, executable: &Path, platform: Platform) -> Result<i32> {
+    let definition = service::definition(&ctx.paths, executable, platform)?;
+    ctx.show(&definition, |definition| {
+        outln!("# {}\n{}", definition.path.display(), definition.content);
+    })?;
+    Ok(0)
 }
 
-impl TerminalHosts {
-    fn find(paths: &Paths) -> Self {
-        let default = crate::config::Config::load(paths)
-            .and_then(|config| config.resolve(&ConfigLayers::default()))
-            .ok()
-            .map(|settings| settings.terminal.default_host);
-        Self {
-            installed: terminal::installed_hosts(),
-            default,
+/// Whether a daemon of the service runs and keeps running through the
+/// install. A foreground daemon refuses the install; a daemon of an
+/// incompatible release stops first.
+async fn running_service(ctx: &Context, platform: Platform) -> Result<bool> {
+    match ctx
+        .progress("Checking daemon", client::status(&ctx.paths))
+        .await
+    {
+        Ok(Some(status)) => {
+            ensure!(
+                status.managed,
+                "a foreground daemon is running; stop it before setting up the service"
+            );
+            Ok(true)
         }
-    }
-
-    /// What to install, or which default host to set in `config`, when the
-    /// default host is not installed.
-    fn missing_default(&self, config: &std::path::Path) -> Option<String> {
-        let default = self.default.filter(|host| !self.installed.contains(host))?;
-        Some(match self.installed.first() {
-            Some(installed) => format!(
-                "{default}, the default terminal host, is not installed. Install it, or set terminal.default_host = \"{installed}\" in {}.",
-                config.display()
-            ),
-            None => format!(
-                "No terminal host is installed, so agents cannot start from a terminal. Install {default}, the default host, or install another host and set terminal.default_host in {}.",
-                config.display()
-            ),
-        })
+        Ok(None) => Ok(false),
+        Err(error) if error.is::<shoal_protocol::connection::ProtocolMismatch>() => {
+            stop_incompatible(ctx, platform).await?;
+            Ok(false)
+        }
+        Err(error) => Err(error),
     }
 }
 
-#[cfg(test)]
-mod tests;
+/// Stop the service's daemon, which speaks another protocol, through the
+/// service manager.
+async fn stop_incompatible(ctx: &Context, platform: Platform) -> Result<()> {
+    // Stop checks the installed state directory and waits for the socket to
+    // become unreachable before install can replace the definition.
+    ensure!(
+        service::file(&ctx.paths, platform).is_file(),
+        "daemon protocol mismatch and no installed service; stop the foreground daemon, then rerun `shoal daemon install`"
+    );
+    if !ctx.json {
+        eprintln!("Updating daemon service after a protocol change...");
+    }
+    let request = ExitRequest {
+        exit: Exit::Restart,
+        when: ExitWhen::Now,
+    };
+    let stopping = stop_daemon(&ctx.paths, request, |_| {});
+    ctx.progress("Stopping incompatible daemon", stopping).await.context(
+        "could not stop the incompatible daemon service; stop any foreground daemon before rerunning `shoal daemon install`",
+    )?;
+    Ok(())
+}
