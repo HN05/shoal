@@ -20,19 +20,30 @@ mod not_moved;
 mod samples;
 
 /// Pin each command's output under `output/` and its path, in a test named
-/// for the command, and list the commands pinned.
+/// for the command, and list the commands pinned. A command's samples are
+/// its golden samples file, unless a builder here writes them.
 macro_rules! pins {
-    ($($test:ident: $command:ty => $samples:expr,)*) => {
+    ($($test:ident: $command:ty $(=> $samples:expr)?,)*) => {
         $(
             #[test]
             fn $test() -> Result<()> {
-                pin_output::<$command>(&$samples?)
+                pin_output::<$command>(&samples_of!($command $(, $samples)?)?)
             }
         )*
 
         fn pinned() -> BTreeSet<String> {
             paths![$($command),*]
         }
+    };
+}
+
+/// The samples of a pinned command: its builder's, or else its golden file's.
+macro_rules! samples_of {
+    ($command:ty) => {
+        golden_samples::<$command>()
+    };
+    ($command:ty, $samples:expr) => {
+        $samples
     };
 }
 
@@ -46,45 +57,45 @@ macro_rules! paths {
 pins! {
     approvals: approvals::ApprovalsArgs => samples::approvals::shown(),
     approvals_withdraw: approvals::WithdrawArgs => samples::approvals::requests(),
-    caffeinate: sessions::CaffeinateArgs => samples::caffeinate::caffeines(),
-    config_install: service::ConfigInstallArgs => samples::config::installed(),
-    config_reference: service::ConfigReferenceArgs => samples::config::reference(),
-    config_reload: service::ConfigReloadArgs => samples::config::reloaded(),
-    config_reset: service::ConfigResetArgs => samples::config::installed(),
-    config_set: service::ConfigSetArgs => samples::config::edits(),
-    config_show: service::ConfigShowArgs => samples::config::entries(),
-    config_unset: service::ConfigUnsetArgs => samples::config::edits(),
-    daemon_install: service::DaemonInstallArgs => samples::daemon::installed(),
-    daemon_restart: service::DaemonRestartArgs => samples::daemon::exited(),
-    daemon_start: service::DaemonStartArgs => samples::daemon::started(),
-    daemon_stop: service::DaemonStopArgs => samples::daemon::exited(),
-    forge_api: repository::ApiArgs => samples::forge::responses(),
-    forge_capabilities: repository::CapabilitiesArgs => samples::forge::capabilities(),
-    forge_download: repository::DownloadArgs => samples::forge::written(),
-    forge_reactions: repository::ReactionsArgs => samples::forge::reactions(),
-    hub_join: hub::JoinArgs => samples::hub::memberships(),
-    hub_leave: hub::HubLeaveArgs => samples::hub::left(),
-    hub_ls: hub::HubLsArgs => samples::hub::overviews(),
-    hub_pair: hub::HubPairArgs => samples::hub::paired(),
-    hub_revoke: hub::HubRevokeArgs => samples::hub::revoked(),
-    hub_update: hub::HubUpdateArgs => samples::hub::updates(),
+    caffeinate: sessions::CaffeinateArgs,
+    config_install: service::ConfigInstallArgs,
+    config_reference: service::ConfigReferenceArgs,
+    config_reload: service::ConfigReloadArgs,
+    config_reset: service::ConfigResetArgs,
+    config_set: service::ConfigSetArgs,
+    config_show: service::ConfigShowArgs,
+    config_unset: service::ConfigUnsetArgs,
+    daemon_install: service::DaemonInstallArgs,
+    daemon_restart: service::DaemonRestartArgs,
+    daemon_start: service::DaemonStartArgs,
+    daemon_stop: service::DaemonStopArgs,
+    forge_api: repository::ApiArgs,
+    forge_capabilities: repository::CapabilitiesArgs,
+    forge_download: repository::DownloadArgs,
+    forge_reactions: repository::ReactionsArgs,
+    hub_join: hub::JoinArgs,
+    hub_leave: hub::HubLeaveArgs,
+    hub_ls: hub::HubLsArgs,
+    hub_pair: hub::HubPairArgs,
+    hub_revoke: hub::HubRevokeArgs,
+    hub_update: hub::HubUpdateArgs,
     internal_env: internal::EnvArgs => samples::environment::exported(),
     internal_events: internal::EventsArgs => samples::events::items(),
     log: space::LogArgs => samples::log::entries(),
-    repo_add: repository::RepoAddArgs => samples::repositories::repositories(),
-    repo_config: repository::RepoConfigArgs => samples::repositories::local_configs(),
-    repo_labels: repository::LabelsArgs => samples::forge::labels(),
-    repo_ls: repository::RepoLsArgs => samples::repositories::listed(),
-    repo_move: repository::RepoMoveArgs => samples::repositories::moved(),
-    repo_rename: repository::RepoRenameArgs => samples::repositories::repositories(),
-    repo_rm: repository::RepoRmArgs => samples::repositories::removed(),
-    repo_share: repository::RepoShareArgs => samples::repositories::repositories(),
-    repo_sync: repository::RepoSyncArgs => samples::repositories::synced(),
-    repo_unshare: repository::RepoUnshareArgs => samples::repositories::repositories(),
-    run: run::RunArgs => samples::configured::definitions(),
-    skill: integration::SkillArgs => samples::skill::skills(),
-    skill_install: integration::SkillInstallArgs => samples::skill::installed(),
-    update: service::UpdateArgs => samples::daemon::updates(),
+    repo_add: repository::RepoAddArgs,
+    repo_config: repository::RepoConfigArgs,
+    repo_labels: repository::LabelsArgs,
+    repo_ls: repository::RepoLsArgs,
+    repo_move: repository::RepoMoveArgs,
+    repo_rename: repository::RepoRenameArgs,
+    repo_rm: repository::RepoRmArgs,
+    repo_share: repository::RepoShareArgs,
+    repo_sync: repository::RepoSyncArgs,
+    repo_unshare: repository::RepoUnshareArgs,
+    run: run::RunArgs,
+    skill: integration::SkillArgs,
+    skill_install: integration::SkillInstallArgs,
+    update: service::UpdateArgs,
 }
 
 /// Commands whose JSON only Shoal processes of the same release read, which
@@ -146,6 +157,21 @@ fn pin_output<C: LeafCommand>(samples: &[Printed<C>]) -> Result<()> {
 
 /// Where the pins of commands' output lie below the package's pins.
 const OUTPUT: &str = "output";
+
+/// The samples in `C`'s golden samples file, which decide what it prints: a
+/// change to its output edits them, and the pin checks that they read back
+/// as its output and take every part of it.
+fn golden_samples<C: LeafCommand>() -> Result<Vec<Printed<C>>> {
+    let path = (pins_dir()?.join(OUTPUT)).join(format!("{}.samples.json", C::PATH.join("/")));
+    let text = std::fs::read_to_string(&path).with_context(|| {
+        format!(
+            "write the samples of `shoal {}` in {}",
+            path_of::<C>(),
+            path.display()
+        )
+    })?;
+    decoded(serde_json::from_str(&text).with_context(|| format!("{} is no JSON", path.display()))?)
+}
 
 fn path_of<C: LeafCommand>() -> String {
     C::PATH.join(" ")
