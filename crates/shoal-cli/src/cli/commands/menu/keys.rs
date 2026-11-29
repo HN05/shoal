@@ -13,7 +13,7 @@ use crate::cli::{
         lifecycle::{LifecycleCommand, RmArgs, StopArgs},
         repository::{RepoCommand, RepoMenuArgs, RepoSyncArgs, RepositoryCommand},
         sessions::{AttachArgs, DemoArgs, SessionsCommand},
-        space::SpaceCommand,
+        space::{SpaceCommand, StatusArgs},
         workspace::{AdoptArgs, CdArgs, WorkspaceCommand},
     },
     context::Context,
@@ -183,10 +183,10 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             }))
         }
         Row::Failed(space) | Row::Blocked(space) | Row::Elsewhere(space) => {
-            Command::Space(SpaceCommand::Status {
+            Command::Space(SpaceCommand::Status(StatusArgs {
                 space: Some(space.to_string()),
                 item: None,
-            })
+            }))
         }
         Row::Ready {
             space,
@@ -210,10 +210,10 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                     target: Some(SpaceSelector::Id(chat)),
                     session: None,
                 })),
-                None => Command::Space(SpaceCommand::Status {
+                None => Command::Space(SpaceCommand::Status(StatusArgs {
                     space: Some(space.to_string()),
                     item: None,
-                }),
+                })),
             }
         }
         Row::Demo { workspace, name } => Command::Sessions(SessionsCommand::Demo(DemoArgs {
@@ -226,7 +226,10 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             repository: None,
             copy: false,
         })),
-        Row::Cleanup => return Ok(Choice::Done(service::shoal_status(ctx).await?)),
+        Row::Cleanup => {
+            let ctx = ctx.reporting().typed(&super::Menu);
+            return Ok(Choice::Done(service::shoal_status(&ctx).await?));
+        }
         Row::SyncFailed(repository) => Command::Repository(RepositoryCommand::Repo {
             menu: RepoMenuArgs {},
             command: Some(RepoCommand::Sync(RepoSyncArgs {
@@ -280,10 +283,10 @@ async fn workspace_command(
             confirmation: ConfirmationArgs::default(),
             wait: false,
         })),
-        Action::Status => Command::Space(SpaceCommand::Status {
+        Action::Status => Command::Space(SpaceCommand::Status(StatusArgs {
             space: workspace.map(|workspace| workspace.to_string()),
             item: None,
-        }),
+        })),
         Action::Stop => stop(workspace),
         Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
             target: workspace,

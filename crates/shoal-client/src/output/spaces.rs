@@ -81,4 +81,14 @@ pub struct StartedBeside {
     pub agent: Option<shoal_protocol::agent::Agent>,
 }
 
+crate::output::one_of! {
+    /// What `shoal rename` prints: the renamed space, or nothing once it
+    /// asked the space's agent to choose its name.
+    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
+    pub enum Renamed {
+        Space(Space),
+        Asked(()),
+    }
+}
+
 outputs!(ListedSpace, Withdrawn, Revoked, Environment, StartedBeside);

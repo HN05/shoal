@@ -1,5 +1,6 @@
 //! `shoal inbox`: what needs the user now, on this machine and the other joined
 //! machines.
+use crate::cli::{args::space::InboxArgs, context::CommandContext, leaf::LeafCommand};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::HashSet;
@@ -32,7 +33,12 @@ pub(in crate::cli) struct Inbox {
     view: Option<HubView>,
 }
 
-pub(super) async fn list(ctx: &Context, filter: &ListFilter) -> Result<i32> {
+impl LeafCommand for InboxArgs {
+    const PATH: &'static [&'static str] = &["inbox"];
+    type Output = Vec<Item>;
+}
+
+pub(super) async fn list(ctx: &CommandContext<InboxArgs>, filter: &ListFilter) -> Result<i32> {
     let inbox = Inbox::request(ctx, filter).await?;
     // Only text rows name repositories.
     let repositories = if ctx.json {
@@ -45,7 +51,7 @@ pub(super) async fn list(ctx: &Context, filter: &ListFilter) -> Result<i32> {
         Palette::stdout(ctx.json),
         output::stdout_width(ctx.json),
     );
-    ctx.show(&inbox.items, |_| {
+    ctx.show(inbox.items, |_| {
         for row in &rows {
             outln!("{row}");
         }

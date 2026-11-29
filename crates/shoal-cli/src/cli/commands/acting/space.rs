@@ -1,25 +1,29 @@
-use crate::cli::{args::space::SpaceCommand, commands::spaces, ui::Acting};
+use crate::cli::{
+    args::space::{RenameArgs, SpaceCommand},
+    commands::spaces,
+    ui::Acting,
+};
 
 pub(super) fn acting(command: &SpaceCommand) -> Option<Acting> {
     Some(match command {
-        SpaceCommand::Open { .. } => spaces::opening(),
+        SpaceCommand::Open(_) => spaces::opening(),
         // As its dispatch reads it: a name renames the space, and without
         // one only a bare rename picks one to rename; otherwise its agent
         // is asked to name it.
-        SpaceCommand::Rename {
+        SpaceCommand::Rename(RenameArgs {
             name: Some(_),
             request: false,
             ..
-        }
-        | SpaceCommand::Rename {
+        })
+        | SpaceCommand::Rename(RenameArgs {
             space: None,
             name: None,
             request: false,
-        } => spaces::renaming(),
-        SpaceCommand::Rename { .. } => spaces::asking(),
-        SpaceCommand::Inbox { .. }
-        | SpaceCommand::List { .. }
-        | SpaceCommand::Status { .. }
+        }) => spaces::renaming(),
+        SpaceCommand::Rename(_) => spaces::asking(),
+        SpaceCommand::Inbox(_)
+        | SpaceCommand::List(_)
+        | SpaceCommand::Status(_)
         | SpaceCommand::Log(_) => return None,
     })
 }

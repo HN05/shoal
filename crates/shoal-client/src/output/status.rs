@@ -3,7 +3,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::sessions::TerminalSession;
 
-use crate::output::outputs;
+use crate::output::{daemon::Status, one_of, outputs};
+use shoal_protocol::status::ReportedStatus;
 use shoal_protocol::{status::SpaceStatus, transcripts::Transcript};
 
 /// The daemon's space status with the terminal sessions the CLI finds.
@@ -24,3 +25,15 @@ pub struct StatusView {
 }
 
 outputs!(StatusView);
+
+one_of! {
+    /// What `shoal status` prints: a space's status, as its machine reports
+    /// it or as it last reported to the hub, the statuses of the spaces of an
+    /// item, or Shoal's own outside any space.
+    pub enum Statuses {
+        Space(StatusView),
+        Spaces(Vec<StatusView>),
+        Reported(ReportedStatus),
+        Shoal(Status),
+    }
+}

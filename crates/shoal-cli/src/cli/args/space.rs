@@ -15,41 +15,11 @@ pub enum SpaceCommand {
     /// checkout it runs in, or in root_dir for a chat without a repository.
     /// The app runs untracked: Shoal gives it no instructions, scope or
     /// mode, and cleanup does not see its activity.
-    Open {
-        space: Option<SpaceSelector>,
-        /// The app to open the space in: claude (macOS), codex or t3;
-        /// defaults to app.default, else the only one installed, else a
-        /// picker.
-        #[arg(long, value_enum)]
-        app: Option<DesktopApp>,
-        /// Arguments forwarded to the app's launcher.
-        #[arg(last = true)]
-        args: Vec<OsString>,
-    },
+    Open(OpenArgs),
     /// List what needs you: threads, approvals, agents needing input, failures and ready work.
-    Inbox {
-        /// List only this registered repository's items.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-        /// Print the list instead of opening the picker, as filters and JSON do.
-        #[arg(short = 'p', long)]
-        print: bool,
-    },
+    Inbox(InboxArgs),
     /// Pick a space from the ongoing work, or print the list.
-    List {
-        /// List only the running chats.
-        #[arg(long)]
-        chats: bool,
-        /// List only this registered repository's workspaces, chats and agents.
-        #[arg(short = 'r', long = "repo")]
-        repository: Option<String>,
-        /// List only workspaces, chats and agents with this status; repeat or separate with commas.
-        #[arg(long, value_delimiter = ',')]
-        status: Vec<list_status::ListStatus>,
-        /// Print the list instead of opening the picker, as filters and JSON do.
-        #[arg(short = 'p', long)]
-        print: bool,
-    },
+    List(ListArgs),
     /// Show a space's activity and issue and PR state, and a workspace's
     /// changes and resources, or Shoal's status outside a space.
     ///
@@ -60,14 +30,7 @@ pub enum SpaceCommand {
     /// this runs in, else the daemon: its PID, version and unread
     /// notifications, stalled file access and failing cleanup; it exits 1
     /// when the daemon is not running.
-    Status {
-        /// Workspace or chat, issue, PR or CI run URL, or pr, issue, ci or
-        /// resource.
-        #[arg(value_name = "TARGET")]
-        space: Option<String>,
-        /// Number, URL, or resource name after pr, issue, ci or resource.
-        item: Option<String>,
-    },
+    Status(StatusArgs),
     /// Show a space's log: its creation, agent, work, issues and PRs,
     /// threads, approvals and alerts, and the spaces below it; or Shoal's
     /// log outside a space.
@@ -88,16 +51,68 @@ pub enum SpaceCommand {
     /// session keep their names; `shoal branch rename` renames a
     /// workspace's Git branch instead.
     #[command(allow_missing_positional = true)]
-    Rename {
-        /// The space's number or ID.
-        space: Option<SpaceSelector>,
-        /// Free text on one line, at most 40 columns wide; names may repeat.
-        name: Option<String>,
-        /// Ask the space's agent to choose the name; a single argument then
-        /// names the space.
-        #[arg(long, conflicts_with = "space")]
-        request: bool,
-    },
+    Rename(RenameArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct OpenArgs {
+    pub space: Option<SpaceSelector>,
+    /// The app to open the space in: claude (macOS), codex or t3;
+    /// defaults to app.default, else the only one installed, else a
+    /// picker.
+    #[arg(long, value_enum)]
+    pub app: Option<DesktopApp>,
+    /// Arguments forwarded to the app's launcher.
+    #[arg(last = true)]
+    pub args: Vec<OsString>,
+}
+
+#[derive(Debug, Args)]
+pub struct InboxArgs {
+    /// List only this registered repository's items.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+    /// Print the list instead of opening the picker, as filters and JSON do.
+    #[arg(short = 'p', long)]
+    pub print: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// List only the running chats.
+    #[arg(long)]
+    pub chats: bool,
+    /// List only this registered repository's workspaces, chats and agents.
+    #[arg(short = 'r', long = "repo")]
+    pub repository: Option<String>,
+    /// List only workspaces, chats and agents with this status; repeat or separate with commas.
+    #[arg(long, value_delimiter = ',')]
+    pub status: Vec<list_status::ListStatus>,
+    /// Print the list instead of opening the picker, as filters and JSON do.
+    #[arg(short = 'p', long)]
+    pub print: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// Workspace or chat, issue, PR or CI run URL, or pr, issue, ci or
+    /// resource.
+    #[arg(value_name = "TARGET")]
+    pub space: Option<String>,
+    /// Number, URL, or resource name after pr, issue, ci or resource.
+    pub item: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RenameArgs {
+    /// The space's number or ID.
+    pub space: Option<SpaceSelector>,
+    /// Free text on one line, at most 40 columns wide; names may repeat.
+    pub name: Option<String>,
+    /// Ask the space's agent to choose the name; a single argument then
+    /// names the space.
+    #[arg(long, conflicts_with = "space")]
+    pub request: bool,
 }
 
 #[derive(Debug, Args)]

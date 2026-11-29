@@ -2,6 +2,8 @@
 mod render;
 mod reported;
 
+use crate::cli::{args::space::StatusArgs, context::CommandContext, leaf::LeafCommand};
+use crate::client::output::status::Statuses;
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, StatusAnswer};
 
@@ -15,8 +17,13 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+impl LeafCommand for StatusArgs {
+    const PATH: &'static [&'static str] = &["status"];
+    type Output = Statuses;
+}
+
 pub(in crate::cli::commands) async fn status(
-    ctx: &Context,
+    ctx: &CommandContext<StatusArgs>,
     space: Option<String>,
     item: Option<String>,
 ) -> Result<i32> {
@@ -38,9 +45,9 @@ pub(in crate::cli::commands) async fn status(
         {
             StatusAnswer::Live(status) => {
                 let status = status_view(ctx, *status).await;
-                ctx.show(&status, |status| render_status(status, ctx.json))?;
+                ctx.show(status, |status| render_status(status, ctx.json))?;
             }
-            StatusAnswer::Reported(reported) => reported::show(ctx, &reported)?,
+            StatusAnswer::Reported(reported) => reported::show(ctx, *reported)?,
         }
         return Ok(0);
     };
@@ -57,7 +64,7 @@ pub(in crate::cli::commands) async fn status(
         };
         statuses.push(status_view(ctx, *status).await);
     }
-    ctx.show(&statuses, |statuses| {
+    ctx.show(statuses, |statuses| {
         for (index, status) in statuses.iter().enumerate() {
             if index > 0 {
                 outln!();

@@ -8,7 +8,7 @@ use crate::{
         args::{
             create::{CreateCommand, StartArgs},
             run::RunArgs,
-            space::{DesktopApp, SpaceCommand},
+            space::{DesktopApp, OpenArgs, SpaceCommand},
         },
         context::Context,
         ui,
@@ -68,11 +68,11 @@ pub(super) async fn execute_command(
             here: true,
             ..Default::default()
         }))),
-        ExecuteChoice::App(app) => Command::Space(SpaceCommand::Open {
+        ExecuteChoice::App(app) => Command::Space(SpaceCommand::Open(OpenArgs {
             space: workspace,
             app: Some(app),
             args: vec![],
-        }),
+        })),
         ExecuteChoice::Shell => Command::Run(RunArgs {
             name: None,
             workspace,

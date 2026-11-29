@@ -1,5 +1,7 @@
 //! `shoal open`.
 use crate::cli::ui::Acting;
+use crate::cli::{args::space::OpenArgs, leaf::LeafCommand};
+use crate::client::output::Text;
 use std::ffi::OsString;
 
 use anyhow::{Context as _, Result, ensure};
@@ -16,6 +18,12 @@ use crate::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+
+/// The app it opens prints nothing here.
+impl LeafCommand for OpenArgs {
+    const PATH: &'static [&'static str] = &["open"];
+    type Output = Text;
+}
 
 pub(in crate::cli::commands) async fn open(
     ctx: &Context,

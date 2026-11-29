@@ -1,0 +1,4069 @@
+[
+  [
+    {
+      "agent_state": "working",
+      "approvals": [
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": 1795900060,
+          "decider": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+          "gate": {
+            "state": "deciding"
+          },
+          "item": 1,
+          "key": "a1b2",
+          "lifetime": "lease",
+          "name": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+          "number": "3.1",
+          "operation": "op-1",
+          "reason": "Run the UI tests",
+          "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+          "routed": true,
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "space_removed": true,
+          "specification": {
+            "definition": {
+              "capacity": 2,
+              "reason": "Two phones",
+              "resources": {
+                "iphone": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "semaphore",
+                  "reason": null,
+                  "repo": "shoal",
+                  "requires_approval": true
+                }
+              }
+            },
+            "member": "iphone",
+            "mode": "permit",
+            "repository": {
+              "id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+              "path": "/src/shoal"
+            }
+          },
+          "status": "approved",
+          "target": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+          "url": "https://git.example.com/owner/repo/issues/12",
+          "warnings": [
+            "Attached no files"
+          ]
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 2,
+          "lifetime": "lease",
+          "name": "resource/global/builds",
+          "number": "3.2",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "definition": {
+              "capacity": 1,
+              "reason": null,
+              "resources": {
+                "checkout": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "repo",
+                  "reason": null,
+                  "requires_approval": true
+                },
+                "lock": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "rwlock",
+                  "reason": null,
+                  "requires_approval": true
+                }
+              }
+            },
+            "member": "lock",
+            "mode": "read"
+          },
+          "status": "denied",
+          "target": "resource/global/builds"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "state": "allowed"
+          },
+          "item": 3,
+          "lifetime": "lease",
+          "name": "resource/global/builds",
+          "number": "3.3",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "definition": {
+              "capacity": 1,
+              "reason": null,
+              "resources": {}
+            },
+            "member": "lock",
+            "mode": "write"
+          },
+          "status": "pending",
+          "target": "resource/global/builds"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "error": "the port is taken",
+            "state": "unapplied"
+          },
+          "item": 4,
+          "lifetime": "lease",
+          "name": "port/web",
+          "number": "3.4",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "env": "PORT",
+            "on_conflict": "auto",
+            "preferred": 8080,
+            "range": [
+              8000,
+              9000
+            ]
+          },
+          "status": "outdated",
+          "target": "port/web"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "reason": "the space is gone",
+            "state": "unjudged"
+          },
+          "item": 5,
+          "lifetime": "workspace",
+          "name": "port/api",
+          "number": "3.5",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "env": "API_PORT",
+            "on_conflict": "suggest",
+            "preferred": null,
+            "range": [
+              9000,
+              9100
+            ]
+          },
+          "status": "withdrawn",
+          "target": "port/api"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "reason": "it erases data",
+            "rule": "clean",
+            "state": "escalated"
+          },
+          "item": 6,
+          "lifetime": "lease",
+          "name": "simulator",
+          "number": "3.6",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "clean": false,
+            "profile": {
+              "approval_lifetime": "workspace",
+              "device": "iPhone 16",
+              "requires_approval": true,
+              "runtime": "iOS 18.2"
+            }
+          },
+          "status": "pending",
+          "target": "simulator"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 7,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.7",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [
+              "gh"
+            ],
+            "value": "literal"
+          },
+          "status": "pending",
+          "target": "secret/token"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 8,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.8",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [
+              "gh"
+            ],
+            "value": {
+              "env": "GH_TOKEN"
+            }
+          },
+          "status": "pending",
+          "target": "secret/token"
+        }
+      ],
+      "chat_modes": [
+        {
+          "given": {
+            "admin": "deny",
+            "api_writes": "propose",
+            "ci_approve": "direct",
+            "daemon": "deny",
+            "decide": "deny",
+            "issue_open": "propose",
+            "issue_other_repositories": "deny",
+            "limits": "deny",
+            "merge": "gate",
+            "notifications": "direct",
+            "pr_open": "direct",
+            "pr_review": "deny",
+            "push": "deny",
+            "triggers": "deny",
+            "user_holds": "deny"
+          },
+          "mode": "mode 0"
+        },
+        {
+          "given": {}
+        },
+        {
+          "given": {
+            "issue_other_repositories": "propose",
+            "push": "propose"
+          }
+        },
+        {
+          "given": {
+            "issue_other_repositories": "gate",
+            "push": "gate"
+          }
+        },
+        {
+          "given": {
+            "issue_other_repositories": "direct",
+            "push": "direct"
+          }
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "mode": "mode 0",
+      "name": "fix-login",
+      "number": 3,
+      "parent": "parent 0",
+      "permissions": {
+        "admin": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "api_writes": {
+          "from": "given",
+          "value": "deny"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "deny"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "decide": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "issue_open": {
+          "from": "mode",
+          "value": "propose"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "limits": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "merge": {
+          "from": "mode",
+          "value": "propose"
+        },
+        "notifications": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "propose"
+        },
+        "pr_review": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "push": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "triggers": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "deny"
+        }
+      },
+      "progress": {
+        "blockers": [
+          {
+            "kind": "space",
+            "name": "fix-login",
+            "reason": "reason 0",
+            "target": "target 0"
+          },
+          {
+            "kind": "launch",
+            "lookup_failed": "lookup_failed 1",
+            "name": "laptop",
+            "reason": "reason 1",
+            "target": "target 1"
+          },
+          {
+            "kind": "issue",
+            "name": "Plan",
+            "reason": "reason 2",
+            "target": "target 2"
+          },
+          {
+            "kind": "pr",
+            "name": "fix-login",
+            "reason": "reason 3",
+            "target": "target 3"
+          },
+          {
+            "kind": "ci_run",
+            "name": "laptop",
+            "reason": "reason 4",
+            "target": "target 4"
+          },
+          {
+            "kind": "setup",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
+          }
+        ],
+        "current": 3,
+        "status": "status 0",
+        "steps": [
+          {
+            "done": true,
+            "name": "fix-login"
+          },
+          {
+            "blockers": [
+              {
+                "kind": "launch",
+                "name": "laptop",
+                "reason": "reason 1",
+                "target": "target 1"
+              }
+            ],
+            "done": false,
+            "name": "laptop"
+          }
+        ],
+        "updated_at": 1795900000
+      },
+      "reported_at": 1795900000,
+      "repository": {
+        "name": "fix-login"
+      },
+      "resumable": "saved",
+      "running": "running 0",
+      "status": "working",
+      "threads": [
+        {
+          "changes": [
+            {
+              "at": 1795900000,
+              "execution": "execution 0",
+              "files": [
+                {
+                  "added": 3,
+                  "kind": "text",
+                  "path": "/home/user/src/repo-0/path",
+                  "removed": 3
+                },
+                {
+                  "added": 4,
+                  "kind": "generated",
+                  "path": "/home/user/src/repo-1/path",
+                  "removed": 4
+                },
+                {
+                  "added": 5,
+                  "kind": "binary",
+                  "path": "/home/user/src/repo-2/path",
+                  "removed": 5
+                },
+                {
+                  "added": 6,
+                  "kind": "large",
+                  "path": "/home/user/src/repo-3/path",
+                  "removed": 6
+                }
+              ],
+              "more": {
+                "added": 3,
+                "files": 3,
+                "removed": 3
+              },
+              "numbers": [],
+              "space": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                "name": "fix-login",
+                "number": 3
+              }
+            },
+            {
+              "at": 1795900060,
+              "numbers": [],
+              "space": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+              },
+              "turn": 4
+            }
+          ],
+          "created_at": 1795900000,
+          "finding": {
+            "review": 3,
+            "severity": "blocker"
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 3,
+          "item": 3,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "3.3",
+          "opener": "user",
+          "opener_space": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+          },
+          "posts": [
+            {
+              "answer": {
+                "action": "action 0"
+              },
+              "changes": [
+                {
+                  "added": 3,
+                  "author": "agent",
+                  "before": 3,
+                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                  "execution": "execution 0",
+                  "kind": "text",
+                  "latest": {
+                    "lines": {
+                      "end": 3,
+                      "start": 3
+                    },
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "made_at": 1795900000,
+                  "number": 3,
+                  "original": {
+                    "blob": "blob 0",
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "removed": 3,
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                  },
+                  "state": "unchanged",
+                  "thread": {
+                    "item": 3,
+                    "number": "3.3",
+                    "space_number": 3
+                  }
+                },
+                {
+                  "added": 4,
+                  "added_lines": [
+                    "added_lines 1"
+                  ],
+                  "author": "mixed",
+                  "before": 4,
+                  "cut": true,
+                  "kind": "generated",
+                  "latest": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "made_at": 1795900060,
+                  "number": 4,
+                  "original": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "removed": 4,
+                  "removed_lines": [
+                    "removed_lines 1"
+                  ],
+                  "size": 4,
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                  },
+                  "state": "changed",
+                  "turn": 4
+                },
+                {
+                  "added": 5,
+                  "author": "others",
+                  "before": 5,
+                  "kind": "binary",
+                  "latest": {
+                    "path": "/home/user/src/repo-2/path"
+                  },
+                  "made_at": 1795900120,
+                  "number": 5,
+                  "original": {
+                    "path": "/home/user/src/repo-2/path"
+                  },
+                  "removed": 5,
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+                  },
+                  "state": "outdated"
+                }
+              ],
+              "code": [
+                {
+                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                  "id": 3,
+                  "latest": {
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "original": {
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                  },
+                  "state": "unchanged"
+                },
+                {
+                  "id": 4,
+                  "latest": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "original": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "snippet": "snippet 1",
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                  },
+                  "state": "changed"
+                }
+              ],
+              "created_at": 1795900000,
+              "files": [
+                {
+                  "id": 3,
+                  "name": "fix-login",
+                  "path": "/home/user/src/repo-0/path",
+                  "space": "fix-login"
+                },
+                {
+                  "id": 4,
+                  "machine": "laptop",
+                  "name": "laptop",
+                  "space": "laptop",
+                  "title": "title 1"
+                }
+              ],
+              "forwarded_to": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                "kind": "space"
+              },
+              "id": 3,
+              "sender": "space",
+              "side": "opener",
+              "space": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+              },
+              "text": "text 0",
+              "ui": {}
+            },
+            {
+              "alert_id": 4,
+              "created_at": 1795900060,
+              "id": 4,
+              "in_chat": true,
+              "sender": "shoal",
+              "text": "text 1"
+            },
+            {
+              "answer": {
+                "action": "action 2",
+                "post": 5,
+                "values": {
+                  "key2": "value 2"
+                }
+              },
+              "created_at": 1795900120,
+              "id": 5,
+              "sender": "shoal",
+              "side": "holder",
+              "text": "text 2"
+            }
+          ],
+          "resolution": {
+            "by": "user",
+            "by_space": "by_space 0",
+            "outcome": "withdrawn",
+            "resolved_at": 1795900000
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3
+        },
+        {
+          "created_at": 1795900060,
+          "held": true,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+            "kind": "space"
+          },
+          "id": 4,
+          "item": 4,
+          "kind": "request",
+          "name": "laptop",
+          "number": "4.4",
+          "opener": "space",
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "space_number": 4,
+          "working": true
+        },
+        {
+          "created_at": 1795900120,
+          "finding": {
+            "review": 5
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 5,
+          "item": 5,
+          "kind": "review",
+          "name": "Plan",
+          "number": "5.5",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "cause": "completion",
+            "outcome": "closed",
+            "resolved_at": 1795900120
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "space_number": 5
+        },
+        {
+          "created_at": 1795900180,
+          "finding": {
+            "severity": "should-fix"
+          },
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "kind": "space"
+          },
+          "id": 6,
+          "item": 6,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "6.6",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "outcome": "false-positive",
+            "reason": "reason 3",
+            "resolved_at": 1795900180
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "space_number": 6
+        },
+        {
+          "created_at": 1795900240,
+          "finding": {
+            "severity": "nit"
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 7,
+          "item": 7,
+          "kind": "request",
+          "name": "laptop",
+          "number": "7.7",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "outcome": "wont-fix",
+            "reason": "reason 4",
+            "resolved_at": 1795900240
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "space_number": 7
+        },
+        {
+          "created_at": 1795900300,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+            "kind": "space"
+          },
+          "id": 8,
+          "item": 8,
+          "kind": "review",
+          "name": "Plan",
+          "number": "8.8",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "issue": "issue 5",
+            "outcome": "deferred",
+            "resolved_at": 1795900300
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+          "space_number": 8
+        },
+        {
+          "created_at": 1795900360,
+          "holder": {
+            "kind": "user"
+          },
+          "id": 9,
+          "item": 9,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "9.9",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "of": {
+              "item": 9,
+              "number": "9.9",
+              "space_number": 9
+            },
+            "outcome": "duplicate",
+            "resolved_at": 1795900360
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "space_number": 9
+        },
+        {
+          "created_at": 1795900420,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+            "kind": "space"
+          },
+          "id": 10,
+          "item": 10,
+          "kind": "request",
+          "name": "laptop",
+          "number": "10.10",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "outcome": "answered",
+            "resolved_at": 1795900420
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+          "space_number": 10
+        }
+      ],
+      "unsent_since": 3
+    },
+    {
+      "agent": "agent 1",
+      "agent_state": {
+        "prompt_cache_expires_at": 1795900060,
+        "since": 1795900060,
+        "state": "waiting"
+      },
+      "asleep": {
+        "held_by": {
+          "limit": "rate_limited",
+          "reason": "upstream_limit",
+          "until": 1795900060
+        },
+        "keeps": [
+          {
+            "kind": "simulator",
+            "until": 1795900060
+          },
+          {
+            "kind": "containers",
+            "name": "Plan"
+          },
+          {
+            "kind": "resource"
+          }
+        ],
+        "reason": "reason 1",
+        "wakes_when": "wakes_when 1"
+      },
+      "children": [
+        {
+          "branch": "main",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "kind": "workspace",
+          "name": "laptop"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "kind": "chat",
+          "name": "Plan"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "kind": "workspace",
+          "name": "fix-login"
+        }
+      ],
+      "completion": {
+        "cleanup": false,
+        "error": "error 1",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false
+      },
+      "holds": [
+        {
+          "created_at": 1795900060,
+          "name": "laptop",
+          "placed_by": "user",
+          "reason": "reason 1",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+        },
+        {
+          "created_at": 1795900120,
+          "name": "Plan",
+          "placed_by": "agent",
+          "reason": "reason 2",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "kind": "chat",
+      "links": {
+        "assignees": [
+          {
+            "account": "user",
+            "added": false,
+            "url": "https://git.example.com/owner/repo/issues/13"
+          },
+          {
+            "account": "agent",
+            "added": true,
+            "url": "https://git.example.com/owner/repo/issues/14"
+          }
+        ],
+        "issues": [
+          {
+            "kind": "issue",
+            "url": "https://git.example.com/owner/repo/issues/13"
+          },
+          {
+            "kind": "pr",
+            "title": "title 2",
+            "url": "https://git.example.com/owner/repo/pulls/14"
+          },
+          {
+            "kind": "ci",
+            "url": "https://git.example.com/owner/repo/actions/runs/15"
+          }
+        ],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "mode": "mode 1",
+      "name": "laptop",
+      "number": 4,
+      "parent": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "kind": "chat",
+        "name": "laptop"
+      },
+      "progress": {
+        "current": 4,
+        "status": "status 1",
+        "steps": [],
+        "updated_at": 1795900060
+      },
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "restart": {
+        "change": {
+          "dropped": [
+            "issue_open",
+            "pr_open",
+            "issue_other_repositories",
+            "merge",
+            "push",
+            "api_writes",
+            "daemon",
+            "admin"
+          ]
+        }
+      },
+      "review": [
+        {
+          "created_at": 1795900060,
+          "kind": "issue",
+          "url": "https://git.example.com/owner/repo/issues/13"
+        },
+        {
+          "created_at": 1795900120,
+          "kind": "pr",
+          "url": null,
+          "warnings": [
+            "warnings 2"
+          ]
+        }
+      ],
+      "running": false,
+      "sleep": "turn",
+      "started_at": 1795900060,
+      "wake_at": 1795900060,
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-1/path",
+        "workspace": {
+          "branch": "main",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "laptop"
+        }
+      }
+    },
+    {
+      "agent": true,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "chat",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 5,
+      "reported_at": 1795900120,
+      "status": "process-running",
+      "stoppable": true
+    },
+    {
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "made_for": {
+          "pr": 6
+        }
+      },
+      "base_workspace": {
+        "branch": null,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "name": "fix-login"
+      },
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-3/git_dir",
+        "state": "created"
+      },
+      "coordinator_state": "idle",
+      "copied_from": {
+        "checkpoint": 6,
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "index": "index 3",
+        "starting_checkpoint": 6,
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login"
+        }
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 3",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "job": {
+        "job": {
+          "handle": "handle 3",
+          "id": 6,
+          "labels": [],
+          "name": "fix-login",
+          "run": 6
+        },
+        "run": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "trigger": {
+            "pull": {
+              "number": 6
+            }
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2768"
+        }
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 6,
+        "state": "queued",
+        "status": "status 3",
+        "unresolved": 6
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "narrowing": {
+        "admin": "deny"
+      },
+      "number": 6,
+      "parent": null,
+      "path": "/home/user/src/repo-3/path",
+      "preparation_waits": {
+        "blocked_by": [],
+        "for": "blockers"
+      },
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "preparing",
+      "usage": {
+        "memory_bytes": 6,
+        "processes": 6
+      },
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-3/path"
+      }
+    },
+    {
+      "approvals": [
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 9,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.9",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [],
+            "value": {
+              "cmd": [
+                "pass",
+                "gh"
+              ],
+              "on": "macos"
+            }
+          },
+          "status": "pending",
+          "target": "secret/token"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 10,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.10",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [],
+            "value": {
+              "cmd": [
+                "pass",
+                "gh"
+              ]
+            }
+          },
+          "status": "pending",
+          "target": "secret/token"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 11,
+          "lifetime": "lease",
+          "name": "merge",
+          "number": "3.11",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "fix-login",
+            "changed_on_both_sides": [
+              "migrations/0042.sql"
+            ],
+            "head": "4083579493ce993013b9bfcee66789b25d020efb",
+            "message": "Fix login",
+            "method": "squash",
+            "push": {
+              "reference": "main",
+              "remote": "origin"
+            },
+            "unpushed": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "status": "pending",
+          "target": "merge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 12,
+          "lifetime": "lease",
+          "name": "merge",
+          "number": "3.12",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "fix-login",
+            "head": "4083579493ce993013b9bfcee66789b25d020efb",
+            "method": "rebase"
+          },
+          "status": "pending",
+          "target": "merge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 13,
+          "lifetime": "lease",
+          "name": "merge",
+          "number": "3.13",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "fix-login",
+            "head": "4083579493ce993013b9bfcee66789b25d020efb",
+            "method": "merge"
+          },
+          "status": "pending",
+          "target": "merge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 14,
+          "lifetime": "lease",
+          "name": "unmerge",
+          "number": "3.14",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "main",
+            "merge": 4,
+            "result": "d023b987c29aee113b7b41b57045b1afe248c43f",
+            "source": "4083579493ce993013b9bfcee66789b25d020efb"
+          },
+          "status": "pending",
+          "target": "unmerge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 15,
+          "lifetime": "lease",
+          "name": "issue_open",
+          "number": "3.15",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "agent": "claude",
+            "duplicates": [
+              {
+                "attachments": [
+                  {
+                    "alt": null,
+                    "path": "log.txt"
+                  }
+                ],
+                "body": "Same failure"
+              },
+              {
+                "body": "Seen on main"
+              }
+            ],
+            "follow_up": {
+              "add_assignees": [
+                "agent"
+              ],
+              "add_labels": [],
+              "add_reviewers": [],
+              "attachments": [
+                {
+                  "alt": "Screenshot",
+                  "path": "shot.png"
+                }
+              ],
+              "base": null,
+              "body": null,
+              "draft": null,
+              "milestone": {
+                "set": "v1"
+              },
+              "remove_assignees": [],
+              "remove_labels": [],
+              "remove_reviewers": [],
+              "title": null
+            },
+            "issue": {
+              "assignees": [],
+              "attachments": [],
+              "body": "Login fails on Safari.",
+              "labels": [
+                "type/bug"
+              ],
+              "milestone": null,
+              "title": "Fix login"
+            },
+            "link": true,
+            "repository": "owner/repo",
+            "workspace": {
+              "branch": "fix-login",
+              "commit": "4083579493ce993013b9bfcee66789b25d020efb"
+            }
+          },
+          "status": "pending",
+          "target": "issue_open"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 16,
+          "lifetime": "lease",
+          "name": "issue_open",
+          "number": "3.16",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "issue": {
+              "assignees": [],
+              "attachments": [],
+              "body": "Login fails on Safari.",
+              "labels": [
+                "type/bug"
+              ],
+              "milestone": null,
+              "title": "Fix login"
+            },
+            "link": false
+          },
+          "status": "pending",
+          "target": "issue_open"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "repository": {
+        "name": "laptop",
+        "origin": "git.example.com/owner/repo",
+        "url": "https://git.example.com/owner/repo/pulls/18"
+      },
+      "resumable": "done",
+      "status": "parent-working",
+      "threads": [
+        {
+          "created_at": 1795900240,
+          "holder": {
+            "kind": "user"
+          },
+          "id": 7,
+          "item": 7,
+          "kind": "request",
+          "name": "laptop",
+          "number": "7.7",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "outcome": "done",
+            "resolved_at": 1795900240
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "space_number": 7
+        },
+        {
+          "created_at": 1795900300,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+            "kind": "space"
+          },
+          "id": 8,
+          "item": 8,
+          "kind": "review",
+          "name": "Plan",
+          "number": "8.8",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "outcome": "fixed",
+            "resolved_at": 1795900300
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+          "space_number": 8
+        },
+        {
+          "created_at": 1795900360,
+          "holder": {
+            "kind": "user"
+          },
+          "id": 9,
+          "item": 9,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "9.9",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "outcome": "withdrawn",
+            "reason": "reason 6",
+            "resolved_at": 1795900360
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "space_number": 9
+        },
+        {
+          "created_at": 1795900420,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+            "kind": "space"
+          },
+          "id": 10,
+          "item": 10,
+          "kind": "request",
+          "name": "laptop",
+          "number": "10.10",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "cause": "removal",
+            "outcome": "closed",
+            "resolved_at": 1795900420
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+          "space_number": 10
+        }
+      ]
+    },
+    {
+      "agent_state": {
+        "since": 1795900300,
+        "state": "idle"
+      },
+      "asleep": {
+        "reason": "reason 5",
+        "wakes_when": "wakes_when 5"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 8,
+      "parent": null,
+      "repository_id": null,
+      "restart": {
+        "in_place": true,
+        "sequential": true,
+        "wait": true
+      },
+      "running": false,
+      "sleep": "permanent",
+      "started_at": 1795900300,
+      "tmp_dir": "/home/user/src/repo-5/tmp_dir",
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-5/path"
+      }
+    },
+    {
+      "approvals": [
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 17,
+          "lifetime": "lease",
+          "name": "pr_open",
+          "number": "3.17",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "agent": "codex",
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "follow_up": {
+              "add_assignees": [
+                "agent"
+              ],
+              "add_labels": [],
+              "add_reviewers": [],
+              "attachments": [
+                {
+                  "alt": "Screenshot",
+                  "path": "shot.png"
+                }
+              ],
+              "base": "main",
+              "body": null,
+              "draft": null,
+              "milestone": "clear",
+              "remove_assignees": [],
+              "remove_labels": [],
+              "remove_reviewers": [],
+              "title": null
+            },
+            "pull": {
+              "assignees": [],
+              "attachments": [],
+              "base": "main",
+              "body": "Closes #12",
+              "draft": false,
+              "head": "fix-login",
+              "head_repository": "fork/repo",
+              "labels": [],
+              "milestone": null,
+              "reviewers": [],
+              "title": "Fix login"
+            },
+            "push": {
+              "agent": "codex",
+              "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+              "destination": "fix-login",
+              "remote": "origin",
+              "replaces": "d023b987c29aee113b7b41b57045b1afe248c43f",
+              "url": "https://git.example.com/owner/repo"
+            }
+          },
+          "status": "pending",
+          "target": "pr_open"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 18,
+          "lifetime": "lease",
+          "name": "pr_open",
+          "number": "3.18",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "pull": {
+              "assignees": [],
+              "attachments": [],
+              "base": "main",
+              "body": "Closes #12",
+              "draft": false,
+              "head": "fix-login",
+              "labels": [],
+              "milestone": null,
+              "reviewers": [],
+              "title": "Fix login"
+            }
+          },
+          "status": "pending",
+          "target": "pr_open"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 19,
+          "lifetime": "lease",
+          "name": "push",
+          "number": "3.19",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "destination": "fix-login",
+            "remote": "origin"
+          },
+          "status": "pending",
+          "target": "push"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 20,
+          "lifetime": "lease",
+          "name": "hold/review",
+          "number": "3.20",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "hold": "review"
+          },
+          "status": "pending",
+          "target": "hold/review"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 21,
+          "lifetime": "lease",
+          "name": "action/admin",
+          "number": "3.21",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "action": "admin",
+            "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466"
+          },
+          "status": "pending",
+          "target": "action/admin"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 22,
+          "lifetime": "lease",
+          "name": "action/admin",
+          "number": "3.22",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "action": "admin"
+          },
+          "status": "pending",
+          "target": "action/admin"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 9,
+      "reported_at": 1795900360,
+      "resumable": "failed_launch",
+      "status": "needs-input"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "ahead": 10,
+          "reason": "ranked_behind"
+        },
+        "reason": "reason 7",
+        "wakes_when": "wakes_when 7"
+      },
+      "completion": {
+        "cleanup": false,
+        "error": "error 7",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false,
+        "results": [
+          {
+            "id": 10,
+            "name": "laptop"
+          }
+        ],
+        "summary": "summary 7"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 10,
+      "parent": null,
+      "repository_id": null,
+      "restart": {
+        "change": {
+          "set": {
+            "admin": "propose"
+          }
+        }
+      },
+      "running": false,
+      "started_at": 1795900420,
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-7/path"
+      }
+    }
+  ],
+  [
+    {
+      "agent_state": "working",
+      "approvals": [
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": 1795900060,
+          "decider": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca",
+          "gate": {
+            "state": "deciding"
+          },
+          "item": 1,
+          "key": "a1b2",
+          "lifetime": "lease",
+          "name": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+          "number": "3.1",
+          "operation": "op-1",
+          "reason": "Run the UI tests",
+          "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+          "routed": true,
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "space_removed": true,
+          "specification": {
+            "definition": {
+              "capacity": 2,
+              "reason": "Two phones",
+              "resources": {
+                "iphone": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "semaphore",
+                  "reason": null,
+                  "repo": "shoal",
+                  "requires_approval": true
+                }
+              }
+            },
+            "member": "iphone",
+            "mode": "permit",
+            "repository": {
+              "id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+              "path": "/src/shoal"
+            }
+          },
+          "status": "approved",
+          "target": "resource/repo/00eafea7-b7de-49a0-8a62-de4a346b4466/devices",
+          "url": "https://git.example.com/owner/repo/issues/12",
+          "warnings": [
+            "Attached no files"
+          ]
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 2,
+          "lifetime": "lease",
+          "name": "resource/global/builds",
+          "number": "3.2",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "definition": {
+              "capacity": 1,
+              "reason": null,
+              "resources": {
+                "checkout": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "repo",
+                  "reason": null,
+                  "requires_approval": true
+                },
+                "lock": {
+                  "approval_lifetime": "lease",
+                  "capacity": 1,
+                  "kind": "rwlock",
+                  "reason": null,
+                  "requires_approval": true
+                }
+              }
+            },
+            "member": "lock",
+            "mode": "read"
+          },
+          "status": "denied",
+          "target": "resource/global/builds"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "state": "allowed"
+          },
+          "item": 3,
+          "lifetime": "lease",
+          "name": "resource/global/builds",
+          "number": "3.3",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "definition": {
+              "capacity": 1,
+              "reason": null,
+              "resources": {}
+            },
+            "member": "lock",
+            "mode": "write"
+          },
+          "status": "pending",
+          "target": "resource/global/builds"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "error": "the port is taken",
+            "state": "unapplied"
+          },
+          "item": 4,
+          "lifetime": "lease",
+          "name": "port/web",
+          "number": "3.4",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "env": "PORT",
+            "on_conflict": "auto",
+            "preferred": 8080,
+            "range": [
+              8000,
+              9000
+            ]
+          },
+          "status": "outdated",
+          "target": "port/web"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "reason": "the space is gone",
+            "state": "unjudged"
+          },
+          "item": 5,
+          "lifetime": "workspace",
+          "name": "port/api",
+          "number": "3.5",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "env": "API_PORT",
+            "on_conflict": "suggest",
+            "preferred": null,
+            "range": [
+              9000,
+              9100
+            ]
+          },
+          "status": "withdrawn",
+          "target": "port/api"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "gate": {
+            "reason": "it erases data",
+            "rule": "clean",
+            "state": "escalated"
+          },
+          "item": 6,
+          "lifetime": "lease",
+          "name": "simulator",
+          "number": "3.6",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "clean": false,
+            "profile": {
+              "approval_lifetime": "workspace",
+              "device": "iPhone 16",
+              "requires_approval": true,
+              "runtime": "iOS 18.2"
+            }
+          },
+          "status": "pending",
+          "target": "simulator"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 7,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.7",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [
+              "gh"
+            ],
+            "value": "literal"
+          },
+          "status": "pending",
+          "target": "secret/token"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 8,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.8",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [
+              "gh"
+            ],
+            "value": {
+              "env": "GH_TOKEN"
+            }
+          },
+          "status": "pending",
+          "target": "secret/token"
+        }
+      ],
+      "chat_modes": [
+        {
+          "given": {
+            "admin": "deny",
+            "api_writes": "propose",
+            "ci_approve": "direct",
+            "daemon": "deny",
+            "decide": "deny",
+            "issue_open": "propose",
+            "issue_other_repositories": "deny",
+            "limits": "deny",
+            "merge": "gate",
+            "notifications": "direct",
+            "pr_open": "direct",
+            "pr_review": "deny",
+            "push": "deny",
+            "triggers": "deny",
+            "user_holds": "deny"
+          },
+          "mode": "mode 0"
+        },
+        {
+          "given": {}
+        },
+        {
+          "given": {
+            "issue_other_repositories": "propose",
+            "push": "propose"
+          }
+        },
+        {
+          "given": {
+            "issue_other_repositories": "gate",
+            "push": "gate"
+          }
+        },
+        {
+          "given": {
+            "issue_other_repositories": "direct",
+            "push": "direct"
+          }
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "mode": "mode 0",
+      "name": "fix-login",
+      "number": 3,
+      "parent": "parent 0",
+      "permissions": {
+        "admin": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "api_writes": {
+          "from": "given",
+          "value": "deny"
+        },
+        "ci_approve": {
+          "from": "parent",
+          "value": "deny"
+        },
+        "daemon": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "decide": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "issue_open": {
+          "from": "mode",
+          "value": "propose"
+        },
+        "issue_other_repositories": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "limits": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "merge": {
+          "from": "mode",
+          "value": "propose"
+        },
+        "notifications": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "pr_open": {
+          "from": "mode",
+          "value": "propose"
+        },
+        "pr_review": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "push": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "triggers": {
+          "from": "mode",
+          "value": "deny"
+        },
+        "user_holds": {
+          "from": "mode",
+          "value": "deny"
+        }
+      },
+      "progress": {
+        "blockers": [
+          {
+            "kind": "space",
+            "name": "fix-login",
+            "reason": "reason 0",
+            "target": "target 0"
+          },
+          {
+            "kind": "launch",
+            "lookup_failed": "lookup_failed 1",
+            "name": "laptop",
+            "reason": "reason 1",
+            "target": "target 1"
+          },
+          {
+            "kind": "issue",
+            "name": "Plan",
+            "reason": "reason 2",
+            "target": "target 2"
+          },
+          {
+            "kind": "pr",
+            "name": "fix-login",
+            "reason": "reason 3",
+            "target": "target 3"
+          },
+          {
+            "kind": "ci_run",
+            "name": "laptop",
+            "reason": "reason 4",
+            "target": "target 4"
+          },
+          {
+            "kind": "setup",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
+          }
+        ],
+        "current": 3,
+        "status": "status 0",
+        "steps": [
+          {
+            "done": true,
+            "name": "fix-login"
+          },
+          {
+            "blockers": [
+              {
+                "kind": "launch",
+                "name": "laptop",
+                "reason": "reason 1",
+                "target": "target 1"
+              }
+            ],
+            "done": false,
+            "name": "laptop"
+          }
+        ],
+        "updated_at": 1795900000
+      },
+      "reported_at": 1795900000,
+      "repository": {
+        "name": "fix-login"
+      },
+      "resumable": "saved",
+      "running": "running 0",
+      "status": "working",
+      "threads": [
+        {
+          "changes": [
+            {
+              "at": 1795900000,
+              "execution": "execution 0",
+              "files": [
+                {
+                  "added": 3,
+                  "kind": "text",
+                  "path": "/home/user/src/repo-0/path",
+                  "removed": 3
+                },
+                {
+                  "added": 4,
+                  "kind": "generated",
+                  "path": "/home/user/src/repo-1/path",
+                  "removed": 4
+                },
+                {
+                  "added": 5,
+                  "kind": "binary",
+                  "path": "/home/user/src/repo-2/path",
+                  "removed": 5
+                },
+                {
+                  "added": 6,
+                  "kind": "large",
+                  "path": "/home/user/src/repo-3/path",
+                  "removed": 6
+                }
+              ],
+              "more": {
+                "added": 3,
+                "files": 3,
+                "removed": 3
+              },
+              "numbers": [],
+              "space": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                "name": "fix-login",
+                "number": 3
+              }
+            },
+            {
+              "at": 1795900060,
+              "numbers": [],
+              "space": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+              },
+              "turn": 4
+            }
+          ],
+          "created_at": 1795900000,
+          "finding": {
+            "review": 3,
+            "severity": "blocker"
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 3,
+          "item": 3,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "3.3",
+          "opener": "user",
+          "opener_space": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+          },
+          "posts": [
+            {
+              "answer": {
+                "action": "action 0"
+              },
+              "changes": [
+                {
+                  "added": 3,
+                  "author": "agent",
+                  "before": 3,
+                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                  "execution": "execution 0",
+                  "kind": "text",
+                  "latest": {
+                    "lines": {
+                      "end": 3,
+                      "start": 3
+                    },
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "made_at": 1795900000,
+                  "number": 3,
+                  "original": {
+                    "blob": "blob 0",
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "removed": 3,
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                  },
+                  "state": "unchanged",
+                  "thread": {
+                    "item": 3,
+                    "number": "3.3",
+                    "space_number": 3
+                  }
+                },
+                {
+                  "added": 4,
+                  "added_lines": [
+                    "added_lines 1"
+                  ],
+                  "author": "mixed",
+                  "before": 4,
+                  "cut": true,
+                  "kind": "generated",
+                  "latest": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "made_at": 1795900060,
+                  "number": 4,
+                  "original": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "removed": 4,
+                  "removed_lines": [
+                    "removed_lines 1"
+                  ],
+                  "size": 4,
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                  },
+                  "state": "changed",
+                  "turn": 4
+                },
+                {
+                  "added": 5,
+                  "author": "others",
+                  "before": 5,
+                  "kind": "binary",
+                  "latest": {
+                    "path": "/home/user/src/repo-2/path"
+                  },
+                  "made_at": 1795900120,
+                  "number": 5,
+                  "original": {
+                    "path": "/home/user/src/repo-2/path"
+                  },
+                  "removed": 5,
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+                  },
+                  "state": "outdated"
+                }
+              ],
+              "code": [
+                {
+                  "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+                  "id": 3,
+                  "latest": {
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "original": {
+                    "path": "/home/user/src/repo-0/path"
+                  },
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                  },
+                  "state": "unchanged"
+                },
+                {
+                  "id": 4,
+                  "latest": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "original": {
+                    "path": "/home/user/src/repo-1/path"
+                  },
+                  "snippet": "snippet 1",
+                  "space": {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+                  },
+                  "state": "changed"
+                }
+              ],
+              "created_at": 1795900000,
+              "files": [
+                {
+                  "id": 3,
+                  "name": "fix-login",
+                  "path": "/home/user/src/repo-0/path",
+                  "space": "fix-login"
+                },
+                {
+                  "id": 4,
+                  "machine": "laptop",
+                  "name": "laptop",
+                  "space": "laptop",
+                  "title": "title 1"
+                }
+              ],
+              "forwarded_to": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                "kind": "space"
+              },
+              "id": 3,
+              "sender": "space",
+              "side": "opener",
+              "space": {
+                "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+              },
+              "text": "text 0",
+              "ui": {}
+            },
+            {
+              "alert_id": 4,
+              "created_at": 1795900060,
+              "id": 4,
+              "in_chat": true,
+              "sender": "shoal",
+              "text": "text 1"
+            },
+            {
+              "answer": {
+                "action": "action 2",
+                "post": 5,
+                "values": {
+                  "key2": "value 2"
+                }
+              },
+              "created_at": 1795900120,
+              "id": 5,
+              "sender": "shoal",
+              "side": "holder",
+              "text": "text 2"
+            }
+          ],
+          "resolution": {
+            "by": "user",
+            "by_space": "by_space 0",
+            "outcome": "withdrawn",
+            "resolved_at": 1795900000
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3
+        },
+        {
+          "created_at": 1795900060,
+          "held": true,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+            "kind": "space"
+          },
+          "id": 4,
+          "item": 4,
+          "kind": "request",
+          "name": "laptop",
+          "number": "4.4",
+          "opener": "space",
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "space_number": 4,
+          "working": true
+        },
+        {
+          "created_at": 1795900120,
+          "finding": {
+            "review": 5
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 5,
+          "item": 5,
+          "kind": "review",
+          "name": "Plan",
+          "number": "5.5",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "cause": "completion",
+            "outcome": "closed",
+            "resolved_at": 1795900120
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "space_number": 5
+        },
+        {
+          "created_at": 1795900180,
+          "finding": {
+            "severity": "should-fix"
+          },
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+            "kind": "space"
+          },
+          "id": 6,
+          "item": 6,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "6.6",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "outcome": "false-positive",
+            "reason": "reason 3",
+            "resolved_at": 1795900180
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "space_number": 6
+        },
+        {
+          "created_at": 1795900240,
+          "finding": {
+            "severity": "nit"
+          },
+          "holder": {
+            "kind": "user"
+          },
+          "id": 7,
+          "item": 7,
+          "kind": "request",
+          "name": "laptop",
+          "number": "7.7",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "outcome": "wont-fix",
+            "reason": "reason 4",
+            "resolved_at": 1795900240
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "space_number": 7
+        },
+        {
+          "created_at": 1795900300,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+            "kind": "space"
+          },
+          "id": 8,
+          "item": 8,
+          "kind": "review",
+          "name": "Plan",
+          "number": "8.8",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "issue": "issue 5",
+            "outcome": "deferred",
+            "resolved_at": 1795900300
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+          "space_number": 8
+        },
+        {
+          "created_at": 1795900360,
+          "holder": {
+            "kind": "user"
+          },
+          "id": 9,
+          "item": 9,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "9.9",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "of": {
+              "item": 9,
+              "number": "9.9",
+              "space_number": 9
+            },
+            "outcome": "duplicate",
+            "resolved_at": 1795900360
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "space_number": 9
+        },
+        {
+          "created_at": 1795900420,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+            "kind": "space"
+          },
+          "id": 10,
+          "item": 10,
+          "kind": "request",
+          "name": "laptop",
+          "number": "10.10",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "outcome": "answered",
+            "resolved_at": 1795900420
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+          "space_number": 10
+        }
+      ],
+      "unsent_since": 3
+    },
+    {
+      "agent": "agent 1",
+      "agent_state": {
+        "prompt_cache_expires_at": 1795900060,
+        "since": 1795900060,
+        "state": "waiting"
+      },
+      "asleep": {
+        "held_by": {
+          "limit": "rate_limited",
+          "reason": "upstream_limit",
+          "until": 1795900060
+        },
+        "keeps": [
+          {
+            "kind": "simulator",
+            "until": 1795900060
+          },
+          {
+            "kind": "containers",
+            "name": "Plan"
+          },
+          {
+            "kind": "resource"
+          }
+        ],
+        "reason": "reason 1",
+        "wakes_when": "wakes_when 1"
+      },
+      "children": [
+        {
+          "branch": "main",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "kind": "workspace",
+          "name": "laptop"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+          "kind": "chat",
+          "name": "Plan"
+        },
+        {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "kind": "workspace",
+          "name": "fix-login"
+        }
+      ],
+      "completion": {
+        "cleanup": false,
+        "error": "error 1",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false
+      },
+      "holds": [
+        {
+          "created_at": 1795900060,
+          "name": "laptop",
+          "placed_by": "user",
+          "reason": "reason 1",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+        },
+        {
+          "created_at": 1795900120,
+          "name": "Plan",
+          "placed_by": "agent",
+          "reason": "reason 2",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "kind": "chat",
+      "links": {
+        "assignees": [
+          {
+            "account": "user",
+            "added": false,
+            "url": "https://git.example.com/owner/repo/issues/13"
+          },
+          {
+            "account": "agent",
+            "added": true,
+            "url": "https://git.example.com/owner/repo/issues/14"
+          }
+        ],
+        "issues": [
+          {
+            "kind": "issue",
+            "url": "https://git.example.com/owner/repo/issues/13"
+          },
+          {
+            "kind": "pr",
+            "title": "title 2",
+            "url": "https://git.example.com/owner/repo/pulls/14"
+          },
+          {
+            "kind": "ci",
+            "url": "https://git.example.com/owner/repo/actions/runs/15"
+          }
+        ],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "mode": "mode 1",
+      "name": "laptop",
+      "number": 4,
+      "parent": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+        "kind": "chat",
+        "name": "laptop"
+      },
+      "progress": {
+        "current": 4,
+        "status": "status 1",
+        "steps": [],
+        "updated_at": 1795900060
+      },
+      "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "restart": {
+        "change": {
+          "set": {
+            "admin": "direct"
+          }
+        }
+      },
+      "review": [
+        {
+          "created_at": 1795900060,
+          "kind": "issue",
+          "url": "https://git.example.com/owner/repo/issues/13"
+        },
+        {
+          "created_at": 1795900120,
+          "kind": "pr",
+          "url": null,
+          "warnings": [
+            "warnings 2"
+          ]
+        }
+      ],
+      "running": false,
+      "sleep": "turn",
+      "started_at": 1795900060,
+      "wake_at": 1795900060,
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-1/path",
+        "workspace": {
+          "branch": "main",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "laptop"
+        }
+      }
+    },
+    {
+      "agent": true,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "chat",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 5,
+      "reported_at": 1795900120,
+      "status": "process-running",
+      "stoppable": true
+    },
+    {
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "made_for": {
+          "pr": 6
+        }
+      },
+      "base_workspace": {
+        "branch": null,
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+        "name": "fix-login"
+      },
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-3/git_dir",
+        "state": "created"
+      },
+      "coordinator_state": "idle",
+      "copied_from": {
+        "checkpoint": 6,
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "index": "index 3",
+        "starting_checkpoint": 6,
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login"
+        }
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 3",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "job": {
+        "job": {
+          "handle": "handle 3",
+          "id": 6,
+          "labels": [],
+          "name": "fix-login",
+          "run": 6
+        },
+        "run": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "trigger": {
+            "pull": {
+              "number": 6
+            }
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2768"
+        }
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 6,
+        "state": "queued",
+        "status": "status 3",
+        "unresolved": 6
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "narrowing": {
+        "admin": "deny"
+      },
+      "number": 6,
+      "parent": null,
+      "path": "/home/user/src/repo-3/path",
+      "preparation_waits": {
+        "blocked_by": [],
+        "for": "blockers"
+      },
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "preparing",
+      "usage": {
+        "memory_bytes": 6,
+        "processes": 6
+      },
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-3/path"
+      }
+    },
+    {
+      "approvals": [
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 9,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.9",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [],
+            "value": {
+              "cmd": [
+                "pass",
+                "gh"
+              ],
+              "on": "macos"
+            }
+          },
+          "status": "pending",
+          "target": "secret/token"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 10,
+          "lifetime": "lease",
+          "name": "secret/token",
+          "number": "3.10",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "tools": [],
+            "value": {
+              "cmd": [
+                "pass",
+                "gh"
+              ]
+            }
+          },
+          "status": "pending",
+          "target": "secret/token"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 11,
+          "lifetime": "lease",
+          "name": "merge",
+          "number": "3.11",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "fix-login",
+            "changed_on_both_sides": [
+              "migrations/0042.sql"
+            ],
+            "head": "4083579493ce993013b9bfcee66789b25d020efb",
+            "message": "Fix login",
+            "method": "squash",
+            "push": {
+              "reference": "main",
+              "remote": "origin"
+            },
+            "unpushed": "d023b987c29aee113b7b41b57045b1afe248c43f"
+          },
+          "status": "pending",
+          "target": "merge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 12,
+          "lifetime": "lease",
+          "name": "merge",
+          "number": "3.12",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "fix-login",
+            "head": "4083579493ce993013b9bfcee66789b25d020efb",
+            "method": "rebase"
+          },
+          "status": "pending",
+          "target": "merge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 13,
+          "lifetime": "lease",
+          "name": "merge",
+          "number": "3.13",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "fix-login",
+            "head": "4083579493ce993013b9bfcee66789b25d020efb",
+            "method": "merge"
+          },
+          "status": "pending",
+          "target": "merge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 14,
+          "lifetime": "lease",
+          "name": "unmerge",
+          "number": "3.14",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "branch": "main",
+            "merge": 4,
+            "result": "d023b987c29aee113b7b41b57045b1afe248c43f",
+            "source": "4083579493ce993013b9bfcee66789b25d020efb"
+          },
+          "status": "pending",
+          "target": "unmerge"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 15,
+          "lifetime": "lease",
+          "name": "issue_open",
+          "number": "3.15",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "agent": "claude",
+            "duplicates": [
+              {
+                "attachments": [
+                  {
+                    "alt": null,
+                    "path": "log.txt"
+                  }
+                ],
+                "body": "Same failure"
+              },
+              {
+                "body": "Seen on main"
+              }
+            ],
+            "follow_up": {
+              "add_assignees": [
+                "agent"
+              ],
+              "add_labels": [],
+              "add_reviewers": [],
+              "attachments": [
+                {
+                  "alt": "Screenshot",
+                  "path": "shot.png"
+                }
+              ],
+              "base": null,
+              "body": null,
+              "draft": null,
+              "milestone": {
+                "set": "v1"
+              },
+              "remove_assignees": [],
+              "remove_labels": [],
+              "remove_reviewers": [],
+              "title": null
+            },
+            "issue": {
+              "assignees": [],
+              "attachments": [],
+              "body": "Login fails on Safari.",
+              "labels": [
+                "type/bug"
+              ],
+              "milestone": null,
+              "title": "Fix login"
+            },
+            "link": true,
+            "repository": "owner/repo",
+            "workspace": {
+              "branch": "fix-login",
+              "commit": "4083579493ce993013b9bfcee66789b25d020efb"
+            }
+          },
+          "status": "pending",
+          "target": "issue_open"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 16,
+          "lifetime": "lease",
+          "name": "issue_open",
+          "number": "3.16",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "issue": {
+              "assignees": [],
+              "attachments": [],
+              "body": "Login fails on Safari.",
+              "labels": [
+                "type/bug"
+              ],
+              "milestone": null,
+              "title": "Fix login"
+            },
+            "link": false
+          },
+          "status": "pending",
+          "target": "issue_open"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "repository": {
+        "name": "laptop",
+        "origin": "git.example.com/owner/repo",
+        "url": "https://git.example.com/owner/repo/pulls/18"
+      },
+      "resumable": "done",
+      "status": "parent-working",
+      "threads": [
+        {
+          "created_at": 1795900240,
+          "holder": {
+            "kind": "user"
+          },
+          "id": 7,
+          "item": 7,
+          "kind": "request",
+          "name": "laptop",
+          "number": "7.7",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "outcome": "done",
+            "resolved_at": 1795900240
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+          "space_number": 7
+        },
+        {
+          "created_at": 1795900300,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+            "kind": "space"
+          },
+          "id": 8,
+          "item": 8,
+          "kind": "review",
+          "name": "Plan",
+          "number": "8.8",
+          "opener": "shoal",
+          "resolution": {
+            "by": "shoal",
+            "outcome": "fixed",
+            "resolved_at": 1795900300
+          },
+          "space": "Plan",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+          "space_number": 8
+        },
+        {
+          "created_at": 1795900360,
+          "holder": {
+            "kind": "user"
+          },
+          "id": 9,
+          "item": 9,
+          "kind": "question",
+          "name": "fix-login",
+          "number": "9.9",
+          "opener": "user",
+          "resolution": {
+            "by": "user",
+            "outcome": "withdrawn",
+            "reason": "reason 6",
+            "resolved_at": 1795900360
+          },
+          "space": "fix-login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+          "space_number": 9
+        },
+        {
+          "created_at": 1795900420,
+          "holder": {
+            "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+            "kind": "space"
+          },
+          "id": 10,
+          "item": 10,
+          "kind": "request",
+          "name": "laptop",
+          "number": "10.10",
+          "opener": "space",
+          "resolution": {
+            "by": "space",
+            "cause": "removal",
+            "outcome": "closed",
+            "resolved_at": 1795900420
+          },
+          "space": "laptop",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+          "space_number": 10
+        }
+      ]
+    },
+    {
+      "agent_state": {
+        "since": 1795900300,
+        "state": "idle"
+      },
+      "asleep": {
+        "reason": "reason 5",
+        "wakes_when": "wakes_when 5"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 8,
+      "parent": null,
+      "repository_id": null,
+      "restart": {
+        "in_place": true,
+        "sequential": true,
+        "wait": true
+      },
+      "running": false,
+      "sleep": "permanent",
+      "started_at": 1795900300,
+      "tmp_dir": "/home/user/src/repo-5/tmp_dir",
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-5/path"
+      }
+    },
+    {
+      "approvals": [
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 17,
+          "lifetime": "lease",
+          "name": "pr_open",
+          "number": "3.17",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "agent": "codex",
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "follow_up": {
+              "add_assignees": [
+                "agent"
+              ],
+              "add_labels": [],
+              "add_reviewers": [],
+              "attachments": [
+                {
+                  "alt": "Screenshot",
+                  "path": "shot.png"
+                }
+              ],
+              "base": "main",
+              "body": null,
+              "draft": null,
+              "milestone": "clear",
+              "remove_assignees": [],
+              "remove_labels": [],
+              "remove_reviewers": [],
+              "title": null
+            },
+            "pull": {
+              "assignees": [],
+              "attachments": [],
+              "base": "main",
+              "body": "Closes #12",
+              "draft": false,
+              "head": "fix-login",
+              "head_repository": "fork/repo",
+              "labels": [],
+              "milestone": null,
+              "reviewers": [],
+              "title": "Fix login"
+            },
+            "push": {
+              "agent": "codex",
+              "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+              "destination": "fix-login",
+              "remote": "origin",
+              "replaces": "d023b987c29aee113b7b41b57045b1afe248c43f",
+              "url": "https://git.example.com/owner/repo"
+            }
+          },
+          "status": "pending",
+          "target": "pr_open"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 18,
+          "lifetime": "lease",
+          "name": "pr_open",
+          "number": "3.18",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+            "pull": {
+              "assignees": [],
+              "attachments": [],
+              "base": "main",
+              "body": "Closes #12",
+              "draft": false,
+              "head": "fix-login",
+              "labels": [],
+              "milestone": null,
+              "reviewers": [],
+              "title": "Fix login"
+            }
+          },
+          "status": "pending",
+          "target": "pr_open"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 19,
+          "lifetime": "lease",
+          "name": "push",
+          "number": "3.19",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "destination": "fix-login",
+            "remote": "origin"
+          },
+          "status": "pending",
+          "target": "push"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 20,
+          "lifetime": "lease",
+          "name": "hold/review",
+          "number": "3.20",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "hold": "review"
+          },
+          "status": "pending",
+          "target": "hold/review"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 21,
+          "lifetime": "lease",
+          "name": "action/admin",
+          "number": "3.21",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "action": "admin",
+            "repository": "00eafea7-b7de-49a0-8a62-de4a346b4466"
+          },
+          "status": "pending",
+          "target": "action/admin"
+        },
+        {
+          "active": true,
+          "created_at": 1795900000,
+          "decided_at": null,
+          "item": 22,
+          "lifetime": "lease",
+          "name": "action/admin",
+          "number": "3.22",
+          "reason": "Run the UI tests",
+          "space": "Fix login",
+          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+          "space_number": 3,
+          "specification": {
+            "action": "admin"
+          },
+          "status": "pending",
+          "target": "action/admin"
+        }
+      ],
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 9,
+      "reported_at": 1795900360,
+      "resumable": "failed_launch",
+      "status": "needs-input"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "ahead": 10,
+          "reason": "ranked_behind"
+        },
+        "reason": "reason 7",
+        "wakes_when": "wakes_when 7"
+      },
+      "completion": {
+        "cleanup": false,
+        "error": "error 7",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "integrated": false,
+        "results": [
+          {
+            "id": 10,
+            "name": "laptop"
+          }
+        ],
+        "summary": "summary 7"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 10,
+      "parent": null,
+      "repository_id": null,
+      "restart": {
+        "change": {
+          "set": {
+            "admin": "propose"
+          }
+        }
+      },
+      "running": false,
+      "started_at": 1795900420,
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-7/path"
+      }
+    }
+  ],
+  [
+    {
+      "asleep": {
+        "held_by": {
+          "behind": "behind 1",
+          "reason": "memory_kept"
+        },
+        "reason": "reason 1",
+        "wakes_when": "wakes_when 1"
+      },
+      "base_workspace": null,
+      "branch": "main",
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "reference": "reference 1"
+        },
+        "state": "pending"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 1",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 4,
+      "parent": null,
+      "path": "/home/user/src/repo-1/path",
+      "repository_id": null,
+      "restart": {
+        "change": {
+          "dropped": [
+            "limits",
+            "user_holds",
+            "notifications",
+            "decide",
+            "ci_approve",
+            "pr_review",
+            "triggers"
+          ]
+        }
+      },
+      "running": false,
+      "setup_skipped": false,
+      "stacked_workspaces": [
+        {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "laptop"
+        }
+      ],
+      "state": "ready",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-1/path"
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "workspace",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 5,
+      "reported_at": 1795900120,
+      "status": "ready"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "reason": "max_heavy_agents"
+        },
+        "reason": "reason 3",
+        "wakes_when": "wakes_when 3"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "git_dir": "/home/user/src/repo-3/git_dir",
+        "state": "pending"
+      },
+      "copied_from": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "index": "index 3",
+        "starting_checkpoint": 6,
+        "workspace": null
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 3",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "job": {
+        "default_branch": true,
+        "job": {
+          "handle": "handle 3",
+          "id": 6,
+          "labels": [],
+          "name": "fix-login",
+          "run": 6
+        },
+        "run": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "reference": "reference 3",
+          "trigger": {
+            "branch": "main"
+          },
+          "url": "https://git.example.com/owner/repo/actions/runs/2768",
+          "workflow": "workflow 3"
+        },
+        "space_ids": [
+          "space_ids 3"
+        ]
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 6,
+        "state": "running",
+        "status": "status 3",
+        "unresolved": 6
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 6,
+      "parent": null,
+      "path": "/home/user/src/repo-3/path",
+      "preparation_waits": {
+        "for": "disk"
+      },
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "stopping",
+      "usage": {
+        "command_memory_bytes": 6,
+        "cpu_percent": 4.5,
+        "memory_bytes": 6,
+        "processes": 6
+      },
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-3/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login"
+        }
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "status": "stopped"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "reason": "repository_limit"
+        },
+        "reason": "reason 5",
+        "wakes_when": "wakes_when 5"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+        "made_for": {
+          "ref": "ref 5"
+        }
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-5/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 5",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "job": {
+        "job": {
+          "handle": "handle 5",
+          "id": 8,
+          "labels": [],
+          "name": "Plan",
+          "run": 8
+        },
+        "run": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+          "trigger": "other",
+          "url": "https://git.example.com/owner/repo/actions/runs/2770"
+        }
+      },
+      "kind": "workspace",
+      "latest_review": {
+        "id": 8,
+        "state": "pending",
+        "status": "status 5",
+        "unresolved": 8
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 8,
+      "parent": null,
+      "path": "/home/user/src/repo-5/path",
+      "preparation_waits": {
+        "for": "stopped"
+      },
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "removing",
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-5/path"
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 9,
+      "reported_at": 1795900360,
+      "status": "failed"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "reason": "reading"
+        },
+        "reason": "reason 7",
+        "wakes_when": "wakes_when 7"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-7/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 7",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "kind": "workspace",
+      "latest_review": {
+        "id": 10,
+        "state": "finished",
+        "status": "status 7",
+        "unresolved": 10
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 10,
+      "parent": null,
+      "path": "/home/user/src/repo-7/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "reconciling",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-7/path"
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+      "kind": "workspace",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 11,
+      "reported_at": 1795900480,
+      "status": "starting"
+    }
+  ],
+  [
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "workspace",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 5,
+      "reported_at": 1795900120,
+      "status": "preparing"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "reason": "max_jobs"
+        },
+        "reason": "reason 3",
+        "wakes_when": "wakes_when 3"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-3/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 3",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "kind": "workspace",
+      "latest_review": {
+        "id": 6,
+        "state": "failed",
+        "status": "status 3",
+        "unresolved": 6
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 6,
+      "parent": null,
+      "path": "/home/user/src/repo-3/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "restoring",
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-3/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login"
+        }
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "status": "restoring"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "reason": "permits"
+        },
+        "reason": "reason 5",
+        "wakes_when": "wakes_when 5"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-5/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 5",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "workspace",
+      "latest_review": {
+        "id": 8,
+        "state": "cancelled",
+        "status": "status 5",
+        "unresolved": 8
+      },
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 8,
+      "parent": null,
+      "path": "/home/user/src/repo-5/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "updating",
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-5/path"
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 9,
+      "reported_at": 1795900360,
+      "status": "updating"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "busy": 10,
+          "level": 10,
+          "reason": "cpu"
+        },
+        "reason": "reason 7",
+        "wakes_when": "wakes_when 7"
+      },
+      "at": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "base_workspace": null,
+      "checkout": {
+        "base": {
+          "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+        },
+        "git_dir": "/home/user/src/repo-7/git_dir",
+        "state": "created"
+      },
+      "disposable": false,
+      "done": false,
+      "error": "error 7",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "laptop",
+      "number": 10,
+      "parent": null,
+      "path": "/home/user/src/repo-7/path",
+      "repository_id": null,
+      "running": false,
+      "setup_skipped": false,
+      "state": "failed",
+      "workdir": {
+        "kind": "checkout",
+        "path": "/home/user/src/repo-7/path"
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+      "kind": "workspace",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 11,
+      "reported_at": 1795900480,
+      "status": "reconciling"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "left": 12,
+          "needed": 12,
+          "reason": "memory"
+        },
+        "reason": "reason 9",
+        "wakes_when": "wakes_when 9"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 12,
+      "parent": null,
+      "repository_id": null,
+      "running": false,
+      "started_at": 1795900540,
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-9/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+          "name": "fix-login"
+        }
+      }
+    }
+  ],
+  [
+    {
+      "asleep": {
+        "held_by": {
+          "reason": "disk"
+        },
+        "reason": "reason 3",
+        "wakes_when": "wakes_when 3"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 6,
+      "parent": null,
+      "repository_id": null,
+      "running": false,
+      "started_at": 1795900180,
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-3/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login"
+        }
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "status": "stopping"
+    },
+    {
+      "asleep": {
+        "held_by": {
+          "limit": "exhausted",
+          "reason": "upstream_limit",
+          "until": 1795900300
+        },
+        "reason": "reason 5",
+        "wakes_when": "wakes_when 5"
+      },
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 8,
+      "parent": null,
+      "repository_id": null,
+      "running": false,
+      "started_at": 1795900300,
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-5/path"
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 9,
+      "reported_at": 1795900360,
+      "status": "removing"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "kind": "chat",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 10,
+      "reported_at": 1795900420,
+      "status": "queued"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+      "kind": "workspace",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 11,
+      "reported_at": 1795900480,
+      "status": "blocked"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+      "kind": "chat",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 12,
+      "reported_at": 1795900540,
+      "status": "waiting"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 13,
+      "reported_at": 1795900600,
+      "status": "asleep"
+    }
+  ],
+  [
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "status": "inactive"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "chat",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 8,
+      "reported_at": 1795900300,
+      "status": "finished"
+    }
+  ]
+]

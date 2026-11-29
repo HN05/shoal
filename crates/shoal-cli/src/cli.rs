@@ -204,9 +204,9 @@ impl Command {
             Command::Sessions(SessionsCommand::Attach(_)) => shoal_workers::history::ATTACH.into(),
             Command::Sessions(SessionsCommand::Demo(_)) => "demo".into(),
             Command::Workspace(WorkspaceCommand::Edit(_)) => "edit".into(),
-            Command::Space(SpaceCommand::Open { .. }) => "open".into(),
+            Command::Space(SpaceCommand::Open(_)) => "open".into(),
             Command::Changes(ChangesCommand::Diff { .. }) => "diff".into(),
-            Command::Space(SpaceCommand::Status { .. }) => "status".into(),
+            Command::Space(SpaceCommand::Status(_)) => "status".into(),
             Command::Run(args::run::RunArgs {
                 name: None, args, ..
             }) if !args.is_empty() => "run".into(),

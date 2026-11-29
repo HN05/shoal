@@ -114,7 +114,7 @@ use crate::{
         args::{
             integration::{IntegrationCommand, ShellCommand, ShellRecoverArgs},
             repository::RepositoryCommand,
-            space::SpaceCommand,
+            space::{InboxArgs, ListArgs, SpaceCommand},
         },
         context::{CommandContext, Context},
         entry::{Daemon, RunDaemon},
@@ -212,20 +212,20 @@ fn picker_start(ctx: &Context, command: Option<&Command>) -> Option<Option<menu:
     match command {
         None => Some(None),
         // Workspace processes, who cannot act on it, get the inbox printed.
-        Some(Command::Space(SpaceCommand::Inbox {
+        Some(Command::Space(SpaceCommand::Inbox(InboxArgs {
             repository: None,
             print: false,
-        })) if lists_interactively(ctx)
+        }))) if lists_interactively(ctx)
             && !crate::process::scoped::inherits_scope(&ctx.paths.state) =>
         {
             Some(Some(menu::View::Inbox))
         }
-        Some(Command::Space(SpaceCommand::List {
+        Some(Command::Space(SpaceCommand::List(ListArgs {
             chats: false,
             repository: None,
             status,
             print: false,
-        })) if status.is_empty() && lists_interactively(ctx) => Some(Some(menu::View::Spaces)),
+        }))) if status.is_empty() && lists_interactively(ctx) => Some(Some(menu::View::Spaces)),
         _ => None,
     }
 }

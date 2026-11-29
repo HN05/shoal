@@ -4,13 +4,14 @@ use anyhow::Result;
 use shoal_protocol::{status::ReportedStatus, time::UnixTime};
 
 use crate::cli::{
+    args::space::StatusArgs,
     commands::progress,
-    context::Context,
+    context::CommandContext,
     list_status::ListStatusStyle,
     output::{Palette, Style},
 };
 
-pub(super) fn show(ctx: &Context, reported: &ReportedStatus) -> Result<()> {
+pub(super) fn show(ctx: &CommandContext<StatusArgs>, reported: ReportedStatus) -> Result<()> {
     let palette = Palette::stdout(ctx.json);
     ctx.show(reported, |reported| render(reported, palette))
 }

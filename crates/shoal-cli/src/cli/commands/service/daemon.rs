@@ -39,7 +39,9 @@ impl LeafCommand for DaemonRestartArgs {
     type Output = DaemonExit;
 }
 
-pub(in crate::cli::commands) async fn status(ctx: &Context) -> Result<i32> {
+pub(in crate::cli::commands) async fn status<C: Prints<Status>>(
+    ctx: &CommandContext<C>,
+) -> Result<i32> {
     let status = client::status(&ctx.paths).await?;
     let running = status.is_some();
     let message = status

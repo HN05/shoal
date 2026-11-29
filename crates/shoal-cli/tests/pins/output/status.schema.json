@@ -1,0 +1,7141 @@
+{
+  "$defs": {
+    "AccessStall": {
+      "properties": {
+        "directory": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "since": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "directory",
+        "path",
+        "since",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "Acquirer": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "space_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "execution_id": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "demo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "execution_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Acting": {
+      "enum": [
+        "deny",
+        "propose",
+        "direct"
+      ],
+      "type": "string"
+    },
+    "ActionSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "Agent": {
+      "type": "string"
+    },
+    "AgentRestart": {
+      "properties": {
+        "change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "in_place": {
+          "type": "boolean"
+        },
+        "sequential": {
+          "type": "boolean"
+        },
+        "wait": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "AgentState": {
+      "enum": [
+        "working",
+        "waiting",
+        "idle"
+      ],
+      "type": "string"
+    },
+    "AgentStatus": {
+      "properties": {
+        "prompt_cache_expires_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "state": {
+          "$ref": "#/$defs/AgentState"
+        }
+      },
+      "required": [
+        "state",
+        "since"
+      ],
+      "type": "object"
+    },
+    "Allowed": {
+      "enum": [
+        "deny",
+        "direct"
+      ],
+      "type": "string"
+    },
+    "Answer": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "post": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "values": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "ApprovalRequest": {
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "decided_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decider": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GateStep"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key": {
+          "type": "string"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/Lifetime"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "routed": {
+          "type": "boolean"
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "space_removed": {
+          "type": "boolean"
+        },
+        "specification": {
+          "$ref": "#/$defs/Specification"
+        },
+        "status": {
+          "$ref": "#/$defs/DecisionStatus"
+        },
+        "target": {
+          "$ref": "#/$defs/Target"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number",
+        "space_id",
+        "space",
+        "target",
+        "name",
+        "specification",
+        "lifetime",
+        "reason",
+        "status",
+        "created_at",
+        "decided_at",
+        "active"
+      ],
+      "type": "object"
+    },
+    "Asleep": {
+      "properties": {
+        "held_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HeldBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keeps": {
+          "items": {
+            "$ref": "#/$defs/KeptLease"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "wakes_when": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "wakes_when"
+      ],
+      "type": "object"
+    },
+    "Assigner": {
+      "enum": [
+        "user",
+        "agent"
+      ],
+      "type": "string"
+    },
+    "Attachment": {
+      "properties": {
+        "alt": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "alt"
+      ],
+      "type": "object"
+    },
+    "Availability": {
+      "enum": [
+        "always_on",
+        "intermittent"
+      ],
+      "type": "string"
+    },
+    "Base": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "BlockerKind": {
+      "enum": [
+        "space",
+        "launch",
+        "issue",
+        "pr",
+        "ci_run",
+        "setup"
+      ],
+      "type": "string"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "Capacity": {
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "away": {
+          "type": "boolean"
+        },
+        "heavy_free": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "heavy_waiting": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "light_free": {
+          "type": "boolean"
+        },
+        "max_heavy_agents": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "memory_free": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "paused": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repositories": {
+          "items": {
+            "$ref": "#/$defs/Registered"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "heavy_free",
+        "light_free",
+        "heavy_waiting"
+      ],
+      "type": "object"
+    },
+    "ChainedMode": {
+      "properties": {
+        "given": {
+          "$ref": "#/$defs/PermissionsConfig",
+          "default": {}
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "given"
+      ],
+      "type": "object"
+    },
+    "ChangeAuthor": {
+      "enum": [
+        "agent",
+        "mixed",
+        "others"
+      ],
+      "type": "string"
+    },
+    "ChangeDiff": {
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "added_lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "author": {
+          "$ref": "#/$defs/ChangeAuthor"
+        },
+        "before": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cut": {
+          "type": "boolean"
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/ChangeKind"
+        },
+        "latest": {
+          "$ref": "#/$defs/CodeAt"
+        },
+        "made_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "number": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "original": {
+          "$ref": "#/$defs/CodeAt"
+        },
+        "removed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed_lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/ThreadSpace"
+        },
+        "state": {
+          "$ref": "#/$defs/CodeState"
+        },
+        "thread": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "space",
+        "author",
+        "kind",
+        "made_at",
+        "original",
+        "latest",
+        "state",
+        "added",
+        "removed",
+        "before"
+      ],
+      "type": "object"
+    },
+    "ChangeEntry": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/EntryFile"
+          },
+          "type": "array"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoreFiles"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "numbers": {
+          "items": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "space": {
+          "$ref": "#/$defs/ThreadSpace"
+        },
+        "turn": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "space",
+        "numbers"
+      ],
+      "type": "object"
+    },
+    "ChangeKind": {
+      "enum": [
+        "text",
+        "generated",
+        "binary",
+        "large"
+      ],
+      "type": "string"
+    },
+    "ChangedOnBothSides": {
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "target": {
+          "type": "string"
+        },
+        "target_commit": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "target",
+        "target_commit",
+        "head",
+        "files"
+      ],
+      "type": "object"
+    },
+    "CheckResult": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "name",
+        "result"
+      ],
+      "type": "object"
+    },
+    "CheckState": {
+      "enum": [
+        "pending",
+        "queued",
+        "in_progress",
+        "waiting",
+        "requested",
+        "expected",
+        "completed",
+        "success",
+        "neutral",
+        "skipped",
+        "warning",
+        "failure",
+        "error",
+        "timed_out",
+        "startup_failure",
+        "cancelled",
+        "action_required",
+        "stale"
+      ],
+      "type": "string"
+    },
+    "Checkout": {
+      "oneOf": [
+        {
+          "properties": {
+            "base": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Base"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "git_dir": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "const": "pending",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/Base"
+            },
+            "git_dir": {
+              "type": "string"
+            },
+            "state": {
+              "const": "created",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "base",
+            "git_dir"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CheckoutSync": {
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failing_since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "synced_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "repository_id"
+      ],
+      "type": "object"
+    },
+    "CheckpointNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Classified": {
+      "oneOf": [
+        {
+          "properties": {
+            "reason": {
+              "const": "set",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "battery": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "reason": {
+              "const": "new",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "battery"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "percent": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "connected",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "percent"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "availability": {
+          "$ref": "#/$defs/Availability"
+        }
+      },
+      "required": [
+        "availability"
+      ],
+      "type": "object"
+    },
+    "CleanupReason": {
+      "oneOf": [
+        {
+          "properties": {
+            "reason": {
+              "const": "not_ready",
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/WorkspaceState"
+            }
+          },
+          "required": [
+            "reason",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "held",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "waiting_thread",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "pr_proposal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "push_request",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "queued_agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "agent_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "chat_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "converting",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "merge_runs",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "pr_watch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "ancestor_completed",
+              "type": "string"
+            },
+            "workspace": {
+              "$ref": "#/$defs/SpaceName"
+            }
+          },
+          "required": [
+            "reason",
+            "workspace"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "integrated": {
+              "type": "boolean"
+            },
+            "reason": {
+              "const": "completed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "issue",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "recovering",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "running_commands",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "permits",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "simulators",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "containers",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "parent_agent_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "missing_directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "dirty",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "commits": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "unpushed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "commits"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "processes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "reason": {
+              "const": "directory_processes",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "processes"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "idle_disabled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "reason": {
+              "const": "inspection_failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "minutes": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "idle",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "minutes"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CloseCause": {
+      "enum": [
+        "completion",
+        "removal"
+      ],
+      "type": "string"
+    },
+    "CodeAt": {
+      "properties": {
+        "blob": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lines": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lines"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "CodeRef": {
+      "properties": {
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "latest": {
+          "$ref": "#/$defs/CodeAt"
+        },
+        "original": {
+          "$ref": "#/$defs/CodeAt"
+        },
+        "snippet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/ThreadSpace"
+        },
+        "state": {
+          "$ref": "#/$defs/CodeState"
+        }
+      },
+      "required": [
+        "id",
+        "space",
+        "original",
+        "latest",
+        "state"
+      ],
+      "type": "object"
+    },
+    "CodeState": {
+      "enum": [
+        "unchanged",
+        "changed",
+        "outdated"
+      ],
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "Completion": {
+      "properties": {
+        "cleanup": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "integrated": {
+          "default": false,
+          "type": "boolean"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/HandedBack"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "head",
+        "cleanup",
+        "integrated",
+        "error"
+      ],
+      "type": "object"
+    },
+    "ConflictPolicy": {
+      "enum": [
+        "auto",
+        "suggest"
+      ],
+      "type": "string"
+    },
+    "ContainerProject": {
+      "properties": {
+        "acquirer": {
+          "$ref": "#/$defs/Acquirer"
+        },
+        "compose": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "$ref": "#/$defs/ContainerRuntime"
+        },
+        "state": {
+          "$ref": "#/$defs/ContainerState"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "project",
+        "runtime",
+        "compose",
+        "state",
+        "acquirer",
+        "reason",
+        "error"
+      ],
+      "type": "object"
+    },
+    "ContainerRuntime": {
+      "enum": [
+        "docker",
+        "podman"
+      ],
+      "type": "string"
+    },
+    "ContainerState": {
+      "enum": [
+        "starting",
+        "running",
+        "stopped",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "CopiedFrom": {
+      "properties": {
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "index": {
+          "default": "",
+          "type": "string"
+        },
+        "starting_checkpoint": {
+          "$ref": "#/$defs/CheckpointNumber"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "workspace",
+        "starting_checkpoint",
+        "head",
+        "commit",
+        "index"
+      ],
+      "type": "object"
+    },
+    "DaemonStatus": {
+      "properties": {
+        "access_stalls": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AccessStall"
+          },
+          "type": "array"
+        },
+        "cleanup_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hub": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HubRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "managed": {
+          "type": "boolean"
+        },
+        "paused": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unread_notifications": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uptime_secs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "version": {
+          "type": "string"
+        },
+        "work_memory": {
+          "$ref": "#/$defs/WorkMemoryLimit"
+        }
+      },
+      "required": [
+        "pid",
+        "version",
+        "uptime_secs",
+        "managed",
+        "unread_notifications",
+        "access_stalls",
+        "work_memory"
+      ],
+      "type": "object"
+    },
+    "DecisionStatus": {
+      "enum": [
+        "pending",
+        "approved",
+        "denied",
+        "outdated",
+        "withdrawn"
+      ],
+      "type": "string"
+    },
+    "Definition": {
+      "properties": {
+        "capacity": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResourceConfig"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "capacity",
+        "reason",
+        "resources"
+      ],
+      "type": "object"
+    },
+    "Demand": {
+      "properties": {
+        "busy_seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "heavy_waiting": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "busy_seconds",
+        "heavy_waiting"
+      ],
+      "type": "object"
+    },
+    "Dependency": {
+      "oneOf": [
+        {
+          "const": "blocked",
+          "type": "string"
+        },
+        {
+          "const": "parent",
+          "type": "string"
+        },
+        {
+          "const": "thread",
+          "type": "string"
+        },
+        {
+          "const": "stacked",
+          "type": "string"
+        },
+        {
+          "const": "lease",
+          "type": "string"
+        },
+        {
+          "const": "serves",
+          "type": "string"
+        }
+      ]
+    },
+    "DiffSummary": {
+      "properties": {
+        "deletions": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files_changed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "insertions": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files_changed",
+        "insertions",
+        "deletions"
+      ],
+      "type": "object"
+    },
+    "Edit": {
+      "properties": {
+        "add_assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "add_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "add_reviewers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "body": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "milestone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MilestoneChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remove_assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remove_reviewers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "base",
+        "add_labels",
+        "remove_labels",
+        "add_reviewers",
+        "remove_reviewers",
+        "add_assignees",
+        "remove_assignees",
+        "milestone",
+        "draft",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "EntryFile": {
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ChangeKind"
+        },
+        "path": {
+          "type": "string"
+        },
+        "removed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "added",
+        "removed"
+      ],
+      "type": "object"
+    },
+    "Exclusive": {
+      "properties": {
+        "busy_seconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "heavy_waiting": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repositories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repositories",
+        "busy_seconds",
+        "heavy_waiting"
+      ],
+      "type": "object"
+    },
+    "Execution": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "child": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "narrowing": {
+          "$ref": "#/$defs/PermissionsConfig"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "state": {
+          "$ref": "#/$defs/ExecutionState"
+        },
+        "stopped": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Protection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wrapper": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "space_id",
+        "state",
+        "wrapper",
+        "child",
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "ExecutionState": {
+      "enum": [
+        "running",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "Finding": {
+      "properties": {
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Severity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Finding2": {
+      "additionalProperties": false,
+      "properties": {
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "type": "object"
+    },
+    "GateStep": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "deciding",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "allowed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "state": {
+              "const": "unapplied",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "state": {
+              "const": "unjudged",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "state": {
+              "const": "escalated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "reason",
+            "rule"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HandedBack": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "HandedOverSession": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "integration": {
+          "$ref": "#/$defs/IntegrationKind"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "integration"
+      ],
+      "type": "object"
+    },
+    "HeldBy": {
+      "oneOf": [
+        {
+          "properties": {
+            "left": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "needed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "memory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "needed",
+            "left"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "behind": {
+              "type": "string"
+            },
+            "reason": {
+              "const": "memory_kept",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "behind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "disk",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "max_heavy_agents",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "max_jobs",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "repository_limit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "permits",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "ahead": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "ranked_behind",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "ahead"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "reading",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "busy": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "level": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "const": "cpu",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "busy",
+            "level"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "limit": {
+              "$ref": "#/$defs/ServiceLimit"
+            },
+            "reason": {
+              "const": "upstream_limit",
+              "type": "string"
+            },
+            "until": {
+              "$ref": "#/$defs/UnixTime"
+            }
+          },
+          "required": [
+            "reason",
+            "limit",
+            "until"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HoldPlacer": {
+      "enum": [
+        "user",
+        "agent"
+      ],
+      "type": "string"
+    },
+    "HoldSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "hold": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hold"
+      ],
+      "type": "object"
+    },
+    "Holder": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ThreadSpace",
+          "properties": {
+            "kind": {
+              "const": "space",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HostName": {
+      "enum": [
+        "herdr",
+        "rex",
+        "zmx",
+        "tmux",
+        "zellij",
+        "terminal"
+      ],
+      "type": "string"
+    },
+    "HubRole": {
+      "oneOf": [
+        {
+          "properties": {
+            "availability": {
+              "$ref": "#/$defs/Classified"
+            },
+            "listener": {
+              "$ref": "#/$defs/Listener"
+            },
+            "role": {
+              "const": "hub",
+              "type": "string"
+            }
+          },
+          "required": [
+            "role",
+            "listener",
+            "availability"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "availability": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Classified"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "connected": {
+              "type": "boolean"
+            },
+            "membership": {
+              "$ref": "#/$defs/Membership"
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "role": {
+              "const": "member",
+              "type": "string"
+            },
+            "route": {
+              "$ref": "#/$defs/Route"
+            }
+          },
+          "required": [
+            "role",
+            "membership",
+            "route",
+            "connected"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HubUrl": {
+      "type": "string"
+    },
+    "Identity": {
+      "properties": {
+        "birth": {
+          "type": "string"
+        },
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unique": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UniqueId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "pid",
+        "birth"
+      ],
+      "type": "object"
+    },
+    "InheritedRank": {
+      "properties": {
+        "dependency": {
+          "$ref": "#/$defs/Dependency"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "dependency"
+      ],
+      "type": "object"
+    },
+    "IntegrationKind": {
+      "enum": [
+        "claude",
+        "codex",
+        "none"
+      ],
+      "type": "string"
+    },
+    "IssueAssignee": {
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/Assigner"
+        },
+        "added": {
+          "type": "boolean"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "account",
+        "added"
+      ],
+      "type": "object"
+    },
+    "IssueSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duplicates": {
+          "items": {
+            "$ref": "#/$defs/Finding2"
+          },
+          "type": "array"
+        },
+        "follow_up": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue": {
+          "$ref": "#/$defs/NewIssue"
+        },
+        "link": {
+          "type": "boolean"
+        },
+        "repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposedAt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "issue",
+        "link"
+      ],
+      "type": "object"
+    },
+    "IssueStatus": {
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
+    "ItemNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number"
+      ],
+      "type": "object"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "ItemState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "JobId": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "JobRun": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger": {
+          "$ref": "#/$defs/Trigger"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "workflow": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "commit",
+        "trigger"
+      ],
+      "type": "object"
+    },
+    "KeptKind": {
+      "enum": [
+        "simulator",
+        "containers",
+        "resource"
+      ],
+      "type": "string"
+    },
+    "KeptLease": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/KeptKind"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "Leftover": {
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "directory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "started_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "pid",
+        "command",
+        "started_at"
+      ],
+      "type": "object"
+    },
+    "Lifetime": {
+      "enum": [
+        "lease",
+        "workspace"
+      ],
+      "type": "string"
+    },
+    "Lines": {
+      "properties": {
+        "end": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
+    "LinkKind": {
+      "enum": [
+        "issue",
+        "pr",
+        "ci"
+      ],
+      "type": "string"
+    },
+    "LinkedItem": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LinkKind"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "type": "object"
+    },
+    "ListStatus": {
+      "enum": [
+        "working",
+        "process-running",
+        "parent-working",
+        "needs-input",
+        "ready",
+        "stopped",
+        "failed",
+        "starting",
+        "preparing",
+        "restoring",
+        "updating",
+        "reconciling",
+        "stopping",
+        "removing",
+        "queued",
+        "blocked",
+        "waiting",
+        "asleep",
+        "inactive",
+        "finished"
+      ],
+      "type": "string"
+    },
+    "Listed": {
+      "properties": {
+        "agent": {
+          "type": "boolean"
+        },
+        "agent_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "approvals": {
+          "items": {
+            "$ref": "#/$defs/ApprovalRequest"
+          },
+          "type": "array"
+        },
+        "chat_modes": {
+          "items": {
+            "$ref": "#/$defs/ChainedMode"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "kind": {
+          "$ref": "#/$defs/SpaceKind"
+        },
+        "machine": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Permissions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reported_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resumable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resumable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "running": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/ListStatus"
+        },
+        "stoppable": {
+          "type": "boolean"
+        },
+        "threads": {
+          "items": {
+            "$ref": "#/$defs/Thread"
+          },
+          "type": "array"
+        },
+        "unsent_since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "machine",
+        "id",
+        "number",
+        "name",
+        "kind",
+        "status",
+        "reported_at"
+      ],
+      "type": "object"
+    },
+    "Listener": {
+      "properties": {
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/HubUrl"
+        }
+      },
+      "required": [
+        "address",
+        "url"
+      ],
+      "type": "object"
+    },
+    "LockMode": {
+      "enum": [
+        "permit",
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
+    "Machine": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "MadeFor": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pr": {
+              "$ref": "#/$defs/PullNumber"
+            }
+          },
+          "required": [
+            "pr"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Member": {
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Classified"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capacity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Capacity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "exclusive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Exclusive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hub": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "joined_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "kind": {
+          "$ref": "#/$defs/MemberKind"
+        },
+        "last_seen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "speeds": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "version",
+        "joined_at",
+        "last_seen",
+        "connected",
+        "hub"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "MemberKind": {
+      "enum": [
+        "machine",
+        "device"
+      ],
+      "type": "string"
+    },
+    "Membership": {
+      "properties": {
+        "joined_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "member": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "through": {
+          "$ref": "#/$defs/Route"
+        }
+      },
+      "required": [
+        "member",
+        "name",
+        "through",
+        "joined_at"
+      ],
+      "type": "object"
+    },
+    "MemoryLimitSource": {
+      "enum": [
+        "load",
+        "config"
+      ],
+      "type": "string"
+    },
+    "MergeMethod": {
+      "enum": [
+        "merge",
+        "rebase",
+        "squash"
+      ],
+      "type": "string"
+    },
+    "MergePush": {
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "remote",
+        "reference"
+      ],
+      "type": "object"
+    },
+    "MergeSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "changed_on_both_sides": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergePush"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unpushed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "branch",
+        "head",
+        "method"
+      ],
+      "type": "object"
+    },
+    "MilestoneChange": {
+      "oneOf": [
+        {
+          "enum": [
+            "clear"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "set": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "set"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ModeName": {
+      "type": "string"
+    },
+    "MoreFiles": {
+      "properties": {
+        "added": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "added",
+        "removed"
+      ],
+      "type": "object"
+    },
+    "NewIssue": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "body": {
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "labels",
+        "assignees",
+        "milestone",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "NewPull": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "base": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "body": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "head_repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "head",
+        "base",
+        "draft",
+        "labels",
+        "reviewers",
+        "assignees",
+        "milestone",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "Opening": {
+      "enum": [
+        "propose",
+        "gate",
+        "direct"
+      ],
+      "type": "string"
+    },
+    "Origin": {
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "$ref": "#/$defs/HostName"
+        },
+        "instance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "OtherRepositories": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
+      "type": "string"
+    },
+    "Permission": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Opening"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission2": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/OtherRepositories"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission3": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Pushes"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission4": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Acting"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "Permission5": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/PermissionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/Allowed"
+        }
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "PermissionChange": {
+      "properties": {
+        "dropped": {
+          "items": {
+            "$ref": "#/$defs/PermissionKey"
+          },
+          "type": "array"
+        },
+        "set": {
+          "$ref": "#/$defs/PermissionsConfig"
+        }
+      },
+      "type": "object"
+    },
+    "PermissionKey": {
+      "enum": [
+        "issue_open",
+        "pr_open",
+        "issue_other_repositories",
+        "merge",
+        "push",
+        "api_writes",
+        "daemon",
+        "admin",
+        "limits",
+        "user_holds",
+        "notifications",
+        "decide",
+        "ci_approve",
+        "pr_review",
+        "triggers"
+      ],
+      "type": "string"
+    },
+    "PermissionSource": {
+      "enum": [
+        "mode",
+        "given",
+        "parent"
+      ],
+      "type": "string"
+    },
+    "Permissions": {
+      "properties": {
+        "admin": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "api_writes": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "ci_approve": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "daemon": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "decide": {
+          "$ref": "#/$defs/Permission5"
+        },
+        "issue_open": {
+          "$ref": "#/$defs/Permission"
+        },
+        "issue_other_repositories": {
+          "$ref": "#/$defs/Permission2"
+        },
+        "limits": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "merge": {
+          "$ref": "#/$defs/Permission"
+        },
+        "notifications": {
+          "$ref": "#/$defs/Permission5"
+        },
+        "pr_open": {
+          "$ref": "#/$defs/Permission"
+        },
+        "pr_review": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "push": {
+          "$ref": "#/$defs/Permission3"
+        },
+        "triggers": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "user_holds": {
+          "$ref": "#/$defs/Permission4"
+        }
+      },
+      "required": [
+        "issue_open",
+        "pr_open",
+        "issue_other_repositories",
+        "merge",
+        "push",
+        "api_writes",
+        "daemon",
+        "admin",
+        "limits",
+        "user_holds",
+        "notifications",
+        "decide",
+        "ci_approve",
+        "pr_review",
+        "triggers"
+      ],
+      "type": "object"
+    },
+    "PermissionsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "admin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "api_writes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ci_approve": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "daemon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Allowed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue_open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opening"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue_other_repositories": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtherRepositories"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "merge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opening"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notifications": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Allowed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pr_open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opening"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pr_review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pushes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "triggers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "user_holds": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "PortReservation": {
+      "properties": {
+        "env_var": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "port",
+        "env_var",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "PortSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "env": {
+          "type": "string"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/ConflictPolicy"
+        },
+        "preferred": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "range": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "env",
+        "on_conflict",
+        "preferred",
+        "range"
+      ],
+      "type": "object"
+    },
+    "Post": {
+      "properties": {
+        "alert_id": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Answer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ChangeDiff"
+          },
+          "type": "array"
+        },
+        "code": {
+          "items": {
+            "$ref": "#/$defs/CodeRef"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/SentFile"
+          },
+          "type": "array"
+        },
+        "forwarded_to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Holder"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "in_chat": {
+          "type": "boolean"
+        },
+        "sender": {
+          "$ref": "#/$defs/Sender"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "ui": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Surface"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "sender",
+        "text"
+      ],
+      "type": "object"
+    },
+    "PrStatus": {
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          },
+          "type": "array"
+        },
+        "errors": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "merge_conflicts": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewState2"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "waiting_runs": {
+          "items": {
+            "$ref": "#/$defs/WaitingRun"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "url",
+        "state",
+        "merge_conflicts",
+        "checks",
+        "review"
+      ],
+      "type": "object"
+    },
+    "PreparationWait": {
+      "oneOf": [
+        {
+          "properties": {
+            "blocked_by": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "for": {
+              "const": "blockers",
+              "type": "string"
+            }
+          },
+          "required": [
+            "for",
+            "blocked_by"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "for": {
+              "const": "disk",
+              "type": "string"
+            }
+          },
+          "required": [
+            "for"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "for": {
+              "const": "stopped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "for"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Priority": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "device": {
+          "type": "string"
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        },
+        "runtime": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "device",
+        "runtime"
+      ],
+      "type": "object"
+    },
+    "Progress": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
+        "current": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "status",
+        "steps",
+        "current",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "ProposedAt": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "branch",
+        "commit"
+      ],
+      "type": "object"
+    },
+    "Protection": {
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "resumes_when": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "resumes_when"
+      ],
+      "type": "object"
+    },
+    "ProxyRetry": {
+      "properties": {
+        "attempt": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "failure": {
+          "$ref": "#/$defs/TurnFailure"
+        },
+        "next_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "failure",
+        "attempt",
+        "next_at"
+      ],
+      "type": "object"
+    },
+    "PullNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "PullSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "follow_up": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pull": {
+          "$ref": "#/$defs/NewPull"
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PushSpecification"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "pull",
+        "commit"
+      ],
+      "type": "object"
+    },
+    "PushSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "destination": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "replaces": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "remote",
+        "destination"
+      ],
+      "type": "object"
+    },
+    "Pushes": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
+      "type": "string"
+    },
+    "QueueEntry": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blockers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "held_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HeldBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/QueueEntryId"
+        },
+        "issue_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedJob"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/QueueKind"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "narrowing": {
+          "$ref": "#/$defs/PermissionsConfig"
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "queued_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueRank"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/QueueState"
+        },
+        "waits_for_update": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "repository_id",
+        "name",
+        "agent",
+        "issue_title",
+        "state",
+        "position",
+        "created_at",
+        "space_id"
+      ],
+      "type": "object"
+    },
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "QueueKind": {
+      "enum": [
+        "launch",
+        "restore",
+        "job",
+        "command",
+        "seed_build"
+      ],
+      "type": "string"
+    },
+    "QueueRank": {
+      "properties": {
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "priority_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InheritedRank"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shared_areas": {
+          "items": {
+            "$ref": "#/$defs/SharedArea"
+          },
+          "type": "array"
+        },
+        "tier": {
+          "$ref": "#/$defs/Tier"
+        },
+        "tier_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InheritedRank"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "priority",
+        "tier"
+      ],
+      "type": "object"
+    },
+    "QueueState": {
+      "enum": [
+        "queued",
+        "starting",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "QueuedJob": {
+      "properties": {
+        "default_branch": {
+          "type": "boolean"
+        },
+        "job": {
+          "$ref": "#/$defs/WaitingJob"
+        },
+        "run": {
+          "$ref": "#/$defs/JobRun"
+        },
+        "space_ids": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "job",
+        "run"
+      ],
+      "type": "object"
+    },
+    "RecordedBlocker": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BlockerKind"
+        },
+        "lookup_failed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "name",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "Registered": {
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "demand": {
+          "$ref": "#/$defs/Demand"
+        },
+        "origin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin"
+      ],
+      "type": "object"
+    },
+    "Registration": {
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "url",
+        "error"
+      ],
+      "type": "object"
+    },
+    "Registration2": {
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "merged_head": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "urls": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "head",
+        "error"
+      ],
+      "type": "object"
+    },
+    "ReportedStatus": {
+      "properties": {
+        "machine": {
+          "$ref": "#/$defs/Member"
+        },
+        "space": {
+          "$ref": "#/$defs/Listed"
+        }
+      },
+      "required": [
+        "space",
+        "machine"
+      ],
+      "type": "object"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "RepositoryOrigin": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "RepositoryView": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "type": "object"
+    },
+    "Resolution": {
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "const": "answered",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "done",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "fixed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "false-positive",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "wont-fix",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "issue": {
+              "type": "string"
+            },
+            "outcome": {
+              "const": "deferred",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "issue"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/ItemNumber"
+            },
+            "outcome": {
+              "const": "duplicate",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "of"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "withdrawn",
+              "type": "string"
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cause": {
+              "$ref": "#/$defs/CloseCause"
+            },
+            "outcome": {
+              "const": "closed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "cause"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/Sender"
+        },
+        "by_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolved_at": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "by",
+        "resolved_at"
+      ],
+      "type": "object"
+    },
+    "ResourceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "capacity": {
+          "default": 1,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind",
+          "default": "semaphore"
+        },
+        "reason": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "kind",
+        "capacity",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "ResourceKind": {
+      "enum": [
+        "semaphore",
+        "rwlock",
+        "repo"
+      ],
+      "type": "string"
+    },
+    "ResourceLease": {
+      "properties": {
+        "acquirer": {
+          "$ref": "#/$defs/Acquirer"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/LockMode"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pool": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resource": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "mode",
+        "id",
+        "workspace_id",
+        "scope",
+        "pool",
+        "name",
+        "resource",
+        "reason",
+        "created_at",
+        "acquirer"
+      ],
+      "type": "object"
+    },
+    "ResourceSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/Definition"
+        },
+        "member": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/LockMode"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "definition",
+        "member",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "Resumable": {
+      "enum": [
+        "saved",
+        "done",
+        "failed_launch"
+      ],
+      "type": "string"
+    },
+    "ReviewId": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "ReviewMark": {
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "url",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "ReviewState": {
+      "enum": [
+        "queued",
+        "running",
+        "pending",
+        "finished",
+        "failed",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "ReviewState2": {
+      "enum": [
+        "none",
+        "commented",
+        "approved",
+        "changes_requested"
+      ],
+      "type": "string"
+    },
+    "ReviewStatus": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ReviewId"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewState"
+        },
+        "status": {
+          "type": "string"
+        },
+        "unresolved": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "status",
+        "unresolved"
+      ],
+      "type": "object"
+    },
+    "Route": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "$ref": "#/$defs/HubUrl"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RunId": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Scope": {
+      "type": "string"
+    },
+    "SecretSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        }
+      },
+      "required": [
+        "value",
+        "tools"
+      ],
+      "type": "object"
+    },
+    "Sender": {
+      "enum": [
+        "user",
+        "space",
+        "shoal"
+      ],
+      "type": "string"
+    },
+    "SentFile": {
+      "anyOf": [
+        {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "machine": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "machine"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "space",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ServiceLimit": {
+      "enum": [
+        "rate_limited",
+        "exhausted"
+      ],
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "blocker",
+        "should-fix",
+        "nit"
+      ],
+      "type": "string"
+    },
+    "SharedArea": {
+      "properties": {
+        "area": {
+          "type": "string"
+        },
+        "spaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "area",
+        "spaces"
+      ],
+      "type": "object"
+    },
+    "Side": {
+      "enum": [
+        "opener",
+        "holder"
+      ],
+      "type": "string"
+    },
+    "Simulator": {
+      "properties": {
+        "acquirer": {
+          "$ref": "#/$defs/Acquirer"
+        },
+        "device": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "installed_apps": {
+          "default": null,
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_used": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "last_workspace_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lease_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/SimulatorState"
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "udid",
+        "device",
+        "runtime",
+        "workspace_id",
+        "last_workspace_id",
+        "lease_name",
+        "reason",
+        "state",
+        "last_used",
+        "error",
+        "installed_apps",
+        "acquirer"
+      ],
+      "type": "object"
+    },
+    "SimulatorSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "clean": {
+          "type": "boolean"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        }
+      },
+      "required": [
+        "clean",
+        "profile"
+      ],
+      "type": "object"
+    },
+    "SimulatorState": {
+      "enum": [
+        "creating",
+        "booting",
+        "leased",
+        "idle",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "Sleep": {
+      "enum": [
+        "turn",
+        "permanent"
+      ],
+      "type": "string"
+    },
+    "Space": {
+      "oneOf": [
+        {
+          "properties": {
+            "branch": {
+              "$ref": "#/$defs/BranchName"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/StartingCommit"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "agent_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asleep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Asleep"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "base_workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "checkout": {
+          "$ref": "#/$defs/Checkout"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/SpaceRef"
+          },
+          "type": "array"
+        },
+        "coordinator_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "copied_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CopiedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disposable": {
+          "default": false,
+          "type": "boolean"
+        },
+        "done": {
+          "default": false,
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/SpaceHold"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedJob"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "latest_review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "links": {
+          "$ref": "#/$defs/SpaceLinks",
+          "default": {
+            "issues": [],
+            "opened": [],
+            "prs": [],
+            "related": []
+          }
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "narrowing": {
+          "$ref": "#/$defs/PermissionsConfig"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber",
+          "default": 0
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "path": {
+          "type": "string"
+        },
+        "preparation_waits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PreparationWait"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentRestart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "review": {
+          "items": {
+            "$ref": "#/$defs/ReviewMark"
+          },
+          "type": "array"
+        },
+        "running": {
+          "default": false,
+          "type": "boolean"
+        },
+        "setup_skipped": {
+          "default": false,
+          "type": "boolean"
+        },
+        "sleep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sleep"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stacked_workspaces": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceRef"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/WorkspaceState"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceUsage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wake_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workdir": {
+          "$ref": "#/$defs/Workdir"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "repository_id",
+        "running",
+        "links",
+        "parent",
+        "workdir",
+        "path",
+        "state",
+        "error",
+        "checkout",
+        "done",
+        "setup_skipped",
+        "disposable",
+        "base_workspace"
+      ],
+      "type": "object"
+    },
+    "Space2": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asleep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Asleep"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/SpaceRef"
+          },
+          "type": "array"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Completion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/SpaceHold"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "links": {
+          "$ref": "#/$defs/SpaceLinks",
+          "default": {
+            "issues": [],
+            "opened": [],
+            "prs": [],
+            "related": []
+          }
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "narrowing": {
+          "$ref": "#/$defs/PermissionsConfig"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber",
+          "default": 0
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentRestart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "review": {
+          "items": {
+            "$ref": "#/$defs/ReviewMark"
+          },
+          "type": "array"
+        },
+        "running": {
+          "default": false,
+          "type": "boolean"
+        },
+        "sleep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sleep"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "tmp_dir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wake_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workdir": {
+          "$ref": "#/$defs/Workdir"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "repository_id",
+        "running",
+        "links",
+        "parent",
+        "workdir",
+        "started_at"
+      ],
+      "type": "object"
+    },
+    "SpaceHold": {
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "name": {
+          "type": "string"
+        },
+        "placed_by": {
+          "$ref": "#/$defs/HoldPlacer",
+          "default": "user"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "space_id",
+        "name",
+        "reason",
+        "created_at",
+        "placed_by"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceKind": {
+      "enum": [
+        "workspace",
+        "chat"
+      ],
+      "type": "string"
+    },
+    "SpaceLinks": {
+      "properties": {
+        "assignees": {
+          "items": {
+            "$ref": "#/$defs/IssueAssignee"
+          },
+          "type": "array"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        },
+        "opened": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        },
+        "related": {
+          "items": {
+            "$ref": "#/$defs/LinkedItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "issues",
+        "prs",
+        "opened",
+        "related"
+      ],
+      "type": "object"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceRef": {
+      "oneOf": [
+        {
+          "properties": {
+            "branch": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BranchName"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "chat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Specification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResourceSpecification"
+        },
+        {
+          "$ref": "#/$defs/PortSpecification"
+        },
+        {
+          "$ref": "#/$defs/SimulatorSpecification"
+        },
+        {
+          "$ref": "#/$defs/SecretSpecification"
+        },
+        {
+          "$ref": "#/$defs/MergeSpecification"
+        },
+        {
+          "$ref": "#/$defs/UnmergeSpecification"
+        },
+        {
+          "$ref": "#/$defs/IssueSpecification"
+        },
+        {
+          "$ref": "#/$defs/PullSpecification"
+        },
+        {
+          "$ref": "#/$defs/PushSpecification"
+        },
+        {
+          "$ref": "#/$defs/HoldSpecification"
+        },
+        {
+          "$ref": "#/$defs/ActionSpecification"
+        }
+      ]
+    },
+    "StartingCommit": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "made_for": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MadeFor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "type": "object"
+    },
+    "Status": {
+      "properties": {
+        "daemon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DaemonStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "socket": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "running",
+        "daemon",
+        "socket"
+      ],
+      "type": "object"
+    },
+    "StatusView": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WorktreeStatus",
+          "properties": {
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "chat": {
+              "$ref": "#/$defs/Space2"
+            },
+            "kind": {
+              "const": "chat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "chat"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "attached_files": {
+          "default": 0,
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cleanup_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cleanup_reason": {
+          "$ref": "#/$defs/CleanupReason"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Completion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue_states": {
+          "items": {
+            "$ref": "#/$defs/IssueStatus"
+          },
+          "type": "array"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/Registration"
+          },
+          "type": "array"
+        },
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/Space"
+          },
+          "type": "array"
+        },
+        "machine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Machine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pending_approvals": {
+          "default": 0,
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "permissions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Permissions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissions_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr_cleanup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Registration2"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proxy_retry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProxyRetry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PrStatus"
+          },
+          "type": "array"
+        },
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/TerminalSession"
+          },
+          "type": "array"
+        },
+        "sessions_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transcripts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Transcript"
+          },
+          "type": "array"
+        },
+        "transcripts_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "turn_retry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TurnRetry"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unread_notifications": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "waiting_jobs": {
+          "items": {
+            "$ref": "#/$defs/QueueEntry"
+          },
+          "type": "array"
+        },
+        "waiting_threads": {
+          "default": 0,
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "issues",
+        "completion",
+        "pr_cleanup",
+        "unread_notifications",
+        "waiting_threads",
+        "pending_approvals",
+        "attached_files",
+        "prs",
+        "cleanup_reason",
+        "sessions",
+        "transcripts"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "properties": {
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/RecordedBlocker"
+          },
+          "type": "array"
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "done"
+      ],
+      "type": "object"
+    },
+    "Surface": {},
+    "Target": {
+      "type": "string"
+    },
+    "TerminalSession": {
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clients": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "agent",
+        "clients"
+      ],
+      "type": "object"
+    },
+    "Thread": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ChangeEntry"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "finding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Finding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "holder": {
+          "$ref": "#/$defs/Holder"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ThreadKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "opener": {
+          "$ref": "#/$defs/Sender"
+        },
+        "opener_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "posts": {
+          "items": {
+            "$ref": "#/$defs/Post"
+          },
+          "type": "array"
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resolution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "space_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "working": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "space_number",
+        "item",
+        "number",
+        "space_id",
+        "space",
+        "kind",
+        "name",
+        "opener",
+        "holder",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "ThreadKind": {
+      "enum": [
+        "question",
+        "request",
+        "review"
+      ],
+      "type": "string"
+    },
+    "ThreadSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Tier": {
+      "enum": [
+        "new",
+        "started",
+        "finishing"
+      ],
+      "type": "string"
+    },
+    "Transcript": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "continued_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HandedOverSession"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionId"
+        }
+      },
+      "required": [
+        "agent",
+        "session",
+        "current",
+        "files"
+      ],
+      "type": "object"
+    },
+    "Trigger": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pull": {
+              "properties": {
+                "number": {
+                  "$ref": "#/$defs/PullNumber"
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "pull"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "other",
+          "type": "string"
+        }
+      ]
+    },
+    "TurnFailure": {
+      "enum": [
+        "rate_limited",
+        "overloaded",
+        "server_error",
+        "other"
+      ],
+      "type": "string"
+    },
+    "TurnRetry": {
+      "properties": {
+        "attempt": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "delivered": {
+          "type": "boolean"
+        },
+        "due_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "failure": {
+          "$ref": "#/$defs/TurnFailure"
+        }
+      },
+      "required": [
+        "failure",
+        "attempt",
+        "due_at",
+        "delivered"
+      ],
+      "type": "object"
+    },
+    "UniqueId": {
+      "properties": {
+        "boot": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "boot",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "UnmergeSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "merge": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "result": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "source": {
+          "$ref": "#/$defs/CommitId"
+        }
+      },
+      "required": [
+        "merge",
+        "branch",
+        "source",
+        "result"
+      ],
+      "type": "object"
+    },
+    "Value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "env": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "env"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "cmd": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "on": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "cmd"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "WaitingJob": {
+      "properties": {
+        "handle": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/JobId"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "run": {
+          "$ref": "#/$defs/RunId"
+        }
+      },
+      "required": [
+        "handle",
+        "id",
+        "run",
+        "name",
+        "labels"
+      ],
+      "type": "object"
+    },
+    "WaitingRun": {
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "workflow": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "WorkMemoryLimit": {
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/MemoryLimitSource"
+        }
+      },
+      "required": [
+        "bytes",
+        "percent",
+        "source"
+      ],
+      "type": "object"
+    },
+    "Workdir": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "worktree",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "workspace": {
+              "$ref": "#/$defs/WorkspaceRef"
+            }
+          },
+          "required": [
+            "kind",
+            "workspace",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "checkout",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "root_dir",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "WorkspaceRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "branch"
+      ],
+      "type": "object"
+    },
+    "WorkspaceState": {
+      "enum": [
+        "preparing",
+        "ready",
+        "stopping",
+        "removing",
+        "reconciling",
+        "restoring",
+        "updating",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "WorkspaceUsage": {
+      "properties": {
+        "command_memory_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cpu_percent": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "memory_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "processes": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "memory_bytes",
+        "processes"
+      ],
+      "type": "object"
+    },
+    "WorktreeStatus": {
+      "properties": {
+        "changed_on_both_sides": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangedOnBothSides"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chats": {
+          "items": {
+            "$ref": "#/$defs/SpaceRef"
+          },
+          "type": "array"
+        },
+        "cleanup_error": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "containers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContainerProject"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiffSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diff_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "executions": {
+          "items": {
+            "$ref": "#/$defs/Execution"
+          },
+          "type": "array"
+        },
+        "leftover_count": {
+          "default": 0,
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "leftovers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Leftover"
+          },
+          "type": "array"
+        },
+        "places": {
+          "items": {
+            "$ref": "#/$defs/Origin"
+          },
+          "type": "array"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/PortReservation"
+          },
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ResourceLease"
+          },
+          "type": "array"
+        },
+        "setup_finished": {
+          "type": "boolean"
+        },
+        "simulators": {
+          "items": {
+            "$ref": "#/$defs/Simulator"
+          },
+          "type": "array"
+        },
+        "sync": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckoutSync"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workspace": {
+          "$ref": "#/$defs/Space"
+        }
+      },
+      "required": [
+        "workspace",
+        "executions",
+        "ports",
+        "resources",
+        "simulators",
+        "setup_finished",
+        "diff",
+        "diff_error",
+        "cleanup_error",
+        "leftover_count",
+        "leftovers"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/StatusView"
+    },
+    {
+      "items": {
+        "$ref": "#/$defs/StatusView"
+      },
+      "type": "array"
+    },
+    {
+      "$ref": "#/$defs/ReportedStatus"
+    },
+    {
+      "$ref": "#/$defs/Status"
+    }
+  ],
+  "title": "Statuses"
+}

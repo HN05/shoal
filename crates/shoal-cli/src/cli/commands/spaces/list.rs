@@ -1,4 +1,5 @@
 //! `shoal list --print`.
+use crate::cli::{args::space::ListArgs, context::CommandContext, leaf::LeafCommand};
 use anyhow::Result;
 use shoal_protocol::hub::directory::{HubView, Listed};
 
@@ -12,8 +13,13 @@ use crate::cli::{
 use crate::client::output::spaces::ListedSpace;
 use crate::model::{Space, SpaceKind, Workspace};
 
+impl LeafCommand for ListArgs {
+    const PATH: &'static [&'static str] = &["list"];
+    type Output = Vec<ListedSpace>;
+}
+
 pub(in crate::cli::commands) async fn list(
-    ctx: &Context,
+    ctx: &CommandContext<ListArgs>,
     filter: &listing::ListFilter,
     chats: bool,
 ) -> Result<i32> {
@@ -46,7 +52,7 @@ pub(in crate::cli::commands) async fn list(
         .chain(kept_chats.into_iter().map(ListedSpace::Here))
         .chain(elsewhere.into_iter().cloned().map(ListedSpace::Elsewhere))
         .collect();
-    ctx.show(&listed, |_| {
+    ctx.show(listed, |_| {
         for row in rows {
             outln!("{row}");
         }
