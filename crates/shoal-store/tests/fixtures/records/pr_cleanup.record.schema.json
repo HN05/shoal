@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "merged_head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommitId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "urls": {
+      "items": {
+        "$ref": "#/$defs/ItemRef"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "head",
+    "error"
+  ],
+  "title": "StoredRegistration",
+  "type": "object"
+}

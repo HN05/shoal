@@ -20,18 +20,18 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+pub mod record;
 pub mod titles;
 
 /// The PRs the space `id` watches; an unreadable registration watches none.
 pub fn watched_prs(db: &Connection, id: &SpaceId) -> rusqlite::Result<Vec<ItemRef>> {
-    let registration = stored(db, id)?.and_then(|record| serde_json::from_str(&record).ok());
+    let registration = stored(db, id)?.and_then(|text| record::read(&text).ok());
     Ok(watched_urls(registration.as_ref()).to_vec())
 }
 
 /// Refuses an unreadable registration.
 pub fn registration(db: &Connection, id: &SpaceId) -> anyhow::Result<Option<Registration>> {
-    let record = stored(db, id)?;
-    Ok(record.map(|text| serde_json::from_str(&text)).transpose()?)
+    stored(db, id)?.map(|text| record::read(&text)).transpose()
 }
 
 /// The PR registration of the space `id` as stored, which each reader
@@ -128,7 +128,8 @@ impl RegistrationChange {
     }
 }
 
-fn store_registration(
+/// Keep `registration` as the space's PR registration, or none.
+pub fn store_registration(
     db: &Write<'_>,
     id: &SpaceId,
     registration: Option<&Registration>,
@@ -137,10 +138,24 @@ fn store_registration(
         Some(registration) => db.execute(
             "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)
              ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
-            rusqlite::params![id, serde_json::to_string(registration)?],
+            rusqlite::params![id, record::column(registration)],
         )?,
         None => db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [id])?,
     };
+    Ok(())
+}
+
+/// Replace the space's PR registration with `registration`, if it still
+/// has one.
+pub fn update_registration(
+    db: &Write<'_>,
+    id: &SpaceId,
+    registration: &Registration,
+) -> anyhow::Result<()> {
+    db.execute(
+        "UPDATE pr_cleanup SET record=?2 WHERE space_id=?1",
+        rusqlite::params![id, record::column(registration)],
+    )?;
     Ok(())
 }
 

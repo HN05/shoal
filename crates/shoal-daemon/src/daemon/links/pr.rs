@@ -199,15 +199,9 @@ impl Manager {
     }
 
     async fn save_registration(&self, id: &SpaceId, registration: &Registration) -> Result<()> {
-        let (id, record) = (id.to_owned(), serde_json::to_string(registration)?);
+        let (id, registration) = (id.to_owned(), registration.clone());
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE pr_cleanup SET record=?2 WHERE space_id=?1",
-                    rusqlite::params![id, record],
-                )?;
-                Ok(())
-            })
+            .write(move |db| shoal_links::pr::update_registration(db, &id, &registration))
             .await
     }
 

@@ -1,0 +1,21 @@
+[
+  {
+    "error": "the forge could not be reached",
+    "head": null,
+    "merged_head": "0123456789abcdef0123456789abcdef01234567",
+    "urls": [
+      "https://forge.example/team/repo/pulls/12"
+    ]
+  },
+  {
+    "error": null,
+    "head": null,
+    "urls": [
+      "https://forge.example/team/repo/pulls/13"
+    ]
+  },
+  {
+    "error": null,
+    "head": "0123456789abcdef0123456789abcdef01234567"
+  }
+]

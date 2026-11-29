@@ -1,0 +1,13 @@
+{
+  "$defs": {
+    "ItemRef": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/ItemRef"
+  },
+  "title": "Array_of_ItemRef",
+  "type": "array"
+}

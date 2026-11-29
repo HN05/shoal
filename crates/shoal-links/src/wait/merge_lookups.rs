@@ -1,6 +1,7 @@
 //! The stored lookups of the default branch's CI runs for the merges a
 //! space follows.
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -24,6 +25,15 @@ use shoal_refs::{BranchName, CommitId};
 
 use super::{cursor::cursor_record, followed::observed_item};
 use crate::{Links, daemon::Daemon};
+
+shoal_store::stored_record! {
+    /// The default branch's runs a lookup found for a merge.
+    MergeRuns(Vec<ItemRef>) in merge_runs.runs;
+    samples = vec![
+        vec!["https://forge.example/team/repo/actions/runs/3".parse().unwrap()],
+        Vec::new(),
+    ];
+}
 
 /// How long after a merge Shoal looks for the default branch's runs for its
 /// commit. A run that has not started by then is not coming.
@@ -369,13 +379,13 @@ pub fn merge_lookups(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<Merg
                 looking: row.get(5)?,
                 runs: Vec::new(),
             },
-            row.get::<_, String>(6)?,
+            row.get::<_, Json<MergeRuns>>(6)?,
         ))
     })?;
     let mut lookups = Vec::new();
     for row in rows {
         let (mut lookup, runs) = row?;
-        lookup.runs = serde_json::from_str(&runs)?;
+        lookup.runs = runs.into_inner();
         lookups.push(lookup);
     }
     Ok(lookups)
@@ -397,7 +407,7 @@ fn save_lookup(db: &Write<'_>, id: &SpaceId, lookup: &MergeLookup) -> Result<()>
             id,
             lookup.commit,
             lookup.looking,
-            serde_json::to_string(&lookup.runs)?
+            Json::<MergeRuns>::new(lookup.runs.clone())
         ],
     )?;
     Ok(())

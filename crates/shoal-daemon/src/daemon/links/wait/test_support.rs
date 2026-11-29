@@ -1,7 +1,6 @@
 //! A forge that serves nothing, the items the tests link on it, and the
 //! activity the tests record on them as a background poll would.
 use crate::forge::updates::SnapshotState;
-use rusqlite::params;
 use serde_json::json;
 use shoal_forge::updates::Snapshot;
 use shoal_ids::space_ids::SpaceId;
@@ -41,13 +40,7 @@ pub(crate) async fn register_watch(manager: &Manager, id: &SpaceId, url: &str) {
     };
     manager
         .store
-        .write(move |db| {
-            db.execute(
-                "INSERT OR REPLACE INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![id, serde_json::to_string(&registration)?],
-            )?;
-            Ok(())
-        })
+        .write(move |db| shoal_links::pr::store_registration(db, &id, Some(&registration)))
         .await
         .unwrap();
 }
