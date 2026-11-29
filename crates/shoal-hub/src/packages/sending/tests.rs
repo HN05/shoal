@@ -91,3 +91,29 @@ async fn only_an_intermittent_machine_reports_since_when_a_package_lacks_changes
     let unsent = hub.unsent_changes().await.unwrap();
     assert_eq!(unsent.get(&id), Some(&now));
 }
+
+#[tokio::test]
+async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
+    for id in ["kept", "dropped"] {
+        let id = SpaceId::from(id.to_owned());
+        (hub.store)
+            .write(move |tx| record_sent(tx, &id, "a"))
+            .await
+            .unwrap();
+    }
+    let kept = HashSet::from([SpaceId::from("kept".to_owned())]);
+    (hub.store)
+        .write(move |tx| forget_sent_but(tx, &kept))
+        .await
+        .unwrap();
+    let now = UnixTime::now();
+    for (id, needs) in [("kept", Look::Current), ("dropped", Look::Send("a".into()))] {
+        let id = SpaceId::from(id.to_owned());
+        assert_eq!(
+            hub.record_look(&id, "a".into(), now, true).await.unwrap(),
+            needs
+        );
+    }
+}

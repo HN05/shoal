@@ -487,7 +487,10 @@ the hub, so their work outlives the machine going away. It is the package
 stopping its agents. The machine sends a space's package when it changed, at
 the times [packages on the hub](../reference/hub.md#packages-on-the-hub)
 gives, each over a stream of its own. It reports with each space since when it
-has changes the hub's package lacks. These times are fixed, not settings.
+has changes the hub's package lacks. These times are fixed, not settings. As
+its link opens, and as it becomes `intermittent`, it asks the hub which
+packages it keeps, since the hub may have dropped some meanwhile, as an
+`always_on` machine's below.
 
 A machine [at risk](#at-risk) sends a changed space's package at once, without
 the spacing, so the hub's copy lags its work as little as it can. While it

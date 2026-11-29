@@ -421,6 +421,9 @@ pub enum Call {
     /// without one, or while that machine is connected. Answered with
     /// [`Reply::Kept`].
     Kept { space: SpaceId },
+    /// The spaces of the calling machine whose packages the hub keeps.
+    /// Answered with [`Reply::KeptOwn`].
+    KeptOwn,
     /// The bytes of the package [`Call::Kept`] names, which the hub writes
     /// on the stream `stream` the caller opened while the space's machine
     /// stays offline. Answered with [`Reply::Streaming`].
@@ -641,6 +644,7 @@ pub enum Reply {
     Claimed(Option<SpaceNumber>),
     Settled(bool),
     Kept(Option<Box<super::packages::KeptPackage>>),
+    KeptOwn(Vec<SpaceId>),
     /// The spaces the machine no longer has, as it ended them.
     Retired(Vec<SpaceId>),
     Answered(Answered),

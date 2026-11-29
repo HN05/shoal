@@ -706,6 +706,10 @@ machine sends packages only as it announces one. The hub deletes them once it
 reports that it is not at risk, unless it went dark. A package a
 [hand-over](#hand-over) sent stays.
 
+Each time its link opens, and once it is `intermittent` again, the machine
+asks the hub which of its packages it keeps, and sends again each space whose
+package the hub lacks.
+
 The hub keeps one package per space in its state directory. It replaces a
 package only once the new one has arrived whole. It deletes the package once
 the space ends on its machine, as by removal or a move, or once the machine is

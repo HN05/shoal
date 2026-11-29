@@ -293,6 +293,10 @@ impl Hub {
                 self.hear_stay(&member.id).await;
                 Reply::Delivered
             }
+            Call::KeptOwn => {
+                ensure_machine(member)?;
+                Reply::KeptOwn(self.kept_packages_of(&member.id).await?)
+            }
             Call::Kept { space } => {
                 ensure_machine(member)?;
                 Reply::Kept(self.local_kept_package(&space).await?.map(Box::new))

@@ -3,7 +3,11 @@
 //! is at risk.
 use rusqlite::Connection;
 use shoal_store::Write;
-use std::{collections::HashMap, convert::Infallible, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    convert::Infallible,
+    time::Duration,
+};
 
 use tokio::time::Instant;
 
@@ -11,7 +15,10 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::{availability::Availability, link::Call},
+    hub::{
+        availability::Availability,
+        link::{Call, Reply},
+    },
     model::Space,
     state::{AgentState, WorkspaceState},
 };
@@ -53,23 +60,55 @@ impl Hub {
     /// hub tells it it is intermittent, for as long as the link `calls`
     /// stays open: at once, then as [`Wakes`] wakes it. At risk, it sends a
     /// space that changed without waiting [`SEND_EVERY`]. While it announces
-    /// a sleep or a shutdown, the announcement sends them instead.
+    /// a sleep or a shutdown, the announcement sends them instead. Its first
+    /// look on the link, and its first once it is intermittent again, first
+    /// [forgets](Self::forget_packages_the_hub_lacks) what it sent that the
+    /// hub no longer keeps.
     pub(crate) async fn keep_packaging(&self, daemon: &dyn Daemon, calls: &Calls) -> Infallible {
         let mut wakes = Wakes::new(daemon.signals().watch_agents(), self.risk.watch());
         let mut turns = HashMap::new();
+        let mut synced = false;
         loop {
             let woke = wakes.next().await;
-            let announcing = self.risk.causes().going;
-            if announcing || !self.member.has_availability(Availability::Intermittent) {
+            let intermittent = self.member.has_availability(Availability::Intermittent);
+            synced &= intermittent;
+            if self.risk.causes().going || !intermittent {
                 // Nothing is held back while no package is sent.
                 wakes.release();
                 continue;
             }
+            let resynced = !synced && self.forget_packages_the_hub_lacks(calls).await;
+            synced |= resynced;
             let at_risk = self.at_risk();
-            let every_space = wakes.every_space(woke, at_risk, Instant::now());
+            let every_space = wakes.every_space(woke, at_risk, Instant::now()) || resynced;
             let looked = (every_space, !at_risk);
             let found = (self.package_changed(daemon, calls, looked, &mut turns)).await;
             wakes.held_back(found.map(|wait| Instant::now() + wait), every_space);
+        }
+    }
+
+    /// Forget what this machine sent of each space whose package the hub on
+    /// `calls` no longer keeps, as once it dropped those of an `always_on`
+    /// machine, so the next look sends it again; whether it could ask.
+    async fn forget_packages_the_hub_lacks(&self, calls: &Calls) -> bool {
+        let kept = match calls.call(Call::KeptOwn).await {
+            Ok(Reply::KeptOwn(kept)) => kept.into_iter().collect(),
+            Ok(reply) => {
+                log!("hub: the hub answered with an unexpected {reply:?}");
+                return false;
+            }
+            Err(error) => {
+                log!("hub: could not ask which packages the hub keeps: {error:#}");
+                return false;
+            }
+        };
+        let forgotten = self.store.write(move |tx| forget_sent_but(tx, &kept));
+        match forgotten.await {
+            Ok(()) => true,
+            Err(error) => {
+                log!("hub: could not forget the packages the hub lacks: {error:#}");
+                false
+            }
         }
     }
 
@@ -359,6 +398,21 @@ fn record_unsent_since(tx: &Write<'_>, id: &SpaceId, since: Option<UnixTime>) ->
          ON CONFLICT(space_id) DO UPDATE SET unsent_since=excluded.unsent_since",
         params![id, since],
     )?;
+    Ok(())
+}
+
+/// Forget what this machine sent of every space but those `kept`.
+fn forget_sent_but(tx: &Write<'_>, kept: &HashSet<SpaceId>) -> Result<()> {
+    let mut statement =
+        tx.prepare("SELECT space_id FROM hub_package_states WHERE sent IS NOT NULL")?;
+    let sent: Vec<SpaceId> =
+        (statement.query_map([], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
+    for id in sent.iter().filter(|id| !kept.contains(*id)) {
+        tx.execute(
+            "UPDATE hub_package_states SET sent=NULL WHERE space_id=?1",
+            [id],
+        )?;
+    }
     Ok(())
 }
 
