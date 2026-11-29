@@ -94,7 +94,7 @@ pub enum SessionsCommand {
         )]
         all: bool,
         /// Discard the agents of the spaces of this joined machine instead, as --all does here,
-        /// with --discard-agent, by the number, name or ID shoal hub ls shows. Repeatable.
+        /// with --discard-agent, by the number or name shoal hub ls shows, or its ID. Repeatable.
         #[arg(
             long = "machine",
             value_name = "MACHINE",
@@ -190,7 +190,8 @@ pub enum SessionsCommand {
     /// elsewhere, reviews wait in the queue, and demos stop. An alert names where each space went,
     /// or why it stays.
     Pause {
-        /// Pause this joined machine instead, by the number, name or ID shoal hub ls shows.
+        /// Pause this joined machine instead, by the number or name shoal hub ls
+        /// shows, or its ID.
         #[arg(long, value_name = "MACHINE")]
         machine: Option<String>,
     },
@@ -199,7 +200,8 @@ pub enum SessionsCommand {
     /// The agent queue restores the agents the pause stopped here, and the machine retires its
     /// copies of the spaces that went to other machines.
     Unpause {
-        /// Unpause this joined machine instead, by the number, name or ID shoal hub ls shows.
+        /// Unpause this joined machine instead, by the number or name shoal hub ls
+        /// shows, or its ID.
         #[arg(long, value_name = "MACHINE")]
         machine: Option<String>,
     },

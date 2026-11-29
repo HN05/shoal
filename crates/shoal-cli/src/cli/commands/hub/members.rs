@@ -60,7 +60,6 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
                     None,
                 ),
                 (paused(member, now), Some(Style::Warning)),
-                (member.id.to_string(), Some(Style::Muted)),
                 (
                     (member.unreported.as_ref())
                         .map(ToString::to_string)
@@ -74,7 +73,7 @@ fn member_rows(overview: &Overview, palette: Palette) -> Vec<String> {
     ui::aligned(rows, palette)
 }
 
-fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 9] {
+fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 8] {
     let member = &revoked.member;
     let state = format!("revoked {}", revoked.revoked_at.local_ago(now));
     [
@@ -85,7 +84,6 @@ fn revoked_row(revoked: &RevokedMember, now: UnixTime) -> [ui::Cell; 9] {
         (state, Some(Style::Muted)),
         (String::new(), None),
         (String::new(), None),
-        (member.id.to_string(), Some(Style::Muted)),
         (String::new(), None),
     ]
 }

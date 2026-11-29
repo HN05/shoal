@@ -46,8 +46,8 @@ pub struct SpaceTargets {
     /// All workspaces.
     #[arg(short = 'A', long, conflicts_with = "space")]
     pub all: bool,
-    /// The spaces of this joined machine instead, as --all selects them here, by the number,
-    /// name or ID shoal hub ls shows. Repeatable.
+    /// The spaces of this joined machine instead, as --all selects them here, by the number or
+    /// name shoal hub ls shows, or its ID. Repeatable.
     #[arg(long = "machine", value_name = "MACHINE", conflicts_with_all = ["space", "all"])]
     pub machines: Vec<String>,
 }

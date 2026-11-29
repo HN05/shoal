@@ -8,7 +8,7 @@ shoal hub pair                     # On the hub or a joined machine: a code to j
 shoal hub join <code> [--name N]   # Join this machine with that code
 shoal hub join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
 shoal hub ls                       # The listener, and every machine and device
-shoal hub revoke <machine or device>   # By the number, name or ID hub ls shows
+shoal hub revoke <machine or device>   # By the number or name hub ls shows
 shoal hub update                   # The latest release on the hub, from any machine
 shoal hub leave
 ```
@@ -126,7 +126,8 @@ as `could not report its spaces: approval request 8.1 has an invalid
 record`, until a report with its capacity gets through. `--json` gives it as
 `unreported`: what `failed`, `measure` or `report`, and the `error`.
 
-`shoal hub revoke` revokes a member by the number, ID or name `hub ls` shows.
+`shoal hub revoke` revokes a member by the number or name `hub ls` shows,
+or by the ID `--json` gives.
 `shoal hub leave` revokes this machine's own credential. When it cannot reach
 the hub, it names what to revoke on the hub instead.
 
