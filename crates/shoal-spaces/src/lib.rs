@@ -49,6 +49,7 @@ pub mod progress;
 pub mod quarantine;
 pub mod ready_marks;
 pub mod recovery;
+pub mod removing;
 pub mod restore;
 pub mod space_processes;
 pub mod space_removal;
@@ -87,8 +88,8 @@ pub struct Spaces {
     pub conversion_handovers: conversions::Handovers,
     /// The spaces whose agent a conversion is moving now.
     pub relocating: conversions::Relocating,
-    pub space_removals: spaces::Removing,
-    pub completed_owners: spaces::Removing,
+    pub space_removals: removing::Removing,
+    pub completed_owners: removing::Removing,
     /// The commits workspaces carry for another, held until they land.
     pub carried_holds: carried_commits::CarriedHolds,
     pub records: Arc<dyn daemon::Records>,
@@ -109,7 +110,7 @@ impl Spaces {
         file_access: Arc<FileAccess>,
         forges: Arc<ForgeAccess>,
         operations: Arc<Operations>,
-        space_removals: spaces::Removing,
+        space_removals: removing::Removing,
         records: Arc<dyn daemon::Records>,
     ) -> Self {
         Self {

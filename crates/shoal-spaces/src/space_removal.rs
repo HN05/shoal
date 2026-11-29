@@ -56,7 +56,7 @@ pub struct SpaceAgent {
 /// lifecycle, restores its agent or gives it new children.
 pub struct SpaceReservation<'a> {
     pub space: Space,
-    _removal: spaces::Reservation<'a>,
+    _removal: crate::removing::Reservation<'a>,
     worktree: Option<WorktreeReservation>,
 }
 

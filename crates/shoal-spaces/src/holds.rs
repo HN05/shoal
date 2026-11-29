@@ -306,7 +306,7 @@ fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) ->
 pub fn place_approved(
     tx: &Write<'_>,
     request: &ApprovalRequest,
-    removing: &crate::spaces::Removing,
+    removing: &crate::removing::Removing,
 ) -> Result<()> {
     let Target::Hold(name) = &request.target else {
         return Ok(());

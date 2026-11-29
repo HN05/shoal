@@ -10,10 +10,7 @@ use shoal_store::Write;
 use super::super::workspace::NewWorkspace;
 use crate::{
     model::{OpenedWorkspace, SpaceKind, Workspace},
-    {
-        scope::Caller,
-        spaces::{self, Removing},
-    },
+    {removing::Removing, scope::Caller, spaces},
 };
 use shoal_core::launches::SpaceRepository;
 use shoal_protocol::space_names::SpaceSelector;

@@ -13,7 +13,7 @@ use shoal_store::Write;
 
 use crate::{
     model::{Space, SpaceRef},
-    spaces::Removing,
+    removing::Removing,
     state::WorkspaceState,
     workspace,
 };

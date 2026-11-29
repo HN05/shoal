@@ -18,7 +18,7 @@ use std::sync::Arc;
 fn records() -> Arc<dyn shoal_spaces::daemon::Records> {
     Arc::new(crate::daemon::space_service::SpaceRecords {
         coordination: crate::daemon::coordination_service::CoordinationRecords(
-            crate::daemon::spaces::Removing::default(),
+            crate::daemon::removing::Removing::default(),
         ),
         config: Arc::new(crate::daemon::config_state::ConfigState::new(
             Default::default(),
