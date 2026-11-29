@@ -24,3 +24,21 @@ fn a_report_goes_once_a_repository_s_busy_time_moves_by_a_step() {
     assert!(!moved(&busy(step), &busy(2 * step - 1)));
     assert!(moved(&busy(step), &busy(2 * step)));
 }
+
+#[test]
+fn a_report_goes_at_once_as_memory_turns_unhealthy_within_a_memory_step() {
+    let roomy = Capacity {
+        heavy_free: 1,
+        light_free: true,
+        memory_free: Some(MEMORY_STEP + 1),
+        ..Capacity::default()
+    };
+    let held = Capacity {
+        heavy_free: 0,
+        light_free: false,
+        memory_free: Some(MEMORY_STEP),
+        ..Capacity::default()
+    };
+    assert!(moved(&roomy, &held));
+    assert!(moved(&held, &roomy));
+}

@@ -618,6 +618,18 @@ out at each measurement, so an agent tool installed on the daemon's `PATH`
 shows in the next report. The hub matches agents by name alone: the machine
 that runs a start launches that name under its own definition.
 
+A machine's room is what its admission would start now: the heavy agents,
+and whether a light one. It follows the readings admission reads, so memory
+counts its working set, active page cache included.
+
+While its memory does not read [healthy](queue.md#dynamic-admission), a
+machine reports no room, even where its admission would still start a light
+agent or fill a fixed limit. New work there would slow what already runs, so
+the hard rules send lasting work to another `always_on` machine with room.
+
+A change in room sends a report at once. Spare memory sends one only once it
+moves by a gibibyte.
+
 A connected machine that has not reported yet is `undescribed`. Placement
 skips it as such, never as lacking the repository or the agent. A placement
 that meets one first waits 2 seconds for its report, as such a machine sends

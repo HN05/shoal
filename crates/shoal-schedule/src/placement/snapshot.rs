@@ -102,10 +102,12 @@ pub struct Capacity {
     pub max_heavy_agents: Option<u32>,
     /// The heavy agents its admission would start now: the slots left
     /// under a fixed limit, under dynamic admission one while measured
-    /// memory fits another and none otherwise.
+    /// memory fits another and none otherwise. None while its memory reads
+    /// anything but healthy.
     pub heavy_free: u32,
     /// Whether its admission would start a light agent now, which only a
-    /// critical or missing reading or low disk holds back.
+    /// critical or missing reading or low disk holds back. False while its
+    /// memory reads anything but healthy.
     pub light_free: bool,
     /// The bytes of memory new work may use before its warning threshold,
     /// beside what its running work is expected to use; none while it

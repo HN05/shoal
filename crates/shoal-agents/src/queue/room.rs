@@ -38,12 +38,13 @@ impl Agents {
             limits.room = Some(room.clone());
         }
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
+        let (heavy_free, light_free) = free(sample.memory, &occupied, &limits);
         Ok(Capacity {
             repositories: Vec::new(),
             agents: Vec::new(),
             max_heavy_agents: config.machine.max_heavy_agents.fixed(),
-            heavy_free: heavy_free(&occupied, &limits),
-            light_free: light_free(&occupied, &limits),
+            heavy_free,
+            light_free,
             memory_free: memory_free(sample, room),
             heavy_waiting: self.heavy_waiting(daemon, &light).await?,
             away: self.agent_queue.held_away(),
@@ -110,6 +111,21 @@ fn heavy_entries<'a>(
 /// an update that has not come holds back nothing until then.
 fn waits_for_room(wake: Wake) -> bool {
     wake != Wake::Update { due: false }
+}
+
+/// The heavy launches and whether a light one `limits` would admit beside
+/// the `occupied` slots, none while `memory` reads anything but healthy:
+/// admission may still start a light agent or fill a fixed limit then, but
+/// placement sends new work to a machine whose memory does.
+fn free(
+    memory: MemoryState,
+    occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
+    limits: &Limits,
+) -> (u32, bool) {
+    if memory != MemoryState::Healthy {
+        return (0, false);
+    }
+    (heavy_free(occupied, limits), light_free(occupied, limits))
 }
 
 /// The heavy launches `limits` would admit beside the `occupied` slots, up

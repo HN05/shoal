@@ -154,6 +154,30 @@ fn a_heavy_start_goes_to_the_fastest_machine_and_a_light_one_to_the_slowest() {
 }
 
 #[test]
+fn lasting_work_leaves_a_caller_whose_memory_is_unhealthy_for_a_machine_with_room() {
+    let mut request = request(true);
+    request.caller = "workstation".into();
+    // A machine whose memory reads unhealthy reports no room, whatever its
+    // speed.
+    let workstation = Machine {
+        speed: Some(300),
+        ..held("workstation", true)
+    };
+    let machines = vec![workstation, machine("server", true, capacity(1, 8, 0))];
+    let order = |heavy| -> Vec<String> {
+        let request = Request {
+            heavy,
+            ..request.clone()
+        };
+        (ranked(request, machines.clone()).into_iter())
+            .map(|(machine, _)| machine)
+            .collect()
+    };
+    assert_eq!(order(true), ["server", "workstation"]);
+    assert_eq!(order(false), ["server", "workstation"]);
+}
+
+#[test]
 fn a_speed_less_than_a_step_from_average_leaves_the_order_to_room() {
     let speed = |id: &str, speed, memory| Machine {
         speed: Some(speed),
