@@ -342,5 +342,15 @@ pub(super) fn offline(machine: &Member) -> Refusal {
     )
 }
 
+/// The refusal of files attached here on what goes to `elsewhere`, which
+/// names where it runs, as "machine desk": that machine cannot read this
+/// one's files.
+pub fn files_stay_here(elsewhere: &str) -> anyhow::Error {
+    let message = format!(
+        "{elsewhere}, which cannot read files attached here; send it without them, or from that machine"
+    );
+    Refusal::new(Reason::NotReady, message).into()
+}
+
 #[cfg(test)]
 mod tests;
