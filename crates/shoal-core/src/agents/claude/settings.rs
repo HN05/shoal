@@ -40,21 +40,32 @@ pub(super) fn merge(
 const PLACEHOLDER_TOKEN: &str = "shoal-proxy";
 
 /// Whether the launch with `args` in `directory` has a credential of its
-/// own, in `environment` or in a settings source it reads.
+/// own, as the highest of its settings sources that sets it, else
+/// `environment`, gives it.
 fn has_credential(
     args: &[OsString],
     directory: &Path,
     environment: &AgentEnvironment,
 ) -> Result<bool> {
     let variable = |name: &str| environment.variable(name);
-    let set = |value: Option<&str>| value.is_some_and(|value| !value.is_empty());
     let ranked = ranked(args, directory, &variable, environment.home)?;
-    Ok(super::CREDENTIALS.iter().any(|name| {
-        set(variable(name).as_deref().and_then(|value| value.to_str()))
-            || ranked
-                .iter()
-                .any(|settings| set(settings["env"][name].as_str()))
-    }))
+    Ok((super::CREDENTIALS.iter())
+        .filter_map(|name| effective(name, &ranked, &variable))
+        .any(|value| !value.is_empty()))
+}
+
+/// The value Claude Code takes for the variable `name`: the `env` of the
+/// first of `ranked` that sets it, else what `variable` reads.
+fn effective(
+    name: &str,
+    ranked: &[Value],
+    variable: &dyn Fn(&str) -> Option<OsString>,
+) -> Option<String> {
+    let set = (ranked.iter()).find_map(|settings| settings["env"][name].as_str());
+    match set {
+        Some(value) => Some(value.to_owned()),
+        None => variable(name)?.into_string().ok(),
+    }
 }
 
 /// The settings a launch with `args` in `directory` reads, highest first as

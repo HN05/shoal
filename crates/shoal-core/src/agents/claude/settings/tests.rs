@@ -165,6 +165,27 @@ fn a_proxy_that_replaces_credentials_gives_a_placeholder_token() {
     assert_eq!(token(&["claude", "--settings", "{}"], &key), Value::Null);
     let own = r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"mine"}}"#;
     assert_eq!(token(&["claude", "--settings", own], &[]), "mine");
+    // Settings that clear the environment's key leave the launch without one.
+    let cleared = r#"{"env":{"ANTHROPIC_API_KEY":""}}"#;
+    let placed = token(&["claude", "--settings", cleared], &key);
+    assert_eq!(placed, PLACEHOLDER_TOKEN);
+}
+
+#[test]
+fn higher_settings_that_clear_a_users_token_get_the_placeholder() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let user = path.join(".claude");
+    std::fs::create_dir_all(&user).unwrap();
+    let token = r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"user-token"}}"#;
+    std::fs::write(user.join("settings.json"), token).unwrap();
+    let cleared = r#"{"env":{"ANTHROPIC_AUTH_TOKEN":""}}"#;
+    let mut given = args(&["claude", "--settings", cleared]);
+    merge_with(&mut given, path, path, (true, &Default::default())).unwrap();
+    assert_eq!(
+        settings(&given)["env"]["ANTHROPIC_AUTH_TOKEN"],
+        PLACEHOLDER_TOKEN
+    );
 }
 
 #[test]
