@@ -1,0 +1,168 @@
+use serde_json::{Value, json};
+
+use super::*;
+
+/// A workspace's removal checkpoint, as its record keeps it.
+fn checkpoint(number: u64, cause: &str) -> Value {
+    json!({"workspace_id": "work", "repository_id": "repo", "number": number,
+        "cause": cause, "branch": "topic", "head": "a".repeat(40),
+        "commit": "b".repeat(40), "files_omitted": false, "created_at": 10})
+}
+
+fn links() -> Value {
+    json!({"issues": [], "prs": [], "opened": [], "related": []})
+}
+
+/// A narrowing that sets every permission.
+fn every_permission() -> Value {
+    json!({
+        "issue_open": "propose", "pr_open": "gate", "issue_other_repositories": "deny",
+        "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
+        "admin": "direct", "limits": "deny", "user_holds": "propose", "notifications": "deny",
+        "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny",
+    })
+}
+
+/// Stopped agents, which take every part of their record.
+fn agents() -> Value {
+    json!([{
+        "execution": "run-1",
+        "record": {
+            "agent": "claude", "stop_reason": "the user stopped it", "stage": "stopped",
+            "origin": {"host": "rex", "place": "block:1", "group": "session:01a1",
+                "data": {"bin_dir": "/usr/bin"}, "owned": true, "instance": "2",
+                "nested": {"host": "zmx", "place": "chat-1", "nested": {"host": "herdr"}}},
+            "waiting": {"pid": 123, "birth": "Sat Nov 28 10:00:00 2026"},
+            "session": "s1", "moved": true,
+            "copied": {"earlier_files": true, "held_elsewhere": true},
+            "converted": true, "handoff": {"told": "Carry on", "note": "Read the notes"},
+            "turn": "working", "model": "opus", "effort": "high", "mode": "worker",
+            "narrowing": every_permission(), "for_load": true,
+        },
+        "stopped_at": 20,
+    }, {
+        "execution": "run-2",
+        "record": {"agent": "codex", "stage": "stopping", "copied": {}, "mode": "worker",
+            "origin": {"host": "terminal"},
+            "waiting": {"pid": 456, "birth": "Sat Nov 28 10:00:01 2026",
+                "unique": {"boot": "b1", "id": 9}}},
+        "stopped_at": 21,
+    }, {
+        "execution": "run-3",
+        "record": {"agent": "codex", "mode": "worker"},
+        "stopped_at": 22,
+    }])
+}
+
+/// Last sessions, which take every part of theirs.
+fn last_sessions() -> Value {
+    json!([{
+        "execution": "run-4", "agent": "claude", "session": "s3", "moved": true,
+        "copied": {}, "converted": true, "handoff": {"told": "Carry on"},
+        "origin": {"host": "tmux", "place": "%1"},
+        "stop": {"reason": "idle", "at": 30}, "turn": "idle", "model": "sonnet",
+        "mode": "worker", "narrowing": {"issue_open": "gate", "pr_open": "propose",
+            "issue_other_repositories": "propose", "push": "gate", "notifications": "direct"},
+    }, {
+        "execution": "run-5", "agent": "codex", "stop": {}, "turn": "waiting",
+        "effort": "low", "mode": "plan",
+        "narrowing": {"issue_other_repositories": "gate", "push": "direct",
+            "api_writes": "propose", "pr_open": "direct"},
+    }, {
+        "execution": "run-6", "agent": "codex", "mode": "worker",
+        "origin": {"host": "zellij"},
+    }])
+}
+
+/// Removal records as their rows keep them, which take every part of their
+/// shape.
+pub(super) fn samples() -> Vec<StoredRemoval> {
+    let mut samples = vec![
+        json!({
+            "parent": {"id": "parent", "name": "parent", "kind": "workspace", "branch": "main"},
+            "links": {
+                "issues": [{"kind": "issue", "url": "https://forge.example/team/repo/issues/3",
+                    "title": "Fix it"}],
+                "prs": [{"kind": "pr", "url": "https://forge.example/team/repo/pulls/4"}],
+                "opened": [{"kind": "issue", "url": "https://forge.example/team/repo/issues/5",
+                    "title": "Found"}],
+                "related": [{"kind": "ci",
+                    "url": "https://forge.example/team/repo/actions/runs/6"}],
+                "assignees": [
+                    {"url": "https://forge.example/team/repo/issues/3", "account": "agent",
+                        "added": false},
+                    {"url": "https://forge.example/team/repo/issues/3", "account": "user",
+                        "added": true},
+                ],
+            },
+            "agents": agents(), "last_sessions": last_sessions(),
+            "session_files": [{"agent": "claude", "session": "s3", "path": "s3.jsonl",
+                "size": 40}],
+            "cause": "manual", "removed_at": 40,
+            "checkpoint": checkpoint(1, "removal"),
+            "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
+            "branch": "topic", "setup_skipped": true,
+            "pending_review": {"target": {"kind": "workspace"}, "agent": "claude",
+                "model": {"model": "opus"}},
+        }),
+        json!({
+            "parent": {"id": "chat", "name": "talk", "kind": "chat"},
+            "links": links(), "cause": "idle", "removed_at": 41,
+            "checkpoint": {"workspace_id": "work", "repository_id": "repo", "number": 2,
+                "name": "before", "cause": "manual", "branch": null, "head": "a".repeat(40),
+                "commit": "a".repeat(40), "files_omitted": true, "created_at": 11},
+            "base": {"commit": "c".repeat(40)},
+            "at": {"commit": "d".repeat(40), "made_for": {"pr": 7}},
+            "pending_review": {"agent": "codex", "model": {"effort": "low"},
+                "target": {"kind": "pr", "url": "https://forge.example/team/repo/pulls/7",
+                    "head": "topic", "base": "main", "post": true}},
+        }),
+        json!({
+            "links": links(), "cause": "merged", "removed_at": 42,
+            "checkpoint": checkpoint(3, "agent_stopped"),
+            "pending_review": {"agent": "claude", "target": {"kind": "workspace"}},
+            "at": {"commit": "d".repeat(40), "made_for": {"ref": "v1.0"}},
+        }),
+        json!({
+            "parent": {"id": "parent", "name": "parent", "kind": "workspace"},
+            "links": links(), "cause": "parent", "removed_at": 43,
+            "checkpoint": checkpoint(4, "restore"), "at": {"commit": "d".repeat(40)},
+        }),
+        json!({
+            "links": links(), "cause": "repository", "removed_at": 44,
+            "checkpoint": checkpoint(5, "start"), "branch": "copy",
+        }),
+        json!({
+            "links": links(), "cause": "completion", "removed_at": 45,
+            "checkpoint": checkpoint(6, "refresh"), "branch": "copy",
+        }),
+        json!({
+            "links": links(), "cause": "start_failed", "removed_at": 46,
+            "chat": {"mode": "chat", "narrowing": {"merge": "propose", "limits": "propose",
+                "decide": "deny", "issue_open": "direct", "issue_other_repositories": "direct",
+                "api_writes": "direct", "notifications": "deny", "push": "propose"},
+                "workspace": {"name": "work", "branch": "topic"}},
+        }),
+        json!({
+            "links": links(), "cause": "absorbed", "removed_at": 47,
+            "chat": {"mode": "chat", "narrowing": {"merge": "direct"},
+                "workspace": {"name": "work", "branch": null}},
+        }),
+        json!({
+            "links": links(), "cause": "blocker", "removed_at": 48,
+            "chat": {"mode": "orchestrate", "root_dir": "/home/user/shoal"},
+        }),
+    ];
+    let causes = [
+        "disk_space",
+        "issue",
+        "missing_directory",
+        "parent_completion",
+        "pr",
+        "removed",
+    ];
+    samples.extend(causes.into_iter().map(|cause| {
+        json!({"links": links(), "cause": cause, "removed_at": 49, "chat": {"mode": "chat"}})
+    }));
+    serde_json::from_value(Value::Array(samples)).unwrap()
+}

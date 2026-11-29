@@ -18,7 +18,6 @@ const UNPINNED: &[(&str, &str)] = &[
     ("changed_on_both_sides", "files"),
     ("chat_marks", "alert"),
     ("pending_moves", "move_order"),
-    ("removed_spaces", "record"),
     ("space_conversions", "record"),
     ("space_files", "attached_by"),
     ("space_files", "session"),

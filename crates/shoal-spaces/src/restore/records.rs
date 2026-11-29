@@ -10,7 +10,6 @@ use shoal_store::Write;
 
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
-use shoal_store::split::{self, Column};
 
 use crate::{
     git,
@@ -44,22 +43,12 @@ fn kept_chat(space: &Space) -> RemovedKind {
     }
 }
 
+mod row;
+
+use row::{COLUMNS, Columns, removed_space};
+
 /// True when no space has the record's ID.
 const GONE: &str = "space_id NOT IN (SELECT id FROM spaces)";
-
-/// Each column but `chat`, with the field of the record it keeps.
-const FIELDS: &[Column] = &[
-    ("space_id", &["workspace_id"]),
-    ("repository_id", &["repository_id"]),
-    ("name", &["name"]),
-    ("expires_at", &["expires_at"]),
-    ("chat_workspace_id", &["chat", "workspace", "id"]),
-    ("checkpoint_expires_at", &["checkpoint", "expires_at"]),
-];
-
-/// What a query selects to read a record.
-const COLUMNS: &str =
-    "space_id,repository_id,name,expires_at,chat_workspace_id,checkpoint_expires_at,record";
 
 impl Spaces {
     /// Takes the checkpoint and records the space before any file is
@@ -341,10 +330,9 @@ pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
     db.execute(
         &format!(
-            "INSERT OR REPLACE INTO removed_spaces({COLUMNS},chat)
-                VALUES (?1,?2,?3,?4,?5,?6,?7,?8)"
+            "INSERT OR REPLACE INTO removed_spaces({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)"
         ),
-        rusqlite::params_from_iter(row_values(removed)?),
+        Columns::of(removed).values().as_slice(),
     )?;
     Ok(())
 }
@@ -352,27 +340,16 @@ pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
 /// Writes `removed` over the record of `id`, which keeps its place among
 /// the newest.
 fn rewrite(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) -> Result<()> {
-    let mut values = row_values(removed)?;
-    values.push(id.to_string().into());
+    let columns = Columns::of(removed);
+    let mut values = columns.values().to_vec();
+    values.push(id);
     db.execute(
         &format!(
-            "UPDATE removed_spaces SET ({COLUMNS},chat)=(?1,?2,?3,?4,?5,?6,?7,?8) WHERE space_id=?9"
+            "UPDATE removed_spaces SET ({COLUMNS})=(?1,?2,?3,?4,?5,?6,?7,?8) WHERE space_id=?9"
         ),
-        rusqlite::params_from_iter(values),
+        values.as_slice(),
     )?;
     Ok(())
-}
-
-/// The values of [`COLUMNS`] and `chat`, in their order.
-fn row_values(removed: &RemovedSpace) -> Result<Vec<rusqlite::types::Value>> {
-    let (record, mut values) = split::split(removed, FIELDS)?;
-    values.extend([record.into(), removed.workspace().is_none().into()]);
-    Ok(values)
-}
-
-/// Reads the columns [`COLUMNS`] names.
-fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<RemovedSpace> {
-    split::decode_row(row, "record", FIELDS)
 }
 
 /// As a root move that took its files there says, when it has a removal

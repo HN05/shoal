@@ -109,12 +109,19 @@ impl StoredCheckpoint {
     }
 }
 
+/// The columns of a checkpoint's row.
+const COLUMNS: [&str; 5] = [
+    "workspace_id",
+    "number",
+    "repository_id",
+    "expires_at",
+    "record",
+];
+
 /// What a query selects to read checkpoints of the table `alias`.
 pub(crate) fn columns(alias: &str) -> String {
-    (["workspace_id", "number", "repository_id", "expires_at", "record"].iter())
-        .map(|column| format!("{alias}.{column}"))
-        .collect::<Vec<_>>()
-        .join(",")
+    let columns = COLUMNS.map(|column| format!("{alias}.{column}"));
+    columns.join(",")
 }
 
 pub(crate) fn insert(db: &Write<'_>, checkpoint: &Checkpoint) -> Result<()> {
