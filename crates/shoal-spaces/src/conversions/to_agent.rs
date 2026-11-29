@@ -190,7 +190,7 @@ pub(super) fn taking(
     mode: ModeName,
     change: AgentChange,
 ) -> Result<Taking> {
-    super::ensure_mode(settings, &mode)?;
+    crate::config::modes::ensure_startable_in(&settings.modes, &mode)?;
     let mut launch = QueuedLaunch::new(agent.clone());
     launch.mode = Some(mode.clone());
     launch.model = change.model.clone();

@@ -6,7 +6,6 @@ pub mod branches;
 pub mod checkpoints;
 pub mod commits;
 pub mod conflicts;
-pub mod converted;
 pub mod copies;
 pub mod creation;
 mod diff;

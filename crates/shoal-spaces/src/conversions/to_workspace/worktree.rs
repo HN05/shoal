@@ -4,10 +4,9 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 
-use super::super::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
 use crate::git::existing_branch::BranchExt;
+use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
 use crate::{
-    config::modes::ModeName,
     conversions::Converting,
     git::{
         self,
@@ -70,7 +69,7 @@ impl Spaces {
         let chat = converting.chat.id.clone();
         let new = NewWorkspace {
             options,
-            converts: Some(converting),
+            converts: Some(Box::new(converting)),
             ..Default::default()
         };
         let created =
@@ -79,17 +78,6 @@ impl Spaces {
             self.give_chat_back(daemon, &repo, &chat).await;
         }
         created
-    }
-
-    /// The worktree's settings may differ from the checkout's on its branch.
-    pub(super) async fn ensure_worktree_mode(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        mode: &ModeName,
-    ) -> Result<()> {
-        let settings = daemon.workspace_settings_with_templates(workspace).await?;
-        crate::conversions::ensure_mode(&settings, mode)
     }
 
     /// An existing branch must not be any workspace's.
