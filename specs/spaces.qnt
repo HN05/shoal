@@ -552,11 +552,25 @@ module spaces {
     not(isLaunch(agentOf(s))),
   }
 
+  // It stops a running agent, which only this move saved, and cancels a
+  // queued or starting restore, whose record was saved before the move and
+  // which `stopped_since` therefore leaves out.
+  pure def cancelledRestore(a: Agent): Agent = match a {
+    | RestoreQueued(c) => savedBefore(c)
+    | RestoreStarting(c) => savedBefore(c)
+    | _ => a
+  }
+  pure def savedBefore(c: Carrier): Agent = match c {
+    | LastSession => Stopped(UserStop)
+    | ByWrapper => Asleep(SleptIdle)
+    | ByDaemon => Stopped(MovedAway)
+  }
+
   action moveStopsAgent(src: str, s: str): bool = all {
     mayStopForMove(src, s),
     st' = { ...st,
-      agent: setAgent(s, Stopped(MovedAway)),
-      stoppedByMove: st.stoppedByMove.set(s, true),
+      agent: setAgent(s, if (runs(agentOf(s))) Stopped(MovedAway) else cancelledRestore(agentOf(s))),
+      stoppedByMove: st.stoppedByMove.set(s, runs(agentOf(s))),
     },
   }
 
@@ -1530,4 +1544,15 @@ module spaces {
       .expect(not(mayStopForMove("m1", "solo")))
       .then(moveAborts("solo", "m1"))
       .expect(agentOf("solo") == LaunchQueued and at("m1", "solo") == Ready)
+
+  // A move cancels a restore queued before it, and an abort leaves that
+  // agent's session saved rather than queueing it again.
+  run abortedMoveLeavesARestoreQueuedBeforeItTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(userResumes("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(moveAborts("solo", "m1"))
+      .expect(agentOf("solo") == Stopped(UserStop) and not(st.stoppedByMove.get("solo")))
 }
