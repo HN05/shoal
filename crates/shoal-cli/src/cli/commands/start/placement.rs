@@ -81,6 +81,14 @@ pub(in crate::cli::commands) fn in_caller(
     launch.now |= !crate::env::is_scoped() && now;
 }
 
+/// Whether the caller runs or attaches to the agent of a launch sent with
+/// `now`. On a machine the hub placed it on `elsewhere`, it does only for one
+/// that skips that machine's queue; one that queues is reported as a
+/// background start is.
+pub(in crate::cli::commands) fn attaches(now: bool, elsewhere: bool) -> bool {
+    now || !elsewhere
+}
+
 /// `--here` asks for the agent on this machine, so the hub never places it
 /// elsewhere and a machine that cannot run it refuses the start. A caller
 /// without a terminal waits for an agent it cannot attach to elsewhere, and

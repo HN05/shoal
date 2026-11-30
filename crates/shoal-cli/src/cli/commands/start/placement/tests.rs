@@ -1,4 +1,4 @@
-use super::{StartOptions, needs_this_machine, starts_now, waits};
+use super::{StartOptions, attaches, needs_this_machine, starts_now, waits};
 use shoal_protocol::launches::Launch;
 
 /// A launch whose agent is told `task`, or waits for the user without one.
@@ -74,4 +74,12 @@ fn a_start_here_stays_on_this_machine_while_one_beside_the_terminal_is_placed() 
     };
     assert!(needs_this_machine(&here, true, false));
     assert!(!needs_this_machine(&StartOptions::default(), true, false));
+}
+
+#[test]
+fn a_start_placed_elsewhere_attaches_only_when_it_skips_that_machines_queue() {
+    assert!(!attaches(false, true));
+    assert!(attaches(true, true));
+    // One that stays here runs in the caller once the queue starts it.
+    assert!(attaches(false, false));
 }
