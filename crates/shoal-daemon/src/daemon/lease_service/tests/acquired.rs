@@ -450,11 +450,9 @@ async fn an_agent_ending_during_a_stop_releases_its_leases_once_the_stop_ends() 
     let agent = fixture.its_agent();
     assert_eq!(fixture.permits().await, [permit("agent", &agent)]);
 
-    (manager
-        .spaces
-        .set_state(&fixture.workspace.id, reserved, None))
-    .await
-    .unwrap();
+    (manager.spaces.release_lifecycle(reserved, None))
+        .await
+        .unwrap();
     manager
         .leases
         .release_ended_leases_of(&**manager, &fixture.workspace.id)
@@ -505,7 +503,7 @@ async fn a_simulator_release_a_lifecycle_operation_holds_off_waits() {
     fixture.lease_simulator("agent", fixture.its_agent()).await;
     let manager = &fixture.manager;
     let stopping = crate::state::WorkspaceState::Stopping;
-    (manager
+    let _held = (manager
         .spaces
         .reserve_lifecycle(&fixture.workspace.id, stopping))
     .await

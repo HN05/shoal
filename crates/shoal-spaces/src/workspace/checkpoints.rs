@@ -279,7 +279,7 @@ impl Spaces {
     ) -> Result<RestoredCheckpoint> {
         let workspace = self.workspace(selector).await?;
         let checkpoint = self.numbered_checkpoint(&workspace, number).await?;
-        let reserved_state = self
+        let reserved = self
             .reserve_lifecycle(&workspace.id, WorkspaceState::Restoring)
             .await?;
         let result = self
@@ -290,9 +290,8 @@ impl Spaces {
                 caller.and_then(Caller::execution_id),
             )
             .await;
-        self.set_state(
-            &workspace.id,
-            reserved_state,
+        self.release_lifecycle(
+            reserved,
             result
                 .as_ref()
                 .err()

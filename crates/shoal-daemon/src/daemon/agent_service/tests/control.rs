@@ -78,7 +78,7 @@ async fn agent_exit_hook_reports_disconnects_and_skips_removing_workspaces() {
             .unwrap()
             .is_none()
     );
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
         .await

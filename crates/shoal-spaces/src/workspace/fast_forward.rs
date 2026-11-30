@@ -25,10 +25,9 @@ impl Spaces {
         // A rename may have finished while this request waited.
         let workspace = self.workspace_by_id(&id).await?;
         let result = self
-            .fast_forward(daemon, &workspace, reserved, branch)
+            .fast_forward(daemon, &workspace, reserved.previous(), branch)
             .await;
-        self.set_state(&id, reserved, workspace.error.clone())
-            .await?;
+        (self.release_lifecycle(reserved, workspace.error.clone())).await?;
         result
     }
 

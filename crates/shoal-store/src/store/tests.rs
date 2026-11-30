@@ -34,7 +34,10 @@ async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
                 })
             };
             assert_eq!(count(db)?, 1);
-            db.execute("UPDATE workspaces SET state='failed'", [])?;
+            let tx = crate::test_support::write(db)?;
+            let failed = WorkspaceState::Failed;
+            crate::test_support::lifecycles::put_workspace(&tx, &"workspace".into(), failed)?;
+            tx.commit()?;
             assert_eq!(count(db)?, 1);
             db.execute("DELETE FROM spaces", [])?;
             assert_eq!(count(db)?, 0);

@@ -1701,7 +1701,7 @@ async fn a_refused_load_stop_leaves_a_job_no_rerun() {
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     let workspace = claimed[0].workspace_id.clone();
     let _runner = connect_runner(manager, &workspace, false).await;
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace, WorkspaceState::Removing)
         .await

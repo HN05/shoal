@@ -274,3 +274,34 @@ async fn a_retried_outside_copy_refuses_a_source_that_moved_past_its_worktree() 
     assert!(!workspace.path.join("later").exists());
     manager.store.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_creation_that_ends_leaves_a_workspace_a_removal_took() {
+    let manager = Fixture::new().await;
+    let path = crate::stand_in::repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "taken".into(), None, None, None)
+        .await
+        .unwrap();
+    for state in [WorkspaceState::Preparing, WorkspaceState::Removing] {
+        (manager.spaces.set_state(&workspace.id, state, None))
+            .await
+            .unwrap();
+    }
+    let finished = manager.spaces.finish_materialization(&workspace.id, false);
+    let error = finished.await.unwrap_err();
+    assert!(error.to_string().contains("removing"), "{error:#}");
+    let failed = manager
+        .spaces
+        .fail_preparation(&workspace.id, "add failed".into());
+    failed.await.unwrap();
+    let taken = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
+    assert_eq!(
+        (taken.state, taken.error.clone()),
+        (WorkspaceState::Removing, None)
+    );
+}

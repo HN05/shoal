@@ -49,6 +49,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     state::WorkspaceState,
 };
+use shoal_store::transitions::Transition;
 
 use crate::{Agents, daemon::*};
 
@@ -171,10 +172,10 @@ impl Recorded {
         let store = self.store();
         store
             .write(move |tx| {
-                tx.execute(
-                    "UPDATE workspaces SET state=?2,error=?3 WHERE id=?1",
-                    rusqlite::params![id, state, error],
-                )?;
+                shoal_store::test_support::lifecycles::put_workspace(tx, &id, state)?;
+                let error = error.as_deref();
+                let recorded = shoal_store::lifecycle::move_to(tx, &id, &[state], state, error)?;
+                anyhow::ensure!(recorded == Transition::Moved, "{id} went");
                 Ok(())
             })
             .await

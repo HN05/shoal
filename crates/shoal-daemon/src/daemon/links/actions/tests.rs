@@ -98,7 +98,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
         .links;
     assert_eq!(links.opened.len(), 1);
 
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
         .await

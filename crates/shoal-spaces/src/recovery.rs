@@ -2,6 +2,7 @@
 //! request names once they are verified.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::workspace::reservation::Reservation;
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use std::collections::HashSet;
@@ -104,14 +105,14 @@ impl Spaces {
         // it.
         let workspace = self.workspace_by_id(&queued.id).await?;
         let mut report = Report::new(workspace.clone());
-        let reserved_from = self
+        let reserved = self
             .prepare_reconcile(daemon, &workspace, options, &mut report)
             .await?;
         let result = self
             .reconcile_reserved(daemon, &workspace, options, &mut report)
             .await;
-        if let Some(previous) = reserved_from {
-            self.finalize_repair(&workspace, previous, &result, &mut report)
+        if let Some(reserved) = reserved {
+            self.finalize_repair(&workspace, reserved, &result, &mut report)
                 .await?;
         }
         result?;
@@ -126,14 +127,14 @@ impl Spaces {
         Ok(())
     }
 
-    /// Returns the state a repair reserved the lifecycle from.
+    /// Returns the reservation of a repair.
     async fn prepare_reconcile(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
         options: ReconcileOptions,
         report: &mut Report,
-    ) -> Result<Option<WorkspaceState>> {
+    ) -> Result<Option<Reservation>> {
         self.stop_for_reconcile(daemon, workspace, options, report)
             .await?;
         if !options.repair {
@@ -179,12 +180,12 @@ impl Spaces {
     async fn finalize_repair(
         &self,
         workspace: &Workspace,
-        previous: WorkspaceState,
+        reserved: Reservation,
         result: &Result<()>,
         report: &mut Report,
     ) -> Result<()> {
         let state = if result.is_err() {
-            previous
+            reserved.previous()
         } else if matches!(report.directory, DirectoryState::Valid) && report.issues.is_empty() {
             WorkspaceState::Ready
         } else {
@@ -195,7 +196,7 @@ impl Spaces {
             .err()
             .map(|e| format!("reconciliation failed: {e:#}"))
             .or_else(|| (!report.issues.is_empty()).then(|| report.issues.join("; ")));
-        self.set_state(&workspace.id, state, error).await?;
+        self.finish_lifecycle(reserved, state, error).await?;
         self.touch(&workspace.id).await;
         report.workspace = self.workspace_by_id(&workspace.id).await?;
         Ok(())

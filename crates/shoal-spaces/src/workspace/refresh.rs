@@ -76,11 +76,11 @@ impl Spaces {
         // A rename may have finished while this request waited.
         let workspace = self.workspace_by_id(&workspace.id).await?;
         let own = caller.and_then(Caller::execution_id);
+        let previous = reserved.previous();
         let result = self
-            .refresh_reserved(daemon, &repo, &workspace, reserved, target, own)
+            .refresh_reserved(daemon, &repo, &workspace, previous, target, own)
             .await;
-        self.set_state(&workspace.id, reserved, workspace.error.clone())
-            .await?;
+        (self.release_lifecycle(reserved, workspace.error.clone())).await?;
         let refreshed = result?;
         self.touch(&workspace.id).await;
         Ok(Refreshed {

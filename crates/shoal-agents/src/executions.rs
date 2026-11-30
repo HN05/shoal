@@ -29,7 +29,6 @@ use crate::protocol::Reattach;
 use crate::protocol::timing;
 use crate::refusal::{Reason, Refusal};
 use crate::state::ExecutionState;
-use crate::state::WorkspaceState;
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{OptionalExtension as _, params};
 use shoal_daemon_base::callers::Caller;
@@ -628,14 +627,10 @@ impl Agents {
         {
             self.finish_execution(daemon, registered.id.clone(), kind, Some(1))
                 .await?;
-            daemon
+            let failed = daemon
                 .lifecycles()
-                .set_state(
-                    &workspace.id,
-                    WorkspaceState::Failed,
-                    Some(format!("{error:#}")),
-                )
-                .await?;
+                .fail_preparation(&workspace.id, format!("{error:#}"));
+            failed.await?;
             return Err(error);
         }
         Ok(())

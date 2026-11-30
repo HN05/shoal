@@ -14,6 +14,7 @@ use shoal_store::Write;
 use std::borrow::Cow;
 
 use super::{Removal, Underway};
+use crate::workspace::reservation::Reservation;
 use crate::{
     fsutil::off_runtime,
     model::{Space, Workspace},
@@ -63,7 +64,9 @@ pub struct SpaceReservation<'a> {
 /// A worktree a removal holds through its workspace's lifecycle state, which
 /// startup recovery reads.
 struct WorktreeReservation {
-    replaced: WorkspaceState,
+    /// Deleting the workspace's record ends it, and a removal that fails
+    /// finishes it.
+    lifecycle: Reservation,
     /// Fails the removal if it ends early.
     underway: Underway,
 }
@@ -71,7 +74,7 @@ struct WorktreeReservation {
 impl SpaceReservation<'_> {
     /// None for a space without a worktree.
     pub fn replaced(&self) -> Option<WorkspaceState> {
-        self.worktree.as_ref().map(|worktree| worktree.replaced)
+        (self.worktree.as_ref()).map(|worktree| worktree.lifecycle.previous())
     }
 
     /// Call once the removal deleted the space's record.
@@ -226,11 +229,11 @@ impl Spaces {
             allow_pending_rename: !off_runtime::try_exists(&workspace.path).await?,
             awaiting_setup: manual && workspace.state == WorkspaceState::Preparing,
         };
-        let replaced = self
+        let lifecycle = self
             .reserve_lifecycle_for_removal(&workspace.id, rules)
             .await?;
         Ok(WorktreeReservation {
-            replaced,
+            lifecycle,
             underway: Underway::new(self.store.clone(), workspace.id.clone()),
         })
     }
@@ -248,13 +251,18 @@ impl Spaces {
         let Some(worktree) = reservation.worktree else {
             return crate::events::record_retained(&self.store, id, cause, error).await;
         };
+        let WorktreeReservation {
+            lifecycle,
+            underway,
+        } = worktree;
         let state = if unready {
             WorkspaceState::Failed
         } else {
-            worktree.replaced
+            lifecycle.previous()
         };
-        (crate::events::retain_workspace(&self.store, id, state, cause, error)).await?;
-        worktree.underway.finish();
+        let retained = crate::events::retain_workspace(&self.store, lifecycle, state, cause, error);
+        retained.await?;
+        underway.finish();
         Ok(())
     }
 

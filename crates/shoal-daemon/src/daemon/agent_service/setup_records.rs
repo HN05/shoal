@@ -5,36 +5,42 @@ use super::AgentRecords;
 use crate::{
     daemon::{starts, workspace},
     model::PreparationWait,
-    state::WorkspaceState,
+    state::WorkspaceState::{Failed, Preparing, Ready},
 };
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::lifecycle;
+use shoal_store::transitions::Transition;
 
 impl SetupRecords for AgentRecords {
     fn reserve_setup(&self, tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-        let reserved = tx.execute(
-            "UPDATE workspaces SET state=?2,error=NULL,setup_finished=0,setup_skipped=0
-             WHERE id=?1 AND state IN (?3,?4,?2)",
-            params![
-                id,
-                WorkspaceState::Preparing,
-                WorkspaceState::Ready,
-                WorkspaceState::Failed
-            ],
+        let from = [Ready, Failed, Preparing];
+        match lifecycle::move_to(tx, id, &from, Preparing, None)? {
+            Transition::Moved => {}
+            Transition::Stale(_) | Transition::Gone => return Ok(false),
+        }
+        tx.execute(
+            "UPDATE workspaces SET setup_finished=0,setup_skipped=0 WHERE id=?1",
+            [id],
         )?;
-        Ok(reserved == 1)
+        Ok(true)
     }
 
     fn end_setup(&self, tx: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
         let state = match error {
-            None => WorkspaceState::Ready,
-            Some(_) => WorkspaceState::Failed,
+            None => Ready,
+            Some(_) => Failed,
         };
+        match lifecycle::move_to(tx, id, &[Preparing], state, error)? {
+            Transition::Moved => {}
+            // Another operation, such as a removal, took the workspace.
+            Transition::Stale(_) | Transition::Gone => return Ok(()),
+        }
         tx.execute(
-            "UPDATE workspaces SET state=?2,error=?3,setup_finished=?4 WHERE id=?1 AND state=?5",
-            params![id, state, error, error.is_none(), WorkspaceState::Preparing],
+            "UPDATE workspaces SET setup_finished=?2 WHERE id=?1",
+            params![id, error.is_none()],
         )?;
         Ok(())
     }
@@ -47,3 +53,6 @@ impl SetupRecords for AgentRecords {
         starts::note_stopped(db, id)
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,12 +3,14 @@
 use shoal_store::Write;
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_repositories::daemon::{
     AlertRecords, ApprovalRecords, JobRecords, LeaseRecords, QueueRecords, Records, SpaceRecords,
 };
+use shoal_store::lifecycle::{self, WorkspaceLifecycle};
+use shoal_store::transitions::Transition;
 
 use crate::{
     daemon::{
@@ -18,13 +20,46 @@ use crate::{
         store,
     },
     model::Workspace,
-    state::WorkspaceState,
+    state::WorkspaceState::{self, Failed, Ready, Reconciling},
 };
 
 /// The records of the daemon's other subsystems, as the repositories read
 /// and write them in their own transactions, with the spaces' records of
 /// theirs.
 pub(crate) struct RepositoryRecords(pub(crate) Arc<dyn shoal_spaces::daemon::Records>);
+
+/// Hold each workspace of the repository `id`, whose directory moves, as
+/// reconciling, refusing one another operation holds.
+fn reconcile_moving(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+    let workspaces = tx
+        .prepare("SELECT id FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1")?
+        .query_map([id], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<SpaceId>>>()?;
+    for workspace in workspaces {
+        match lifecycle::move_to(tx, &workspace, &[Ready, Failed], Reconciling, None)? {
+            Transition::Moved | Transition::Gone => {}
+            Transition::Stale(state) => {
+                bail!("a workspace of the repository is {state}; wait for it to finish")
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Return the workspace `id`, whose repository's directory moved, to
+/// `state`. A daemon restart quarantined it as failed meanwhile, with an
+/// error that no longer applies once it is ready.
+fn restore_moved(tx: &Write<'_>, id: &SpaceId, state: WorkspaceState) -> Result<()> {
+    let from = [Reconciling, Failed];
+    let moved = match state {
+        Ready => lifecycle::move_to(tx, id, &from, state, None)?,
+        state => WorkspaceLifecycle::transition(tx, id, &from, state)?,
+    };
+    match moved {
+        // A workspace another operation took since is that operation's.
+        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+    }
+}
 
 impl Records for RepositoryRecords {
     fn spaces(&self) -> &dyn SpaceRecords {
@@ -62,11 +97,7 @@ impl SpaceRecords for RepositoryRecords {
     }
 
     fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-        tx.execute(
-            "UPDATE workspaces SET state=?2 WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1)",
-            params![id, WorkspaceState::Reconciling],
-        )?;
-        Ok(())
+        reconcile_moving(tx, id)
     }
 
     fn restore_workspace_state(
@@ -75,15 +106,7 @@ impl SpaceRecords for RepositoryRecords {
         id: &SpaceId,
         state: WorkspaceState,
     ) -> Result<()> {
-        // A daemon restart quarantined it with an error that no longer
-        // applies once the move finished.
-        tx.execute(
-            "UPDATE workspaces SET state=?2,
-                error=CASE WHEN ?2=?3 THEN NULL ELSE error END
-                WHERE id=?1",
-            params![id, state, WorkspaceState::Ready],
-        )?;
-        Ok(())
+        restore_moved(tx, id, state)
     }
 
     fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
@@ -205,3 +228,6 @@ impl AlertRecords for RepositoryRecords {
         crate::daemon::alerts::rebase_attachments(tx, source, destination)
     }
 }
+
+#[cfg(test)]
+mod tests;

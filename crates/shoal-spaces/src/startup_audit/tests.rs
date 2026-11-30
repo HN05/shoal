@@ -114,3 +114,26 @@ async fn the_audit_fails_workspaces_whose_file_access_stalls_until_a_recheck_fin
     assert_eq!(ready.state, WorkspaceState::Ready);
     assert_eq!(manager.spaces.file_access.stalls(), []);
 }
+
+#[tokio::test]
+async fn the_audit_leaves_a_workspace_an_operation_took_since_it_was_listed() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let listed = manager
+        .create_workspace(&repo.id, "updating".into(), None, None, None)
+        .await
+        .unwrap();
+    let updating = WorkspaceState::Updating;
+    (manager.spaces.set_state(&listed.id, updating, None))
+        .await
+        .unwrap();
+    let error = format!("{STARTUP_OWNERSHIP_FAILURE}: worktree was not there");
+    let quarantined = manager.spaces.quarantine_unowned(&listed, error);
+    quarantined.await.unwrap();
+    let taken = manager.spaces.workspace_by_id(&listed.id).await.unwrap();
+    assert_eq!((taken.state, taken.error.clone()), (updating, None));
+}

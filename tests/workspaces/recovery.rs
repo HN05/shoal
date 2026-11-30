@@ -289,12 +289,17 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
         "lease_name": "default", "reason": null, "last_used": 1, "error": null,
         "installed_apps": null, "acquirer": {"kind": "user"}
     });
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
     for (state, workspace) in states.iter().zip(&workspaces) {
+        let id = workspace["id"].as_str().unwrap();
+        let state: shoal_protocol::state::WorkspaceState =
+            serde_json::from_value(serde_json::json!(state)).unwrap();
+        shoal_store::test_support::lifecycles::put_workspace_in(&mut db, id, state).unwrap();
         db.execute(
-            "UPDATE workspaces SET state=?1,error='original error' WHERE id=?2",
-            rusqlite::params![state, workspace["id"].as_str().unwrap()],
+            "UPDATE workspaces SET error='original error' WHERE id=?1",
+            [id],
         )
         .unwrap();
     }
@@ -416,11 +421,14 @@ fn reconcile_repairs_interrupted_state_and_preserves_work_and_leases() {
         "--space",
         &fixture.id("interrupted"),
     ]);
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    db.execute(
-        "UPDATE workspaces SET state='removing' WHERE id IN (SELECT id FROM spaces WHERE name='interrupted')",
-        [],
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
+    let interrupted = fixture.id("interrupted");
+    shoal_store::test_support::lifecycles::put_workspace_in(
+        &mut db,
+        &interrupted,
+        shoal_protocol::state::WorkspaceState::Removing,
     )
     .unwrap();
     fixture.restart();

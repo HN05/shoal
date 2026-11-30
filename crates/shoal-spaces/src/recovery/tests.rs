@@ -108,7 +108,7 @@ async fn failed_repair_restores_the_state_it_reserved_from() -> Result<()> {
     // the second repair reads the workspace and queues on that gate.
     let guard = manager.gates.lock_git(workspace.repository()).await;
     let gate = tokio::sync::OwnedMutexGuard::mutex(&guard).clone();
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Reconciling)
         .await?;

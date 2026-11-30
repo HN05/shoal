@@ -6,24 +6,27 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Lifecycles;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::lifecycle::Generation;
+use shoal_store::lifecycle::{Generation, Reservation};
 
 impl Lifecycles for Manager {
-    fn set_state<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        state: WorkspaceState,
-        error: Option<String>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.set_state(id, state, error))
+    fn fail_preparation<'a>(&'a self, id: &'a SpaceId, error: String) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.fail_preparation(id, error))
     }
 
     fn reserve_lifecycle<'a>(
         &'a self,
         id: &'a SpaceId,
         state: WorkspaceState,
-    ) -> BoxFuture<'a, Result<WorkspaceState>> {
+    ) -> BoxFuture<'a, Result<Reservation>> {
         Box::pin(self.spaces.reserve_lifecycle(id, state))
+    }
+
+    fn release_lifecycle(
+        &self,
+        reservation: Reservation,
+        error: Option<String>,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.spaces.release_lifecycle(reservation, error))
     }
 
     fn reserved_since<'a>(

@@ -259,7 +259,8 @@ async fn listings_come_in_pages_that_fit_a_protocol_frame() {
 #[tokio::test]
 async fn agents_leave_no_checkpoint_while_another_lifecycle_operation_runs() {
     let f = Fixture::new().await;
-    f.manager
+    let _held = f
+        .manager
         .spaces
         .reserve_lifecycle(&f.workspace.id, WorkspaceState::Removing)
         .await

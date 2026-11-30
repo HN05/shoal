@@ -87,13 +87,8 @@ async fn a_restart_resumes_only_in_a_ready_recorded_workspace() {
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
     let execution = agent_execution(&manager, &workspace).await;
-    let id = workspace.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [id])?;
-            Ok(())
-        })
+    let failed = crate::state::WorkspaceState::Failed;
+    (manager.spaces.set_state(&workspace.id, failed, None))
         .await
         .unwrap();
     let restarted = bounded(manager.agents.restart_agent(&execution, false, None)).await;

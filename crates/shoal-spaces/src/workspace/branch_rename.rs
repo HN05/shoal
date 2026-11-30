@@ -3,6 +3,7 @@
 mod intent;
 
 use super::super::target_checks;
+use super::reservation::{Reservation, held};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::refusal::{Reason, Refusal};
@@ -14,7 +15,6 @@ use crate::{
 };
 use anyhow::{Result, bail, ensure};
 use intent::RenameIntent;
-use rusqlite::params;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -64,7 +64,8 @@ impl Spaces {
                 format!("local branch already exists: {branch}")
             )
         );
-        self.reserve_workspace_rename(&workspace, branch, caller_execution)
+        let reserved = self
+            .reserve_workspace_rename(&workspace, branch, caller_execution)
             .await?;
         let result = git::branch::rename(&workspace.path, &old_name, &new_name).await;
         // Git may have completed even if capturing its output failed, so
@@ -73,18 +74,14 @@ impl Spaces {
             .finish_workspace_rename(daemon, &workspace, false)
             .await
         {
-            self.set_state(
-                &workspace.id,
-                crate::state::WorkspaceState::Failed,
-                Some(format!(
-                    "rename needs repair: {error:#}; run shoal branch rename again to finish it"
-                )),
-            )
-            .await?;
+            let repair = format!(
+                "rename needs repair: {error:#}; run shoal branch rename again to finish it"
+            );
+            let failed = WorkspaceState::Failed;
+            (self.finish_lifecycle(reserved, failed, Some(repair))).await?;
             return Err(error);
         }
-        self.set_state(&workspace.id, crate::state::WorkspaceState::Ready, None)
-            .await?;
+        (self.finish_lifecycle(reserved, WorkspaceState::Ready, None)).await?;
         self.touch(&workspace.id).await;
         result?;
         self.workspace_by_id(&workspace.id).await
@@ -128,7 +125,7 @@ impl Spaces {
         workspace: &Workspace,
         branch: &str,
         caller_execution: Option<&ExecutionId>,
-    ) -> Result<()> {
+    ) -> Result<Reservation> {
         let workspace = workspace.clone();
         let intent = RenameIntent {
             branch: branch.to_owned().into(),
@@ -153,11 +150,8 @@ impl Spaces {
                     Some(&workspace.id),
                 )?;
                 intent.record(tx, &workspace.id)?;
-                tx.execute(
-                    "UPDATE workspaces SET state=?2 WHERE id=?1",
-                    params![workspace.id, crate::state::WorkspaceState::Reconciling],
-                )?;
-                Ok(())
+                let (ready, reconciling) = ([WorkspaceState::Ready], WorkspaceState::Reconciling);
+                held(Reservation::hold(tx, &workspace.id, &ready, reconciling)?)
             })
             .await
     }
@@ -173,7 +167,8 @@ impl Spaces {
         if self.rename_intent(&workspace.id).await?.is_none() {
             return Ok(workspace);
         }
-        self.reserve_rename_repair(&workspace, caller_execution)
+        let reserved = self
+            .reserve_rename_repair(&workspace, caller_execution)
             .await?;
         let finished = self
             .finish_workspace_rename(daemon, &workspace, false)
@@ -185,7 +180,7 @@ impl Spaces {
                 Some(format!("rename needs repair: {error:#}")),
             ),
         };
-        self.set_state(&workspace.id, state, error).await?;
+        self.finish_lifecycle(reserved, state, error).await?;
         finished?;
         self.workspace_by_id(&workspace.id).await
     }
@@ -195,7 +190,7 @@ impl Spaces {
         &self,
         workspace: &Workspace,
         caller_execution: Option<&ExecutionId>,
-    ) -> Result<()> {
+    ) -> Result<Reservation> {
         let (id, workspace) = (workspace.id.clone(), workspace.clone());
         let (caller_execution, records) = (caller_execution.cloned(), self.records.clone());
         self.store
@@ -214,11 +209,13 @@ impl Spaces {
                         row.get(0)
                     })?;
                 target_checks::settled(&workspace, state).require()?;
-                tx.execute(
-                    "UPDATE workspaces SET state=?2 WHERE id=?1",
-                    params![id, WorkspaceState::Reconciling],
-                )?;
-                Ok(())
+                let settled = [WorkspaceState::Ready, WorkspaceState::Failed];
+                held(Reservation::hold(
+                    tx,
+                    &id,
+                    &settled,
+                    WorkspaceState::Reconciling,
+                )?)
             })
             .await
     }

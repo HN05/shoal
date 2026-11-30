@@ -21,7 +21,7 @@ async fn a_removal_the_daemon_stopped_fails_its_workspace_for_shoal_rm() {
     .await;
     let selector = SpaceSelector::id(&workspace.id);
     // A removal reserved it, and the daemon stopped before it finished.
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle_for_removal(&workspace.id, RemovalRules::default())
         .await

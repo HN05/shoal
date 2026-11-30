@@ -1,0 +1,54 @@
+use rusqlite::Connection;
+use shoal_store::test_support::{lifecycles::put_workspace, migrated, seeds, write};
+
+use super::*;
+use crate::state::WorkspaceState;
+
+/// The workspace `work`, which a removal took from `before`.
+fn removing(db: &mut Connection, before: WorkspaceState) -> SpaceId {
+    let id = seeds::ready_workspace(db, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let tx = write(db).unwrap();
+    put_workspace(&tx, &id, before).unwrap();
+    put_workspace(&tx, &id, WorkspaceState::Removing).unwrap();
+    tx.commit().unwrap();
+    id
+}
+
+fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>, bool) {
+    let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+    let query = "SELECT state,error,setup_finished FROM workspaces WHERE id=?1";
+    db.query_row(query, [id], row).unwrap()
+}
+
+#[test]
+fn a_setup_reserves_no_workspace_a_removal_holds() {
+    let mut db = migrated().unwrap();
+    let id = removing(&mut db, Ready);
+    let tx = write(&mut db).unwrap();
+    assert!(!AgentRecords.reserve_setup(&tx, &id).unwrap());
+    assert_eq!(recorded(&tx, &id).0, WorkspaceState::Removing);
+}
+
+#[test]
+fn a_setup_that_ends_leaves_a_workspace_a_removal_took() {
+    let mut db = migrated().unwrap();
+    let id = removing(&mut db, Preparing);
+    let tx = write(&mut db).unwrap();
+    AgentRecords.end_setup(&tx, &id, None).unwrap();
+    assert_eq!(recorded(&tx, &id), (WorkspaceState::Removing, None, false));
+}
+
+#[test]
+fn a_failed_setup_records_its_error_with_the_failure() {
+    let mut db = migrated().unwrap();
+    let id = seeds::ready_workspace(&db, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let tx = write(&mut db).unwrap();
+    assert!(AgentRecords.reserve_setup(&tx, &id).unwrap());
+    AgentRecords.end_setup(&tx, &id, Some("exit 1")).unwrap();
+    let failed = (WorkspaceState::Failed, Some("exit 1".into()), false);
+    assert_eq!(recorded(&tx, &id), failed);
+}

@@ -26,6 +26,7 @@ use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 use tokio::sync::OwnedMutexGuard;
 
 #[derive(Debug, Default)]
@@ -320,12 +321,7 @@ impl Spaces {
                     .await?
             }
             Err(error) => {
-                self.set_state(
-                    &workspace.id,
-                    WorkspaceState::Failed,
-                    Some(format!("{error:#}")),
-                )
-                .await?;
+                (self.fail_preparation(&workspace.id, format!("{error:#}"))).await?;
                 let (name, number) = (&workspace.name, workspace.number);
                 bail!(
                     "creating the worktree of {name} failed: {error:#}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace"
@@ -634,26 +630,42 @@ impl Spaces {
         Ok(())
     }
 
+    /// Refuses a workspace another operation, such as a removal, took
+    /// while its worktree was created.
     async fn finish_materialization(&self, id: &SpaceId, needs_setup: bool) -> Result<()> {
         let id = id.to_owned();
+        let state = if needs_setup {
+            WorkspaceState::Preparing
+        } else {
+            WorkspaceState::Ready
+        };
         self.store
             .write(move |db| {
+                let preparing = [WorkspaceState::Preparing];
+                match shoal_store::lifecycle::move_to(db, &id, &preparing, state, None)? {
+                    Transition::Moved => {}
+                    Transition::Stale(current) => bail!("workspace is {current}"),
+                    Transition::Gone => bail!("workspace no longer exists"),
+                }
                 db.execute(
-                    "UPDATE workspaces SET state=?2,error=NULL,setup_finished=?3 AND NOT setup_skipped,
+                    "UPDATE workspaces SET setup_finished=?2 AND NOT setup_skipped,
                         pending_plan=NULL,pending_source=NULL,pending_checkpoint=NULL WHERE id=?1",
-                    params![
-                        id,
-                        if needs_setup {
-                            WorkspaceState::Preparing
-                        } else {
-                            WorkspaceState::Ready
-                        },
-                        !needs_setup
-                    ],
+                    params![id, !needs_setup],
                 )?;
                 Ok(())
             })
             .await
+    }
+
+    /// Fail the workspace `id` with `error` while its preparation, or the
+    /// setup that just failed, holds it. One another operation took
+    /// meanwhile, such as a removal, is that operation's.
+    pub async fn fail_preparation(&self, id: &SpaceId, error: String) -> Result<()> {
+        let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
+        let failed = self.move_state(id, &from, WorkspaceState::Failed, Some(error));
+        match failed.await? {
+            Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+        }
     }
 }
 

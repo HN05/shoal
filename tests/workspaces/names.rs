@@ -304,7 +304,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             "--space",
             &fixture.id("original"),
         ]);
-        let db =
+        let mut db =
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
         db.execute(
@@ -312,9 +312,10 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             [id],
         )
         .unwrap();
-        db.execute(
-            "UPDATE workspaces SET state='reconciling' WHERE id=?1",
-            [id],
+        shoal_store::test_support::lifecycles::put_workspace_in(
+            &mut db,
+            id,
+            shoal_protocol::state::WorkspaceState::Reconciling,
         )
         .unwrap();
         if branch != "original" {
@@ -378,7 +379,7 @@ fn work_rename_finishes_an_interrupted_rename() {
         let workspace = fixture.add("original");
         let path = Path::new(workspace["path"].as_str().unwrap());
         let id = workspace["id"].as_str().unwrap();
-        let db =
+        let mut db =
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
         db.execute(
@@ -386,9 +387,10 @@ fn work_rename_finishes_an_interrupted_rename() {
             [id],
         )
         .unwrap();
-        db.execute(
-            "UPDATE workspaces SET state='reconciling' WHERE id=?1",
-            [id],
+        shoal_store::test_support::lifecycles::put_workspace_in(
+            &mut db,
+            id,
+            shoal_protocol::state::WorkspaceState::Reconciling,
         )
         .unwrap();
         if git_branch != "original" {
@@ -440,15 +442,20 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
         &fixture.id("original"),
     ]);
     let id = workspace["id"].as_str().unwrap();
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
     db.execute(
         "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')",
         [id],
     )
     .unwrap();
-    db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [id])
-        .unwrap();
+    shoal_store::test_support::lifecycles::put_workspace_in(
+        &mut db,
+        id,
+        shoal_protocol::state::WorkspaceState::Failed,
+    )
+    .unwrap();
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
     drop(db);
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("original")]);

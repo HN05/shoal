@@ -107,11 +107,14 @@ fn stop_levels_take_leftovers_then_every_untracked_process() {
     let refused = fixture.run(&["stop", "--leftovers", &fixture.id("procs"), "missing"]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     fixture.add("busy");
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    db.execute(
-        "UPDATE workspaces SET state='stopping' WHERE id IN (SELECT id FROM spaces WHERE name='busy')",
-        [],
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
+    let busy = fixture.id("busy");
+    shoal_store::test_support::lifecycles::put_workspace_in(
+        &mut db,
+        &busy,
+        shoal_protocol::state::WorkspaceState::Stopping,
     )
     .unwrap();
     let refused = fixture.run(&[
@@ -121,9 +124,10 @@ fn stop_levels_take_leftovers_then_every_untracked_process() {
         &fixture.id("busy"),
     ]);
     assert!(!refused.status.success(), "{}", printed(&refused));
-    db.execute(
-        "UPDATE workspaces SET state='ready' WHERE id IN (SELECT id FROM spaces WHERE name='busy')",
-        [],
+    shoal_store::test_support::lifecycles::put_workspace_in(
+        &mut db,
+        &busy,
+        shoal_protocol::state::WorkspaceState::Ready,
     )
     .unwrap();
     assert!(process_running(leftover));
@@ -270,16 +274,14 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
         names
     };
     // One in another lifecycle operation refuses them all, leaving the others running.
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    let set_state = |state: &str| {
-        db.execute(
-            "UPDATE workspaces SET state=?1 WHERE id IN (SELECT id FROM spaces WHERE name='second')",
-            [state],
-        )
-        .unwrap();
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
+    let second = fixture.id("second");
+    let mut set_state = |state| {
+        shoal_store::test_support::lifecycles::put_workspace_in(&mut db, &second, state).unwrap()
     };
-    set_state("preparing");
+    set_state(shoal_protocol::state::WorkspaceState::Preparing);
     let refused = fixture.run(&["stop", &fixture.id("first"), &fixture.id("second")]);
     assert!(!refused.status.success());
     assert_eq!(
@@ -289,7 +291,7 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
             .len(),
         1
     );
-    set_state("ready");
+    set_state(shoal_protocol::state::WorkspaceState::Ready);
     assert_eq!(
         stopped_names(&["stop", &fixture.id("first"), &fixture.id("second")]),
         ["first", "second"]

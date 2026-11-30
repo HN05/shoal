@@ -100,10 +100,10 @@ impl Spaces {
             .repositories()
             .lock_repository(crate::repository::Selector::from(target.repository()))
             .await?;
-        let state = self.reserve_lifecycle(&into.id, WorkspaceState::Updating);
-        let state = state.await?;
+        let reserved = self.reserve_lifecycle(&into.id, WorkspaceState::Updating);
+        let reserved = reserved.await?;
         let folded = self.fold_reserved(daemon, target, into, request).await;
-        let restored = self.set_state(&into.id, state, into.error.clone());
+        let restored = self.release_lifecycle(reserved, into.error.clone());
         restored.await?;
         folded
     }

@@ -425,7 +425,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
         )
         .await
         .unwrap();
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, crate::state::WorkspaceState::Removing)
         .await

@@ -3,6 +3,9 @@
 use super::*;
 use anyhow::Context as _;
 use serde_json::json;
+use shoal_protocol::state::WorkspaceState;
+
+use crate::transitions::Transition;
 
 /// A trigger's case: the rows it starts from, the change that fires it,
 /// and part of each event the change records, in order.
@@ -11,6 +14,46 @@ struct Case {
     setup: &'static str,
     fire: &'static str,
     recorded: Vec<Value>,
+}
+
+/// A case of a trigger on the lifecycle of the workspace `work`, which
+/// moves from ready to `through` with `before`, and then to `to` with
+/// `error`, which fires it.
+struct MoveCase {
+    trigger: &'static str,
+    through: (WorkspaceState, Option<&'static str>),
+    to: WorkspaceState,
+    error: Option<&'static str>,
+    recorded: Value,
+}
+
+fn move_cases() -> Vec<MoveCase> {
+    use WorkspaceState::{Failed, Preparing, Ready, Reconciling};
+    vec![
+        MoveCase {
+            trigger: "workspace_ready",
+            through: (Preparing, None),
+            to: Ready,
+            error: None,
+            recorded: json!({"space_id": "work", "kind": "ready"}),
+        },
+        // The move clears the error it had in the statement the trigger reads.
+        MoveCase {
+            trigger: "workspace_ready",
+            through: (Reconciling, Some("startup ownership check failed")),
+            to: Ready,
+            error: None,
+            recorded: json!({"space_id": "work", "kind": "ready"}),
+        },
+        MoveCase {
+            trigger: "workspace_setup_failed",
+            through: (Preparing, None),
+            to: Failed,
+            error: Some("setup exited 1"),
+            recorded: json!({"space_id": "work", "kind": "setup_failed",
+                "error": "setup exited 1"}),
+        },
+    ]
 }
 
 /// The fixture: the workspaces `base` and `work`, which builds on `base`
@@ -263,19 +306,6 @@ fn cases() -> Vec<Case> {
             vec![json!({"space_id": "work", "kind": "renamed", "branch": "fix-2"})],
         ),
         case(
-            "workspace_ready",
-            "UPDATE workspaces SET state='preparing' WHERE id='work'",
-            "UPDATE workspaces SET state='ready' WHERE id='work'",
-            vec![json!({"space_id": "work", "kind": "ready"})],
-        ),
-        case(
-            "workspace_setup_failed",
-            "UPDATE workspaces SET state='preparing' WHERE id='work'",
-            "UPDATE workspaces SET state='failed',error='setup exited 1' WHERE id='work'",
-            vec![json!({"space_id": "work", "kind": "setup_failed",
-                "error": "setup exited 1"})],
-        ),
-        case(
             "thread_opened",
             "",
             THREAD,
@@ -404,7 +434,9 @@ fn recording_triggers(db: &Connection) -> Result<Vec<String>> {
 
 #[test]
 fn each_trigger_that_records_events_has_a_case() -> Result<()> {
-    let mut covered: Vec<_> = cases().iter().map(|case| case.trigger.to_owned()).collect();
+    let moves = move_cases().into_iter().map(|case| case.trigger);
+    let triggers = (cases().into_iter().map(|case| case.trigger)).chain(moves);
+    let mut covered: Vec<_> = triggers.map(str::to_owned).collect();
     covered.sort();
     // A trigger may have several cases, such as for each change it records.
     covered.dedup();
@@ -436,6 +468,32 @@ fn each_trigger_records_its_events_as_shoal_s_types_encode_them() -> Result<()> 
                 case.trigger
             );
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn each_workspace_trigger_reads_the_error_its_move_records() -> Result<()> {
+    for case in move_cases() {
+        let mut db = fixture()?;
+        let tx = crate::test_support::write(&mut db)?;
+        let work = "work".into();
+        let ((through, before), from) = (case.through, [WorkspaceState::Ready]);
+        let moved = crate::lifecycle::move_to(&tx, &work, &from, through, before)?;
+        assert_eq!(moved, Transition::Moved, "{}", case.trigger);
+        let newest = newest_id(&tx)?;
+        let moved = crate::lifecycle::move_to(&tx, &work, &[through], case.to, case.error)?;
+        assert_eq!(moved, Transition::Moved, "{}", case.trigger);
+        let recorded = records_after(&tx, newest)?;
+        let [record] = &recorded[..] else {
+            panic!("{}: {recorded:#?}", case.trigger);
+        };
+        let part = &case.recorded;
+        assert!(
+            holds(record, part),
+            "{}: {record:#} lacks {part:#}",
+            case.trigger
+        );
     }
     Ok(())
 }

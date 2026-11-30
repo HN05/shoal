@@ -168,8 +168,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
             let id = workspace.id.clone();
             manager.store.write(move |db| {
                 db.execute("INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')", [&id])?;
-                db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [&id])?;
-                Ok(())
+                shoal_store::test_support::lifecycles::put_workspace(db, &id, crate::state::WorkspaceState::Failed)
             }).await.unwrap();
         }
         fs::remove_dir_all(workspace.path.parent().unwrap()).unwrap();

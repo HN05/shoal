@@ -461,7 +461,7 @@ async fn a_workspace_reserved_for_removal_refuses_queued_launches() {
         .unwrap();
     // Removal reserves the workspace before its final checks; the queue
     // insertion then refuses the launch in the same transaction.
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&child.id, crate::state::WorkspaceState::Removing)
         .await

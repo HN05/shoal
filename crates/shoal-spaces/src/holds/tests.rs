@@ -18,7 +18,7 @@ async fn lifecycle_reservation_excludes_new_holds() {
         .create_workspace(&repo.id, "worker".into(), None, None, None)
         .await
         .unwrap();
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
         .await
@@ -73,7 +73,7 @@ async fn release_remains_available_during_lifecycle_operations_and_hooks() {
             .await
             .unwrap();
     }
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
         .await

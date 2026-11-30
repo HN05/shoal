@@ -287,10 +287,11 @@ async fn failed_checkout() -> (Fixture, Workspace) {
     manager
         .store
         .write(move |db| {
+            shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)?;
             db.execute(
-                r#"UPDATE workspaces SET state=?2,git_dir=NULL,
+                r#"UPDATE workspaces SET git_dir=NULL,
                     pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,
-                rusqlite::params![id, WorkspaceState::Failed],
+                [id],
             )?;
             Ok(())
         })
@@ -432,22 +433,22 @@ async fn lifecycle_reservation_returns_replaced_state() {
         .await
         .unwrap();
 
-    let previous = manager
+    let reserved = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
         .await
         .unwrap();
 
-    assert_eq!(previous, WorkspaceState::Failed);
-    assert_eq!(
-        manager
-            .spaces
-            .workspace_by_id(&workspace.id)
-            .await
-            .unwrap()
-            .state,
-        WorkspaceState::Removing
-    );
+    assert_eq!(reserved.previous(), WorkspaceState::Failed);
+    let state = || async {
+        let workspace = manager.spaces.workspace_by_id(&workspace.id).await;
+        workspace.unwrap().state
+    };
+    assert_eq!(state().await, WorkspaceState::Removing);
+    (manager.spaces.release_lifecycle(reserved, None))
+        .await
+        .unwrap();
+    assert_eq!(state().await, WorkspaceState::Failed);
 }
 
 /// A batch checks each target as reserving it would, without reserving, so
@@ -472,7 +473,7 @@ async fn lifecycle_check_refuses_what_reserving_would_and_reserves_nothing() {
             .state,
         WorkspaceState::Ready
     );
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Stopping)
         .await
@@ -539,8 +540,13 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
     manager
         .store
         .write(move |db| {
+            shoal_store::test_support::lifecycles::put_workspace(
+                db,
+                &id,
+                WorkspaceState::Preparing,
+            )?;
             db.execute(
-                r#"UPDATE workspaces SET state='preparing',base_ref=NULL,base_commit=NULL,
+                r#"UPDATE workspaces SET base_ref=NULL,base_commit=NULL,
                     pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,
                 [id],
             )?;

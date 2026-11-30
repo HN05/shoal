@@ -126,10 +126,9 @@ impl Spaces {
         let Some(target) = parties.target.to_workspace() else {
             return work.await;
         };
-        let state = (self.reserve_lifecycle(&target.id, WorkspaceState::Updating)).await?;
+        let reserved = (self.reserve_lifecycle(&target.id, WorkspaceState::Updating)).await?;
         let done = work.await;
-        self.set_state(&target.id, state, target.error.clone())
-            .await?;
+        (self.release_lifecycle(reserved, target.error.clone())).await?;
         done
     }
 

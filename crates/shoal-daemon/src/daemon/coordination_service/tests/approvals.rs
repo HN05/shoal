@@ -235,8 +235,11 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
     manager
         .store
         .write(|db| {
-            db.execute("UPDATE workspaces SET state='failed' WHERE id='owner'", [])?;
-            Ok(())
+            shoal_store::test_support::lifecycles::put_workspace(
+                db,
+                &"owner".into(),
+                crate::state::WorkspaceState::Failed,
+            )
         })
         .await?;
     assert!(

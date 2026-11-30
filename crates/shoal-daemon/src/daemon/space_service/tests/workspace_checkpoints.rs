@@ -85,7 +85,8 @@ async fn links_cannot_change_while_a_checkpoint_is_restored() {
         &f.checkout,
         &["remote", "add", "origin", "https://github.com/acme/repo"],
     );
-    f.manager
+    let _held = f
+        .manager
         .spaces
         .reserve_lifecycle(&f.workspace.id, WorkspaceState::Restoring)
         .await

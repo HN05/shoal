@@ -1,0 +1,92 @@
+use rusqlite::Connection;
+use shoal_protocol::state::WorkspaceState::{self, Failed, Preparing, Ready, Removing, Stopping};
+
+use super::*;
+use crate::test_support::{lifecycles::put_workspace, migrated, seeds, write};
+
+/// A database holding the workspace `work` in `state`.
+fn database(state: WorkspaceState) -> (Connection, SpaceId) {
+    let mut db = migrated().unwrap();
+    let workspace = seeds::ready_workspace(&db, "repo", "work", "fix").unwrap();
+    let tx = write(&mut db).unwrap();
+    put_workspace(&tx, &workspace.id, state).unwrap();
+    tx.commit().unwrap();
+    (db, workspace.id)
+}
+
+fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>) {
+    let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
+    (db.query_row("SELECT state,error FROM workspaces WHERE id=?1", [id], row)).unwrap()
+}
+
+fn held(hold: Hold) -> Reservation {
+    match hold {
+        Hold::Held(reservation) => reservation,
+        other => panic!("the workspace was not held: {other:?}"),
+    }
+}
+
+#[test]
+fn a_held_workspace_keeps_the_state_it_had_for_its_finish() {
+    let (mut db, id) = database(Failed);
+    let tx = write(&mut db).unwrap();
+    let reservation = held(Reservation::hold(&tx, &id, &[Ready, Failed], Stopping).unwrap());
+    assert_eq!(reservation.previous(), Failed);
+    assert_eq!(recorded(&tx, &id).0, Stopping);
+    reservation
+        .finish(&tx, Failed, Some("stop failed"))
+        .unwrap();
+    assert_eq!(recorded(&tx, &id), (Failed, Some("stop failed".into())));
+}
+
+#[test]
+fn a_workspace_in_another_state_is_not_held() {
+    let (mut db, id) = database(Removing);
+    let tx = write(&mut db).unwrap();
+    let hold = Reservation::hold(&tx, &id, &[Ready, Failed], Stopping).unwrap();
+    assert!(matches!(hold, Hold::Stale(Removing)), "{hold:?}");
+    assert_eq!(recorded(&tx, &id).0, Removing);
+}
+
+#[test]
+fn finishing_refuses_a_workspace_another_operation_moved_elsewhere() {
+    let (mut db, id) = database(Ready);
+    let tx = write(&mut db).unwrap();
+    let reservation = held(Reservation::hold(&tx, &id, &[Ready], Stopping).unwrap());
+    put_workspace(&tx, &id, Failed).unwrap();
+    let error = reservation.finish(&tx, Ready, None).unwrap_err();
+    assert!(
+        error.to_string().contains("workspace is failed"),
+        "{error:#}"
+    );
+    assert_eq!(recorded(&tx, &id).0, Failed);
+}
+
+#[test]
+fn finishing_accepts_a_workspace_another_operation_moved_where_it_goes() {
+    let (mut db, id) = database(Ready);
+    let tx = write(&mut db).unwrap();
+    let reservation = held(Reservation::hold(&tx, &id, &[Ready], Stopping).unwrap());
+    put_workspace(&tx, &id, Ready).unwrap();
+    reservation.finish(&tx, Ready, None).unwrap();
+    assert_eq!(recorded(&tx, &id).0, Ready);
+}
+
+#[test]
+fn finishing_a_workspace_that_went_does_nothing() {
+    let (mut db, id) = database(Ready);
+    let tx = write(&mut db).unwrap();
+    let reservation = held(Reservation::hold(&tx, &id, &[Ready], Removing).unwrap());
+    tx.execute("DELETE FROM workspaces WHERE id=?1", [&id])
+        .unwrap();
+    reservation.finish(&tx, Ready, None).unwrap();
+}
+
+#[test]
+fn a_stale_move_keeps_the_error_the_workspace_had() {
+    let (mut db, id) = database(Ready);
+    let tx = write(&mut db).unwrap();
+    let moved = move_to(&tx, &id, &[Preparing], Failed, Some("setup failed")).unwrap();
+    assert_eq!(moved, Transition::Stale(Ready));
+    assert_eq!(recorded(&tx, &id), (Ready, None));
+}

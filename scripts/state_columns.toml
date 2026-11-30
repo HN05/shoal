@@ -18,5 +18,4 @@ unconverted = [
     "access_requests.status",
     "reviews.state",
     "simulators.state",
-    "workspaces.state",
 ]

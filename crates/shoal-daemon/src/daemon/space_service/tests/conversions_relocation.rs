@@ -180,8 +180,11 @@ async fn an_agent_waits_where_it_runs_while_the_workspaces_setup_failed() {
     let id = workspace.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [id])?;
-            Ok(())
+            shoal_store::test_support::lifecycles::put_workspace(
+                db,
+                &id,
+                crate::state::WorkspaceState::Failed,
+            )
         })
         .await
         .unwrap();
@@ -252,8 +255,11 @@ async fn a_stop_while_the_workspace_is_set_up_stops_the_converting_agent() {
     let id = workspace.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute("UPDATE workspaces SET state='preparing' WHERE id=?1", [id])?;
-            Ok(())
+            shoal_store::test_support::lifecycles::put_workspace(
+                db,
+                &id,
+                crate::state::WorkspaceState::Preparing,
+            )
         })
         .await
         .unwrap();

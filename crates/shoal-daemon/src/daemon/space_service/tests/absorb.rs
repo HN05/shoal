@@ -332,7 +332,7 @@ async fn refusals_fire_before_anything_changes() {
     assert!(format!("{below:#}").contains("--into"), "{below:#}");
 
     // Another lifecycle operation under way in the target.
-    let state = (manager
+    let reserved = (manager
         .spaces
         .reserve_lifecycle(&worker.id, WorkspaceState::Stopping))
     .await
@@ -342,7 +342,7 @@ async fn refusals_fire_before_anything_changes() {
         .absorb_space(&manager.daemon(), &absorb(&worker), None)
         .await;
     assert!(busy.is_err());
-    (manager.spaces.set_state(&worker.id, state, None))
+    (manager.spaces.release_lifecycle(reserved, None))
         .await
         .unwrap();
 

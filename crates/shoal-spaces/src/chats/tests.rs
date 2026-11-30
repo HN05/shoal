@@ -1,6 +1,7 @@
 use crate::model::Repository;
 use crate::model::Workspace;
 use crate::stand_in::Fixture;
+use crate::state::WorkspaceState;
 use shoal_core::test_support::repository;
 
 use shoal_protocol::space_names::SpaceSelector;
@@ -67,8 +68,7 @@ async fn a_chat_runs_only_in_a_ready_workspace_with_its_worktree() {
     manager
         .store
         .write(move |db| {
-            db.execute("UPDATE workspaces SET state='failed' WHERE id=?1", [id])?;
-            Ok(())
+            shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)
         })
         .await
         .unwrap();

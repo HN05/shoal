@@ -1,11 +1,12 @@
 //! The lifecycles of the workspaces a test records, in the service's store.
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Workspace;
 use shoal_protocol::state::WorkspaceState;
-use shoal_store::lifecycle::{Generation, Lifecycle};
+use shoal_store::lifecycle::{self, Generation, Hold, Lifecycle, Reservation};
+use shoal_store::transitions::Transition;
 
 use super::{NOT_HERE, Recorded};
 use crate::daemon::Lifecycles;
@@ -22,39 +23,51 @@ impl Recorded {
 }
 
 impl Lifecycles for Recorded {
-    fn set_state<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        state: WorkspaceState,
-        error: Option<String>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.record_state(id, state, error))
+    fn fail_preparation<'a>(&'a self, id: &'a SpaceId, error: String) -> BoxFuture<'a, Result<()>> {
+        let id = id.to_owned();
+        let store = self.store();
+        Box::pin(async move {
+            store
+                .write(move |tx| {
+                    use WorkspaceState::{Failed, Preparing};
+                    match lifecycle::move_to(tx, &id, &[Preparing, Failed], Failed, Some(&error))? {
+                        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+                    }
+                })
+                .await
+        })
     }
 
     fn reserve_lifecycle<'a>(
         &'a self,
         id: &'a SpaceId,
         state: WorkspaceState,
-    ) -> BoxFuture<'a, Result<WorkspaceState>> {
+    ) -> BoxFuture<'a, Result<Reservation>> {
         let id = id.to_owned();
         let store = self.store();
         Box::pin(async move {
             store
                 .write(move |tx| {
-                    let lifecycle =
-                        shoal_store::lifecycle::lifecycle(tx, &id)?.context(NOT_HERE)?;
-                    let held = lifecycle.state;
-                    anyhow::ensure!(
-                        matches!(held, WorkspaceState::Ready | WorkspaceState::Failed),
-                        "workspace is {held}"
-                    );
-                    tx.execute(
-                        "UPDATE workspaces SET state=?2,error=NULL WHERE id=?1",
-                        rusqlite::params![id, state],
-                    )?;
-                    Ok(held)
+                    let settled = [WorkspaceState::Ready, WorkspaceState::Failed];
+                    match Reservation::hold(tx, &id, &settled, state)? {
+                        Hold::Held(reservation) => Ok(reservation),
+                        Hold::Stale(held) => bail!("workspace is {held}"),
+                        Hold::Gone => bail!(NOT_HERE),
+                    }
                 })
                 .await
+        })
+    }
+
+    fn release_lifecycle(
+        &self,
+        reservation: Reservation,
+        error: Option<String>,
+    ) -> BoxFuture<'_, Result<()>> {
+        let store = self.store();
+        Box::pin(async move {
+            let previous = reservation.previous();
+            (store.write(move |tx| reservation.finish(tx, previous, error.as_deref()))).await
         })
     }
 

@@ -736,7 +736,7 @@ async fn command_started_during(
     workspace: &Workspace,
     held: WorkspaceState,
 ) -> tokio::task::JoinHandle<Result<StartedExecution>> {
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, held)
         .await
@@ -827,7 +827,7 @@ async fn a_command_started_while_a_repair_has_its_worktree_away_runs_once_it_end
 #[tokio::test]
 async fn an_agent_registering_during_an_update_is_refused_instead_of_waiting() {
     let (_root, manager, workspace) = fixture("exit 0").await;
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)
         .await
@@ -871,7 +871,7 @@ async fn a_registration_failing_while_an_operation_that_passes_holds_it_waits() 
     };
     assert!(!refused().await.unwrap());
     // As when a move reserves the workspace after the start's first look.
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Reconciling)
         .await
@@ -889,7 +889,7 @@ async fn a_registration_failing_after_an_operation_came_and_went_retries() {
         .unwrap();
     // As when a checkpoint restore begins after the start's first look and
     // returns the workspace to the same state before its registration fails.
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Restoring)
         .await

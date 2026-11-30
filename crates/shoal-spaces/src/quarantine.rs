@@ -4,6 +4,9 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
 use super::store::Store;
 use crate::Spaces;
@@ -25,17 +28,30 @@ pub async fn interrupted_operations(store: &Store, records: Arc<dyn Records>) ->
             records.leases().interrupt_clean_requests(tx)?;
             records.executions().interrupt_executions(tx)?;
             super::lifecycle::fail_interrupted_removals(tx)?;
-            tx.execute(
-                "UPDATE workspaces SET state=?1, error='daemon stopped during workspace operation; inspect before cleanup'
-                    WHERE state IN (SELECT value FROM json_each(?2))
-                        AND id NOT IN (SELECT workspace_id FROM waiting_preparations)",
-                rusqlite::params![
-                    WorkspaceState::Failed,
-                    serde_json::to_string(&WorkspaceState::transient().collect::<Vec<_>>())?,
-                ],
-            )?;
-            Ok(())
+            fail_interrupted_workspaces(tx)
         })
         .await
         .context("quarantine interrupted operations at daemon startup")
+}
+
+/// Fail each workspace a lifecycle operation held when the daemon stopped,
+/// except one whose preparation waits, which goes on waiting.
+fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
+    const INTERRUPTED: &str = "daemon stopped during workspace operation; inspect before cleanup";
+    let transient: Vec<WorkspaceState> = WorkspaceState::transient().collect();
+    let held = tx
+        .prepare(
+            "SELECT id,state FROM workspaces
+                WHERE id NOT IN (SELECT workspace_id FROM waiting_preparations)",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(SpaceId, WorkspaceState)>>>()?;
+    for (id, state) in held.iter().filter(|(_, state)| transient.contains(state)) {
+        let failed = WorkspaceState::Failed;
+        match shoal_store::lifecycle::move_to(tx, id, &[*state], failed, Some(INTERRUPTED))? {
+            // Nothing else runs before the daemon serves.
+            Transition::Moved | Transition::Stale(_) | Transition::Gone => {}
+        }
+    }
+    Ok(())
 }

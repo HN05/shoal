@@ -116,7 +116,7 @@ fn fail_stopped_removal(tx: &Write<'_>, id: &SpaceId, why: &str) -> Result<()> {
     let space = number.map_or_else(|| id.to_string(), |number| number.to_string());
     let error = format!("{STOPPED_REMOVAL} when {why}; shoal rm {space} finishes it");
     let cause = started_cause(tx, id)?;
-    events::retain(tx, id, WorkspaceState::Failed, cause, &error)
+    events::retain(tx, id, cause, &error)
 }
 
 fn started_cause(tx: &Connection, id: &SpaceId) -> Result<EventCause> {

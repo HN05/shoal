@@ -667,20 +667,18 @@ fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
     assert!(paths.iter().all(|path| path.exists()));
     fs::remove_file(directory.join(&files[0])).unwrap();
     // So does one still in a lifecycle operation, which removal refuses.
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    let set_state = |state: &str| {
-        db.execute(
-            "UPDATE workspaces SET state=?1 WHERE id IN (SELECT id FROM spaces WHERE name='second')",
-            [state],
-        )
-        .unwrap();
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
+    let second = fixture.id("second");
+    let mut set_state = |state| {
+        shoal_store::test_support::lifecycles::put_workspace_in(&mut db, &second, state).unwrap()
     };
-    set_state("updating");
+    set_state(shoal_protocol::state::WorkspaceState::Updating);
     let refused = export(&["--yes"]);
     assert!(!refused.status.success());
     assert!(paths.iter().all(|path| path.exists()));
-    set_state("ready");
+    set_state(shoal_protocol::state::WorkspaceState::Ready);
 
     let exported = export(&["--yes", "--json"]);
     assert!(exported.status.success(), "{}", printed(&exported));

@@ -1,5 +1,3 @@
-use rusqlite::params;
-
 use crate::daemon::agent_service::tests::queue::{create, limit_globally, queued_in, register};
 use crate::{
     daemon::{Manager, test_support::manager},
@@ -43,9 +41,10 @@ async fn failed_start(
     manager
         .store
         .write(move |db| {
+            shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)?;
             db.execute(
-                "UPDATE workspaces SET state=?2,error='setup failed',setup_finished=0 WHERE id=?1",
-                params![id, WorkspaceState::Failed],
+                "UPDATE workspaces SET error='setup failed',setup_finished=0 WHERE id=?1",
+                [&id],
             )?;
             Ok(())
         })

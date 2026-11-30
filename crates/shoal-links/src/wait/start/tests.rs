@@ -148,13 +148,8 @@ impl Served {
     /// Put the workspace in `state`, in the store and as the daemon sees it.
     async fn set_state(&mut self, state: WorkspaceState) {
         let id = self.workspace.clone();
-        let set = self.store.write(move |db| {
-            db.execute(
-                "UPDATE workspaces SET state=?1 WHERE id=?2",
-                params![state, id],
-            )?;
-            Ok(())
-        });
+        let set = (self.store)
+            .write(move |db| shoal_store::test_support::lifecycles::put_workspace(db, &id, state));
         set.await.unwrap();
         self.daemon.workspaces[0].state = state;
     }

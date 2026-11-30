@@ -289,8 +289,7 @@ impl Spaces {
         let result = self
             .replace_pull_head(repo, workspace, at.commit.as_str(), head)
             .await;
-        self.set_state(&workspace.id, reserved, workspace.error.clone())
-            .await?;
+        (self.release_lifecycle(reserved, workspace.error.clone())).await?;
         result
     }
 
@@ -341,8 +340,7 @@ impl Spaces {
         let result = self
             .move_reserved_job_workspace(daemon, &repo, &workspace, commit, reference)
             .await;
-        self.set_state(&workspace.id, reserved, workspace.error.clone())
-            .await?;
+        (self.release_lifecycle(reserved, workspace.error.clone())).await?;
         result
     }
 

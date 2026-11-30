@@ -35,7 +35,7 @@ async fn reverts_keep_the_reverted_base_and_skip_workspaces_being_removed() {
         .unwrap_err();
     assert!(error.to_string().contains("base branch"), "{error:#}");
 
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
         .await

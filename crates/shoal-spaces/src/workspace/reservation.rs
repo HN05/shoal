@@ -5,14 +5,58 @@
 use super::super::gates::GuardMode;
 use crate::Spaces;
 use crate::{state::WorkspaceState, store};
-use anyhow::{Result, bail};
-use rusqlite::{OptionalExtension, params};
+use anyhow::{Result, anyhow, bail};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
-pub use shoal_store::lifecycle::Generation;
-use shoal_store::lifecycle::{Lifecycle, lifecycle};
+pub use shoal_store::lifecycle::{Generation, Reservation};
+use shoal_store::lifecycle::{Hold, Lifecycle, lifecycle};
 
 impl Spaces {
+    /// Move the workspace `id` to `to` with `error` while it holds one of
+    /// `from`. The caller decides what a stale or gone workspace means.
+    pub async fn move_state(
+        &self,
+        id: &SpaceId,
+        from: &[WorkspaceState],
+        to: WorkspaceState,
+        error: Option<String>,
+    ) -> Result<Transition<WorkspaceState>> {
+        let (id, from) = (id.to_owned(), from.to_vec());
+        self.store
+            .write(move |tx| shoal_store::lifecycle::move_to(tx, &id, &from, to, error.as_deref()))
+            .await
+    }
+
+    /// End the lifecycle operation that holds `reservation`, moving its
+    /// workspace on to `to` with `error`.
+    pub async fn finish_lifecycle(
+        &self,
+        reservation: Reservation,
+        to: WorkspaceState,
+        error: Option<String>,
+    ) -> Result<()> {
+        self.store
+            .write(move |tx| reservation.finish(tx, to, error.as_deref()))
+            .await
+    }
+
+    /// End the lifecycle operation that holds `reservation`, returning its
+    /// workspace to the state it had, with `error`.
+    pub async fn release_lifecycle(
+        &self,
+        reservation: Reservation,
+        error: Option<String>,
+    ) -> Result<()> {
+        let previous = reservation.previous();
+        self.finish_lifecycle(reservation, previous, error).await
+    }
+
+    /// Put the workspace `id` in `state` with `error`, from whatever state
+    /// it holds, for a test that starts there.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn set_state(
         &self,
         id: &SpaceId,
@@ -21,30 +65,13 @@ impl Spaces {
     ) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE workspaces SET state=?2, error=?3 WHERE id=?1",
-                    params![id, state, error],
-                )?;
-                Ok(())
-            })
-            .await
-    }
-
-    pub async fn set_state_if(
-        &self,
-        id: &SpaceId,
-        from: WorkspaceState,
-        state: WorkspaceState,
-        error: Option<String>,
-    ) -> Result<()> {
-        let id = id.to_owned();
-        self.store
             .write(move |tx| {
-                tx.execute(
-                    "UPDATE workspaces SET state=?2, error=?3 WHERE id=?1 AND state=?4",
-                    params![id, state, error, from],
-                )?;
+                let Some(Lifecycle { state: from, .. }) = lifecycle(tx, &id)? else {
+                    bail!("{id} went");
+                };
+                let moved =
+                    shoal_store::lifecycle::move_to(tx, &id, &[from], state, error.as_deref());
+                anyhow::ensure!(moved? == Transition::Moved, "{id} went");
                 Ok(())
             })
             .await
@@ -90,83 +117,115 @@ impl Spaces {
         self.store.read(move |db| lifecycle(db, &id)).await
     }
 
-    /// Excludes every other lifecycle operation until the state is restored.
+    /// Excludes every other lifecycle operation until
+    /// [`finish_lifecycle`](Self::finish_lifecycle) ends it.
     pub async fn reserve_lifecycle(
         &self,
         id: &SpaceId,
         state: WorkspaceState,
-    ) -> Result<WorkspaceState> {
-        self.reserve_lifecycle_inner(id, Some(state), RemovalRules::default())
+    ) -> Result<Reservation> {
+        self.reserve_lifecycle_with(id, state, RemovalRules::default())
             .await
     }
 
     /// Checks without reserving, so a batch can check every target before
     /// acting on any.
     pub async fn check_lifecycle(&self, id: &SpaceId) -> Result<()> {
-        self.reserve_lifecycle_inner(id, None, RemovalRules::default())
-            .await?;
-        Ok(())
+        let _resources = self.gates.resource_guard(id, GuardMode::Shared)?;
+        let id = id.to_owned();
+        self.store
+            .read(move |db| {
+                let from = reservable_from(db, &id, None, RemovalRules::default())?;
+                match lifecycle(db, &id)? {
+                    Some(Lifecycle { state, .. }) if from.contains(&state) => Ok(()),
+                    Some(Lifecycle { state, .. }) => Err(held_by_another(state)),
+                    None => Err(gone()),
+                }
+            })
+            .await
     }
 
     pub async fn reserve_lifecycle_for_removal(
         &self,
         id: &SpaceId,
         rules: RemovalRules,
-    ) -> Result<WorkspaceState> {
-        self.reserve_lifecycle_inner(id, Some(WorkspaceState::Removing), rules)
+    ) -> Result<Reservation> {
+        self.reserve_lifecycle_with(id, WorkspaceState::Removing, rules)
             .await
     }
 
-    /// Only checks when `state` is `None`.
-    async fn reserve_lifecycle_inner(
+    async fn reserve_lifecycle_with(
         &self,
         id: &SpaceId,
-        state: Option<WorkspaceState>,
+        state: WorkspaceState,
         rules: RemovalRules,
-    ) -> Result<WorkspaceState> {
+    ) -> Result<Reservation> {
         let _resources = self.gates.resource_guard(id, GuardMode::Shared)?;
         let id = id.to_owned();
         self.store
-            .write(move |tx| {
-                // Removal checks pending intent after reserving the
-                // lifecycle, so a confirmed-deleted worktree can release its
-                // ownership.
-                if state != Some(WorkspaceState::Reconciling) && !rules.allow_pending_rename {
-                    store::ensure_no_pending_rename(tx, &id)?;
-                }
-                store::ensure_no_pending_move(tx, &id)?;
-                let current: Option<WorkspaceState> = tx
-                    .query_row("SELECT state FROM workspaces WHERE id=?1", [&id], |row| {
-                        row.get(0)
-                    })
-                    .optional()?;
-                let current = match current {
-                    None => bail!("workspace no longer exists"),
-                    Some(current @ (WorkspaceState::Ready | WorkspaceState::Failed)) => current,
-                    // Setup registers its execution as it reserves the
-                    // workspace, so none recorded means none started.
-                    Some(current @ WorkspaceState::Preparing)
-                        if rules.awaiting_setup && crate::executions::execution_count(tx, &id, None)? == 0 =>
-                    {
-                        current
-                    }
-                    Some(WorkspaceState::Removing) => {
-                        bail!("workspace is already being removed; it will disappear shortly")
-                    }
-                    Some(current) => bail!(
-                        "workspace is {current}; wait for that operation to finish before another lifecycle operation"
-                    ),
-                };
-                if let Some(state) = state {
-                    tx.execute(
-                        "UPDATE workspaces SET state=?2 WHERE id=?1",
-                        params![id, state],
-                    )?;
-                }
-                Ok(current)
-            })
+            .write(move |tx| hold(tx, &id, state, rules))
             .await
     }
+}
+
+/// Hold the workspace `id` in `state`, refusing one another operation holds.
+fn hold(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    state: WorkspaceState,
+    rules: RemovalRules,
+) -> Result<Reservation> {
+    let from = reservable_from(tx, id, Some(state), rules)?;
+    held(Reservation::hold(tx, id, &from, state)?)
+}
+
+/// The reservation `hold` made, refusing a workspace another operation
+/// holds, or one that went.
+pub(crate) fn held(hold: Hold) -> Result<Reservation> {
+    match hold {
+        Hold::Held(reservation) => Ok(reservation),
+        Hold::Stale(current) => Err(held_by_another(current)),
+        Hold::Gone => Err(gone()),
+    }
+}
+
+/// The states a lifecycle operation that holds the workspace `id` in
+/// `state`, or that only checks when `None`, takes it from. Refuses a
+/// workspace whose rename or move is pending.
+fn reservable_from(
+    db: &Connection,
+    id: &SpaceId,
+    state: Option<WorkspaceState>,
+    rules: RemovalRules,
+) -> Result<Vec<WorkspaceState>> {
+    // Removal checks pending intent after reserving the lifecycle, so a
+    // confirmed-deleted worktree can release its ownership.
+    if state != Some(WorkspaceState::Reconciling) && !rules.allow_pending_rename {
+        store::ensure_no_pending_rename(db, id)?;
+    }
+    store::ensure_no_pending_move(db, id)?;
+    let mut from = vec![WorkspaceState::Ready, WorkspaceState::Failed];
+    // Setup registers its execution as it reserves the workspace, so none
+    // recorded means none started.
+    if rules.awaiting_setup && crate::executions::execution_count(db, id, None)? == 0 {
+        from.push(WorkspaceState::Preparing);
+    }
+    Ok(from)
+}
+
+fn held_by_another(current: WorkspaceState) -> anyhow::Error {
+    match current {
+        WorkspaceState::Removing => {
+            anyhow!("workspace is already being removed; it will disappear shortly")
+        }
+        current => anyhow!(
+            "workspace is {current}; wait for that operation to finish before another lifecycle operation"
+        ),
+    }
+}
+
+fn gone() -> anyhow::Error {
+    anyhow!("workspace no longer exists")
 }
 
 /// What reserving for removal accepts besides a ready or failed workspace.

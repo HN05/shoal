@@ -375,7 +375,7 @@ impl Agents {
         {
             return Ok(cancelled);
         }
-        let reserved_state = daemon
+        let reserved = daemon
             .lifecycles()
             .reserve_lifecycle(&workspace.id, WorkspaceState::Stopping)
             .await?;
@@ -394,16 +394,8 @@ impl Agents {
             .as_ref()
             .err()
             .filter(|error| error.downcast_ref::<UnprovenStop>().is_none());
-        daemon
-            .lifecycles()
-            .set_state(
-                &workspace.id,
-                reserved_state,
-                failure
-                    .map(|e| format!("{e:#}"))
-                    .or(workspace.worktree.error),
-            )
-            .await?;
+        let error = (failure.map(|e| format!("{e:#}"))).or(workspace.worktree.error);
+        (daemon.lifecycles().release_lifecycle(reserved, error)).await?;
         // The stopped agents' leases waited for the stop to end.
         release_stopped_leases(daemon, &workspace.id, &workspace.name).await;
         result

@@ -6,6 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::lifecycle::Reservation;
+use shoal_store::transitions::Transition;
 
 use super::{log, store::Store};
 use crate::time::UnixTime;
@@ -216,20 +218,14 @@ pub fn newest_of(
     })
 }
 
-/// Leave the workspace `id`, whose removal for `cause` failed with `error`,
-/// in `state`, recording that it stays.
-pub fn retain(
-    db: &Write<'_>,
-    id: &SpaceId,
-    state: crate::state::WorkspaceState,
-    cause: EventCause,
-    error: &str,
-) -> Result<()> {
-    db.execute(
-        "UPDATE workspaces SET state=?2,error=?3 WHERE id=?1",
-        params![id, state, error],
-    )?;
-    record(db, id, SpaceEvent::Retained, cause, Some(error))
+/// Fail the workspace `id`, whose removal for `cause` stopped with `error`,
+/// recording that it stays. A workspace no removal holds stays as it is.
+pub fn retain(db: &Write<'_>, id: &SpaceId, cause: EventCause, error: &str) -> Result<()> {
+    use crate::state::WorkspaceState::{Failed, Removing};
+    match shoal_store::lifecycle::move_to(db, id, &[Removing], Failed, Some(error))? {
+        Transition::Moved => record(db, id, SpaceEvent::Retained, cause, Some(error)),
+        Transition::Stale(_) | Transition::Gone => Ok(()),
+    }
 }
 
 /// Record a link mutation in the transaction that changes its association.
@@ -554,19 +550,22 @@ pub async fn page(
         .await
 }
 
-/// Leave the workspace `id`, whose removal for `cause` failed with `error`,
-/// in `state`, recording that it stays.
+/// End the removal that holds `reservation`, which failed for `cause` with
+/// `error`, leaving its workspace in `state` and recording that it stays.
 pub async fn retain_workspace(
     store: &Store,
-    id: &SpaceId,
+    reservation: Reservation,
     state: crate::state::WorkspaceState,
     cause: EventCause,
     error: &anyhow::Error,
 ) -> Result<()> {
-    let id = id.to_owned();
     let error = format!("{error:#}");
     store
-        .write(move |tx| retain(tx, &id, state, cause, &error))
+        .write(move |tx| {
+            let id = reservation.id().clone();
+            reservation.finish(tx, state, Some(&error))?;
+            record(tx, &id, SpaceEvent::Retained, cause, Some(&error))
+        })
         .await
 }
 

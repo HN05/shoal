@@ -146,8 +146,7 @@ impl Spaces {
             (self.stop_reserved_untracked(daemon, workspace, selection, requester)).await
         }
         .await;
-        self.set_state(&workspace.id, reserved, workspace.error.clone())
-            .await?;
+        (self.release_lifecycle(reserved, workspace.error.clone())).await?;
         stopped
     }
 

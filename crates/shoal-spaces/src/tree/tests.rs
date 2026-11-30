@@ -187,7 +187,7 @@ async fn a_child_that_cannot_go_retains_its_parent() {
         )
         .await
         .unwrap();
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&child.id, crate::state::WorkspaceState::Removing)
         .await
@@ -390,7 +390,7 @@ async fn a_parent_reserved_for_removal_refuses_splits() {
         .create_workspace(&repo.id, "parent".into(), None, None, None)
         .await
         .unwrap();
-    manager
+    let _held = manager
         .spaces
         .reserve_lifecycle(&parent.id, crate::state::WorkspaceState::Removing)
         .await

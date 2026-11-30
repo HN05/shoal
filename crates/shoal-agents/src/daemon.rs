@@ -49,7 +49,7 @@ use shoal_schedule::{
     snapshot::Snapshot,
     stopping::{RunningDemo, RunningJob},
 };
-use shoal_store::lifecycle::Generation;
+use shoal_store::lifecycle::{Generation, Reservation};
 use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
@@ -228,19 +228,24 @@ pub trait Checkpoints: Send + Sync {
 /// The lifecycles of workspaces, which an execution waits out and holds.
 #[interface]
 pub trait Lifecycles: Send + Sync {
-    fn set_state<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        state: WorkspaceState,
-        error: Option<String>,
-    ) -> BoxFuture<'a, Result<()>>;
+    /// Fail the workspace `id` with `error` while its preparation, or the
+    /// setup that just failed, holds it.
+    fn fail_preparation<'a>(&'a self, id: &'a SpaceId, error: String) -> BoxFuture<'a, Result<()>>;
 
-    /// Hold the workspace `id` in `state`, returning the state it had.
+    /// Hold the workspace `id` in `state` until the reservation is released.
     fn reserve_lifecycle<'a>(
         &'a self,
         id: &'a SpaceId,
         state: WorkspaceState,
-    ) -> BoxFuture<'a, Result<WorkspaceState>>;
+    ) -> BoxFuture<'a, Result<Reservation>>;
+
+    /// Return the workspace `reservation` holds to the state it had, with
+    /// `error`.
+    fn release_lifecycle(
+        &self,
+        reservation: Reservation,
+        error: Option<String>,
+    ) -> BoxFuture<'_, Result<()>>;
 
     /// Whether a lifecycle operation held the workspace `id` since `seen`.
     fn reserved_since<'a>(

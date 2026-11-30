@@ -752,11 +752,13 @@ fn a_parent_removes_a_child_an_interrupted_create_left_preparing() {
     let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
     assert!(split.status.success(), "{}", printed(&split));
     // The creation was interrupted before the child's setup started.
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    db.execute(
-        "UPDATE workspaces SET state='preparing' WHERE id IN (SELECT id FROM spaces WHERE name='child')",
-        [],
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
+    shoal_store::test_support::lifecycles::put_workspace_in(
+        &mut db,
+        &fixture.id("child"),
+        shoal_protocol::state::WorkspaceState::Preparing,
     )
     .unwrap();
     for name in ["parent", "other"] {
@@ -883,16 +885,14 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
     assert!(!refused.status.success());
     assert!(path(0).exists());
     // So does one in another lifecycle operation, which the check accepts.
-    let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
-        .unwrap();
-    let set_state = |state: &str| {
-        db.execute(
-            "UPDATE workspaces SET state=?1 WHERE id IN (SELECT id FROM spaces WHERE name='second')",
-            [state],
-        )
-        .unwrap();
+    let mut db =
+        shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
+            .unwrap();
+    let second = fixture.id("second");
+    let mut set_state = |state| {
+        shoal_store::test_support::lifecycles::put_workspace_in(&mut db, &second, state).unwrap()
     };
-    set_state("updating");
+    set_state(shoal_protocol::state::WorkspaceState::Updating);
     let refused = fixture.run(&[
         "rm",
         "--wait",
@@ -902,7 +902,7 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
     ]);
     assert!(!refused.status.success());
     assert!(path(0).exists());
-    set_state("ready");
+    set_state(shoal_protocol::state::WorkspaceState::Ready);
     // And one whose removal closes this tab, ending the removal of the others.
     let state = fixture
         .root
@@ -960,9 +960,10 @@ fn removal_of_several_workspaces_confirms_once_and_checks_all_first() {
 
     let second = fixture.add("fourth");
     // One still preparing, whose setup never started, goes with the others.
-    db.execute(
-        "UPDATE workspaces SET state='preparing' WHERE id IN (SELECT id FROM spaces WHERE name='fourth')",
-        [],
+    shoal_store::test_support::lifecycles::put_workspace_in(
+        &mut db,
+        &fixture.id("fourth"),
+        shoal_protocol::state::WorkspaceState::Preparing,
     )
     .unwrap();
     // A workspace named by its name and its ID is removed once.

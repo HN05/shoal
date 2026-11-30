@@ -452,6 +452,15 @@ Removal, a failure and setup still refuse the command. They may wait for other
 work first. They refuse an agent's registration the same way. That
 registration holds the queue admission that a stop of its workspace needs.
 
+### Ending a lifecycle operation
+
+An operation that holds a workspace in a transient state ends by moving it out
+of that state, and only out of it. When another path already moved the
+workspace where the operation would leave it, or removed it, the operation
+ends without a change. When another path moved it elsewhere, the operation
+fails and names the state the workspace is in. A write that ends a preparation
+or a setup leaves a workspace that a removal took meanwhile to the removal.
+
 ### One path for every worktree
 
 Every other creation records the plan of its worktree with the workspace and

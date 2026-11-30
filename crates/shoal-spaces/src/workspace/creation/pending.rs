@@ -15,13 +15,13 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
-use rusqlite::params;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 use std::path::PathBuf;
 use tokio::sync::OwnedMutexGuard;
 
@@ -433,12 +433,19 @@ impl Spaces {
                 let Some(plan) = rows::read(tx, &id)? else {
                     bail!("{name} already has its worktree");
                 };
-                let claimed = tx.execute(
-                    "UPDATE workspaces SET state=?2,error=NULL WHERE id=?1 AND state IN (?2,?3)",
-                    params![id, WorkspaceState::Preparing, WorkspaceState::Failed],
-                )?;
-                ensure!(claimed == 1, "another operation holds {name}");
-                Ok(plan)
+                let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
+                match shoal_store::lifecycle::move_to(
+                    tx,
+                    &id,
+                    &from,
+                    WorkspaceState::Preparing,
+                    None,
+                )? {
+                    Transition::Moved => Ok(plan),
+                    Transition::Stale(_) | Transition::Gone => {
+                        bail!("another operation holds {name}")
+                    }
+                }
             })
             .await
     }

@@ -1,6 +1,7 @@
 //! What leases need of the rest of the daemon, which [`Manager`] gives
 //! them.
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -94,8 +95,13 @@ impl Spaces for Manager {
     }
 
     fn fail_setup<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, Result<()>> {
-        let (ready, failed) = (WorkspaceState::Ready, WorkspaceState::Failed);
-        Box::pin(self.spaces.set_state_if(id, ready, failed, Some(message)))
+        let (ready, failed) = ([WorkspaceState::Ready], WorkspaceState::Failed);
+        Box::pin(async move {
+            match (self.spaces.move_state(id, &ready, failed, Some(message))).await? {
+                // A workspace another operation took is that operation's.
+                Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+            }
+        })
     }
 }
 
