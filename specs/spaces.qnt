@@ -325,12 +325,25 @@ module spaces {
     },
   }
 
-  // `shoal setup` runs again from ready or failed, with nothing else
-  // running there (`SetupWorkspace`).
+  // An agent with an execution recorded in its space: a running agent, or
+  // a waiting wrapper, which an agent asleep between turns keeps and whose
+  // restore it carries out.
+  pure def hasExecution(a: Agent): bool = or {
+    runs(a),
+    a == RestoreQueued(ByWrapper),
+    a == RestoreStarting(ByWrapper),
+    match a {
+      | Asleep(r) => carrierOf(r) == ByWrapper
+      | _ => false
+    },
+  }
+
+  // `shoal setup` runs again from ready or failed, with no other execution
+  // recorded there (`SetupWorkspace`, `ExecutionKindExt::reserve`).
   action runSetup(m: str, s: str): bool = all {
     not(isChat(s)),
     at(m, s) == Ready or at(m, s) == Failed,
-    not(runs(agentOf(s))),
+    not(hasExecution(agentOf(s))),
     st' = { ...st, presence: setPresence(m, s, Preparing(SettingUp)) },
   }
 
@@ -794,11 +807,12 @@ module spaces {
     not(isMoving(p)),
   }
 
-  // A failed launch queues again wherever the space takes a resume; a
-  // saved agent's restore needs a ready workspace or a chat (`insert`).
+  // Both a failed launch's retry (`ensure_recordable`) and a saved agent's
+  // restore (`insert`) need a ready workspace, or a chat.
   def mayResume(s: str): bool = and {
     resumable(home(s)),
-    agentOf(s) == LaunchFailed or isSaved(agentOf(s)) and home(s) == Ready,
+    home(s) == Ready,
+    agentOf(s) == LaunchFailed or isSaved(agentOf(s)),
   }
 
   // Queueing a saved agent's restore (`add_stopped_restore`) says the work
@@ -1680,4 +1694,26 @@ module spaces {
       .expect(mayEndRemoval("m1", "solo"))
       .then(removalFails("m1", "solo", false))
       .expect(agentOf("solo") == Asleep(Shutdown) and at("m1", "solo") == Ready)
+
+  // An agent asleep between turns keeps its waiting wrapper, an execution
+  // that refuses setup.
+  run waitingWrapperRefusesSetupTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .expect(hasExecution(agentOf("solo")))
+      .then(reserve("m1", "solo"))
+      .then(operationEnds("m1", "solo"))
+      .expect(at("m1", "solo") == Ready and hasExecution(agentOf("solo")))
+
+  // Retrying a failed launch needs a ready workspace.
+  run failedLaunchRetryWaitsOutAnOperationTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(startFails("solo"))
+      .then(reserve("m1", "solo"))
+      .expect(not(mayResume("solo")))
+      .then(operationEnds("m1", "solo"))
+      .expect(mayResume("solo"))
 }
