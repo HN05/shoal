@@ -15,7 +15,8 @@ regions change independently inside it:
   removed, removed or moving to another machine.
 - Agent follows the space's own agent from its queue entry to its process and
   turn, through sleeps and stops.
-- Work says whether the assignment is open, blocked or done at a HEAD.
+- Work says whether the assignment is open or done at a HEAD, and whether
+  blockers hold it.
 - Retention says whether anything keeps the space from unattended removal.
 
 A chat has the same regions. Its presence has no setup and no worktree
@@ -33,10 +34,14 @@ stopped](agent-lifecycle.md#asleep-and-stopped). The spec states each such
 rule once, as an invariant of the whole state or as a guard or effect of an
 event, so a model checker tests every order of events against it.
 
-An unattended removal takes no space that something keeps. When a claim, such
-as a hold, appears on a child while its parent's unattended removal runs, the
-child stays and the parent's removal fails, since a child that cannot go
-retains its parent.
+The spec models what the code decides, and each action names the code it
+follows. Where the code and a design file disagree, the spec follows the code
+and an issue records the disagreement.
+
+An unattended removal checks the space's own claims again at each stage, so a
+claim that appears meanwhile retains the space. A parent's removal takes the
+spaces below it whatever keeps them. Only the sweep under a completed ancestor
+leaves a child that something keeps.
 
 ## The spec
 
@@ -49,7 +54,9 @@ reopening a done space's work.
 
 The spec models a space as its regions and leaves out what does not move
 them, such as a worktree's files, a PR or the forge. It moves only a
-top-level space with nothing below it.
+top-level space with nothing below it, between joined machines whose hub
+settles each import. Its claims are holds, threads that wait and queued
+launches; proposals, pushes, conversions and merge runs are left out.
 
 CI's `spec (quint)` job typechecks each spec, runs its tests and simulates it
 against its invariants. A violation prints the trace and the seed that
@@ -70,6 +77,8 @@ These are not decided yet:
   read, as [#3945](https://git.henriknordvik.com/HN05/shoal/issues/3945)
   requires for single columns.
 - The daemon's dispatch checks each request's event against the derived state
-  and refuses it with the reason the event's table gives.
+  and refuses it with the reason the event's table gives. `TargetCheck` in
+  `shoal-spaces` already says which workspace states each request accepts,
+  and the table grows from it.
 - Rust tests replay traces of the spec's simulator against a temporary daemon
   and compare the derived state after each step.

@@ -1,46 +1,67 @@
 // The state of spaces and their own agents, across a tree of spaces and the
-// machines of a hub, as docs/design/states.md describes it.
+// machines of a hub, as docs/design/states.md describes it. Each action
+// names the code whose decision it models.
 module spaces {
   // ---- The regions of a space's state
 
-  // Whether the space exists on a machine, and what its worktree does.
+  // Where a workspace's preparation stands: waiting for blockers, with
+  // nothing started, or running setup.
+  type PrepStage = AwaitingBlockers | SettingUp
+
+  // Whether the space exists on a machine, and what its worktree does. A
+  // chat is only ever Ready, Removing, Removed, Moving or Restoring.
   type Presence =
     | Absent
-    | Preparing
-    | SetupFailed
+    | Preparing(PrepStage)
     | Ready
-    // A lifecycle operation holds the worktree, excluding every other.
-    | Busy
-    | Removing
+    | Failed
+    // A lifecycle operation holds the worktree. It carries whether the
+    // workspace was failed, the state the operation returns it to.
+    | Busy(bool)
+    // A removal holds the space; it carries the same.
+    | Removing(bool)
     | Removed
     // A move to the named machine is recorded here.
     | Moving(str)
     | Restoring
 
-  // What put an agent to sleep. None of these is the user's choice.
+  // What put an agent to sleep. Between-turn stops (being idle, making
+  // room, a turn that waits for a retry) keep their restore through `done`;
+  // the others end with the assignment (`ends_with_assignment`).
   type SleepReason =
     | SleptIdle
+    | MakingRoom
+    | TurnRetry
     | SleptBlocked
     | Protection
-    | MakingRoom
     | OutsideSignal
     | Shutdown
 
-  // What stopped an agent until `shoal resume`.
+  // What left an agent stopped until `shoal resume`.
   type StopCause =
+    // `shoal stop`, or a signal from the agent's own terminal.
     | UserStop
     | OwnExit
     | CrashSignal
     | SpaceRemoved
     | MovedAway
-    // `shoal done` cancelled the restore of an agent asleep for a block.
+    // `shoal done` cancelled the restore Shoal would have carried out.
     | WorkDone
+    | RestartFailed
+    // An agent of an earlier boot with no session to resume.
+    | Lost
+
+  // Who carries out a restore: the agent's waiting wrapper, or the daemon
+  // (`env IS NOT NULL` in the queue). `done` cancels the daemon's.
+  type Carrier = ByWrapper | ByDaemon
 
   type Agent =
     | NoAgent
-    | Queued
-    | Starting
+    | LaunchQueued
+    | LaunchStarting
     | LaunchFailed
+    | RestoreQueued(Carrier)
+    | RestoreStarting(Carrier)
     | Working
     | Waiting
     | Idle
@@ -51,23 +72,31 @@ module spaces {
     | Stopped(StopCause)
 
   // Done carries whether its completion requested cleanup.
-  type Work = Open | Blocked | Done(bool)
+  type Work = Open | Done(bool)
 
-  // Whether a removal runs, and whether the user asked for it.
-  type Removal = NotRemoving | Manual | Unattended
+  // What a running removal is for (`Removal` in lifecycle/policy.rs).
+  // Completion cleanup and the sweep under a completed ancestor are
+  // unattended; a parent's removal takes a child whatever keeps it.
+  type Removal = NotRemoving | Manual | Completed | UnderCompleted | ByParent
 
   type State = {
     presence: str -> (str -> Presence),
     agent: str -> Agent,
+    // The machine whose copy of the space the agent belongs to.
+    agentAt: str -> str,
     work: str -> Work,
+    blocked: str -> bool,
     held: str -> bool,
     waitingThread: str -> bool,
-    removal: str -> Removal,
-    // Whether the destination of the space's recorded move has imported it.
-    delivered: str -> bool,
-    // Whether its completion closed a thread that waited, which withdrawing
-    // the completion reopens.
+    // Whether completion, or removal, closed a thread that waited, which
+    // withdrawing the completion, or restoring the space, reopens.
     closedByDone: str -> bool,
+    closedByRemoval: str -> bool,
+    removal: str -> Removal,
+    // Whether the destination of the space's recorded move imported it.
+    delivered: str -> bool,
+    // A space restored at the top level because its parent was gone.
+    detached: str -> bool,
   }
 
   // ---- The world the model explores
@@ -80,36 +109,54 @@ module spaces {
   pure val CHATS = Set("lead")
 
   pure def isChat(s: str): bool = CHATS.contains(s)
-  pure def isRoot(s: str): bool = not(PARENT.keys().contains(s))
+  pure def hasParent(s: str): bool = PARENT.keys().contains(s)
   pure def children(s: str): Set[str] =
     PARENT.keys().filter(c => PARENT.get(c) == s)
   // Every space below `s`, for a tree two levels deep.
   pure def below(s: str): Set[str] =
     children(s).union(children(s).map(c => children(c)).flatten())
+  // Every space above `s`.
+  pure def above(s: str): Set[str] =
+    if (not(hasParent(s))) Set()
+    else if (not(hasParent(PARENT.get(s)))) Set(PARENT.get(s))
+    else Set(PARENT.get(s), PARENT.get(PARENT.get(s)))
 
   var st: State
 
   // ---- What each region's states mean
 
-  pure def isLive(p: Presence): bool = match p {
-    | Absent => false
-    | Removed => false
-    | _ => true
-  }
+  pure def isLive(p: Presence): bool = p != Absent and p != Removed
   pure def isMoving(p: Presence): bool = match p {
     | Moving(_) => true
     | _ => false
   }
-  // Live and not left behind by a move: where the space is now.
-  pure def isHere(p: Presence): bool = isLive(p) and not(isMoving(p))
-  // A space that takes commands and new work.
-  pure def isOpen(p: Presence): bool = p == Ready or p == Busy
-  // A removed space that a restore or an import may reopen.
+  pure def isBusy(p: Presence): bool = match p {
+    | Busy(_) => true
+    | _ => false
+  }
+  pure def isRemoving(p: Presence): bool = match p {
+    | Removing(_) => true
+    | _ => false
+  }
+  pure def isPreparing(p: Presence): bool = match p {
+    | Preparing(_) => true
+    | _ => false
+  }
   pure def canOpen(p: Presence): bool = p == Absent or p == Removed
 
   pure def runs(a: Agent): bool =
     a == Working or a == Waiting or a == Idle or a == Restarting or a == Unknown
-  pure def pending(a: Agent): bool = a == Queued or a == Starting
+  pure def isLaunch(a: Agent): bool =
+    a == LaunchQueued or a == LaunchStarting or a == LaunchFailed
+  pure def isStarting(a: Agent): bool = match a {
+    | LaunchStarting => true
+    | RestoreStarting(_) => true
+    | _ => false
+  }
+  pure def isQueuedRestore(a: Agent): bool = match a {
+    | RestoreQueued(_) => true
+    | _ => false
+  }
   pure def isAsleep(a: Agent): bool = match a {
     | Asleep(_) => true
     | _ => false
@@ -118,192 +165,268 @@ module spaces {
     | Stopped(_) => true
     | _ => false
   }
-  // An agent that has nothing of the space left to run.
+  // An agent that has nothing of the space left to run or start.
   pure def isDown(a: Agent): bool = a == NoAgent or isStopped(a)
-  pure def isDone(w: Work): bool = match w {
-    | Done(_) => true
-    | _ => false
-  }
+  // A saved agent a resume or an import brings back.
+  pure def isSaved(a: Agent): bool = isStopped(a) or isAsleep(a)
+  pure def carrierOf(r: SleepReason): Carrier =
+    if (r == SleptIdle or r == MakingRoom or r == TurnRetry) ByWrapper else ByDaemon
+  pure def isDone(w: Work): bool = w != Open
+  pure def unattended(r: Removal): bool = r == Completed or r == UnderCompleted
 
   def at(m: str, s: str): Presence = st.presence.get(m).get(s)
   def gone(s: str): bool = MACHINES.forall(m => not(isLive(at(m, s))))
-  def openOn(s: str): Set[str] = MACHINES.filter(m => isOpen(at(m, s)))
-  def isOpenAnywhere(s: str): bool = openOn(s) != Set()
   def agentOf(s: str): Agent = st.agent.get(s)
+  def home(s: str): Presence = at(st.agentAt.get(s), s)
 
-  // What keeps the space itself from completion cleanup, which stops a
-  // running agent through the removal path.
+  // Holds and threads take a ready workspace, or a chat no removal holds.
+  def takesClaimsAnywhere(s: str): bool = MACHINES.exists(m => at(m, s) == Ready)
+  // `done` and its undo take a ready workspace, or any chat whatever its
+  // removal (`require_ready_space`).
+  def takesCompletion(m: str, s: str): bool =
+    if (isChat(s)) isLive(at(m, s)) and not(isMoving(at(m, s))) and at(m, s) != Restoring
+    else at(m, s) == Ready
+  def takesCompletionAnywhere(s: str): bool = MACHINES.exists(m => takesCompletion(m, s))
+  // A space whose agent may register or restore: a removal or a move
+  // reserves it against both.
+  def takesAgents(s: str): bool = home(s) == Ready or isBusy(home(s))
+  // Where a parent takes a new or restored child: it exists and no removal
+  // or move holds it.
+  def takesChildren(m: str, p: str): bool =
+    isLive(at(m, p)) and not(isRemoving(at(m, p))) and not(isMoving(at(m, p)))
+
+  // What keeps a space from unattended removal (`keep_reason`), as far as
+  // the model goes: holds, threads that wait, and launches in the queue,
+  // failed ones included. A queued restore keeps nothing; the removal
+  // cancels it. Proposals, pushes, conversions and merge runs are left out.
   def ownKept(s: str): bool = or {
     st.held.get(s),
     st.waitingThread.get(s),
-    pending(agentOf(s)),
+    isLaunch(agentOf(s)),
   }
+
+  // A completion with cleanup that stands above `s` on machine `m`.
+  def completedAbove(m: str, s: str): bool =
+    above(s).exists(a => isLive(at(m, a)) and st.work.get(a) == Done(true))
 
   // ---- Updates of the state record
 
   def setPresence(m: str, s: str, p: Presence): str -> (str -> Presence) =
     st.presence.setBy(m, here => here.set(s, p))
   def setAgent(s: str, a: Agent): str -> Agent = st.agent.set(s, a)
-  def setWork(s: str, w: Work): str -> Work = st.work.set(s, w)
 
   // ---- Initial state
 
   action init = st' = {
     presence: MACHINES.mapBy(m => SPACES.mapBy(s => Absent)),
     agent: SPACES.mapBy(s => NoAgent),
+    agentAt: SPACES.mapBy(s => "m1"),
     work: SPACES.mapBy(s => Open),
+    blocked: SPACES.mapBy(s => false),
     held: SPACES.mapBy(s => false),
     waitingThread: SPACES.mapBy(s => false),
+    closedByDone: SPACES.mapBy(s => false),
+    closedByRemoval: SPACES.mapBy(s => false),
     removal: SPACES.mapBy(s => NotRemoving),
     delivered: SPACES.mapBy(s => false),
-    closedByDone: SPACES.mapBy(s => false),
+    detached: SPACES.mapBy(s => false),
   }
 
   // ---- Presence
 
-  // `shoal start` queues an agent; `shoal create` makes the space without one.
-  // A chat needs no setup.
-  action create(m: str, s: str, withAgent: bool): bool = all {
+  // `shoal start` queues a launch; `shoal create` makes the space without
+  // one. A new workspace's preparation may first wait for blockers. The
+  // parent may be in any state but held by a removal (creation.rs).
+  action create(m: str, s: str, withAgent: bool, waits: bool): bool = all {
     at(m, s) == Absent,
     gone(s),
-    isRoot(s) or isOpen(at(m, PARENT.get(s))),
+    not(hasParent(s)) or takesChildren(m, PARENT.get(s)),
     st' = { ...st,
-      presence: setPresence(m, s, if (isChat(s)) Ready else Preparing),
-      agent: setAgent(s, if (withAgent) Queued else NoAgent),
-      work: setWork(s, Open),
+      presence: setPresence(m, s,
+        if (isChat(s)) Ready else Preparing(if (waits) AwaitingBlockers else SettingUp)),
+      agent: setAgent(s, if (withAgent) LaunchQueued else NoAgent),
+      agentAt: st.agentAt.set(s, m),
     },
   }
 
+  action blockersLetPreparationGo(m: str, s: str): bool = all {
+    at(m, s) == Preparing(AwaitingBlockers),
+    st' = { ...st, presence: setPresence(m, s, Preparing(SettingUp)) },
+  }
+
   action setupEnds(m: str, s: str): bool = all {
-    at(m, s) == Preparing,
+    at(m, s) == Preparing(SettingUp),
     st' = { ...st, presence: setPresence(m, s, Ready) },
   }
 
   action setupFails(m: str, s: str): bool = all {
-    at(m, s) == Preparing,
-    st' = { ...st, presence: setPresence(m, s, SetupFailed) },
+    at(m, s) == Preparing(SettingUp),
+    st' = { ...st, presence: setPresence(m, s, Failed) },
   }
 
-  // `shoal setup`.
-  action retrySetup(m: str, s: str): bool = all {
-    at(m, s) == SetupFailed,
-    st' = { ...st, presence: setPresence(m, s, Preparing) },
+  // `shoal setup` runs again from ready or failed, with nothing else
+  // running there (`SetupWorkspace`).
+  action runSetup(m: str, s: str): bool = all {
+    not(isChat(s)),
+    at(m, s) == Ready or at(m, s) == Failed,
+    not(runs(agentOf(s))),
+    st' = { ...st, presence: setPresence(m, s, Preparing(SettingUp)) },
   }
 
-  // A stop, reconcile, return to a checkpoint or update reserves the worktree.
+  // A stop, reconcile, return to a checkpoint or update reserves a ready
+  // or failed worktree, and returns it to that state (reservation.rs).
   action reserve(m: str, s: str): bool = all {
     not(isChat(s)),
-    at(m, s) == Ready,
-    st' = { ...st, presence: setPresence(m, s, Busy) },
+    at(m, s) == Ready or at(m, s) == Failed,
+    st' = { ...st, presence: setPresence(m, s, Busy(at(m, s) == Failed)) },
   }
 
   action operationEnds(m: str, s: str): bool = all {
-    at(m, s) == Busy,
-    st' = { ...st, presence: setPresence(m, s, Ready) },
+    isBusy(at(m, s)),
+    st' = { ...st,
+      presence: setPresence(m, s, if (at(m, s) == Busy(true)) Failed else Ready),
+    },
   }
 
   // ---- Removal
 
-  // `shoal rm`, which removes the spaces below whatever keeps them.
-  action remove(m: str, s: str): bool = all {
-    Set(Preparing, SetupFailed, Ready).contains(at(m, s)),
-    st' = { ...st,
-      presence: setPresence(m, s, Removing),
-      removal: st.removal.set(s, Manual),
-    },
+  def startRemoval(m: str, s: str, why: Removal): State = { ...st,
+    presence: setPresence(m, s, Removing(at(m, s) == Failed)),
+    removal: st.removal.set(s, why),
   }
 
-  // Completion cleanup, once the grace period has run: nothing keeps the
-  // space or a space below it.
+  // `shoal rm` takes a ready or failed space, or a workspace whose setup
+  // never started.
+  action remove(m: str, s: str): bool = all {
+    Set(Ready, Failed, Preparing(AwaitingBlockers)).contains(at(m, s)),
+    st' = startRemoval(m, s, Manual),
+  }
+
+  // Completion cleanup checks only the space's own claims
+  // (`cleanup_completed`), not those of the spaces below.
   action cleanupDue(m: str, s: str): bool = all {
     at(m, s) == Ready,
     st.work.get(s) == Done(true),
     not(ownKept(s)),
-    below(s).forall(c => not(isLive(at(m, c))) or (not(ownKept(c)) and at(m, c) != Busy)),
-    st' = { ...st,
-      presence: setPresence(m, s, Removing),
-      removal: st.removal.set(s, Unattended),
-    },
+    st' = startRemoval(m, s, Completed),
   }
 
-  // A removal reaches a child, which waits for an operation that holds its
-  // worktree. An unattended removal takes no child that something keeps.
+  // The sweep under a completed ancestor removes a space with nothing
+  // below it and nothing that keeps it (`sweep_under_completed`).
+  def maySweepUnder(m: str, s: str): bool = and {
+    at(m, s) == Ready,
+    completedAbove(m, s),
+    not(ownKept(s)),
+    children(s).forall(c => gone(c)),
+  }
+
+  action underCompletedDue(m: str, s: str): bool = all {
+    maySweepUnder(m, s),
+    st' = startRemoval(m, s, UnderCompleted),
+  }
+
+  // Once a removal has stopped the space's own agent, it takes each child
+  // as `Removal::Parent`, whatever keeps it. A child in an operation or
+  // still preparing cannot go, which retains the parent.
   def mayCascade(m: str, c: str): bool = and {
-    not(isRoot(c)),
-    at(m, PARENT.get(c)) == Removing,
-    Set(Preparing, SetupFailed, Ready).contains(at(m, c)),
-    st.removal.get(PARENT.get(c)) == Manual or not(ownKept(c)),
+    hasParent(c),
+    isRemoving(at(m, PARENT.get(c))),
+    isDown(agentOf(PARENT.get(c))),
+    at(m, c) == Ready or at(m, c) == Failed,
   }
 
   action cascade(m: str, c: str): bool = all {
     mayCascade(m, c),
-    st' = { ...st,
-      presence: setPresence(m, c, Removing),
-      removal: st.removal.set(c, st.removal.get(PARENT.get(c))),
-    },
+    st' = startRemoval(m, c, ByParent),
   }
 
   // The removal path stops the space's executions, saving their sessions,
-  // and cancels a launch that has none.
+  // and cancels its queued launches and restores.
   action removalStopsAgent(m: str, s: str): bool = all {
-    at(m, s) == Removing,
+    isRemoving(at(m, s)),
+    st.agentAt.get(s) == m,
     not(isDown(agentOf(s))),
     val a = agentOf(s)
     st' = { ...st,
-      agent: setAgent(s, if (runs(a) or isAsleep(a)) Stopped(SpaceRemoved) else NoAgent),
+      agent: setAgent(s, if (isLaunch(a)) NoAgent else Stopped(SpaceRemoved)),
     },
   }
 
   // The space goes once its agent is down and every space below has gone.
-  // Its claims go with its record.
+  // An unattended removal checks its claims again at each stage, so one
+  // that appeared since retains the space. The removal record carries no
+  // completion or blockers, and closes the threads that wait.
   def mayEndRemoval(m: str, s: str): bool = and {
-    at(m, s) == Removing,
-    isDown(agentOf(s)),
+    isRemoving(at(m, s)),
+    st.agentAt.get(s) != m or isDown(agentOf(s)),
     below(s).forall(c => gone(c)),
+    not(unattended(st.removal.get(s))) or not(ownKept(s)),
   }
 
   action removalEnds(m: str, s: str): bool = all {
     mayEndRemoval(m, s),
     st' = { ...st,
       presence: setPresence(m, s, Removed),
+      work: st.work.set(s, Open),
+      blocked: st.blocked.set(s, false),
       held: st.held.set(s, false),
       waitingThread: st.waitingThread.set(s, false),
+      closedByRemoval: st.closedByRemoval.set(s,
+        st.closedByRemoval.get(s) or st.waitingThread.get(s)),
       closedByDone: st.closedByDone.set(s, false),
       removal: st.removal.set(s, NotRemoving),
     },
   }
 
-  // A failed removal, or a child that cannot go, retains the space.
-  action removalFails(m: str, s: str): bool = all {
-    at(m, s) == Removing,
+  // A failed removal returns the worktree to the state it replaced, or to
+  // Failed when it can no longer be ready. The agent it stopped stays so.
+  action removalFails(m: str, s: str, toFailed: bool): bool = all {
+    isRemoving(at(m, s)),
+    not(isChat(s)) or not(toFailed),
     st' = { ...st,
-      presence: setPresence(m, s, Ready),
+      presence: setPresence(m, s,
+        if (at(m, s) == Removing(true) or toFailed) Failed else Ready),
       removal: st.removal.set(s, NotRemoving),
     },
   }
 
-  // `shoal restore` reopens a removed space below its parent. Its agent
-  // waits for `shoal resume`.
+  // `shoal restore` reopens a removed space below its parent while the
+  // parent takes it, and else at the top level. The model leaves out
+  // scoped callers, whom a missing parent refuses.
   action restore(m: str, s: str): bool = all {
     at(m, s) == Removed,
     gone(s),
-    isRoot(s) or isOpen(at(m, PARENT.get(s))),
-    st' = { ...st, presence: setPresence(m, s, Restoring) },
+    st' = { ...st,
+      presence: setPresence(m, s, Restoring),
+      agentAt: st.agentAt.set(s, m),
+      detached: st.detached.set(s,
+        hasParent(s) and not(takesChildren(m, PARENT.get(s)))),
+    },
   }
 
-  action restoreEnds(m: str, s: str): bool = all {
+  // The reopened space gets its threads back. A workspace is set up again;
+  // its agents resume unless `--no-resume`.
+  action restoreEnds(m: str, s: str, resume: bool): bool = all {
     at(m, s) == Restoring,
-    st' = { ...st, presence: setPresence(m, s, Ready) },
+    st' = { ...st,
+      presence: setPresence(m, s, if (isChat(s)) Ready else Preparing(SettingUp)),
+      agent: if (resume and isSaved(agentOf(s))) setAgent(s, RestoreQueued(ByDaemon))
+        else st.agent,
+      waitingThread: st.waitingThread.set(s,
+        st.waitingThread.get(s) or st.closedByRemoval.get(s)),
+      closedByRemoval: st.closedByRemoval.set(s, false),
+    },
   }
 
-  // ---- Moves between machines
+  // ---- Moves between joined machines, which the hub settles
 
   // The model moves only a top-level space with nothing below it.
   action moveStarts(s: str, src: str, dst: str): bool = all {
     src != dst,
-    isRoot(s),
+    not(hasParent(s)) or st.detached.get(s),
     below(s).forall(c => gone(c)),
     at(src, s) == Ready,
+    st.agentAt.get(s) == src,
     canOpen(at(dst, s)),
     st' = { ...st,
       presence: setPresence(src, s, Moving(dst)),
@@ -311,75 +434,96 @@ module spaces {
     },
   }
 
-  // A move stops the space's agent before its package leaves. Once the
-  // destination has the space, the agent there is no longer the source's.
+  // A move stops the space's running agent before its package leaves, and
+  // cancels what waits in the queue. An asleep agent's saved work stays.
   def mayStopForMove(src: str, s: str): bool = and {
     isMoving(at(src, s)),
     not(st.delivered.get(s)),
     not(isDown(agentOf(s))),
+    not(isAsleep(agentOf(s))),
   }
 
   action moveStopsAgent(src: str, s: str): bool = all {
     mayStopForMove(src, s),
-    val a = agentOf(s)
     st' = { ...st,
-      agent: setAgent(s, if (runs(a) or isAsleep(a)) Stopped(MovedAway) else NoAgent),
+      agent: setAgent(s, if (isLaunch(agentOf(s))) NoAgent else Stopped(MovedAway)),
     },
   }
 
-  // The destination imports the package as a restore, and resumes the
-  // space's saved agent, whatever stopped it.
+  // The destination imports the package as a restore: the record carries
+  // no completion, and the import resumes every saved agent unless
+  // `--no-resume`.
   def mayImport(s: str, src: str, dst: str): bool = and {
     at(src, s) == Moving(dst),
     not(st.delivered.get(s)),
-    isDown(agentOf(s)),
+    isDown(agentOf(s)) or isAsleep(agentOf(s)),
     canOpen(at(dst, s)),
   }
 
-  action importArrives(s: str, src: str, dst: str): bool = all {
+  action importArrives(s: str, src: str, dst: str, resume: bool): bool = all {
     mayImport(s, src, dst),
     st' = { ...st,
       presence: setPresence(dst, s, Restoring),
-      agent: setAgent(s, if (isStopped(agentOf(s))) Queued else agentOf(s)),
+      agent: if (resume and isSaved(agentOf(s))) setAgent(s, RestoreQueued(ByDaemon))
+        else st.agent,
+      agentAt: st.agentAt.set(s, dst),
+      work: st.work.set(s, Open),
+      blocked: st.blocked.set(s, false),
       delivered: st.delivered.set(s, true),
     },
   }
 
-  // Once the package has arrived, the space ends where it was, whatever
-  // became of it there since.
+  // Once the hub settles that the package arrived, the space ends where it
+  // was, whatever became of it there since.
   action sourceEnds(s: str, src: str): bool = all {
     isMoving(at(src, s)),
     st.delivered.get(s),
     st' = { ...st, presence: setPresence(src, s, Removed) },
   }
 
-  // A move of which nothing left reopens the space where it was, and queues
-  // the restore of the agent it stopped.
+  // A source that changed since its checkpoint stays rather than losing
+  // the newer work, so the space exists on both machines.
+  action sourceStays(s: str, src: str): bool = all {
+    isMoving(at(src, s)),
+    st.delivered.get(s),
+    st' = { ...st, presence: setPresence(src, s, Ready) },
+  }
+
+  // A move of which nothing arrived reopens the space where it was, and
+  // queues the restores of the agents the move stopped (`stays_here`).
   action moveAborts(s: str, src: str): bool = all {
     isMoving(at(src, s)),
     not(st.delivered.get(s)),
     st' = { ...st,
       presence: setPresence(src, s, Ready),
-      agent: if (agentOf(s) == Stopped(MovedAway)) setAgent(s, Queued) else st.agent,
+      agent: if (agentOf(s) == Stopped(MovedAway)) setAgent(s, RestoreQueued(ByDaemon))
+        else st.agent,
     },
   }
 
   // ---- Agent
 
-  // The queue admits a launch or restore once the space is ready.
+  // The queue admits a launch or restore once the space takes agents. A
+  // launch into a failed workspace waits for its setup to be retried.
+  pure def admitted(a: Agent): Agent = match a {
+    | RestoreQueued(c) => RestoreStarting(c)
+    | _ => LaunchStarting
+  }
+
   action admit(s: str): bool = all {
-    agentOf(s) == Queued,
-    MACHINES.exists(m => at(m, s) == Ready),
-    st' = { ...st, agent: setAgent(s, Starting) },
+    takesAgents(s),
+    agentOf(s) == LaunchQueued or isQueuedRestore(agentOf(s)),
+    st' = { ...st, agent: setAgent(s, admitted(agentOf(s))) },
   }
 
   action registers(s: str): bool = all {
-    agentOf(s) == Starting,
+    takesAgents(s),
+    isStarting(agentOf(s)),
     st' = { ...st, agent: setAgent(s, Idle) },
   }
 
   action startFails(s: str): bool = all {
-    agentOf(s) == Starting,
+    agentOf(s) == LaunchStarting,
     st' = { ...st, agent: setAgent(s, LaunchFailed) },
   }
 
@@ -403,12 +547,15 @@ module spaces {
     st' = { ...st, agent: setAgent(s, Working) },
   }
 
-  // Shoal stops an idle agent between turns. A blocked space's agent sleeps
-  // until its blockers clear.
-  action sleepsBetweenTurns(s: str, reason: SleepReason): bool = all {
-    agentOf(s) == Idle,
-    reason == SleptIdle or reason == MakingRoom
-      or (reason == SleptBlocked and st.work.get(s) == Blocked),
+  // Shoal stops an idle agent between turns: for being idle, to make room,
+  // or, for a blocked space, until its blockers clear. A turn that hit a
+  // limit or an API error sleeps until Shoal retries it.
+  action sleeps(s: str, reason: SleepReason): bool = all {
+    or {
+      agentOf(s) == Idle and (reason == SleptIdle or reason == MakingRoom),
+      agentOf(s) == Idle and reason == SleptBlocked and st.blocked.get(s),
+      agentOf(s) == Working and reason == TurnRetry,
+    },
     st' = { ...st, agent: setAgent(s, Asleep(reason)) },
   }
 
@@ -419,47 +566,79 @@ module spaces {
     st' = { ...st, agent: setAgent(s, Asleep(reason)) },
   }
 
-  // What wakes an asleep agent arrives: an update, a message, recovered load,
-  // or for a blocked one the last blocker clearing.
-  // A done space's agent needs a resume that names the space, except after
-  // an idle sleep, which Shoal rather than the agent chose.
+  // What wakes an asleep agent arrives. The daemon queues its automatic
+  // restores only for ready workspaces and chats whose assignment is not
+  // done; a waiting wrapper's restore wakes on an update whatever the
+  // assignment. A blocked agent waits for its blockers to clear.
   def mayWake(s: str): bool = and {
+    takesAgents(s),
     match agentOf(s) {
       | Asleep(r) => and {
-          r != SleptBlocked or st.work.get(s) != Blocked,
-          r == SleptIdle or not(isDone(st.work.get(s))),
+          r != SleptBlocked or not(st.blocked.get(s)),
+          carrierOf(r) == ByWrapper or not(isDone(st.work.get(s))),
         }
       | _ => false
     },
-    isOpenAnywhere(s),
+  }
+
+  pure def woken(a: Agent): Agent = match a {
+    | Asleep(r) => RestoreQueued(carrierOf(r))
+    | _ => a
   }
 
   action wakes(s: str): bool = all {
     mayWake(s),
-    st' = { ...st, agent: setAgent(s, Queued) },
+    st' = { ...st, agent: setAgent(s, woken(agentOf(s))) },
   }
 
-  // `shoal stop` stops the spaces below first, and cancels a queued launch.
+  // `shoal stop` stops one space per request, refused while another
+  // lifecycle operation holds the workspace. It cancels waiting launches
+  // and restores; a starting entry belongs to its agent.
   action userStops(s: str): bool = all {
-    runs(agentOf(s)) or isAsleep(agentOf(s)) or pending(agentOf(s)),
-    below(s).forall(c => isDown(agentOf(c)) or agentOf(c) == LaunchFailed),
+    not(isBusy(home(s))),
+    runs(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchQueued
+      or isQueuedRestore(agentOf(s)),
     st' = { ...st,
-      agent: setAgent(s, if (pending(agentOf(s))) NoAgent else Stopped(UserStop)),
+      agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else Stopped(UserStop)),
     },
   }
 
   action exits(s: str, cause: StopCause): bool = all {
     Set(Working, Waiting, Idle).contains(agentOf(s)),
-    cause == OwnExit or cause == CrashSignal,
+    Set(OwnExit, CrashSignal, UserStop).contains(cause),
     st' = { ...st, agent: setAgent(s, Stopped(cause)) },
   }
 
-  // `shoal resume` names the space, so it says the work is not finished.
+  // Withdrawing a completion reopens the threads it closed.
+  def withdrawCompletion(s: str): State = { ...st,
+    work: st.work.set(s, Open),
+    waitingThread: st.waitingThread.set(s, st.waitingThread.get(s) or st.closedByDone.get(s)),
+    closedByDone: st.closedByDone.set(s, false),
+  }
+
+  // `shoal resume` refuses a failed workspace and one still preparing. It
+  // restores a saved agent, which says the work is not finished: it
+  // withdraws the completion where the space allows, and resumes anyway
+  // where it does not (`reopen_for_resume`). A failed launch queues again
+  // and keeps the completion.
+  def resumable(p: Presence): bool = and {
+    isLive(p),
+    p != Failed,
+    p != Restoring,
+    not(isPreparing(p)),
+    not(isRemoving(p)),
+    not(isMoving(p)),
+  }
+
   action userResumes(s: str): bool = all {
-    isStopped(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchFailed,
-    isOpenAnywhere(s),
-    val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
-    st' = { ...withdrawn, agent: setAgent(s, Queued) },
+    resumable(home(s)),
+    isSaved(agentOf(s)) or agentOf(s) == LaunchFailed,
+    if (agentOf(s) == LaunchFailed) st' = { ...st, agent: setAgent(s, LaunchQueued) }
+    else {
+      val withdrawn = if (isDone(st.work.get(s)) and takesCompletionAnywhere(s))
+        withdrawCompletion(s) else st
+      st' = { ...withdrawn, agent: setAgent(s, RestoreQueued(ByDaemon)) }
+    },
   }
 
   action restartBegins(s: str): bool = all {
@@ -469,76 +648,111 @@ module spaces {
 
   action restartEnds(s: str): bool = all {
     agentOf(s) == Restarting,
+    takesAgents(s),
     st' = { ...st, agent: setAgent(s, Idle) },
   }
 
-  // A daemon restart loses track of running agents, sends starting ones
-  // back to the queue and recovers interrupted operations.
-  action daemonRestarts(m: str): bool = all {
+  // A start that fails leaves the agent's record for `shoal resume`.
+  action restartFails(s: str): bool = all {
+    agentOf(s) == Restarting,
+    st' = { ...st, agent: setAgent(s, Stopped(RestartFailed)) },
+  }
+
+  // A daemon that crashes loses track of running agents. On the next start,
+  // every lifecycle operation it left in a workspace is failed, except a
+  // preparation that waits with nothing started (quarantine.rs); a chat,
+  // which has no worktree, stays. An automatic restore that was starting
+  // goes back to the queue; a launch's start goes on.
+  pure def quarantined(chat: bool, p: Presence): Presence =
+    if (chat) (if (isRemoving(p) or p == Restoring) Ready else p)
+    else match p {
+    | Preparing(stage) => if (stage == SettingUp) Failed else p
+    | Busy(_) => Failed
+    | Removing(_) => Failed
+    | Restoring => Failed
+    | _ => p
+  }
+
+  action daemonCrashes(m: str): bool = all {
     SPACES.exists(s => isLive(at(m, s))),
-    val here = SPACES.filter(s => isHere(at(m, s)))
     st' = { ...st,
-      presence: st.presence.setBy(m, p => p.keys().mapBy(s =>
-        if (p.get(s) == Busy) Ready else p.get(s))),
+      presence: st.presence.setBy(m, here => here.keys().mapBy(s => quarantined(isChat(s), here.get(s)))),
+      removal: st.removal.keys().mapBy(s =>
+        if (isRemoving(at(m, s))) NotRemoving else st.removal.get(s)),
       agent: st.agent.keys().mapBy(s =>
-        if (not(here.contains(s))) agentOf(s)
+        if (st.agentAt.get(s) != m) agentOf(s)
         else if (runs(agentOf(s))) Unknown
-        else if (agentOf(s) == Starting) Queued
+        else if (agentOf(s) == RestoreStarting(ByDaemon)) RestoreQueued(ByDaemon)
         else agentOf(s)),
     },
   }
 
-  action wrapperReattaches(s: str): bool = all {
+  // A reattaching wrapper keeps the turn its agent is in.
+  action wrapperReattaches(s: str, turn: Agent): bool = all {
     agentOf(s) == Unknown,
-    st' = { ...st, agent: setAgent(s, Idle) },
+    Set(Working, Waiting, Idle).contains(turn),
+    st' = { ...st, agent: setAgent(s, turn) },
   }
 
-  // The agent's processes ended with an earlier boot; it comes back as after
-  // a shutdown.
-  action earlierBoot(s: str): bool = all {
+  // An agent whose processes ended with an earlier boot comes back as after
+  // a shutdown, or waits for `shoal resume` without a session.
+  action earlierBoot(s: str, hasSession: bool): bool = all {
     agentOf(s) == Unknown,
-    st' = { ...st, agent: setAgent(s, Asleep(Shutdown)) },
+    st' = { ...st,
+      agent: setAgent(s, if (hasSession) Asleep(Shutdown) else Stopped(Lost)),
+    },
   }
 
   // ---- Work
 
+  // A space's agent records blockers whatever its state; a coordinator
+  // removes them.
   action blockerAdded(s: str): bool = all {
-    isOpenAnywhere(s),
-    st.work.get(s) == Open,
-    st' = { ...st, work: setWork(s, Blocked) },
+    not(gone(s)),
+    not(st.blocked.get(s)),
+    st' = { ...st, blocked: st.blocked.set(s, true) },
   }
 
   action blockersClear(s: str): bool = all {
-    st.work.get(s) == Blocked,
-    st' = { ...st, work: setWork(s, Open) },
+    st.blocked.get(s),
+    st' = { ...st, blocked: st.blocked.set(s, false) },
   }
 
-  // `shoal done` removes the blockers, cancels the restore that waited for
-  // them and closes the threads that wait. Another `done` may change the
-  // cleanup it requests; one that changes nothing fails.
-  action done(s: str, cleanup: bool): bool = all {
-    isOpenAnywhere(s),
-    st.work.get(s) != Done(cleanup),
-    val closes = st.waitingThread.get(s)
-    st' = { ...st,
-      work: setWork(s, Done(cleanup)),
-      agent: if (agentOf(s) == Asleep(SleptBlocked)) setAgent(s, Stopped(WorkDone)) else st.agent,
-      waitingThread: st.waitingThread.set(s, false),
-      closedByDone: st.closedByDone.set(s, st.closedByDone.get(s) or closes),
+  // `shoal done` removes the blockers, closes the threads that wait, and
+  // cancels the restores the daemon would carry out, with a restart under
+  // way. A repeat fails only when it would change nothing (`record_done`).
+  def mayMarkDone(s: str, cleanup: bool): bool = and {
+    takesCompletionAnywhere(s),
+    or {
+      st.work.get(s) != Done(cleanup),
+      st.waitingThread.get(s),
+      st.blocked.get(s),
     },
   }
 
-  // Withdrawing a completion reopens the threads it closed.
-  def withdrawCompletion(s: str): State = { ...st,
-    work: setWork(s, Open),
-    waitingThread: st.waitingThread.set(s, st.waitingThread.get(s) or st.closedByDone.get(s)),
-    closedByDone: st.closedByDone.set(s, false),
+  pure def cancelledByDone(a: Agent): bool = match a {
+    | RestoreQueued(c) => c == ByDaemon
+    | RestoreStarting(c) => c == ByDaemon
+    | Restarting => true
+    | Asleep(r) => carrierOf(r) == ByDaemon
+    | _ => false
   }
 
-  // Like `done`, its undo acts only on a space that takes commands, so it
-  // reopens no thread on a space being removed.
+  action done(s: str, cleanup: bool): bool = all {
+    mayMarkDone(s, cleanup),
+    st' = { ...st,
+      work: st.work.set(s, Done(cleanup)),
+      blocked: st.blocked.set(s, false),
+      agent: if (cancelledByDone(agentOf(s))) setAgent(s, Stopped(WorkDone)) else st.agent,
+      waitingThread: st.waitingThread.set(s, false),
+      closedByDone: st.closedByDone.set(s,
+        st.closedByDone.get(s) or st.waitingThread.get(s)),
+    },
+  }
+
+  // Its undo takes the same space (`DoneSpace`).
   action undoDone(s: str): bool = all {
-    isOpenAnywhere(s),
+    takesCompletionAnywhere(s),
     isDone(st.work.get(s)),
     st' = withdrawCompletion(s),
   }
@@ -546,7 +760,7 @@ module spaces {
   // ---- Claims that keep a space
 
   action hold(s: str): bool = all {
-    isOpenAnywhere(s),
+    takesClaimsAnywhere(s),
     not(st.held.get(s)),
     st' = { ...st, held: st.held.set(s, true) },
   }
@@ -558,7 +772,7 @@ module spaces {
   }
 
   action threadOpens(s: str): bool = all {
-    isOpenAnywhere(s),
+    takesClaimsAnywhere(s),
     not(st.waitingThread.get(s)),
     st' = { ...st, waitingThread: st.waitingThread.set(s, true) },
   }
@@ -574,28 +788,33 @@ module spaces {
     nondet s = SPACES.oneOf()
     nondet m = MACHINES.oneOf()
     nondet d = MACHINES.oneOf()
-    nondet withAgent = Set(true, false).oneOf()
-    nondet reason = Set(SleptIdle, SleptBlocked, Protection, MakingRoom, OutsideSignal).oneOf()
-    nondet cause = Set(OwnExit, CrashSignal).oneOf()
+    nondet flag = Set(true, false).oneOf()
+    nondet other = Set(true, false).oneOf()
+    nondet reason = Set(SleptIdle, MakingRoom, TurnRetry, SleptBlocked, Protection, OutsideSignal).oneOf()
+    nondet cause = Set(OwnExit, CrashSignal, UserStop).oneOf()
+    nondet turn = Set(Working, Waiting, Idle).oneOf()
     any {
-      create(m, s, withAgent),
+      create(m, s, flag, other),
+      blockersLetPreparationGo(m, s),
       setupEnds(m, s),
       setupFails(m, s),
-      retrySetup(m, s),
+      runSetup(m, s),
       reserve(m, s),
       operationEnds(m, s),
       remove(m, s),
       cleanupDue(m, s),
+      underCompletedDue(m, s),
       cascade(m, s),
       removalStopsAgent(m, s),
       removalEnds(m, s),
-      removalFails(m, s),
+      removalFails(m, s, flag),
       restore(m, s),
-      restoreEnds(m, s),
+      restoreEnds(m, s, flag),
       moveStarts(s, m, d),
       moveStopsAgent(m, s),
-      importArrives(s, m, d),
+      importArrives(s, m, d, flag),
       sourceEnds(s, m),
+      sourceStays(s, m),
       moveAborts(s, m),
       admit(s),
       registers(s),
@@ -604,7 +823,7 @@ module spaces {
       turnEnds(s),
       asksUser(s),
       userAnswers(s),
-      sleepsBetweenTurns(s, reason),
+      sleeps(s, reason),
       stopsFromOutside(s, reason),
       wakes(s),
       userStops(s),
@@ -612,12 +831,13 @@ module spaces {
       userResumes(s),
       restartBegins(s),
       restartEnds(s),
-      daemonRestarts(m),
-      wrapperReattaches(s),
-      earlierBoot(s),
+      restartFails(s),
+      daemonCrashes(m),
+      wrapperReattaches(s, turn),
+      earlierBoot(s, flag),
       blockerAdded(s),
       blockersClear(s),
-      done(s, withAgent),
+      done(s, flag),
       undoDone(s),
       hold(s),
       release(s),
@@ -628,245 +848,316 @@ module spaces {
 
   // ---- Rules that hold in every state
 
-  // A space is where it is on at most one machine. A move leaves it behind
-  // as `Moving` until the source ends it.
-  val oneMachine = SPACES.forall(s =>
-    MACHINES.filter(m => isHere(at(m, s))).size() <= 1)
+  // An agent runs only where its own copy of the space exists with its
+  // worktree set up: never while it prepares or reopens, and never after
+  // it is removed.
+  val agentRunsWhereItsSpaceIs = SPACES.forall(s =>
+    runs(agentOf(s)) implies
+      (isLive(home(s)) and home(s) != Restoring and not(isPreparing(home(s)))))
 
-  // An agent runs only where its space is open or being removed, or, before
-  // a move stops it, on the machine it moves away from.
-  val agentRunsWhereItsSpaceIs = SPACES.forall(s => runs(agentOf(s)) implies {
-    val here = MACHINES.filter(m => Set(Ready, Busy, Removing).contains(at(m, s)))
-    val leaving = MACHINES.filter(m => isMoving(at(m, s)))
-    here.size() == 1 or (here == Set() and leaving.size() == 1)
-  })
+  // An agent starts only in a live copy of its space.
+  val noStartOutsideItsSpace = SPACES.forall(s =>
+    isStarting(agentOf(s)) implies isLive(home(s)))
 
-  // An agent asleep for a block sleeps only while its work is open: `done`
-  // cancels the restore the block left.
-  val blockedSleepEndsWithTheWork = SPACES.forall(s =>
-    agentOf(s) == Asleep(SleptBlocked) implies not(isDone(st.work.get(s))))
-
-  // A removed space keeps no agent, queued, asleep or running, and no claim.
+  // A removed space keeps no agent that runs or waits to start, no claim and
+  // no completion.
   val goneSpaceKeepsNothing = SPACES.forall(s =>
     gone(s) implies and {
       isDown(agentOf(s)),
       not(st.held.get(s)),
       not(st.waitingThread.get(s)),
+      not(isDone(st.work.get(s))),
     })
 
-  // A child never outlives its parent.
+  // A child never outlives its parent, unless a restore opened it at the
+  // top level.
   val childNeverOutlivesParent = PARENT.keys().forall(c =>
-    gone(PARENT.get(c)) implies gone(c))
+    gone(PARENT.get(c)) implies (gone(c) or st.detached.get(c)))
 
-  // An unattended removal takes nothing that someone keeps.
-  val unattendedRemovalRespectsClaims = SPACES.forall(s =>
-    st.removal.get(s) == Unattended implies
-      not(st.held.get(s)) and not(st.waitingThread.get(s)))
-
-  // A chat has no worktree, so it has no setup and no worktree operation.
+  // A chat has no worktree, so it has no setup, failure or operation.
   val chatHasNoWorktreeStates = CHATS.forall(s => MACHINES.forall(m =>
-    not(Set(Preparing, SetupFailed, Busy).contains(at(m, s)))))
+    not(isPreparing(at(m, s)) or at(m, s) == Failed or isBusy(at(m, s)))))
 
   val invariants = and {
-    oneMachine,
     agentRunsWhereItsSpaceIs,
+    noStartOutsideItsSpace,
     goneSpaceKeepsNothing,
     childNeverOutlivesParent,
-    unattendedRemovalRespectsClaims,
     chatHasNoWorktreeStates,
-    blockedSleepEndsWithTheWork,
   }
 
   // ---- Scenarios
 
-  // A user's resume of a done space reopens its work.
-  run resumeReopensDoneWorkTest =
+  // A ready workspace on m1 with its agent idle.
+  action soloRuns = all {
+    st' = { ...st,
+      presence: setPresence("m1", "solo", Ready),
+      agent: setAgent("solo", Idle),
+      agentAt: st.agentAt.set("solo", "m1"),
+    },
+  }
+
+  // The lead chat and its workspace on m1, without agents.
+  action leadAndWork = all {
+    st' = { ...st,
+      presence: st.presence.setBy("m1", here => here.set("lead", Ready).set("work", Ready)),
+    },
+  }
+
+  run startRunsAnAgentTest =
     init
-      .then(create("m1", "solo", true))
+      .then(create("m1", "solo", true, false))
       .then(setupEnds("m1", "solo"))
       .then(admit("solo"))
       .then(registers("solo"))
+      .expect(agentOf("solo") == Idle and invariants)
+
+  // A user's resume of a done space's stopped agent reopens its work.
+  run resumeReopensDoneWorkTest =
+    init.then(soloRuns)
       .then(done("solo", false))
       .then(exits("solo", OwnExit))
       .then(userResumes("solo"))
-      .expect(st.work.get("solo") == Open and agentOf("solo") == Queued)
+      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(ByDaemon))
 
-  // Completion cleanup leaves a parent whose child someone holds.
-  run heldChildKeepsDoneParentTest =
+  // Retrying a failed launch says nothing of the work.
+  run resumeOfAFailedLaunchKeepsTheCompletionTest =
     init
-      .then(create("m1", "lead", false))
-      .then(create("m1", "work", false))
-      .then(setupEnds("m1", "work"))
-      .then(hold("work"))
-      .then(done("lead", true))
-      .then(cleanupDue("m1", "lead").fail())
-
-  // A hold placed while the parent's unattended removal runs keeps the
-  // child, and the parent's removal fails instead of ending.
-  run holdDuringCleanupRetainsParentTest =
-    init
-      .then(create("m1", "lead", false))
-      .then(create("m1", "work", false))
-      .then(setupEnds("m1", "work"))
-      .then(done("lead", true))
-      .then(cleanupDue("m1", "lead"))
-      .then(hold("work"))
-      .expect(not(mayCascade("m1", "work")) and not(mayEndRemoval("m1", "lead")))
-      .then(removalFails("m1", "lead"))
-      .expect(at("m1", "lead") == Ready and at("m1", "work") == Ready)
-
-  // A manual removal takes a held child.
-  run manualRemovalTakesHeldChildTest =
-    init
-      .then(create("m1", "lead", false))
-      .then(create("m1", "work", false))
-      .then(setupEnds("m1", "work"))
-      .then(hold("work"))
-      .then(remove("m1", "lead"))
-      .then(cascade("m1", "work"))
-      .then(removalEnds("m1", "work"))
-      .then(removalEnds("m1", "lead"))
-      .expect(gone("lead") and gone("work") and not(st.held.get("work")))
-
-  // A move ends the space on its source once the destination has it, and
-  // resumes its agent there.
-  run moveEndsTheSourceTest =
-    init
-      .then(create("m1", "solo", true))
+      .then(create("m1", "solo", true, false))
       .then(setupEnds("m1", "solo"))
       .then(admit("solo"))
-      .then(registers("solo"))
-      .then(moveStarts("solo", "m1", "m2"))
-      .expect(not(mayImport("solo", "m1", "m2")))
-      .then(moveStopsAgent("m1", "solo"))
-      .then(importArrives("solo", "m1", "m2"))
-      .then(sourceEnds("solo", "m1"))
-      .then(restoreEnds("m2", "solo"))
-      .then(admit("solo"))
-      .expect(at("m1", "solo") == Removed and at("m2", "solo") == Ready
-        and agentOf("solo") == Starting)
-
-  // The destination may resume the agent before the source ends the space.
-  run agentResumesBeforeTheSourceEndsTest =
-    init
-      .then(create("m1", "solo", true))
-      .then(setupEnds("m1", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
-      .then(moveStarts("solo", "m1", "m2"))
-      .then(moveStopsAgent("m1", "solo"))
-      .then(importArrives("solo", "m1", "m2"))
-      .then(restoreEnds("m2", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
-      .expect(isMoving(at("m1", "solo")) and agentOf("solo") == Idle and invariants
-        and not(mayStopForMove("m1", "solo")))
-
-  // A move whose import took nothing restores the agent where it was.
-  run abortedMoveRestoresTheAgentTest =
-    init
-      .then(create("m1", "solo", true))
-      .then(setupEnds("m1", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
-      .then(moveStarts("solo", "m1", "m2"))
-      .then(moveStopsAgent("m1", "solo"))
-      .then(moveAborts("solo", "m1"))
-      .expect(at("m1", "solo") == Ready and agentOf("solo") == Queued)
-
-  // Completing a blocked space cancels its agent's restore, so clearing the
-  // blockers cannot wake it.
-  run doneCancelsTheBlockedRestoreTest =
-    init
-      .then(create("m1", "solo", true))
-      .then(setupEnds("m1", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
-      .then(blockerAdded("solo"))
-      .then(sleepsBetweenTurns("solo", SleptBlocked))
+      .then(startFails("solo"))
       .then(done("solo", false))
-      .expect(agentOf("solo") == Stopped(WorkDone) and invariants)
+      .then(userResumes("solo"))
+      .expect(st.work.get("solo") == Done(false) and agentOf("solo") == LaunchQueued)
 
-  // Completion cleanup stops a running agent instead of waiting for it.
-  run cleanupStopsARunningAgentTest =
-    init
-      .then(create("m1", "solo", true))
-      .then(setupEnds("m1", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
-      .then(done("solo", true))
-      .then(cleanupDue("m1", "solo"))
-      .then(removalStopsAgent("m1", "solo"))
-      .then(removalEnds("m1", "solo"))
-      .expect(gone("solo") and agentOf("solo") == Stopped(SpaceRemoved))
+  // A resume while an operation holds the workspace restores the agent and
+  // keeps the completion it cannot withdraw.
+  run resumeDuringAnOperationKeepsTheCompletionTest =
+    init.then(soloRuns)
+      .then(done("solo", false))
+      .then(exits("solo", OwnExit))
+      .then(reserve("m1", "solo"))
+      .then(userResumes("solo"))
+      .expect(st.work.get("solo") == Done(false) and agentOf("solo") == RestoreQueued(ByDaemon))
 
-  // The import resumes an agent the user stopped before the move.
-  run importResumesAStoppedAgentTest =
-    init
-      .then(create("m1", "solo", true))
-      .then(setupEnds("m1", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
-      .then(userStops("solo"))
-      .then(moveStarts("solo", "m1", "m2"))
-      .then(importArrives("solo", "m1", "m2"))
-      .expect(agentOf("solo") == Queued)
-
-  // A delivered move ends the source even after the destination removed the
-  // space, and cannot reopen the source.
-  run deliveredMoveEndsTheSourceTest =
-    init
-      .then(create("m1", "solo", false))
-      .then(setupEnds("m1", "solo"))
-      .then(moveStarts("solo", "m1", "m2"))
-      .then(importArrives("solo", "m1", "m2"))
-      .then(restoreEnds("m2", "solo"))
-      .then(remove("m2", "solo"))
-      .then(removalEnds("m2", "solo"))
-      .then(sourceEnds("solo", "m1"))
-      .expect(gone("solo"))
-
-  // Completing the work keeps a protection stop's restore from waking the
-  // agent; an idle sleep's still wakes it.
-  run doneHoldsBackAProtectionRestoreTest =
-    init
-      .then(create("m1", "solo", true))
-      .then(setupEnds("m1", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
+  // `done` cancels a restore the daemon queued, so the done work does not
+  // start again.
+  run doneCancelsAQueuedRestoreTest =
+    init.then(soloRuns)
       .then(stopsFromOutside("solo", Protection))
+      .then(wakes("solo"))
       .then(done("solo", false))
+      .expect(agentOf("solo") == Stopped(WorkDone))
+
+  // `done` cancels the restore a block left.
+  run doneCancelsTheBlockedRestoreTest =
+    init.then(soloRuns)
+      .then(blockerAdded("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == Stopped(WorkDone) and not(st.blocked.get("solo")))
+
+  // A done space's agent may still record a blocker and sleep for it
+  // (`set_progress` checks no completion). The daemon queues no automatic
+  // restore for done work, so clearing the blocker leaves it asleep.
+  run blockedAfterDoneWaitsForAResumeTest =
+    init.then(soloRuns)
+      .then(done("solo", false))
+      .then(blockerAdded("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .then(blockersClear("solo"))
+      .expect(not(mayWake("solo")) and agentOf("solo") == Asleep(SleptBlocked))
+
+  // A protection stop after `done` waits for a resume.
+  run doneHoldsBackAProtectionRestoreTest =
+    init.then(soloRuns)
+      .then(done("solo", false))
+      .then(stopsFromOutside("solo", Protection))
       .expect(not(mayWake("solo")))
 
-  run doneLetsAnIdleSleepWakeTest =
-    init
-      .then(create("m1", "solo", true))
-      .then(setupEnds("m1", "solo"))
-      .then(admit("solo"))
-      .then(registers("solo"))
-      .then(sleepsBetweenTurns("solo", SleptIdle))
+  // A between-turns stop keeps its restore through `done`.
+  run doneLetsABetweenTurnsSleepWakeTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", MakingRoom))
       .then(done("solo", false))
       .then(wakes("solo"))
-      .expect(agentOf("solo") == Queued)
+      .expect(agentOf("solo") == RestoreQueued(ByWrapper))
 
-  // Completion closes a waiting thread, so cleanup may go ahead, and
-  // withdrawing the completion reopens it.
+  // Completion closes a waiting thread, and withdrawing it reopens it.
   run doneClosesWaitingThreadsTest =
-    init
-      .then(create("m1", "solo", false))
-      .then(setupEnds("m1", "solo"))
+    init.then(soloRuns)
       .then(threadOpens("solo"))
       .then(done("solo", true))
       .expect(not(st.waitingThread.get("solo")) and not(ownKept("solo")))
       .then(undoDone("solo"))
       .expect(st.waitingThread.get("solo"))
 
-  // Another completion may request cleanup the first did not.
-  run doneChangesItsCleanupTest =
-    init
-      .then(create("m1", "solo", false))
-      .then(setupEnds("m1", "solo"))
+  // A repeated completion closes a thread opened since.
+  run repeatedDoneClosesANewThreadTest =
+    init.then(soloRuns)
       .then(done("solo", false))
+      .then(threadOpens("solo"))
+      .then(done("solo", false))
+      .expect(not(st.waitingThread.get("solo")))
+
+  // Another completion may change the cleanup it requests; an identical
+  // one fails.
+  run doneChangesItsCleanupTest =
+    init.then(soloRuns)
+      .then(done("solo", false))
+      .expect(not(mayMarkDone("solo", false)))
       .then(done("solo", true))
       .expect(st.work.get("solo") == Done(true))
+
+  // Completion cleanup stops a running agent instead of waiting for it.
+  run cleanupStopsARunningAgentTest =
+    init.then(soloRuns)
+      .then(done("solo", true))
+      .then(cleanupDue("m1", "solo"))
+      .then(removalStopsAgent("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .expect(gone("solo") and agentOf("solo") == Stopped(SpaceRemoved))
+
+  // A chat's undo during its unattended removal reopens a thread, which
+  // retains the chat.
+  run claimDuringCleanupRetainsTheSpaceTest =
+    init.then(leadAndWork)
+      .then(threadOpens("lead"))
+      .then(done("lead", true))
+      .then(cleanupDue("m1", "lead"))
+      .then(undoDone("lead"))
+      .expect(st.waitingThread.get("lead") and not(mayEndRemoval("m1", "lead")))
+
+  // The sweep under a completed parent leaves a held child.
+  run heldChildStaysUnderADoneParentTest =
+    init.then(leadAndWork)
+      .then(hold("work"))
+      .then(done("lead", true))
+      .expect(not(maySweepUnder("m1", "work")))
+
+  // The parent's own completion cleanup takes its children whatever keeps
+  // them, as every parent's removal does (`Removal::of_child`).
+  run parentCleanupTakesAHeldChildTest =
+    init.then(leadAndWork)
+      .then(hold("work"))
+      .then(done("lead", true))
+      .then(cleanupDue("m1", "lead"))
+      .then(cascade("m1", "work"))
+      .then(removalEnds("m1", "work"))
+      .then(removalEnds("m1", "lead"))
+      .expect(gone("lead") and gone("work"))
+
+  // A child in an operation cannot go, which retains its parent.
+  run busyChildRetainsItsParentTest =
+    init.then(leadAndWork)
+      .then(reserve("m1", "work"))
+      .then(remove("m1", "lead"))
+      .expect(not(mayCascade("m1", "work")) and not(mayEndRemoval("m1", "lead")))
+      .then(removalFails("m1", "lead", false))
+      .expect(at("m1", "lead") == Ready)
+
+  // A restored space reopens without its completion, with the threads its
+  // removal closed, and is set up again.
+  run restoreReopensWithoutTheCompletionTest =
+    init.then(soloRuns)
+      .then(threadOpens("solo"))
+      .then(done("solo", false))
+      .then(undoDone("solo"))
+      .then(done("solo", true))
+      .then(threadOpens("solo"))
+      .then(remove("m1", "solo"))
+      .then(removalStopsAgent("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .then(restore("m1", "solo"))
+      .then(restoreEnds("m1", "solo", true))
+      .expect(and {
+        st.work.get("solo") == Open,
+        st.waitingThread.get("solo"),
+        at("m1", "solo") == Preparing(SettingUp),
+        agentOf("solo") == RestoreQueued(ByDaemon),
+      })
+
+  // A daemon crash fails the operation it left, while the agent's wrapper
+  // may still run.
+  run crashFailsTheOperationTest =
+    init.then(soloRuns)
+      .then(reserve("m1", "solo"))
+      .then(daemonCrashes("m1"))
+      .expect(at("m1", "solo") == Failed and agentOf("solo") == Unknown and invariants)
+
+  // `shoal stop` cancels a waiting launch.
+  run stopCancelsAWaitingLaunchTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(userStops("solo"))
+      .expect(agentOf("solo") == NoAgent)
+
+  // A move ends the space on its source once the destination has it, and
+  // the destination may resume the agent first.
+  run moveEndsTheSourceTest =
+    init.then(soloRuns)
+      .then(moveStarts("solo", "m1", "m2"))
+      .expect(not(mayImport("solo", "m1", "m2")))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(importArrives("solo", "m1", "m2", true))
+      .then(restoreEnds("m2", "solo", true))
+      .then(setupEnds("m2", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .expect(isMoving(at("m1", "solo")) and agentOf("solo") == Idle
+        and not(mayStopForMove("m1", "solo")))
+      .then(sourceEnds("solo", "m1"))
+      .expect(at("m1", "solo") == Removed and at("m2", "solo") == Ready)
+
+  // The import resumes an agent the user stopped before the move.
+  run importResumesAStoppedAgentTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2", true))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // A move whose import took nothing restores the agents it stopped where
+  // they were, and leaves an asleep agent asleep.
+  run abortedMoveRestoresTheAgentTest =
+    init.then(soloRuns)
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(moveAborts("solo", "m1"))
+      .expect(at("m1", "solo") == Ready and agentOf("solo") == RestoreQueued(ByDaemon))
+
+  run abortedMoveLeavesAnAsleepAgentTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(moveStarts("solo", "m1", "m2"))
+      .expect(not(mayStopForMove("m1", "solo")))
+      .then(moveAborts("solo", "m1"))
+      .expect(agentOf("solo") == Asleep(SleptIdle))
+
+  // A delivered move ends the source even after the destination removed the
+  // space.
+  run deliveredMoveEndsTheSourceTest =
+    init
+      .then(create("m1", "solo", false, false))
+      .then(setupEnds("m1", "solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2", false))
+      .then(restoreEnds("m2", "solo", false))
+      .then(setupEnds("m2", "solo"))
+      .then(remove("m2", "solo"))
+      .then(removalEnds("m2", "solo"))
+      .then(sourceEnds("solo", "m1"))
+      .expect(gone("solo"))
+
+  // A source that changed since its checkpoint stays as a second copy.
+  run changedSourceStaysAsASecondCopyTest =
+    init
+      .then(create("m1", "solo", false, false))
+      .then(setupEnds("m1", "solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2", false))
+      .then(sourceStays("solo", "m1"))
+      .expect(at("m1", "solo") == Ready and at("m2", "solo") == Restoring)
 }
