@@ -4,7 +4,7 @@
 use anyhow::{Context as _, Result, ensure};
 use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::threads::{Side, Thread};
+use shoal_protocol::threads::{Holder, Sender, Side, Thread};
 use shoal_store::Write;
 
 use super::records;
@@ -63,4 +63,43 @@ pub(crate) fn ensure_receives<'a>(
         );
     }
     Ok(())
+}
+
+/// Who took each side of a thread when a caller checked the side it acts
+/// from.
+#[derive(Debug, Clone)]
+pub(super) struct Seen {
+    holder: Holder,
+    opener: (Sender, Option<SpaceId>),
+}
+
+impl Seen {
+    pub(super) fn of(thread: &Thread) -> Self {
+        Self {
+            holder: thread.holder.clone(),
+            opener: opener(thread),
+        }
+    }
+}
+
+/// Refuse `thread` once its `side` went to another party than `seen`
+/// names.
+pub(super) fn ensure_side_kept(thread: &Thread, side: Side, seen: &Seen) -> Result<()> {
+    match side {
+        Side::Holder => records::ensure_held_by(thread, &seen.holder),
+        Side::Opener => {
+            ensure!(
+                opener(thread) == seen.opener,
+                "{} opens thread {} now; act on it again if it is still yours",
+                thread.party(Side::Opener),
+                thread.number
+            );
+            Ok(())
+        }
+    }
+}
+
+/// Who opens `thread`.
+fn opener(thread: &Thread) -> (Sender, Option<SpaceId>) {
+    (thread.opener, thread.opener_id().cloned())
 }

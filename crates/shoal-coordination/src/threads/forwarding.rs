@@ -13,6 +13,7 @@ use super::{
     delivery::{self, Delivered, Party, Texts},
     ensure_open,
     posting::Poster,
+    rechecks::{self, Seen},
     records::{self, NewRecord},
 };
 use crate::{daemon::Records, scope::Caller};
@@ -26,7 +27,7 @@ struct Successor {
 }
 
 /// A forward to record: who gives which side's role to whom, with what
-/// note, whether the forwarder unlinks, and who opened the thread when the
+/// note, whether the forwarder unlinks, and who took each side when the
 /// forwarder's side was checked.
 struct Forward {
     poster: Poster,
@@ -34,7 +35,7 @@ struct Forward {
     successor: Successor,
     note: String,
     unlink: bool,
-    opener: (Sender, Option<SpaceId>),
+    seen: Seen,
 }
 
 impl Forward {
@@ -49,7 +50,7 @@ impl Forward {
     ) -> Result<(Thread, Delivered)> {
         let before = records::reread(tx, id)?;
         ensure_open(&before)?;
-        self.ensure_still_party(&before)?;
+        rechecks::ensure_side_kept(&before, self.side, &self.seen)?;
         let post = NewPost {
             text: self.note.clone(),
             ..NewPost::default()
@@ -73,23 +74,6 @@ impl Forward {
         let mut delivered = Delivered::default();
         self.tell(tx, outside, &before, &thread, &mut delivered)?;
         Ok((thread, delivered))
-    }
-
-    /// Refuse `thread` once its forwarder's side went to another party
-    /// meanwhile.
-    fn ensure_still_party(&self, thread: &Thread) -> Result<()> {
-        match self.side {
-            Side::Holder => records::ensure_held_by(thread, &self.poster.seen),
-            Side::Opener => {
-                ensure!(
-                    (thread.opener, thread.opener_id().cloned()) == self.opener,
-                    "{} opens thread {} now; act on it again if it is still yours",
-                    thread.party(Side::Opener),
-                    thread.number
-                );
-                Ok(())
-            }
-        }
     }
 
     /// Give the forwarder's role in the thread, as it was `before`, to the
@@ -225,7 +209,7 @@ impl Coordination {
             successor,
             note,
             unlink,
-            opener: (thread.opener, thread.opener_id().cloned()),
+            seen: Seen::of(&thread),
         };
         let (id, outside) = (thread.id, self.records.clone());
         let (thread, delivered) = (self.store)

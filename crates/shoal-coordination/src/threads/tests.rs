@@ -6,8 +6,8 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     surfaces::Surface,
     threads::{
-        Answer, NewPost, Outcome, OutcomeKind, Resolving, Sender, Side, Thread, ThreadKind,
-        ThreadNumber,
+        Answer, NewPost, Outcome, OutcomeKind, Resolution, Resolving, Sender, Side, Thread,
+        ThreadKind, ThreadNumber,
     },
 };
 
@@ -606,6 +606,59 @@ async fn the_opener_resolves_its_thread_and_takes_back_an_unread_notice() {
             .unwrap(),
         1
     );
+}
+
+#[tokio::test]
+async fn a_resolution_by_an_opener_whose_role_went_up_meanwhile_is_refused() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let below = fixture.workspace("below", Some(&tree.child.id)).await;
+    let child = caller(&tree.child);
+    let seen = open(fixture, Some(&child), Some(&below)).await;
+    send(fixture, Some(&child), &seen, "Which port?").await;
+    // The child checked it opens the thread, and passed the role up
+    // before its resolution was recorded.
+    forward(fixture, Some(&child), &seen, None).await.unwrap();
+    let resolution = Resolution {
+        outcome: Outcome::Withdrawn { reason: None },
+        by: Sender::Space,
+        by_space: Some(tree.child.id.clone()),
+        resolved_at: crate::time::UnixTime::now(),
+    };
+    let by = tree.child.name.to_string();
+    let recorded =
+        (fixture.coordination).record_resolution(&seen, Side::Opener, Some(resolution), by);
+    let refused = recorded.await.unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("opens thread"),
+        "{refused:#}"
+    );
+    let thread = fixture.coordination.thread_by_id(seen.id).await.unwrap();
+    assert!(thread.unwrap().is_open());
+}
+
+#[tokio::test]
+async fn an_undo_that_finds_its_thread_reopened_meanwhile_tells_no_one_again() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let child = caller(&tree.child);
+    let thread = open(fixture, Some(&child), None).await;
+    send(fixture, Some(&child), &thread, "Postgres or SQLite?").await;
+    let seen = resolve(fixture, Some(&child), full(&thread)).await.unwrap();
+    let reopen = (fixture.coordination).resolve_thread(
+        &**fixture,
+        Some(&child),
+        full(&thread),
+        Resolving::default(),
+    );
+    let reopened = reopen.await.unwrap();
+    let told = alerts(fixture, &tree.parent).await;
+    let by = tree.child.name.to_string();
+    let recorded = (fixture.coordination).record_resolution(&seen, Side::Opener, None, by);
+    let (again, _) = recorded.await.unwrap();
+    assert!(again.is_open());
+    assert_eq!(again.posts.len(), reopened.posts.len());
+    assert_eq!(alerts(fixture, &tree.parent).await, told);
 }
 
 /// A post asking `text` with the surface `--choice` builds for `choices`.

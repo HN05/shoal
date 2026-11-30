@@ -10,6 +10,7 @@ use shoal_store::Write;
 
 use super::{
     delivery::{self, Delivered, Party, Texts},
+    rechecks::{self, Seen},
     records,
 };
 use crate::scope::Caller;
@@ -67,17 +68,24 @@ impl Coordination {
     }
 
     /// Record `resolution` on `thread`, or reopen it without one, and tell
-    /// the side across from `side`, which `by` resolved it for.
-    async fn record_resolution(
+    /// the side across from `side`, which `by` resolved it for. The side
+    /// must still be the party it was in `thread`; a thread reopened
+    /// meanwhile stays as it is.
+    pub(super) async fn record_resolution(
         &self,
         thread: &Thread,
         side: Side,
         resolution: Option<Resolution>,
         by: String,
     ) -> Result<(Thread, Delivered)> {
-        let (id, outside) = (thread.id, self.records.clone());
+        let (id, outside, seen) = (thread.id, self.records.clone(), Seen::of(thread));
         self.store
             .write(move |tx| {
+                let current = records::reread(tx, id)?;
+                rechecks::ensure_side_kept(&current, side, &seen)?;
+                if resolution.is_none() && current.is_open() {
+                    return Ok((current, Delivered::default()));
+                }
                 records::set_resolution(tx, id, resolution.as_ref())?;
                 let thread = records::reread(tx, id)?;
                 // A reopened thread that waits keeps the space that opened
