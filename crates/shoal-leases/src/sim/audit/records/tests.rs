@@ -33,9 +33,9 @@ fn a_clean_request_round_trips_through_its_columns_and_record() -> Result<()> {
     let mut db = shoal_store::test_support::migrated()?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut audit = clean_request("A", "default");
-    save(db, &audit)?;
+    insert(db, &audit)?;
     (audit.status, audit.attempts) = (CleanRequestStatus::Busy, 2);
-    save(db, &audit)?;
+    record(db, &audit)?;
 
     let found = find(db, &audit.request.request_id)?.expect("the saved request");
     assert_eq!(serde_json::to_value(&found)?, serde_json::to_value(&audit)?);
@@ -58,7 +58,7 @@ fn history_lists_a_workspace_s_requests_newest_first() -> Result<()> {
     let mut db = shoal_store::test_support::migrated()?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     for (workspace, name) in [("A", "first"), ("B", "other"), ("A", "second")] {
-        save(db, &clean_request(workspace, name))?;
+        insert(db, &clean_request(workspace, name))?;
     }
     let names = |entries: Vec<AuditEntry>| -> Vec<String> {
         entries
@@ -82,8 +82,8 @@ fn interrupting_marks_only_requests_in_progress() -> Result<()> {
     let mut busy = clean_request("A", "busy");
     busy.status = CleanRequestStatus::Busy;
     let running = clean_request("A", "running");
-    save(db, &busy)?;
-    save(db, &running)?;
+    insert(db, &busy)?;
+    insert(db, &running)?;
     interrupt(db)?;
     let status = |audit: &CleanRequest| -> Result<CleanRequestStatus> {
         Ok(find(db, &audit.request.request_id)?.expect("saved").status)
@@ -91,6 +91,61 @@ fn interrupting_marks_only_requests_in_progress() -> Result<()> {
     assert_eq!(status(&busy)?, CleanRequestStatus::Busy);
     assert_eq!(status(&running)?, CleanRequestStatus::Interrupted);
     Ok(())
+}
+
+#[test]
+fn only_a_busy_request_begins_another_attempt() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let mut busy = clean_request("A", "busy");
+    busy.status = CleanRequestStatus::Busy;
+    insert(db, &busy)?;
+
+    let retried = begin(db, clean_request_like(&busy))?;
+    assert_eq!(
+        (retried.status, retried.attempts),
+        (CleanRequestStatus::Requested, 2)
+    );
+    // The attempt it began is in progress when the same request comes again.
+    let error = begin(db, clean_request_like(&busy))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("is requested"), "{error}");
+    let found = find(db, &busy.request.request_id)?.expect("the request");
+    assert_eq!(
+        (found.status, found.attempts),
+        (CleanRequestStatus::Requested, 2)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_request_interrupted_since_its_attempt_began_records_nothing_more() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let mut audit = begin(db, clean_request("A", "default"))?;
+    interrupt(db)?;
+
+    audit.erase_completed = true;
+    let error = record(db, &audit).unwrap_err().to_string();
+    assert!(error.contains("is interrupted"), "{error}");
+    audit.status = CleanRequestStatus::Acquired;
+    let error = record(db, &audit).unwrap_err().to_string();
+    assert!(error.contains("is interrupted"), "{error}");
+    let found = find(db, &audit.request.request_id)?.expect("the request");
+    assert_eq!(found.status, CleanRequestStatus::Interrupted);
+    assert!(!found.erase_completed);
+    Ok(())
+}
+
+/// A new attempt of the request `audit` records, as a caller makes it.
+fn clean_request_like(audit: &CleanRequest) -> CleanRequest {
+    CleanRequest {
+        status: CleanRequestStatus::Requested,
+        attempts: 1,
+        error: None,
+        ..audit.clone()
+    }
 }
 
 /// Clean requests as their rows keep them, which take every part of their

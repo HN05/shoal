@@ -1,7 +1,7 @@
 //! The rows of `simulator_clean_requests`: a clean request's ID, workspace
 //! and status in columns, which queries read, and its other fields in its
 //! record.
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -11,11 +11,21 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::Write;
 use shoal_store::records::Json;
+use shoal_store::transitions::Transition;
 
 use super::{AuditEntry, CleanAction, CleanRequest, CleanRequestStatus, EvictedDevice, SimRequest};
 use crate::time::UnixTime;
 
 const COLUMNS: &str = "id,request_id,workspace_id,status,record";
+
+shoal_store::lifecycle! {
+    /// Where a clean request stands. A new request is recorded `requested`.
+    pub CleanRequestLifecycle(CleanRequestStatus) in simulator_clean_requests.status
+        by request_id: String {
+        Requested => Acquired, Busy, Failed, Interrupted;
+        Busy => Requested;
+    }
+}
 
 shoal_store::stored_record! {
     /// A clean request, as its row keeps it beside its ID, workspace and
@@ -136,10 +146,80 @@ fn decoded(id: i64, row: &Row<'_>) -> Result<AuditEntry> {
     Ok(AuditEntry { id, request })
 }
 
-/// Record `audit`, in place of the row of its request ID.
-pub fn save(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
+/// Record the new clean request `audit`, or begin its request's next
+/// attempt when an earlier attempt left it busy, returning what it records.
+/// An attempt that ended any other way, or one in progress, needs a new
+/// request ID.
+pub fn begin(db: &Write<'_>, audit: CleanRequest) -> Result<CleanRequest> {
+    let id = &audit.request.request_id;
+    let Some(mut recorded) = find(db, id)? else {
+        insert(db, &audit)?;
+        return Ok(audit);
+    };
+    ensure!(
+        recorded.workspace_id == audit.workspace_id
+            && recorded.execution_id == audit.execution_id
+            && recorded.request == audit.request,
+        "clean request ID already belongs to a different request"
+    );
+    let (busy, requested) = (CleanRequestStatus::Busy, CleanRequestStatus::Requested);
+    match CleanRequestLifecycle::transition(db, id, &[busy], requested)? {
+        Transition::Moved => {}
+        Transition::Stale(status) => bail!(
+            "clean request is {status}; inspect its history before retrying with a new request ID"
+        ),
+        Transition::Gone => bail!("clean request {id} is no longer recorded"),
+    }
+    recorded.status = requested;
+    recorded.updated_at = audit.updated_at;
+    recorded.attempts += 1;
+    recorded.error = None;
+    write_record(db, &recorded)?;
+    Ok(recorded)
+}
+
+/// Record what the attempt in progress of `audit` did so far, or how it
+/// ended, as its status says. Refuses a request no longer in progress.
+pub fn record(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
+    let id = &audit.request.request_id;
+    let requested = CleanRequestStatus::Requested;
+    match CleanRequestLifecycle::transition(db, id, &[requested], audit.status)? {
+        Transition::Moved => write_record(db, audit),
+        Transition::Stale(status) => {
+            bail!("clean request {id} is {status}, no longer in progress")
+        }
+        Transition::Gone => bail!("clean request {id} is no longer recorded"),
+    }
+}
+
+/// Record the new clean request `audit` with its status.
+pub fn insert(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
+    db.execute(
+        "INSERT INTO simulator_clean_requests(request_id,workspace_id,status,record)
+            VALUES (?1,?2,?3,?4)",
+        params![
+            audit.request.request_id,
+            audit.workspace_id,
+            audit.status,
+            stored(audit),
+        ],
+    )?;
+    Ok(())
+}
+
+/// Write the record of `audit`, whose status its lifecycle moves.
+fn write_record(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
+    db.execute(
+        "UPDATE simulator_clean_requests SET record=?2 WHERE request_id=?1",
+        params![audit.request.request_id, stored(audit)],
+    )?;
+    Ok(())
+}
+
+/// The record of `audit`: its fields that its columns do not hold.
+fn stored(audit: &CleanRequest) -> Json<CleanRequestRecord> {
     let CleanRequest {
-        workspace_id,
+        workspace_id: _,
         workspace_name,
         repository_id,
         execution_id,
@@ -147,7 +227,7 @@ pub fn save(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
         updated_at,
         attempts,
         request,
-        status,
+        status: _,
         action,
         simulator_id,
         udid,
@@ -157,7 +237,7 @@ pub fn save(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
         error,
     } = audit.clone();
     let SimRequest {
-        request_id,
+        request_id: _,
         clean,
         name,
         profile,
@@ -166,7 +246,7 @@ pub fn save(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
         reason,
         queue,
     } = request;
-    let record = Record {
+    Json::new(Record {
         workspace_name,
         repository_id,
         execution_id,
@@ -189,30 +269,23 @@ pub fn save(db: &Write<'_>, audit: &CleanRequest) -> Result<()> {
         erase_completed,
         evicted,
         error,
-    };
-    db.execute(
-        "INSERT INTO simulator_clean_requests(request_id,workspace_id,status,record)
-            VALUES (?1,?2,?3,?4)
-            ON CONFLICT(request_id) DO UPDATE SET status=excluded.status, record=excluded.record",
-        params![
-            request_id,
-            workspace_id,
-            status,
-            Json::<CleanRequestRecord>::new(record)
-        ],
-    )?;
-    Ok(())
+    })
 }
 
-/// Mark the clean requests a stopped daemon left running as interrupted.
+/// Mark the clean requests a stopped daemon left in progress as
+/// interrupted.
 pub fn interrupt(tx: &Write<'_>) -> Result<()> {
-    tx.execute(
-        "UPDATE simulator_clean_requests SET status=?1 WHERE status=?2",
-        [
-            CleanRequestStatus::Interrupted,
-            CleanRequestStatus::Requested,
-        ],
-    )?;
+    let requested = CleanRequestStatus::Requested;
+    let mut statement =
+        tx.prepare("SELECT request_id FROM simulator_clean_requests WHERE status=?1")?;
+    let ids = statement.query_map([requested], |row| row.get::<_, String>(0))?;
+    for id in ids.collect::<rusqlite::Result<Vec<_>>>()? {
+        let interrupted = CleanRequestStatus::Interrupted;
+        match CleanRequestLifecycle::transition(tx, &id, &[requested], interrupted)? {
+            // This transaction read it in progress, so nothing else moved it.
+            Transition::Moved | Transition::Stale(_) | Transition::Gone => {}
+        }
+    }
     Ok(())
 }
 

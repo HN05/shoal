@@ -19,7 +19,6 @@ unconverted = [
     "container_projects.state",
     "executions.state",
     "reviews.state",
-    "simulator_clean_requests.status",
     "simulators.state",
     "space_moves.phase",
     "workspaces.state",

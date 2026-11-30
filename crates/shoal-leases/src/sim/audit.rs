@@ -12,9 +12,9 @@ pub use shoal_protocol::sim::{
 use shoal_protocol::space_names::SpaceSelector;
 
 mod records;
-pub use records::interrupt as interrupt_clean_requests;
 #[cfg(feature = "test-support")]
-pub use records::save as record_clean_request;
+pub use records::insert as record_clean_request;
+pub use records::interrupt as interrupt_clean_requests;
 
 /// Operations on the client type [`CleanRequest`] that only the `shoal` command uses.
 pub(super) trait CleanRequestExt {
@@ -90,48 +90,27 @@ impl Leases {
         execution_id: Option<ExecutionId>,
     ) -> Result<CleanRequest> {
         uuid::Uuid::parse_str(&request.request_id)?;
-        let id = request.request_id.clone();
-        let previous = self.store.read(move |db| records::find(db, &id)).await?;
-        let audit = if let Some(mut audit) = previous {
-            ensure!(
-                audit.workspace_id == workspace.id
-                    && audit.execution_id == execution_id
-                    && &audit.request == request,
-                "clean request ID already belongs to a different request"
-            );
-            ensure!(
-                audit.status == CleanRequestStatus::Busy,
-                "clean request already completed or interrupted; inspect its history before retrying with a new request ID"
-            );
-            audit.status = CleanRequestStatus::Requested;
-            audit.updated_at = UnixTime::now();
-            audit.attempts += 1;
-            audit.error = None;
-            audit
-        } else {
-            CleanRequest {
-                workspace_id: workspace.id.clone(),
-                workspace_name: workspace.name.clone(),
-                repository_id: workspace.repository().clone(),
-                execution_id,
-                requested_at: UnixTime::now(),
-                updated_at: UnixTime::now(),
-                attempts: 1,
-                request: request.clone(),
-                status: CleanRequestStatus::Requested,
-                action: None,
-                simulator_id: None,
-                udid: None,
-                apps_removed: None,
-                erase_completed: false,
-                evicted: vec![],
-                error: None,
-            }
+        let audit = CleanRequest {
+            workspace_id: workspace.id.clone(),
+            workspace_name: workspace.name.clone(),
+            repository_id: workspace.repository().clone(),
+            execution_id,
+            requested_at: UnixTime::now(),
+            updated_at: UnixTime::now(),
+            attempts: 1,
+            request: request.clone(),
+            status: CleanRequestStatus::Requested,
+            action: None,
+            simulator_id: None,
+            udid: None,
+            apps_removed: None,
+            erase_completed: false,
+            evicted: vec![],
+            error: None,
         };
         // Audit persistence is required before any destructive action. No FK to
         // workspaces: deleting a worktree must not delete its accountability trail.
-        self.save_clean_request(&audit).await?;
-        Ok(audit)
+        self.store.write(move |db| records::begin(db, audit)).await
     }
 
     /// Persist the allocation outcome of a clean request started by
@@ -142,12 +121,16 @@ impl Leases {
         result: &Result<Allocation<Box<Simulator>>>,
     ) -> Result<()> {
         audit.record_outcome(result);
-        self.save_clean_request(&audit).await
+        self.record_clean_progress(&audit).await
     }
 
-    pub async fn save_clean_request(&self, audit: &CleanRequest) -> Result<()> {
+    /// Persist what the clean request `audit` did so far, refusing one no
+    /// longer in progress, before the next destructive action.
+    pub(super) async fn record_clean_progress(&self, audit: &CleanRequest) -> Result<()> {
         let audit = audit.clone();
-        self.store.write(move |db| records::save(db, &audit)).await
+        self.store
+            .write(move |db| records::record(db, &audit))
+            .await
     }
 
     /// The clean requests of the workspace `selector` names, or of all of

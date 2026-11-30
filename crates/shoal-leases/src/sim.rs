@@ -479,7 +479,7 @@ impl Leases {
         let needs_reset = request.clean && sim.udid.is_some();
         if let Some(audit) = audit.as_mut() {
             audit.record_selection(&sim, needs_reset);
-            self.save_clean_request(audit).await?;
+            self.record_clean_progress(audit).await?;
         }
         sim.claim(&workspace.id, request, acquirer);
         self.save_sim(&sim).await?; // ownership precedes every external mutation
@@ -580,7 +580,7 @@ impl Leases {
         let mut evicted = candidate.clone();
         if let Some(audit) = audit.as_mut() {
             audit.record_eviction(&evicted);
-            self.save_clean_request(audit).await?;
+            self.record_clean_progress(audit).await?;
         }
         self.delete_sim(&mut evicted).await
     }
@@ -601,7 +601,7 @@ impl Leases {
             self.save_sim(sim).await?;
             if let Some(audit) = audit.as_mut() {
                 audit.udid = sim.udid.clone();
-                self.save_clean_request(audit).await?;
+                self.record_clean_progress(audit).await?;
             }
         }
         let udid = sim.udid.clone().unwrap();
@@ -611,7 +611,7 @@ impl Leases {
             sim.installed_apps = Some(0);
             if let Some(audit) = audit.as_mut() {
                 audit.erase_completed = true;
-                self.save_clean_request(audit).await?;
+                self.record_clean_progress(audit).await?;
             }
         }
         simctl::wait_for_boot(&udid).await?;
