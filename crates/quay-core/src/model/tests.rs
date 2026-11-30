@@ -101,7 +101,7 @@ fn a_refused_message_rolls_back_into_the_composer_with_the_reason() {
 }
 
 #[test]
-fn a_refused_message_keeps_what_the_user_typed_since() {
+fn a_refused_message_returns_before_what_the_user_typed_since() {
     let target = workspace("w1", 1, "fix", 0);
     let mut model = model_with(vec![space(target.clone())]);
     model.update(Msg::SelectSpace(target.space.id.clone()));
@@ -111,7 +111,7 @@ fn a_refused_message_keeps_what_the_user_typed_since() {
     let id = model.writes.pending().next().unwrap().id;
     let reason = "refused".to_owned();
     model.update(Msg::WriteRefused { id, reason });
-    assert_eq!(model.ui.composers[&target.space.id], "newer");
+    assert_eq!(model.ui.composers[&target.space.id], "hello\n\nnewer");
 }
 
 #[test]
@@ -158,13 +158,31 @@ fn a_refused_start_returns_to_its_draft() {
     let id = model.writes.pending().next().unwrap().id;
     let reason = "no agent is configured".to_owned();
     model.update(Msg::WriteRefused { id, reason });
-    let Selection::Draft(draft) = &model.ui.selection else {
-        panic!("expected the draft back: {:?}", model.ui.selection);
-    };
+    assert_eq!(model.ui.selection, Selection::Draft(REPOSITORY.into()));
+    let draft = &model.ui.drafts[REPOSITORY];
     assert_eq!(
         (draft.branch.as_str(), draft.task.as_str()),
         ("fix-login", "Fix the login")
     );
+}
+
+#[test]
+fn a_start_refused_after_the_user_moved_on_waits_in_its_draft() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(target.clone())]);
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditComposer("Fix the login".to_owned()));
+    model.update(Msg::SubmitComposer);
+    model.update(Msg::SelectSpace(target.space.id.clone()));
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "no agent is configured".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    assert_eq!(
+        model.ui.selection,
+        Selection::Space(target.space.id.clone())
+    );
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    assert_eq!(model.ui.drafts[REPOSITORY].task, "Fix the login");
 }
 
 #[test]

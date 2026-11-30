@@ -1,6 +1,6 @@
 //! What the user writes to Shoal: messages, answers, decisions, renames and
 //! new threads, each sent as a pending write.
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{item_numbers::ItemNumber, space_names::SpaceName};
 
 use super::{Draft, Model, Selection};
@@ -18,7 +18,7 @@ impl Model {
     pub(super) fn submit_composer(&mut self) -> Vec<Effect> {
         match self.ui.selection.clone() {
             Selection::Space(space) => self.send_message(space),
-            Selection::Draft(draft) => self.start_thread(draft),
+            Selection::Draft(repository) => self.start_thread(repository),
             Selection::None | Selection::Starting(_) => Vec::new(),
         }
     }
@@ -36,10 +36,11 @@ impl Model {
         self.issue(write).1
     }
 
-    fn start_thread(&mut self, draft: Draft) -> Vec<Effect> {
-        let Some(start) = start_of(&draft) else {
+    fn start_thread(&mut self, repository: RepositoryId) -> Vec<Effect> {
+        let Some(start) = self.ui.drafts.get(&repository).and_then(start_of) else {
             return Vec::new();
         };
+        self.ui.drafts.remove(&repository);
         let (id, effects) = self.issue(Write::Start(start));
         self.ui.selection = Selection::Starting(id);
         effects

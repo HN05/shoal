@@ -75,12 +75,13 @@ impl Model {
             Write::Rename { .. } => "Rename refused",
             Write::Start(start) => {
                 if self.ui.selection == Selection::Starting(pending.id) {
-                    self.ui.selection = Selection::Draft(Draft {
-                        repository: start.repository,
-                        branch: start.branch.unwrap_or_default(),
-                        task: start.task,
-                    });
+                    self.ui.selection = Selection::Draft(start.repository.clone());
                 }
+                self.ui.restore_draft(Draft {
+                    repository: start.repository,
+                    branch: start.branch.unwrap_or_default(),
+                    task: start.task,
+                });
                 "Thread not started"
             }
         };

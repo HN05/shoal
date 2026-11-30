@@ -98,7 +98,9 @@ fn main(model: &Model) -> Main {
         Selection::Space(space) => thread::thread(model, space)
             .map(|view| Main::Thread(Box::new(view)))
             .unwrap_or(Main::Empty),
-        Selection::Draft(draft) => Main::Draft(Box::new(thread::draft(model, draft))),
+        Selection::Draft(repository) => (model.ui.drafts.get(repository))
+            .map(|draft| Main::Draft(Box::new(thread::draft(model, draft))))
+            .unwrap_or(Main::Empty),
         Selection::Starting(id) => thread::starting(model, *id)
             .map(|view| Main::Draft(Box::new(view)))
             .unwrap_or(Main::Empty),

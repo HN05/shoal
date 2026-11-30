@@ -126,9 +126,10 @@ message to an agent is confirmed on acceptance, since the agent can read its
 alert before any subscription reports it. A later rename of a space replaces
 a pending one.
 
-When the daemon refuses a write, it rolls back with the daemon's reason, and
-what the user typed returns to the composer it came from. On a healthy link,
-a confirmation arrives within a few hundred milliseconds.
+When the daemon refuses a write, it rolls back with the daemon's reason.
+What the user typed returns to where it came from, ahead of anything typed
+there since; a refused start returns to its repository's draft. On a
+healthy link, a confirmation arrives within a few hundred milliseconds.
 
 ### Replicas
 

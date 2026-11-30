@@ -19,6 +19,8 @@ pub(crate) struct Ui {
     pub(crate) composers: BTreeMap<SpaceId, String>,
     /// The unsent answer to each question.
     pub(crate) answers: BTreeMap<ItemNumber, String>,
+    /// The new thread drafted in each repository.
+    pub(crate) drafts: BTreeMap<RepositoryId, Draft>,
     pub(crate) panel: Option<PanelTab>,
     pub(crate) loads: Loads,
     pub(crate) drawer: Drawer,
@@ -34,8 +36,8 @@ pub(crate) enum Selection {
     #[default]
     None,
     Space(SpaceId),
-    /// A new thread the user is writing.
-    Draft(Draft),
+    /// The new thread the user is writing in a repository.
+    Draft(RepositoryId),
     /// A new thread whose start the daemon has yet to answer.
     Starting(WriteId),
 }
@@ -130,50 +132,74 @@ impl Ui {
         self.sidebar_filter = filter;
     }
 
+    /// Open the draft of a new thread in `repository`, as the user left it.
     pub(crate) fn draft_thread(&mut self, repository: RepositoryId) {
-        self.selection = Selection::Draft(Draft {
-            repository,
-            branch: String::new(),
-            task: String::new(),
-        });
+        self.drafts
+            .entry(repository.clone())
+            .or_insert_with(|| Draft {
+                repository: repository.clone(),
+                branch: String::new(),
+                task: String::new(),
+            });
+        self.selection = Selection::Draft(repository);
+    }
+
+    /// The draft the user is writing.
+    pub(crate) fn selected_draft(&mut self) -> Option<&mut Draft> {
+        match &self.selection {
+            Selection::Draft(repository) => self.drafts.get_mut(repository),
+            _ => None,
+        }
     }
 
     pub(crate) fn edit_branch(&mut self, branch: String) {
-        if let Selection::Draft(draft) = &mut self.selection {
+        if let Some(draft) = self.selected_draft() {
             draft.branch = branch;
         }
     }
 
     pub(crate) fn edit_composer(&mut self, text: String) {
-        match &mut self.selection {
+        match &self.selection {
             Selection::Space(space) => {
                 self.composers.insert(space.clone(), text);
             }
-            Selection::Draft(draft) => draft.task = text,
+            Selection::Draft(_) => {
+                if let Some(draft) = self.selected_draft() {
+                    draft.task = text;
+                }
+            }
             Selection::None | Selection::Starting(_) => {}
         }
     }
 
-    /// Put `text` back into `space`'s composer, unless the user has since
-    /// typed something else there.
+    /// Put `text` back into `space`'s composer, before what the user has
+    /// typed there since.
     pub(crate) fn restore_composer(&mut self, space: SpaceId, text: String) {
-        let composer = self.composers.entry(space).or_default();
-        if composer.trim().is_empty() {
-            *composer = text;
+        restore(self.composers.entry(space).or_default(), text);
+    }
+
+    /// Put the task and branch of a refused start back into its
+    /// repository's draft, keeping what the user has typed there since.
+    pub(crate) fn restore_draft(&mut self, refused: Draft) {
+        let draft = (self.drafts.entry(refused.repository.clone())).or_insert_with(|| Draft {
+            repository: refused.repository.clone(),
+            branch: String::new(),
+            task: String::new(),
+        });
+        if draft.branch.trim().is_empty() {
+            draft.branch = refused.branch;
         }
+        restore(&mut draft.task, refused.task);
     }
 
     pub(crate) fn edit_answer(&mut self, thread: ItemNumber, text: String) {
         self.answers.insert(thread, text);
     }
 
-    /// Put `text` back as the answer to `thread`, unless the user has since
-    /// typed another.
+    /// Put `text` back as the answer to `thread`, before what the user has
+    /// typed there since.
     pub(crate) fn restore_answer(&mut self, thread: ItemNumber, text: String) {
-        let answer = self.answers.entry(thread).or_default();
-        if answer.trim().is_empty() {
-            *answer = text;
-        }
+        restore(self.answers.entry(thread).or_default(), text);
     }
 
     pub(crate) fn close_panel(&mut self) {
@@ -214,4 +240,13 @@ impl Ui {
     pub(crate) fn dismiss_notice(&mut self, id: u64) {
         self.notices.retain(|notice| notice.id != id);
     }
+}
+
+/// Put the refused `text` back into `slot`, ahead of what the user has
+/// typed there since, so neither is lost.
+fn restore(slot: &mut String, text: String) {
+    *slot = match slot.trim() {
+        "" => text,
+        typed => format!("{text}\n\n{typed}"),
+    };
 }
