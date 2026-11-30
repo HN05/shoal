@@ -106,7 +106,7 @@ async fn attach_elsewhere<C: super::Starts>(
 }
 
 /// JSON puts the placement inside a chat's launch.
-async fn report_detached<C: super::Starts>(
+pub(super) async fn report_detached<C: super::Starts>(
     ctx: &CommandContext<C>,
     launched: Launched,
     (wait, agent): (bool, Option<crate::agent::Agent>),

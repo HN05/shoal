@@ -539,7 +539,9 @@ leave it running there.
 From your own terminal, a start you wait for starts and attaches the same
 way: one whose agent waits for your input, unless its mode's `focus` setting
 sends it to the background. So an orchestrate chat on no task opens in your
-terminal on another machine, as it opens focused here.
+terminal on another machine, as it opens focused here. An agent that runs in
+an app there, such as Happy, has no session to attach to, so the start
+returns as a background start does.
 
 `--fork` first carries the forked session's files there. That machine's agent
 tool looks for them under the repository's settings, so its agent starts from

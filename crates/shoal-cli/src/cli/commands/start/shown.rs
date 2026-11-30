@@ -41,18 +41,37 @@ pub(in crate::cli::commands) async fn start<C: super::Starts>(
 }
 
 /// Attach this terminal to the agent `launched` started on another machine,
-/// once a workspace's preparation there ends. JSON shows the space first, as
-/// a start whose agent runs here does.
+/// once a workspace's preparation there ends, or report one that runs in an
+/// app as a background start. JSON shows the space first, as a start whose
+/// agent runs here does.
 pub(super) async fn attach_launched<C: super::Starts>(
     ctx: &CommandContext<C>,
     launched: Launched,
 ) -> Result<i32> {
+    let queued = launched.entry.as_ref().map(|entry| &entry.agent);
+    if runs_in_app((queued, launched.space.agent.as_ref())) {
+        return super::attach::report_detached(ctx, launched, (false, None)).await;
+    }
     ctx.show(starts::Started::Space((*launched.space).clone()), |_| ())?;
     let (space, machine) = (launched.space.id.clone(), launched.machine.clone());
     if let Some(code) = await_preparation(ctx, launched, machine.as_deref()).await? {
         return Ok(code);
     }
     sessions::attach_started(ctx, space, machine.as_deref()).await
+}
+
+/// Whether the agent the other machine answered with runs in an app that
+/// gives the terminal no session to attach to. That machine picks the agent of
+/// a start that names none, so only its answer tells. The `queued` entry's
+/// agent comes first: an existing workspace's `recorded` agent is the one it
+/// had before the launch.
+fn runs_in_app(
+    (queued, recorded): (Option<&crate::agent::Agent>, Option<&crate::agent::Agent>),
+) -> bool {
+    queued
+        .or(recorded)
+        .and_then(crate::agents::chat_place)
+        .is_some()
 }
 
 async fn await_preparation<C: super::Starts>(
@@ -79,3 +98,6 @@ async fn await_preparation<C: super::Starts>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

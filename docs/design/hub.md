@@ -735,7 +735,10 @@ after it is created. Rebalancing running work is a [move](moves.md).
 A start that `--machine` sends elsewhere keeps the caller's
 [focus](terminals.md#focus) decision. When the user waits for its agent, as
 for one that skips the queue here, the caller attaches to the agent there. So
-a chat the user talks with opens in front of them on any machine.
+a chat the user talks with opens in front of them on any machine. That
+machine picks the agent of a start that names none, so the caller learns it
+only from the answer, and reports a start whose agent runs in an app as a
+background start.
 
 A start whose agent would run in the caller's terminal is placed too, since
 the terminal attaches to an agent on any machine of the hub. The machine it
