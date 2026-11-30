@@ -61,14 +61,18 @@ pub enum Followed {
     /// once the space goes on in another, that one.
     Session(FollowedSession),
     /// Bytes of the session's file `file`, relative to its tool's session
-    /// directory, as its tool wrote them from `offset` on; offset 0 again
-    /// for a file its tool wrote anew. Under a tail, a file's first bytes,
-    /// and those after following again, may start past what came of it
-    /// before: [`read_session_file`] reads what lies between.
+    /// directory, as its tool wrote them from `offset` on. Under a tail, a
+    /// file's first bytes, and those of one whose offset a request left
+    /// out, may start past what came of it before: [`read_session_file`]
+    /// reads what lies between.
     Bytes {
         file: PathBuf,
         offset: u64,
         bytes: Vec<u8>,
+        /// Its tool wrote the file anew, so what came of it before is gone.
+        /// The bytes start at 0, or under a tail at the file's tail when
+        /// the request left out where the follow read it to.
+        reset: bool,
     },
 }
 
@@ -192,10 +196,11 @@ impl<D: Daemon> SessionFollow<D> {
                     reset: gained.reset,
                 };
                 let unread = self.cursor.take(&gained.file, read, bytes);
-                Ok(unread.map(|(offset, bytes)| Followed::Bytes {
+                Ok(unread.map(|unread| Followed::Bytes {
                     file: gained.file,
-                    offset,
-                    bytes,
+                    offset: unread.offset,
+                    bytes: unread.bytes,
+                    reset: unread.reset,
                 }))
             }
             body => Err(body.unexpected("SessionBytes")),
@@ -258,6 +263,15 @@ struct Chunk {
     reset: bool,
 }
 
+/// Bytes of a file a follow had not read, from `offset`; with `reset`, of a
+/// file its tool wrote anew.
+#[derive(Debug, PartialEq, Eq)]
+struct Unread {
+    offset: u64,
+    bytes: Vec<u8>,
+    reset: bool,
+}
+
 /// The most a follow spends of its request on where it read each file to,
 /// well within a frame.
 const RESUME_BYTES: usize = 32 << 10;
@@ -303,19 +317,17 @@ impl Cursor {
         from
     }
 
-    /// What of `bytes`, a `chunk` of `file`, the follow has not read, from
-    /// its offset, keeping where it read `file` to; none once it read them
-    /// all before. A file the daemon resets, or that comes again shorter
-    /// than it was when it read it, was written anew, so it comes whole.
-    fn take(&mut self, file: &Path, chunk: Chunk, bytes: Vec<u8>) -> Option<(u64, Vec<u8>)> {
-        let Chunk {
-            offset,
-            size,
-            reset,
-        } = chunk;
+    /// What of `bytes`, a `chunk` of `file`, the follow has not read,
+    /// keeping where it read `file` to; none once it read them all before.
+    /// A file the daemon resets, or that comes again shorter than it was
+    /// when it read it, was written anew, so it comes as a reset from where
+    /// the daemon started it.
+    fn take(&mut self, file: &Path, chunk: Chunk, bytes: Vec<u8>) -> Option<Unread> {
+        let Chunk { offset, size, .. } = chunk;
         let end = offset + bytes.len() as u64;
         let shorter = |seen: &ReadTo| size < seen.offset.max(seen.size);
-        if reset || self.replaying.get(file).is_some_and(shorter) {
+        let reset = chunk.reset || self.replaying.get(file).is_some_and(shorter);
+        if reset {
             self.replaying.remove(file);
         }
         let read = self.replaying.get(file).map(|seen| seen.offset);
@@ -338,7 +350,11 @@ impl Cursor {
         };
         let read = ReadTo { offset: end, size };
         self.read.insert(file.to_owned(), read);
-        Some((offset, bytes))
+        Some(Unread {
+            offset,
+            bytes,
+            reset,
+        })
     }
 
     /// Keep that `file` is `size` long now, without moving where it was

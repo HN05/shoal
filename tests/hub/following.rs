@@ -131,6 +131,7 @@ async fn bytes_until<D: Daemon>(
                 file,
                 offset,
                 bytes,
+                ..
             } if file.ends_with("followed.jsonl") => {
                 assert_eq!(offset, transcript.len() as u64);
                 transcript.extend(bytes);
@@ -200,6 +201,7 @@ fn a_machine_follows_a_session_on_a_third_machine_from_its_end_and_reads_what_ca
             file,
             offset,
             bytes,
+            ..
         } = next
         else {
             panic!("expected the transcript's end, got {next:?}");

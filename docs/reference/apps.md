@@ -86,10 +86,12 @@ Under a `tail`, a file whose offset the request leaves out may start past that
 offset. Its bytes then come with an offset past what the app holds, and the app
 reads what lies between with `read_session_file`.
 
-When the tool writes a file anew, the follow sends it again from offset 0,
-marked as a reset. Shoal tells that a file was written anew only by its getting
-shorter, never by its content. A file that is shorter than the offset in `from`
-comes the same way.
+When the tool writes a file anew, the follow sends it again marked as a reset,
+and what came of it before is gone. It sends it from offset 0, or under a
+`tail`, when the request left out the file's offset, from the file's tail.
+Shoal tells that a file was written anew only by its getting shorter, never by
+its content. A file that is shorter than the offset in `from` comes the same
+way.
 
 `transcripts::read_session_file` reads an earlier range of a session's file:
 the bytes from an offset up to a length, as many as fit in a frame, and none
