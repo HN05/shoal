@@ -182,7 +182,8 @@ each kind of space gets.
 
 Shoal trusts an agent's directories in its AI tool's user config before the
 launch, creating the file if needed. Happy launches and Claude and Codex app
-handoffs do so too. The trust covers the repository's checkout, since Claude
+handoffs do so too. A tracked agent's restore trusts them again, since it can
+get directories its launch did not. The trust covers the repository's checkout, since Claude
 Code keys each worktree's trust by it. For Claude, it also covers each other
 working directory that the rest leave out, since Claude Code asks about each.
 [Trusted directories](../reference/agents.md#trusted-directories) lists them.

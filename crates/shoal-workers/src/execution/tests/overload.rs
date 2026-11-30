@@ -167,6 +167,56 @@ async fn chat_restore_child() {
 }
 
 #[tokio::test]
+async fn a_restored_chat_trusts_the_directories_it_gets() {
+    let root = tempfile::tempdir().unwrap();
+    let mut command = crate::test_support::isolated_test(
+        root.path(),
+        "execution::tests::overload::chat_restore_trust_child",
+    );
+    assert!(bounded(command.status()).await.unwrap().success());
+}
+
+#[tokio::test]
+#[ignore = "isolated restore launched by the chat restore trust test"]
+async fn chat_restore_trust_child() {
+    if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
+        return;
+    }
+    let (_root, manager, workspace, serving) = fixture().await;
+    let paths = CommandPaths::from(manager.paths.clone());
+    let chat = manager
+        .start_chat(
+            workspace.repository().clone().into(),
+            "talk".into(),
+            "claude".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let workspaces_dir = fs::canonicalize(workspace.path.parent().unwrap()).unwrap();
+    let trusted = || {
+        let config = fs::read_to_string(paths.home.join(".claude.json")).unwrap_or_default();
+        let config: serde_json::Value = serde_json::from_str(&config).unwrap_or_default();
+        config["projects"][workspaces_dir.to_str().unwrap()]["hasTrustDialogAccepted"]
+            == serde_json::Value::Bool(true)
+    };
+    // The fixture starts the chat's agent without a launch's trust, as a
+    // repository registered since the launch would be.
+    assert!(!trusted());
+
+    let restored = crate::execution::Restored {
+        mode: &crate::model::chat_mode(),
+        ..restored("claude", None)
+    };
+    let space = SpaceSelector::id(&chat.id);
+    crate::execution::restore::restore_in(&paths, &space, restored, Default::default())
+        .await
+        .unwrap();
+    assert!(trusted());
+    serving.abort();
+}
+
+#[tokio::test]
 #[ignore = "isolated recovery lookup launched by built-in restore test"]
 async fn built_in_restore_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {

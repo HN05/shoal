@@ -155,6 +155,19 @@ async fn resolve_in(
     resolve(paths, records.home()?, restored, None, ending).await
 }
 
+/// [`resolve_in`] for a restore that runs now, after trusting the
+/// directories the agent gets as [`crate::launch::trust_restored`] does.
+pub(super) async fn restore_in(
+    paths: &CommandPaths,
+    space: &SpaceSelector,
+    restored: Restored<'_>,
+    ending: Ending<'_>,
+) -> Result<Recovery> {
+    let records = crate::homes::records(paths, space).await?;
+    crate::launch::trust_restored(paths, &records, &restored.agent.normalized()).await;
+    resolve(paths, records.home()?, restored, None, ending).await
+}
+
 /// Restore the `restored` session, which ended as `ending` says. A session
 /// that ended mid-turn is asked to continue and told about its stop. Any
 /// other waits, or with resume arguments takes the updates that wait for
@@ -278,7 +291,7 @@ pub(super) async fn restore_command(
         stop: Some(&stop),
         turn: record.turn,
     };
-    match resolve_in(paths, &space, restored, ending).await {
+    match restore_in(paths, &space, restored, ending).await {
         Ok(resolved) if !resolved.command.is_empty() => (resolved.command, resolved.proxy),
         Ok(_) => launched(),
         Err(error) => {

@@ -17,7 +17,9 @@ use anyhow::{Context as _, Result};
 
 use crate::{
     agent::{Agent, ModelChoice},
-    agents::{AgentHome, HomeRecords, agent_integration, ensure_forks, resolve_model},
+    agents::{
+        AgentHome, HomeRecords, agent_integration, ensure_forks, resolve_model, trust::TrustFile,
+    },
     client::connection::CommandPaths,
     config::{Effective, modes, templates},
     hosting::Caller,
@@ -323,6 +325,43 @@ async fn trust_for(paths: &CommandPaths, workspace: &Workspace, agents: Vec<Agen
             trust::tracked(trust, paths, workspace, profile, &added).await;
         }
     }
+}
+
+/// Trust the directories agent `name`, restored in `space` now, works in,
+/// as its tracked launch did: a restore can give it directories its launch
+/// did not, such as, for a chat without a repository, those of the
+/// repositories registered since. Failures only warn.
+pub async fn trust_restored(paths: &CommandPaths, space: &HomeRecords, name: &Agent) {
+    let settings = match space.home() {
+        Ok(home) => crate::settings::of(paths, ConfigTarget::Space(SpaceSelector::id(home.id()))),
+        // A chat without a home runs nowhere to trust.
+        Err(_) => return,
+    };
+    match settings.await {
+        Ok(settings) => {
+            if let Some(trust) = agent_integration(&settings, name).trust_file() {
+                trust_tracked(paths, trust, space, &settings, name).await;
+            }
+        }
+        Err(error) => {
+            eprintln!("warning: cannot trust the restored agent's directories: {error:#}")
+        }
+    }
+}
+
+/// Trust `space` and the other working directories agent `name` gets there
+/// under `settings` in `trust`, its tool's config, for a tracked agent.
+async fn trust_tracked(
+    paths: &CommandPaths,
+    trust: &TrustFile,
+    space: &HomeRecords,
+    settings: &Effective,
+    name: &Agent,
+) {
+    let Ok(home) = space.home() else { return };
+    let profile = &settings.launch(name).environment;
+    let added = crate::homes::dirs(paths, home, settings, name).await;
+    trust::space(trust, paths, space, profile, &added).await;
 }
 
 #[cfg(test)]
