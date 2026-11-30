@@ -60,8 +60,10 @@ runs. It reports:
 - the current session again whenever the space goes on in another, of any
   agent.
 
-Shoal copies the bytes without reading them. The app parses each tool's format
-itself, and sends input through the protocol's requests.
+Shoal copies the bytes without reading them. The app parses them with the
+`agent-sessions` library, which it takes from the same tag. A `Session` of the
+tool's format takes each file's bytes with their offset and returns the events
+they complete. The app sends input through the protocol's requests.
 
 When the tool writes a file anew, the follow sends it again from offset 0,
 marked as a reset. Shoal tells that a file was written anew only by its getting

@@ -1,0 +1,45 @@
+# Agent sessions
+
+This file covers `agent-sessions`, the library that turns the files of an agent
+tool's session into events. Apps such as Quay use it on the bytes a
+[followed session](../reference/apps.md#follow-an-agents-session) brings.
+
+## Shoal copies, the library reads
+
+The daemon finds a session's files and sends their bytes unread, as
+[Streams](hub.md#streams) says. The library reads them on the app's side. A
+change to a tool's format thus changes the library and the apps that take it,
+never the daemon or the protocol.
+
+The library depends on no other crate of Shoal's. It does no I/O and runs no
+async runtime, so it builds for `wasm32-unknown-unknown` and an app runs it in
+a browser. CI checks that build.
+
+## One format per tool
+
+Each tool Shoal integrates, Claude Code and Codex, implements the `Tool` trait.
+It says how each session file holds records and what each record means. An
+app picks the tool's implementation once; no code matches on the kind of tool.
+
+A tool's records become events of one set: user messages, the agent's text and
+thinking, tool calls and their results, subagents, token usage and errors.
+Records that carry none of these, such as a tool's bookkeeping, make no event.
+A record, or a part of one, that a tool's implementation does not recognise
+becomes an `other` event with its JSON. A line that holds no JSON becomes an
+`unreadable` event. A new record type or field thus never fails a session.
+
+Each event names the file its record came from. A subagent's event names the
+file of the subagent's own records, where the session holds it, so an app
+shows them under the call that started it.
+
+## Reading as bytes arrive
+
+A session reads each file's bytes as the follow delivers them, with their
+offset. It keeps a partial record until the bytes that complete it arrive.
+Bytes from offset 0 of a file it read before start that file over, since the
+follow sends a file its tool wrote anew that way. The events it made of that
+file before no longer hold, and the app drops them.
+
+A tool may report one response's usage more than once. The library tells it
+again only when it changed, and a later usage of the same response replaces
+the earlier.

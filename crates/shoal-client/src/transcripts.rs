@@ -1,5 +1,6 @@
 //! Finding and following the files of a space's agent sessions, such as
-//! transcripts. Shoal never parses them: an app reads its tool's own format.
+//! transcripts. Shoal never parses them: an app reads them with
+//! `agent-sessions`.
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::transcripts::{FollowedSession, ReadTo, SpaceSessions, Transcript, locate};
 

@@ -333,7 +333,8 @@ other the same way.
 
 Following a session sends the bytes of the files where the agent's tool keeps
 them, unread: everything so far, then what the tool appends. Apps parse each
-tool's format, so a change to that format changes only the app.
+tool's format with [`agent-sessions`](agent-sessions.md), so a change to that
+format changes only that library and the apps.
 
 A diff of another machine's workspace streams what that machine's Git writes,
 under its own config for the repository. It runs as a plain read, which is no
