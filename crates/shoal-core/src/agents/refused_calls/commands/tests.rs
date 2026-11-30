@@ -41,8 +41,26 @@ fn substitutions_add_their_commands_and_mark_the_text() {
     let parsed = parse("a $(b c) `d`");
     assert!(parsed.substitutes);
     assert_eq!(parsed.commands, [vec!["a"], vec!["b", "c"], vec!["d"]]);
-    let quoted = parse("a \"$(b)\"");
+    let quoted = parse("a \"x $(b \"(c)\" | d) `e`\"");
     assert!(quoted.substitutes);
-    assert_eq!(quoted.commands, [vec!["a", "$(b)"]]);
+    assert_eq!(
+        quoted.commands,
+        [
+            vec!["b", "(c)"],
+            vec!["d"],
+            vec!["e"],
+            vec!["a", "x $(b \"(c)\" | d) `e`"]
+        ]
+    );
     assert!(!parse("a '$(b)' # $(c)").substitutes);
+}
+
+#[test]
+fn a_heredoc_substitutes_commands_unless_its_delimiter_is_quoted() {
+    let expands = parse("a <<END\nx $(b) `c`\nEND");
+    assert!(expands.substitutes);
+    assert_eq!(expands.commands, [vec!["a"], vec!["b"], vec!["c"]]);
+    let literal = parse("a <<'END'\nx $(b)\nEND");
+    assert!(!literal.substitutes);
+    assert_eq!(literal.commands, [vec!["a"]]);
 }
