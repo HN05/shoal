@@ -118,8 +118,10 @@ fn a_failed_request_is_an_error_with_the_api_message() {
 }
 
 #[test]
-fn messages_claude_code_adds_for_the_model_make_none() {
+fn messages_claude_code_adds_make_none() {
     let lines = concat!(
+        r#"{"type":"assistant","message":{"id":"m","model":"<synthetic>","content":[{"type":"text","text":"No response requested."}],"usage":{"input_tokens":0}}}"#,
+        "\n",
         r#"{"type":"user","isMeta":true,"message":{"content":"Caveat"}}"#,
         "\n",
         r#"{"type":"user","isCompactSummary":true,"message":{"content":"Summary"}}"#,

@@ -50,8 +50,8 @@ const QUIET_SYSTEM_RECORDS: &[&str] = &[
     "turn_duration",
 ];
 
-/// The model Claude Code names on messages it made itself, which used no
-/// tokens.
+/// The model Claude Code names on messages it made itself, such as an API
+/// error or "No response requested.", which used no tokens.
 const SYNTHETIC_MODEL: &str = "<synthetic>";
 
 /// Claude Code's format.
@@ -151,7 +151,8 @@ impl ClaudeCode {
     }
 
     /// The agent's text, thinking and tool calls, with the response's
-    /// usage once it changes.
+    /// usage once it changes. Messages Claude Code made itself make none,
+    /// unless they report an error.
     fn assistant(&mut self, file: &Path, record: &Value) -> Vec<EventKind> {
         let Some(message) = record.get("message") else {
             return Vec::new();
@@ -162,6 +163,9 @@ impl ClaudeCode {
                 message: text(content),
             }];
         }
+        if string(message, "model") == Some(SYNTHETIC_MODEL) {
+            return Vec::new();
+        }
         let blocks = content.as_array().map(Vec::as_slice).unwrap_or_default();
         let mut events: Vec<_> = blocks.iter().map(assistant_block).collect();
         events.extend(self.usage(file, message));
@@ -171,9 +175,6 @@ impl ClaudeCode {
     /// The usage of `message`'s response, when it differs from the last
     /// the transcript told.
     fn usage(&mut self, file: &Path, message: &Value) -> Option<EventKind> {
-        if string(message, "model") == Some(SYNTHETIC_MODEL) {
-            return None;
-        }
         let usage = token_usage(message)?;
         if self.usage.get(file) == Some(&usage) {
             return None;
