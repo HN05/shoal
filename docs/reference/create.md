@@ -140,11 +140,14 @@ repository you name or the current one.
 
 Its owner, a CI job, a reviewer or you run things in it with `shoal run`,
 `shoal demo` or a shell. `shoal start --in` starts an agent of its own there.
-That agent's opening says that without a branch it cannot push or open a PR.
+That agent's opening says that it needs a branch to push or open a PR, and
+names `shoal branch create`.
 
 Commands that need a branch refuse it, saying it is at a commit, such as
 `pr open`, `merge`, `branch rename` and CI runs on its branch. Every other
 command works as in any workspace.
+[`shoal branch create`](workspaces.md#create-a-branch) gives it a branch of its
+own, after which those commands work too.
 
 `{branch}` is empty for it in configured commands and agent templates. Place
 names use its name instead.

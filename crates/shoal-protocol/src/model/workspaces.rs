@@ -442,7 +442,9 @@ impl Workspace {
 /// The refusal of `action` in the workspace `name`, which is at a commit and
 /// has no branch.
 pub fn no_branch(name: &str, action: &str) -> anyhow::Error {
-    anyhow::anyhow!("workspace {name} is at a commit and has no branch; {action} needs a branch")
+    anyhow::anyhow!(
+        "workspace {name} is at a commit and has no branch; {action} needs a branch, which shoal branch create gives it"
+    )
 }
 
 /// A workspace on an existing branch, and whether it was already open.

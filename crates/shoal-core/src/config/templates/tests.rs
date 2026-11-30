@@ -163,7 +163,7 @@ fn a_chat_in_a_workspace_selects_it_by_number() {
 }
 
 #[test]
-fn the_agent_of_a_workspace_at_a_commit_is_told_it_has_no_branch() {
+fn the_agent_of_a_workspace_at_a_commit_is_told_how_to_give_it_a_branch() {
     let settings = settings("[rules.worker]\ntext = 'Check out {head}.'\n");
     let mut workspace = workspace();
     workspace.head = crate::model::Head::Commit(crate::model::StartingCommit {
@@ -181,7 +181,7 @@ fn the_agent_of_a_workspace_at_a_commit_is_told_it_has_no_branch() {
         .system;
     let opening = "workspace topic at commit 3f2a9c1 (PR #8) at /work/topic.";
     assert!(system.contains(opening), "{system}");
-    assert!(system.contains("cannot push"), "{system}");
+    assert!(system.contains("shoal branch create"), "{system}");
     assert!(
         system.contains("Check out at commit 3f2a9c1 (PR #8)."),
         "{system}"
