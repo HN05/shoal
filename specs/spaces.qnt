@@ -281,12 +281,13 @@ module spaces {
     else at(m, s) == Ready
   def takesCompletionAnywhere(s: str): bool = takesCompletion(st.agentAt.get(s), s)
   // A space whose agent may be queued, admitted or woken: a removal
-  // reserves it against these. So does a move here, as moves.md says; the
-  // code admits and registers a kept launch during a move's delivery,
-  // which needs two agents of one space to model (#4153).
+  // reserves it against these. So does a move here: admission holds the
+  // entries of a space a recorded move takes (`moving_spaces`), so a kept
+  // launch waits until the move ends.
   def takesAgents(s: str): bool = home(s) == Ready or isBusy(home(s))
   // An agent registers only into a ready workspace or a chat: a lifecycle
-  // operation refuses registration too (`ExecutionKindExt::reserve`).
+  // operation refuses registration too (`ExecutionKindExt::reserve`), and
+  // so does a recorded move (`Home::reserve`).
   def takesRegistration(s: str): bool = home(s) == Ready
   // Where a parent takes a new or restored child (`ensure_parent`,
   // `ready_parent`): a ready workspace, or a chat no removal or move holds.
