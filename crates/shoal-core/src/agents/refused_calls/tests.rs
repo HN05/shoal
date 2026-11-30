@@ -20,6 +20,9 @@ fn a_shoal_command_in_a_pipe_a_list_or_a_loop_combines_shoal() {
         "2> /dev/null >out.json shoal list && cat out.json",
         "<<<\"$body\" shoal issue open --title T --body-file - | jq .",
         "<<< \"$body\" shoal issue open --title T --body-file - | jq .",
+        "0<<'EOF' shoal issue open --title T --body-file - | jq .\nbody\nEOF",
+        // A word that names Shoal counts wherever it stands.
+        "rg shoal crates | head",
     ] {
         assert!(combines_shoal(command), "{command}");
     }
@@ -36,7 +39,6 @@ fn a_lone_shoal_command_or_one_without_shoal_does_not() {
         "shoal issue open --title T --body-file - <<< \"a | b\"",
         "shoal issue open --title T --body-file - <<'EOF'\nRead it | then act; done\nEOF",
         "cargo build | tail -5 && git push",
-        "rg shoal crates | head",
         "for n in 1 2; do echo $n; done",
     ] {
         assert!(!combines_shoal(command), "{command}");

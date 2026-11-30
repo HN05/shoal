@@ -29,6 +29,8 @@ pub const RECORDS: &str = "shoal-refused-calls";
 /// Whether the shell `command` runs a `shoal` command along with other
 /// commands, in a pipe, a list, a loop or a substitution. It errs towards
 /// yes: a needless note costs the agent little, a missing one its action.
+/// So a command runs Shoal when any of its words names it, whatever
+/// redirections or wrappers such as `xargs` come before.
 pub fn combines_shoal(command: &str) -> bool {
     let parsed = commands::parse(command);
     let mut compound = parsed.substitutes;
@@ -65,14 +67,8 @@ const HEADS: [&str; 3] = ["for", "select", "case"];
 
 fn program(words: &[String]) -> Program<'_> {
     let mut loops = false;
-    let mut operand = false;
     for (index, word) in words.iter().enumerate() {
-        if std::mem::take(&mut operand) {
-            continue;
-        }
-        if let Some(target) = redirection(word) {
-            operand = target.is_empty();
-        } else if CONDITIONS.contains(&word.as_str()) {
+        if CONDITIONS.contains(&word.as_str()) {
             loops = true;
         } else if HEADS.contains(&word.as_str()) {
             return Program {
@@ -89,32 +85,9 @@ fn program(words: &[String]) -> Program<'_> {
     Program { words: None, loops }
 }
 
-/// Redirection operators, longest first.
-const REDIRECTIONS: [&str; 10] = ["<<<", "&>>", "&>", ">>", ">&", "<&", "<>", ">|", ">", "<"];
-
-/// The target of `word` when it redirects, such as `2>/dev/null`, which is
-/// empty when the next word names it.
-fn redirection(word: &str) -> Option<&str> {
-    let operator = word.trim_start_matches(|c: char| c.is_ascii_digit());
-    REDIRECTIONS
-        .iter()
-        .find_map(|redirection| operator.strip_prefix(redirection))
-}
-
-/// Programs that run the command their later words name.
-const WRAPPERS: [&str; 8] = [
-    "env", "command", "exec", "nohup", "xargs", "sudo", "timeout", "nice",
-];
-
-/// Whether `words`, a simple command from its program on, run Shoal, by
-/// name or through a wrapper such as `xargs`.
+/// Whether any of `words` names Shoal's executable.
 fn runs_shoal(words: &[String]) -> bool {
-    let is_shoal = |word: &String| word == "shoal" || word.ends_with("/shoal");
-    match words.split_first() {
-        Some((program, _)) if is_shoal(program) => true,
-        Some((program, rest)) if WRAPPERS.contains(&program.as_str()) => rest.iter().any(is_shoal),
-        _ => false,
-    }
+    (words.iter()).any(|word| word == "shoal" || word.ends_with("/shoal"))
 }
 
 /// Whether `word` assigns a variable, as `NAME=value` before a command does.
