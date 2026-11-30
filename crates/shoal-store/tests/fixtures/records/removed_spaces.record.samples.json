@@ -523,5 +523,28 @@
       "related": []
     },
     "removed_at": 49
+  },
+  {
+    "branch": "fix-7",
+    "builds_on": 7,
+    "cause": "manual",
+    "checkpoint": {
+      "branch": "topic",
+      "cause": "removal",
+      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "created_at": 10,
+      "files_omitted": false,
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "number": 7,
+      "repository_id": "repo",
+      "workspace_id": "work"
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "removed_at": 50
   }
 ]

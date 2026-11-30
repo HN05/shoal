@@ -114,7 +114,33 @@ impl Spaces {
             "workspace {} opened branch {branch} during the restore",
             opened.workspace.name
         );
+        let mut opened = opened;
+        let builds_on = removed.kept_workspace()?.builds_on;
+        self.record_builds_on(&opened.workspace.id, builds_on)
+            .await?;
+        opened.workspace.builds_on = builds_on;
         Ok(opened)
+    }
+
+    /// The fork's PR the restored branch builds on, as its removal kept it.
+    async fn record_builds_on(
+        &self,
+        id: &SpaceId,
+        builds_on: Option<crate::forge::numbers::PullNumber>,
+    ) -> Result<()> {
+        if builds_on.is_none() {
+            return Ok(());
+        }
+        let id = id.to_owned();
+        self.store
+            .write(move |db| {
+                db.execute(
+                    "UPDATE workspaces SET builds_on=?2 WHERE id=?1",
+                    rusqlite::params![id, builds_on],
+                )?;
+                Ok(())
+            })
+            .await
     }
 
     /// The workspace's `branch`, or, when it no longer contains the removed

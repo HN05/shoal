@@ -1121,6 +1121,16 @@
             }
           ]
         },
+        "builds_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "checkpoint": {
           "$ref": "#/$defs/RemovalCheckpoint"
         },

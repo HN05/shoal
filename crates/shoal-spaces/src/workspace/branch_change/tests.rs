@@ -150,3 +150,29 @@ async fn a_creation_cut_off_after_git_finishes_on_retry() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_restored_branch_still_builds_on_the_pr() {
+    let manager = Fixture::new().await;
+    let at_pr = pr_workspace(&manager).await.unwrap();
+    let branched = create(&manager, &at_pr, "fix-9").await.unwrap();
+    let selector = SpaceSelector::id(&branched.id);
+    manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &selector,
+            crate::removal::UnsavedWork::All,
+            crate::removal::InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+
+    let restored = manager.restore_workspace(&selector).await.unwrap();
+
+    let reopened = restored.opened.workspace;
+    assert_eq!(reopened.head, branched.head);
+    assert_eq!(reopened.builds_on, Some(PullNumber::new(9)));
+    let reread = manager.spaces.workspace_by_id(&branched.id).await.unwrap();
+    assert_eq!(reread.builds_on, Some(PullNumber::new(9)));
+}

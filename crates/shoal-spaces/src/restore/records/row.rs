@@ -1,6 +1,7 @@
 //! A removal record's row of `removed_spaces`: the columns that queries read
 //! and restores change, and the record that holds the rest of the removed
 //! space.
+use crate::forge::numbers::PullNumber;
 use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -196,6 +197,8 @@ struct StoredWorkspace {
     base: Option<Base>,
     #[serde(flatten)]
     head: Head,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    builds_on: Option<PullNumber>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     setup_skipped: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -243,6 +246,7 @@ impl StoredKind {
                     checkpoint,
                     base,
                     head,
+                    builds_on,
                     setup_skipped,
                     pending_review,
                 } = *workspace;
@@ -257,6 +261,7 @@ impl StoredKind {
                     checkpoint,
                     base,
                     head,
+                    builds_on,
                     setup_skipped,
                     pending_review,
                 };
@@ -306,6 +311,7 @@ impl StoredKind {
                     checkpoint,
                     base,
                     head,
+                    builds_on,
                     setup_skipped,
                     pending_review,
                 } = *workspace;
@@ -326,6 +332,7 @@ impl StoredKind {
                     checkpoint,
                     base,
                     head,
+                    builds_on,
                     setup_skipped,
                     pending_review,
                 }))

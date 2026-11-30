@@ -154,6 +154,9 @@ pub struct KeptWorkspace {
     /// without a branch.
     #[serde(flatten)]
     pub head: Head,
+    /// The fork's PR its branch builds on, which its restore keeps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builds_on: Option<crate::forge::numbers::PullNumber>,
     /// Whether it was created without setup, which its restore skips too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_skipped: bool,

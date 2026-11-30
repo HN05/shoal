@@ -164,5 +164,9 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     samples.extend(causes.into_iter().map(|cause| {
         json!({"links": links(), "cause": cause, "removed_at": 49, "chat": {"mode": "chat"}})
     }));
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 50,
+        "checkpoint": checkpoint(7, "removal"), "branch": "fix-7", "builds_on": 7,
+    }));
     serde_json::from_value(Value::Array(samples)).unwrap()
 }

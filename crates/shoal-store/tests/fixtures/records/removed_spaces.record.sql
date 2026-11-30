@@ -33,3 +33,6 @@ INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,record)
     VALUES ('space-13',NULL,1,'space-13',113,'{"workspace_id":"space-13","repository_id":null,"name":"space-13","cause":"pr","chat":{"mode":"chat"},"links":{"issues":[],"opened":[],"prs":[],"related":[]},"removed_at":49,"expires_at":113}');
 INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,record)
     VALUES ('space-14',NULL,1,'space-14',114,'{"workspace_id":"space-14","repository_id":null,"name":"space-14","cause":"removed","chat":{"mode":"chat"},"links":{"issues":[],"opened":[],"prs":[],"related":[]},"removed_at":49,"expires_at":114}');
+-- At migration 368, which keeps the PR a branch builds on:
+INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,record,checkpoint_expires_at)
+    VALUES ('space-15','repo',0,'space-15',115,'{"branch":"fix-7","builds_on":7,"cause":"manual","checkpoint":{"branch":"topic","cause":"removal","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","created_at":10,"files_omitted":false,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","number":7,"repository_id":"repo","workspace_id":"work"},"links":{"issues":[],"opened":[],"prs":[],"related":[]},"removed_at":50}',215);
