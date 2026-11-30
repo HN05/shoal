@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::{Result, bail, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceName;
 
 use super::{Attaching, Target, sessions::Steps};
 use crate::{
@@ -117,16 +118,14 @@ pub async fn entry_session(
         if let Some(opened) = start.workspace() {
             workspace = Some(opened.to_owned());
         }
-        if let Some(id) = &workspace
-            && let Some(session) = agent_session_name(paths, id, execution).await?
-        {
-            return Ok((id.clone(), session));
+        let found = match &workspace {
+            Some(id) => (agent_session_name(paths, id, execution).await?)
+                .map(|session| (id.clone(), session)),
+            None => None,
+        };
+        if let Some(found) = settled(&entry.name, &start, found)? {
+            return Ok(found);
         }
-        ensure!(
-            !matches!(start, Start::Left),
-            "{} did not start; shoal alert list shows why",
-            entry.name
-        );
         let attach = workspace.as_ref().map_or("", SpaceId::as_str);
         ensure!(
             tokio::time::Instant::now() < deadline,
@@ -135,6 +134,21 @@ pub async fn entry_session(
             WAIT.as_secs()
         );
         tokio::time::sleep(POLL).await;
+    }
+}
+
+/// What a poll that read `start` concludes from `found`, the workspace and
+/// session the agent runs in, if any: that session, `None` to poll again,
+/// or the refusal of the entry `name` that left the queue without an agent.
+fn settled(
+    name: &SpaceName,
+    start: &Start,
+    found: Option<(SpaceId, String)>,
+) -> Result<Option<(SpaceId, String)>> {
+    match (found, start) {
+        (Some(found), _) => Ok(Some(found)),
+        (None, Start::Left) => bail!("{name} did not start; shoal alert list shows why"),
+        (None, Start::Queued(_) | Start::Registered(_)) => Ok(None),
     }
 }
 
@@ -176,3 +190,6 @@ async fn agent_session_name(
     let session = super::sessions::agent_session(sessions, execution);
     Ok(session.map(|session| session.name))
 }
+
+#[cfg(test)]
+mod tests;
