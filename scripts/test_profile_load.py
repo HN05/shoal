@@ -65,6 +65,18 @@ class ReportComparedTests(unittest.TestCase):
         self.assertEqual(rows[1:], [[column, "30.0", "28.5", "-1.5"]
                                     for column in ("p50", "p95", "p99", "max")])
 
+    def test_shows_a_call_only_one_build_ran_with_the_other_unmeasured(self):
+        base = SimpleNamespace(name="base", label="main")
+        head = SimpleNamespace(name="head", label="HEAD")
+        timings = profile_load.Timings()
+        timings.add(base, "log --follow", 1000.0, False)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            profile_load.report_compared(timings, base, head)
+        rows = [row.split() for row in printed.getvalue().splitlines()[1:]]
+        self.assertEqual(rows[0], ["log", "--follow", "failed", "1", "-", "-"])
+        self.assertEqual(rows[1], ["p50", "1000.0", "-", "-"])
+
 
 def python_daemon():
     """A daemon whose `shoal` is this Python, so a timed call runs a script."""

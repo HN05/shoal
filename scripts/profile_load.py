@@ -295,19 +295,27 @@ def report(timings, build):
 def report_compared(timings, base, head):
     """Each percentile of each call of the builds `base` and `head`, with
     the difference, after how many of each build's calls failed, which a
-    fast failure would otherwise hide."""
+    fast failure would otherwise hide. A build the measurement ended
+    before it ran a call shows `-` for it."""
     print(f"{'call':<32} {'':<6} {base.label:>10} {head.label:>10} {'diff':>9}")
     for call in timings.names():
-        before, after = timings.calls.get((base.name, call)), timings.calls.get((head.name, call))
-        if not before or not after:
-            continue
-        failed = [timings.failed[(build.name, call)] for build in (base, head)]
-        print(f"{call:<32} {'failed':<6} {failed[0]:>10} {failed[1]:>10} "
-              f"{failed[1] - failed[0]:>+9}")
-        before, after = summary(before), summary(after)
+        measured = [timings.calls.get((build.name, call)) for build in (base, head)]
+        builds = list(zip((base, head), measured))
+        failed = [timings.failed[(build.name, call)] if values else None
+                  for build, values in builds]
+        print(row(call, "failed", failed, "d"))
+        summaries = [summary(values) if values else None for values in measured]
         for column in COLUMNS:
-            print(f"{'':<32} {column:<6} {before[column]:>10.1f} {after[column]:>10.1f} "
-                  f"{after[column] - before[column]:>+9.1f}")
+            print(row("", column, [found and found[column] for found in summaries], ".1f"))
+
+
+def row(call, stat, values, spec):
+    """A comparison row of `call`'s `stat` for each build, `-` for a build
+    with no value, and the difference when both have one."""
+    shown = [f"{value:>10{spec}}" if value is not None else f"{'-':>10}" for value in values]
+    before, after = values
+    diff = f"{after - before:>+9{spec}}" if None not in values else f"{'-':>9}"
+    return f"{call:<32} {stat:<6} {shown[0]} {shown[1]} {diff}"
 
 
 def report_slow(daemon, record):
