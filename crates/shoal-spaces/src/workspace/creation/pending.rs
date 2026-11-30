@@ -466,16 +466,16 @@ pub fn pending_revisions(tx: &Connection, repository: &RepositoryId) -> Result<V
     Ok(revisions)
 }
 
-/// [`crate::Spaces::build_pending_on`] in `tx`. `owner` is the workspace
-/// that owns `base`, if any. The caller holds its PR gate and that of `id`.
-/// An owner that came to build on the workspace `id` meanwhile is not made
-/// its base, which would make a cycle, though the worktree still holds its
-/// work.
+/// [`crate::Spaces::build_pending_on`] in `tx`. `gated` is the workspace
+/// that owned `base`, if any, when the caller took its PR gate and that of
+/// `id`. An owner that came to build on the workspace `id` meanwhile is not
+/// made its base, which would make a cycle, though the worktree still holds
+/// its work.
 pub fn build_pending_in(
     tx: &Write<'_>,
     id: &SpaceId,
     base: &BranchName,
-    owner: Option<&SpaceId>,
+    gated: Option<&SpaceId>,
 ) -> Result<()> {
     let mut pending = rows::read(tx, id)?.context("the workspace already has its worktree")?;
     let PendingSource::New {
@@ -486,11 +486,31 @@ pub fn build_pending_in(
     };
     *unset = Some(base.to_string());
     rows::write(tx, id, &pending)?;
-    match owner {
+    match gated_owner(tx, id, base, gated)?.as_ref() {
         Some(owner) if stack::builds_on(tx, owner, id)? => Ok(()),
         Some(owner) => stack::stack_on(tx, id, owner, EventCause::Blocker),
         None => Ok(()),
     }
+}
+
+/// The workspace that owns `base` in the repository of the workspace `id`
+/// now, which the caller read as `gated` before it took that workspace's
+/// PR gate: none once it is gone, and refused once another took the branch.
+fn gated_owner(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    base: &BranchName,
+    gated: Option<&SpaceId>,
+) -> Result<Option<SpaceId>> {
+    let facts = shoal_store::spaces::facts(tx, id)?;
+    let repository =
+        (facts.and_then(|facts| facts.repository)).context("the workspace has a repository")?;
+    let owner = stack::owner(tx, &repository, base)?;
+    ensure!(
+        owner.is_none() || owner.as_ref() == gated,
+        "another workspace took the branch {base} meanwhile; set the base with shoal branch base set"
+    );
+    Ok(owner)
 }
 
 /// None where `files` is `base` itself. Refuses a commit without a base.

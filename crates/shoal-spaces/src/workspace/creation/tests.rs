@@ -3,6 +3,7 @@ use crate::stand_in::Fixture;
 use crate::state::WorkspaceState;
 use crate::workspace::creation::*;
 
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::fs;
 
@@ -304,4 +305,48 @@ async fn a_creation_that_ends_leaves_a_workspace_a_removal_took() {
         (taken.state, taken.error.clone()),
         (WorkspaceState::Removing, None)
     );
+}
+
+#[tokio::test]
+async fn a_pending_workspace_builds_only_on_the_owner_its_caller_gated() {
+    use crate::stand_in::{block_worktrees, repository};
+    let manager = Fixture::new().await;
+    let path = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let owner = manager
+        .create_workspace(&repo.id, "feature".into(), None, None, None)
+        .await
+        .unwrap();
+    let blocked = block_worktrees(&path);
+    let failed = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await;
+    assert!(failed.is_err(), "{failed:?}");
+    drop(blocked);
+    let pending = (manager.spaces.list_workspaces().await.unwrap().into_iter())
+        .find(|workspace| workspace.id != owner.id)
+        .unwrap();
+    let build = |gated: Option<SpaceId>| {
+        let id = pending.id.clone();
+        manager
+            .store
+            .write(move |tx| build_pending_in(tx, &id, &"feature".into(), gated.as_ref()))
+    };
+    // The caller found no owner, and `feature`'s workspace took the branch
+    // before the write.
+    let refused = build(None).await.unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("took the branch"),
+        "{refused:#}"
+    );
+    let unbuilt = manager.spaces.workspace_by_id(&pending.id).await.unwrap();
+    assert_eq!(unbuilt.base_workspace, None);
+    build(Some(owner.id.clone())).await.unwrap();
+    let built = manager.spaces.workspace_by_id(&pending.id).await.unwrap();
+    let base = built.base_workspace.as_ref().map(|base| &base.id);
+    assert_eq!(base, Some(&owner.id));
+    manager.store.shutdown().await;
 }
