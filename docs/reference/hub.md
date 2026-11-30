@@ -556,9 +556,13 @@ A start without `--machine` goes where the hub's
 [`[machine.hub] placement`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
 policy puts it. The start then continues there as a start with `--machine`
 and the same options does. That includes a start without `--here` whose
-agent would run in your terminal, or in a place beside it: the agent starts
-on that machine at once and your terminal attaches to it, as `--here` with
-`--machine` does.
+agent would run in your terminal, or in a place beside it. It waits in that
+machine's queue unless it would skip the queue on your machine, as with
+`--focus` or an agent that waits for your input. One that skips it starts on
+that machine at once, and your terminal attaches to it, as `--here` with
+`--machine` does. One that queues reports its machine and queue position and
+returns, as a background start does; `shoal attach` reaches its agent once
+it starts.
 
 A start stays on your machine when it needs your machine:
 
@@ -638,8 +642,8 @@ it rank equal:
    with the most spare memory, then to the one where the least heavy work
    waits.
 
-`shoal start` names the machine with the policy's reason before it attaches
-your terminal. Under `balanced`, the reason is the first rule that put it
+`shoal start` names the machine with the policy's reason before it reports
+the start or attaches your terminal. Under `balanced`, the reason is the first rule that put it
 ahead. It also names each connected machine it skipped: for lacking the
 repository, for an agent it cannot launch there, for having not reported yet,
 or for a user who walked away or paused it. `--json` gives these as

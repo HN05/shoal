@@ -40,15 +40,18 @@ pub(in crate::cli::commands) async fn place<C: super::Starts>(
 }
 
 /// The agent runs in this caller as `attach` says, unless the hub placed the
-/// start on another machine, which runs it there.
+/// start on another machine, which runs it there. The terminal attaches to
+/// it there only when it skips that machine's queue; one that queues is
+/// reported as a background start is.
 pub(in crate::cli::commands) async fn send<C: super::Starts>(
     ctx: &CommandContext<C>,
     launch: Launch,
     (wait, agent): (bool, Option<crate::agent::Agent>),
     attach: Option<(Attach, &Effective)>,
 ) -> Result<i32> {
+    let now = launch.now;
     let mut launched = launch_claimed(ctx, launch).await?;
-    let Some(attach) = attach else {
+    let Some(attach) = attach.filter(|_| now || launched.machine.is_none()) else {
         return report_detached(ctx, launched, (wait, agent)).await;
     };
     if launched.machine.is_some() {

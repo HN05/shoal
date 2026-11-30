@@ -1,6 +1,8 @@
 //! Placement: a start that names no machine goes where the hub's placement
 //! policy puts it, among the machines that have its repository and agent
 //! tool.
+use std::fs;
+
 use serde_json::Value;
 use shoal_client::{
     connection::Connector,
@@ -11,6 +13,7 @@ use shoal_protocol::{
     agent::Agent,
     launches::{Launch, StartTarget},
     paths::Paths,
+    protocol::Launched,
 };
 use shoal_schedule::placement::Placement;
 
@@ -19,8 +22,9 @@ use super::{
     routing::{ready_at, scope_of},
     support::{
         fixture::{Base, home},
-        git, printed,
+        git, install_test_script, printed, queued_entries,
         wait::wait_for,
+        zmx,
     },
 };
 
@@ -37,7 +41,7 @@ const HUB_ROOM: &str = "machine.max_heavy_agents = 2\nmachine.overload.disk.enab
 /// disk the runner has, for lasting work that overflows there.
 struct Machines {
     hub: Base,
-    _server: Base,
+    server: Base,
     server_id: String,
     coordinator: String,
 }
@@ -82,7 +86,7 @@ fn machines_with(hub: &str, server: &str) -> Machines {
     });
     Machines {
         hub,
-        _server: server,
+        server,
         server_id,
         coordinator,
     }
@@ -128,23 +132,89 @@ fn a_heavy_start_goes_to_an_always_on_machine_with_a_free_heavy_slot() {
 #[test]
 fn a_start_whose_agent_would_run_in_the_users_terminal_goes_to_an_always_on_machine() {
     let machines = machines("machine.max_heavy_agents = 2\n");
-    // As the user's terminal sends it, which then attaches to its agent.
-    let launch = Launch {
-        target: Some(StartTarget::Repository(
-            machines.hub.repo.to_str().unwrap().into(),
-        )),
-        branch: Some("child".into()),
-        agent: Some(Agent::unchecked("pi".into())),
-        here: true,
-        ..Launch::default()
-    };
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let launched = runtime.block_on(launches::launch(&app(&machines), launch));
-    let launched = launched.unwrap();
+    let launched = from_terminal(&machines, "child", false);
     let placement = launched.placement.expect("the start was placed");
     assert_eq!(placement.machine.to_string(), machines.server_id);
     assert!(launched.machine.is_some(), "{:?}", launched.start);
     created_on_server(&machines, "child");
+}
+
+/// A server with a heavy slot free beside one agent, whose repository's
+/// limit holds every further one there.
+const ONE_PER_REPOSITORY: &str = "machine.max_heavy_agents = 2\nagent.max_heavy_running = 1\n";
+
+#[test]
+fn a_start_from_a_terminal_on_an_issue_waits_in_the_queue_of_the_machine_it_is_placed_on() {
+    let machines = machines(ONE_PER_REPOSITORY);
+    held_on_server(&machines);
+    // As the terminal sends a start on an issue, which the user does not
+    // wait for, so it takes its turn.
+    let launched = from_terminal(&machines, "child", false);
+    assert!(launched.machine.is_some(), "{:?}", launched.start);
+    let space = launched.space.id.to_string();
+    wait_for("the repository's limit holding the start", || {
+        let queue = queued_entries(machines.server.ok(&["queue"]));
+        let entry = (queue.as_array().unwrap().iter())
+            .find(|entry| entry["space_id"] == space.as_str())?
+            .clone();
+        assert_eq!(entry["state"], "queued", "{entry}");
+        (entry["held_by"]["reason"] == "repository_limit").then_some(())
+    });
+}
+
+#[test]
+fn an_interactive_start_placed_on_another_machine_starts_at_once() {
+    let machines = machines(ONE_PER_REPOSITORY);
+    held_on_server(&machines);
+    // As the terminal sends a start the user waits for, which it attaches to.
+    let launched = from_terminal(&machines, "child", true);
+    assert!(launched.machine.is_some(), "{:?}", launched.start);
+    running_on_server(&machines, "child");
+}
+
+/// A launch as the user's terminal sends a start whose agent would run in
+/// it, skipping the queue when `now`.
+fn from_terminal(machines: &Machines, branch: &str, now: bool) -> Launched {
+    let launch = Launch {
+        target: Some(StartTarget::Repository(
+            machines.hub.repo.to_str().unwrap().into(),
+        )),
+        branch: Some(branch.into()),
+        agent: Some(Agent::unchecked("pi".into())),
+        here: true,
+        now,
+        ..Launch::default()
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime
+        .block_on(launches::launch(&app(machines), launch))
+        .unwrap()
+}
+
+/// An agent running on the server, in a session of its zmx, in the
+/// repository the tests start in.
+fn held_on_server(machines: &Machines) {
+    let server = machines.server.root.path();
+    install_test_script(server.join("bin/zmx"), zmx::terminal_zmx());
+    // Debug builds only open an existing ownership lock of the host.
+    fs::write(server.join("zmx.shoal-ownership.lock"), "").unwrap();
+    let placement = placed(machines, &["--branch", "held"]);
+    assert_eq!(
+        placement["machine"],
+        machines.server_id.as_str(),
+        "{placement}"
+    );
+    running_on_server(machines, "held");
+}
+
+fn running_on_server(machines: &Machines, name: &str) {
+    wait_for("the agent running on the server", || {
+        let listed = machines.server.ok(&["list"]);
+        let space = (listed.as_array().unwrap().iter()).find(|space| space["name"] == name)?;
+        let status = machines.server.ok(&["status", space["id"].as_str()?]);
+        let runs = status["executions"].as_array()?;
+        runs.iter().any(|run| run["agent"] == "pi").then_some(())
+    });
 }
 
 fn created_on_server(machines: &Machines, name: &str) {

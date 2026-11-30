@@ -1,6 +1,7 @@
 //! A start on another joined machine that this terminal shows, attaching to the
 //! agent through that machine: one `--machine` names with `--here` or
-//! `--focus`, or one whose agent would run here that the hub placed there.
+//! `--focus`, or one whose agent would run here and skip the queue that the
+//! hub placed there.
 use crate::cli::context::CommandContext;
 use crate::client::output::starts;
 use anyhow::{Result, ensure};

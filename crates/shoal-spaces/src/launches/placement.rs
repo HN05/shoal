@@ -136,11 +136,9 @@ impl Spaces {
             .filter(|decision| decision.machine != this.id);
         if let Some(decision) = elsewhere {
             launch.machine = Some(decision.machine.to_string());
-            // That machine starts the agent detached, and a caller that
-            // would have run it attaches to it there. The attach waits only
-            // for an agent that starts, so it starts at once, as one
-            // `--machine` with `--here` names does.
-            launch.now |= std::mem::take(&mut launch.here);
+            // That machine starts the agent detached, through its queue
+            // unless the caller's `now` skips it as it would here.
+            launch.here = false;
         }
         Ok(decision)
     }

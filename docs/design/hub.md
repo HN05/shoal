@@ -733,8 +733,12 @@ after it is created. Rebalancing running work is a [move](moves.md).
 
 A start whose agent would run in the caller's terminal is placed too, since
 the terminal attaches to an agent on any machine of the hub. The machine it
-goes to starts the agent detached and at once, and the caller attaches to it
-as `shoal attach` does. Some such agents need the caller's machine, which the
+goes to starts the agent detached. Placement never lets a start skip that
+machine's queue: it skips it only where it would skip the caller's, as with
+`--focus` or an agent the user waits for on a terminal. The caller then
+attaches to the agent as `shoal attach` does. A start that queues there
+reports its machine and queue entry and returns, as a background start does.
+Some agents that would run in the caller need the caller's machine, which the
 launch records apart from whether its agent runs in the caller:
 
 - one `--here` asks for, since the caller chose this machine's terminal, so a
