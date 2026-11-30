@@ -59,6 +59,13 @@ user. It does not claim that the work merged.
 A `done` that would change nothing fails, and so does an `--undo` without a
 completion. A misplaced signal is then reported instead of passing silently.
 
+`done` stops the space's demos after it records the completion, under the
+space's PR gate. Completion cleanup takes that gate too, so it cannot remove
+the space before the demos stop. A demo that does not stop leaves the
+completion in place, since the work is finished either way. `done` reports
+the failure and names `shoal demo stop`: running `done` again would change
+nothing, so it cannot retry the stop.
+
 Withdrawing a completion keeps links and merge requirements but never defers
 cleanup. Only the claims under [Principles](#principles) keep a space.
 

@@ -17,11 +17,12 @@ A scoped agent marks only its own space or a space below it done.
 
 ### What `done` does
 
-`done` first stops the space's [demos](demos.md). `--keep-demos` leaves them
-running until cleanup removes the space.
-
-It then records the completion and closes the space's open
+`done` records the completion and closes the space's open
 [threads](threads.md).
+
+It then stops the space's [demos](demos.md). `--keep-demos` leaves them
+running until cleanup removes the space. When a demo does not stop, the
+completion stands and `done` fails, naming `shoal demo stop`, which stops it.
 
 Running `done` again replaces the recorded completion when anything it records
 differs. It fails when it would change nothing: the same completion, no open
