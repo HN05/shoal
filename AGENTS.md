@@ -375,9 +375,11 @@ keep their tests. Leave out:
 - what a derive, the language or a dependency guarantees,
 - a path another test covers.
 
-A failing assertion shows a command's output through `test_support::printed`,
-as text a reader of the log can follow, never with `{:?}`, which lists its
-bytes.
+A failing assertion shows what it checked, as text a reader of the log can
+follow. An `assert!` that searches text passes that text as its message. It
+shows a command's output through `test_support::printed`, never with `{:?}`,
+which lists its bytes. CI's `scripts/check_assert_messages.py` refuses an
+`assert!` over `.contains(` without a message.
 
 ### Time
 

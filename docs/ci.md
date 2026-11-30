@@ -21,6 +21,10 @@ affects. It refuses the SQL that [stored JSON](design/daemon.md#stored-json)
 rules out, in the SQL files and Rust string literals of every package's `src/`
 and `tests/`, and names each one's file, line and function.
 
+It also runs `scripts/check_assert_messages.py`, whatever the change affects.
+It refuses an `assert!` over `.contains(` that passes no message, in every
+package's `src/` and `tests/`, and names each one's file and line.
+
 A PR's jobs build, lint and test only when it changes a package or a file
 every package's build reads. They run the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages

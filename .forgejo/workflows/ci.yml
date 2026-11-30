@@ -168,6 +168,10 @@ jobs:
       - name: SQL reads no path inside stored JSON
         run: python3 scripts/check_stored_json.py
 
+      # Reads only the Rust sources, so it runs whatever the change affects.
+      - name: Assertions over contains show the searched text
+        run: python3 scripts/check_assert_messages.py
+
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
 
