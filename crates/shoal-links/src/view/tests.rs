@@ -1,5 +1,6 @@
+use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     model::SelectedItem,
     protocol::{ItemContext, RepoTarget},
@@ -12,9 +13,21 @@ use crate::stand_in::{StandIn, service};
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
 
-/// The other workers of issue 7 that a view sees from the space `viewer`,
-/// or from no space, where `child`, below `viewer`, works the issue.
-async fn seen_from(from_viewer: bool) -> Vec<String> {
+/// Where a view comes from.
+#[derive(Clone, Copy)]
+enum From {
+    /// A request naming the space `viewer` as its context.
+    Context,
+    /// A process of `viewer` that reads in a registered checkout, as a chat
+    /// without a repository of its own does.
+    Caller,
+    /// The user, outside any space.
+    User,
+}
+
+/// The other workers of issue 7 that a view sees `from` where, where
+/// `child`, below `viewer`, works the issue.
+async fn seen_from(from: From) -> Vec<String> {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
         .await
@@ -37,7 +50,12 @@ async fn seen_from(from_viewer: bool) -> Vec<String> {
         workspaces: vec![viewer],
         ..StandIn::default()
     };
-    let context = from_viewer.then(|| ItemContext::space(SpaceSelector::id(&id)));
+    let context = match from {
+        From::Context => Some(ItemContext::space(SpaceSelector::id(&id))),
+        From::Caller => Some(ItemContext::Checkout(RepositoryId::from("repo".to_owned()))),
+        From::User => None,
+    };
+    let caller = matches!(from, From::Caller).then(|| Caller::of_space(id.clone()));
     let target = RepoTarget {
         context,
         repository: None,
@@ -47,7 +65,9 @@ async fn seen_from(from_viewer: bool) -> Vec<String> {
         relations: Vec::new(),
     }];
 
-    let viewer = viewing_space(&daemon, &target).await.unwrap();
+    let viewer = viewing_space(&daemon, &target, caller.as_ref())
+        .await
+        .unwrap();
     let viewed = links.viewed_workers(&daemon, viewer.as_ref(), &items).await;
 
     (viewed.unwrap().into_iter())
@@ -58,10 +78,15 @@ async fn seen_from(from_viewer: bool) -> Vec<String> {
 
 #[tokio::test]
 async fn a_view_from_a_space_never_counts_a_space_below_it() {
-    assert!(seen_from(true).await.is_empty());
+    assert!(seen_from(From::Context).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_view_a_space_reads_in_a_registered_checkout_never_counts_a_space_below_it() {
+    assert!(seen_from(From::Caller).await.is_empty());
 }
 
 #[tokio::test]
 async fn a_view_from_no_space_counts_every_worker() {
-    assert_eq!(seen_from(false).await, ["child"]);
+    assert_eq!(seen_from(From::User).await, ["child"]);
 }

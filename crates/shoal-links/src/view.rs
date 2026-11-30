@@ -38,7 +38,7 @@ impl Links {
         caller: Option<&Caller>,
     ) -> Result<Viewed> {
         let account = self.forges.read_account(caller);
-        let viewer = viewing_space(daemon, target).await?;
+        let viewer = viewing_space(daemon, target, caller).await?;
         let target = (self.selection_target(daemon, target, selection, true, caller)).await?;
         let items = (self.view_selection(daemon, &target, selection, &account)).await?;
         let workers = (self.viewed_workers(daemon, viewer.as_ref(), &items)).await?;
@@ -128,12 +128,17 @@ impl Links {
     }
 }
 
-/// The space a view from `target` comes from, whatever repository it reads
-/// in: a chat without a repository of its own reads in another's checkout.
-async fn viewing_space(daemon: &dyn Daemon, target: &RepoTarget) -> Result<Option<SpaceId>> {
+/// The space a view comes from: the one `target` names, else `caller`'s,
+/// since a chat without a repository of its own reads another's in that
+/// repository's checkout; none for the user outside a space.
+async fn viewing_space(
+    daemon: &dyn Daemon,
+    target: &RepoTarget,
+    caller: Option<&Caller>,
+) -> Result<Option<SpaceId>> {
     match &target.context {
         Some(ItemContext::Space { space, .. }) => Ok(Some(daemon.spaces().space(space).await?.id)),
-        _ => Ok(None),
+        _ => Ok(caller.map(|caller| caller.space_id.clone())),
     }
 }
 
