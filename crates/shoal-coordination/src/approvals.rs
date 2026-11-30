@@ -15,7 +15,7 @@ pub use shoal_protocol::approvals::{
 };
 pub use store::{
     by_key, by_number, drop_worktree_requests, list_of_space, oldest_for_user, pending_count,
-    release_decided_by, renumber,
+    release_decided_by, renumber, renumber_reserved,
 };
 pub use store::{check, current, release, request_action, retire};
 

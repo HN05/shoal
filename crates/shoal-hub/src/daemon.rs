@@ -442,6 +442,11 @@ pub trait SpaceRecords: Send + Sync {
         from: SpaceNumber,
         to: SpaceNumber,
     ) -> Result<()>;
+
+    /// Give what holds the number `from` without a space, as a removed
+    /// space's issue proposals, the number `to`; whether anything did.
+    fn renumber_reserved(&self, tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber)
+    -> Result<bool>;
 }
 
 /// The alerts' records.

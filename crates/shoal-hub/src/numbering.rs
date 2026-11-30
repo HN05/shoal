@@ -7,7 +7,7 @@ use shoal_daemon_base::notifications::About;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::{
-    hub::numbering::{Numbering, Renumbering},
+    hub::numbering::{Numbering, Renumbering, ReservedRenumbering},
     space_names::SpaceName,
 };
 use shoal_store::Write;
@@ -23,21 +23,42 @@ struct Renumbered {
 }
 
 impl Hub {
-    /// Number this machine's spaces as `numbering`, which the hub answered
-    /// a report with, says, telling the user and the agent of each space it
-    /// renumbers.
+    /// Number this machine's spaces, and what holds a number without a
+    /// space, as `numbering`, which the hub answered a report with, says.
+    /// Tells the user and the agent of each space it renumbers, and the
+    /// user of each number it moves without a space.
     pub async fn take_numbering(&self, daemon: &dyn Daemon, numbering: Numbering) -> Result<()> {
         let records = self.records.clone();
-        let renumbered = (self.store)
+        let (renumbered, reserved) = (self.store)
             .write(move |tx| {
                 keep_spares(tx, &numbering)?;
-                renumber(tx, &*records, &numbering.renumbered)
+                let renumbered = renumber(tx, &*records, &numbering.renumbered)?;
+                let reserved = renumber_reserved(tx, &*records, &numbering.reserved)?;
+                Ok((renumbered, reserved))
             })
             .await?;
         for space in renumbered {
             self.announce_renumbering(daemon, &space).await;
         }
+        for moved in reserved {
+            self.announce_reserved_renumbering(daemon, &moved).await;
+        }
         Ok(())
+    }
+
+    /// Tell the user that a removed space's issue proposals take the number
+    /// `to` of `moved` instead of its `from`.
+    async fn announce_reserved_renumbering(
+        &self,
+        daemon: &dyn Daemon,
+        moved: &ReservedRenumbering,
+    ) {
+        let ReservedRenumbering { from, to } = moved;
+        let message = format!(
+            "The issue proposals of a removed space are numbered {to}.N now, not {from}.N, since a space on another machine of the hub held {from} first"
+        );
+        let kind = AlertKind::SpaceRenumbered;
+        self.notify(daemon, About::named(None), kind, message).await;
     }
 
     /// Tell the user and the agent of `space` its new number.
@@ -204,6 +225,37 @@ fn renumber(
             from,
             to: *number,
         });
+    }
+    Ok(done)
+}
+
+/// Give what holds each number `reserved` names without a space here the
+/// new number, unless this machine holds that number, and return those it
+/// moved.
+fn renumber_reserved(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    reserved: &[ReservedRenumbering],
+) -> Result<Vec<ReservedRenumbering>> {
+    let mut done = Vec::new();
+    for moved in reserved {
+        // As for a space, a number recorded here since the last report
+        // keeps the reservation where it is until the hub gives another.
+        if held(tx, moved.to)? {
+            log!(
+                "hub: {} stays reserved while {} is held here",
+                moved.from,
+                moved.to
+            );
+            continue;
+        }
+        // The proposals may have been decided since the report.
+        if records
+            .spaces()
+            .renumber_reserved(tx, moved.from, moved.to)?
+        {
+            done.push(moved.clone());
+        }
     }
     Ok(done)
 }

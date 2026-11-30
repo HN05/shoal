@@ -183,6 +183,11 @@ the number first keeps it.
 A machine also reports the numbers it holds without a space, those of a
 removed space's issue proposals. The hub gives them to no other space.
 
+A machine can number a space offline and remove it before it reports again.
+When another machine's space or spares held that number first, the
+proposals take the smallest number none holds, as a space would. The machine
+tells the user their new number, so `S.N` names one item across the hub.
+
 An import's claim of a space's ID keeps its number for the claiming machine
 while the hub still lists the space. So `shoal move --machine` and `--ssh` keep
 the number. A package imported after its source is gone takes a new one.

@@ -4,7 +4,7 @@ use shoal_hub::numbering::{forget_unless_joined, keep_spares, next};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     alerts::AlertKind,
-    hub::numbering::{Numbering, Renumbering},
+    hub::numbering::{Numbering, Renumbering, ReservedRenumbering},
     space_names::{SpaceName, SpaceSelector},
 };
 use shoal_store::Write;
@@ -39,7 +39,7 @@ fn record(
 fn spares(numbers: &[u32]) -> Numbering {
     Numbering {
         spares: numbers.iter().copied().map(SpaceNumber::new).collect(),
-        renumbered: Vec::new(),
+        ..Numbering::default()
     }
 }
 
@@ -126,6 +126,7 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
             space: space.clone(),
             number: SpaceNumber::new(4),
         }],
+        ..Numbering::default()
     };
     manager
         .hub
@@ -225,5 +226,50 @@ async fn a_machine_reserves_the_numbers_it_holds_without_a_space() -> Result<()>
         })
         .await?;
     assert_eq!(reserved, [SpaceNumber::new(1)]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservation() -> Result<()>
+{
+    let (_root, manager) = crate::daemon::test_support::manager().await;
+    let records = manager.spaces.records.clone();
+    (manager.store)
+        .write(move |tx| {
+            let gone = record(tx, &*records, "gone")?;
+            record(tx, &*records, "here")?;
+            let checkout = std::path::Path::new("/repo");
+            let repository = shoal_protocol::test_support::repository("repo", checkout);
+            seeds::repository(tx, &repository)?;
+            let item = ItemNumber {
+                space: gone,
+                item: 1,
+            };
+            seeds::issue_proposal(tx, "proposal", &"repo".into(), &"gone".into(), item)?;
+            spaces::records::remove(tx, &SpaceId::from("gone"))
+        })
+        .await?;
+    let moving = |to: u32| Numbering {
+        reserved: vec![ReservedRenumbering {
+            from: SpaceNumber::new(1),
+            to: SpaceNumber::new(to),
+        }],
+        ..Numbering::default()
+    };
+    // A number a space here holds is not taken.
+    for to in [2, 4] {
+        manager.hub.take_numbering(&*manager, moving(to)).await?;
+    }
+    let reserved = (manager.store).read(|tx| super::super::HubRecords.reserved_numbers(tx));
+    assert_eq!(reserved.await?, [SpaceNumber::new(4)]);
+    let notifications = manager.notifications.list(false, 50).await?;
+    let notices: Vec<_> = (notifications.iter())
+        .filter(|notification| notification.kind == AlertKind::SpaceRenumbered)
+        .map(|notification| notification.message.as_str())
+        .collect();
+    assert!(
+        matches!(notices[..], [notice] if notice.contains("4.N") && notice.contains("not 1.N")),
+        "{notices:?}"
+    );
     Ok(())
 }

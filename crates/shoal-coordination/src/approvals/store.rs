@@ -110,6 +110,16 @@ pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber
     Ok(())
 }
 
+/// Give the requests that outlive their space and hold the number `from`,
+/// a removed space's issue proposals, the number `to`; whether any did.
+pub fn renumber_reserved(tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber) -> Result<bool> {
+    let renumbered = tx.execute(
+        "UPDATE access_requests SET space_number=?2 WHERE space_id IS NULL AND space_number=?1",
+        params![from, to],
+    )?;
+    Ok(renumbered > 0)
+}
+
 /// Every request, or those `owner` made, including the issues it proposed
 /// for its repository.
 pub fn list(db: &Connection, owner: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {

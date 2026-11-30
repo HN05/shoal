@@ -543,6 +543,15 @@ impl SpaceRecords for HubRecords {
         tx.execute("UPDATE spaces SET number=?2 WHERE id=?1", params![id, to])?;
         approvals::renumber(tx, id, from, to)
     }
+
+    fn renumber_reserved(
+        &self,
+        tx: &Write<'_>,
+        from: SpaceNumber,
+        to: SpaceNumber,
+    ) -> Result<bool> {
+        approvals::renumber_reserved(tx, from, to)
+    }
 }
 
 impl AlertRecords for HubRecords {
