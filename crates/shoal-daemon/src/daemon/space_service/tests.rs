@@ -44,7 +44,7 @@ mod spaces_offers;
 mod spaces_priority;
 mod spaces_scopes;
 mod spaces_selection;
-mod spaces_sessions;
+pub(crate) mod spaces_sessions;
 mod spaces_status;
 mod starts;
 mod starts_waiting;

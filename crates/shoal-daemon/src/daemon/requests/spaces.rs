@@ -294,3 +294,6 @@ pub(in crate::daemon) async fn watch_space_events(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

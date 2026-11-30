@@ -19,7 +19,7 @@ mod runner;
 pub(crate) use records::SpaceRecords;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 impl shoal_spaces::daemon::Daemon for Manager {
     fn spaces(&self) -> &Spaces {
         &self.spaces
