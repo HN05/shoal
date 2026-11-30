@@ -3,3 +3,4 @@
 #[cfg(test)]
 mod fixtures;
 pub mod replica;
+pub mod writes;
