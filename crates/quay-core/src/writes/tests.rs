@@ -1,7 +1,6 @@
 use shoal_protocol::{
     approvals::DecisionStatus,
     item_numbers::ItemNumber,
-    model::SpaceKind,
     space_names::SpaceName,
     subscriptions::{Update, records::Record},
 };
@@ -142,7 +141,6 @@ fn a_start_is_confirmed_once_the_space_it_created_arrives() {
     let mut writes = Writes::default();
     let start = Write::Start(Start {
         repository: REPOSITORY.into(),
-        environment: SpaceKind::Chat,
         branch: None,
         task: "Look".to_owned(),
     });

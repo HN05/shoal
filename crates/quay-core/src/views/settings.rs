@@ -55,12 +55,6 @@ pub(crate) fn settings(model: &Model) -> Option<SettingsView> {
             settings.show_done,
             Change::ShowDone(!settings.show_done),
         ),
-        toggle(
-            "Show chats",
-            "List chats beside workspaces in the sidebar",
-            settings.show_chats,
-            Change::ShowChats(!settings.show_chats),
-        ),
     ];
     Some(SettingsView {
         rows,

@@ -1,6 +1,6 @@
 use serde_json::json;
 use shoal_protocol::{
-    model::{SpaceKind, SpaceRef},
+    model::SpaceRef,
     subscriptions::records::{ActivityState, Record, SpaceRecord},
 };
 
@@ -88,16 +88,17 @@ fn a_filter_finds_threads_by_branch_and_lists_them_flat() {
 }
 
 #[test]
-fn settings_hide_done_threads_and_chats_but_never_the_selected_one() {
+fn settings_hide_done_threads_but_never_the_selected_one() {
     let mut done = named(workspace("w1", 1, "a", 0), "Done");
     done.space.completion = Some(shoal_protocol::test_support::completion());
-    let talk = named(chat("c1", 2, 0), "Talk");
-    let mut model = model_with(vec![space(done.clone()), space(talk)]);
+    let talk = named(chat("c1", 2, 10), "Talk");
+    let mut model = model_with(vec![space(done.clone()), space(talk.clone())]);
     assert_eq!(titles(&model.screen().sidebar), ["Talk"]);
-    model.update(Msg::ChangeSetting(Change::ShowChats(false)));
-    assert!(titles(&model.screen().sidebar).is_empty());
     model.update(Msg::SelectSpace(done.space.id.clone()));
-    assert_eq!(titles(&model.screen().sidebar), ["Done"]);
+    assert_eq!(titles(&model.screen().sidebar), ["Talk", "Done"]);
+    model.update(Msg::SelectSpace(talk.space.id.clone()));
+    model.update(Msg::ChangeSetting(Change::ShowDone(true)));
+    assert_eq!(titles(&model.screen().sidebar), ["Talk", "Done"]);
 }
 
 #[test]
@@ -115,7 +116,6 @@ fn a_collapsed_project_lists_no_threads() {
 fn a_pending_start_shows_first_in_its_project() {
     let mut model = model_with(vec![space(named(workspace("w1", 1, "a", NOW), "Existing"))]);
     model.update(Msg::NewThread(REPOSITORY.into()));
-    model.update(Msg::SetEnvironment(SpaceKind::Chat));
     model.update(Msg::EditComposer(
         "Look into the cache\nand more".to_owned(),
     ));

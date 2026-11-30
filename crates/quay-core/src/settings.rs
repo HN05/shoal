@@ -8,8 +8,6 @@ pub struct Settings {
     pub theme: Theme,
     /// Whether the sidebar lists spaces whose work is done.
     pub show_done: bool,
-    /// Whether the sidebar lists chats beside workspaces.
-    pub show_chats: bool,
 }
 
 impl Default for Settings {
@@ -17,7 +15,6 @@ impl Default for Settings {
         Self {
             theme: Theme::System,
             show_done: false,
-            show_chats: true,
         }
     }
 }
@@ -48,7 +45,6 @@ impl Theme {
 pub enum Change {
     Theme(Theme),
     ShowDone(bool),
-    ShowChats(bool),
 }
 
 impl Settings {
@@ -56,7 +52,6 @@ impl Settings {
         match change {
             Change::Theme(theme) => self.theme = theme,
             Change::ShowDone(show) => self.show_done = show,
-            Change::ShowChats(show) => self.show_chats = show,
         }
     }
 }

@@ -2,9 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{
-    demos::Running, files::AttachedFile, item_numbers::ItemNumber, model::SpaceKind,
-};
+use shoal_protocol::{demos::Running, files::AttachedFile, item_numbers::ItemNumber};
 
 use crate::{
     effects::TerminalTarget,
@@ -45,7 +43,6 @@ pub(crate) enum Selection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Draft {
     pub(crate) repository: RepositoryId,
-    pub(crate) environment: SpaceKind,
     pub(crate) branch: String,
     pub(crate) task: String,
 }
@@ -136,16 +133,9 @@ impl Ui {
     pub(crate) fn draft_thread(&mut self, repository: RepositoryId) {
         self.selection = Selection::Draft(Draft {
             repository,
-            environment: SpaceKind::Workspace,
             branch: String::new(),
             task: String::new(),
         });
-    }
-
-    pub(crate) fn set_environment(&mut self, environment: SpaceKind) {
-        if let Selection::Draft(draft) = &mut self.selection {
-            draft.environment = environment;
-        }
     }
 
     pub(crate) fn edit_branch(&mut self, branch: String) {

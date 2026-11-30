@@ -4,8 +4,8 @@
 //! when the daemon refuses it.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    alerts::Sender, approvals::DecisionStatus, item_numbers::ItemNumber, model::SpaceKind,
-    space_names::SpaceName, time::UnixTime,
+    alerts::Sender, approvals::DecisionStatus, item_numbers::ItemNumber, space_names::SpaceName,
+    time::UnixTime,
 };
 
 use crate::replica::Replica;
@@ -40,12 +40,12 @@ pub enum Write {
     Start(Start),
 }
 
-/// A new space with an agent working on `task`.
+/// A new space with an agent working on `task`. As with `shoal start`,
+/// a branch gives the space a worktree on it, and the daemon decides the
+/// rest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Start {
     pub repository: RepositoryId,
-    /// A workspace, which starts on `branch`, or a chat.
-    pub environment: SpaceKind,
     pub branch: Option<String>,
     pub task: String,
 }

@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     forge::{items::link::LinkKind, updates::SnapshotState},
-    model::SpaceKind,
     subscriptions::records::{RecordKey, RecordKind, SpaceRecord},
 };
 
@@ -49,7 +48,7 @@ pub struct ThreadRow {
     pub title: String,
     /// How many spaces it is below, under the sidebar's filter none.
     pub depth: usize,
-    pub kind: SpaceKind,
+    /// The branch of the space's worktree, when it has one.
     pub branch: Option<String>,
     pub status: Status,
     pub pr: Option<PrBadge>,
@@ -168,9 +167,7 @@ fn project_of(record: &SpaceRecord) -> ProjectKey {
 fn listed(model: &Model, record: &SpaceRecord) -> bool {
     let space = &record.space;
     let selected = model.ui.selection == Selection::Space(space.id.clone());
-    let kind_shown = model.settings.show_chats || space.worktree.is_some();
-    let done_shown = model.settings.show_done || !space.done();
-    selected || (kind_shown && done_shown)
+    selected || model.settings.show_done || !space.done()
 }
 
 /// Whether `filter`, in lower case, finds `record` by its title, branch or
@@ -234,7 +231,6 @@ fn thread_row(model: &Model, record: &SpaceRecord, depth: usize) -> ThreadRow {
         number: Some(format!("#{}", space.number)),
         title: title(model, record),
         depth,
-        kind: SpaceKind::of(space.worktree.is_some()),
         branch: branch(record),
         status: status(record, &model.replica),
         pr: pr_badge(model, &space.id),
@@ -252,7 +248,6 @@ fn starting_row(model: &Model, pending: &Pending, start: &Start) -> ThreadRow {
         number: None,
         title: first_line(&start.task),
         depth: 0,
-        kind: start.environment,
         branch: start.branch.clone(),
         status: Status::Queued,
         pr: None,

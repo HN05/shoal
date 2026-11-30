@@ -93,9 +93,8 @@ fn content(model: &Model, tab: PanelTab) -> Content {
         (model.replica.space(space)).is_some_and(|record| record.space.worktree.is_some());
     let loads = &model.ui.loads;
     match tab {
-        PanelTab::Diff if !has_worktree => Content::Unavailable("A chat has no diff".to_owned()),
-        PanelTab::Preview if !has_worktree => {
-            Content::Unavailable("A chat runs no demos".to_owned())
+        PanelTab::Diff | PanelTab::Preview if !has_worktree => {
+            Content::Unavailable("The space has no worktree".to_owned())
         }
         PanelTab::Diff => Content::Diff(loadable(loads.diffs.get(space), |text| diff::parse(text))),
         PanelTab::Files => Content::Files(loadable(loads.files.get(space), |files| {

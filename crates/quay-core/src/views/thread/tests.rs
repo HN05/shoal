@@ -1,5 +1,5 @@
 use serde_json::json;
-use shoal_protocol::{model::SpaceKind, progress::Progress, subscriptions::records::Record};
+use shoal_protocol::{progress::Progress, subscriptions::records::Record};
 
 use super::{Author, PlanStep, Request, StepState, ThreadView, plan};
 use crate::{
@@ -141,23 +141,21 @@ fn the_header_offers_a_diff_only_for_a_workspace() {
 }
 
 #[test]
-fn a_draft_asks_for_a_branch_only_for_a_workspace() {
+fn a_draft_starts_once_it_has_a_task() {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));
-    model.update(Msg::EditComposer("Fix it".to_owned()));
     let draft = |model: &Model| match model.screen().main {
         Main::Draft(view) => *view,
         main => panic!("expected a draft: {main:?}"),
     };
-    let workspace = draft(&model);
-    assert!(workspace.takes_branch && workspace.composer.send.is_none());
-    assert!(workspace.composer.hint.is_some());
-    model.update(Msg::SetEnvironment(SpaceKind::Chat));
-    let chat = draft(&model);
-    assert!(!chat.takes_branch && chat.composer.send.is_some());
+    assert!(draft(&model).composer.send.is_none());
+    model.update(Msg::EditComposer("Fix it".to_owned()));
+    assert!(draft(&model).composer.send.is_some());
+    model.update(Msg::EditBranch("fix-it".to_owned()));
     model.update(Msg::SubmitComposer);
     let starting = draft(&model);
-    assert!(starting.starting && starting.environments.is_empty());
+    assert!(starting.starting && starting.composer.send.is_none());
+    assert_eq!(starting.branch, "fix-it");
 }
 
 #[test]

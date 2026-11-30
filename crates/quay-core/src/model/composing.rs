@@ -1,7 +1,7 @@
 //! What the user writes to Shoal: messages, answers, decisions, renames and
 //! new threads, each sent as a pending write.
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{item_numbers::ItemNumber, model::SpaceKind, space_names::SpaceName};
+use shoal_protocol::{item_numbers::ItemNumber, space_names::SpaceName};
 
 use super::{Draft, Model, Selection};
 use crate::{
@@ -82,20 +82,13 @@ impl Model {
     }
 }
 
-/// The start `draft` asks for, once it has a task, and a branch for a
-/// workspace.
+/// The start `draft` asks for, once it has a task.
 pub(crate) fn start_of(draft: &Draft) -> Option<Start> {
     let task = draft.task.trim();
     let branch = draft.branch.trim();
-    let branch = match draft.environment {
-        SpaceKind::Workspace if branch.is_empty() => return None,
-        SpaceKind::Workspace => Some(branch.to_owned()),
-        SpaceKind::Chat => None,
-    };
     (!task.is_empty()).then(|| Start {
         repository: draft.repository.clone(),
-        environment: draft.environment,
-        branch,
+        branch: (!branch.is_empty()).then(|| branch.to_owned()),
         task: task.to_owned(),
     })
 }

@@ -2,8 +2,8 @@
 //! the user does.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    demos::Running, files::AttachedFile, item_numbers::ItemNumber, model::SpaceKind,
-    subscriptions::Update, time::UnixTime,
+    demos::Running, files::AttachedFile, item_numbers::ItemNumber, subscriptions::Update,
+    time::UnixTime,
 };
 
 use crate::{
@@ -57,9 +57,8 @@ pub enum Msg {
     FilterSidebar(String),
     /// Draft a new thread in a repository.
     NewThread(RepositoryId),
-    /// Choose whether the drafted thread starts a workspace or a chat.
-    SetEnvironment(SpaceKind),
-    /// Set the branch a drafted workspace starts on.
+    /// Set the branch a drafted thread's worktree starts on; none starts
+    /// it without a worktree.
     EditBranch(String),
     EditComposer(String),
     /// Send the composer's text: a message to the selected space's agent,

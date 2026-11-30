@@ -77,7 +77,6 @@ impl Model {
                 if self.ui.selection == Selection::Starting(pending.id) {
                     self.ui.selection = Selection::Draft(Draft {
                         repository: start.repository,
-                        environment: start.environment,
                         branch: start.branch.unwrap_or_default(),
                         task: start.task,
                     });

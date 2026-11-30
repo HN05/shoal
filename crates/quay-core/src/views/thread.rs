@@ -9,10 +9,7 @@ pub use requests::{ApprovalCard, QuestionCard, Request};
 pub use timeline::{Author, TimelineItem};
 
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{
-    model::SpaceKind,
-    subscriptions::records::{RecordKey, RecordKind, SpaceRecord},
-};
+use shoal_protocol::subscriptions::records::{RecordKey, RecordKind, SpaceRecord};
 
 use super::{
     Action, Role,
@@ -63,7 +60,7 @@ pub struct Header {
 /// The branch and environment toolbar.
 #[derive(Debug, Clone)]
 pub struct Toolbar {
-    pub environment: SpaceKind,
+    /// The branch of the space's worktree, when it has one.
     pub branch: Option<String>,
     /// The workspace whose branch this one builds on.
     pub base: Option<String>,
@@ -86,12 +83,9 @@ pub struct Composer {
 #[derive(Debug, Clone)]
 pub struct DraftView {
     pub project: String,
-    pub environment: SpaceKind,
-    /// Chooses each environment, while the draft can change.
-    pub environments: Vec<Action>,
+    /// The branch the space's worktree starts on; empty starts it without
+    /// one.
     pub branch: String,
-    /// Whether the environment takes a branch.
-    pub takes_branch: bool,
     pub composer: Composer,
     /// Whether it waits for the daemon to start it.
     pub starting: bool,
@@ -146,7 +140,6 @@ fn toolbar(record: &SpaceRecord) -> Toolbar {
             None => tree.state.as_str().to_owned(),
         });
     Toolbar {
-        environment: SpaceKind::of(worktree.is_some()),
         branch: branch(record),
         base: (worktree.and_then(|tree| tree.base_workspace.as_ref()))
             .map(|base| base.name.to_string()),
@@ -167,29 +160,16 @@ fn composer(model: &Model, space: &SpaceId) -> Composer {
 }
 
 pub(crate) fn draft(model: &Model, draft: &Draft) -> DraftView {
-    let environments = [SpaceKind::Workspace, SpaceKind::Chat]
-        .into_iter()
-        .map(|kind| Action::new(environment_label(kind), Msg::SetEnvironment(kind)))
-        .collect();
-    let hint = match draft.environment {
-        SpaceKind::Workspace if draft.branch.trim().is_empty() => {
-            Some("Name the branch the workspace starts on".to_owned())
-        }
-        _ => None,
-    };
     let send =
         start_of(draft).map(|_| Action::with_role("Start", Msg::SubmitComposer, Role::Primary));
     DraftView {
         project: project_name(model, &draft.repository),
-        environment: draft.environment,
-        environments,
         branch: draft.branch.clone(),
-        takes_branch: draft.environment == SpaceKind::Workspace,
         composer: Composer {
             text: draft.task.clone(),
             placeholder: "What should the agent do?".to_owned(),
             send,
-            hint,
+            hint: None,
         },
         starting: false,
     }
@@ -202,10 +182,7 @@ pub(crate) fn starting(model: &Model, id: WriteId) -> Option<DraftView> {
     };
     Some(DraftView {
         project: project_name(model, &start.repository),
-        environment: start.environment,
-        environments: Vec::new(),
         branch: start.branch.clone().unwrap_or_default(),
-        takes_branch: start.environment == SpaceKind::Workspace,
         composer: Composer {
             text: start.task.clone(),
             placeholder: String::new(),
@@ -214,13 +191,6 @@ pub(crate) fn starting(model: &Model, id: WriteId) -> Option<DraftView> {
         },
         starting: true,
     })
-}
-
-fn environment_label(kind: SpaceKind) -> &'static str {
-    match kind {
-        SpaceKind::Workspace => "Workspace",
-        SpaceKind::Chat => "Chat",
-    }
 }
 
 fn project_name(model: &Model, repository: &shoal_ids::repository_ids::RepositoryId) -> String {

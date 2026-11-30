@@ -92,10 +92,6 @@ impl Model {
                 self.ui.draft_thread(repository);
                 Vec::new()
             }
-            Msg::SetEnvironment(environment) => {
-                self.ui.set_environment(environment);
-                Vec::new()
-            }
             Msg::EditBranch(branch) => {
                 self.ui.edit_branch(branch);
                 Vec::new()

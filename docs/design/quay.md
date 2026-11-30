@@ -63,8 +63,8 @@ open over everything.
 |---|---|
 | Project | A registered repository; the spaces of no repository form one more group |
 | Thread | A space with its agent's session |
-| Environment mode | A workspace or a chat |
-| Branch | A workspace's branch, and the workspace it builds on |
+| Environment mode | Whether a new space gets a worktree: naming a branch gives it one, as `shoal start` does |
+| Branch | The branch of the space's worktree, and the workspace it builds on |
 | Thread status | What most needs the user, else what the agent does |
 | Timeline | The posts of the space's threads and the user's messages to its agent |
 | Work log | The agent's tool calls, from its session |
@@ -77,9 +77,12 @@ open over everything.
 | PR panel | The PRs the space links, with their checks |
 | Terminal drawer | The agent's terminal, attached as `shoal attach` does, and the space's terminal demos |
 
-The sidebar nests each space below its parent, and orders siblings by their
-latest activity. A filter lists matching threads flat. Settings hide done
-threads and chats; the selected thread always shows.
+Quay treats every space alike, whether it has a worktree or not. A view
+offers what a space has, such as a diff for a space with a worktree, rather
+than asking its kind. The sidebar lists workspaces and chats together,
+nests each space below its parent, and orders siblings by their latest
+activity. A filter lists matching threads flat. A setting hides done
+threads; the selected thread always shows.
 
 A thread's status is the first that holds of: a pending approval the user
 decides, a thread or agent waiting for the user, failure, a blocker, work

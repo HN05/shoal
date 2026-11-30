@@ -9,9 +9,7 @@ use quay_core::{
 use shoal_client::{alerts, approvals, connection::Connector, launches, spaces, threads};
 use shoal_protocol::{
     approvals::ProposalDecision,
-    config::modes::ModeName,
     launches::{Launch, StartTarget},
-    model::SpaceKind,
     protocol::AlertTarget,
     space_names::SpaceSelector,
     threads::{NewPost, ThreadNumber},
@@ -68,17 +66,11 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
     Ok(Accepted::default())
 }
 
-/// What `shoal start` would send for `start`: a worker in a workspace on
-/// its branch, or a chat.
+/// What `shoal start <repository> [--branch <branch>] -- <task>` sends.
 fn launch(start: Start) -> Launch {
-    let mode = match start.environment {
-        SpaceKind::Workspace => ModeName::DEFAULT,
-        SpaceKind::Chat => ModeName::CHAT,
-    };
     Launch {
         target: Some(StartTarget::Repository(start.repository.to_string())),
         branch: start.branch,
-        mode: Some(mode),
         task: vec![start.task],
         ..Launch::default()
     }

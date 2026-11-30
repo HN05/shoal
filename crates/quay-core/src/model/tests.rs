@@ -1,7 +1,4 @@
-use shoal_protocol::{
-    model::SpaceKind,
-    subscriptions::records::{Record, Topic},
-};
+use shoal_protocol::subscriptions::records::{Record, Topic};
 
 use super::{Config, Model, Selection};
 use crate::{
@@ -115,20 +112,17 @@ fn a_refused_message_keeps_what_the_user_typed_since() {
 }
 
 #[test]
-fn a_workspace_draft_needs_a_branch_before_it_starts() {
+fn a_draft_starts_once_it_has_a_task_with_a_branch_only_when_named() {
     let mut model = model_with(Vec::new());
     model.update(Msg::NewThread(REPOSITORY.into()));
-    model.update(Msg::EditComposer("Fix the login".to_owned()));
+    model.update(Msg::EditBranch("  ".to_owned()));
     assert!(model.update(Msg::SubmitComposer).is_empty());
-    model.update(Msg::SetEnvironment(SpaceKind::Chat));
+    model.update(Msg::EditComposer("Fix the login".to_owned()));
     let effects = model.update(Msg::SubmitComposer);
     let Write::Start(start) = &written(&effects)[0] else {
         panic!("expected a start: {effects:?}");
     };
-    assert_eq!(
-        (start.environment, start.branch.as_deref()),
-        (SpaceKind::Chat, None)
-    );
+    assert_eq!(start.branch, None);
     assert!(matches!(model.ui.selection, Selection::Starting(_)));
 }
 
