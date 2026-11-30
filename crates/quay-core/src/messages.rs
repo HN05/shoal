@@ -1,0 +1,77 @@
+//! What changes the model: results a runtime or the shell reports, and what
+//! the user does.
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::{
+    item_numbers::ItemNumber, model::SpaceKind, subscriptions::Update, time::UnixTime,
+};
+
+use crate::{
+    replica::Source,
+    settings::{Change, Settings},
+    writes::{Accepted, WriteId},
+};
+
+#[derive(Debug, Clone)]
+pub enum Msg {
+    /// A source reported `update` at `at`.
+    Records {
+        source: Source,
+        update: Update,
+        at: UnixTime,
+    },
+    /// The connection to `source` was lost, for `reason`.
+    SourceLost {
+        source: Source,
+        reason: String,
+    },
+    /// The time is now `at`, which relative times are read against.
+    Tick(UnixTime),
+    WriteAccepted {
+        id: WriteId,
+        accepted: Accepted,
+    },
+    /// The daemon refused the write `id`, for `reason`.
+    WriteRefused {
+        id: WriteId,
+        reason: String,
+    },
+    /// The settings the shell stored.
+    SettingsLoaded(Settings),
+
+    SelectSpace(SpaceId),
+    ToggleProject(ProjectKey),
+    FilterSidebar(String),
+    /// Draft a new thread in a repository.
+    NewThread(RepositoryId),
+    /// Choose whether the drafted thread starts a workspace or a chat.
+    SetEnvironment(SpaceKind),
+    /// Set the branch a drafted workspace starts on.
+    EditBranch(String),
+    EditComposer(String),
+    /// Send the composer's text: a message to the selected space's agent,
+    /// or the drafted thread's task.
+    SubmitComposer,
+    EditAnswer {
+        thread: ItemNumber,
+        text: String,
+    },
+    SubmitAnswer(ItemNumber),
+    Decide {
+        approval: ItemNumber,
+        approve: bool,
+    },
+    Rename {
+        space: SpaceId,
+        name: String,
+    },
+    ChangeSetting(Change),
+    DismissNotice(u64),
+}
+
+/// A project of the sidebar: a repository, or the spaces of none, such as a
+/// master session.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ProjectKey {
+    Repository(RepositoryId),
+    NoRepository,
+}

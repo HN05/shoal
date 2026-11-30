@@ -6,17 +6,33 @@ use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
     alerts::Alert,
     approvals::ApprovalRequest,
+    model::Repository,
     space_names::SpaceName,
-    subscriptions::records::{Record, SpaceRecord},
+    subscriptions::{
+        Update,
+        records::{ActivityState, AgentActivity, Link, Record, SpaceRecord},
+    },
     test_support,
     threads::Thread,
     time::UnixTime,
 };
 
+use crate::{Config, Model, Msg, replica::Source};
+
 pub(crate) const REPOSITORY: &str = "r1";
+
+/// The time the fixtures' models start at.
+pub(crate) const NOW: i64 = 1_800_000_000;
 
 pub(crate) fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
+}
+
+pub(crate) fn repository(id: &str, name: &str, last_used: i64) -> Repository {
+    let mut repository = test_support::repository(id, Path::new("/src/repo"));
+    repository.name = Some(name.to_owned());
+    repository.last_used = last_used;
+    repository
 }
 
 /// The ready workspace `id`, numbered `number`, of [`REPOSITORY`] on the
@@ -29,8 +45,25 @@ pub(crate) fn workspace(id: &str, number: u32, branch: &str, started: i64) -> Sp
     SpaceRecord { space, agent: None }
 }
 
+/// The chat `id`, numbered `number`, of [`REPOSITORY`].
+pub(crate) fn chat(id: &str, number: u32, started: i64) -> SpaceRecord {
+    let mut space = test_support::chat(id, Some(REPOSITORY), "chat", Path::new("/src/repo"));
+    space.number = SpaceNumber::new(number);
+    space.started_at = at(started);
+    SpaceRecord { space, agent: None }
+}
+
 pub(crate) fn named(mut record: SpaceRecord, name: &str) -> SpaceRecord {
     record.space.name = SpaceName::parse(name).unwrap();
+    record
+}
+
+pub(crate) fn with_agent(mut record: SpaceRecord, state: ActivityState, since: i64) -> SpaceRecord {
+    record.agent = Some(AgentActivity {
+        state,
+        agent: Some("claude".into()),
+        since: Some(at(since)),
+    });
     record
 }
 
@@ -81,6 +114,53 @@ pub(crate) fn message(seq: i64, to: &SpaceRecord, text: &str, created: i64) -> A
         "message": text, "read": false,
     }))
     .unwrap()
+}
+
+/// The PR `number` that `space_id` links, in `state`, with `checks`.
+pub(crate) fn pr(space_id: &str, number: u64, state: &str, checks: Value) -> Link {
+    serde_json::from_value(json!({
+        "id": format!("pr-{number}"), "space_id": space_id, "kind": "pr",
+        "url": format!("https://git.example.com/owner/repo/pulls/{number}"),
+        "relation": "assigned", "title": format!("PR {number}"), "state": state,
+        "head": null, "checks": checks, "conflict": false, "lookup_errors": [],
+    }))
+    .unwrap()
+}
+
+/// A model at [`NOW`] that knows nothing yet.
+pub(crate) fn model() -> Model {
+    Model::new(Config::default(), at(NOW), None).0
+}
+
+/// A model at [`NOW`] that received a snapshot of `records` and the
+/// repository [`REPOSITORY`].
+pub(crate) fn model_with(records: Vec<Record>) -> Model {
+    let mut model = model();
+    model.update(snapshot(records));
+    model
+}
+
+/// The local daemon's snapshot of `records` and the repository
+/// [`REPOSITORY`], reported at [`NOW`].
+pub(crate) fn snapshot(mut records: Vec<Record>) -> Msg {
+    records.push(Record::Repository(repository(REPOSITORY, "shoal", 1)));
+    Msg::Records {
+        source: Source::local(),
+        update: Update::Snapshot {
+            records,
+            resynced: false,
+        },
+        at: at(NOW),
+    }
+}
+
+/// The local daemon's report at [`NOW`] that `record` changed.
+pub(crate) fn changed(record: Record) -> Msg {
+    Msg::Records {
+        source: Source::local(),
+        update: Update::Changed(Box::new(record)),
+        at: at(NOW),
+    }
 }
 
 pub(crate) fn space(record: SpaceRecord) -> Record {

@@ -1,0 +1,243 @@
+use shoal_protocol::{
+    model::SpaceKind,
+    subscriptions::records::{Record, Topic},
+};
+
+use super::{Config, Model, Selection};
+use crate::{
+    Msg,
+    effects::{DaemonEffect, Effect, ShellEffect},
+    fixtures::{NOW, REPOSITORY, at, changed, message, model_with, space, workspace},
+    replica::Source,
+    settings::{Change, Theme},
+    writes::{Accepted, Write},
+};
+
+/// The daemon effects of `effects`, which the tests compare.
+fn daemon(effects: &[Effect]) -> Vec<DaemonEffect> {
+    (effects.iter())
+        .filter_map(|effect| match effect {
+            Effect::Daemon(effect) => Some(effect.clone()),
+            Effect::Shell(_) => None,
+        })
+        .collect()
+}
+
+fn written(effects: &[Effect]) -> Vec<Write> {
+    (daemon(effects).into_iter())
+        .filter_map(|effect| match effect {
+            DaemonEffect::Write { write, .. } => Some(write),
+            _ => None,
+        })
+        .collect()
+}
+
+fn notices(model: &Model) -> Vec<(String, String)> {
+    (model.ui.notices.iter())
+        .map(|notice| (notice.title.clone(), notice.detail.clone()))
+        .collect()
+}
+
+#[test]
+fn a_new_model_subscribes_to_every_topic() {
+    let (_, effects) = Model::new(Config::default(), at(NOW), None);
+    assert_eq!(
+        daemon(&effects),
+        [DaemonEffect::Subscribe {
+            topics: Topic::ALL.to_vec()
+        }]
+    );
+}
+
+#[test]
+fn a_message_shows_pending_until_its_alert_arrives() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(target.clone())]);
+    model.update(Msg::SelectSpace(target.space.id.clone()));
+    model.update(Msg::EditComposer("  hello  ".to_owned()));
+    let effects = model.update(Msg::SubmitComposer);
+    let expected = Write::Message {
+        space: target.space.id.clone(),
+        text: "hello".to_owned(),
+    };
+    assert_eq!(written(&effects), [expected]);
+    assert!(!model.ui.composers.contains_key(&target.space.id));
+    assert_eq!(model.writes.pending().count(), 1);
+    model.update(changed(Record::Alert(message(1, &target, "hello", NOW))));
+    assert_eq!(model.writes.pending().count(), 0);
+}
+
+#[test]
+fn an_empty_composer_sends_nothing() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(target.clone())]);
+    model.update(Msg::SelectSpace(target.space.id.clone()));
+    model.update(Msg::EditComposer("   ".to_owned()));
+    assert!(model.update(Msg::SubmitComposer).is_empty());
+}
+
+#[test]
+fn a_refused_message_rolls_back_into_the_composer_with_the_reason() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(target.clone())]);
+    model.update(Msg::SelectSpace(target.space.id.clone()));
+    model.update(Msg::EditComposer("hello".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    model.update(Msg::WriteRefused {
+        id,
+        reason: "the space is gone".to_owned(),
+    });
+    assert_eq!(model.writes.pending().count(), 0);
+    assert_eq!(model.ui.composers[&target.space.id], "hello");
+    assert_eq!(
+        notices(&model),
+        [(
+            "Message not sent".to_owned(),
+            "the space is gone".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_refused_message_keeps_what_the_user_typed_since() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(target.clone())]);
+    model.update(Msg::SelectSpace(target.space.id.clone()));
+    model.update(Msg::EditComposer("hello".to_owned()));
+    model.update(Msg::SubmitComposer);
+    model.update(Msg::EditComposer("newer".to_owned()));
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "refused".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    assert_eq!(model.ui.composers[&target.space.id], "newer");
+}
+
+#[test]
+fn a_workspace_draft_needs_a_branch_before_it_starts() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditComposer("Fix the login".to_owned()));
+    assert!(model.update(Msg::SubmitComposer).is_empty());
+    model.update(Msg::SetEnvironment(SpaceKind::Chat));
+    let effects = model.update(Msg::SubmitComposer);
+    let Write::Start(start) = &written(&effects)[0] else {
+        panic!("expected a start: {effects:?}");
+    };
+    assert_eq!(
+        (start.environment, start.branch.as_deref()),
+        (SpaceKind::Chat, None)
+    );
+    assert!(matches!(model.ui.selection, Selection::Starting(_)));
+}
+
+#[test]
+fn an_accepted_start_selects_the_space_it_created() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditBranch("fix-login".to_owned()));
+    model.update(Msg::EditComposer("Fix the login".to_owned()));
+    let effects = model.update(Msg::SubmitComposer);
+    let Some(DaemonEffect::Write { id, .. }) = daemon(&effects).into_iter().next() else {
+        panic!("expected a write: {effects:?}");
+    };
+    let accepted = Accepted {
+        created: Some("w9".into()),
+    };
+    model.update(Msg::WriteAccepted { id, accepted });
+    assert_eq!(model.ui.selection, Selection::Space("w9".into()));
+    model.update(changed(space(workspace("w9", 9, "fix-login", NOW))));
+    assert_eq!(model.writes.pending().count(), 0);
+}
+
+#[test]
+fn a_refused_start_returns_to_its_draft() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditBranch("fix-login".to_owned()));
+    model.update(Msg::EditComposer("Fix the login".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "no agent is configured".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    let Selection::Draft(draft) = &model.ui.selection else {
+        panic!("expected the draft back: {:?}", model.ui.selection);
+    };
+    assert_eq!(
+        (draft.branch.as_str(), draft.task.as_str()),
+        ("fix-login", "Fix the login")
+    );
+}
+
+#[test]
+fn a_second_decision_on_the_same_request_waits_for_the_first() {
+    let mut model = model_with(Vec::new());
+    let approval = "1.2".parse().unwrap();
+    let first = model.update(Msg::Decide {
+        approval,
+        approve: true,
+    });
+    let second = model.update(Msg::Decide {
+        approval,
+        approve: false,
+    });
+    assert_eq!(written(&first).len(), 1);
+    assert!(second.is_empty());
+}
+
+#[test]
+fn an_invalid_name_is_refused_without_a_write() {
+    let mut model = model_with(Vec::new());
+    let effects = model.update(Msg::Rename {
+        space: "w1".into(),
+        name: "  ".to_owned(),
+    });
+    assert!(effects.is_empty());
+    assert_eq!(notices(&model)[0].0, "Rename refused");
+}
+
+#[test]
+fn a_client_that_stores_its_replica_stores_each_batch() {
+    let config = Config {
+        stores_replica: true,
+    };
+    let (mut model, _) = Model::new(config, at(NOW), None);
+    let effects = model.update(changed(space(workspace("w1", 1, "fix", 0))));
+    assert!(
+        matches!(effects.as_slice(), [Effect::Shell(ShellEffect::Store(_))]),
+        "{effects:?}"
+    );
+    assert!(
+        model_with(Vec::new())
+            .update(changed(space(workspace("w1", 1, "fix", 0))))
+            .is_empty()
+    );
+}
+
+#[test]
+fn losing_a_source_tells_the_user_once() {
+    let mut model = model_with(Vec::new());
+    for _ in 0..2 {
+        model.update(Msg::SourceLost {
+            source: Source::local(),
+            reason: "the daemon stopped".to_owned(),
+        });
+    }
+    assert_eq!(
+        notices(&model),
+        [(
+            "Connection lost".to_owned(),
+            "the daemon stopped".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_changed_setting_is_saved() {
+    let mut model = model_with(Vec::new());
+    let effects = model.update(Msg::ChangeSetting(Change::Theme(Theme::Dark)));
+    assert!(
+        matches!(&effects[..], [Effect::Shell(ShellEffect::SaveSettings(saved))] if saved.theme == Theme::Dark),
+        "{effects:?}"
+    );
+}

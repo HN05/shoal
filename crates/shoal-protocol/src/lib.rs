@@ -72,4 +72,6 @@ pub mod triggers;
 pub mod validate;
 pub mod views;
 
-use shoal_forge_types as forge;
+/// The forge types the records carry, so that a client reads them through
+/// the protocol alone.
+pub use shoal_forge_types as forge;
