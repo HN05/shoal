@@ -127,5 +127,9 @@ async fn a_lock_that_fails_to_replace_another_leaves_it_held() {
     let hold = update(daemon, hold, (Lock::Full, false), &config, missing).await;
     assert!(hold.failed(Lock::Full, &config));
     assert_eq!(fixture.recorded.notified.lock().unwrap().len(), 1);
+    // Once the lock held is wanted again, the next change retries.
+    let hold = update(daemon, hold, (Lock::Lid, false), &config, holds).await;
+    let hold = update(daemon, hold, (Lock::Full, false), &config, holds).await;
+    assert_eq!(hold.lock(), Lock::Full);
     hold.release().await;
 }

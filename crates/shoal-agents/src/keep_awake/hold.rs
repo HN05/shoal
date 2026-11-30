@@ -71,7 +71,14 @@ pub(super) async fn update(
         hold.release().await;
         return Hold::default();
     }
-    if hold.lock() == wanted || asleep || hold.failed(wanted, config) {
+    if hold.lock() == wanted {
+        // A lock that failed to replace this one is retried once wanted again.
+        return Hold {
+            failed: None,
+            ..hold
+        };
+    }
+    if asleep || hold.failed(wanted, config) {
         return hold;
     }
     match Inhibitor::start(inhibitor(wanted)).await {
