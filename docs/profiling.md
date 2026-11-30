@@ -46,6 +46,12 @@ default, and each hook call. It reports the p50, p95, p99 and max of each.
 It then reads the daemon's slow record and sums where the slow units' time
 went per kind.
 
+`--compare REF` measures REF too, to show a slowdown or a speedup. It builds
+REF in a worktree under `target/profile-load`, with a target directory of its
+own that later comparisons reuse. A daemon of each build runs with the same
+Shoal load, under the same machine load, and the timed runs alternate between
+them. The report shows each percentile of each build, with the difference.
+
 CI does not run the tool.
 
 ## The slow record

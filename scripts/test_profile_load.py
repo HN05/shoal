@@ -1,6 +1,9 @@
 import argparse
+import contextlib
+import io
 import json
 import unittest
+from types import SimpleNamespace
 
 import profile_load
 
@@ -42,6 +45,22 @@ class HookEventTests(unittest.TestCase):
         event = json.loads(profile_load.hook_event("PreToolUse", {"path": "/w"}, "call-3"))
         self.assertEqual((event["hook_event_name"], event["tool_name"], event["tool_use_id"],
                           event["cwd"]), ("PreToolUse", "Bash", "call-3", "/w"))
+
+
+class ReportComparedTests(unittest.TestCase):
+    def test_shows_each_percentile_of_both_builds_with_the_difference(self):
+        base = SimpleNamespace(name="base", label="main")
+        head = SimpleNamespace(name="head", label="HEAD")
+        timings = profile_load.Timings()
+        timings.add(base, "list --json", 30.0, True)
+        timings.add(head, "list --json", 28.5, True)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            profile_load.report_compared(timings, base, head)
+        rows = [row.split() for row in printed.getvalue().splitlines()[1:]]
+        self.assertEqual(rows[0], ["list", "--json", "p50", "30.0", "28.5", "-1.5"])
+        self.assertEqual([row[-4:] for row in rows[1:]],
+                         [[column, "30.0", "28.5", "-1.5"] for column in ("p95", "p99", "max")])
 
 
 if __name__ == "__main__":

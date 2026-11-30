@@ -17,6 +17,13 @@ comes from --agents workspaces, each of whose simulated agent sends the hook
 calls of a Claude Code agent's tool call --rate times a second, and
 --subscribers live subscriptions, as `shoal log --follow` holds. Every
 process it starts sits in one process group, which it stops as it ends.
+
+--compare REF builds REF in a worktree under target/ and runs a daemon of
+each build side by side, each with the same Shoal load, under the same
+machine load. It alternates the timed runs of the two builds and reports each
+percentile of each, with the difference.
+
+  python3 scripts/profile_load.py --compare main --cpu 8 --agents 20
 """
 import argparse
 import collections
@@ -35,10 +42,11 @@ import time
 from pathlib import Path
 
 from profile_shoal import IDENTITY, fixture_repository
-from sandbox import build
+from sandbox import ROOT, build
 from sandbox_hub import Machine
 
 DEFAULT_COMMANDS = ("list --json", "status --json")
+COMPARED = ROOT / "target" / "profile-load"
 PERCENTILES = (50, 95, 99)
 IO_CHUNK = 1 << 20
 IO_FILE_CHUNKS = 64
@@ -105,10 +113,11 @@ class Group:
 
 
 class Daemon:
-    """A sandboxed daemon of the build `name`, its fixture and its Shoal load."""
+    """A sandboxed daemon of the build `name`, shown as `label`, with its
+    fixture and its Shoal load."""
 
-    def __init__(self, name, sandbox, shoal, group):
-        self.name = name
+    def __init__(self, name, label, sandbox, shoal, group):
+        self.name, self.label = name, label
         self.machine = Machine(name, sandbox / name, shoal, IDENTITY)
         self.group = group
         self.workspaces = []
@@ -256,19 +265,34 @@ def report(timings, build):
               + "".join(f"{row[column]:>9.1f}" for column in COLUMNS))
 
 
+def report_compared(timings, base, head):
+    """Each percentile of each call of the builds `base` and `head`, with
+    the difference."""
+    print(f"{'call':<32} {'':<4} {base.label:>10} {head.label:>10} {'diff':>9}")
+    for call in timings.names():
+        before, after = timings.calls.get((base.name, call)), timings.calls.get((head.name, call))
+        if not before or not after:
+            continue
+        before, after = summary(before), summary(after)
+        for number, column in enumerate(COLUMNS):
+            shown = call if number == 0 else ""
+            print(f"{shown:<32} {column:<4} {before[column]:>10.1f} {after[column]:>10.1f} "
+                  f"{after[column] - before[column]:>+9.1f}")
+
+
 def report_slow(daemon, record):
     kinds, count = where_time_went(record)
-    print(f"\nslow units of {daemon.name}: {count}")
+    print(f"\nslow units of {daemon.label}: {count}")
     for kind, millis in kinds.most_common():
         print(f"  {kind:<12} {millis:>10.1f} ms")
 
 
 def run(options, sandbox, group, builds, daemons):
-    """Load the machine and the daemon of each of `builds`, (name, shoal)
-    pairs, which go into `daemons`, then measure and report."""
+    """Load the machine and the daemon of each of `builds`, (name, label,
+    shoal) triples, which go into `daemons`, then measure and report."""
     with contextlib.ExitStack() as running:
-        for name, shoal in builds:
-            daemon = Daemon(name, sandbox, shoal, group)
+        for name, label, shoal in builds:
+            daemon = Daemon(name, label, sandbox, shoal, group)
             daemons.append(daemon)
             running.enter_context(daemon.running())
             daemon.prepare(options.agents)
@@ -281,9 +305,51 @@ def run(options, sandbox, group, builds, daemons):
         for thread in threads:
             thread.join()
         records = [(daemon, daemon.slow_record()) for daemon in daemons]
-    report(timings, daemons[0].name)
+    if len(daemons) == 2:
+        report_compared(timings, *daemons)
+    else:
+        report(timings, daemons[0].name)
     for daemon, record in records:
         report_slow(daemon, record)
+
+
+def git(*args, cwd=ROOT):
+    """What Git prints for `args` in the repository, without the caller's Git
+    variables, which would point it elsewhere."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def build_ref(ref):
+    """A `profiling` build of `ref`, made in a worktree under target/ with a
+    target directory of its own, which later comparisons reuse."""
+    commit = git("rev-parse", "--verify", f"{ref}^{{commit}}")
+    built = COMPARED / f"shoal-{commit[:12]}"
+    if built.exists():
+        return built
+    worktree = COMPARED / f"worktree-{commit[:12]}"
+    COMPARED.mkdir(parents=True, exist_ok=True)
+    git("worktree", "add", "--detach", str(worktree), commit)
+    try:
+        output = subprocess.run(
+            ["cargo", "build", "--profile", "profiling", "--bin", "shoal",
+             "--message-format=json-render-diagnostics"],
+            cwd=worktree, env={**os.environ, "CARGO_TARGET_DIR": str(COMPARED / "target")},
+            check=True, stdout=subprocess.PIPE, text=True).stdout
+        shutil.copy2(executable(output), built)
+    finally:
+        git("worktree", "remove", "--force", str(worktree))
+    return built
+
+
+def executable(output):
+    """The executable that Cargo's JSON `output` reports building."""
+    for line in output.splitlines():
+        message = json.loads(line)
+        if message.get("reason") == "compiler-artifact" and message.get("executable"):
+            return Path(message["executable"])
+    sys.exit("cargo built no shoal executable")
 
 
 def parser():
@@ -305,6 +371,8 @@ def parser():
                         help="tool calls a second each agent's hooks report (default 1)")
     parser.add_argument("--subscribers", type=int, default=0, metavar="N",
                         help="live subscriptions, as shoal log --follow holds")
+    parser.add_argument("--compare", metavar="REF",
+                        help="also build REF and compare its latency with this tree's")
     parser.add_argument("--keep", action="store_true",
                         help="keep the temporary homes, states and daemon logs")
     return parser
@@ -315,7 +383,9 @@ def main():
     options = arguments.parse_args()
     if options.duration <= 0 or options.rate <= 0:
         arguments.error("--duration and --rate must be positive")
-    builds = [("local", build("profiling"))]
+    builds = [("head", "HEAD", build("profiling"))]
+    if options.compare:
+        builds.insert(0, ("base", options.compare, build_ref(options.compare)))
     sandbox = Path(tempfile.mkdtemp(prefix="shoal-load-")).resolve()
     group, daemons = Group(), []
     try:
