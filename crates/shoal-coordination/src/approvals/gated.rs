@@ -1,8 +1,9 @@
 //! The requests the gate decides.
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
 use shoal_protocol::approvals::GateState;
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
 use crate::events::{self, EventKind};
 
@@ -101,17 +102,28 @@ pub fn unapplied(tx: &Write<'_>, key: &str, error: &str) -> Result<Option<Approv
 /// no longer current, so asking again makes a new request.
 pub fn deny(tx: &Write<'_>, key: &str) -> Result<ApprovalRequest> {
     let request = with_gate(tx, key)?;
+    let number = request.number;
     let denied = ApprovalRequest {
         status: DecisionStatus::Denied,
         decided_at: Some(crate::time::UnixTime::now()),
         active: false,
         ..request
     };
-    match denied.target.is_proposal() {
-        true => proposals::remove(tx, &denied.key)?,
-        false => {
-            close(tx, denied.clone(), DecisionStatus::Denied)?;
+    let moved = match denied.target.is_proposal() {
+        true => proposals::conclude(tx, &denied.key, denied.status)?,
+        false => close(
+            tx,
+            denied.clone(),
+            &[DecisionStatus::Pending],
+            denied.status,
+        )?,
+    };
+    match moved {
+        Transition::Moved => {}
+        Transition::Stale(status) => {
+            bail!("approval request {number} is {status}: the gate no longer decides it")
         }
+        Transition::Gone => bail!("approval request {number} no longer exists"),
     }
     events::record_approval(tx, EventKind::ApprovalDecided, &denied)?;
     Ok(denied)

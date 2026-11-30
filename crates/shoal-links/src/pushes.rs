@@ -243,7 +243,7 @@ impl Links {
                 Err(error) => error,
             };
         }
-        if let Err(error) = self.retire_approval(request.clone()).await {
+        if let Err(error) = self.retire_approval(request.key.clone()).await {
             return error;
         }
         let message = format!(

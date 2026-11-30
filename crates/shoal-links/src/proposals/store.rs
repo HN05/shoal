@@ -37,11 +37,12 @@ impl Links {
             .await
     }
 
-    /// Keep `request` as outdated, so it is no longer decided.
-    pub(crate) async fn retire_approval(&self, request: ApprovalRequest) -> Result<()> {
+    /// Keep the request stored under `key` as outdated, so it is no longer
+    /// decided.
+    pub(crate) async fn retire_approval(&self, key: String) -> Result<()> {
         let records = self.records.clone();
         (self.store)
-            .write(move |tx| records.approvals().retire_approval(tx, &request))
+            .write(move |tx| records.approvals().retire_approval(tx, &key))
             .await
     }
 

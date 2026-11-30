@@ -3,6 +3,7 @@ use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::test_support::seeds;
+use shoal_store::transitions::Transition;
 
 use super::super::{
     ApprovalRequest, ApprovalRequestExt, GateStep, HoldSpecification, Specification, Target, store,
@@ -57,6 +58,9 @@ async fn a_request_comes_back_from_its_columns_and_record_as_it_went_in() -> Res
                 reason: "unsure".into(),
                 rule: "ask the user".into(),
             });
+            let pending = [DecisionStatus::Pending];
+            let moved = RequestLifecycle::transition(db, &request.key, &pending, request.status)?;
+            assert_eq!(moved, Transition::Moved);
             write(db, &request)?;
             assert_eq!(stored(db, &request)?, serde_json::to_value(&request)?);
             Ok(())

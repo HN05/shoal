@@ -7,13 +7,14 @@ use crate::daemon::{
 };
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
+use shoal_coordination::approvals::row::RequestLifecycle;
 use shoal_coordination::approvals::store::{by_key, list};
 use shoal_coordination::approvals::text::RequestText;
 use shoal_coordination::approvals::*;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_store::test_support::seeds;
+use shoal_store::test_support::{lifecycles, seeds};
 
 fn resource(mode: LockMode) -> Specification {
     let definition = Definition {
@@ -470,7 +471,7 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
                 VALUES ('lease','owner','global','lock','default','lock',1,'read')", [])?;
             // Unrelated port history cannot block release, even without configured definitions.
             seeds::access_request(db, "port", &SpaceId::from("owner"), ("port/web", "default"), item(0, 100))?;
-            db.execute("UPDATE access_requests SET status='unknown' WHERE id='repo'", [])?;
+            lifecycles::overwrite::<RequestLifecycle>(db, &"repo".into(), "unknown")?;
             Ok(())
         }).await?;
     assert!(
@@ -489,10 +490,7 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
                     .get::<_, i64>(0))?,
                 1
             );
-            db.execute(
-                "UPDATE access_requests SET status='approved' WHERE id='repo'",
-                [],
-            )?;
+            lifecycles::overwrite::<RequestLifecycle>(db, &"repo".into(), "approved")?;
             Ok(())
         })
         .await?;

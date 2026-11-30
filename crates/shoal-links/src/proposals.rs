@@ -614,7 +614,7 @@ impl Links {
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
     ) -> Result<Moved> {
-        self.retire_approval(request.clone()).await?;
+        self.retire_approval(request.key.clone()).await?;
         let message = format!(
             "Approval {} to {} is outdated: the branch or its pushed commit changed. Run shoal pr open again to propose the PR at the current commit.",
             request.number,

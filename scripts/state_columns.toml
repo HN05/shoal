@@ -15,6 +15,5 @@ observations = [
 # Lifecycle columns whose writers have not moved to a declared transition.
 # The sub-issue of #3945 for each subsystem removes its own.
 unconverted = [
-    "access_requests.status",
     "simulators.state",
 ]

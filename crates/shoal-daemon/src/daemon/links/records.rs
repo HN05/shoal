@@ -161,8 +161,8 @@ impl ApprovalRecords for LinkRecords {
         proposals::remove(tx, &request.key)
     }
 
-    fn retire_approval(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-        approvals::retire(tx, request)
+    fn retire_approval(&self, tx: &Write<'_>, key: &str) -> Result<()> {
+        approvals::retire(tx, key)
     }
 
     fn approval_by_number(

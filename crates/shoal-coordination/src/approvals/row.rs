@@ -70,6 +70,16 @@ pub fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     })
 }
 
+shoal_store::lifecycle! {
+    /// Where a request stands. A decided or retired one never waits again;
+    /// a decided one is outdated once the commit it binds moves on.
+    pub RequestLifecycle(DecisionStatus) in access_requests.status by id: String {
+        Pending => Approved, Denied, Outdated, Withdrawn;
+        Approved => Outdated;
+        Denied => Outdated;
+    }
+}
+
 shoal_store::stored_record! {
     /// What an approval request's row keeps beside its columns.
     RequestRecord(Record) in access_requests.record;
@@ -313,14 +323,14 @@ pub fn insert(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
 }
 
 /// Store what `request` says now in place of the row under its key; its
-/// owner, target, name and number stay.
+/// owner, target, name, number and status stay. Its status moves only
+/// through [`RequestLifecycle`].
 pub fn write(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     db.execute(
-        "UPDATE access_requests SET status=?2,decider=?3,gate=?4,operation=?5,record=?6,active=?7
+        "UPDATE access_requests SET decider=?2,gate=?3,operation=?4,record=?5,active=?6
             WHERE id=?1",
         params![
             request.key,
-            request.status,
             request.decider,
             request.gate.as_ref().map(GateStep::state),
             request.operation,

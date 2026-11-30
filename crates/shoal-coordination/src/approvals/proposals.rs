@@ -6,8 +6,10 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 use std::path::Path;
 
+use super::row::RequestLifecycle;
 use super::{
     ApprovalRequest, DecisionStatus, Specification, Target, row,
     store::{COLUMNS, by_key, current, list, retire},
@@ -68,14 +70,14 @@ pub fn propose_pull(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
         if existing.status == DecisionStatus::Pending && source(&existing) == source(&request) {
             return Ok((existing, false));
         }
-        retire(tx, &existing)?;
+        retire(tx, &existing.key)?;
     }
     // Approving the PR pushes the branch, so a separate request to push it
     // is no longer needed.
     if let Some(push) = request.pending_push()
         && let Some(separate) = current(tx, &request.space_id, &Target::Push, &push.request_name())?
     {
-        retire(tx, &separate)?;
+        retire(tx, &separate.key)?;
     }
     Ok((insert(tx, request)?, true))
 }
@@ -100,7 +102,7 @@ pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
         if same(&existing) {
             return Ok((existing, false));
         }
-        retire(tx, &existing)?;
+        retire(tx, &existing.key)?;
     }
     Ok((insert(tx, request)?, true))
 }
@@ -154,6 +156,21 @@ pub fn save(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
 pub fn remove(tx: &Write<'_>, key: &str) -> Result<()> {
     tx.execute("DELETE FROM access_requests WHERE id=?1", [key])?;
     Ok(())
+}
+
+/// Forget the proposal stored under `key` as it moves from pending to
+/// `status`, as a decided one goes; what the move found.
+pub fn conclude(
+    tx: &Write<'_>,
+    key: &str,
+    status: DecisionStatus,
+) -> Result<Transition<DecisionStatus>> {
+    let pending = [DecisionStatus::Pending];
+    let moved = RequestLifecycle::transition(tx, &key.to_owned(), &pending, status)?;
+    if moved == Transition::Moved {
+        remove(tx, key)?;
+    }
+    Ok(moved)
 }
 
 /// Whether a push request of the workspace waits for the user, which keeps

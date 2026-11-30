@@ -5,7 +5,9 @@ use rusqlite::{Connection, OptionalExtension, Params, params};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
+use super::row::RequestLifecycle;
 use super::{ApprovalRequest, DecisionStatus, MERGE, ReasonRequired, Target, proposals, row};
 use crate::{
     events::{self, EventKind},
@@ -225,25 +227,42 @@ fn reusable_grant(db: &Connection, request: &ApprovalRequest) -> Result<bool> {
     }))
 }
 
-/// Keep a request bound to a commit that no longer applies, because it was
-/// replaced, cancelled or found stale, as outdated until its workspace is
-/// removed: its number is never reused for a newer request, and deciding it
-/// is refused.
-pub fn retire(tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-    close(tx, request.clone(), DecisionStatus::Outdated)?;
-    Ok(())
+/// Keep the request stored under `key`, bound to a commit that no longer
+/// applies because it was replaced, cancelled or found stale, as outdated
+/// until its workspace is removed: its number is never reused for a newer
+/// request, and deciding it is refused.
+pub fn retire(tx: &Write<'_>, key: &str) -> Result<()> {
+    let Some(request) = by_key(tx, key)? else {
+        return Ok(());
+    };
+    let applies = [
+        DecisionStatus::Pending,
+        DecisionStatus::Approved,
+        DecisionStatus::Denied,
+    ];
+    match close(tx, request, &applies, DecisionStatus::Outdated)? {
+        // Another path outdated or withdrew it, or removed it with its
+        // workspace, which retiring wants too.
+        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+    }
 }
 
-/// Keep `request` undecidable with `status` until its workspace is removed.
+/// Move `request`, as read in this transaction, from one of `from` to
+/// `status`, keeping it undecidable until its workspace is removed; what the
+/// move found.
 pub(super) fn close(
     tx: &Write<'_>,
     mut request: ApprovalRequest,
+    from: &[DecisionStatus],
     status: DecisionStatus,
-) -> Result<ApprovalRequest> {
-    request.status = status;
-    request.active = false;
-    row::write(tx, &request)?;
-    Ok(request)
+) -> Result<Transition<DecisionStatus>> {
+    let moved = RequestLifecycle::transition(tx, &request.key, from, status)?;
+    if moved == Transition::Moved {
+        request.status = status;
+        request.active = false;
+        row::write(tx, &request)?;
+    }
+    Ok(moved)
 }
 
 /// The space's request `number`, as the agent names it to withdraw.
@@ -266,25 +285,27 @@ fn own_request(db: &Connection, space: &Space, number: ItemNumber) -> Result<App
 /// number since it was selected is never withdrawn in its place.
 pub fn withdraw(tx: &Write<'_>, selected: &ApprovalRequest) -> Result<ApprovalRequest> {
     let id = selected.number;
-    let request = by_key(tx, &selected.key)?
-        .with_context(|| format!("approval request {id} was decided meanwhile"))?;
-    ensure!(
-        request.status == DecisionStatus::Pending,
-        "approval request {id} is {}; only pending requests can be withdrawn",
-        request.status
-    );
+    let gone = || format!("approval request {id} was decided meanwhile");
+    let request = by_key(tx, &selected.key)?.with_context(gone)?;
     if let Some(url) = &request.url {
         bail!("approval request {id} already opened {url}");
     }
-    if request.target != Target::IssueOpen {
-        return close(tx, request, DecisionStatus::Withdrawn);
+    let withdrawn = DecisionStatus::Withdrawn;
+    let moved = match request.target {
+        Target::IssueOpen => proposals::conclude(tx, &request.key, withdrawn)?,
+        _ => close(tx, request.clone(), &[DecisionStatus::Pending], withdrawn)?,
+    };
+    match moved {
+        Transition::Moved => Ok(ApprovalRequest {
+            status: withdrawn,
+            active: false,
+            ..request
+        }),
+        Transition::Stale(status) => {
+            bail!("approval request {id} is {status}; only pending requests can be withdrawn")
+        }
+        Transition::Gone => bail!(gone()),
     }
-    proposals::remove(tx, &request.key)?;
-    Ok(ApprovalRequest {
-        status: DecisionStatus::Withdrawn,
-        active: false,
-        ..request
-    })
 }
 
 /// Cancel requests or end lease grants; retain approved workspace grants.
@@ -315,7 +336,7 @@ pub fn request_merge(
         if existing.specification == request.specification {
             request.reason = existing.reason;
         } else {
-            retire(tx, &existing)?;
+            retire(tx, &existing.key)?;
         }
     }
     check(tx, request)
@@ -426,8 +447,8 @@ impl Coordination {
     }
 
     /// [`retire`] in its own transaction, such as for a stale request.
-    pub async fn retire_approval(&self, request: ApprovalRequest) -> Result<()> {
-        self.store.write(move |tx| retire(tx, &request)).await
+    pub async fn retire_approval(&self, key: String) -> Result<()> {
+        self.store.write(move |tx| retire(tx, &key)).await
     }
 
     /// Every request, or those the space `selector` names made, proposed or

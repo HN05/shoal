@@ -115,6 +115,15 @@ A decision binds to the record its decider was shown or authorized, whoever
 decides, the user or a coordinating agent. A request that took a reused
 number meanwhile is never decided by mistake.
 
+### Where a request stands
+
+A request waits as pending until it is approved, denied, withdrawn or
+outdated. Only a pending request takes a decision or a withdrawal, so one
+that another path closed meanwhile refuses it and names where it stands.
+Repeating the decision it holds changes nothing. A decided request becomes
+outdated once the commit it binds moves on. Outdating one already outdated or
+withdrawn leaves it as it is.
+
 ### A record that does not decode
 
 A list of approval requests leaves out a request whose stored record does not

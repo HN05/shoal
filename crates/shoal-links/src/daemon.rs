@@ -516,8 +516,9 @@ pub trait ApprovalRecords: Send + Sync {
     /// Journal the decided proposal `request` and forget it.
     fn forget_proposal(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
 
-    /// Keep `request` as outdated, so it is no longer decided.
-    fn retire_approval(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
+    /// Keep the request stored under `key` as outdated, so it is no longer
+    /// decided.
+    fn retire_approval(&self, tx: &Write<'_>, key: &str) -> Result<()>;
 
     /// The approval request numbered `number`.
     fn approval_by_number(

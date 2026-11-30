@@ -5,9 +5,11 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
 use super::{
     ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, Target, proposals, row,
+    row::RequestLifecycle,
     store::{CANDIDATES, by_key},
 };
 use crate::{
@@ -145,34 +147,33 @@ pub struct Decision {
 /// Record a decision on the pending request stored under `key`; repeating the
 /// same decision is a no-op.
 pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
-    let mut request = by_key(tx, key)?.context("the approval request no longer exists")?;
+    let gone = "the approval request no longer exists";
+    let mut request = by_key(tx, key)?.context(gone)?;
     shoal_store::require_ready_space(tx, &request.space_id)?;
-    ensure!(
-        !matches!(
-            request.status,
-            DecisionStatus::Outdated | DecisionStatus::Withdrawn
-        ),
-        "approval request {} is {}: it no longer applies",
-        request.number,
-        request.status
-    );
+    let number = request.number;
     let status = if approve {
         DecisionStatus::Approved
     } else {
         DecisionStatus::Denied
     };
-    ensure!(
-        request.status == DecisionStatus::Pending || request.status == status,
-        "approval request already decided"
-    );
-    let new = request.status == DecisionStatus::Pending;
-    if new {
-        request.status = status;
-        request.decided_at = Some(crate::time::UnixTime::now());
-        row::write(tx, &request)?;
-        events::record_approval(tx, EventKind::ApprovalDecided, &request)?;
+    match RequestLifecycle::transition(tx, &request.key, &[DecisionStatus::Pending], status)? {
+        Transition::Moved => {
+            request.status = status;
+            request.decided_at = Some(crate::time::UnixTime::now());
+            row::write(tx, &request)?;
+            events::record_approval(tx, EventKind::ApprovalDecided, &request)?;
+            Ok(Decision { request, new: true })
+        }
+        Transition::Stale(current) if current == status => Ok(Decision {
+            request,
+            new: false,
+        }),
+        Transition::Stale(current @ (DecisionStatus::Outdated | DecisionStatus::Withdrawn)) => {
+            bail!("approval request {number} is {current}: it no longer applies")
+        }
+        Transition::Stale(current) => bail!("approval request {number} is already {current}"),
+        Transition::Gone => bail!(gone),
     }
-    Ok(Decision { request, new })
 }
 
 /// [`decide`], placing the hold an approved hold request asks for in the

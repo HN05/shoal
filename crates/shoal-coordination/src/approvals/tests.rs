@@ -3,9 +3,10 @@ use rusqlite::{Connection, OptionalExtension, Params, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::resources::{Definition, LockMode, Scope};
-use shoal_store::test_support::seeds;
+use shoal_store::test_support::{lifecycles, seeds};
 
 use super::routing::decide;
+use super::row::RequestLifecycle;
 use super::store::{BY_KEY, CANDIDATES, CURRENT, by_key, list, request_merge, withdraw};
 use super::text::RequestText;
 use super::*;
@@ -357,13 +358,8 @@ async fn reuse_refuses_an_unreadable_column_and_leaves_out_an_undecodable_record
                 )?;
                 Ok(())
             };
-            let corrupt_status = || -> Result<()> {
-                db.execute(
-                    "UPDATE access_requests SET status='unknown' WHERE id='broken'",
-                    [],
-                )?;
-                Ok(())
-            };
+            let corrupt_status =
+                || lifecycles::overwrite::<RequestLifecycle>(db, &"broken".into(), "unknown");
             let corruptions: [(&dyn Fn() -> Result<()>, bool); 3] = [
                 (&corrupt_status, true),
                 (
@@ -590,15 +586,14 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
                 let mut changed = request.clone();
                 changed.specification = resource(LockMode::Write);
                 assert!(check(&tx, changed).is_err());
-                let mut decision = pending.clone();
-                decision.status = DecisionStatus::Denied;
-                row::write(&tx, &decision)?;
+                assert!(decide(&tx, &pending.key, false)?.new);
                 assert_eq!(
                     check(&tx, request.clone())?.unwrap().status,
                     DecisionStatus::Denied
                 );
-                decision.status = DecisionStatus::Approved;
-                row::write(&tx, &decision)?;
+                tx.execute("DELETE FROM access_requests WHERE id=?1", [&pending.key])?;
+                let approved = check(&tx, request.clone())?.unwrap();
+                assert!(decide(&tx, &approved.key, true)?.new);
                 assert!(check(&tx, request.clone())?.is_none());
                 assert!(release(
                     &tx,
@@ -684,5 +679,96 @@ fn a_reserved_number_moves_only_a_removed_spaces_proposals() -> Result<()> {
         numbers,
         [("of-gone".into(), 4), ("of-live".into(), live.get())]
     );
+    Ok(())
+}
+
+/// The owner's new pending request for the port `name`.
+fn pending_port(db: &shoal_store::Write<'_>, name: &str) -> Result<ApprovalRequest> {
+    let request = sample(&SpaceId::from("owner"), Target::Port(name.into()));
+    Ok(check(db, request)?.expect("a new request waits for its decision"))
+}
+
+/// The stored status and whether the request is still current.
+fn stands(db: &Connection, request: &ApprovalRequest) -> Result<(DecisionStatus, bool)> {
+    let stored = by_key(db, &request.key)?.expect("the request is stored");
+    Ok((stored.status, stored.active))
+}
+
+#[test]
+fn deciding_a_request_withdrawn_meanwhile_is_refused_naming_its_status() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    withdraw(&db, &request)?;
+    let error = (decide(&db, &request.key, true).err()).expect("refused");
+    let error = error.to_string();
+    assert!(error.contains("withdrawn"), "{error}");
+    assert_eq!(stands(&db, &request)?, (DecisionStatus::Withdrawn, false));
+    Ok(())
+}
+
+#[test]
+fn a_decision_repeats_as_recorded_and_refuses_the_opposite_one() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    assert!(decide(&db, &request.key, true)?.new);
+    assert!(!decide(&db, &request.key, true)?.new);
+    let error = (decide(&db, &request.key, false).err()).expect("refused");
+    let error = error.to_string();
+    assert!(error.contains("approved"), "{error}");
+    assert_eq!(stands(&db, &request)?, (DecisionStatus::Approved, true));
+    Ok(())
+}
+
+#[test]
+fn withdrawing_a_request_decided_meanwhile_is_refused_naming_its_decision() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let selected = pending_port(&db, "web")?;
+    decide(&db, &selected.key, false)?;
+    let error = withdraw(&db, &selected).unwrap_err().to_string();
+    assert!(error.contains("denied"), "{error}");
+    assert_eq!(stands(&db, &selected)?, (DecisionStatus::Denied, true));
+    Ok(())
+}
+
+#[test]
+fn retiring_a_request_withdrawn_meanwhile_leaves_it_withdrawn() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    withdraw(&db, &request)?;
+    retire(&db, &request.key)?;
+    assert_eq!(stands(&db, &request)?, (DecisionStatus::Withdrawn, false));
+    Ok(())
+}
+
+#[test]
+fn retiring_a_request_approved_meanwhile_outdates_the_approval() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    decide(&db, &request.key, true)?;
+    retire(&db, &request.key)?;
+    assert_eq!(stands(&db, &request)?, (DecisionStatus::Outdated, false));
+    Ok(())
+}
+
+#[test]
+fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    assert!(gated::give_gate(&db, &request.key)?);
+    decide(&db, &request.key, true)?;
+    assert!(gated::deny(&db, &request.key).is_err());
+    assert_eq!(stands(&db, &request)?, (DecisionStatus::Approved, true));
     Ok(())
 }

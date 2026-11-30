@@ -137,7 +137,7 @@ impl Spaces {
     ) -> Result<()> {
         daemon
             .coordination()
-            .retire_approval(request.clone())
+            .retire_approval(request.key.clone())
             .await?;
         let message = format!(
             "Approval {} for {} is stale: the branch moved; run shoal merge again to request merging it.",
