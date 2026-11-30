@@ -57,3 +57,28 @@ fn a_diff_reads_renames_and_binary_files() {
 fn an_empty_diff_has_no_files() {
     assert_eq!(parse("").summary, "0 files, +0 −0");
 }
+
+#[test]
+fn quoted_paths_are_read_as_their_bytes() {
+    let diff = "\
+diff --git \"a/\\303\\251t\\303\\251.txt\" \"b/\\303\\251t\\303\\251.txt\"
+@@ -1 +1 @@
+-a
++b
+diff --git a/plain b/with \"quote\"
+diff --git \"a/tab\\there\" \"b/new name\"
+rename from \"tab\\there\"
+rename to new name
+";
+    let paths: Vec<_> = (parse(diff).files.into_iter())
+        .map(|file| (file.path, file.old_path))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("été.txt".to_owned(), None),
+            ("with \"quote\"".to_owned(), None),
+            ("new name".to_owned(), Some("tab\there".to_owned())),
+        ]
+    );
+}

@@ -83,20 +83,74 @@ pub(crate) fn parse(text: &str) -> DiffView {
     }
 }
 
-/// The new path of `diff --git a/<old> b/<new>`.
+/// The new path of `diff --git a/<old> b/<new>`, either of which Git
+/// quotes when it holds special characters.
 fn new_path(paths: &str) -> String {
-    match paths.split_once(" b/") {
-        Some((_, new)) => new.to_owned(),
-        None => paths.to_owned(),
+    let new = if paths.starts_with('"') {
+        read_quoted(paths).and_then(|(_, rest)| rest.strip_prefix(' '))
+    } else {
+        (paths.find(" \"b/").or_else(|| paths.find(" b/"))).map(|at| &paths[at + 1..])
+    };
+    let new = path(new.unwrap_or(paths));
+    new.strip_prefix("b/").map(str::to_owned).unwrap_or(new)
+}
+
+/// A path as a diff writes it: as it is, or quoted with C escapes and its
+/// bytes in octal.
+fn path(text: &str) -> String {
+    match read_quoted(text) {
+        Some((path, _)) => path,
+        None => text.to_owned(),
     }
+}
+
+/// The quoted string `text` starts with, unescaped, and the text after it;
+/// none unless `text` starts with a closed quote.
+fn read_quoted(text: &str) -> Option<(String, &str)> {
+    let mut bytes = Vec::new();
+    let mut chars = text.strip_prefix('"')?.char_indices();
+    while let Some((index, c)) = chars.next() {
+        match c {
+            '"' => {
+                let rest = &text[1 + index + 1..];
+                return Some((String::from_utf8_lossy(&bytes).into_owned(), rest));
+            }
+            '\\' => {
+                let (_, escaped) = chars.next()?;
+                let byte = match escaped {
+                    'n' => b'\n',
+                    't' => b'\t',
+                    'r' => b'\r',
+                    'a' => 0x07,
+                    'b' => 0x08,
+                    'f' => 0x0c,
+                    'v' => 0x0b,
+                    '0'..='7' => {
+                        let mut value = escaped.to_digit(8)?;
+                        for _ in 0..2 {
+                            value = value * 8 + chars.next()?.1.to_digit(8)?;
+                        }
+                        u8::try_from(value).ok()?
+                    }
+                    other => {
+                        bytes.extend(other.to_string().as_bytes());
+                        continue;
+                    }
+                };
+                bytes.push(byte);
+            }
+            c => bytes.extend(c.to_string().as_bytes()),
+        }
+    }
+    None
 }
 
 /// Read a line of a file's header, before its first hunk.
 fn read_file_header(file: &mut DiffFile, line: &str) {
     if let Some(old) = line.strip_prefix("rename from ") {
-        file.old_path = Some(old.to_owned());
+        file.old_path = Some(path(old));
     } else if let Some(new) = line.strip_prefix("rename to ") {
-        file.path = new.to_owned();
+        file.path = path(new);
     } else if line.starts_with("Binary files ") {
         file.binary = true;
     }
