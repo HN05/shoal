@@ -59,6 +59,7 @@ impl Hub {
                     repositories::replace(tx, &member, repositories)?;
                 }
                 numbers::replace_held(tx, &member)?;
+                numbers::settle_reserved(tx, &member)?;
                 records::keep(tx, &member, &held.kept)?;
                 let (listed, _) = records::read(tx)?;
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;

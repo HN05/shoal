@@ -315,7 +315,8 @@ CREATE TABLE hub_numbers (
     number INTEGER PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
     space_id TEXT UNIQUE
-);
+, reserved INTEGER
+    CHECK(reserved IS NULL OR space_id IS NULL));
 
 CREATE TABLE hub_reserved_numbers (
     member_id TEXT NOT NULL REFERENCES hub_members(id),
@@ -1421,6 +1422,9 @@ CREATE INDEX agent_queue_space ON agent_queue(space_id);
 CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 
 CREATE INDEX hub_dark_busy_member ON hub_dark_busy(member_id);
+
+CREATE UNIQUE INDEX hub_numbers_reserved ON hub_numbers(member_id, reserved)
+    WHERE reserved IS NOT NULL;
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

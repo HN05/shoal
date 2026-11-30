@@ -6,7 +6,7 @@ use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_protocol::hub::numbering::{Numbering, Renumbering};
+use shoal_protocol::hub::numbering::{Numbering, Renumbering, ReservedRenumbering};
 use shoal_store::Write;
 
 /// How many spare numbers the hub keeps for each machine.
@@ -25,14 +25,15 @@ pub(super) fn kept_for(tx: &Write<'_>, member: &MemberId) -> Result<Numbering> {
     Ok(Numbering {
         spares,
         renumbered: renumbered(tx, member)?,
+        reserved: renumbered_reserved(tx, member)?,
     })
 }
 
 /// Settle the number of `member`'s space `id`, which the directory lists
-/// under it now. A spare or new number the space took becomes its listed
-/// number, which ends any renumbering. When another machine's space or
-/// reservation held the number first, the hub keeps a new one for the
-/// space, unless it keeps one already.
+/// under it now. A number the hub kept for the machine that the space took
+/// becomes its listed number, which ends any renumbering. When another
+/// machine's space or reservation held the number first, the hub keeps a
+/// new one for the space, unless it keeps one already.
 pub(super) fn settle(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     let number = listed_number(tx, id)?;
     if took_kept(tx, member, id, number)? {
@@ -61,7 +62,7 @@ pub(super) fn keep_for_claim(
     tx.execute(
         "INSERT INTO hub_numbers(number, member_id, space_id) VALUES (?1,?2,?3)
          ON CONFLICT(number) DO UPDATE SET member_id=excluded.member_id,
-            space_id=excluded.space_id",
+            space_id=excluded.space_id, reserved=NULL",
         params![number, member, id],
     )?;
     Ok(Some(number))
@@ -93,6 +94,18 @@ pub(super) fn reserve_held(
             "INSERT INTO hub_reserved_numbers(member_id, number) VALUES (?1,?2)",
             params![member, number],
         )?;
+    }
+    Ok(())
+}
+
+/// Keep a new number for each number `member` reserves that another
+/// machine held first, unless the hub keeps one for it already, and drop
+/// the new numbers of those it no longer reserves.
+pub(super) fn settle_reserved(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    drop_ended_reservations(tx, member)?;
+    for reserved in reserved_held_elsewhere(tx, member)? {
+        let new = smallest_free(tx)?;
+        reserve_in_place_of(tx, member, reserved, new)?;
     }
     Ok(())
 }
@@ -129,9 +142,9 @@ pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     Ok(())
 }
 
-/// Whether `number`, which `member`'s space `id` took, is a spare or the
-/// space's new number the hub kept for `member`, which the listing holds
-/// from now on.
+/// Whether `number`, which `member`'s space `id` took, is a number the hub
+/// kept for `member` other than another space's new one, which the listing
+/// holds from now on.
 fn took_kept(tx: &Write<'_>, member: &MemberId, id: &SpaceId, number: SpaceNumber) -> Result<bool> {
     let taken = tx.execute(
         "DELETE FROM hub_numbers WHERE number=?1 AND member_id=?2
@@ -160,7 +173,8 @@ fn of_listed(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
 /// Whether something other than `member`'s space `id` holds `number`:
 /// another machine's listed space, what the hub keeps for another machine
 /// or space, or another machine without a listed space of its own. That
-/// machine's copy of this space does not count.
+/// machine's copy of this space does not count, nor a number the hub gives
+/// that machine a new one for.
 fn held_elsewhere(
     tx: &Connection,
     member: &MemberId,
@@ -174,8 +188,10 @@ fn held_elsewhere(
                         WHERE space_id IS NOT NULL))
             OR EXISTS(SELECT 1 FROM hub_numbers
                 WHERE number=?1 AND (member_id<>?2 OR space_id<>?3))
-            OR EXISTS(SELECT 1 FROM hub_held_numbers WHERE number=?1 AND member_id<>?2
-                AND (space_id IS NULL OR space_id<>?3))",
+            OR EXISTS(SELECT 1 FROM hub_held_numbers held WHERE number=?1 AND member_id<>?2
+                AND (space_id IS NULL OR space_id<>?3)
+                AND NOT EXISTS(SELECT 1 FROM hub_numbers
+                    WHERE member_id=held.member_id AND reserved=held.number))",
         params![number, member, id],
         |row| row.get(0),
     )?)
@@ -210,6 +226,32 @@ fn reserve(
     Ok(())
 }
 
+/// Keep `number` for `member` in place of `reserved`, a number it holds
+/// without a space.
+fn reserve_in_place_of(
+    tx: &Write<'_>,
+    member: &MemberId,
+    reserved: SpaceNumber,
+    number: SpaceNumber,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO hub_numbers(number, member_id, reserved) VALUES (?1,?2,?3)",
+        params![number, member, reserved],
+    )?;
+    Ok(())
+}
+
+/// Drop the new numbers the hub keeps for numbers `member` no longer
+/// holds without a space.
+fn drop_ended_reservations(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM hub_numbers WHERE member_id=?1 AND reserved IS NOT NULL
+            AND reserved NOT IN (SELECT number FROM hub_reserved_numbers WHERE member_id=?1)",
+        [member],
+    )?;
+    Ok(())
+}
+
 /// The new number the hub keeps for the space `id`, if it renumbers it.
 fn renumbering(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     Ok(tx
@@ -221,10 +263,35 @@ fn renumbering(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
         .optional()?)
 }
 
+/// The numbers `member` reserves that another machine held first and the
+/// hub keeps no new number for yet: another machine's listed space holds
+/// it, unless the hub renumbers that space, or what the hub keeps for
+/// another machine, or another machine's number without a listed space
+/// that keeps it.
+fn reserved_held_elsewhere(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceNumber>> {
+    let mut statement = tx.prepare(
+        "SELECT number FROM hub_reserved_numbers own WHERE member_id=?1
+            AND NOT EXISTS(SELECT 1 FROM hub_numbers WHERE member_id=?1 AND reserved=own.number)
+            AND (EXISTS(SELECT 1 FROM hub_spaces WHERE number=own.number AND member_id<>?1
+                    AND space_id NOT IN (SELECT space_id FROM hub_numbers
+                        WHERE space_id IS NOT NULL))
+                OR EXISTS(SELECT 1 FROM hub_numbers WHERE number=own.number
+                    AND member_id<>?1)
+                OR EXISTS(SELECT 1 FROM hub_held_numbers held
+                    WHERE number=own.number AND member_id<>?1
+                    AND NOT EXISTS(SELECT 1 FROM hub_numbers
+                        WHERE member_id=held.member_id AND reserved=held.number)))
+            ORDER BY number",
+    )?;
+    let numbers = statement.query_map([member], |row| row.get(0))?;
+    Ok(numbers.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The spare numbers the hub keeps for `member`, smallest first.
 fn spares(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceNumber>> {
     let mut statement = tx.prepare(
-        "SELECT number FROM hub_numbers WHERE member_id=?1 AND space_id IS NULL ORDER BY number",
+        "SELECT number FROM hub_numbers WHERE member_id=?1 AND space_id IS NULL
+            AND reserved IS NULL ORDER BY number",
     )?;
     let numbers = statement.query_map([member], |row| row.get(0))?;
     Ok(numbers.collect::<rusqlite::Result<_>>()?)
@@ -240,6 +307,22 @@ fn renumbered(tx: &Connection, member: &MemberId) -> Result<Vec<Renumbering>> {
         Ok(Renumbering {
             space: row.get(0)?,
             number: row.get(1)?,
+        })
+    })?;
+    Ok(renumbered.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The numbers `member` holds without a space that the hub renumbers, each
+/// with its new number.
+fn renumbered_reserved(tx: &Connection, member: &MemberId) -> Result<Vec<ReservedRenumbering>> {
+    let mut statement = tx.prepare(
+        "SELECT reserved, number FROM hub_numbers
+            WHERE member_id=?1 AND reserved IS NOT NULL ORDER BY reserved",
+    )?;
+    let renumbered = statement.query_map([member], |row| {
+        Ok(ReservedRenumbering {
+            from: row.get(0)?,
+            to: row.get(1)?,
         })
     })?;
     Ok(renumbered.collect::<rusqlite::Result<_>>()?)

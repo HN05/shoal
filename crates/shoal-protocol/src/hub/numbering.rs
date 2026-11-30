@@ -13,6 +13,10 @@ pub struct Numbering {
     /// first, each with the number it takes instead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renumbered: Vec<Renumbering>,
+    /// The numbers the machine holds without a space whose number another
+    /// machine's space held first, each with the number it takes instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reserved: Vec<ReservedRenumbering>,
 }
 
 /// The number the space `space` takes instead of one another machine's
@@ -21,4 +25,12 @@ pub struct Numbering {
 pub struct Renumbering {
     pub space: SpaceId,
     pub number: SpaceNumber,
+}
+
+/// The number `to` that the machine's number `from`, which it holds without
+/// a space, takes instead of one another machine's space held first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReservedRenumbering {
+    pub from: SpaceNumber,
+    pub to: SpaceNumber,
 }

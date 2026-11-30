@@ -36,6 +36,26 @@ fn report(db: &mut Connection, member: &str, spaces: Vec<SpaceSummary>) -> Numbe
     numbering
 }
 
+/// `member`'s report of the numbers it holds without a space, and the
+/// numbering the hub answers it with.
+fn report_reserved(db: &mut Connection, member: &str, reserved: &[u32]) -> Numbering {
+    let member = MemberId::from(member.to_owned());
+    let tx = shoal_store::test_support::write(db).unwrap();
+    reserve_held(&tx, &member, &numbers(reserved)).unwrap();
+    replace_held(&tx, &member).unwrap();
+    settle_reserved(&tx, &member).unwrap();
+    let numbering = kept_for(&tx, &member).unwrap();
+    tx.commit().unwrap();
+    numbering
+}
+
+fn reserved_renumbering(from: u32, to: u32) -> ReservedRenumbering {
+    ReservedRenumbering {
+        from: SpaceNumber::new(from),
+        to: SpaceNumber::new(to),
+    }
+}
+
 fn renumbering(space: &str, number: u32) -> Renumbering {
     Renumbering {
         space: SpaceId::from(space.to_owned()),
@@ -220,4 +240,39 @@ fn a_number_a_machine_holds_for_its_copy_goes_to_none_of_its_spaces() {
     let laptop = kept_for(&tx, &member).unwrap();
     assert_eq!(laptop.renumbered, [renumbering("b", 6)]);
     assert_eq!(laptop.spares, numbers(&[7, 8, 9]));
+}
+
+#[test]
+fn a_reserved_number_another_machines_space_held_first_is_renumbered() {
+    let mut db = database();
+    report(&mut db, "desk", vec![space("a", 1), space("b", 2)]);
+    // The laptop numbered a space 2 while it could not reach the hub, and
+    // removed it, which kept the number for its issue proposals.
+    let laptop = report_reserved(&mut db, "laptop", &[2]);
+    assert_eq!(laptop.reserved, [reserved_renumbering(2, 6)]);
+    assert_eq!(laptop.spares, numbers(&[7, 8, 9]));
+    // The space that held the number first keeps it, and the reservation
+    // keeps its new number until the laptop reports it.
+    let desk = report(&mut db, "desk", vec![space("b", 2)]);
+    assert_eq!(desk.renumbered, []);
+    let laptop = report_reserved(&mut db, "laptop", &[2]);
+    assert_eq!(laptop.reserved, [reserved_renumbering(2, 6)]);
+    let laptop = report_reserved(&mut db, "laptop", &[6]);
+    assert_eq!(
+        (laptop.spares, laptop.reserved),
+        (numbers(&[7, 8, 9]), vec![])
+    );
+}
+
+#[test]
+fn a_reservation_that_ends_frees_the_number_kept_for_it() {
+    let mut db = database();
+    report(&mut db, "desk", vec![space("a", 1)]);
+    let laptop = report_reserved(&mut db, "laptop", &[1]);
+    assert_eq!(laptop.reserved, [reserved_renumbering(1, 5)]);
+    // The proposals that held the number were decided.
+    let laptop = report_reserved(&mut db, "laptop", &[]);
+    assert_eq!(laptop.reserved, []);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    assert_eq!(smallest_free(&tx).unwrap(), SpaceNumber::new(5));
 }
