@@ -329,6 +329,12 @@ helper with every printable character appended, which makes each restatement
 longer, so those pushes reach the helper too and then go where the user's
 rewrite sends them.
 
+Two pushes to a remote added later stay out of the rewrite's reach. Git
+rewrites a remote with its own push URL only through `insteadOf`, which would
+rewrite fetches from the host too, so a host-wide rule would break them. A URL
+that equals the prefix of a user's push rewrite exactly takes that rewrite,
+since no restatement is longer and Git reads Shoal's settings last.
+
 Shoal chose the rewrite over a pre-push hook for two reasons. `--no-verify`
 skips hooks, and a Shoal hook would replace the repository's own. Like scope,
 the rewrite stops accidents, not a process that clears its Git settings.
