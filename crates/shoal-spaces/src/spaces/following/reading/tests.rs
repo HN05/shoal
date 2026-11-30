@@ -2,7 +2,7 @@ use std::fs;
 
 use shoal_protocol::transcripts::ReadTo;
 
-use crate::spaces::following::read_from;
+use crate::spaces::following::reading::read_from;
 
 /// Where a read of `path` from `offset`, where it was read to then, starts
 /// and the bytes it gains.
@@ -61,13 +61,13 @@ fn a_file_shorter_than_it_was_though_not_than_its_offset_is_read_again_from_its_
 fn a_large_file_comes_a_chunk_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("session.jsonl");
-    fs::write(&path, vec![b'x'; crate::spaces::following::CHUNK + 1]).unwrap();
+    fs::write(&path, vec![b'x'; crate::spaces::following::reading::CHUNK + 1]).unwrap();
     let (_, first) = read(&path, 0);
-    assert_eq!(first.len(), crate::spaces::following::CHUNK);
+    assert_eq!(first.len(), crate::spaces::following::reading::CHUNK);
     let (offset, rest) = read(&path, first.len() as u64);
     assert_eq!(
         (offset, rest.len()),
-        (crate::spaces::following::CHUNK as u64, 1)
+        (crate::spaces::following::reading::CHUNK as u64, 1)
     );
 }
 
@@ -82,7 +82,7 @@ fn a_whole_chunk_of_a_file_with_the_longest_path_fits_in_a_frame() {
         path.into(),
         u64::MAX,
         u64::MAX,
-        &[0xff; crate::spaces::following::CHUNK],
+        &[0xff; crate::spaces::following::reading::CHUNK],
     );
     let frame = Response::new(u64::MAX, Body::SessionBytes(bytes));
     assert!(serde_json::to_vec(&frame).unwrap().len() < MAX_FRAME);

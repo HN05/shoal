@@ -2,11 +2,12 @@
 //! keeps them, everything so far and then what the tool appends, copied
 //! unread. A client that follows again, as after a daemon restart, says
 //! where it read each file to, and the follow goes on from there.
+mod reading;
+
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{
     collections::{BTreeMap, HashMap},
-    io::{Read as _, Seek as _, SeekFrom},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -15,7 +16,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_protocol::{
-    protocol::{self, Body, ErrorCode, MAX_FRAME, Response},
+    protocol::{self, Body, ErrorCode, Response},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
     transcripts::{self, Environments, FollowedSession, ReadTo, SessionBytes, Store},
@@ -29,12 +30,9 @@ use crate::{
     frames::{self, OperationGuard},
     refusal::{Reason, Refusal},
 };
+use reading::read_from;
 
 const POLL: Duration = Duration::from_millis(500);
-
-/// What fits in a frame in base64, with room for the rest of the frame and
-/// the file's path.
-pub const CHUNK: usize = (MAX_FRAME - (8 << 10)) / 4 * 3;
 
 pub struct Following {
     space: SpaceId,
@@ -323,38 +321,3 @@ pub async fn send_file_gained(
         }
     }
 }
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Gained {
-    pub offset: u64,
-    /// The file's length when they were read.
-    pub size: u64,
-    pub bytes: Vec<u8>,
-    /// The file was written anew, shorter than `seen` says it was read, so
-    /// it comes again from 0.
-    pub rewritten: bool,
-}
-
-/// Up to [`CHUNK`] bytes from where `seen` says it was read to, or from 0
-/// where the file is now shorter, as one its tool wrote again.
-pub fn read_from(path: &Path, seen: ReadTo) -> std::io::Result<Gained> {
-    let mut file = std::fs::File::open(path)?;
-    let size = file.metadata()?.len();
-    let rewritten = size < seen.offset.max(seen.size);
-    let offset = match rewritten {
-        true => 0,
-        false => seen.offset,
-    };
-    file.seek(SeekFrom::Start(offset))?;
-    let mut bytes = Vec::with_capacity(CHUNK);
-    file.take(CHUNK as u64).read_to_end(&mut bytes)?;
-    Ok(Gained {
-        offset,
-        size,
-        bytes,
-        rewritten,
-    })
-}
-
-#[cfg(test)]
-mod tests;
