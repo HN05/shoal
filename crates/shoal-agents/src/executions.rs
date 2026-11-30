@@ -2,6 +2,7 @@
 //! wrapper.
 pub mod completion;
 pub mod homes;
+pub mod lifecycle;
 pub mod reregistration;
 pub mod stopping;
 
@@ -1057,10 +1058,7 @@ impl Agents {
                     reattaching_identity_matches(&execution, &request),
                     "execution process identity does not match its record"
                 );
-                tx.execute(
-                    "UPDATE executions SET state=?2 WHERE id=?1",
-                    params![request.execution, ExecutionState::Running],
-                )?;
+                lifecycle::mark_running(tx, &request.execution)?;
                 Ok((execution.space_id, agent_execution, execution.narrowing))
             })
             .await
@@ -1191,16 +1189,6 @@ pub fn other_executions(
     )?;
     let rows = query.query_map(params![space, own], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Mark the executions a stopped daemon left running as of unknown state,
-/// which the next one resolves once it sees whether they still run.
-pub fn interrupt_running(tx: &Write<'_>) -> Result<()> {
-    tx.execute(
-        "UPDATE executions SET state=?1 WHERE state=?2",
-        [ExecutionState::Unknown, ExecutionState::Running],
-    )?;
-    Ok(())
 }
 
 /// Delete the executions of the space `id`, and the queue entries that

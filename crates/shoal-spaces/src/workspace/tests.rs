@@ -1,4 +1,6 @@
 use crate::stand_in::Fixture;
+use crate::state::ExecutionState;
+use shoal_store::test_support::seeds;
 
 #[tokio::test]
 async fn records_report_only_running_executions() {
@@ -21,17 +23,13 @@ async fn records_report_only_running_executions() {
             .unwrap()
             .running
     );
-    for (state, running) in [("running", true), ("unknown", false)] {
+    for (execution, state, running) in [
+        ("lost", ExecutionState::Unknown, false),
+        ("run", ExecutionState::Running, true),
+    ] {
         let id = workspace.id.clone();
-        manager
-            .store
-            .write(move |db| {
-                db.execute(
-                    "INSERT OR REPLACE INTO executions(id,space_id,state) VALUES ('run',?1,?2)",
-                    [id.as_str(), state],
-                )?;
-                Ok(())
-            })
+        (manager.store)
+            .write(move |db| seeds::bare_execution(db, execution, &id, state))
             .await
             .unwrap();
         assert_eq!(

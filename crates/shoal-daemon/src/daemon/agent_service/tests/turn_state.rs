@@ -9,7 +9,7 @@ use crate::{
     protocol::AgentMethod,
     state::{AgentState, ExecutionState, TurnFailure},
 };
-use rusqlite::params;
+use shoal_agents::executions::lifecycle;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::seeds;
@@ -146,15 +146,6 @@ async fn workspaces_show_no_state_while_the_reporting_execution_is_unknown() {
         .write(move |db| seeds::bare_execution(db, "agent", &id, ExecutionState::Running))
         .await
         .unwrap();
-    let set_execution = |state: ExecutionState| {
-        manager.store.write(move |db| {
-            db.execute(
-                "UPDATE executions SET state=?1 WHERE id='agent'",
-                params![state],
-            )?;
-            Ok(())
-        })
-    };
     let idle = manager
         .agents
         .set_agent_state(
@@ -167,7 +158,10 @@ async fn workspaces_show_no_state_while_the_reporting_execution_is_unknown() {
         .await
         .unwrap();
 
-    set_execution(ExecutionState::Unknown).await.unwrap();
+    (manager.store)
+        .write(|db| lifecycle::mark_unknown(db, &"agent".into()))
+        .await
+        .unwrap();
     assert_eq!(
         manager
             .spaces
@@ -179,7 +173,10 @@ async fn workspaces_show_no_state_while_the_reporting_execution_is_unknown() {
     );
 
     // A wrapper that reattaches brings its state back.
-    set_execution(ExecutionState::Running).await.unwrap();
+    (manager.store)
+        .write(|db| lifecycle::mark_running(db, &"agent".into()))
+        .await
+        .unwrap();
     assert_eq!(
         manager
             .spaces

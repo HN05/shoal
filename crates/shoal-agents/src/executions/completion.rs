@@ -1,7 +1,7 @@
 //! Persist verified execution completion and setup readiness in one transaction.
 use anyhow::Result;
 use rusqlite::Connection;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::OptionalExtension;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
@@ -9,7 +9,6 @@ use shoal_store::Write;
 use super::ExecutionKind;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
-use crate::state::ExecutionState;
 use shoal_protocol::approvals::ApprovalRequest;
 
 /// What a verified completion recorded: the demo the execution ran, the
@@ -201,10 +200,7 @@ fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Res
     if complete {
         tx.execute("DELETE FROM executions WHERE id=?1", [id])?;
     } else {
-        tx.execute(
-            "UPDATE executions SET state=?2 WHERE id=?1",
-            params![id, ExecutionState::Unknown],
-        )?;
+        super::lifecycle::mark_unknown(tx, id)?;
     }
     Ok(())
 }

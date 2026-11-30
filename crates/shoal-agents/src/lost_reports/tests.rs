@@ -174,17 +174,8 @@ async fn a_lost_report_waits_for_its_execution_to_reattach() {
 
     fixture.agents.recover_lost_reports(&*fixture.daemon).await;
     assert!(failures(&fixture).await.is_empty());
-    let id = workspace.id.clone();
-    fixture
-        .agents
-        .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE executions SET state='running' WHERE space_id=?1",
-                [id],
-            )?;
-            Ok(())
-        })
+    (fixture.agents.store)
+        .write(|db| crate::executions::lifecycle::mark_running(db, &"agent".into()))
         .await
         .unwrap();
     fixture.agents.recover_lost_reports(&*fixture.daemon).await;

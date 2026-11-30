@@ -174,7 +174,7 @@ impl ExecutionRecords for SpaceRecords {
     }
 
     fn interrupt_executions(&self, tx: &Write<'_>) -> Result<()> {
-        executions::interrupt_running(tx)
+        executions::lifecycle::interrupt_running(tx)
     }
 }
 

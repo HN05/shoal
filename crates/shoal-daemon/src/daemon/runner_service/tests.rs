@@ -2066,8 +2066,9 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
             serde_json::to_string(child).unwrap(),
         );
         manager.store.write(move |db| {
+            shoal_agents::executions::lifecycle::mark_unknown(db, &execution)?;
             db.execute(
-                "UPDATE executions SET state='unknown',wrapper=?2,child=?3,group_id=?4 WHERE id=?1",
+                "UPDATE executions SET wrapper=?2,child=?3,group_id=?4 WHERE id=?1",
                 rusqlite::params![execution, wrapper, child, group],
             )?;
             Ok(())
