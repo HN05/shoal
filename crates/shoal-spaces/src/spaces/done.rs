@@ -33,7 +33,8 @@ use shoal_refs::CommitId;
 
 impl Spaces {
     /// Records `done` at the HEAD of where the space's agent works, then
-    /// stops its demos unless `done` keeps them. `attacher` attaches the
+    /// stops its demos unless `done` keeps them. A demo that did not stop
+    /// fails the request, though the completion stands. `attacher` attaches the
     /// copies of the files it hands back, which the space's attached files
     /// keep after its removal.
     pub async fn mark_space_done(
@@ -76,7 +77,7 @@ impl Spaces {
                 decide::undone(&undone, taken, reopened)
             })
             .await?;
-        self.follow_up(daemon, follow_ups).await;
+        self.follow_up(daemon, follow_ups).await?;
         Ok(completion)
     }
 
@@ -102,8 +103,7 @@ impl Spaces {
                 Ok(follow_ups)
             })
             .await?;
-        self.follow_up(daemon, follow_ups).await;
-        Ok(())
+        self.follow_up(daemon, follow_ups).await
     }
 
     /// `shoal resume` restores a stopped agent, which says its work is not
@@ -172,10 +172,11 @@ impl Spaces {
         let cleanup = settings.cleanup.done.enabled;
         let completion = decide::completion(done, head, results, cleanup);
         let follow_ups = (self.persist_completion(space, &completion, request)).await?;
-        self.follow_up(daemon, follow_ups).await;
+        let followed = self.follow_up(daemon, follow_ups).await;
         if let Some((command, _resources)) = hook {
             (self.run_done_hook(daemon, space, &settings, &command, &completion)).await;
         }
+        followed.with_context(|| format!("{space} is marked done"))?;
         Ok(completion)
     }
 

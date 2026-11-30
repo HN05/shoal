@@ -1,6 +1,7 @@
 //! What follows a committed change of the spaces' records, as values the
 //! change's writer returns and [`Spaces::follow_up`] runs after the commit.
 //! See `docs/design/daemon.md#transactions`.
+use anyhow::{Context, Result};
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -71,21 +72,25 @@ impl FollowUps {
 
 impl Spaces {
     /// Runs `follow_ups` after the commit of the change that returned them.
-    /// A failed call is logged: the change it follows stands.
-    pub async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) {
+    /// A failed call is logged, and the change it follows stands. The
+    /// first failure of a call whose caller reports it, a demo stop, is
+    /// returned once every call has run.
+    pub async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) -> Result<()> {
+        let mut failed = Ok(());
         for call in follow_ups.calls {
-            self.call(daemon, call).await;
+            let called = self.call(daemon, call).await;
+            failed = failed.and(called);
         }
         self.signals.wake(follow_ups.wakes);
+        failed
     }
 
-    async fn call(&self, daemon: &dyn Daemon, call: FollowUp) {
+    async fn call(&self, daemon: &dyn Daemon, call: FollowUp) -> Result<()> {
         match call {
             FollowUp::StopDemos(id) => {
                 let selector = SpaceSelector::id(&id);
-                if let Err(error) = daemon.demos().stop_demos(&selector, None).await {
-                    crate::log!("demos of {id} not stopped: {error:#}");
-                }
+                let stopped = daemon.demos().stop_demos(&selector, None).await;
+                return stopped.context("its demos did not stop; `shoal demo stop` stops them");
             }
             FollowUp::Announce(delivered) => {
                 let coordination = daemon.coordination();
@@ -113,5 +118,6 @@ impl Spaces {
                 .await;
             }
         }
+        Ok(())
     }
 }

@@ -518,3 +518,30 @@ async fn a_chat_in_a_worktree_records_the_worktrees_head() {
     let (head, _) = crate::git::head_and_branch(&workspace.path).await.unwrap();
     assert_eq!(completion.head, head);
 }
+
+#[tokio::test]
+async fn done_whose_demos_do_not_stop_fails_but_stays_recorded() {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.demos = Box::new(crate::stand_in::demos::Stuck);
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let disabled = "[cleanup.done]\nenabled = false\n";
+    (manager.write_local_config(&repo.id, Some(disabled.into())))
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "finished".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+
+    let done =
+        (manager.spaces).mark_space_done(&*manager, &selector, Done::default(), &Attacher::User);
+    let error = format!("{:#}", done.await.unwrap_err());
+
+    assert!(error.contains("shoal demo stop"), "{error}");
+    let recorded = manager.spaces.completion(&workspace.id).await.unwrap();
+    assert!(recorded.is_some(), "{error}");
+}
