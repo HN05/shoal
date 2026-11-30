@@ -3,10 +3,12 @@ use std::fs;
 
 use super::Import;
 use super::transfer::{exporter, import, importer, packaged_workspace};
+use crate::daemon::agent_service::tests::queue::{launch_in, limit_globally};
 use crate::daemon::restore::SpaceImport;
 use crate::daemon::spaces::MovePacking;
 use crate::protocol::operations::OperationKind;
 use crate::refusal::Reason;
+use crate::state::QueueState;
 use crate::{
     daemon::{
         Manager,
@@ -21,6 +23,7 @@ use crate::{
     },
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::collections::BTreeMap;
@@ -513,6 +516,78 @@ async fn a_child_that_changed_after_its_export_keeps_both_here() {
     for kept in [&workspace, &child] {
         assert!(exporting.spaces.workspace_by_id(&kept.id).await.is_ok());
     }
+}
+
+/// The state of each queue entry of `manager` in `ids`, in their order.
+async fn queue_states(manager: &Manager, ids: &[&QueueEntryId]) -> Vec<QueueState> {
+    let entries = manager.agents.queue_entries(manager).await.unwrap();
+    (ids.iter())
+        .map(|id| entries.iter().find(|entry| &entry.id == *id).unwrap().state)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_moving_space_starts_no_agent_until_its_move_ends() {
+    let (source, exporting, source_repo, _origin) = exporter().await;
+    let workspace = (exporting.create_workspace(&source_repo.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let child = (exporting.spaces)
+        .create_child(
+            &*exporting,
+            &selector,
+            "child".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    limit_globally(&exporting, 0);
+    let mut queued = Vec::new();
+    for space in [&workspace, &child] {
+        let admission = (exporting.agents)
+            .queue_add(&*exporting, launch_in(space, false))
+            .await
+            .unwrap();
+        queued.push(admission.entry.unwrap().id);
+    }
+    let queued: Vec<_> = queued.iter().collect();
+
+    export_moving(&exporting, &selector, source.path()).await;
+    limit_globally(&exporting, 1000);
+    exporting.agents.dispatch_queue(&*exporting).await.unwrap();
+    assert_eq!(
+        queue_states(&exporting, &queued).await,
+        [QueueState::Queued, QueueState::Queued]
+    );
+    let started = exporting
+        .agents
+        .queue_start(&*exporting, queued[1].as_str(), false)
+        .await;
+    assert_eq!(
+        Reason::of(&started.unwrap_err()),
+        Some(Reason::MoveInProgress)
+    );
+    for space in [&workspace, &child] {
+        let registered = (exporting.agents)
+            .begin_agent_execution(&*exporting, space.id.as_str())
+            .await;
+        assert_eq!(
+            Reason::of(&registered.unwrap_err()),
+            Some(Reason::MoveInProgress)
+        );
+    }
+
+    (exporting.spaces)
+        .abandon_move(&*exporting, &selector)
+        .await
+        .unwrap();
+    exporting.agents.dispatch_queue(&*exporting).await.unwrap();
+    assert_eq!(
+        queue_states(&exporting, &queued).await,
+        [QueueState::Starting, QueueState::Starting]
+    );
 }
 
 /// The move of the space `id` that `manager` records.

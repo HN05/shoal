@@ -197,7 +197,8 @@ impl Home {
     /// Apply the lifecycle checks of an execution of `kind` in the space,
     /// in the transaction that records it: a workspace's kind decides them,
     /// while a chat runs only its one agent, as `agent` says it is, and
-    /// none while a removal holds it.
+    /// none while a removal holds it. No agent starts while a move takes
+    /// the space.
     pub fn reserve(
         &self,
         tx: &Write<'_>,
@@ -206,6 +207,9 @@ impl Home {
         agent: bool,
         parent_execution: Option<&ExecutionId>,
     ) -> Result<()> {
+        if agent {
+            shoal_store::ensure_space_not_moving(tx, self.id())?;
+        }
         match self {
             Self::Workspace { workspace, .. } => {
                 kind.reserve(tx, records, &workspace.id, parent_execution)

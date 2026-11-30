@@ -146,6 +146,7 @@ impl Agents {
             entry.state = QueueState::Starting;
             return Ok(entry);
         }
+        self.ensure_space_stays(&entry).await?;
         let base = self.start_base(daemon, &entry).await?;
         match self.waiting_wrapper(&entry).await? {
             Some(execution) => self.grant_now(&entry, &execution).await?,
@@ -164,6 +165,17 @@ impl Agents {
         entry.state = QueueState::Starting;
         entry.position = None;
         Ok(entry)
+    }
+
+    /// Refuse to start `entry` while a recorded move takes its space, whose
+    /// agents start where the move ends.
+    async fn ensure_space_stays(&self, entry: &QueueEntry) -> Result<()> {
+        let Some(space) = entry.space_id.clone() else {
+            return Ok(());
+        };
+        (self.store)
+            .read(move |db| shoal_store::ensure_space_not_moving(db, &space))
+            .await
     }
 
     /// The branch a done blocker gives `entry` to build on, refusing one

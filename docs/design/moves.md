@@ -140,6 +140,14 @@ A move that would stop the agent that asked for it waits for that agent's turn
 to end, as a conversion does. Stopping the agent mid-turn would cut off the
 command that asked. The daemon records the waiting move, so a restart keeps it.
 
+### Agents during a move
+
+The record names every space the move takes: its own and those it carries.
+While it stands, no agent of those spaces starts here. The agent queue keeps
+their waiting entries, and an agent's registration is refused. The move's stop
+leaves their queued launches in the queue, so a move that fails starts them
+here as before.
+
 ### Recovery
 
 The daemon records each space's move before any agent stops. The record holds

@@ -56,13 +56,16 @@ pub struct QueuedRow {
     pub agent: shoal_protocol::agent::Agent,
 }
 
-/// The waiting rows of the queue, in order.
+/// The waiting rows of the queue, in order, without those of a space a
+/// recorded move takes, which wait until the move ends.
 pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
     Ok(db
         .prepare(
             "SELECT id,repository_id,kind,execution_id,space_id,env IS NOT NULL,automatic,job,mode,
                 agent,handle
-             FROM agent_queue WHERE state=?1 ORDER BY seq",
+             FROM agent_queue WHERE state=?1
+                AND NOT EXISTS (SELECT 1 FROM moving_spaces m WHERE m.space_id=agent_queue.space_id)
+             ORDER BY seq",
         )?
         .query_map([QueueState::Queued], |row| {
             Ok(QueuedRow {
