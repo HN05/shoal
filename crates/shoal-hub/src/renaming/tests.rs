@@ -220,3 +220,32 @@ async fn a_machine_renamed_while_it_connects_hears_its_name_once_served() {
     };
     assert_eq!((member, name.as_str()), (&welcomed.id, "desk"));
 }
+
+#[tokio::test]
+async fn a_machine_hears_concurrent_renames_in_the_order_the_hub_records_them() {
+    let (_root, hub) = hub().await;
+    let welcomed = named(&hub, "laptop").await;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let link = answering({
+        let heard = heard.clone();
+        move |call| {
+            if let Call::Named { name, .. } = call {
+                heard.lock().unwrap().push(name);
+            }
+            Reply::Delivered
+        }
+    });
+    let registration = hub.links.register(&welcomed.id, "laptop").unwrap();
+    registration.serve_calls(link.opener.clone());
+
+    let id = welcomed.id.clone();
+    let renames = ["desk", "studio", "attic"].map(|name| hub.rename_member(id.as_str(), name));
+    let welcome = hub.clone().tell_name_since_welcome(welcomed);
+    let (renamed, ()) = tokio::join!(futures_util::future::join_all(renames), welcome);
+    renamed.into_iter().collect::<Result<Vec<_>>>().unwrap();
+
+    let members = listed(&hub).await;
+    let recorded = members.iter().find(|member| member.id == id).unwrap();
+    let heard = heard.lock().unwrap();
+    assert_eq!(heard.last(), Some(&recorded.name), "heard {heard:?}");
+}

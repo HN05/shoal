@@ -47,11 +47,13 @@ impl Hub {
 
     /// As the hub: rename the member `selector` names to `name`, then tell
     /// it while its link is open. The reply names the settings other
-    /// machines fetched from it.
+    /// machines fetched from it. Renames take turns until the machine
+    /// answers, since it applies each call it hears at once.
     pub(super) async fn rename_member(&self, selector: &str, name: &str) -> Result<Renamed> {
         self.own_member().await?;
         let own = self.hub_identity().await?.public.clone();
         let (selector, name) = (selector.to_owned(), checked_name(name)?);
+        let _ordered = self.renames.lock().await;
         let renamed = (self.store)
             .write(move |tx| {
                 let mut member = members::select(tx, &selector, &own)?;
@@ -98,6 +100,7 @@ impl Hub {
             Ok(identity) => identity.public.clone(),
             Err(error) => return log!("hub: could not read the hub's key: {error:#}"),
         };
+        let _ordered = self.renames.lock().await;
         let id = welcomed.id.clone();
         let recorded = self.store.read(move |tx| members::find(tx, &id, &own));
         match recorded.await {
