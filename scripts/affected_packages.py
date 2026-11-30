@@ -27,6 +27,7 @@ WORKSPACE_INPUTS = (
     ".shoal/",
     ".forgejo/workflows/ci.yml",
     ".forgejo/scripts/check-toolchain.sh",
+    ".forgejo/scripts/fetch-base.sh",
     ".forgejo/scripts/lock-target-dir.sh",
     "scripts/affected_packages.py",
     "scripts/check_package_sources.py",

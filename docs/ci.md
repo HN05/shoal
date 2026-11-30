@@ -11,8 +11,8 @@ three jobs:
 - `rust` runs `cargo fmt --check`, Clippy, `cargo nextest run` with the `ci`
   profile, `cargo test --doc` and the Python release-script tests.
 - `musl` checks the build for the host's musl target with cargo-zigbuild. It
-  runs the ownership module's tests there when a PR changes them, the
-  dependencies or the workflow, and the binary's tests when it changes the
+  runs the ownership module's tests there when a change touches them, the
+  dependencies or the workflow, and the binary's tests when it touches the
   binary, the dependencies or the workflow.
 - `crates` checks that each crate builds alone, and that `agent-sessions`
   builds for `wasm32-unknown-unknown`.
@@ -47,6 +47,13 @@ A PR's jobs build, lint and test only when it changes a package or a file
 every package's build reads. They run the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages
 that depend on them.
+
+A push to `main` compares itself with the previous `main` head in the Docker
+jobs: `crates` checks the crates the push affects, and `musl` runs its tests
+when the push touches their paths. The `musl` check builds every package,
+since it guards the shipped binary, and `rust` runs everything on `main`.
+A dispatch, a new or force-pushed branch, and a base a job cannot fetch run
+everything.
 
 A draft PR runs no checks. Taking it out of draft starts one run: `shoal ready`
 does this by removing the `WIP:` title prefix.

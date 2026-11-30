@@ -7,11 +7,15 @@
 # the ones it changes and those that depend on them
 # (scripts/affected_packages.py). Its jobs' steps skip themselves otherwise,
 # which still reports a status for the required checks.
-# Pushes to main and dispatches always run everything, except that a release
-# PR (`release/v*`) and its version commit on main run no checks: release.py
-# accepts that tree only once the rust, musl and crates statuses below passed
-# on the main commit it builds on, and names those statuses; keep them in step
-# with the job names.
+# The Docker jobs compare a push to main with the previous main head the same
+# way, except that the musl check stays whole: it guards the shipped
+# binary. The rust job runs everything on pushes to main. Dispatches, and a
+# base a job cannot fetch, run everything.
+#
+# A release PR (`release/v*`) and its version commit on main run no checks:
+# release.py accepts that tree only once the rust, musl and crates statuses
+# below passed on the main commit it builds on, and names those statuses; keep
+# them in step with the job names.
 #
 # A draft PR (Forgejo's draft state is a `WIP:` or `[WIP]` title prefix) runs
 # no checks, and pushing to it starts none. Taking it out of draft is a title
@@ -251,8 +255,6 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
-      # Empty outside PRs.
-      PR_BASE: ${{ github.event.pull_request.base.sha }}
       # Runner-mounted volume; a plain directory when unmounted.
       CARGO_TARGET_DIR: /ci-target
       RUSTFLAGS: '-D warnings'
@@ -263,10 +265,12 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      # The checkout is shallow; the ownership tests' path filter and the
-      # affected packages read the PR's base, which it fetches too.
+      # The checkout is shallow; the affected packages and the tests' path
+      # filters read the base, which it fetches too.
       - name: Checkout
+        id: checkout
         env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |
@@ -275,7 +279,7 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
-          .forgejo/scripts/fetch-pr-base.sh
+          .forgejo/scripts/fetch-base.sh
 
       # One step, because the /ci-target slot lasts as long as the step's
       # shell. The slot keeps its build, unlike cross-build.yml's, so the
@@ -285,10 +289,14 @@ jobs:
       # branch's build of them as fresh.
       - name: musl check and identity test (holding a /ci-target slot)
         shell: bash
+        env:
+          # Empty without a base the checkout could fetch.
+          BASE: ${{ steps.checkout.outputs.base }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
           set -euo pipefail
-          if [ -n "$PR_BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$PR_BASE")
+          if [ "$PULL_REQUEST" = true ] && [ -n "$BASE" ]; then
+            packages=$(python3 scripts/affected_packages.py "$BASE")
             if [ -z "$packages" ]; then
               echo "the PR changes no package: skipping the musl check"
               exit 0
@@ -298,30 +306,30 @@ jobs:
           git ls-files -z | xargs -0 touch -h --
           musl_target="$(uname -m)-unknown-linux-musl"
           cargo-zigbuild check --locked --target "$musl_target" --lib --bins
+          # Whether the change since the base touches the paths given; true
+          # without a base.
+          changes() {
+            [ -z "$BASE" ] || ! git diff --quiet "$BASE...HEAD" -- "$@"
+          }
           # GNU-only tests cannot catch musl's unsupported Metadata::created().
           # Testing rebuilds shoal-daemon-base with codegen for the ownership
-          # module's tests, so a PR runs them only when it changes that
-          # module, the dependencies or this workflow; pushes to main and
-          # dispatches, and a PR whose base the checkout lacks, always run them.
-          if [ -z "$PR_BASE" ] || ! git cat-file -e "$PR_BASE^{commit}" 2>/dev/null ||
-              ! git diff --quiet "$PR_BASE" HEAD -- \
-                crates/shoal-daemon-base/src/ownership.rs \
-                crates/shoal-daemon-base/src/ownership \
-                Cargo.toml Cargo.lock .forgejo/workflows/ci.yml; then
+          # module's tests, so they run only when the change touches that
+          # module, the dependencies or this workflow.
+          if changes crates/shoal-daemon-base/src/ownership.rs \
+              crates/shoal-daemon-base/src/ownership \
+              Cargo.toml Cargo.lock .forgejo/workflows/ci.yml; then
             cargo-zigbuild test --locked --target "$musl_target" -p shoal-daemon-base --lib ownership
           else
-            echo "the PR leaves the ownership module and the dependencies alone: skipping the musl test"
+            echo "the change leaves the ownership module and the dependencies alone: skipping the musl test"
           fi
           # Only on musl does the binary's allocator decide whether a place
           # watcher's memory stays bounded (docs/design/distribution.md). The
-          # test links every crate, so a PR runs it only when it changes the
+          # test links every crate, so it runs only when the change touches the
           # binary's own sources, the dependencies or this workflow.
-          if [ -z "$PR_BASE" ] || ! git cat-file -e "$PR_BASE^{commit}" 2>/dev/null ||
-              ! git diff --quiet "$PR_BASE" HEAD -- \
-                src Cargo.toml Cargo.lock .forgejo/workflows/ci.yml; then
+          if changes src Cargo.toml Cargo.lock .forgejo/workflows/ci.yml; then
             cargo-zigbuild test --locked --target "$musl_target" -p shoal --bin shoal
           else
-            echo "the PR leaves the binary and the dependencies alone: skipping the allocator test"
+            echo "the change leaves the binary and the dependencies alone: skipping the allocator test"
           fi
 
   # A workspace build unifies the dependencies' features over every package;
@@ -343,8 +351,6 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
-      # Empty outside PRs.
-      PR_BASE: ${{ github.event.pull_request.base.sha }}
       # The musl job's settings, so the host builds both keep in a slot, such
       # as proc macros, serve both.
       CARGO_TARGET_DIR: /ci-target
@@ -352,10 +358,12 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      # The checkout is shallow; the affected packages read the PR's base,
-      # which it fetches too.
+      # The checkout is shallow; the affected packages read the base, which it
+      # fetches too.
       - name: Checkout
+        id: checkout
         env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |
@@ -364,21 +372,23 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
-          .forgejo/scripts/fetch-pr-base.sh
+          .forgejo/scripts/fetch-base.sh
 
       # One step, because the /ci-target slot lasts as long as the step's
       # shell; the tracked files are touched as in the musl job. Every crate
-      # outside PRs and for a PR whose base the checkout lacks, else each
-      # crate the PR can affect.
+      # without a base, else each crate the change can affect.
       - name: cargo check of each crate alone, and of agent-sessions for wasm32 (holding a /ci-target slot)
         shell: bash
+        env:
+          # Empty without a base the checkout could fetch.
+          BASE: ${{ steps.checkout.outputs.base }}
         run: |
           set -euo pipefail
           packages=all
-          if [ -n "$PR_BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$PR_BASE")
+          if [ -n "$BASE" ]; then
+            packages=$(python3 scripts/affected_packages.py "$BASE")
             if [ -z "$packages" ]; then
-              echo "the PR changes no package: skipping the checks"
+              echo "the change affects no package: skipping the checks"
               exit 0
             fi
           fi
@@ -408,14 +418,13 @@ jobs:
     runs-on: docker
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
-    env:
-      # Empty outside PRs.
-      PR_BASE: ${{ github.event.pull_request.base.sha }}
     steps:
       # The checkout is shallow; the path filter reads the PR's base, which it
       # fetches too.
       - name: Checkout
+        id: checkout
         env:
+          BASE: ${{ github.event.pull_request.base.sha }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |
@@ -424,7 +433,7 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
-          .forgejo/scripts/fetch-pr-base.sh
+          .forgejo/scripts/fetch-base.sh
 
       # Each spec's tests are its runs, whose names end in `Test`; the
       # simulator then checks its `invariants` from `init` through `step`.
@@ -433,10 +442,12 @@ jobs:
       # workflow, which pins the image and so Quint's version; pushes to main
       # and dispatches, and a PR whose base the checkout lacks, always run it.
       - name: Check the specs
+        env:
+          BASE: ${{ steps.checkout.outputs.base }}
         run: |
           set -eu
-          if [ -n "$PR_BASE" ] && git merge-base "$PR_BASE" HEAD > /dev/null 2>&1 &&
-              git diff --quiet "$PR_BASE...HEAD" -- specs .forgejo/workflows/ci.yml; then
+          if [ -n "$BASE" ] &&
+              git diff --quiet "$BASE...HEAD" -- specs .forgejo/workflows/ci.yml; then
             echo "the PR leaves the specs and the workflow alone: skipping the check"
             exit 0
           fi
