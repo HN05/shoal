@@ -1,4 +1,4 @@
-//! The arguments a workspace agent's command gets from Shoal besides its
+//! The arguments an agent's command gets from Shoal besides its
 //! instructions and prompt: its model, Shoal's hooks and MCP servers, its
 //! rules again when it is restored, and the other working directories it
 //! may use.
@@ -15,7 +15,7 @@ use crate::{
     agent::{Agent, ModelChoice},
     config::{Config, Effective, modes},
     fsutil,
-    model::{Space, Workspace},
+    model::Space,
 };
 
 /// The arguments that run agent `name` with `model`, refusing an agent
@@ -79,20 +79,6 @@ pub fn insert_options(command: &mut Vec<OsString>, options: Vec<OsString>) {
     command.splice(at..at, options);
 }
 
-/// What a workspace's agent `name` runs with besides its instructions, prompt
-/// and forwarded arguments: [`space_args`] and [`workspace_dir_args`].
-pub(crate) fn workspace_args(
-    settings: &Effective,
-    name: &Agent,
-    workspace: &Workspace,
-    home: &Path,
-    workspaces_dir: Option<&Path>,
-) -> Result<Vec<OsString>> {
-    let mut args = space_args(settings, name, workspace.into())?;
-    args.extend(workspace_dir_args(settings, name, home, workspaces_dir));
-    Ok(args)
-}
-
 /// What agent `name` of `space` runs with in a workspace or a chat alike:
 /// Shoal's hooks and the MCP servers `settings` give it.
 pub(super) fn space_args(
@@ -107,23 +93,10 @@ pub(super) fn space_args(
     Ok(args)
 }
 
-/// The arguments that give a workspace's agent `name` the configured agent
-/// directories and the repository's workspaces directory as other working
-/// directories, so it may also work in the child workspaces it splits
-/// there and in its temporary directory. `home`, the user's home, resolves
-/// the configured ones; `workspaces_dir` is resolved as agents compare paths.
-pub(crate) fn workspace_dir_args(
-    settings: &Effective,
-    name: &Agent,
-    home: &Path,
-    workspaces_dir: Option<&Path>,
-) -> Vec<OsString> {
-    let directories = workspace_dirs(settings, name, home, workspaces_dir);
-    add_dir_args(settings, name, &directories)
-}
-
-/// The directories [`workspace_dir_args`] gives a workspace's agent `name`.
-pub fn workspace_dirs(
+/// The other working directories of a workspace's agent `name`: the
+/// configured agent directories and the repository's `workspaces_dir`, as
+/// [`dirs`] gives them.
+pub(super) fn workspace_dirs(
     settings: &Effective,
     name: &Agent,
     home: &Path,
@@ -135,8 +108,9 @@ pub fn workspace_dirs(
 
 /// The other working directories agent `name` gets: the configured agent
 /// directories, so it may read what the tools it runs leave there without a
-/// permission prompt, then `extra`; none for an agent that takes no other
-/// working directory.
+/// permission prompt, then `extra`, such as the repository's workspaces
+/// directory, where it works in the child workspaces it splits; none for an
+/// agent that takes no other working directory.
 fn dirs(settings: &Effective, name: &Agent, home: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
     let arguments = &settings.launch(name).arguments;
     agent_dirs(settings, home)
@@ -156,27 +130,24 @@ pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf])
         .collect()
 }
 
-/// The arguments that give agent `name` of `chat` the configured agent
-/// directories and the chat's temporary directory as other working
-/// directories; for a setup chat without a repository also the directory
-/// of the global config beside `home`, which it may write.
-pub(crate) fn chat_dir_args(
+/// The other working directories of agent `name` of `chat`, as [`dirs`]
+/// gives them: the configured agent directories, its repository's
+/// `workspaces_dir` and the chat's temporary directory; for a setup chat
+/// without a repository also the directory of the global config beside
+/// `home`, which it may write.
+pub(super) fn chat_dirs(
     settings: &Effective,
     name: &Agent,
     home: &Path,
     chat: &Space,
-) -> Vec<OsString> {
-    add_dir_args(settings, name, &chat_dirs(settings, name, home, chat))
-}
-
-/// The directories [`chat_dir_args`] gives agent `name` of `chat`.
-pub fn chat_dirs(settings: &Effective, name: &Agent, home: &Path, chat: &Space) -> Vec<PathBuf> {
+    workspaces_dir: Option<&Path>,
+) -> Vec<PathBuf> {
     let tmp_dir = chat
         .tmp_dir
         .as_ref()
         .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
-    let extra: Vec<_> = tmp_dir
-        .into_iter()
+    let extra: Vec<_> = (workspaces_dir.map(Path::to_path_buf).into_iter())
+        .chain(tmp_dir)
         .chain(global_config_dir(chat, home))
         .collect();
     dirs(settings, name, home, &extra)

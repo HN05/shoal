@@ -56,30 +56,20 @@ pub async fn args(
     settings: &Effective,
     name: &Agent,
 ) -> Result<Vec<OsString>> {
-    let workspaces_dir = match home {
-        AgentHome::Workspace(workspace) => workspaces_dir(paths, workspace).await,
-        AgentHome::Chat { .. } => None,
-    };
+    let workspaces_dir = workspaces_dir(paths, home).await;
     home.args(settings, name, &paths.home, workspaces_dir.as_deref())
 }
 
 /// The other working directories agent `name` may use in `home`, as
-/// [`crate::agents::workspace_dirs`] gives them a workspace's agent and
-/// [`crate::agents::chat_dirs`] a chat's.
+/// [`AgentHome::dirs`] gives them.
 pub async fn dirs(
     paths: &CommandPaths,
     home: AgentHome<'_>,
     settings: &Effective,
     name: &Agent,
 ) -> Vec<PathBuf> {
-    match home {
-        AgentHome::Workspace(workspace) => {
-            let workspaces_dir = workspaces_dir(paths, workspace).await;
-            let workspaces_dir = workspaces_dir.as_deref();
-            crate::agents::workspace_dirs(settings, name, &paths.home, workspaces_dir)
-        }
-        AgentHome::Chat { chat, .. } => crate::agents::chat_dirs(settings, name, &paths.home, chat),
-    }
+    let workspaces_dir = workspaces_dir(paths, home).await;
+    home.dirs(settings, name, &paths.home, workspaces_dir.as_deref())
 }
 
 /// `name`'s command among `commands` in `home`, with `fields` beside the
@@ -99,18 +89,19 @@ pub async fn expand(
     home.expand(commands, name, args, fields, diff_base.as_ref())
 }
 
-/// The directory in which `workspace`'s repository keeps its workspaces,
-/// resolved as agents compare paths; `None`, with a warning, when it cannot be
-/// looked up.
-async fn workspaces_dir(paths: &CommandPaths, workspace: &Workspace) -> Option<PathBuf> {
+/// The directory in which the repository of `home` keeps its workspaces,
+/// resolved as agents compare paths; `None` for a chat without a repository,
+/// and, with a warning, when it cannot be looked up.
+async fn workspaces_dir(paths: &CommandPaths, home: AgentHome<'_>) -> Option<PathBuf> {
+    let id = home.repository_id()?;
     let directory = crate::client::repositories::list(paths)
         .await
         .and_then(|repositories| {
             repositories
                 .into_iter()
-                .find(|repository| repository.id == *workspace.repository())
+                .find(|repository| repository.id == *id)
                 .map(|repository| repository.workspaces_dir)
-                .context("workspace repository is missing")
+                .context("the space's repository is missing")
         });
     match directory {
         Ok(directory) => Some(std::fs::canonicalize(&directory).unwrap_or(directory)),

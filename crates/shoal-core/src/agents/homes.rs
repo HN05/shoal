@@ -3,7 +3,7 @@
 //! in, the place its mode's rules describe, and Shoal's arguments.
 use std::{
     ffi::{OsStr, OsString},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context as _, Result};
@@ -16,7 +16,7 @@ use crate::{
     named_commands,
     subject::IssueFields,
 };
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_refs::CommitId;
 
 /// The space an agent runs in.
@@ -89,10 +89,25 @@ impl<'a> AgentHome<'a> {
         templates::system(settings, mode, self.place(settings, name), issue.as_ref())
     }
 
+    fn space(self) -> super::AgentSpace<'a> {
+        match self {
+            Self::Workspace(workspace) => workspace.into(),
+            Self::Chat { .. } => super::AgentSpace::Chat,
+        }
+    }
+
+    /// The repository the space belongs to, whose workspaces directory its
+    /// agent works in; none for a chat without a repository.
+    pub fn repository_id(self) -> Option<&'a RepositoryId> {
+        match self {
+            Self::Workspace(workspace) => Some(workspace.repository()),
+            Self::Chat { chat, .. } => chat.repository_id.as_ref(),
+        }
+    }
+
     /// What agent `name` runs with here besides its instructions, prompt and
     /// forwarded arguments: Shoal's hooks, its MCP servers and the other
-    /// working directories it may use, `workspaces_dir` among them for a
-    /// workspace, as `home`, the user's home, resolves the configured ones.
+    /// working directories [`Self::dirs`] gives it.
     pub fn args(
         self,
         settings: &Effective,
@@ -100,15 +115,26 @@ impl<'a> AgentHome<'a> {
         home: &Path,
         workspaces_dir: Option<&Path>,
     ) -> Result<Vec<OsString>> {
+        let mut args = args::space_args(settings, name, self.space())?;
+        let directories = self.dirs(settings, name, home, workspaces_dir);
+        args.extend(args::add_dir_args(settings, name, &directories));
+        Ok(args)
+    }
+
+    /// The other working directories agent `name` may use here, as `home`,
+    /// the user's home, resolves the configured ones: `workspaces_dir`, the
+    /// directory of the repository of [`Self::repository_id`], among them,
+    /// so it works in the child workspaces it splits there.
+    pub fn dirs(
+        self,
+        settings: &Effective,
+        name: &Agent,
+        home: &Path,
+        workspaces_dir: Option<&Path>,
+    ) -> Vec<PathBuf> {
         match self {
-            Self::Workspace(workspace) => {
-                args::workspace_args(settings, name, workspace, home, workspaces_dir)
-            }
-            Self::Chat { chat, .. } => {
-                let mut args = args::space_args(settings, name, super::AgentSpace::Chat)?;
-                args.extend(args::chat_dir_args(settings, name, home, chat));
-                Ok(args)
-            }
+            Self::Workspace(_) => args::workspace_dirs(settings, name, home, workspaces_dir),
+            Self::Chat { chat, .. } => args::chat_dirs(settings, name, home, chat, workspaces_dir),
         }
     }
 

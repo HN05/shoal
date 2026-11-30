@@ -603,9 +603,10 @@ setting such as Claude Code's `blockReadsOutsideWorkingDirectories`, then lets
 it work there:
 
 - every agent and chat gets each `agent.dirs` entry;
-- a workspace's agent gets the repository's workspaces directory, which holds
-  the children `shoal create` makes, its
-  [temporary directory](setup.md#temporary-directories) and the local config;
+- a workspace's agent, and a chat's of a repository, gets the repository's
+  workspaces directory, which holds the children `shoal create` makes, a
+  workspace's [temporary directory](setup.md#temporary-directories) and the
+  local config;
 - a chat gets its temporary directory;
 - a [setup](config.md#set-up-config) chat without a repository also gets the
   global config's directory.

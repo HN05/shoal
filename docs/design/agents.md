@@ -165,9 +165,10 @@ gets no note.
 
 Every agent, chats included, gets the `agent.dirs` entries as working
 directories. It thus reads what the tools it runs leave there, such as in
-`/tmp`, without a permission prompt. A workspace's agent also gets the
-repository's workspaces directory. It thus works in the child workspaces it
-creates there without leaving its sandbox or permission rules.
+`/tmp`, without a permission prompt. The agent of a workspace or of a chat
+of a repository also gets the repository's workspaces directory. It thus works
+in the child workspaces it creates there without leaving its sandbox or
+permission rules.
 [Working directories](../reference/agents.md#working-directories) lists what
 each kind of space gets.
 

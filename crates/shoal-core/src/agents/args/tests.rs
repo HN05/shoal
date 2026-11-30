@@ -2,6 +2,33 @@ use std::fs;
 
 use super::*;
 
+/// The arguments that give a workspace's agent `name` its other working
+/// directories.
+fn workspace_dir_args(
+    settings: &Effective,
+    name: &str,
+    home: &Path,
+    workspaces_dir: Option<&Path>,
+) -> Vec<OsString> {
+    let name = Agent::from(name);
+    let directories = workspace_dirs(settings, &name, home, workspaces_dir);
+    add_dir_args(settings, &name, &directories)
+}
+
+/// The arguments that give agent `name` of `chat` its other working
+/// directories.
+fn chat_dir_args(
+    settings: &Effective,
+    name: &str,
+    home: &Path,
+    chat: &Space,
+    workspaces_dir: Option<&Path>,
+) -> Vec<OsString> {
+    let name = Agent::from(name);
+    let directories = chat_dirs(settings, &name, home, chat, workspaces_dir);
+    add_dir_args(settings, &name, &directories)
+}
+
 #[test]
 fn agents_get_each_configured_directory_as_they_resolve_it() {
     let settings = |text: &str| {
@@ -14,15 +41,15 @@ fn agents_get_each_configured_directory_as_they_resolve_it() {
     let defaults = settings("");
     let tmp = fs::canonicalize("/tmp").unwrap();
     assert_eq!(
-        workspace_dir_args(&defaults, &"claude".into(), home.path(), None),
+        workspace_dir_args(&defaults, "claude", home.path(), None),
         [OsString::from(format!("--add-dir={}", tmp.display()))]
     );
     assert_eq!(
-        workspace_dir_args(&defaults, &"codex".into(), home.path(), None),
+        workspace_dir_args(&defaults, "codex", home.path(), None),
         [OsString::from("--add-dir"), tmp.clone().into()]
     );
     // A tool that takes no other working directory gets none.
-    assert!(workspace_dir_args(&defaults, &"pi".into(), home.path(), None).is_empty());
+    assert!(workspace_dir_args(&defaults, "pi", home.path(), None).is_empty());
     // `~/` names a path under the home directory; one reached again through
     // a symlink counts once.
     let configured = settings("agent.dirs = ['/tmp', '~/cache', '~/link']\n");
@@ -38,7 +65,7 @@ fn agents_get_each_configured_directory_as_they_resolve_it() {
     assert_eq!(
         workspace_dir_args(
             &defaults,
-            &"codex".into(),
+            "codex",
             home.path(),
             Some(Path::new("/root/repo"))
         ),
@@ -112,7 +139,7 @@ fn chat(
 }
 
 #[test]
-fn a_chat_agent_gets_its_temporary_directory_after_the_configured_ones() {
+fn a_chat_agent_gets_its_repositorys_workspaces_and_temporary_directories() {
     let defaults = crate::config::Config::from_toml("")
         .unwrap()
         .resolve(&crate::config::repo::ConfigLayers::default())
@@ -122,11 +149,14 @@ fn a_chat_agent_gets_its_temporary_directory_after_the_configured_ones() {
     let cache = home.path().join("cache");
     fs::create_dir(&cache).unwrap();
     let chat = chat("chat", Some("repo"), Some(cache.join("chat-id")));
+    let workspaces = Path::new("/root/repo");
     assert_eq!(
-        chat_dir_args(&defaults, &"codex".into(), home.path(), &chat),
+        chat_dir_args(&defaults, "codex", home.path(), &chat, Some(workspaces)),
         [
             OsString::from("--add-dir"),
             tmp.into(),
+            "--add-dir".into(),
+            workspaces.into(),
             "--add-dir".into(),
             cache.join("chat-id").into()
         ]
@@ -142,7 +172,7 @@ fn a_setup_chat_without_a_repository_may_write_the_global_config() {
     let home = tempfile::tempdir().unwrap();
     let tmp = OsString::from(fs::canonicalize("/tmp").unwrap());
     let setup = chat(crate::config::modes::ModeName::SETUP, None, None);
-    let args = chat_dir_args(&defaults, &"codex".into(), home.path(), &setup);
+    let args = chat_dir_args(&defaults, "codex", home.path(), &setup, None);
     let file = crate::config::Config::path_for_home(home.path());
     let config_dir = fs::canonicalize(file.parent().unwrap()).unwrap();
     assert_eq!(
@@ -155,7 +185,7 @@ fn a_setup_chat_without_a_repository_may_write_the_global_config() {
         ]
     );
     let other = chat(crate::config::modes::ModeName::ORCHESTRATE, None, None);
-    let args = chat_dir_args(&defaults, &"codex".into(), home.path(), &other);
+    let args = chat_dir_args(&defaults, "codex", home.path(), &other, None);
     assert_eq!(args, [OsString::from("--add-dir"), tmp]);
 }
 

@@ -28,8 +28,7 @@ use crate::{
 };
 
 pub use args::{
-    add_dir_args, chat_dirs, insert_options, model_args, restored_instruction_args, workspace_dirs,
-    writable_config_dir,
+    add_dir_args, insert_options, model_args, restored_instruction_args, writable_config_dir,
 };
 pub(crate) use checks::programs;
 pub use checks::{
