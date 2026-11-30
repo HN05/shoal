@@ -5,7 +5,8 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::acquired_leases::{Acquired, Device, Held};
-use crate::daemon::{Daemon, Sleeper};
+use crate::daemon::Daemon;
+use crate::sleepers::Sleeper;
 use crate::{Leases, callers::Caller, model::Workspace, state::WorkspaceState, time::UnixTime};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::model::{KeptKind, KeptLease};
@@ -36,11 +37,10 @@ impl Leases {
     /// keeps them.
     pub async fn stop_leases_of_long_sleepers(&self, daemon: &dyn Daemon) -> Result<()> {
         let now = UnixTime::now();
-        let overdue: HashMap<SpaceId, Sleeper> =
-            (daemon.agents().sleepers(None).await?.into_iter())
-                .filter(|sleeper| sleeper.overdue(now))
-                .map(|sleeper| (sleeper.space.clone(), sleeper))
-                .collect();
+        let overdue: HashMap<SpaceId, Sleeper> = (self.sleepers(daemon, None).await?.into_iter())
+            .filter(|sleeper| sleeper.overdue(now))
+            .map(|sleeper| (sleeper.space.clone(), sleeper))
+            .collect();
         if overdue.is_empty() {
             return Ok(());
         }
@@ -58,7 +58,7 @@ impl Leases {
     /// Stop one running lease of the lowest-ranked asleep agent that holds
     /// one, to free memory, returning whether one stopped.
     pub async fn stop_a_sleepers_running_lease(&self, daemon: &dyn Daemon) -> Result<bool> {
-        let sleepers = daemon.agents().sleepers(None).await?;
+        let sleepers = self.sleepers(daemon, None).await?;
         let leases = self.acquired_leases().await?;
         for sleeper in &sleepers {
             let held = (leases.iter()).filter(|lease| {
@@ -91,7 +91,7 @@ impl Leases {
         device: Device,
     ) -> bool {
         let requester = caller.map(|_| &workspace.id);
-        let sleepers = match daemon.agents().sleepers(requester).await {
+        let sleepers = match self.sleepers(daemon, requester).await {
             Ok(sleepers) => sleepers,
             Err(error) => {
                 crate::log!("asleep agents unread for a busy request: {error:#}");
@@ -131,7 +131,7 @@ impl Leases {
     /// The leases the asleep agent of the space `id` keeps, each running
     /// one with when it stops; none while its agent is not asleep.
     pub async fn kept_by(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Vec<KeptLease>> {
-        let sleepers = daemon.agents().sleepers(None).await?;
+        let sleepers = self.sleepers(daemon, None).await?;
         let Some(sleeper) = sleepers.iter().find(|sleeper| sleeper.space == *id) else {
             return Ok(Vec::new());
         };

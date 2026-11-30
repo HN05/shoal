@@ -14,6 +14,7 @@ use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::ApprovalRequest;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_schedule::priority::Priority;
 use shoal_store::test_support::seeds;
 
 use crate::{
@@ -21,10 +22,11 @@ use crate::{
     config::repo::ConfigLayers,
     daemon::{
         Agents, ApprovalRecords, Approvals, Daemon, Demos, Hooks, Messages, Queue, Records,
-        Repositories, RepositoryRecords, Settings, Sleeper, SpaceRecords, Spaces,
+        Repositories, RepositoryRecords, Settings, SpaceRecords, Spaces,
     },
     hooks::HookKind,
     model::Workspace,
+    time::UnixTime,
 };
 
 mod agents;
@@ -34,6 +36,7 @@ mod coordinators;
 mod demos;
 mod hooks;
 mod messages;
+mod queue;
 mod settings;
 mod space_records;
 mod spaces;
@@ -91,7 +94,9 @@ impl Fixture {
             hooks_run: Mutex::default(),
             agents: Mutex::default(),
             executions: Mutex::default(),
-            sleepers: Mutex::default(),
+            spaces: Mutex::default(),
+            asleep: Mutex::default(),
+            ranking: Mutex::default(),
             told: Mutex::default(),
             touched: Mutex::default(),
             announced: Mutex::default(),
@@ -113,6 +118,27 @@ impl Fixture {
     /// Make `repo` the worktree file of the workspace's repository.
     pub(crate) fn configure(&self, repo: &str) {
         *self.recorded.layers.lock().unwrap() = layers(repo);
+    }
+
+    /// Record the agent of the space `id`, besides the workspace, as asleep
+    /// since `since`.
+    pub(crate) fn sleep(&self, id: &SpaceId, since: UnixTime) {
+        if *id != self.workspace.id {
+            self.recorded.spaces.lock().unwrap().insert(id.clone());
+        }
+        self.recorded
+            .asleep
+            .lock()
+            .unwrap()
+            .insert(id.clone(), since);
+    }
+
+    /// Rank `ranking` in the agent queue, the first to start first.
+    pub(crate) fn rank(&self, ranking: &[(&SpaceId, Priority)]) {
+        let ranking = ranking
+            .iter()
+            .map(|(id, priority)| ((*id).clone(), *priority));
+        *self.recorded.ranking.lock().unwrap() = ranking.collect();
     }
 
     pub(crate) fn selector(&self) -> SpaceSelector {
@@ -236,8 +262,13 @@ pub(crate) struct State {
     pub(crate) agents: Mutex<HashSet<SpaceId>>,
     /// The executions with a record.
     pub(crate) executions: Mutex<HashSet<ExecutionId>>,
-    /// The asleep agents, lowest-ranked first.
-    pub(crate) sleepers: Mutex<Vec<Sleeper>>,
+    /// The spaces besides the workspace.
+    spaces: Mutex<HashSet<SpaceId>>,
+    /// Each asleep agent's space, with when it fell asleep.
+    pub(crate) asleep: Mutex<HashMap<SpaceId, UnixTime>>,
+    /// The spaces in the order the agent queue starts their agents, each
+    /// with its priority.
+    ranking: Mutex<Vec<(SpaceId, Priority)>>,
     /// What each space's agent was told, in order.
     pub(crate) told: Mutex<Vec<(SpaceId, String)>>,
     /// The workspaces whose requests counted as their activity.
@@ -269,9 +300,9 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    /// The fixture's records for the workspace, its hooks and settings,
-    /// the agents and the approvals, no coordinator above the workspace,
-    /// and `Absent` for the rest.
+    /// The fixture's records for the spaces, their hooks and settings, the
+    /// agents, the queue's ranking and the approvals, no coordinator above
+    /// the workspace, and `Absent` for the rest.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -279,7 +310,7 @@ impl Supplied {
             settings: Box::new(recorded.clone()),
             repositories: Box::new(Absent),
             agents: Box::new(recorded.clone()),
-            queue: Box::new(Absent),
+            queue: Box::new(recorded.clone()),
             demos: Box::new(Absent),
             messages: Box::new(recorded.clone()),
             approvals: Box::new(recorded.clone()),

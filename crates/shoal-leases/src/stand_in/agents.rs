@@ -1,5 +1,5 @@
 //! The agents a test records: every scoped caller is its space's agent.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -7,10 +7,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use super::Recorded;
-use crate::{
-    callers::Caller,
-    daemon::{Agents, Sleeper},
-};
+use crate::{callers::Caller, daemon::Agents, time::UnixTime};
 
 impl Agents for Recorded {
     fn caller_agent<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Option<SpaceId>> {
@@ -27,9 +24,8 @@ impl Agents for Recorded {
         Box::pin(async move { Ok(agents) })
     }
 
-    /// Every asleep agent yields to every request.
-    fn sleepers<'a>(&'a self, _: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Sleeper>>> {
-        let sleepers = self.sleepers.lock().unwrap().clone();
-        Box::pin(async move { Ok(sleepers) })
+    fn asleep_agents(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnixTime>>> {
+        let asleep = self.asleep.lock().unwrap().clone();
+        Box::pin(async move { Ok(asleep) })
     }
 }

@@ -1,9 +1,8 @@
 //! What leases need of the rest of the daemon, one interface per capability
 //! of the subsystem that provides it.
 use shoal_store::Write;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -14,6 +13,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_interface_derive::interface;
 use shoal_protocol::approvals::{ApprovalRequest, Target};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_schedule::priority::Priority;
 
 use crate::{
     callers::Caller,
@@ -128,14 +128,8 @@ pub trait Agents: Send + Sync {
     /// in the agent queue for its restore, or restarts.
     fn agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 
-    /// The asleep agents, which keep their leases while they sleep, the one
-    /// whose space ranks lowest in the agent queue first: every one, or
-    /// with `yielding_to` those whose space's priority is no higher than
-    /// that space's, which may give it a lease.
-    fn sleepers<'a>(
-        &'a self,
-        yielding_to: Option<&'a SpaceId>,
-    ) -> BoxFuture<'a, Result<Vec<Sleeper>>>;
+    /// Each asleep agent's space, with when its harness stopped.
+    fn asleep_agents(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnixTime>>>;
 }
 
 /// The agent queue, which starts agents.
@@ -143,6 +137,13 @@ pub trait Agents: Send + Sync {
 pub trait Queue: Send + Sync {
     /// Whether an agent launch waits to start in the space `id`.
     fn has_queued_launch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    /// The spaces `ids` in the order their agents would start, each with
+    /// its priority.
+    fn ranked_spaces<'a>(
+        &'a self,
+        ids: &'a [SpaceId],
+    ) -> BoxFuture<'a, Result<Vec<(SpaceId, Priority)>>>;
 }
 
 /// The demos, whose leases end with their executions.
@@ -158,24 +159,6 @@ pub trait Messages: Send + Sync {
     /// Tell the agent of the space `id` `message` once it runs again,
     /// without waking it.
     fn tell_agent<'a>(&'a self, id: &'a SpaceId, message: String) -> BoxFuture<'a, ()>;
-}
-
-/// An asleep agent, as the leases it keeps read it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Sleeper {
-    pub space: SpaceId,
-    /// When its harness stopped.
-    pub since: UnixTime,
-    /// How long it keeps the leases that keep something running: its
-    /// space's `[sleep] keep_leases_minutes`.
-    pub keeps_running: Duration,
-}
-
-impl Sleeper {
-    /// Whether it has slept past how long it keeps its running leases.
-    pub fn overdue(&self, now: UnixTime) -> bool {
-        now.duration_since(self.since) >= self.keeps_running
-    }
 }
 
 /// The approval requests a lease that needs one waits for.

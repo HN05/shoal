@@ -2,9 +2,8 @@
 //! them.
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
@@ -16,10 +15,12 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_leases::daemon::{
     Agents, ApprovalRecords, Approvals, Daemon, Demos, Hooks, Messages, Queue, Records,
-    Repositories, RepositoryRecords, Settings, Sleeper, SpaceRecords, Spaces, Unborrowable,
+    Repositories, RepositoryRecords, Settings, SpaceRecords, Spaces, Unborrowable,
 };
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::time::UnixTime;
+use shoal_schedule::priority::Priority;
 
 use super::{
     Manager,
@@ -183,17 +184,21 @@ impl Agents for Manager {
         Box::pin(self.agents.agent_spaces())
     }
 
-    fn sleepers<'a>(
-        &'a self,
-        yielding_to: Option<&'a SpaceId>,
-    ) -> BoxFuture<'a, Result<Vec<Sleeper>>> {
-        Box::pin(self.sleepers(yielding_to))
+    fn asleep_agents(&self) -> BoxFuture<'_, Result<HashMap<SpaceId, UnixTime>>> {
+        Box::pin(self.agents.asleep_agents())
     }
 }
 
 impl Queue for Manager {
     fn has_queued_launch<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.has_queued_launch(id))
+    }
+
+    fn ranked_spaces<'a>(
+        &'a self,
+        ids: &'a [SpaceId],
+    ) -> BoxFuture<'a, Result<Vec<(SpaceId, Priority)>>> {
+        Box::pin(self.agents.ranked_spaces(self, ids))
     }
 }
 
@@ -218,40 +223,6 @@ impl Messages for Manager {
                 log!("the agent of {id} was not told of a lease taken back: {error:#}");
             }
         })
-    }
-}
-
-impl Manager {
-    /// The asleep agents, lowest-ranked in the agent queue first, each with
-    /// how long its space's settings keep its running leases: every one, or
-    /// those whose space's priority is no higher than `yielding_to`'s.
-    async fn sleepers(&self, yielding_to: Option<&SpaceId>) -> Result<Vec<Sleeper>> {
-        let asleep = self.agents.asleep_agents().await?;
-        let mut ids: Vec<SpaceId> = asleep.keys().cloned().collect();
-        ids.extend(yielding_to.cloned());
-        let ranked = self.agents.ranked_spaces(self, &ids).await?;
-        let ceiling = yielding_to.and_then(|requester| {
-            let ranks = ranked.iter().find(|(id, _)| id == requester);
-            ranks.map(|(_, priority)| *priority)
-        });
-        let yields = |priority| ceiling.is_none_or(|ceiling| priority <= ceiling);
-        let mut sleepers = Vec::with_capacity(ranked.len());
-        let asleep_ranked = (ranked.into_iter().rev())
-            .filter(|(id, priority)| asleep.contains_key(id) && yields(*priority));
-        for (id, _) in asleep_ranked {
-            // One removed meanwhile keeps nothing.
-            let Ok(space) = self.spaces.space(&SpaceSelector::id(&id)).await else {
-                continue;
-            };
-            let settings = self.repositories.space_settings(self, &space).await?;
-            let minutes = settings.sleep.keep_leases_minutes;
-            sleepers.push(Sleeper {
-                since: asleep[&id],
-                keeps_running: Duration::from_secs(minutes.saturating_mul(60)),
-                space: id,
-            });
-        }
-        Ok(sleepers)
     }
 }
 

@@ -25,6 +25,7 @@ mod queue;
 pub mod resources;
 mod secrets;
 pub mod sim;
+mod sleepers;
 #[cfg(test)]
 mod stand_in;
 

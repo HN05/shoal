@@ -177,6 +177,7 @@ dependencies = [
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
+    "shoal-schedule",
     "shoal-store",
     "shoal-subprocess",
 ]
