@@ -34,7 +34,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     let mut presence = agents.presence();
     let mut machine_sleep = agents.machine_sleep();
     let mut caffeine = caffeine::Following::new(&agents);
-    let mut hold = Hold::Released;
+    let mut hold = Hold::default();
     // From here a caffeinate request waits for a pass to apply it.
     agents.applied(None);
     loop {
