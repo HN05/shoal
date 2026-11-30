@@ -600,13 +600,18 @@ async fn job_work(
 
 /// Mark the waiting entry `id` starting on `base`, returning its start when
 /// the daemon starts it. An entry that left the queue, or that another pass
-/// started, is not this pass's to start.
+/// started, is not this pass's to start. One whose space a move recorded
+/// since its admission took keeps waiting, rather than failing to register
+/// its agent.
 fn mark_entry_starting(
     tx: &Write<'_>,
     id: QueueEntryId,
     now: UnixTime,
     base: Option<String>,
 ) -> Result<Option<Start>> {
+    if entry_space_moving(tx, &id)? {
+        return Ok(None);
+    }
     match QueueLifecycle::transition(tx, &id, &[QueueState::Queued], QueueState::Starting)? {
         Transition::Moved => {}
         Transition::Stale(_) | Transition::Gone => return Ok(None),
@@ -625,6 +630,16 @@ fn mark_entry_starting(
         name,
         env: env.into_inner(),
     }))
+}
+
+/// Whether a recorded move takes the space the entry `id` starts in.
+fn entry_space_moving(tx: &Write<'_>, id: &QueueEntryId) -> Result<bool> {
+    shoal_store::exists(
+        tx,
+        "SELECT 1 FROM agent_queue q JOIN moving_spaces m ON m.space_id=q.space_id
+            WHERE q.id=?1",
+        [id],
+    )
 }
 
 #[cfg(test)]

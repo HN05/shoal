@@ -44,3 +44,22 @@ fn a_launch_that_left_the_queue_gives_no_start() {
     let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
     assert!(start.unwrap().is_none());
 }
+
+#[test]
+fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
+    let mut db = migrated().unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let chat = shoal_protocol::test_support::chat("talk", None, "talk", "/root".as_ref());
+    seeds::chat(&db, &chat).unwrap();
+    let entry = seeds::QueueEntry {
+        space: Some(chat.id.clone()),
+        ..seeds::QueueEntry::new("a", QueueKind::Launch, QueueState::Queued)
+    };
+    seeds::queue_entry(&db, &entry).unwrap();
+    seeds::moving(&db, &chat.id).unwrap();
+
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
+    assert!(start.unwrap().is_none());
+    let state: QueueState = queue::entry(&db, "a", |row| row.get("state")).unwrap();
+    assert_eq!(state, QueueState::Queued);
+}
