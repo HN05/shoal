@@ -57,12 +57,21 @@ module spaces {
   pure def leavesLastSession(c: StopCause): bool =
     c == UserStop or c == OwnExit or c == CrashSignal
 
-  // The restore that brings back a saved agent, which keeps whether it
-  // restores a last session.
+  // The restore a resume queues for a saved agent: it keeps whether it
+  // restores a last session, and an asleep agent's resume keeps the restore
+  // its waiting wrapper holds (`keep_wrapper_restore`).
   pure def resumed(a: Agent): Agent = match a {
     | Stopped(c) => RestoreQueued(if (leavesLastSession(c)) LastSession else ByDaemon)
+    | Asleep(r) => RestoreQueued(carrierOf(r))
     | _ => RestoreQueued(ByDaemon)
   }
+
+  // An import saves each agent's record here. It requests their restores,
+  // through the daemon, unless `--no-resume` leaves them stopped.
+  pure def imported(a: Agent, resume: bool): Agent =
+    if (resume) (if (isAsleep(a)) RestoreQueued(ByDaemon) else if (isSaved(a)) resumed(a) else a)
+    else if (isAsleep(a)) Stopped(MovedAway)
+    else a
 
   // Who carries out a restore, and of what: the agent's waiting wrapper,
   // the daemon from a recovery record (`env IS NOT NULL` in the queue), or
@@ -497,8 +506,7 @@ module spaces {
     mayImport(s, src, dst),
     st' = { ...st,
       presence: setPresence(dst, s, Restoring),
-      agent: if (resume and isSaved(agentOf(s))) setAgent(s, resumed(agentOf(s)))
-        else st.agent,
+      agent: setAgent(s, imported(agentOf(s), resume)),
       agentAt: st.agentAt.set(s, dst),
       work: st.work.set(s, Open),
       blocked: st.blocked.set(s, false),
@@ -1272,4 +1280,24 @@ module spaces {
       .then(userResumes("solo"))
       .then(done("solo", false))
       .expect(agentOf("solo") == NoAgent and not(mayResume("solo")))
+
+  // A resume of an agent asleep between turns keeps its wrapper's restore,
+  // which `done` leaves in place.
+  run resumeKeepsTheWrappersRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(userResumes("solo"))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == RestoreQueued(ByWrapper))
+
+  // An import with `--no-resume` leaves an asleep agent stopped, so it
+  // does not wake there.
+  run importWithoutResumeStopsAnAsleepAgentTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2", false))
+      .then(restoreEnds("m2", "solo", false))
+      .then(setupEnds("m2", "solo"))
+      .expect(agentOf("solo") == Stopped(MovedAway) and not(mayWake("solo")))
 }
