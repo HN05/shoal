@@ -21,9 +21,15 @@ pub struct MoveArgs {
     #[arg(long, value_name = "HOST", conflicts_with_all = ["output", "machine"])]
     pub ssh: Option<String>,
     /// Move to another machine joined to the same hub, by the number, name or ID shoal hub
-    /// ls shows; both machines must be online.
-    #[arg(long, value_name = "MACHINE", conflicts_with = "output")]
-    pub machine: Option<String>,
+    /// ls shows, or without a value this machine; both machines must be online.
+    #[arg(
+        long,
+        value_name = "MACHINE",
+        num_args = 0..=1,
+        default_missing_value = "",
+        conflicts_with = "output"
+    )]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
     /// Write to this file for shoal restore --from, to a directory, which several spaces and
     /// --all need, a file per space, or with - to standard output.
     #[arg(short, long, value_name = "FILE")]

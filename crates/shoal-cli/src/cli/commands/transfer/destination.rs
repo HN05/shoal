@@ -10,6 +10,7 @@ use super::{STANDARD_STREAM, targets};
 use crate::cli::{args::transfer::MoveArgs, context::Context, ui};
 use crate::transfer::{MachineDestination, MoveDestination, SshDestination};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::MachineSelector;
 
 enum Named {
     Ssh(String),
@@ -38,7 +39,7 @@ enum Kind {
 pub(super) async fn choose(ctx: &Context, args: &MoveArgs) -> Result<(Vec<SpaceId>, Chosen)> {
     let named = match (&args.ssh, &args.machine, &args.output) {
         (Some(host), _, _) => Some(Named::Ssh(host.clone())),
-        (None, Some(machine), _) => Some(Named::Machine(machine.clone())),
+        (None, Some(machine), _) => Some(Named::Machine(machine_named(ctx, machine).await?)),
         (None, None, Some(path)) => Some(Named::File(path.clone())),
         (None, None, None) => None,
     };
@@ -121,6 +122,18 @@ fn file_destination(path: &Path, several: bool) -> Result<Chosen> {
         destination,
         _stream: None,
     })
+}
+
+/// This machine goes by its ID at the hub, so a move of another machine's
+/// space reaches it there, and that machine refuses a space already here.
+async fn machine_named(ctx: &Context, machine: &MachineSelector) -> Result<String> {
+    let MachineSelector::Named(named) = machine else {
+        let everywhere = crate::client::spaces::everywhere(&ctx.paths, false).await?;
+        let view = (everywhere.elsewhere)
+            .context("this machine joined no hub, so no move reaches it from another machine")?;
+        return Ok(view.machine.as_str().to_owned());
+    };
+    Ok(named.clone())
 }
 
 async fn pick(ctx: &Context, several: bool, files: bool) -> Result<Named> {

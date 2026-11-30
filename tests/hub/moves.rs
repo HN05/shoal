@@ -70,6 +70,36 @@ fn a_move_from_a_third_machine_takes_a_workspace_to_a_joined_one_with_its_id_and
 }
 
 #[test]
+fn a_bare_machine_moves_another_machine_s_workspace_here_with_its_number_and_work() {
+    let (hub, laptop, desk, laptop_id, desk_id) = machines("");
+    give_origin(&laptop);
+    let work = workspace(&laptop, "work");
+    let path = laptop.ok(&["status", &work])["workspace"]["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fs::write(format!("{path}/notes"), "only the laptop has this\n").unwrap();
+    let path = std::path::Path::new(&path);
+    git(path, &["add", "notes"]);
+    git_with_identity(path, &["commit", "-q", "-m", "notes"]);
+    let number = listed(&hub, &work, &laptop_id)["number"].clone();
+    listed(&desk, &work, &laptop_id);
+
+    let moved = desk.ok(&["move", &work, "--machine"]);
+
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    assert_eq!(listed(&hub, &work, &desk_id)["number"], number);
+    let here = desk.ok(&["status", &work]);
+    let here = here["workspace"]["path"].as_str().unwrap();
+    let notes = fs::read_to_string(format!("{here}/notes"));
+    assert!(
+        notes.as_ref().is_ok_and(|notes| notes.contains("laptop")),
+        "{notes:?}"
+    );
+    assert!(own_spaces(&laptop).iter().all(|space| space["id"] != work));
+}
+
+#[test]
 fn a_move_to_an_offline_machine_fails_at_once_naming_it() {
     let (_hub, laptop, mut desk, _laptop_id, _desk_id) = machines("");
     let work = workspace(&laptop, "work");
