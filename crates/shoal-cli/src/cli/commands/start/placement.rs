@@ -73,7 +73,8 @@ pub(in crate::cli::commands) fn in_caller(
     options: &StartOptions,
 ) {
     launch.here = true;
-    launch.needs_this_machine =
+    // A launch that named this machine needs it already.
+    launch.needs_this_machine |=
         needs_this_machine(options, ctx.on_terminal(), own_way(agent, settings));
     let setting = settings.focus(&mode(launch));
     let waits_for_user = ctx.on_terminal() && waits(launch, issue_linked);

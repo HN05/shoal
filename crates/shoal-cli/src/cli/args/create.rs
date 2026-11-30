@@ -312,7 +312,8 @@ pub struct StartArgs {
     /// The joined machine the new space starts on, by the number or name
     /// shoal hub ls shows, or its ID, where that machine's queue starts its agent in
     /// the background, or at once for --here and --focus, which attach this
-    /// terminal to it there; defaults to this machine.
+    /// terminal to it there. Naming this machine keeps the start here; without
+    /// it, the hub's placement picks the machine.
     #[arg(long, value_name = "MACHINE", conflicts_with = "in_workspace")]
     pub machine: Option<String>,
     /// Run in this terminal instead of a new tab or detached session.

@@ -727,8 +727,9 @@ machines. Unpausing retires the copies that went there too.
 
 A space starts on the caller's machine, or on the joined machine
 `shoal start --machine` names. A start that names none goes where the hub's
-placement policy puts it, unless it needs the caller's machine. The hub
-decides once, where the worktree goes. Each machine's own [queue](queue.md)
+placement policy puts it, unless it needs the caller's machine. A start that
+names the caller's machine needs it, so it starts there as any start that
+stays does. The hub decides once, where the worktree goes. Each machine's own [queue](queue.md)
 and admission then decide when the agent starts. Placement never moves a space
 after it is created. Rebalancing running work is a [move](moves.md).
 

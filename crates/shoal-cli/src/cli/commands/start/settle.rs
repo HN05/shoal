@@ -20,6 +20,7 @@ use crate::{
 mod arguments;
 mod check;
 mod located;
+mod machine;
 mod mode;
 mod pickers;
 mod repository;
@@ -49,6 +50,7 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
     options: &StartOptions,
 ) -> Result<i32> {
     arguments::check(&mut launch)?;
+    machine::settle(ctx, &mut launch).await;
     repository::take_parents(ctx, &launch).await?;
     let found = repository::found(ctx, &mut launch).await?;
     let settings = launch_settings(ctx, &launch).await?;
