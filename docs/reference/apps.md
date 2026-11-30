@@ -61,9 +61,11 @@ runs. It reports:
   agent.
 
 Shoal copies the bytes without reading them. The app parses them with the
-`agent-sessions` library, which it takes from the same tag. A `Session` of the
-tool's format takes each file's bytes with their offset and returns the events
-they complete. The app sends input through the protocol's requests.
+`agent-sessions` library, which it takes from the same tag.
+`FollowedSession::parser` gives a `Session` of the tool's format, which takes
+each file's bytes with their offset and returns the events they complete. For a
+tool whose format Shoal does not read, it gives none, and the app shows the
+bytes as they come. The app sends input through the protocol's requests.
 
 When the tool writes a file anew, the follow sends it again from offset 0,
 marked as a reset. Shoal tells that a file was written anew only by its getting

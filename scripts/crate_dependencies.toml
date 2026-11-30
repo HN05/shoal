@@ -204,6 +204,7 @@ dependencies = ["shoal-daemon-base", "shoal-subprocess"]
 
 [shoal-protocol]
 dependencies = [
+    "agent-sessions",
     "shoal-config-derive",
     "shoal-forge-types",
     "shoal-ids",

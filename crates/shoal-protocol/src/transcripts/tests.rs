@@ -257,3 +257,34 @@ fn a_session_whose_directory_cannot_be_named_says_why() {
     assert!(error.contains("absolute"), "{error}");
     assert!(transcript.files.is_empty());
 }
+
+/// The events the parser of `kind`'s tool makes of `line`, or `None` when
+/// Shoal reads none of its files.
+fn parsed(kind: IntegrationKind, line: &str) -> Option<Vec<agent_sessions::EventKind>> {
+    let mut parser = store(kind).map(Store::parser)?;
+    let events = parser.read(Path::new("s.jsonl"), 0, format!("{line}\n").as_bytes());
+    Some(events.into_iter().map(|event| event.kind).collect())
+}
+
+#[test]
+fn each_tool_reads_its_own_format_and_others_none() {
+    let said = |text: &str| {
+        Some(vec![agent_sessions::EventKind::UserMessage {
+            text: text.to_owned(),
+        }])
+    };
+
+    let claude = parsed(
+        IntegrationKind::Claude,
+        r#"{"type":"user","message":{"content":"to claude"}}"#,
+    );
+    let codex = parsed(
+        IntegrationKind::Codex,
+        r#"{"type":"event_msg","payload":{"type":"user_message","message":"to codex"}}"#,
+    );
+    let other = parsed(IntegrationKind::None, "{}");
+
+    assert_eq!(claude, said("to claude"));
+    assert_eq!(codex, said("to codex"));
+    assert_eq!(other, None);
+}

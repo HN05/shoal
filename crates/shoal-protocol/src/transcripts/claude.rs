@@ -36,4 +36,8 @@ impl Store for Claude {
         }
         Ok(found)
     }
+
+    fn parser(&self) -> agent_sessions::Session {
+        agent_sessions::Session::new(agent_sessions::ClaudeCode::default())
+    }
 }

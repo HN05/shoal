@@ -32,4 +32,8 @@ impl Store for Codex {
             files,
         })
     }
+
+    fn parser(&self) -> agent_sessions::Session {
+        agent_sessions::Session::new(agent_sessions::Codex::default())
+    }
 }

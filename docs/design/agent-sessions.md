@@ -18,8 +18,12 @@ a browser. CI checks that build.
 ## One format per tool
 
 Each tool Shoal integrates, Claude Code and Codex, implements the `Tool` trait.
-It says how each session file holds records and what each record means. An
-app picks the tool's implementation once; no code matches on the kind of tool.
+It says how each session file holds records and what each record means. No
+code matches on the kind of tool.
+
+The protocol gives each integration's parser beside where its tool keeps its
+files, as `FollowedSession::parser`. A tool whose format Shoal does not read
+has none, and an app shows its bytes as they come.
 
 A tool's records become events of one set: user messages, the agent's text and
 thinking, tool calls and their results, subagents, token usage and errors.

@@ -115,6 +115,15 @@ pub struct FollowedSession {
     pub space: shoal_ids::space_ids::SpaceId,
 }
 
+impl FollowedSession {
+    /// A reader that makes events of its files' bytes; `None` for a tool
+    /// whose format Shoal does not read, whose bytes an app shows as they
+    /// come.
+    pub fn parser(&self) -> Option<agent_sessions::Session> {
+        store(self.integration).map(Store::parser)
+    }
+}
+
 /// How far a client read a followed file, and how long the file was then,
 /// which tells a file its tool wrote anew, shorter, once it follows again.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -338,6 +347,9 @@ pub trait Store: Sync {
     /// The files of session `id` in `directory`, which
     /// [`Self::session_dir`] gave, relative to it.
     fn session_files(&self, directory: &Path, id: &str) -> std::io::Result<SessionFiles>;
+
+    /// A reader of a session's files, which makes events of their bytes.
+    fn parser(&self) -> agent_sessions::Session;
 }
 
 /// A session's files in its tool's session directory, relative to it.

@@ -3217,6 +3217,7 @@ dependencies = [
 name = "shoal-protocol"
 version = "0.1.0"
 dependencies = [
+ "agent-sessions",
  "anyhow",
  "base64",
  "clap",

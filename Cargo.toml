@@ -10,6 +10,7 @@ rust-version = "1.100"
 license = "MIT"
 
 [workspace.dependencies]
+agent-sessions = { path = "crates/agent-sessions" }
 anyhow = "1"
 base64 = "0.23"
 clap = "4"
