@@ -19,6 +19,7 @@ impl Model {
     ) -> Vec<Effect> {
         self.now = self.now.max(at);
         let mut effects = self.apply_batch(ReplicaBatch::of_update(source, update, at));
+        self.keep_unsent_text();
         effects.extend(self.load_unread_panel());
         effects
     }
@@ -31,6 +32,35 @@ impl Model {
             self.ui.notify("Connection lost", reason, None);
         }
         self.apply_batch(ReplicaBatch::of_loss(source, state.unwrap_or_default()))
+    }
+
+    /// Move what the user wrote for a space or a question that no view shows
+    /// any more into a notice, so that a removal never loses it.
+    fn keep_unsent_text(&mut self) {
+        let replica = &self.replica;
+        let gone_spaces: Vec<_> = (self.ui.composers.iter())
+            .filter(|(space, text)| !text.trim().is_empty() && replica.space(space).is_none())
+            .map(|(space, _)| space.clone())
+            .collect();
+        let closed_threads: Vec<_> = (self.ui.answers.iter())
+            .filter(|(thread, text)| {
+                let asked = replica
+                    .thread(**thread)
+                    .is_some_and(|thread| thread.waits_for_user());
+                !text.trim().is_empty() && !asked
+            })
+            .map(|(thread, _)| *thread)
+            .collect();
+        for space in gone_spaces {
+            let text = self.ui.composers.remove(&space);
+            self.ui
+                .notify("Message not sent", "Its space is gone".to_owned(), text);
+        }
+        for thread in closed_threads {
+            let text = self.ui.answers.remove(&thread);
+            let detail = "Its thread no longer waits for an answer".to_owned();
+            self.ui.notify("Answer not sent", detail, text);
+        }
     }
 
     /// Apply `batch`, confirm the writes it shows, and store it when the

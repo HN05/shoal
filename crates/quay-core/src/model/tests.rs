@@ -444,3 +444,57 @@ fn a_refused_message_to_a_removed_space_stays_in_the_notice() {
     assert_eq!(unsent.as_deref(), Some("hello"));
     assert!(model.ui.composers.is_empty());
 }
+
+#[test]
+fn text_restored_before_its_space_goes_moves_to_a_notice() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(target.clone())]);
+    model.update(Msg::SelectSpace(target.space.id.clone()));
+    model.update(Msg::EditComposer("hello".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "refused".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    assert_eq!(model.ui.composers[&target.space.id], "hello");
+    let removed = Update::Removed(space(target).key());
+    model.update(Msg::Records {
+        source: Source::local(),
+        update: removed,
+        at: at(NOW),
+    });
+    assert!(model.ui.composers.is_empty());
+    let unsent: Vec<_> = (model.screen().notices.into_iter())
+        .filter_map(|notice| notice.unsent)
+        .collect();
+    assert_eq!(unsent, ["hello"]);
+}
+
+#[test]
+fn an_answer_restored_before_its_thread_closes_moves_to_a_notice() {
+    let asked = thread("w1", 1, 1, true, vec![post(1, "space", "Which?", 0)]);
+    let question: ItemNumber = "1.1".parse().unwrap();
+    let records = vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(asked.clone())),
+    ];
+    let mut model = model_with(records);
+    model.update(Msg::EditAnswer {
+        thread: question,
+        text: "Left".to_owned(),
+    });
+    model.update(Msg::SubmitAnswer(question));
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "refused".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    let removed = Update::Removed(Record::Thread(Box::new(asked)).key());
+    model.update(Msg::Records {
+        source: Source::local(),
+        update: removed,
+        at: at(NOW),
+    });
+    assert!(model.ui.answers.is_empty());
+    let unsent: Vec<_> = (model.screen().notices.into_iter())
+        .filter_map(|notice| notice.unsent)
+        .collect();
+    assert_eq!(unsent, ["Left"]);
+}
