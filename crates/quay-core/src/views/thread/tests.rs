@@ -4,7 +4,10 @@ use shoal_protocol::{progress::Progress, subscriptions::records::Record};
 use super::{Author, PlanStep, Request, StepState, ThreadView, plan};
 use crate::{
     Msg,
-    fixtures::{NOW, REPOSITORY, approval, message, model_with, post, space, thread, workspace},
+    fixtures::{
+        NOW, REPOSITORY, approval, issue_proposal, message, model_with, post, space, thread,
+        workspace,
+    },
     model::Model,
     views::Main,
 };
@@ -203,4 +206,18 @@ fn progress_without_steps_shows_no_plan() {
     )
     .unwrap();
     assert!(plan::card(&progress).is_none());
+}
+
+#[test]
+fn an_approval_says_what_approving_it_does() {
+    let model = selected(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Approval(Box::new(issue_proposal("w1", 1, 3))),
+    ]);
+    let [Request::Approval(card)] = &thread_view(&model).requests[..] else {
+        panic!("expected one approval");
+    };
+    assert_eq!(card.title, "open issue \"Fix login\"");
+    assert_eq!(card.body.as_deref(), Some("Login fails on Safari."));
+    assert_eq!(card.warnings, ["No type label"]);
 }

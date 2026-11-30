@@ -131,6 +131,23 @@ pub(crate) fn approval(space_id: &str, space_number: u32, item: u32) -> Approval
     .unwrap()
 }
 
+/// The pending proposal `space_number.item` of `space_id` to open the
+/// issue "Fix login", which the user decides.
+pub(crate) fn issue_proposal(space_id: &str, space_number: u32, item: u32) -> ApprovalRequest {
+    let issue = json!({
+        "assignees": [], "attachments": [], "body": "Login fails on Safari.",
+        "labels": ["type/bug"], "milestone": null, "title": "Fix login",
+    });
+    serde_json::from_value(json!({
+        "number": format!("{space_number}.{item}"), "space_number": space_number, "item": item,
+        "space_id": space_id, "space": "cache", "target": "issue_open", "name": "issue",
+        "specification": {"issue": issue, "link": false}, "lifetime": "lease", "reason": "",
+        "status": "pending", "created_at": 0, "decided_at": null, "active": true,
+        "warnings": ["No type label"],
+    }))
+    .unwrap()
+}
+
 /// The unread message `text` the user sent to `to`'s agent.
 pub(crate) fn message(seq: i64, to: &SpaceRecord, text: &str, created: i64) -> Alert {
     serde_json::from_value(json!({

@@ -2,7 +2,10 @@
 //! decides, and the questions its threads ask the user.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    alerts::Sender, approvals::ApprovalRequest, item_numbers::ItemNumber, threads::Thread,
+    alerts::Sender,
+    approvals::{ApprovalRequest, Specification},
+    item_numbers::ItemNumber,
+    threads::Thread,
 };
 
 use super::super::{
@@ -21,9 +24,14 @@ pub enum Request {
 pub struct ApprovalCard {
     /// Such as `3.2`.
     pub number: String,
+    /// What approving it does, such as `open issue "Fix the cache"`.
     pub title: String,
     /// Why the space asks.
     pub reason: String,
+    /// The description of a proposed issue or PR, which approving it posts.
+    pub body: Option<String>,
+    /// What the proposal leaves out of the repository's conventions.
+    pub warnings: Vec<String>,
     /// The decision the daemon has yet to confirm: approve or deny.
     pub deciding: Option<bool>,
     /// Approve and deny, while no decision is pending.
@@ -91,11 +99,23 @@ fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
     };
     ApprovalCard {
         number: request.number.to_string(),
-        title: request.name.clone(),
+        title: request.subject(),
         reason: request.reason.clone(),
+        body: proposed_body(request),
+        warnings: request.warnings.clone(),
         deciding,
         actions,
     }
+}
+
+/// The description a proposed issue or PR would open with.
+fn proposed_body(request: &ApprovalRequest) -> Option<String> {
+    let body = match &request.specification {
+        Specification::Issue(issue) => &issue.issue.body,
+        Specification::Pull(pull) => &pull.pull.body,
+        _ => return None,
+    };
+    (!body.trim().is_empty()).then(|| body.clone())
 }
 
 fn question(model: &Model, thread: &Thread) -> QuestionCard {
