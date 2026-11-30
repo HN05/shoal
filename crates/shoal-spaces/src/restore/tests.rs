@@ -1063,3 +1063,63 @@ async fn a_chat_without_a_repository_gets_back_the_session_files_its_root_dir_ke
         .unwrap();
     assert!(!handed.contents.exists());
 }
+
+async fn remove(manager: &Fixture, id: &SpaceId) {
+    (manager.spaces.remove_selected(
+        &**manager,
+        &SpaceSelector::id(id),
+        UnsavedWork::All,
+        InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+}
+
+async fn removed_ids(manager: &Fixture) -> Vec<SpaceId> {
+    let removed = manager.spaces.removed_spaces().await.unwrap();
+    removed.into_iter().map(|record| record.space_id).collect()
+}
+
+#[tokio::test]
+async fn a_disposable_chat_leaves_nothing_to_restore() {
+    let manager = Fixture::new().await;
+    let chat = manager.disposable_chat("scratch", None, None).await;
+    assert!(
+        manager
+            .spaces
+            .space_by_id(&chat.id)
+            .await
+            .unwrap()
+            .disposable
+    );
+
+    remove(&manager, &chat.id).await;
+
+    assert!(removed_ids(&manager).await.is_empty());
+    let selector = SpaceSelector::id(&chat.id);
+    let restored = (manager.spaces).restore_space(&*manager, &selector, None);
+    assert!(restored.await.is_err());
+}
+
+#[tokio::test]
+async fn a_disposable_chat_below_a_removed_parent_leaves_nothing_to_restore() {
+    let manager = Fixture::new().await;
+    let parent = manager.chat("lead", "chat", None, None).await;
+    let chat = (manager.disposable_chat("scratch", None, Some(&parent.id))).await;
+    let selector = SpaceSelector::id(&parent.id);
+    let check = (manager
+        .spaces
+        .check_manual_removal(&*manager, &selector, false))
+    .await;
+    assert_eq!(
+        check.unwrap().disposable_children,
+        std::slice::from_ref(&chat.id)
+    );
+
+    remove(&manager, &parent.id).await;
+
+    assert_eq!(removed_ids(&manager).await, [parent.id]);
+    let selector = SpaceSelector::id(&chat.id);
+    let restored = (manager.spaces).restore_space(&*manager, &selector, None);
+    assert!(restored.await.is_err());
+}

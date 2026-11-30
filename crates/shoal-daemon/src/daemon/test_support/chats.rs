@@ -17,6 +17,7 @@ impl Manager {
         origin: Option<crate::sessions::Origin>,
     ) -> Result<Space> {
         let new = NewChat {
+            disposable: false,
             priority: None,
             narrowing: Default::default(),
             name,
@@ -44,6 +45,7 @@ impl Manager {
     ) -> Result<Space> {
         let workspace = self.spaces.chat_workspace(&**self, workspace).await?;
         let new = NewChat {
+            disposable: false,
             priority: None,
             narrowing: Default::default(),
             name,

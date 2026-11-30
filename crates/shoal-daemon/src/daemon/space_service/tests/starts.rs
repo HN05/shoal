@@ -245,6 +245,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         .await
         .unwrap();
     let new = crate::daemon::chats::NewChat {
+        disposable: false,
         priority: None,
         name: "master".into(),
         agent: "claude".into(),

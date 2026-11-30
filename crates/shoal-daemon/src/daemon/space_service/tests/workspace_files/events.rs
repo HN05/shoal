@@ -363,6 +363,7 @@ async fn the_file_events_of_a_chat_without_a_repository_name_none() {
     use FileEventKind::{Added, Removed};
     let (temp, manager) = manager().await;
     let new = crate::daemon::chats::NewChat {
+        disposable: false,
         priority: None,
         narrowing: Default::default(),
         name: "master".into(),

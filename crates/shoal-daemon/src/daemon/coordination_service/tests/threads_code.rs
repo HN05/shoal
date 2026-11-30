@@ -150,6 +150,7 @@ async fn a_chat_points_at_code_in_the_worktree_it_runs_in() {
     let tree = tree().await;
     let manager = &tree.manager;
     let new = crate::daemon::chats::NewChat {
+        disposable: false,
         priority: None,
         name: "reader".into(),
         agent: "claude".into(),

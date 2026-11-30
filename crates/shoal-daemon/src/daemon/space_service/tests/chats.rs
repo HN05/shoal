@@ -738,6 +738,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
         .await
         .unwrap_err();
     let start = crate::daemon::chats::NewChat {
+        disposable: false,
         priority: None,
         narrowing: Default::default(),
         mode: "chat".into(),
@@ -891,6 +892,7 @@ async fn a_chat_records_the_mode_its_agent_started_in() {
         .await
         .unwrap();
     let start = crate::daemon::chats::NewChat {
+        disposable: false,
         priority: None,
         narrowing: Default::default(),
         mode: "plan".into(),

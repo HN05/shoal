@@ -51,6 +51,8 @@ pub struct NewSpace {
     pub name: Option<SpaceName>,
     pub parent: Option<SpaceId>,
     pub priority: Option<Priority>,
+    /// Whether its removal keeps nothing for `shoal restore`.
+    pub disposable: bool,
 }
 
 /// As the start left it, with its agent's queue entry, what linking its
@@ -223,6 +225,7 @@ impl Spaces {
             name: opening.new.options.name.take(),
             parent: opening.parent.take(),
             priority: opening.new.options.priority,
+            disposable: opening.new.options.disposable,
         };
         let home = Home::Opening(repository, Box::new(opening));
         let start = SpaceStart {
@@ -255,6 +258,7 @@ impl Spaces {
             name: child.options.name.take(),
             parent: Some(parent.id),
             priority: child.options.priority,
+            disposable: child.options.disposable,
         };
         let start = SpaceStart {
             home: Home::Child(repo.id, child),

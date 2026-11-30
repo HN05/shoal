@@ -102,6 +102,7 @@ async fn a_recorded_chats_agent_queues_as_a_workspaces_does() {
     let repo = register(&manager, &temp, "repo").await;
     full_machine(&manager, &repo).await;
     let chat = crate::daemon::chats::NewChat {
+        disposable: false,
         name: "talk".into(),
         agent: "claude".into(),
         mode: "pair".into(),

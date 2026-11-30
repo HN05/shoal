@@ -122,6 +122,7 @@ impl Spaces {
             origin,
             parent,
             priority,
+            disposable,
         } = new;
         let home = self.reserve_chat_home(daemon, repository).await?;
         let started_at = crate::time::UnixTime::now();
@@ -149,7 +150,7 @@ impl Spaces {
             started_at,
             tmp_dir: None,
             completion: None,
-            disposable: false,
+            disposable,
             coordinator_state: None,
             worktree: None,
         };
@@ -414,6 +415,8 @@ pub struct NewChat {
     pub origin: Option<crate::sessions::Origin>,
     pub parent: Option<SpaceId>,
     pub priority: Option<shoal_schedule::priority::Priority>,
+    /// Whether its removal keeps nothing for `shoal restore`.
+    pub disposable: bool,
 }
 
 struct ChatHome {

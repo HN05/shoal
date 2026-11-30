@@ -172,6 +172,10 @@ Only removal ends a chat: `shoal rm`, or space cleanup. Removing the chat first
 removes the spaces below it, through the path that removes any space's
 children.
 
+A chat's removal keeps a [removal record](cleanup.md#removal-records), which
+`shoal restore` reopens. A [disposable](spaces.md#creation-options) chat keeps
+none, as a disposable workspace keeps no checkpoint.
+
 Cleanup treats a chat as a workspace whose worktree is always clean, pushed and
 merged. It counts the chat's running agent as use, a queued restore as a queued
 agent, and its saved stopped work as a workspace's. Merged cleanup counts the

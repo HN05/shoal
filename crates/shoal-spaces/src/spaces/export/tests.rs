@@ -826,3 +826,32 @@ async fn concurrent_imports_of_a_copy_take_branches_of_their_own() {
     branches.sort();
     assert_eq!(branches, ["topic-2", "topic-3"]);
 }
+
+#[tokio::test]
+async fn a_disposable_chat_is_refused_before_it_ends() {
+    let (manager, repo) = exporter().await;
+    let scratch = manager.disposable_chat("scratch", Some(&repo), None).await;
+    manager.run_agent(&scratch.id).await;
+    let file = manager.root.path().join("scratch.shoal");
+
+    let selector = SpaceSelector::id(&scratch.id);
+    let refused = (manager.move_to_file(
+        &selector,
+        UnsavedWork::All,
+        file.clone(),
+        &Carrying::Subtree,
+    ))
+    .await
+    .unwrap_err();
+
+    assert!(format!("{refused:#}").contains("disposable"), "{refused:#}");
+    assert!(!file.exists());
+    assert!(
+        manager
+            .spaces
+            .find_space(&scratch.id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}

@@ -48,6 +48,7 @@ async fn a_move_waits_for_the_turn_of_the_agent_it_would_stop() {
         .unwrap();
     // A chat in the worker's worktree goes with it.
     let notes = crate::daemon::chats::NewChat {
+        disposable: false,
         priority: None,
         name: "notes".into(),
         agent: "claude".into(),

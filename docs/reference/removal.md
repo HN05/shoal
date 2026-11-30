@@ -49,7 +49,8 @@ The prompt first lists the changes with Git status codes. A long list says how
 many entries it leaves out; `git status` shows them all.
 
 Every removal of an existing worktree first keeps the unsaved work, with HEAD,
-in a [checkpoint](#checkpoints). A disposable workspace's removal keeps none.
+in a [checkpoint](#checkpoints). A [disposable](#disposable-spaces)
+workspace's removal keeps none.
 
 ### Branches
 
@@ -75,20 +76,24 @@ was created at never keeps it from cleanup. Commits made on top of it, and
 uncommitted changes, are unsaved work, as on a detached HEAD. `shoal restore`
 reopens it without a branch at the checkpoint's HEAD.
 
-### Disposable workspaces
+### Disposable spaces
 
-`--disposable` on `shoal start` and `shoal create` creates a workspace that
-holds nothing worth keeping, such as one a CI job runs in. It takes only a new
-branch: an existing one is refused, since removal would then delete it.
+`--disposable` on `shoal start` and `shoal create` creates a space that holds
+nothing worth keeping, such as the workspace a CI job runs in. A chat started
+with it is disposable too. A disposable workspace takes only a new branch: an
+existing one is refused, since removal would then delete it.
 
-Every removal deletes a disposable workspace without asking or inspecting its
+Every removal deletes a disposable space without asking or inspecting its
 unsaved work: `shoal rm`, its parent's removal, and idle or other cleanup. The
-removal keeps no checkpoint. It deletes the branch, whatever commits only it
-has, while the worktree is still on it.
+removal keeps no record for `shoal restore`, and a workspace's no checkpoint.
+It deletes a workspace's branch, whatever commits only it has, while the
+worktree is still on it. Attached files outlive the space for the retention
+period, as any space's do. [`shoal move`](move.md) refuses a disposable space,
+since its package is built from that record.
 
-Holds, waiting threads and running commands keep a disposable workspace from
-unattended removal, as they keep any workspace. `status` shows
-`Disposable: yes`, and `--json` `disposable`.
+Holds, waiting threads and running commands keep a disposable space from
+unattended removal, as they keep any space. `status` shows `Disposable: yes`,
+and `--json` `disposable`.
 
 Removal deletes what Git could not. When that deletion or Git's own removal is
 cut short, or a failed checkout leaves its directory, the next removal deletes

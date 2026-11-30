@@ -180,6 +180,7 @@ pub async fn chat_fixture(
     )
     .unwrap();
     let new = crate::daemon::chats::NewChat {
+        disposable: false,
         name: "talk".into(),
         agent: "fixture".into(),
         mode: crate::model::chat_mode(),

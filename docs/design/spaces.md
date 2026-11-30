@@ -169,9 +169,9 @@ parent's other cleanup follows its own rules.
 A child never outlives its parent. Every removal of a parent, manual or
 unattended, first removes the spaces below it, deepest first, whatever their
 work, holds or threads. It takes the shared [removal path](cleanup.md#removal),
-which keeps a checkpoint and the branch of each workspace but a disposable
-one. A child that cannot go retains the parent. The journal and the removal's
-output name the children it took.
+which keeps a checkpoint and the branch of each workspace, and a record of
+each chat, but of no disposable space. A child that cannot go retains the
+parent. The journal and the removal's output name the children it took.
 
 While a parent's completion with cleanup stands at its HEAD, the spaces below
 it go too after the grace period, whatever their own work. Their own
@@ -611,8 +611,13 @@ reopens it without a branch, and branch-only commands refuse it.
 
 - `--skip-setup` skips what gates readiness, with the removal hooks that tear
   it down.
-- `--disposable` makes every removal delete the workspace without inspecting
-  it, asking or keeping a checkpoint.
+- `--disposable` makes every removal delete the space without inspecting it,
+  asking or keeping a record or checkpoint.
+
+`disposable` is a property of the space, which its own row keeps, not of a
+worktree. A chat started with it is disposable, and a hub handover places the
+space as disposable work. Every path treats a
+disposable space alike, whatever its kind.
 
 ## Copies
 

@@ -735,6 +735,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
     for name in ["sub", "nested"] {
         let start = crate::chats::NewChat {
             priority: None,
+            disposable: false,
             narrowing: Default::default(),
             mode: "chat".into(),
             name: name.into(),

@@ -95,7 +95,7 @@ A hold, a thread the space opened after `done` that waits, or a pending
 [PR proposal](approvals.md#approval-for-agent-issues-and-prs) keeps the space.
 A failed cleanup keeps the space and its ownership, and `status` shows the
 error with the completion's choice. To review the work in a space,
-[hold](removal.md#holds) it. Removal, except of a disposable workspace, can
+[hold](removal.md#holds) it. Removal, except of a disposable space, can
 be undone with [`shoal restore`](removal.md#restore-a-removed-space).
 
 ### Watched PRs

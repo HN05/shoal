@@ -201,16 +201,15 @@ impl Spaces {
         agent: Option<&QueuedLaunch>,
         caller: Option<&Caller>,
     ) -> Result<Recorded> {
-        let NewSpace { name, parent, .. } = new;
         match home {
             Home::Opening(repository, mut opening) => {
-                opening.new.options.name = name;
-                let opened = self.open_for_start(daemon, repository, *opening, parent, caller);
+                opening.new.options.name = new.name;
+                let opened = self.open_for_start(daemon, repository, *opening, new.parent, caller);
                 Ok(opened.await?.into())
             }
             Home::Child(repository, mut child) => {
-                child.options.name = name;
-                let parent = parent.context("a child names its parent")?;
+                child.options.name = new.name;
+                let parent = new.parent.context("a child names its parent")?;
                 let child = self
                     .record_child(daemon, &parent, &repository, child)
                     .await?;
@@ -220,10 +219,7 @@ impl Spaces {
                     awaits_preparation: true,
                 })
             }
-            chat => {
-                self.record_home_chat(daemon, &chat, (name, parent), agent)
-                    .await
-            }
+            chat => self.record_home_chat(daemon, &chat, new, agent).await,
         }
     }
 
@@ -232,7 +228,12 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         home: &Home<'_>,
-        (name, parent): (Option<SpaceName>, Option<SpaceId>),
+        NewSpace {
+            name,
+            parent,
+            disposable,
+            ..
+        }: NewSpace,
         agent: Option<&QueuedLaunch>,
     ) -> Result<Recorded> {
         let agent = agent.context("a chat starts with an agent")?;
@@ -249,6 +250,7 @@ impl Spaces {
             origin: None,
             parent,
             priority: None,
+            disposable,
         };
         let (repository, workspace) = match home {
             Home::Worktree(workspace) => (None, Some(workspace)),

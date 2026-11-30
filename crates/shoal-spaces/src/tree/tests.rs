@@ -742,6 +742,7 @@ async fn a_chat_without_a_repository_takes_children_in_every_repository() {
     assert!(foreign.is_err());
     let below_workspace = crate::chats::NewChat {
         priority: None,
+        disposable: false,
         narrowing: Default::default(),
         name: "below".into(),
         agent: "claude".into(),

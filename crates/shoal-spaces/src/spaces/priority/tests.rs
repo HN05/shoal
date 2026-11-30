@@ -41,6 +41,7 @@ async fn a_chat_started_with_a_priority_records_it() {
     let manager = Fixture::new().await;
     let new = crate::chats::NewChat {
         priority: Some(Priority::URGENT),
+        disposable: false,
         name: "urgent".into(),
         agent: "claude".into(),
         mode: "chat".into(),

@@ -63,3 +63,6 @@ impl Spaces {
         Ok((origin, settings))
     }
 }
+
+#[cfg(test)]
+mod tests;

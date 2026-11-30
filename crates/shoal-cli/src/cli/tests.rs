@@ -382,6 +382,10 @@ fn start_takes_an_optional_in_and_issue_and_refuses_flags_its_space_cannot_use()
     assert_eq!(start(&["--pr"]).unwrap().pr, Some(None));
     let inside = start(&["--in", "--mode", "chat"]).unwrap();
     assert_eq!(inside.in_workspace, Some(None));
+    // A chat in the worktree is a new space, which may be disposable; the
+    // daemon refuses it for the workspace's own agent.
+    let scratch = start(&["--in", "4", "--mode", "chat", "--disposable"]).unwrap();
+    assert!(scratch.creation.disposable);
     // A positional issue reaches the start, which refuses a repository.
     let on_issue = start(&["37", "--in", "4"]).unwrap();
     assert_eq!(

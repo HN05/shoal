@@ -10,8 +10,8 @@ automatic cleanup. [Completion](../reference/completion.md) and
 Removal is reversible. A workspace's removal keeps a checkpoint and any branch
 with work no other branch has, a chat's keeps its record, and `shoal restore`
 reopens either. Spaces are
-therefore cheap to remove. The one exception is a disposable workspace, which
-holds nothing worth keeping, so its removal keeps nothing.
+therefore cheap to remove. The one exception is a disposable space, of either
+kind, which holds nothing worth keeping, so its removal keeps nothing.
 
 Users should not have to decide about branches. Removal deletes a branch only
 when that loses nothing, and keeps every other.
@@ -272,12 +272,12 @@ checkpoints, since the replaced state stays a checkpoint.
 
 ### Removal records
 
-Every removed space keeps one removal record, of either kind, in one table. Its
-`chat` column tells the kinds apart once the space's own row is gone, and one
+Every removed space but a disposable one keeps one removal record, of either
+kind, in one table. Its `chat` column tells the kinds apart once the space's own row is gone, and one
 restore path reopens both.
 
 A workspace's record holds its base, parent, links and the recovery records of
-its stopped agents, with its checkpoint. A disposable workspace has none. The
+its stopped agents, with its checkpoint. The
 record persists before removal deletes any file, so an interrupted or failed
 removal stays restorable. Shoal does not offer the records of spaces that still
 exist. A retried removal replaces the record with a new checkpoint, and the

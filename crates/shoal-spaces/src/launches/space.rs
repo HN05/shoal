@@ -154,6 +154,7 @@ impl Spaces {
             name,
             parent: self.parent_space_id(daemon, launch.parent.as_ref()).await?,
             priority: launch.priority,
+            disposable: launch.disposable,
         };
         let preparing = Preparing {
             issue: None,

@@ -911,8 +911,8 @@ unless `[cleanup.done] enabled = false`, and `--cleanup` overrides it.
 - A done chat goes whatever PRs it watches.
 
 Holds, threads it opened that wait, and pending proposals or pushes keep a
-space. Shoal keeps a checkpoint and the branch of each removed space, except a
-disposable one, and `shoal restore` reopens it. `completion.error` and
+space. Shoal keeps a record of each removed space, except a disposable one,
+with a workspace's checkpoint and branch, and `shoal restore` reopens it. `completion.error` and
 `pr_cleanup.error` report cleanup or lookup failures.
 
 `--integrated <workspace>` records that another branch has that workspace's

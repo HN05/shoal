@@ -40,6 +40,7 @@ async fn chat(
     repository: Option<&Repository>,
 ) -> Space {
     let new = NewChat {
+        disposable: false,
         priority: None,
         narrowing: Default::default(),
         name: name.into(),

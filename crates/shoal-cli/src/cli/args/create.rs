@@ -298,7 +298,7 @@ pub struct StartArgs {
         long = "in",
         num_args = 0..=1,
         value_name = "WORKSPACE",
-        conflicts_with_all = ["branch", "path", "base", "git_profile", "skip_setup", "disposable", "copy", "checkpoint"]
+        conflicts_with_all = ["branch", "path", "base", "git_profile", "skip_setup", "copy", "checkpoint"]
     )]
     pub in_workspace: Option<Option<SpaceSelector>>,
     /// Discard the stopped or asleep agent of the workspace the start goes
@@ -486,7 +486,8 @@ pub struct CreationArgs {
     #[arg(long)]
     pub skip_setup: bool,
     /// Nothing in it is worth keeping: every removal deletes it whatever it
-    /// holds, without asking or keeping a checkpoint, and deletes its branch.
+    /// holds, without asking or keeping anything to restore, and deletes a
+    /// workspace's branch.
     #[arg(long)]
     pub disposable: bool,
 }

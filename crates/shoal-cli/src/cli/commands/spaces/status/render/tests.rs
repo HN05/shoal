@@ -377,6 +377,16 @@ fn a_running_chat_shows_its_agent_state() {
 }
 
 #[test]
+fn a_disposable_chat_says_so() {
+    let mut view = chat_view();
+    assert_eq!(field(&shown(&view), "Disposable:"), None);
+
+    chat_space(&mut view).disposable = true;
+
+    assert_eq!(field(&shown(&view), "Disposable:"), Some("yes"));
+}
+
+#[test]
 fn executions_show_the_child_pid_else_the_wrapper_s() {
     let mut view = workspace_view();
     let mut with_child = test_support::execution("ex-1", "ws-7");

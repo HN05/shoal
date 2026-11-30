@@ -225,7 +225,8 @@ cleanup of a deleted directory.
   checkpoint of its HEAD and unsaved files, so `shoal restore` brings it back.
   It also keeps its branch unless a remote or the default branch has its
   commits.
-- Each chat stops its agent.
+- Each chat stops its agent. Unless it is disposable, it keeps a record, so
+  `shoal restore` brings it back.
 
 A child that cannot go retains the parent.
 

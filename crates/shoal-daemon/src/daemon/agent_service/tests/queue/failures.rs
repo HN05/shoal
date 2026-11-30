@@ -126,6 +126,7 @@ async fn a_chats_failed_launch_keeps_the_chat() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     let chat = NewChat {
+        disposable: false,
         name: "talk".into(),
         agent: "claude".into(),
         mode: "chat".into(),
@@ -221,6 +222,7 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
     let parent = crate::daemon::test_support::chat(&manager, "parent", "chat", Some(&repo), None);
     let parent = parent.await;
     let child = NewChat {
+        disposable: false,
         name: "child".into(),
         agent: "claude".into(),
         mode: "chat".into(),

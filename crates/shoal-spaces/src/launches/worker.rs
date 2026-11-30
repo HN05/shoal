@@ -27,10 +27,7 @@ impl Spaces {
         source: LaunchSource,
         caller: Option<&Caller>,
     ) -> Result<Launched> {
-        let mut selector = (launch.in_workspace.as_ref())
-            .and_then(SpaceChoice::named)
-            .cloned()
-            .context("the launch names no workspace")?;
+        let mut selector = worker_selector(&launch)?;
         let workspace = self.workspace(&selector).await?;
         let request = agent_request(&launch, &shape.mode, source);
         if let Some(caller) = caller {
@@ -58,10 +55,7 @@ impl Spaces {
         shape: &Shape,
         caller: Option<&Caller>,
     ) -> Result<Workspace> {
-        let mut selector = (launch.in_workspace.as_ref())
-            .and_then(SpaceChoice::named)
-            .cloned()
-            .context("the launch names no workspace")?;
+        let mut selector = worker_selector(launch)?;
         if let Some(caller) = caller {
             let (mode, given) = (Some(&shape.mode), &launch.permissions);
             daemon
@@ -142,3 +136,19 @@ fn queued(workspace: Workspace, entry: crate::model::QueueEntry) -> Launched {
         placement: None,
     }
 }
+
+/// The workspace whose own agent the launch starts. Refuses
+/// `--disposable`, which applies to a new space.
+fn worker_selector(launch: &Launch) -> Result<SpaceSelector> {
+    anyhow::ensure!(
+        !launch.disposable,
+        "--disposable applies to a new space, and --in starts the workspace's own agent; start a chat there with --mode chat"
+    );
+    (launch.in_workspace.as_ref())
+        .and_then(SpaceChoice::named)
+        .cloned()
+        .context("the launch names no workspace")
+}
+
+#[cfg(test)]
+mod tests;

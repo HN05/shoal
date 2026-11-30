@@ -493,11 +493,35 @@ impl StandIn {
         repository: Option<&Repository>,
         parent: Option<&SpaceId>,
     ) -> Space {
+        self.new_chat(name, mode.into(), (repository, parent), false)
+            .await
+    }
+
+    /// Records the chat as a `--disposable` start does before its agent
+    /// runs.
+    pub(crate) async fn disposable_chat(
+        &self,
+        name: &str,
+        repository: Option<&Repository>,
+        parent: Option<&SpaceId>,
+    ) -> Space {
+        let mode = crate::model::chat_mode();
+        self.new_chat(name, mode, (repository, parent), true).await
+    }
+
+    async fn new_chat(
+        &self,
+        name: &str,
+        mode: crate::config::modes::ModeName,
+        (repository, parent): (Option<&Repository>, Option<&SpaceId>),
+        disposable: bool,
+    ) -> Space {
         let new = crate::chats::NewChat {
             priority: None,
+            disposable,
             name: name.into(),
             agent: "claude".into(),
-            mode: mode.into(),
+            mode,
             narrowing: Default::default(),
             origin: None,
             parent: parent.cloned(),
@@ -610,6 +634,7 @@ impl StandIn {
     pub(crate) async fn chat_in(&self, workspace: &SpaceSelector, name: &str) -> Result<Space> {
         let new = crate::chats::NewChat {
             priority: None,
+            disposable: false,
             name: name.into(),
             agent: "claude".into(),
             mode: crate::model::chat_mode(),

@@ -8,7 +8,7 @@ principles of its architecture and the work that remains.
 Shoal manages local Git workspaces, the processes that run in them and the
 development resources they share, for people and coding agents.
 
-Cleanup is part of owning a resource. A disposable workspace leaves no
+Cleanup is part of owning a resource. A disposable space leaves no
 substantial data of its runs behind. [Cleanup](cleanup.md) says how.
 
 ## Core terms

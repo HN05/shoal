@@ -89,9 +89,7 @@ fn render_workspace(out: &mut Text, status: &WorktreeStatus, palette: Palette, n
         },
     };
     writeln!(out, "Setup:         {setup}");
-    if workspace.disposable {
-        writeln!(out, "Disposable:    yes");
-    }
+    render_disposable(out, workspace.disposable);
     if let Some(job) = &workspace.job {
         writeln!(out, "Job:           {}", ui::job_subject(job));
         writeln!(out, "Run:           {}", job.run.url);
@@ -174,6 +172,7 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
     if let Some(workspace) = chat.workdir.workspace() {
         writeln!(out, "Workspace:     {}", workspace.name);
     }
+    render_disposable(out, chat.disposable);
     if chat.running {
         render_agent_state(out, chat.agent_state, now);
     }
@@ -182,6 +181,12 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
     render_restart(out, chat.restart.as_ref());
     create::render(out, &chat.parent, &chat.children);
     render_holds(out, &chat.holds);
+}
+
+fn render_disposable(out: &mut Text, disposable: bool) {
+    if disposable {
+        writeln!(out, "Disposable:    yes");
+    }
 }
 
 fn render_sync(out: &mut Text, status: &WorktreeStatus, palette: Palette, now: UnixTime) {

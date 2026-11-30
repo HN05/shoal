@@ -874,6 +874,7 @@ async fn with_master() -> Result<(
         .context("no root")?
         .to_owned();
     let new = crate::daemon::chats::NewChat {
+        disposable: false,
         priority: None,
         narrowing: Default::default(),
         name: "master".into(),
