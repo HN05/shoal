@@ -73,6 +73,24 @@ should take another shape, change it now, while that is cheap.
   `&Write`. One that only reads takes `&Connection`. A test that calls a
   writer on its own connection takes a `Write` from `shoal-store`'s
   `test_support::write`.
+- Make each decision a pure function over values: what its operation read
+  inside its transaction, and the request or event. It returns the record
+  changes to make and the follow-ups to run. It makes no I/O, no store call
+  and no call to another subsystem, and reads no clock and no process-global
+  state that it was not given. Test it through its inputs and outputs,
+  without a store or a daemon. `shoal done`'s decisions, in
+  `crates/shoal-spaces/src/spaces/done/decide.rs`, are an example.
+- The transaction applies the record changes. The writer for a kind of
+  change, such as `record_completion`, returns that change's follow-ups, its
+  subsystem's `#[must_use]` `FollowUps`, with its result. The operation passes
+  them out of its `store.write` and runs them, and any other I/O, after the
+  commit, through the one method of its service that runs a `FollowUps`.
+- An operation that waits on I/O between steps, such as a removal, a move or
+  setup, records each step as a state before the effect that the step
+  starts. The effect's result arrives as the next event. Make each step safe
+  to repeat after a crash.
+  [`docs/design/daemon.md`](docs/design/daemon.md#functional-core) gives the
+  reasons.
 - Refuse a request only for a reason `docs/design/overview.md` accepts. Support
   any other request instead, or file an issue for it when that lies outside the
   change.

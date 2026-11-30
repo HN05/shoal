@@ -191,6 +191,20 @@ each space's turn retry, runs one transaction for each.
 An atomic claim takes a short transaction. Slow operations stay outside
 transactions. Failures and migrations keep ownership as it was.
 
+The writer for a kind of change, such as `record_completion` or
+`threads::close`, returns what follows that change with its result. Every
+write path that makes the change goes through that writer, so its follow-ups
+are stated in one place. Each subsystem declares one `#[must_use]`
+`FollowUps` value, so clippy refuses a dropped one, and tests compare it. It
+holds the `Wakes` that `Signals::wake` wakes, a set over the closed set of
+waits the signals wake, and the subsystem's calls, such as announcing what a
+thread's change delivered. Decisions and operations pass follow-ups on, and
+never list them themselves. The operation returns them from its
+`store.write` and runs them after the commit through the one method of its
+service that runs a `FollowUps`. A follow-up that writes the store of another
+subsystem, such as an alert, is declared and run after the commit like the
+others.
+
 A write decides from what it reads in its own transaction. A decision read in
 one store call and written in a later one, after an `await`, acts on state
 that may have changed in between. A writer therefore takes IDs and inputs,
@@ -220,6 +234,37 @@ or as an observation, which code recomputes rather than moves, such as
 `thread_code.state`, and writes freely. `scripts/state_columns.toml` lists
 the observations. CI's `scripts/check_transitions.py` refuses any other write
 to a lifecycle column, and any column declared neither way.
+
+### Functional core
+
+Shoal's state has a functional core and an imperative shell. A decision is a
+pure function over what its operation read inside its transaction, and the
+request or event. It returns the record changes to make and the follow-ups
+to run. The code is thus easier to reason about: a decision's inputs and
+outputs say everything it does. Bugs are easier to catch, since a test
+covers each case of a decision without a store or a daemon. An action of
+[the spec](states.md#the-spec) follows the decision function that makes its
+decision, so a reader compares the two side by side.
+
+The shell stays imperative. It reads the snapshot a decision takes, applies
+the changes it returns and runs the effects after the commit. An effect that
+depends on an observation, such as that a process still runs or that a
+worktree is clean, checks it again at the edge, since the world may have
+changed since the decision.
+
+A follow-up that must survive a crash, such as a step on another machine, is
+recorded in the same transaction as the change it follows. One that a sweep
+recovers, such as a wake of the cleanup sweep, runs from memory after the
+commit.
+
+An operation that waits on I/O between steps, such as a removal, a move or
+setup, records each step as a state before the effect that the step starts.
+The effect's result arrives as the next event, which the next decision
+reads. Each step is safe to repeat, so a daemon that crashed between them
+picks up where it stopped.
+
+New code and refactors follow this design. Existing code changes over when
+a change touches it.
 
 ### Closed sets
 
