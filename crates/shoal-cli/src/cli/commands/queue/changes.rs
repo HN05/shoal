@@ -27,13 +27,14 @@ pub(super) async fn start<C: Prints<QueueEntry>>(
     if attach {
         super::attach::require_session(&selected)?;
     }
-    let entry = queue::start(&ctx.paths, selected.id, selected.machine).await?;
+    let machine = selected.machine.clone();
+    let entry = queue::start(&ctx.paths, selected.id.clone(), machine).await?;
     ctx.emit(
         &format!("Starting {} from the agent queue", entry.name),
         entry.clone(),
     )?;
     if attach {
-        return super::attach::started(ctx, &entry).await;
+        return super::attach::started(ctx, &entry, &selected).await;
     }
     Ok(0)
 }
