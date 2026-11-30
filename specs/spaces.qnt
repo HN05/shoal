@@ -953,9 +953,11 @@ module spaces {
       or agentOf(s) == RestoreStarting(ByDaemon),
   }
 
+  // The daemon adopts a dead wrapper's restore and queues it again, so a
+  // restore that was starting waits for a fresh admission (`adopt`).
   pure def adopted(a: Agent): Agent = match a {
     | RestoreQueued(c) => if (c == ByWrapper) RestoreQueued(ByDaemon) else a
-    | RestoreStarting(c) => if (c == ByWrapper) RestoreStarting(ByDaemon) else a
+    | RestoreStarting(c) => if (c == ByWrapper) RestoreQueued(ByDaemon) else a
     | _ => a
   }
 
@@ -1961,5 +1963,15 @@ module spaces {
       .then(rebootEndsAWaitingWrapper("solo"))
       .then(remove("m1", "solo"))
       .then(removalFails("m1", "solo", false))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // An adopted restore that was starting goes back to the queue.
+  run adoptionRequeuesAStartingRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(daemonCrashes("m1"))
+      .then(rebootEndsAWaitingWrapper("solo"))
       .expect(agentOf("solo") == RestoreQueued(ByDaemon))
 }
