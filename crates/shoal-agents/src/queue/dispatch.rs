@@ -626,3 +626,6 @@ fn mark_entry_starting(
         env: env.into_inner(),
     }))
 }
+
+#[cfg(test)]
+mod tests;
