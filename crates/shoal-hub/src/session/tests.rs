@@ -94,3 +94,21 @@ fn an_answer_to_a_request_that_names_no_space_acts_for_its_caller() {
     assert_eq!(scoped.space, Some(SpaceId::from("caller")));
     assert_eq!(user.space, None);
 }
+
+#[test]
+fn an_answer_to_a_call_about_one_space_acts_for_it() {
+    let space = SpaceId::from("moving");
+    let calls = [
+        Call::Kept {
+            space: space.clone(),
+        },
+        Call::Release {
+            space: space.clone(),
+        },
+    ];
+
+    for call in &calls {
+        let (unit, _) = super::answer_unit(call);
+        assert_eq!(unit.space, Some(space.clone()), "{}", call.name());
+    }
+}

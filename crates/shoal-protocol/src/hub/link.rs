@@ -618,10 +618,21 @@ pub enum Call {
 }
 
 impl Call {
-    /// The space the call acts for: that of the request it forwards, or the
-    /// space an event is told above.
+    /// The space the call acts for: the one space it carries, that of the
+    /// request it forwards, or the space an event is told above or a held
+    /// request came from. A call about several spaces, or none, acts for
+    /// none.
     pub fn acts_for(&self) -> Option<&SpaceId> {
         match self {
+            Self::Keep { space, .. }
+            | Self::Kept { space }
+            | Self::Fetch { space, .. }
+            | Self::HandOver { space, .. }
+            | Self::Release { space }
+            | Self::Continue { space, .. }
+            | Self::Owner { space }
+            | Self::Claim { space, .. }
+            | Self::Settle { space, .. } => Some(space),
             Self::Forward { request, .. }
             | Self::Route { request, .. }
             | Self::RouteStream { request, .. }
@@ -629,7 +640,37 @@ impl Call {
             | Self::Stream { request, .. }
             | Self::ServeStream { request, .. } => request.acts_for(),
             Self::Tell { told } => Some(&told.above),
-            _ => None,
+            Self::Expired { expired } => expired.from.as_ref(),
+            Self::Pair
+            | Self::Members
+            | Self::Revoke { .. }
+            | Self::Rename { .. }
+            | Self::Named { .. }
+            | Self::Leave
+            | Self::Update
+            | Self::Report { .. }
+            | Self::Unreported { .. }
+            | Self::ReportAlerts { .. }
+            | Self::FollowAlerts { .. }
+            | Self::MarkAlerts { .. }
+            | Self::AlertsMarked { .. }
+            | Self::Describe { .. }
+            | Self::Availability { .. }
+            | Self::GoingDark { .. }
+            | Self::CutOff { .. }
+            | Self::RerunCutOff { .. }
+            | Self::PackagesLacking
+            | Self::Retire { .. }
+            | Self::Stay
+            | Self::Directory
+            | Self::Repositories
+            | Self::Place { .. }
+            | Self::RankJob { .. }
+            | Self::App { .. }
+            | Self::Share { .. }
+            | Self::Shared { .. }
+            | Self::Value { .. }
+            | Self::RunValue { .. } => None,
         }
     }
 
