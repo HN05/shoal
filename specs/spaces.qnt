@@ -230,9 +230,6 @@ module spaces {
   // `ByDaemon`; it is not who holds the restore.
   pure def carrierOf(r: SleepReason): Carrier =
     if (r == SleptIdle or r == MakingRoom or r == TurnRetry) ByWrapper else ByDaemon
-  // Every stop that puts an agent to sleep keeps its wrapper waiting
-  // (`pause_agent_execution`); only an agent of an earlier boot has none.
-  pure def hasWrapper(r: SleepReason): bool = r != Shutdown
   pure def isDone(w: Work): bool = w != Open
   pure def unattended(r: Removal): bool = r == Completed or r == UnderCompleted
 
@@ -462,8 +459,9 @@ module spaces {
   // Queued launches and the daemon's queued restores stay in the queue
   // until the space's record goes (`executions.rs`, deleting by space), so
   // a failed removal leaves them queued.
-  // An asleep agent with no wrapper left, of an earlier boot, keeps its
-  // restore request too (`remove.rs`: the others go with the space).
+  // An asleep agent with no wrapper left keeps its restore request too
+  // (`remove.rs`: the others go with the space); `stoppedForRemoval` leaves
+  // out one whose wrapper waits.
   // So does a start no execution has registered for yet: the stop reaches
   // only registered executions.
   pure def keptUntilRecordGoes(a: Agent): bool = or {
@@ -474,10 +472,7 @@ module spaces {
     a == RestoreQueued(LastSession),
     a == RestoreStarting(ByDaemon),
     a == RestoreStarting(LastSession),
-    match a {
-      | Asleep(r) => not(hasWrapper(r))
-      | _ => false
-    },
+    isAsleep(a),
   }
   def stoppedForRemoval(s: str): bool =
     isDown(agentOf(s)) or keptUntilRecordGoes(agentOf(s)) and not(hasExecution(s))
@@ -801,8 +796,9 @@ module spaces {
   }
 
   // `shoal stop` stops one space per request, refused while another
-  // lifecycle operation holds the workspace. It cancels waiting launches
-  // and restores; a starting entry belongs to its agent.
+  // lifecycle operation holds the workspace. It cancels waiting launches,
+  // and restores waiting or admitted (`cancel_stopped_restores`); a
+  // starting launch belongs to its agent.
   // An agent that ends with a last session keeps nothing to resume once
   // its assignment is done.
   def ended(s: str, cause: StopCause): Agent =
@@ -820,7 +816,7 @@ module spaces {
   action userStops(s: str): bool = all {
     takesStop(s),
     runs(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchQueued
-      or isQueuedRestore(agentOf(s)),
+      or isQueuedRestore(agentOf(s)) or isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
     st' = { ...st,
       agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else ended(s, UserStop)),
     },
@@ -933,8 +929,9 @@ module spaces {
     st' = { ...st, agent: setAgent(s, turn) },
   }
 
-  // A reboot ends the waiting wrapper of an asleep agent or of its restore,
-  // and the daemon saves it as a shutdown's stop (`save_ended_agent`).
+  // A reboot ends the waiting wrapper of an asleep agent or of its restore.
+  // The daemon saves the agent's record as it was (`save_ended_agent`), with
+  // its reason and load details, so only the wrapper goes.
   def wrapperOutlivedByBoot(s: str): bool = and {
     st.wrapperWaits.get(s),
     isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s)) or agentOf(s) == RestoreStarting(ByWrapper)
@@ -943,11 +940,7 @@ module spaces {
 
   action rebootEndsAWaitingWrapper(s: str): bool = all {
     wrapperOutlivedByBoot(s),
-    st' = { ...st,
-      agent: setAgent(s, Asleep(Shutdown)),
-      wrapperWaits: st.wrapperWaits.set(s, false),
-      recoveryRestore: st.recoveryRestore.set(s, false),
-    },
+    st' = { ...st, wrapperWaits: st.wrapperWaits.set(s, false) },
   }
 
   // An agent whose processes ended with an earlier boot comes back as after
@@ -1889,7 +1882,26 @@ module spaces {
       .then(sleeps("solo", SleptIdle))
       .then(daemonCrashes("m1"))
       .then(rebootEndsAWaitingWrapper("solo"))
-      .expect(agentOf("solo") == Asleep(Shutdown) and not(hasExecution("solo")))
+      .expect(agentOf("solo") == Asleep(SleptIdle) and not(hasExecution("solo")))
       .then(runSetup("m1", "solo"))
       .expect(at("m1", "solo") == Preparing(SettingUp))
+
+  // A reboot keeps the sleep's reason, so a blocked agent still waits for
+  // its blockers.
+  run rebootKeepsABlockedSleepTest =
+    init.then(soloRuns)
+      .then(blockerAdded("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .then(daemonCrashes("m1"))
+      .then(rebootEndsAWaitingWrapper("solo"))
+      .expect(agentOf("solo") == Asleep(SleptBlocked) and not(mayWake("solo")))
+
+  // `shoal stop` cancels a restore the queue has admitted.
+  run stopCancelsAnAdmittedRestoreTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(userResumes("solo"))
+      .then(admit("solo"))
+      .then(userStops("solo"))
+      .expect(agentOf("solo") == Stopped(UserStop))
 }
