@@ -93,25 +93,17 @@ pub(super) fn space_args(
     Ok(args)
 }
 
-/// The other working directories of a workspace's agent `name`: the
-/// configured agent directories and the repository's `workspaces_dir`, as
-/// [`dirs`] gives them.
-pub(super) fn workspace_dirs(
+/// The other working directories agent `name` gets: the configured agent
+/// directories, so it may read what the tools it runs leave there without a
+/// permission prompt, then `extra`, such as the workspaces directories,
+/// where it works in the workspaces it splits or coordinates; none for an
+/// agent that takes no other working directory.
+pub(super) fn dirs(
     settings: &Effective,
     name: &Agent,
     home: &Path,
-    workspaces_dir: Option<&Path>,
+    extra: &[PathBuf],
 ) -> Vec<PathBuf> {
-    let extra: Vec<PathBuf> = workspaces_dir.into_iter().map(Path::to_path_buf).collect();
-    dirs(settings, name, home, &extra)
-}
-
-/// The other working directories agent `name` gets: the configured agent
-/// directories, so it may read what the tools it runs leave there without a
-/// permission prompt, then `extra`, such as the repository's workspaces
-/// directory, where it works in the child workspaces it splits; none for an
-/// agent that takes no other working directory.
-fn dirs(settings: &Effective, name: &Agent, home: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
     let arguments = &settings.launch(name).arguments;
     agent_dirs(settings, home)
         .into_iter()
@@ -131,22 +123,21 @@ pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf])
 }
 
 /// The other working directories of agent `name` of `chat`, as [`dirs`]
-/// gives them: the configured agent directories, its repository's
-/// `workspaces_dir` and the chat's temporary directory; for a setup chat
-/// without a repository also the directory of the global config beside
-/// `home`, which it may write.
+/// gives them: the configured agent directories, `workspaces_dirs` and the
+/// chat's temporary directory; for a setup chat without a repository also
+/// the directory of the global config beside `home`, which it may write.
 pub(super) fn chat_dirs(
     settings: &Effective,
     name: &Agent,
     home: &Path,
     chat: &Space,
-    workspaces_dir: Option<&Path>,
+    workspaces_dirs: &[PathBuf],
 ) -> Vec<PathBuf> {
     let tmp_dir = chat
         .tmp_dir
         .as_ref()
         .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
-    let extra: Vec<_> = (workspaces_dir.map(Path::to_path_buf).into_iter())
+    let extra: Vec<_> = (workspaces_dirs.iter().cloned())
         .chain(tmp_dir)
         .chain(global_config_dir(chat, home))
         .collect();

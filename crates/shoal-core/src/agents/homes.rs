@@ -96,13 +96,35 @@ impl<'a> AgentHome<'a> {
         }
     }
 
-    /// The repository the space belongs to, whose workspaces directory its
-    /// agent works in; none for a chat without a repository.
-    pub fn repository_id(self) -> Option<&'a RepositoryId> {
+    /// The repository the space belongs to; none for a chat without a
+    /// repository.
+    fn repository_id(self) -> Option<&'a RepositoryId> {
         match self {
             Self::Workspace(workspace) => Some(workspace.repository()),
             Self::Chat { chat, .. } => chat.repository_id.as_ref(),
         }
+    }
+
+    /// The directories, among those of the repositories `registered` on
+    /// this machine, in which the agent here works in workspaces: its
+    /// repository's, or every one's for a chat without a repository, which
+    /// coordinates across them. Each is resolved as agents compare paths.
+    pub fn workspaces_dirs(self, registered: &[Repository]) -> Result<Vec<PathBuf>> {
+        let repositories: Vec<&Repository> = match self.repository_id() {
+            Some(id) => vec![
+                (registered.iter())
+                    .find(|repository| repository.id == *id)
+                    .context("the space's repository is missing")?,
+            ],
+            None => registered.iter().collect(),
+        };
+        Ok(repositories
+            .into_iter()
+            .map(|repository| {
+                let directory = &repository.workspaces_dir;
+                std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone())
+            })
+            .collect())
     }
 
     /// What agent `name` runs with here besides its instructions, prompt and
@@ -113,28 +135,28 @@ impl<'a> AgentHome<'a> {
         settings: &Effective,
         name: &Agent,
         home: &Path,
-        workspaces_dir: Option<&Path>,
+        workspaces_dirs: &[PathBuf],
     ) -> Result<Vec<OsString>> {
         let mut args = args::space_args(settings, name, self.space())?;
-        let directories = self.dirs(settings, name, home, workspaces_dir);
+        let directories = self.dirs(settings, name, home, workspaces_dirs);
         args.extend(args::add_dir_args(settings, name, &directories));
         Ok(args)
     }
 
     /// The other working directories agent `name` may use here, as `home`,
-    /// the user's home, resolves the configured ones: `workspaces_dir`, the
-    /// directory of the repository of [`Self::repository_id`], among them,
-    /// so it works in the child workspaces it splits there.
+    /// the user's home, resolves the configured ones: `workspaces_dirs`,
+    /// which [`Self::workspaces_dirs`] gives, among them, so it works in the
+    /// workspaces there.
     pub fn dirs(
         self,
         settings: &Effective,
         name: &Agent,
         home: &Path,
-        workspaces_dir: Option<&Path>,
+        workspaces_dirs: &[PathBuf],
     ) -> Vec<PathBuf> {
         match self {
-            Self::Workspace(_) => args::workspace_dirs(settings, name, home, workspaces_dir),
-            Self::Chat { chat, .. } => args::chat_dirs(settings, name, home, chat, workspaces_dir),
+            Self::Workspace(_) => args::dirs(settings, name, home, workspaces_dirs),
+            Self::Chat { chat, .. } => args::chat_dirs(settings, name, home, chat, workspaces_dirs),
         }
     }
 

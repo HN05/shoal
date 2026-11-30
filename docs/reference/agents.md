@@ -607,6 +607,8 @@ it work there:
   workspaces directory, which holds the children `shoal create` makes, a
   workspace's [temporary directory](setup.md#temporary-directories) and the
   local config;
+- a chat without a repository gets the workspaces directory of every
+  repository registered on its machine, as of its latest launch;
 - a chat gets its temporary directory;
 - a [setup](config.md#set-up-config) chat without a repository also gets the
   global config's directory.

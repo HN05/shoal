@@ -168,7 +168,13 @@ directories. It thus reads what the tools it runs leave there, such as in
 `/tmp`, without a permission prompt. The agent of a workspace or of a chat
 of a repository also gets the repository's workspaces directory. It thus works
 in the child workspaces it creates there without leaving its sandbox or
-permission rules.
+permission rules. A chat without a repository coordinates across
+repositories, so it gets the workspaces directory of every repository
+registered on its machine. Claude Code runs Git without asking only in
+directories it gets so. Shoal reads the repositories at each launch, restart
+and resume, so a chat gets a repository registered while it runs at its next
+restart. The scope rules, not these directories, decide what a chat may do to
+a space.
 [Working directories](../reference/agents.md#working-directories) lists what
 each kind of space gets.
 

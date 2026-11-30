@@ -56,8 +56,8 @@ pub async fn args(
     settings: &Effective,
     name: &Agent,
 ) -> Result<Vec<OsString>> {
-    let workspaces_dir = workspaces_dir(paths, home).await;
-    home.args(settings, name, &paths.home, workspaces_dir.as_deref())
+    let workspaces_dirs = workspaces_dirs(paths, home).await;
+    home.args(settings, name, &paths.home, &workspaces_dirs)
 }
 
 /// The other working directories agent `name` may use in `home`, as
@@ -68,8 +68,8 @@ pub async fn dirs(
     settings: &Effective,
     name: &Agent,
 ) -> Vec<PathBuf> {
-    let workspaces_dir = workspaces_dir(paths, home).await;
-    home.dirs(settings, name, &paths.home, workspaces_dir.as_deref())
+    let workspaces_dirs = workspaces_dirs(paths, home).await;
+    home.dirs(settings, name, &paths.home, &workspaces_dirs)
 }
 
 /// `name`'s command among `commands` in `home`, with `fields` beside the
@@ -89,27 +89,17 @@ pub async fn expand(
     home.expand(commands, name, args, fields, diff_base.as_ref())
 }
 
-/// The directory in which the repository of `home` keeps its workspaces,
-/// resolved as agents compare paths; `None` for a chat without a repository,
-/// and, with a warning, when it cannot be looked up.
-async fn workspaces_dir(paths: &CommandPaths, home: AgentHome<'_>) -> Option<PathBuf> {
-    let id = home.repository_id()?;
-    let directory = crate::client::repositories::list(paths)
+/// The workspaces directories of the repositories registered on this
+/// machine that `home`'s agent works in, as [`AgentHome::workspaces_dirs`]
+/// picks them; none, with a warning, when they cannot be looked up.
+async fn workspaces_dirs(paths: &CommandPaths, home: AgentHome<'_>) -> Vec<PathBuf> {
+    let directories = crate::client::repositories::list(paths)
         .await
-        .and_then(|repositories| {
-            repositories
-                .into_iter()
-                .find(|repository| repository.id == *id)
-                .map(|repository| repository.workspaces_dir)
-                .context("the space's repository is missing")
-        });
-    match directory {
-        Ok(directory) => Some(std::fs::canonicalize(&directory).unwrap_or(directory)),
-        Err(error) => {
-            eprintln!("warning: could not give the agent the workspaces directory: {error:#}");
-            None
-        }
-    }
+        .and_then(|registered| home.workspaces_dirs(&registered));
+    directories.unwrap_or_else(|error| {
+        eprintln!("warning: could not give the agent the workspaces directories: {error:#}");
+        Vec::new()
+    })
 }
 
 /// The workspace's diff base commit when `argv`, its command, uses it.
