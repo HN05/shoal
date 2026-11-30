@@ -542,9 +542,8 @@ refuses:
 
 With `--attach` on a terminal, it then waits for the session the agent runs
 in, and attaches to it as `shoal attach` does. It waits up to ten minutes,
-since setup comes first. Only a launch or a restore starts an agent to attach.
-Another machine's entry is attached to through that machine, once the space it
-starts in is recorded.
+since setup comes first. Only a launch or a restore of this machine starts
+an agent to attach.
 
 `shoal queue cancel` removes a waiting entry, of this machine or, through
 the hub, of another. A cancelled restore stops the
