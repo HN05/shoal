@@ -97,7 +97,8 @@ fn merge_requests_read_branches_drafts_and_conflicts() {
     let merge_request = json!({"iid": 7, "title": "Draft: Fix", "state": "opened",
             "description": "Why", "labels": ["bug"], "source_branch": "topic",
             "target_branch": "main", "draft": true, "sha": "abc", "has_conflicts": true,
-            "detailed_merge_status": "conflict", "source_project_id": 1, "target_project_id": 1});
+            "detailed_merge_status": "conflict", "source_project_id": 1, "target_project_id": 1,
+            "allow_collaboration": true});
     let current = gitlab().current(ItemKind::Pr, 7, &merge_request).unwrap();
     assert_eq!(
         current.item,
@@ -126,6 +127,7 @@ fn merge_requests_read_branches_drafts_and_conflicts() {
         Some("group/sub/project")
     );
     assert_eq!(current.body, "Why");
+    assert_eq!(current.maintainer_edits, Some(true));
 
     let mut checking = merge_request.clone();
     checking["detailed_merge_status"] = json!("checking");

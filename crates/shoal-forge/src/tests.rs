@@ -26,6 +26,7 @@ fn pull(head_repository: Option<&str>) -> Current {
         },
         node_id: None,
         head_repository: head_repository.map(str::to_owned),
+        maintainer_edits: None,
         body: String::new(),
         comments: None,
         author: None,
@@ -163,4 +164,36 @@ async fn a_named_repository_is_a_url_or_a_path_on_the_same_host() {
     ] {
         assert!(ForgeRepo::check_named(input).is_err(), "{input}");
     }
+}
+
+#[tokio::test]
+async fn a_gitlab_merge_request_from_a_fork_reads_the_forks_path() -> anyhow::Result<()> {
+    use crate::test_support::{Server, agent_on, repo_on};
+    let server = Server::start(|request| {
+        let body = match request.line.as_str() {
+            line if line.ends_with("/merge_requests/7") => serde_json::json!({
+                "iid": 7, "title": "Fix", "state": "opened", "source_branch": "main",
+                "target_branch": "main", "sha": "abc", "source_project_id": 2,
+                "target_project_id": 1, "allow_collaboration": true}),
+            "GET /api/v4/projects/2" => {
+                serde_json::json!({"id": 2, "path_with_namespace": "someone/project"})
+            }
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let gitlab = repo_on(&server, ForgeKind::GitLab, "group/project");
+    let url = ItemRef::numbered(&gitlab, LinkKind::Pr, 7)?;
+    let pull = gitlab
+        .pull_request(&agent_on(&server, "agent"), &url)
+        .await?;
+    assert_eq!(
+        (
+            pull.fork,
+            pull.head_repository.as_deref(),
+            pull.maintainer_edits
+        ),
+        (true, Some("someone/project"), Some(true))
+    );
+    Ok(())
 }

@@ -226,6 +226,8 @@ impl ItemShapes for Bitbucket {
             },
             node_id: None,
             head_repository: text(&value["source"]["repository"]["full_name"]),
+            // Bitbucket has no setting that lets maintainers push to a fork.
+            maintainer_edits: None,
             body: text(body).unwrap_or_default(),
             // Bitbucket counts a pull request's comments, not an issue's.
             comments: value["comment_count"].as_u64(),

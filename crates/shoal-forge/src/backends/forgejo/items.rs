@@ -156,6 +156,10 @@ impl GitHubShapes for Forgejo {
         Ok(head.into())
     }
 
+    fn maintainer_edit_field(&self) -> &'static str {
+        "allow_maintainer_edit"
+    }
+
     /// Forgejo clears a milestone with ID 0.
     fn cleared_milestone(&self) -> Value {
         0.into()

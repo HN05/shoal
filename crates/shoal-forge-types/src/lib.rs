@@ -214,6 +214,12 @@ pub struct PullRequest {
     /// The ref this repository serves its head under, where the forge has
     /// one, from which a fork's head is fetched.
     pub head_ref: Option<String>,
+    /// `owner/repository` of the repository its head branch is in; none
+    /// once a fork is deleted.
+    pub head_repository: Option<String>,
+    /// Whether the base repository's maintainers may push to its head
+    /// branch; none where the forge has no such setting.
+    pub maintainer_edits: Option<bool>,
 }
 
 /// Whether `path` names a repository as `owner/name`, or below nested groups

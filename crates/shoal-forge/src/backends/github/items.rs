@@ -114,6 +114,10 @@ impl GitHubShapes for GitHub {
         None
     }
 
+    fn maintainer_edit_field(&self) -> &'static str {
+        "maintainer_can_modify"
+    }
+
     fn cleared_milestone(&self) -> Value {
         Value::Null
     }

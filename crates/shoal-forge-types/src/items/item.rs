@@ -65,6 +65,9 @@ pub struct Current {
     pub node_id: Option<String>,
     /// `owner/repository` of a PR's head branch.
     pub head_repository: Option<String>,
+    /// Whether a PR lets the base repository's maintainers push to its head
+    /// branch; none where the forge has no such setting.
+    pub maintainer_edits: Option<bool>,
     pub body: String,
     /// How many comments its discussion holds, where the forge says, not
     /// counting comments on a PR's code.

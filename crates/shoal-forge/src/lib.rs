@@ -115,15 +115,13 @@ impl ForgeRepo {
     /// The PR `url`, as the forge read it in `pull`, with where its head is.
     fn checkout_details(&self, url: ItemRef, pull: Current) -> Result<PullRequest> {
         let number = url.pull()?;
+        // A deleted fork leaves no head repository.
+        let fork = !pull.head_in(self);
         let pr = pull.item.pr.context("not a PR")?;
         ensure!(
             !pr.head.as_str().is_empty() && !pr.base.as_str().is_empty(),
             "PR #{number} has no head or base branch"
         );
-        // A deleted fork leaves no head repository.
-        let fork = !pull
-            .head_repository
-            .is_some_and(|repository| repository.eq_ignore_ascii_case(&self.path));
         Ok(PullRequest {
             number,
             title: pull.item.title,
@@ -134,6 +132,8 @@ impl ForgeRepo {
             head_commit: pull.head_sha,
             fork,
             head_ref: self.kind().pull_head_ref(number),
+            head_repository: pull.head_repository,
+            maintainer_edits: pull.maintainer_edits,
         })
     }
 }

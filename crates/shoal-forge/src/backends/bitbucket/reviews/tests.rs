@@ -21,6 +21,7 @@ fn the_diff_runs_from_the_merge_base_to_the_head() -> Result<()> {
         },
         node_id: None,
         head_repository: None,
+        maintainer_edits: None,
         body: String::new(),
         comments: None,
         author: None,

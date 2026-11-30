@@ -61,6 +61,27 @@ impl Items for GitLab {
         open_blocking(&links)
     }
 
+    /// A merge request names the project it comes from only by ID, so one
+    /// from a fork reads that project for its path.
+    async fn pull_details(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+    ) -> Result<Current> {
+        let value =
+            (repo.read_value(account, ItemKind::Pr, number.get()).await).hint_login(self)?;
+        let mut pull = repo.current(ItemKind::Pr, number.get(), &value)?;
+        if pull.head_repository.is_none()
+            && let Some(project) = value["source_project_id"].as_u64()
+        {
+            let read = Request::get(format!("projects/{project}"));
+            let source = repo.send(account, &read).await?;
+            pull.head_repository = text(&source["path_with_namespace"]);
+        }
+        Ok(pull)
+    }
+
     /// Look up the IDs of the users the edit adds that `current` has none for.
     async fn prepare_edit(
         &self,
@@ -273,6 +294,7 @@ impl ItemShapes for GitLab {
             },
             node_id: None,
             head_repository: (kind == ItemKind::Pr && same_project).then(|| repo.path.clone()),
+            maintainer_edits: value["allow_collaboration"].as_bool(),
             body: text(&value["description"]).unwrap_or_default(),
             comments: value["user_notes_count"].as_u64(),
             author: text(&value["author"]["username"]),

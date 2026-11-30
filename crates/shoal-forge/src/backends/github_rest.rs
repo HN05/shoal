@@ -58,6 +58,10 @@ pub(crate) trait GitHubShapes {
         head_ref(pull).map(BranchName::from)
     }
 
+    /// The field of a PR that says whether the base repository's
+    /// maintainers may push to its head branch.
+    fn maintainer_edit_field(&self) -> &'static str;
+
     /// The milestone field's value that clears a milestone.
     fn cleared_milestone(&self) -> Value;
 
@@ -139,6 +143,7 @@ impl<T: GitHubShapes> ItemShapes for T {
             },
             node_id: text(&value["node_id"]),
             head_repository: text(&value["head"]["repo"]["full_name"]),
+            maintainer_edits: value[self.maintainer_edit_field()].as_bool(),
             body: text(&value["body"]).unwrap_or_default(),
             comments: value["comments"].as_u64(),
             author: text(&value["user"]["login"]),
