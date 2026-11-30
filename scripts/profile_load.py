@@ -43,7 +43,7 @@ from pathlib import Path
 
 from profile_shoal import IDENTITY, fixture_repository
 from sandbox import ROOT, build
-from sandbox_hub import Machine
+from sandbox_hub import Machine, wait_until
 
 DEFAULT_COMMANDS = ("list --json", "status --json")
 COMPARED = ROOT / "target" / "profile-load"
@@ -143,6 +143,13 @@ class Daemon:
         for number in range(agents):
             created = self.machine.json(["create", "project", "--branch", f"agent-{number}"])
             self.workspaces.append(created)
+        for workspace in self.workspaces:
+            wait_until(f"workspace {workspace['number']} to be ready",
+                       lambda: self.state(workspace["id"]) == "ready")
+
+    def state(self, space):
+        """The state the daemon lists the space `space` in, none until it does."""
+        return (self.machine.listed(space) or {}).get("state")
 
     def agent_env(self, workspace):
         """The environment a process of `workspace` runs with."""
