@@ -36,6 +36,8 @@ lock whatever `LidSwitchIgnoreInhibited` says.
 
 A closed lid then reads as the user walking away. The hand-over holds the
 full inhibitor until the hub confirms its packages, for at most 10 minutes.
+The lid lock ends only once logind granted the full inhibitor, so the closed
+lid never finds the machine unheld between them.
 Once it ends, every lock drops, and logind's own lid action sleeps the
 machine.
 

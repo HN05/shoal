@@ -4,7 +4,7 @@ use std::{process::Stdio, time::Duration};
 use anyhow::{Context, Result, anyhow};
 use tokio::{
     io::AsyncReadExt,
-    process::{Child, ChildStderr, ChildStdin, Command},
+    process::{Child, ChildStderr, ChildStdin, ChildStdout, Command},
 };
 
 use super::Lock;
@@ -12,9 +12,16 @@ use crate::log;
 
 /// How long an ended inhibitor's remaining stderr may take to arrive.
 const REMAINDER_GUARD: Duration = Duration::from_secs(1);
+/// How long a platform may take to grant an inhibitor its lock.
+const GRANT_GUARD: Duration = Duration::from_secs(60);
 
-/// The platform's command that holds `lock` while the command it is given,
-/// `cat` reading the daemon's pipe, runs. macOS holds no lid lock.
+/// What an inhibitor runs once the platform granted its lock: it says so on
+/// stdout, then `cat` reads the daemon's pipe.
+const HOLDING: &[&str] = &["sh", "-c", "echo held && exec cat"];
+
+/// The platform's command that holds `lock` while the command it is given
+/// runs, which it starts only once it holds the lock. macOS holds no lid
+/// lock.
 #[cfg(target_os = "macos")]
 pub(super) fn platform(_: Lock) -> &'static [&'static str] {
     &["caffeinate", "-i", "-s"]
@@ -61,24 +68,52 @@ impl Inhibitor {
         }
     }
 
-    pub(super) fn start(argv: &[&str]) -> Result<Self> {
+    /// Start the inhibitor `argv` names, returning once the platform granted
+    /// its lock, so a lock it replaces may end then.
+    pub(super) async fn start(argv: &[&str]) -> Result<Self> {
         let (program, args) = argv.split_first().context("empty inhibitor command")?;
         let mut child = Command::new(program)
             .args(args)
-            .arg("cat")
+            .args(HOLDING)
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .with_context(|| format!("start {program}"))?;
-        Ok(Self {
+        let held = child.stdout.take().context("inhibitor without stdout")?;
+        let mut inhibitor = Self {
             program: (*program).into(),
             stderr: child.stderr.take(),
             _input: child.stdin.take(),
             child,
             said: Vec::new(),
-        })
+        };
+        match tokio::time::timeout(GRANT_GUARD, inhibitor.granted(held)).await {
+            Ok(Ok(())) => Ok(inhibitor),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err(anyhow!(
+                "{program} was not granted its lock within {}s",
+                GRANT_GUARD.as_secs()
+            )),
+        }
+    }
+
+    /// Wait until the inhibitor runs its command, which says so on `held`,
+    /// or else for its end, with what it said.
+    async fn granted(&mut self, mut held: ChildStdout) -> Result<()> {
+        let mut said = [0; 1];
+        let read = loop {
+            let mut chunk = [0; 1024];
+            tokio::select! {
+                read = held.read(&mut said) => break read,
+                read = read_some(&mut self.stderr, &mut chunk) => self.keep(read, &chunk),
+            }
+        };
+        match read {
+            Ok(1..) => Ok(()),
+            Ok(0) | Err(_) => Err(self.ended().await),
+        }
     }
 
     /// Wait for the inhibitor to end on its own, with what it said. Dropping

@@ -56,7 +56,7 @@ pub(super) async fn update(
         }
         hold if asleep => hold,
         hold => {
-            let started = Inhibitor::start(inhibitor(wanted));
+            let started = Inhibitor::start(inhibitor(wanted)).await;
             hold.release().await;
             match started {
                 Ok(started) => Hold::Held(Box::new(started), wanted),

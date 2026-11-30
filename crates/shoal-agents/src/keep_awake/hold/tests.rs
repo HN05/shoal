@@ -6,9 +6,10 @@ use shoal_daemon_base::alerts::AlertKind;
 use super::*;
 use crate::stand_in::Fixture;
 
-/// `cat` holds, reading the input the daemon keeps open.
+/// Granted at once, it runs the command it is given until the daemon's
+/// input closes.
 fn holds(_: Lock) -> &'static [&'static str] {
-    &["sh", "-c", "$0"]
+    &["sh", "-c", "exec \"$@\"", "inhibitor"]
 }
 
 fn missing(_: Lock) -> &'static [&'static str] {
