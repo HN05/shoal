@@ -36,31 +36,23 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     let before = shoal_store::test_support::write(&mut connection)?;
     let db = &before;
     let mut sim = record("b", Some("A"), None);
-    save(db, &sim)?;
-    save(db, &record("a", None, Some("A")))?;
-    save(db, &record("c", None, None))?;
+    insert(db, &sim)?;
+    insert(db, &record("a", None, Some("A")))?;
+    insert(db, &record("c", None, None))?;
     assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a", "b"]);
     assert_eq!(ids(db, None)?, ["a", "b", "c"]);
-    for state in [
-        SimulatorState::Creating,
-        SimulatorState::Booting,
-        SimulatorState::Leased,
-        SimulatorState::Failed,
-    ] {
-        sim.state = state;
-        save(db, &sim)?;
-        assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a", "b"]);
-    }
+    sim.state = SimulatorState::Leased;
+    record_boot(db, &sim)?;
+    assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a", "b"]);
     sim.workspace_id = None;
     sim.last_workspace_id = Some("A".into());
-    sim.state = SimulatorState::Idle;
-    save(db, &sim)?;
+    assert!(record_released(db, &sim)?);
     assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a", "b"]);
 
     // The persisted claim changes owner before boot updates the previous owner.
     sim.workspace_id = Some("B".into());
     sim.state = SimulatorState::Booting;
-    save(db, &sim)?;
+    record_claimed(db, &sim)?;
     assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a"]);
     assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
     // The reopened store migrates what the claim committed.
@@ -71,15 +63,153 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
     sim.last_workspace_id = Some("B".into());
     sim.state = SimulatorState::Failed;
-    save(db, &sim)?;
+    record_boot(db, &sim)?;
     assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["a"]);
-    assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
-    sim.workspace_id = None;
-    sim.state = SimulatorState::Idle;
-    save(db, &sim)?;
     assert_eq!(ids(db, Some(&SpaceId::from("B")))?, ["b"]);
     delete(db, "b")?;
     assert!(ids(db, Some(&SpaceId::from("B")))?.is_empty());
+    Ok(())
+}
+
+/// The simulator `id` as the store holds it.
+fn stored(db: &Connection, id: &str) -> Result<Option<Simulator>> {
+    Ok(list(db, None)?.into_iter().find(|sim| sim.id == id))
+}
+
+/// The simulator `sim` as another path left it: in `state`, held by the
+/// workspace `owner`.
+fn moved_to(db: &Write<'_>, sim: &Simulator, state: SimulatorState, owner: Option<&str>) {
+    let mut moved = sim.clone();
+    (moved.state, moved.workspace_id) = (state, owner.map(SpaceId::from));
+    delete(db, &sim.id).unwrap();
+    insert(db, &moved).unwrap();
+}
+
+fn failure(result: Result<impl std::fmt::Debug>) -> String {
+    format!("{:#}", result.unwrap_err())
+}
+
+#[test]
+fn a_release_leaves_a_lease_another_release_left_idle() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db)?;
+    let mut sim = record("sim", Some("A"), None);
+    sim.state = SimulatorState::Leased;
+    insert(db, &sim)?;
+    moved_to(db, &sim, SimulatorState::Idle, None);
+    (sim.workspace_id, sim.installed_apps) = (None, Some(4));
+
+    assert!(!record_released(db, &sim)?);
+    assert_eq!(stored(db, "sim")?.unwrap().installed_apps, None);
+    delete(db, "sim")?;
+    assert!(!record_released(db, &sim)?);
+    assert!(stored(db, "sim")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_release_refuses_a_device_claimed_since_it_was_read() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db)?;
+    let mut sim = record("sim", Some("A"), None);
+    sim.state = SimulatorState::Leased;
+    insert(db, &sim)?;
+    moved_to(db, &sim, SimulatorState::Booting, Some("B"));
+    sim.workspace_id = None;
+
+    let refused = failure(record_released(db, &sim));
+    assert!(refused.contains("became booting"), "{refused}");
+    let held = stored(db, "sim")?.unwrap();
+    assert_eq!(held.workspace_id, Some(SpaceId::from("B")));
+    Ok(())
+}
+
+#[test]
+fn a_claim_refuses_a_device_another_claim_took() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db)?;
+    let mut sim = record("sim", None, Some("A"));
+    sim.state = SimulatorState::Idle;
+    insert(db, &sim)?;
+    moved_to(db, &sim, SimulatorState::Booting, Some("B"));
+    (sim.state, sim.workspace_id) = (SimulatorState::Booting, Some("C".into()));
+
+    let refused = failure(record_claimed(db, &sim));
+    assert!(refused.contains("is booting"), "{refused}");
+    let held = stored(db, "sim")?.unwrap();
+    assert_eq!(held.workspace_id, Some(SpaceId::from("B")));
+    delete(db, "sim")?;
+    let refused = failure(record_claimed(db, &sim));
+    assert!(refused.contains("was deleted"), "{refused}");
+    assert!(stored(db, "sim")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_boot_refuses_a_device_that_moved_or_went_while_it_booted() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db)?;
+    let mut sim = record("sim", Some("A"), None);
+    insert(db, &sim)?;
+    moved_to(db, &sim, SimulatorState::Failed, Some("A"));
+    sim.state = SimulatorState::Leased;
+
+    let refused = failure(record_boot(db, &sim));
+    assert!(refused.contains("became failed"), "{refused}");
+    assert_eq!(stored(db, "sim")?.unwrap().state, SimulatorState::Failed);
+    delete(db, "sim")?;
+    let refused = failure(record_boot(db, &sim));
+    assert!(refused.contains("was deleted"), "{refused}");
+    assert!(stored(db, "sim")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_found_device_is_recorded_only_on_the_simulator_as_read() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db)?;
+    let mut sim = record("sim", Some("A"), None);
+    insert(db, &sim)?;
+    moved_to(db, &sim, SimulatorState::Leased, Some("A"));
+    sim.udid = Some("U".into());
+
+    let refused = failure(record_found_device(db, &sim));
+    assert!(refused.contains("became leased"), "{refused}");
+    assert_eq!(stored(db, "sim")?.unwrap().udid, None);
+    // A deleted simulator stays deleted.
+    delete(db, "sim")?;
+    record_found_device(db, &sim)?;
+    assert!(stored(db, "sim")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_holder_is_recorded_only_while_the_lease_stays() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db)?;
+    let mut sim = record("sim", Some("A"), None);
+    sim.state = SimulatorState::Leased;
+    insert(db, &sim)?;
+    let agent = Acquirer::Agent {
+        space_id: SpaceId::from("A"),
+    };
+    sim.acquirer = agent.clone();
+    assert!(record_holder(db, &sim)?);
+    assert_eq!(stored(db, "sim")?.unwrap().acquirer, agent);
+
+    moved_to(db, &sim, SimulatorState::Idle, None);
+    sim.acquirer = Acquirer::User;
+    assert!(!record_holder(db, &sim)?);
+    assert_eq!(stored(db, "sim")?.unwrap().workspace_id, None);
+    delete(db, "sim")?;
+    assert!(!record_holder(db, &sim)?);
+    assert!(stored(db, "sim")?.is_none());
+
+    sim.state = SimulatorState::Booting;
+    insert(db, &sim)?;
+    moved_to(db, &sim, SimulatorState::Failed, Some("A"));
+    let refused = failure(record_holder(db, &sim));
+    assert!(refused.contains("became failed"), "{refused}");
     Ok(())
 }
 
@@ -90,7 +220,7 @@ fn a_simulator_round_trips_through_its_columns_and_record() -> Result<()> {
     let mut sim = record("sim", Some("A"), Some("B"));
     (sim.udid, sim.reason, sim.error) = (Some("U".into()), Some("why".into()), Some("e".into()));
     (sim.state, sim.installed_apps) = (SimulatorState::Leased, Some(3));
-    save(db, &sim)?;
+    insert(db, &sim)?;
 
     let [saved] = &list(db, None)?[..] else {
         anyhow::bail!("expected one simulator");
@@ -113,12 +243,18 @@ fn a_simulator_round_trips_through_its_columns_and_record() -> Result<()> {
 fn a_row_that_does_not_decode_names_its_simulator() -> Result<()> {
     let mut db = shoal_store::test_support::migrated()?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
-    save(db, &record("owned", Some("A"), None))?;
-    save(db, &record("broken", Some("B"), None))?;
-    db.execute(
-        "UPDATE simulators SET state='unknown-state' WHERE id='broken'",
-        [],
-    )?;
+    insert(db, &record("owned", Some("A"), None))?;
+    let fields = json!({"udid": null, "device": "phone", "runtime": "ios", "lease_name": null,
+        "reason": null, "last_used": 42, "error": null, "installed_apps": null,
+        "acquirer": {"kind": "user"}});
+    let broken = |state: &str, record: &Value| {
+        db.execute("DELETE FROM simulators WHERE id='broken'", [])?;
+        db.execute(
+            "INSERT INTO simulators(id,state,workspace_id,record) VALUES ('broken',?1,'B',?2)",
+            [state, &record.to_string()],
+        )
+    };
+    broken("unknown-state", &fields)?;
     assert_eq!(ids(db, Some(&SpaceId::from("A")))?, ["owned"]);
     for owner in [None, Some(SpaceId::from("B"))] {
         let diagnostic = format!("{:#}", list(db, owner.as_ref()).unwrap_err());
@@ -130,13 +266,9 @@ fn a_row_that_does_not_decode_names_its_simulator() -> Result<()> {
     }
 
     // A record that still holds a field its columns hold is refused.
-    let stale = json!({"udid": null, "device": "phone", "runtime": "ios", "lease_name": null,
-        "reason": null, "last_used": 42, "error": null, "installed_apps": null,
-        "acquirer": {"kind": "user"}, "state": "idle"});
-    db.execute(
-        "UPDATE simulators SET state='idle', record=?1 WHERE id='broken'",
-        [stale.to_string()],
-    )?;
+    let mut stale = fields.clone();
+    stale["state"] = json!("idle");
+    broken("idle", &stale)?;
     let diagnostic = format!("{:#}", list(db, None).unwrap_err());
     assert!(
         diagnostic.contains("decode simulator broken"),

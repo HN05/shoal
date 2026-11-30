@@ -20,7 +20,7 @@ fn populate(db: &mut Connection, count: usize) -> Result<()> {
         sim.udid = Some(id.clone());
         sim.device = "com.apple.CoreSimulator.SimDeviceType.iPhone-17".into();
         sim.runtime = "com.apple.CoreSimulator.SimRuntime.iOS-27-0".into();
-        save(&tx, &sim)?;
+        insert(&tx, &sim)?;
     }
     tx.commit()?;
     Ok(())

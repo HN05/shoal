@@ -57,6 +57,10 @@ it did not create still count toward capacity.
 Shoal records a claim before it changes a device, so a crash leaves the device
 owned. A claim stays after a failure, so Shoal retries the operation.
 
+Each write moves a device only from the state its writer read. A claim or a
+boot refuses a device that moved since, naming its state. A release leaves a
+device that another release already left idle.
+
 An allocation never takes a leased device. A busy request takes a device only
 from an asleep agent, through that agent's release, as
 [taking a lease from an asleep agent](#taking-a-lease-from-an-asleep-agent)

@@ -3,9 +3,10 @@
 use super::*;
 use anyhow::Context as _;
 use serde_json::json;
+use shoal_protocol::sim::SimulatorState;
 use shoal_protocol::state::WorkspaceState;
 
-use crate::transitions::Transition;
+use crate::transitions::{LifecycleColumn, Tied, Transition, transition_with};
 
 /// A trigger's case: the rows it starts from, the change that fires it,
 /// and part of each event the change records, in order.
@@ -52,6 +53,66 @@ fn move_cases() -> Vec<MoveCase> {
             error: Some("setup exited 1"),
             recorded: json!({"space_id": "work", "kind": "setup_failed",
                 "error": "setup exited 1"}),
+        },
+    ]
+}
+
+/// The lifecycle of `simulators.state` that `shoal-leases` declares, with
+/// the moves its triggers' cases make.
+enum SimulatorLifecycle {}
+
+impl LifecycleColumn for SimulatorLifecycle {
+    type State = SimulatorState;
+    type Id = &'static str;
+    const TABLE: &'static str = "simulators";
+    const COLUMN: &'static str = "state";
+    const KEY: &'static str = "id";
+    const MOVES: &'static [(SimulatorState, SimulatorState)] = &[
+        (SimulatorState::Booting, SimulatorState::Leased),
+        (SimulatorState::Leased, SimulatorState::Idle),
+    ];
+}
+
+/// A case of a trigger on the lifecycle of the simulator `sim`, recorded
+/// by `setup`, which moves to `to` with the owner and record it sets in the
+/// move, as `shoal-leases` moves it.
+struct SimulatorCase {
+    trigger: &'static str,
+    setup: &'static str,
+    from: SimulatorState,
+    to: SimulatorState,
+    workspace_id: Option<&'static str>,
+    record: &'static str,
+    recorded: Value,
+}
+
+fn simulator() -> Value {
+    json!({"name": "default", "udid": "U", "device": "iPhone", "runtime": "iOS 18"})
+}
+
+fn simulator_cases() -> Vec<SimulatorCase> {
+    vec![
+        SimulatorCase {
+            trigger: "simulator_acquired",
+            setup: r#"INSERT INTO simulators(id,state,workspace_id,record)
+                VALUES ('sim','booting','work','{"udid":null,"device":"iPhone",
+                    "runtime":"iOS 18","lease_name":"default"}')"#,
+            from: SimulatorState::Booting,
+            to: SimulatorState::Leased,
+            workspace_id: Some("work"),
+            record: r#"{"udid":"U","device":"iPhone","runtime":"iOS 18","lease_name":"default"}"#,
+            recorded: json!({"space_id": "work", "kind": "simulator_acquired",
+                "simulator": simulator()}),
+        },
+        SimulatorCase {
+            trigger: "simulator_released",
+            setup: LEASED,
+            from: SimulatorState::Leased,
+            to: SimulatorState::Idle,
+            workspace_id: None,
+            record: r#"{"udid":"U","device":"iPhone","runtime":"iOS 18","lease_name":null}"#,
+            recorded: json!({"space_id": "work", "kind": "simulator_released",
+                "simulator": simulator()}),
         },
     ]
 }
@@ -115,8 +176,6 @@ fn cases() -> Vec<Case> {
     let file = json!({"id": 7, "space": {"id": "work", "name": "fix", "kind": "workspace"},
         "source": "added", "name": "notes.md", "path": "/files/notes.md", "bytes": 3,
         "created_at": 1, "attached_by": {"kind": "user"}});
-    let simulator =
-        json!({"name": "default", "udid": "U", "device": "iPhone", "runtime": "iOS 18"});
     let demo = json!({"name": "app", "preset": "simulator", "udid": "U"});
     let review = json!({"kind": "pr", "url": "https://forge.example/pulls/1"});
     let case = |trigger, setup, fire, recorded| Case {
@@ -233,28 +292,11 @@ fn cases() -> Vec<Case> {
             vec![json!({"space_id": "work", "kind": "demo_stopped", "demo": demo})],
         ),
         case(
-            "simulator_acquired",
-            r#"INSERT INTO simulators(id,state,record) VALUES ('sim','idle','{"udid":"U",
-                "device":"iPhone","runtime":"iOS 18","lease_name":null}')"#,
-            r#"UPDATE simulators SET state='leased', workspace_id='work', record='{"udid":"U",
-                "device":"iPhone","runtime":"iOS 18","lease_name":"default"}'"#,
-            vec![json!({"space_id": "work", "kind": "simulator_acquired",
-                "simulator": simulator})],
-        ),
-        case(
-            "simulator_released",
-            LEASED,
-            r#"UPDATE simulators SET state='idle', workspace_id=NULL, record='{"udid":"U",
-                "device":"iPhone","runtime":"iOS 18","lease_name":null}'"#,
-            vec![json!({"space_id": "work", "kind": "simulator_released",
-                "simulator": simulator})],
-        ),
-        case(
             "simulator_deleted",
             LEASED,
             "DELETE FROM simulators",
             vec![json!({"space_id": "work", "kind": "simulator_released",
-                "simulator": simulator})],
+                "simulator": simulator()})],
         ),
         case(
             "space_created",
@@ -435,7 +477,9 @@ fn recording_triggers(db: &Connection) -> Result<Vec<String>> {
 #[test]
 fn each_trigger_that_records_events_has_a_case() -> Result<()> {
     let moves = move_cases().into_iter().map(|case| case.trigger);
+    let simulators = simulator_cases().into_iter().map(|case| case.trigger);
     let triggers = (cases().into_iter().map(|case| case.trigger)).chain(moves);
+    let triggers = triggers.chain(simulators);
     let mut covered: Vec<_> = triggers.map(str::to_owned).collect();
     covered.sort();
     // A trigger may have several cases, such as for each change it records.
@@ -484,6 +528,35 @@ fn each_workspace_trigger_reads_the_error_its_move_records() -> Result<()> {
         let newest = newest_id(&tx)?;
         let moved = crate::lifecycle::move_to(&tx, &work, &[through], case.to, case.error)?;
         assert_eq!(moved, Transition::Moved, "{}", case.trigger);
+        let recorded = records_after(&tx, newest)?;
+        let [record] = &recorded[..] else {
+            panic!("{}: {recorded:#?}", case.trigger);
+        };
+        let part = &case.recorded;
+        assert!(
+            holds(record, part),
+            "{}: {record:#} lacks {part:#}",
+            case.trigger
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn each_simulator_trigger_reads_the_columns_its_move_sets() -> Result<()> {
+    for case in simulator_cases() {
+        let mut db = fixture()?;
+        let tx = crate::test_support::write(&mut db)?;
+        tx.execute_batch(case.setup)
+            .with_context(|| format!("set up {}", case.trigger))?;
+        let newest = newest_id(&tx)?;
+        let tied: [Tied<'_>; 2] = [
+            ("workspace_id", &case.workspace_id),
+            ("record", &case.record),
+        ];
+        let moved =
+            transition_with::<SimulatorLifecycle>(&tx, &"sim", &[case.from], case.to, &tied);
+        assert_eq!(moved?, Transition::Moved, "{}", case.trigger);
         let recorded = records_after(&tx, newest)?;
         let [record] = &recorded[..] else {
             panic!("{}: {recorded:#?}", case.trigger);

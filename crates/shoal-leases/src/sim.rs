@@ -9,6 +9,7 @@ mod simctl;
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 use uuid::Uuid;
 
 use audit::CleanRequest;
@@ -215,15 +216,20 @@ impl Leases {
             .await
     }
 
-    async fn save_sim(&self, sim: &Simulator) -> Result<()> {
+    /// Record `sim` with the store writer `record`.
+    async fn record_sim<T: Send + 'static>(
+        &self,
+        sim: &Simulator,
+        record: fn(&Write<'_>, &Simulator) -> Result<T>,
+    ) -> Result<T> {
         let sim = sim.clone();
-        self.store.write(move |db| records::save(db, &sim)).await
+        self.store.write(move |db| record(db, &sim)).await
     }
 
-    /// Record `sim` as it is, without simctl.
+    /// Record the new simulator `sim` as it is, without simctl.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn record_simulator(&self, sim: &Simulator) -> Result<()> {
-        self.save_sim(sim).await
+        self.record_sim(sim, records::insert).await
     }
 
     /// Resolve a creation interrupted between simctl returning and saving its UDID.
@@ -237,7 +243,7 @@ impl Leases {
                 .find(|d| d.name == expected)
             {
                 sim.udid = Some(device.udid.clone());
-                self.save_sim(sim).await?;
+                (self.record_sim(sim, records::record_found_device)).await?;
             }
         }
         Ok(())
@@ -394,7 +400,11 @@ impl Leases {
             let renewed = sim.acquirer.renewed_by(&claimant.acquirer);
             if renewed != sim.acquirer {
                 sim.acquirer = renewed;
-                self.save_sim(sim).await?;
+                ensure!(
+                    self.record_sim(sim, records::record_holder).await?,
+                    "simulator lease {} was released; acquire it again",
+                    request.name
+                );
             }
             return Ok(Allocation::Granted(Box::new(sim.clone())).into());
         }
@@ -477,15 +487,19 @@ impl Leases {
             .cloned()
             .unwrap_or_else(|| Simulator::new(profile));
         let needs_reset = request.clean && sim.udid.is_some();
+        let record_claim: fn(&Write<'_>, &Simulator) -> Result<()> = match plan.reusable {
+            Some(_) => records::record_claimed,
+            None => records::insert,
+        };
         if let Some(audit) = audit.as_mut() {
             audit.record_selection(&sim, needs_reset);
             self.record_clean_progress(audit).await?;
         }
         sim.claim(&workspace.id, request, acquirer);
-        self.save_sim(&sim).await?; // ownership precedes every external mutation
+        self.record_sim(&sim, record_claim).await?; // ownership precedes every external mutation
         let result = (self.boot(daemon, &mut sim, &workspace, needs_reset, audit)).await;
         sim.finish_boot(workspace.id, &result);
-        self.save_sim(&sim).await?;
+        self.record_sim(&sim, records::record_boot).await?;
         result?;
         Ok(Allocation::Granted(Box::new(sim)).into())
     }
@@ -598,7 +612,7 @@ impl Leases {
             let udid = simctl::create(&device_name(sim), &sim.device, &sim.runtime).await?;
             Uuid::parse_str(&udid)?;
             sim.udid = Some(udid);
-            self.save_sim(sim).await?;
+            self.record_sim(sim, records::record_boot).await?;
             if let Some(audit) = audit.as_mut() {
                 audit.udid = sim.udid.clone();
                 self.record_clean_progress(audit).await?;
@@ -756,9 +770,9 @@ impl Leases {
         sim.acquirer = Acquirer::User;
         sim.state = SimulatorState::Idle;
         sim.last_used = UnixTime::now();
-        self.save_sim(&sim).await?;
+        let idle = self.record_sim(&sim, records::record_released).await?;
         self.release_simulator_access(workspace.id, name).await?;
-        Ok(SimRelease::Released(Some(Box::new(sim))))
+        Ok(SimRelease::Released(idle.then(|| Box::new(sim))))
     }
 
     async fn release_simulator_access(&self, owner: SpaceId, name: String) -> Result<bool> {
@@ -802,7 +816,8 @@ impl Leases {
             sim.acquirer = Acquirer::Demo {
                 execution_id: execution.to_owned(),
             };
-            self.save_sim(&sim).await?;
+            // A lease released since it was read ends with nobody's demo.
+            self.record_sim(&sim, records::record_holder).await?;
         }
         Ok(())
     }
@@ -831,7 +846,8 @@ impl Leases {
         let leased = self.list_simulators(Some(workspace)).await?.into_iter();
         if let Some(mut sim) = leased.into_iter().find(|s| s.is_leased_by(workspace, name)) {
             sim.acquirer = Acquirer::User;
-            self.save_sim(&sim).await?;
+            // A lease released since it was read is the user's device already.
+            self.record_sim(&sim, records::record_holder).await?;
         }
         Ok(())
     }
@@ -868,7 +884,8 @@ pub(crate) enum SimRelease {
     /// Nothing: the lease is no longer the holder's.
     Kept,
     /// It released the lease, with the device it left idle; none when the
-    /// lease had no device yet, which it deleted.
+    /// lease had no device yet, which it deleted, or when another release
+    /// went first.
     Released(Option<Box<Simulator>>),
 }
 
