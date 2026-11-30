@@ -772,8 +772,12 @@ module spaces {
   // restores only for ready workspaces and chats whose assignment is not
   // done; a waiting wrapper's restore wakes on an update whatever the
   // assignment. A blocked agent waits for its blockers to clear.
+  // A restore with no waiting wrapper is queued by the daemon, which needs
+  // a ready workspace or a chat (`queue_requested_restores`, `insert`);
+  // a waiting wrapper's carries on during an operation.
   def mayWake(s: str): bool = and {
     takesAgents(s),
+    st.wrapperWaits.get(s) or home(s) == Ready,
     match agentOf(s) {
       | Asleep(r) => and {
           r != SleptBlocked or not(st.blocked.get(s)),
@@ -929,6 +933,23 @@ module spaces {
     st' = { ...st, agent: setAgent(s, turn) },
   }
 
+  // A reboot ends the waiting wrapper of an asleep agent or of its restore,
+  // and the daemon saves it as a shutdown's stop (`save_ended_agent`).
+  def wrapperOutlivedByBoot(s: str): bool = and {
+    st.wrapperWaits.get(s),
+    isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s)) or agentOf(s) == RestoreStarting(ByWrapper)
+      or agentOf(s) == RestoreStarting(ByDaemon),
+  }
+
+  action rebootEndsAWaitingWrapper(s: str): bool = all {
+    wrapperOutlivedByBoot(s),
+    st' = { ...st,
+      agent: setAgent(s, Asleep(Shutdown)),
+      wrapperWaits: st.wrapperWaits.set(s, false),
+      recoveryRestore: st.recoveryRestore.set(s, false),
+    },
+  }
+
   // An agent whose processes ended with an earlier boot comes back as after
   // a shutdown, or waits for `shoal resume` without a session.
   action earlierBoot(s: str, hasSession: bool): bool = all {
@@ -1080,6 +1101,7 @@ module spaces {
       daemonCrashes(m),
       wrapperReattaches(s, turn),
       earlierBoot(s, flag),
+      rebootEndsAWaitingWrapper(s),
       blockerAdded(s),
       blockersClear(s),
       done(s, flag),
@@ -1848,4 +1870,26 @@ module spaces {
       .expect(not(mayStopForMove("m1", "solo")))
       .then(importArrives("solo", "m1", "m2", true))
       .expect(agentOf("solo") == Stopped(UserStop))
+
+  // A restore without a waiting wrapper waits out an operation before the
+  // daemon queues it.
+  run restoreWithoutAWrapperWaitsOutAnOperationTest =
+    init.then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .then(earlierBoot("solo", true))
+      .then(reserve("m1", "solo"))
+      .expect(not(mayWake("solo")))
+      .then(operationEnds("m1", "solo"))
+      .expect(mayWake("solo"))
+
+  // A reboot ends a sleeper's waiting wrapper, which then neither counts as
+  // an execution nor keeps setup from running.
+  run rebootEndsASleepersWrapperTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(daemonCrashes("m1"))
+      .then(rebootEndsAWaitingWrapper("solo"))
+      .expect(agentOf("solo") == Asleep(Shutdown) and not(hasExecution("solo")))
+      .then(runSetup("m1", "solo"))
+      .expect(at("m1", "solo") == Preparing(SettingUp))
 }
