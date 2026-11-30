@@ -74,7 +74,12 @@ module spaces {
   // them all, and their waiting wrappers stay on the source
   // (`Record::elsewhere`). A launch queued at the source stays with the
   // source copy, which the model leaves out.
-  pure def imported(a: Agent): Agent = if (isLaunch(a)) NoAgent else a
+  // A restore that was starting, which no execution had registered for,
+  // arrives as the record it restores.
+  pure def imported(a: Agent): Agent = match a {
+    | RestoreStarting(c) => if (c == LastSession) Stopped(UserStop) else Stopped(MovedAway)
+    | _ => if (isLaunch(a)) NoAgent else a
+  }
 
   // Who carries out a restore, and of what: the agent's waiting wrapper,
   // the daemon from a recovery record (`env IS NOT NULL` in the queue), or
@@ -459,11 +464,16 @@ module spaces {
   // a failed removal leaves them queued.
   // An asleep agent with no wrapper left, of an earlier boot, keeps its
   // restore request too (`remove.rs`: the others go with the space).
+  // So does a start no execution has registered for yet: the stop reaches
+  // only registered executions.
   pure def keptUntilRecordGoes(a: Agent): bool = or {
     a == LaunchQueued,
+    a == LaunchStarting,
     a == LaunchFailed,
     a == RestoreQueued(ByDaemon),
     a == RestoreQueued(LastSession),
+    a == RestoreStarting(ByDaemon),
+    a == RestoreStarting(LastSession),
     match a {
       | Asleep(r) => not(hasWrapper(r))
       | _ => false
@@ -512,7 +522,7 @@ module spaces {
   // (`saved_agents`).
   pure def afterRecordGoes(a: Agent): Agent =
     if (isLaunch(a)) NoAgent
-    else if (a == RestoreQueued(LastSession)) Stopped(UserStop)
+    else if (a == RestoreQueued(LastSession) or a == RestoreStarting(LastSession)) Stopped(UserStop)
     else if (keptUntilRecordGoes(a)) Stopped(SpaceRemoved)
     else a
 
@@ -606,11 +616,18 @@ module spaces {
   // waiting wrappers of asleep agents included, cancels their restores and
   // keeps their records. It cancels no queued launch (`cancel_launches`),
   // which stays with the source until it ends.
+  // Like a removal's, it reaches only registered executions, so it leaves
+  // a start no execution has registered for.
+  def unregisteredStart(s: str): bool =
+    agentOf(s) == RestoreStarting(ByDaemon) or agentOf(s) == RestoreStarting(LastSession)
+      or agentOf(s) == RestoreStarting(ByWrapper) and not(st.wrapperWaits.get(s))
+
   def mayStopForMove(src: str, s: str): bool = and {
     isMoving(at(src, s)),
     not(st.delivered.get(s)),
     not(isDown(agentOf(s))),
     not(isLaunch(agentOf(s))),
+    not(unregisteredStart(s)) or hasExecution(s),
   }
 
   // A running agent's record is saved by this stop. An asleep agent, or one
@@ -635,7 +652,7 @@ module spaces {
   def mayImport(s: str, src: str, dst: str): bool = and {
     at(src, s) == Moving(dst),
     not(st.delivered.get(s)),
-    isDown(agentOf(s)) or isLaunch(agentOf(s)),
+    isDown(agentOf(s)) or isLaunch(agentOf(s)) or unregisteredStart(s) and not(hasExecution(s)),
     canOpen(at(dst, s)),
   }
 
@@ -1799,4 +1816,36 @@ module spaces {
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
       .expect(agentOf("solo") == RestoreStarting(ByDaemon))
+
+  // A failed removal leaves a start no execution has registered for.
+  run failedRemovalKeepsAnUnregisteredStartTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(admit("solo"))
+      .then(remove("m1", "solo"))
+      .expect(mayEndRemoval("m1", "solo"))
+      .then(removalFails("m1", "solo", false))
+      .expect(agentOf("solo") == LaunchStarting)
+
+  run failedRemovalKeepsAStartingRestoreTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(userResumes("solo"))
+      .then(admit("solo"))
+      .then(remove("m1", "solo"))
+      .then(removalFails("m1", "solo", false))
+      .expect(agentOf("solo") == RestoreStarting(LastSession))
+
+  // A move leaves a restore start no execution has registered for, and
+  // the import brings its record.
+  run moveLeavesAnUnregisteredStartTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(userResumes("solo"))
+      .then(admit("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .expect(not(mayStopForMove("m1", "solo")))
+      .then(importArrives("solo", "m1", "m2", true))
+      .expect(agentOf("solo") == Stopped(UserStop))
 }
