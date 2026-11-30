@@ -56,7 +56,7 @@ impl Spaces {
         crate::config::modes::ensure_startable_in(&settings.modes, &conversion.mode)?;
         ensure!(
             !conversion.options.disposable,
-            "a converted chat's workspace keeps its work; leave out --disposable"
+            "a conversion keeps whether the space is disposable; leave out --disposable"
         );
         let converting = self.converting_chat(&**daemon, chat, &settings, &conversion, caller);
         let converting = converting.await?;

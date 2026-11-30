@@ -615,9 +615,10 @@ reopens it without a branch, and branch-only commands refuse it.
   asking or keeping a record or checkpoint.
 
 `disposable` is a property of the space, which its own row keeps, not of a
-worktree. A chat started with it is disposable, and a hub handover places the
-space as disposable work. Every path treats a
-disposable space alike, whatever its kind.
+worktree. A chat started with it is disposable, and a conversion keeps it.
+Removal, moves and status treat a disposable space alike, whatever its kind.
+A hub handover places it as disposable work, but the machine that continues
+it records it as lasting, since its package does not carry the flag.
 
 ## Copies
 

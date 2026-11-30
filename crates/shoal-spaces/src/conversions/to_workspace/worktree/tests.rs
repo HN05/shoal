@@ -5,6 +5,7 @@ use crate::{
     events::{EventItem, EventKind},
 };
 use shoal_core::test_support::{git, repository};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{progress::ProgressChange, space_names::SpaceSelector};
 use shoal_refs::BranchName;
 use std::path::Path;
@@ -298,4 +299,55 @@ async fn a_mode_the_branch_does_not_define_gives_the_chat_back() {
     // It was never ready for commands or leases to use.
     let kinds = kinds(&manager, &talk.id).await;
     assert!(!kinds.contains(&EventKind::Ready.to_string()), "{kinds:?}");
+}
+
+/// Converts the running disposable chat `scratch` to a workspace on
+/// `branch`, where a branch `existing` exists. Returns the chat's ID with
+/// the outcome.
+async fn convert_disposable(
+    manager: &Fixture,
+    branch: &str,
+) -> (SpaceId, anyhow::Result<crate::model::Workspace>) {
+    let repo = manager.repository("repo").await;
+    git(&repo.path, &["branch", "existing"]);
+    let scratch = manager.disposable_chat("scratch", Some(&repo), None).await;
+    manager.run_agent(&scratch.id).await;
+    let converting = Converting {
+        chat: scratch.clone(),
+        mode: ModeName::DEFAULT,
+        carrying: Default::default(),
+    };
+    let created = (manager.spaces)
+        .create_converted_workspace(
+            &**manager,
+            converting,
+            branch.into(),
+            None,
+            Default::default(),
+        )
+        .await;
+    (scratch.id, created)
+}
+
+#[tokio::test]
+async fn a_disposable_chat_becomes_a_disposable_workspace() {
+    let manager = Fixture::new().await;
+
+    let (id, created) = convert_disposable(&manager, "scratch-work").await;
+
+    created.unwrap();
+    let space = manager.spaces.space_by_id(&id).await.unwrap();
+    assert!(space.worktree().is_some() && space.disposable);
+}
+
+#[tokio::test]
+async fn a_disposable_chat_takes_no_existing_branch() {
+    let manager = Fixture::new().await;
+
+    let (id, created) = convert_disposable(&manager, "existing").await;
+
+    let refused = format!("{:#}", created.unwrap_err());
+    assert!(refused.contains("only to a new branch"), "{refused}");
+    let space = manager.spaces.space_by_id(&id).await.unwrap();
+    assert!(space.worktree().is_none() && space.disposable);
 }

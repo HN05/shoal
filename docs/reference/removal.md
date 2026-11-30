@@ -81,7 +81,9 @@ reopens it without a branch at the checkpoint's HEAD.
 `--disposable` on `shoal start` and `shoal create` creates a space that holds
 nothing worth keeping, such as the workspace a CI job runs in. A chat started
 with it is disposable too. A disposable workspace takes only a new branch: an
-existing one is refused, since removal would then delete it.
+existing one is refused, since removal would then delete it. A conversion
+keeps the flag, so a disposable chat becomes a disposable workspace on a new
+branch.
 
 Every removal deletes a disposable space without asking or inspecting its
 unsaved work: `shoal rm`, its parent's removal, and idle or other cleanup. The
