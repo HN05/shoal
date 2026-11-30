@@ -51,6 +51,12 @@ module spaces {
     // An agent of an earlier boot with no session to resume.
     | Lost
 
+  // Ends that leave a last session rather than a recovery record. A space
+  // keeps last sessions only while its assignment is unfinished
+  // (`keep_agent_session`), and `done` forgets them.
+  pure def leavesLastSession(c: StopCause): bool =
+    c == UserStop or c == OwnExit or c == CrashSignal
+
   // Who carries out a restore: the agent's waiting wrapper, or the daemon
   // (`env IS NOT NULL` in the queue). `done` cancels the daemon's.
   type Carrier = ByWrapper | ByDaemon
@@ -110,18 +116,23 @@ module spaces {
 
   pure def isChat(s: str): bool = CHATS.contains(s)
   pure def hasParent(s: str): bool = PARENT.keys().contains(s)
-  pure def children(s: str): Set[str] =
-    PARENT.keys().filter(c => PARENT.get(c) == s)
-  // Every space below `s`, for a tree two levels deep.
-  pure def below(s: str): Set[str] =
-    children(s).union(children(s).map(c => children(c)).flatten())
-  // Every space above `s`.
-  pure def above(s: str): Set[str] =
-    if (not(hasParent(s))) Set()
-    else if (not(hasParent(PARENT.get(s)))) Set(PARENT.get(s))
-    else Set(PARENT.get(s), PARENT.get(PARENT.get(s)))
 
   var st: State
+
+  // ---- The tree as it stands: a space restored at the top level stays
+  // there, outside its recorded parent's tree.
+
+  def attached(s: str): bool = hasParent(s) and not(st.detached.get(s))
+  def children(s: str): Set[str] =
+    PARENT.keys().filter(c => PARENT.get(c) == s and not(st.detached.get(c)))
+  // Every space below `s`, for a tree two levels deep.
+  def below(s: str): Set[str] =
+    children(s).union(children(s).map(c => children(c)).flatten())
+  // Every space above `s`.
+  def above(s: str): Set[str] =
+    if (not(attached(s))) Set()
+    else if (not(attached(PARENT.get(s)))) Set(PARENT.get(s))
+    else Set(PARENT.get(s), PARENT.get(PARENT.get(s)))
 
   // ---- What each region's states mean
 
@@ -187,9 +198,12 @@ module spaces {
     if (isChat(s)) isLive(at(m, s)) and not(isMoving(at(m, s))) and at(m, s) != Restoring
     else at(m, s) == Ready
   def takesCompletionAnywhere(s: str): bool = MACHINES.exists(m => takesCompletion(m, s))
-  // A space whose agent may register or restore: a removal or a move
-  // reserves it against both.
+  // A space whose agent may be queued, admitted or woken: a removal or a
+  // move reserves it against these.
   def takesAgents(s: str): bool = home(s) == Ready or isBusy(home(s))
+  // An agent registers only into a ready workspace or a chat: a lifecycle
+  // operation refuses registration too (`ExecutionKindExt::reserve`).
+  def takesRegistration(s: str): bool = home(s) == Ready
   // Where a parent takes a new or restored child: it exists and no removal
   // or move holds it.
   def takesChildren(m: str, p: str): bool =
@@ -329,7 +343,7 @@ module spaces {
   // as `Removal::Parent`, whatever keeps it. A child in an operation or
   // still preparing cannot go, which retains the parent.
   def mayCascade(m: str, c: str): bool = and {
-    hasParent(c),
+    attached(c),
     isRemoving(at(m, PARENT.get(c))),
     isDown(agentOf(PARENT.get(c))),
     at(m, c) == Ready or at(m, c) == Failed,
@@ -399,8 +413,8 @@ module spaces {
     st' = { ...st,
       presence: setPresence(m, s, Restoring),
       agentAt: st.agentAt.set(s, m),
-      detached: st.detached.set(s,
-        hasParent(s) and not(takesChildren(m, PARENT.get(s)))),
+      detached: st.detached.set(s, st.detached.get(s)
+        or hasParent(s) and not(takesChildren(m, PARENT.get(s)))),
     },
   }
 
@@ -423,7 +437,7 @@ module spaces {
   // The model moves only a top-level space with nothing below it.
   action moveStarts(s: str, src: str, dst: str): bool = all {
     src != dst,
-    not(hasParent(s)) or st.detached.get(s),
+    not(attached(s)),
     below(s).forall(c => gone(c)),
     at(src, s) == Ready,
     st.agentAt.get(s) == src,
@@ -517,7 +531,7 @@ module spaces {
   }
 
   action registers(s: str): bool = all {
-    takesAgents(s),
+    takesRegistration(s),
     isStarting(agentOf(s)),
     st' = { ...st, agent: setAgent(s, Idle) },
   }
@@ -594,19 +608,24 @@ module spaces {
   // `shoal stop` stops one space per request, refused while another
   // lifecycle operation holds the workspace. It cancels waiting launches
   // and restores; a starting entry belongs to its agent.
+  // An agent that ends with a last session keeps nothing to resume once
+  // its assignment is done.
+  def ended(s: str, cause: StopCause): Agent =
+    if (leavesLastSession(cause) and isDone(st.work.get(s))) NoAgent else Stopped(cause)
+
   action userStops(s: str): bool = all {
     not(isBusy(home(s))),
     runs(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchQueued
       or isQueuedRestore(agentOf(s)),
     st' = { ...st,
-      agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else Stopped(UserStop)),
+      agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else ended(s, UserStop)),
     },
   }
 
   action exits(s: str, cause: StopCause): bool = all {
     Set(Working, Waiting, Idle).contains(agentOf(s)),
-    Set(OwnExit, CrashSignal, UserStop).contains(cause),
-    st' = { ...st, agent: setAgent(s, Stopped(cause)) },
+    leavesLastSession(cause),
+    st' = { ...st, agent: setAgent(s, ended(s, cause)) },
   }
 
   // Withdrawing a completion reopens the threads it closed.
@@ -630,9 +649,13 @@ module spaces {
     not(isMoving(p)),
   }
 
-  action userResumes(s: str): bool = all {
+  def mayResume(s: str): bool = and {
     resumable(home(s)),
     isSaved(agentOf(s)) or agentOf(s) == LaunchFailed,
+  }
+
+  action userResumes(s: str): bool = all {
+    mayResume(s),
     if (agentOf(s) == LaunchFailed) st' = { ...st, agent: setAgent(s, LaunchQueued) }
     else {
       val withdrawn = if (isDone(st.work.get(s)) and takesCompletionAnywhere(s))
@@ -648,7 +671,7 @@ module spaces {
 
   action restartEnds(s: str): bool = all {
     agentOf(s) == Restarting,
-    takesAgents(s),
+    takesRegistration(s),
     st' = { ...st, agent: setAgent(s, Idle) },
   }
 
@@ -718,9 +741,10 @@ module spaces {
     st' = { ...st, blocked: st.blocked.set(s, false) },
   }
 
-  // `shoal done` removes the blockers, closes the threads that wait, and
-  // cancels the restores the daemon would carry out, with a restart under
-  // way. A repeat fails only when it would change nothing (`record_done`).
+  // `shoal done` removes the blockers, closes the threads that wait, forgets
+  // the last sessions, and cancels the restores the daemon would carry out,
+  // with a restart under way; their recovery records stay for a resume. A
+  // repeat fails only when it would change nothing (`record_done`).
   def mayMarkDone(s: str, cleanup: bool): bool = and {
     takesCompletionAnywhere(s),
     or {
@@ -738,12 +762,19 @@ module spaces {
     | _ => false
   }
 
+  pure def afterDone(a: Agent): Agent =
+    if (cancelledByDone(a)) Stopped(WorkDone)
+    else match a {
+      | Stopped(c) => if (leavesLastSession(c)) NoAgent else a
+      | _ => a
+    }
+
   action done(s: str, cleanup: bool): bool = all {
     mayMarkDone(s, cleanup),
     st' = { ...st,
       work: st.work.set(s, Done(cleanup)),
       blocked: st.blocked.set(s, false),
-      agent: if (cancelledByDone(agentOf(s))) setAgent(s, Stopped(WorkDone)) else st.agent,
+      agent: setAgent(s, afterDone(agentOf(s))),
       waitingThread: st.waitingThread.set(s, false),
       closedByDone: st.closedByDone.set(s,
         st.closedByDone.get(s) or st.waitingThread.get(s)),
@@ -912,13 +943,27 @@ module spaces {
       .then(registers("solo"))
       .expect(agentOf("solo") == Idle and invariants)
 
-  // A user's resume of a done space's stopped agent reopens its work.
+  // A resume of the recovery record a done space keeps reopens its work.
   run resumeReopensDoneWorkTest =
+    init.then(soloRuns)
+      .then(stopsFromOutside("solo", Protection))
+      .then(done("solo", false))
+      .then(userResumes("solo"))
+      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // An agent that ends in a done space leaves no last session, and `done`
+  // forgets one left before it, so neither has anything to resume.
+  run exitAfterDoneLeavesNothingTest =
     init.then(soloRuns)
       .then(done("solo", false))
       .then(exits("solo", OwnExit))
-      .then(userResumes("solo"))
-      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == NoAgent and not(mayResume("solo")))
+
+  run doneForgetsALastSessionTest =
+    init.then(soloRuns)
+      .then(exits("solo", OwnExit))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == NoAgent)
 
   // Retrying a failed launch says nothing of the work.
   run resumeOfAFailedLaunchKeepsTheCompletionTest =
@@ -935,8 +980,8 @@ module spaces {
   // keeps the completion it cannot withdraw.
   run resumeDuringAnOperationKeepsTheCompletionTest =
     init.then(soloRuns)
+      .then(stopsFromOutside("solo", Protection))
       .then(done("solo", false))
-      .then(exits("solo", OwnExit))
       .then(reserve("m1", "solo"))
       .then(userResumes("solo"))
       .expect(st.work.get("solo") == Done(false) and agentOf("solo") == RestoreQueued(ByDaemon))
@@ -1160,4 +1205,37 @@ module spaces {
       .then(importArrives("solo", "m1", "m2", false))
       .then(sourceStays("solo", "m1"))
       .expect(at("m1", "solo") == Ready and at("m2", "solo") == Restoring)
+
+  // A lifecycle operation holds back a launch's registration until it ends.
+  run operationHoldsBackRegistrationTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(reserve("m1", "solo"))
+      .then(admit("solo"))
+      .expect(not(takesRegistration("solo")))
+      .then(operationEnds("m1", "solo"))
+      .then(registers("solo"))
+      .expect(agentOf("solo") == Idle)
+
+  // A space restored at the top level while its parent was gone stays
+  // outside the parent's tree once the parent is restored: the parent's
+  // completion cleanup neither takes it nor waits for it.
+  run detachedSpaceStaysOutOfItsParentsTreeTest =
+    init.then(leadAndWork)
+      .then(remove("m1", "lead"))
+      .then(cascade("m1", "work"))
+      .then(removalEnds("m1", "work"))
+      .then(removalEnds("m1", "lead"))
+      .then(restore("m1", "work"))
+      .then(restoreEnds("m1", "work", false))
+      .then(setupEnds("m1", "work"))
+      .then(restore("m1", "lead"))
+      .then(restoreEnds("m1", "lead", false))
+      .then(done("lead", true))
+      .then(cleanupDue("m1", "lead"))
+      .expect(not(mayCascade("m1", "work")) and not(maySweepUnder("m1", "work"))
+        and mayEndRemoval("m1", "lead"))
+      .then(removalEnds("m1", "lead"))
+      .expect(at("m1", "work") == Ready and gone("lead") and invariants)
 }
