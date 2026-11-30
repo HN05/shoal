@@ -75,14 +75,17 @@ pub enum SpaceMethod {
     },
     /// Follow `session` of an agent of the space, else its agent's current
     /// one, until the client hangs up. It sends the session, then the bytes
-    /// of its files as its tool writes them, each from where `from` says the
-    /// client read it to.
+    /// of its files as its tool writes them, each from where `start` says.
     FollowSession {
         space: SpaceSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<shoal_ids::agent_session_ids::AgentSessionId>,
-        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-        from: std::collections::BTreeMap<std::path::PathBuf, crate::transcripts::ReadTo>,
+        #[serde(flatten)]
+        start: crate::transcripts::FollowStart,
+        /// The client follows again on its own, as after a daemon restart,
+        /// which is no interaction with the agent.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
     },
     /// Attach the terminal `viewer` describes to an agent's session of the
     /// space, as `shoal attach` does on the space's machine. Answered with

@@ -7,7 +7,7 @@ use shoal_client::{
     connection::{Connector, Daemon},
     transcripts::{Followed, SessionFollow, follow_session},
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{space_names::SpaceSelector, transcripts::FollowStart};
 
 use super::{
     directory::{join, listed, machine, workspace},
@@ -163,9 +163,10 @@ fn a_machine_follows_a_session_on_a_third_machine_as_its_tool_writes_it() {
     listed(&desk, &session.space, &session.laptop_id);
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
-        let mut follow = follow_session(app(&desk), selected(&session), None)
-            .await
-            .unwrap();
+        let mut follow =
+            follow_session(app(&desk), selected(&session), None, FollowStart::default())
+                .await
+                .unwrap();
         followed_session(&mut follow).await;
         let mut followed = Vec::new();
         bytes_until(&mut follow, &mut followed, &first_turn()).await;
@@ -192,7 +193,9 @@ fn reading(session: &Session, follower: Connector) -> Reading {
 fn reading_space(space: SpaceSelector, follower: Connector) -> Reading {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let follow = runtime.block_on(async {
-        let mut follow = follow_session(follower, space, None).await.unwrap();
+        let mut follow = follow_session(follower, space, None, FollowStart::default())
+            .await
+            .unwrap();
         followed_session(&mut follow).await;
         bytes_until(&mut follow, &mut Vec::new(), &first_turn()).await;
         follow
@@ -303,7 +306,7 @@ fn a_follow_ends_once_its_scope_token_is_revoked() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let scoped = app(&session.laptop).scope(token.as_str().into());
     let mut follow = runtime.block_on(async {
-        let mut follow = follow_session(scoped, selected(&session), None)
+        let mut follow = follow_session(scoped, selected(&session), None, FollowStart::default())
             .await
             .unwrap();
         followed_session(&mut follow).await;
@@ -331,7 +334,12 @@ fn a_paused_follow_reads_nothing_more_once_its_token_is_revoked() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let scoped = app(&session.laptop).scope(token.as_str().into());
     let mut follow = runtime
-        .block_on(follow_session(scoped, selected(&session), None))
+        .block_on(follow_session(
+            scoped,
+            selected(&session),
+            None,
+            FollowStart::default(),
+        ))
         .unwrap();
     runtime.block_on(followed_session(&mut follow));
     revoke(&session, &token);
@@ -361,7 +369,12 @@ fn following_a_session_on_an_offline_machine_fails_at_once_naming_it() {
         (laptop?["connected"] == false).then_some(())
     });
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let refused = runtime.block_on(follow_session(app(&hub), selected(&session), None));
+    let refused = runtime.block_on(follow_session(
+        app(&hub),
+        selected(&session),
+        None,
+        FollowStart::default(),
+    ));
     let error = format!("{:#}", refused.err().expect("a refusal"));
     assert!(error.contains("machine laptop is offline"), "{error}");
 }

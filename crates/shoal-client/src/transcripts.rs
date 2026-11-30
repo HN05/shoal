@@ -2,7 +2,9 @@
 //! transcripts. Shoal never parses them: an app reads them with
 //! `agent-sessions`.
 use shoal_ids::agent_session_ids::AgentSessionId;
-use shoal_protocol::transcripts::{FollowedSession, ReadTo, SpaceSessions, Transcript, locate};
+use shoal_protocol::transcripts::{
+    FollowStart, FollowedSession, ReadTo, SpaceSessions, Transcript, locate,
+};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -40,6 +42,8 @@ pub struct SessionFollow<D> {
     space: SpaceSelector,
     /// The session it was asked for, none for the space's current one.
     named: Option<AgentSessionId>,
+    /// Where it starts each file of a session it follows anew.
+    tail: Option<u64>,
     responses: Option<Responses<BufReader<UnixStream>>>,
     /// The session it follows now.
     session: FollowedSession,
@@ -57,7 +61,9 @@ pub enum Followed {
     Session(FollowedSession),
     /// Bytes of the session's file `file`, relative to its tool's session
     /// directory, as its tool wrote them from `offset` on; offset 0 again
-    /// for a file its tool wrote anew.
+    /// for a file its tool wrote anew. Under a tail, a file's first bytes,
+    /// and those after following again, may start past what came of it
+    /// before.
     Bytes {
         file: PathBuf,
         offset: u64,
@@ -66,37 +72,45 @@ pub enum Followed {
 }
 
 /// Follows `session` of `space`, else its current one, wherever the space
-/// runs. [`SessionFollow::next`] brings the session, then its files' bytes so
-/// far, then what its tool appends. Fails at once when the daemon refuses,
-/// as for a space whose machine is offline.
+/// runs. [`SessionFollow::next`] brings the session, then its files' bytes
+/// from where `start` says, then what its tool appends. Its `from` holds
+/// only for the session it names, or else for the space's current one.
+/// Fails at once when the daemon refuses, as for a space whose machine is
+/// offline.
 pub async fn follow_session<D: Daemon>(
     daemon: D,
     space: SpaceSelector,
     session: Option<AgentSessionId>,
+    start: FollowStart,
 ) -> Result<SessionFollow<D>> {
-    let (responses, followed) = open(&daemon, &space, &session, &BTreeMap::new()).await?;
+    let (responses, followed) = open(&daemon, &space, &session, &start, false).await?;
     Ok(SessionFollow {
         daemon,
         // Its number may name another space by the time it follows again.
         space: SpaceSelector::id(&followed.space),
         named: session,
+        tail: start.tail,
         responses: Some(responses),
         session: followed.clone(),
-        cursor: Cursor::default(),
+        cursor: Cursor::holding(start.from),
         first: Some(followed),
     })
 }
 
+/// `again` for a follow that follows again on its own, which is no
+/// interaction with the agent.
 async fn open(
     daemon: &impl Daemon,
     space: &SpaceSelector,
     session: &Option<AgentSessionId>,
-    from: &BTreeMap<PathBuf, ReadTo>,
+    start: &FollowStart,
+    again: bool,
 ) -> Result<(Responses<BufReader<UnixStream>>, FollowedSession)> {
     let method = SpaceMethod::FollowSession {
         space: space.clone(),
         session: session.clone(),
-        from: from.clone(),
+        start: start.clone(),
+        again,
     };
     let (stream, body) = open_buffered(daemon, method).await?;
     match body {
@@ -144,10 +158,13 @@ impl<D: Daemon> SessionFollow<D> {
     /// come back, from where each file was read to; the session it then
     /// follows when it is another.
     async fn follow_again(&mut self) -> Result<Option<FollowedSession>> {
-        let from = self.cursor.resume();
+        let start = FollowStart {
+            from: self.cursor.resume(),
+            tail: self.tail,
+        };
         let (daemon, space, named) = (&self.daemon, &self.space, &self.named);
         let (responses, followed) =
-            connection::after_restart(|| open(daemon, space, named, &from)).await?;
+            connection::after_restart(|| open(daemon, space, named, &start, true)).await?;
         self.responses = Some(responses);
         Ok(self.went_on_in(followed))
     }
@@ -216,6 +233,14 @@ struct Cursor {
 }
 
 impl Cursor {
+    /// A cursor that read each file to where `from` says.
+    fn holding(from: BTreeMap<PathBuf, ReadTo>) -> Self {
+        Self {
+            read: from,
+            replaying: HashMap::new(),
+        }
+    }
+
     /// Where a follow opened again reads on from: the files read furthest,
     /// as many as [`RESUME_BYTES`] holds; the daemon sends the others from
     /// their start, which [`Self::take`] skips to where it read them to.

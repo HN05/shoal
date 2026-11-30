@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use shoal_protocol::{
     protocol::{MAX_FRAME, Request, SpaceMethod},
     space_names::SpaceSelector,
+    transcripts::{FollowStart, ReadTo},
 };
 
 use super::{Chunk, Cursor};
@@ -40,7 +41,8 @@ fn following_again_after_many_files_fits_in_a_frame_and_keeps_the_furthest_read(
     let method = SpaceMethod::FollowSession {
         space: SpaceSelector::id(&"space".into()),
         session: None,
-        from,
+        start: FollowStart { from, tail: None },
+        again: true,
     };
     let request = serde_json::to_vec(&Request::new(method)).unwrap();
     assert!(request.len() < MAX_FRAME, "{} bytes", request.len());
@@ -149,4 +151,19 @@ fn a_file_sent_again_longer_then_shorter_across_two_returns_comes_whole() {
         cursor.take(&rewritten, chunk(0, 150), vec![2; 150]),
         Some((0, vec![2; 150]))
     );
+}
+
+#[test]
+fn a_follow_from_what_its_caller_holds_follows_again_from_there() {
+    let held = ReadTo {
+        offset: 40,
+        size: 40,
+    };
+    let mut cursor = Cursor::holding([(file(0), held)].into());
+    assert_eq!(
+        cursor.take(&file(0), chunk(40, 42), vec![1; 2]),
+        Some((40, vec![1; 2]))
+    );
+    let from = cursor.resume();
+    assert_eq!(from.get(&file(0)).map(|read| read.offset), Some(42));
 }

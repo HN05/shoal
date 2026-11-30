@@ -132,6 +132,20 @@ pub struct ReadTo {
     pub size: u64,
 }
 
+/// Where a follow starts each of the session's files.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FollowStart {
+    /// Where the client already read each file to. The follow sends each
+    /// from there, or from 0 as a reset once the file got shorter.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub from: BTreeMap<PathBuf, ReadTo>,
+    /// Each file `from` leaves out starts at a line start in its last
+    /// `tail` bytes, or at the start of the line they lie in when they
+    /// hold none. Without it, such a file comes whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<u64>,
+}
+
 /// Bytes of a followed session's file, as its tool wrote them from
 /// `offset` on. A file that shrank, as one its tool wrote again, comes
 /// again from offset 0.

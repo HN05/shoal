@@ -1,7 +1,6 @@
 //! Following a space's agent session: the bytes of its files where its tool
-//! keeps them, everything so far and then what the tool appends, copied
-//! unread. A client that follows again, as after a daemon restart, says
-//! where it read each file to, and the follow goes on from there.
+//! keeps them, copied unread, from where the client asks and then as the
+//! tool appends them.
 mod reading;
 
 use crate::Spaces;
@@ -14,12 +13,12 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
+use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::{
     protocol::{self, Body, ErrorCode, Response},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
-    transcripts::{self, Environments, FollowedSession, ReadTo, SessionBytes, Store},
+    transcripts::{self, Environments, FollowStart, FollowedSession, ReadTo, SessionBytes, Store},
 };
 use tokio::net::{
     UnixStream,
@@ -30,37 +29,74 @@ use crate::{
     frames::{self, OperationGuard},
     refusal::{Reason, Refusal},
 };
-use reading::read_from;
+use reading::read_on;
 
 const POLL: Duration = Duration::from_millis(500);
 
 pub struct Following {
-    space: SpaceId,
     /// A named session stays the one followed. Without one, the follow goes
     /// on in each new session the space's agents report.
     named: bool,
+    source: SessionSource,
+    reads: Reads,
+}
+
+/// A session the space's agents reported, and where its tool keeps its
+/// files.
+struct SessionSource {
     session: FollowedSession,
     store: &'static dyn Store,
     environments: Arc<Environments>,
+}
+
+/// Where a follow read each file to, and where it starts one it has not
+/// read.
+pub struct Reads {
     read: HashMap<PathBuf, ReadTo>,
+    tail: Option<u64>,
+}
+
+impl Reads {
+    pub fn new(start: FollowStart) -> Self {
+        Self {
+            read: start.from.into_iter().collect(),
+            tail: start.tail,
+        }
+    }
 }
 
 impl Spaces {
-    /// Without `session`, the space's current one. `from` says where the
-    /// client read each file to. Refuses a session the space's agents never
-    /// reported, so a follow reads no other session's files.
+    /// Without `session`, the space's current one. `start` says where the
+    /// follow starts each file.
     pub async fn session_to_follow(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         session: Option<AgentSessionId>,
-        from: BTreeMap<PathBuf, ReadTo>,
+        start: FollowStart,
     ) -> Result<Following> {
+        let named = session.is_some();
+        let source = self.session_source(daemon, selector, session).await?;
+        Ok(Following {
+            named,
+            source,
+            reads: Reads::new(start),
+        })
+    }
+
+    /// Without `session`, the space's current one. Refuses a session the
+    /// space's agents never reported, so a client reads no other session's
+    /// files.
+    async fn session_source(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        session: Option<AgentSessionId>,
+    ) -> Result<SessionSource> {
         let space = self.space(selector).await?.id;
         let sessions = self
             .space_sessions(daemon, &SpaceSelector::id(&space))
             .await?;
-        let named = session.is_some();
         let reported = match &session {
             Some(id) => sessions.sessions.iter().find(|r| &r.session == id),
             None => sessions.sessions.first(),
@@ -81,9 +117,7 @@ impl Spaces {
             );
             return Err(Refusal::new(Reason::NotFound, message).into());
         };
-        Ok(Following {
-            space: space.clone(),
-            named,
+        Ok(SessionSource {
             session: FollowedSession {
                 session: reported,
                 integration,
@@ -91,7 +125,6 @@ impl Spaces {
             },
             store,
             environments: Arc::new(Environments::new(&self.paths.home, &sessions.environments)),
-            read: from.into_iter().collect(),
         })
     }
 
@@ -140,14 +173,14 @@ impl Spaces {
         mut following: Following,
     ) -> Result<()> {
         client
-            .send(Body::FollowedSession(following.session.clone()))
+            .send(Body::FollowedSession(following.source.session.clone()))
             .await?;
         loop {
             client.ensure_scoped().await?;
             if let Some(next) = self.next_following(daemon, &following).await? {
                 following = next;
                 client
-                    .send(Body::FollowedSession(following.session.clone()))
+                    .send(Body::FollowedSession(following.source.session.clone()))
                     .await?;
             }
             send_gained(client, &mut following).await?;
@@ -168,18 +201,23 @@ impl Spaces {
         if following.named {
             return Ok(None);
         }
-        let current = self.reported_sessions(&following.space).await?;
-        let followed = &following.session.session.session;
+        let current = self
+            .reported_sessions(&following.source.session.space)
+            .await?;
+        let followed = &following.source.session.session.session;
         if current
             .first()
             .is_none_or(|current| &current.session == followed)
         {
             return Ok(None);
         }
-        let space = SpaceSelector::id(&following.space);
+        let space = SpaceSelector::id(&following.source.session.space);
+        let start = FollowStart {
+            from: BTreeMap::new(),
+            tail: following.reads.tail,
+        };
         Ok(Some(
-            self.session_to_follow(daemon, &space, None, BTreeMap::new())
-                .await?,
+            self.session_to_follow(daemon, &space, None, start).await?,
         ))
     }
 }
@@ -252,21 +290,21 @@ impl Client<'_> {
 
 /// Keeps where each file now ends.
 async fn send_gained(client: &mut Client<'_>, following: &mut Following) -> Result<()> {
-    let found = locate(following).await;
+    let found = locate(&following.source).await;
     let Some(found) = found.map_err(Stopped::Unreadable)? else {
         return Ok(());
     };
     for file in found.files.files {
         let path = found.directory.join(&file);
-        send_file_gained(client, &path, file, &mut following.read).await?;
+        send_file_gained(client, &path, file, &mut following.reads).await?;
     }
     Ok(())
 }
 
 /// None while the tool has written none.
-async fn locate(following: &Following) -> Result<Option<transcripts::Found>> {
-    let (store, environments) = (following.store, following.environments.clone());
-    let session = following.session.session.session.clone();
+async fn locate(source: &SessionSource) -> Result<Option<transcripts::Found>> {
+    let (store, environments) = (source.store, source.environments.clone());
+    let session = source.session.session.session.clone();
     tokio::task::spawn_blocking(move || {
         transcripts::find(store, &environments.each(), session.as_str())
     })
@@ -278,20 +316,21 @@ async fn locate(following: &Following) -> Result<Option<transcripts::Found>> {
 /// before each read. A file that is gone, as one its tool replaced, may come
 /// back, so the follow waits. One that cannot be read otherwise ends the
 /// follow. A file written anew, shorter, comes again from offset 0 as a
-/// reset. One the follow reads for the first time comes even when it is
-/// empty, so the client learns it was emptied.
+/// reset. One the follow reads for the first time starts at its tail, when
+/// the follow has one, and comes even when it is empty, so the client learns
+/// it was emptied.
 pub async fn send_file_gained(
     client: &mut Client<'_>,
     path: &Path,
     file: PathBuf,
-    read: &mut HashMap<PathBuf, ReadTo>,
+    reads: &mut Reads,
 ) -> Result<()> {
     loop {
         client.ensure_scoped().await?;
-        let first = !read.contains_key(&file);
-        let seen = read.get(&file).copied().unwrap_or_default();
-        let path = path.to_owned();
-        let reading = tokio::task::spawn_blocking(move || read_from(&path, seen));
+        let seen = reads.read.get(&file).copied();
+        let first = seen.is_none();
+        let (path, tail) = (path.to_owned(), reads.tail);
+        let reading = tokio::task::spawn_blocking(move || read_on(&path, seen, tail));
         let gained = match reading.await.context("read a session file")? {
             Ok(gained) => gained,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -301,7 +340,7 @@ pub async fn send_file_gained(
             }
         };
         let end = gained.offset + gained.bytes.len() as u64;
-        read.insert(
+        reads.read.insert(
             file.clone(),
             ReadTo {
                 offset: end,

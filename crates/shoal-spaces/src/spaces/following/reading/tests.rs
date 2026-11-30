@@ -2,7 +2,7 @@ use std::fs;
 
 use shoal_protocol::transcripts::ReadTo;
 
-use crate::spaces::following::reading::read_from;
+use super::{BLOCK, CHUNK, read_from, read_on, tail_start};
 
 /// Where a read of `path` from `offset`, where it was read to then, starts
 /// and the bytes it gains.
@@ -61,14 +61,11 @@ fn a_file_shorter_than_it_was_though_not_than_its_offset_is_read_again_from_its_
 fn a_large_file_comes_a_chunk_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("session.jsonl");
-    fs::write(&path, vec![b'x'; crate::spaces::following::reading::CHUNK + 1]).unwrap();
+    fs::write(&path, vec![b'x'; CHUNK + 1]).unwrap();
     let (_, first) = read(&path, 0);
-    assert_eq!(first.len(), crate::spaces::following::reading::CHUNK);
+    assert_eq!(first.len(), CHUNK);
     let (offset, rest) = read(&path, first.len() as u64);
-    assert_eq!(
-        (offset, rest.len()),
-        (crate::spaces::following::reading::CHUNK as u64, 1)
-    );
+    assert_eq!((offset, rest.len()), (CHUNK as u64, 1));
 }
 
 #[test]
@@ -78,12 +75,59 @@ fn a_whole_chunk_of_a_file_with_the_longest_path_fits_in_a_frame() {
         transcripts::SessionBytes,
     };
     let path = "p".repeat(4096);
-    let bytes = SessionBytes::new(
-        path.into(),
-        u64::MAX,
-        u64::MAX,
-        &[0xff; crate::spaces::following::reading::CHUNK],
-    );
+    let bytes = SessionBytes::new(path.into(), u64::MAX, u64::MAX, &[0xff; CHUNK]);
     let frame = Response::new(u64::MAX, Body::SessionBytes(bytes));
     assert!(serde_json::to_vec(&frame).unwrap().len() < MAX_FRAME);
+}
+
+/// Where a follow with `tail` starts a file holding `contents`.
+fn tail_of(contents: &[u8], tail: u64) -> u64 {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session.jsonl");
+    fs::write(&path, contents).unwrap();
+    tail_start(&path, tail).unwrap()
+}
+
+#[test]
+fn a_tail_starts_at_the_first_line_start_in_the_file_s_last_bytes() {
+    let contents = b"first\nsecond\nthird\n";
+    assert_eq!(tail_of(contents, 7), 13);
+    assert_eq!(tail_of(contents, 10), 13);
+    assert_eq!(tail_of(contents, 13), 6);
+}
+
+#[test]
+fn a_tail_as_long_as_the_file_starts_at_its_start() {
+    assert_eq!(tail_of(b"first\nsecond\n", 13), 0);
+    assert_eq!(tail_of(b"first\nsecond\n", 100), 0);
+}
+
+#[test]
+fn a_tail_inside_one_line_starts_at_that_line_s_start() {
+    let long = [b"first\n".as_slice(), &[b'x'; 3 * BLOCK as usize], b"\n"].concat();
+    assert_eq!(tail_of(&long, 10), 6);
+    assert_eq!(tail_of(&[b'x'; 100], 10), 0);
+}
+
+#[test]
+fn an_empty_tail_starts_after_the_last_complete_line() {
+    assert_eq!(tail_of(b"first\nsecond\n", 0), 13);
+    assert_eq!(tail_of(b"first\npartial", 0), 6);
+}
+
+#[test]
+fn a_tail_starts_only_a_file_the_follow_has_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session.jsonl");
+    fs::write(&path, "first\nsecond\n").unwrap();
+    let tailed = read_on(&path, None, Some(7)).unwrap();
+    assert_eq!((tailed.offset, tailed.bytes), (6, b"second\n".to_vec()));
+    let seen = ReadTo {
+        offset: 2,
+        size: 13,
+    };
+    let read = read_on(&path, Some(seen), Some(7)).unwrap();
+    assert_eq!(read.offset, 2);
+    let whole = read_on(&path, None, None).unwrap();
+    assert_eq!(whole.offset, 0);
 }

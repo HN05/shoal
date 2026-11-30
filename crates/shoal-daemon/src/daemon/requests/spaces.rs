@@ -105,14 +105,13 @@ pub(super) async fn handle(
         SpaceMethod::FollowSession {
             space,
             session,
-            from,
+            start,
+            again,
         } => {
             // Chosen first, so a space another machine has is followed there.
-            // A client follows again, from where it read, on its own.
-            let resumed = !from.is_empty();
             let following = manager
                 .spaces
-                .session_to_follow(&**manager, &space, session, from)
+                .session_to_follow(&**manager, &space, session, start)
                 .await?;
             // Another machine's follow is checked there as it goes, its
             // token here standing for its caller only while it starts.
@@ -120,7 +119,7 @@ pub(super) async fn handle(
             let scope = scope.cloned();
             // Following an agent is the user's interaction with it, as
             // attaching is.
-            if !resumed {
+            if !again {
                 manager
                     .agents
                     .record_user_interaction(&**manager, caller, &space)

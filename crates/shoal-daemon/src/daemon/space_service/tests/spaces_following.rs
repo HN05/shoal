@@ -1,8 +1,8 @@
 use std::fs;
 
-use shoal_protocol::transcripts::ReadTo;
+use shoal_protocol::transcripts::{FollowStart, ReadTo};
 
-use crate::daemon::spaces::following::{Client, Stopped, send_file_gained};
+use crate::daemon::spaces::following::{Client, Reads, Stopped, send_file_gained};
 
 /// A follow's client on one end of a new connection, and the other end.
 fn client(manager: &crate::daemon::Manager) -> (Client<'_>, tokio::net::UnixStream) {
@@ -25,11 +25,9 @@ async fn chunk_of_empty_file(seen: Option<ReadTo>) -> serde_json::Value {
     let emptied = root.path().join("emptied.jsonl");
     fs::write(&emptied, "").unwrap();
     let file: std::path::PathBuf = "emptied.jsonl".into();
-    let mut read = std::collections::HashMap::new();
-    if let Some(seen) = seen {
-        read.insert(file.clone(), seen);
-    }
-    send_file_gained(&mut client, &emptied, file, &mut read)
+    let from = seen.map(|seen| (file.clone(), seen)).into_iter().collect();
+    let mut reads = Reads::new(FollowStart { from, tail: None });
+    send_file_gained(&mut client, &emptied, file, &mut reads)
         .await
         .unwrap();
     let mut line = String::new();
@@ -67,7 +65,7 @@ async fn a_follow_writes_nothing_once_a_restart_holds_operations_off() {
 async fn a_session_file_that_is_gone_waits_and_one_that_cannot_be_read_ends_the_follow() {
     let (root, manager) = crate::daemon::test_support::manager().await;
     let (mut client, _theirs) = client(&manager);
-    let mut offsets = std::collections::HashMap::new();
+    let mut offsets = Reads::new(FollowStart::default());
     let gone = root.path().join("gone.jsonl");
     send_file_gained(&mut client, &gone, "gone.jsonl".into(), &mut offsets)
         .await

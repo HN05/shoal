@@ -54,9 +54,9 @@ space's current one. It follows it on whichever machine of the hub the space
 runs. It reports:
 
 - the session, with the tool whose format its files are in;
-- the bytes of each of the session's files, everything so far and then what
-  the tool appends, each with its path in the tool's session directory, its
-  offset and the file's length;
+- the bytes of each of the session's files, from where the follow starts it
+  and then what the tool appends, each with its path in the tool's session
+  directory, its offset and the file's length;
 - the current session again whenever the space goes on in another, of any
   agent.
 
@@ -67,14 +67,28 @@ each file's bytes with their offset and returns the events they complete. For a
 tool whose format Shoal does not read, it gives none, and the app shows the
 bytes as they come. The app sends input through the protocol's requests.
 
+A follow starts each file where its `FollowStart` says:
+
+- An app that already holds part of a file gives, in `from`, the offset it
+  read the file to and the file's length then. The follow sends the file from
+  that offset. These offsets hold for the session the follow names, or else
+  for the space's current one.
+- With `tail`, the follow starts each other file at its last `tail` bytes,
+  from the first line start among them. When they hold none, it starts at the
+  start of the line they lie in. An app opening a long session shows its end
+  this way.
+- Otherwise, the follow sends the file from offset 0.
+
 When the tool writes a file anew, the follow sends it again from offset 0,
 marked as a reset. Shoal tells that a file was written anew only by its getting
-shorter, never by its content.
+shorter, never by its content. A file that is shorter than the offset in `from`
+comes the same way.
 
 A daemon restart does not end a follow, nor does a restart of the space's
 machine or the hub, which the daemon reports as `machine_unreachable`. The
-follow then follows again from where it read each file to. A follow under a
-scope token ends once the token is revoked.
+follow then follows again from where it read each file to. Under a `tail`, a
+file the follow then has to start again may skip bytes it did not read. A
+follow under a scope token ends once the token is revoked.
 
 Following an agent's session and messaging it count as your
 [interaction](sleep.md#interaction) with the agent. An agent you watch and talk to from an
