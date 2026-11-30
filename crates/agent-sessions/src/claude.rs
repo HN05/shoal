@@ -19,33 +19,42 @@ use subagents::Subagents;
 /// Records that carry nothing the events tell, such as the requests the
 /// tool sent and its bookkeeping.
 const QUIET_RECORDS: &[&str] = &[
+    "agent-name",
     "ai-title",
     "api-request",
     "api-request-blob",
     "api-request-shape",
+    "artifact-autoreact-ledger",
+    "artifact-comment-monitor",
     "atis-latch",
     "attachment",
+    "bridge-session",
     "cost-state",
     "custom-title",
     "file-history-delta",
     "file-history-snapshot",
+    "frame-link",
     "last-prompt",
     "mode",
     "permission-mode",
     "progress",
     "queue-operation",
+    "relocated",
     "session-owner",
     "summary",
     "tools-used",
+    "worktree-state",
 ];
 
 /// System records that carry nothing the events tell.
 const QUIET_SYSTEM_RECORDS: &[&str] = &[
     "away_summary",
+    "bridge_status",
     "compact_boundary",
     "informational",
     "local_command",
     "model_refusal_fallback",
+    "scheduled_task_fire",
     "stop_hook_summary",
     "turn_duration",
 ];

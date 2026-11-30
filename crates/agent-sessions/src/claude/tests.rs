@@ -132,3 +132,19 @@ fn messages_claude_code_adds_make_none() {
 
     assert_eq!(events, Vec::<String>::new());
 }
+
+#[test]
+fn a_workflow_subagent_is_described_beside_its_transcript() {
+    let file = "p/session/subagents/workflows/w/agent-a1.meta.json";
+    let description = br#"{"toolUseId":"toolu_1","description":"Review"}"#;
+
+    let events = read_whole(ClaudeCode::default(), &[(file, description)]);
+
+    assert_eq!(
+        events,
+        [format!(
+            "{file}: subagent a1 by Some(\"toolu_1\") named Some(\"Review\") \
+             in Some(\"p/session/subagents/workflows/w/agent-a1.jsonl\")"
+        )]
+    );
+}

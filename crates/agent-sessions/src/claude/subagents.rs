@@ -1,7 +1,7 @@
 //! The subagents a Claude Code session started. Each has a transcript
-//! `agent-<id>.jsonl` and a description `agent-<id>.meta.json` in the
-//! session directory's `subagents`; the tool call that started it tells its
-//! ID in its result.
+//! `agent-<id>.jsonl` and a description `agent-<id>.meta.json` under the
+//! session directory's `subagents`, directly or in a workflow's directory
+//! there; the tool call that started it tells its ID in its result.
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -92,10 +92,10 @@ fn transcript(file: &Path, id: &str) -> PathBuf {
     directory.join(format!("{PREFIX}{id}.jsonl"))
 }
 
+/// Whether `file` lies under a session's subagent directory.
 fn in_directory(file: &Path) -> bool {
     file.parent()
-        .and_then(Path::file_name)
-        .is_some_and(|name| name == DIRECTORY)
+        .is_some_and(|parent| parent.iter().any(|name| name == DIRECTORY))
 }
 
 /// The ID of the subagent `file` describes, when it is a description.
