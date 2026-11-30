@@ -43,6 +43,7 @@ const REQUESTS: &[&str] = &[
     r#"{"create_child":{"parent":"fix","name":"part","base":null}}"#,
     r#"{"adopt_workspace":{"repository":"app","path":"/work/fix","copy":false}}"#,
     r#"{"rename_branch":{"workspace":"fix","branch":"fix-2"}}"#,
+    r#"{"create_branch":{"workspace":"pr-8","branch":"fix-8"}}"#,
     r#""untracked_worktrees""#,
     r#""list_spaces""#,
     r#"{"judge_spaces":{"acting":{"inspect_workspace":{"workspace":"0"}}}}"#,

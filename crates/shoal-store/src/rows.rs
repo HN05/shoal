@@ -65,7 +65,7 @@ pub fn repository(row: &Row<'_>) -> rusqlite::Result<Repository> {
     })
 }
 
-pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,name,mode,narrowing,path,branch,start_commit,made_for,state,error,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,created_at";
+pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,name,mode,narrowing,path,branch,start_commit,made_for,state,error,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,builds_on,created_at";
 
 pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     let mut workspace = Workspace::record(
@@ -84,6 +84,7 @@ pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     workspace.checkout = checkout(row)?;
     workspace.setup_skipped = row.get("setup_skipped")?;
     workspace.disposable = row.get("disposable")?;
+    workspace.builds_on = row.get("builds_on")?;
     Ok(workspace)
 }
 

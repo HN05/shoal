@@ -80,6 +80,11 @@ pub enum WorkspaceMethod {
         workspace: SpaceSelector,
         branch: String,
     },
+    /// Give a workspace at a commit a new branch at its HEAD.
+    CreateBranch {
+        workspace: SpaceSelector,
+        branch: String,
+    },
     /// Git worktrees under repositories' Shoal directories that no
     /// workspace owns; in pages.
     UntrackedWorktrees,
@@ -219,6 +224,7 @@ impl WorkspaceMethod {
             | Self::OpenPullHead { .. }
             | Self::AdoptWorkspace { .. }
             | Self::RenameBranch { .. }
+            | Self::CreateBranch { .. }
             | Self::SetBaseWorkspace { .. }
             | Self::VerifyWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
@@ -237,6 +243,7 @@ impl WorkspaceMethod {
         match self {
             Self::ReopenWorkspace { .. }
             | Self::RenameBranch { .. }
+            | Self::CreateBranch { .. }
             | Self::SetBaseWorkspace { .. }
             | Self::InspectWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
@@ -260,6 +267,7 @@ impl WorkspaceMethod {
         match self {
             Self::ReopenWorkspace { workspace }
             | Self::RenameBranch { workspace, .. }
+            | Self::CreateBranch { workspace, .. }
             | Self::SetBaseWorkspace { workspace, .. }
             | Self::InspectWorkspace { workspace }
             | Self::CopyOrigin {

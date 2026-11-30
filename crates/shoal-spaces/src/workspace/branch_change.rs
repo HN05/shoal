@@ -1,5 +1,7 @@
 //! Moving a workspace to a branch through a stored branch intent, which a
-//! retry reconciles with Git instead of repeating the ref change.
+//! retry reconciles with Git instead of repeating the ref change: renaming
+//! its branch, or giving a workspace at a commit a new one.
+mod creation;
 mod intent;
 mod rename;
 
@@ -235,7 +237,7 @@ impl Spaces {
         }
         match (moved, &workspace.head) {
             (true, Head::Branch(_)) => self.commit_rename(workspace, intent).await?,
-            (true, Head::Commit(_)) => bail!("a workspace at a commit has no branch to rename"),
+            (true, Head::Commit(at)) => self.commit_creation(workspace, at, intent).await?,
             (false, _) => self.cancel_branch_change(&workspace.id).await?,
         }
         Ok(true)
@@ -260,3 +262,6 @@ fn branch_name(branch: &str) -> Result<BranchName> {
     );
     Ok(BranchName::from(branch))
 }
+
+#[cfg(test)]
+mod tests;

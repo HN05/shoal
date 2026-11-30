@@ -160,6 +160,17 @@ pub(super) async fn handle(
                 )
                 .await?,
         ),
+        WorkspaceMethod::CreateBranch { workspace, branch } => Body::Workspace(
+            manager
+                .spaces
+                .create_branch(
+                    &**manager,
+                    &workspace,
+                    &branch,
+                    caller.and_then(|c| c.execution_id()),
+                )
+                .await?,
+        ),
         WorkspaceMethod::UntrackedWorktrees => {
             let listed = manager.spaces.untracked_worktrees(&**manager).await;
             return Ok(Answer::pages(listed, Body::UntrackedWorktrees));
@@ -232,7 +243,9 @@ impl Checked for WorkspaceMethod {
             Self::ReopenWorkspace { .. }
             | Self::FastForwardWorkspace { .. }
             | Self::RefreshWorkspace { .. } => Some(TargetCheck::ReadyWorkspace),
-            Self::RenameBranch { .. } => Some(TargetCheck::SettledWorkspace),
+            Self::RenameBranch { .. } | Self::CreateBranch { .. } => {
+                Some(TargetCheck::SettledWorkspace)
+            }
             // Only a ready workspace's current files are copied.
             Self::CopyOrigin { source } => Some(match source.checkpoint {
                 None => TargetCheck::ReadyWorkspace,
@@ -294,6 +307,7 @@ impl Scoped for WorkspaceMethod {
             }
             WorkspaceMethod::SetBaseWorkspace { workspace, .. }
             | WorkspaceMethod::RenameBranch { workspace, .. }
+            | WorkspaceMethod::CreateBranch { workspace, .. }
             | WorkspaceMethod::CreateChild {
                 parent: workspace, ..
             }
@@ -348,6 +362,7 @@ async fn administer<'a>(
         | WorkspaceMethod::CreateCommitWorkspace { .. }
         | WorkspaceMethod::OpenPullHead { .. }
         | WorkspaceMethod::RenameBranch { .. }
+        | WorkspaceMethod::CreateBranch { .. }
         | WorkspaceMethod::UntrackedWorktrees
         | WorkspaceMethod::SetBaseWorkspace { .. }
         | WorkspaceMethod::InspectWorkspace { .. }
@@ -390,6 +405,7 @@ fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
         | WorkspaceMethod::OpenPullHead { .. }
         | WorkspaceMethod::AdoptWorkspace { .. }
         | WorkspaceMethod::RenameBranch { .. }
+        | WorkspaceMethod::CreateBranch { .. }
         | WorkspaceMethod::UntrackedWorktrees
         | WorkspaceMethod::SetBaseWorkspace { .. }
         | WorkspaceMethod::InspectWorkspace { .. }

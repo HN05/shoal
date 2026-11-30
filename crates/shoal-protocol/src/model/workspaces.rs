@@ -43,6 +43,10 @@ pub struct Worktree {
     /// The workspace whose branch this one's branch builds on.
     #[serde(default)]
     pub base_workspace: Option<WorkspaceRef>,
+    /// The fork's PR at whose head its branch was created, which a PR from
+    /// the branch builds on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builds_on: Option<crate::forge::numbers::PullNumber>,
     /// Workspaces that record this one as their base.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stacked_workspaces: Vec<WorkspaceRef>,
@@ -381,6 +385,7 @@ impl Workspace {
                 preparation_waits: None,
                 disposable: false,
                 base_workspace: None,
+                builds_on: None,
                 stacked_workspaces: Vec::new(),
                 usage: None,
                 job: None,

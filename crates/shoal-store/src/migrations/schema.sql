@@ -1150,7 +1150,8 @@ CREATE TABLE "workspaces" (
     starting_index TEXT
 , pending_plan TEXT
         CHECK(pending_plan IS NOT NULL OR (base_commit IS NOT NULL AND git_dir IS NOT NULL))
-        CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), lifecycle_generation INTEGER NOT NULL DEFAULT 0, pending_source TEXT, pending_checkpoint INTEGER);
+        CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), lifecycle_generation INTEGER NOT NULL DEFAULT 0, pending_source TEXT, pending_checkpoint INTEGER, builds_on INTEGER
+    CHECK(builds_on IS NULL OR branch IS NOT NULL));
 
 CREATE TABLE alert_sequence (
     id INTEGER PRIMARY KEY CHECK(id = 1),

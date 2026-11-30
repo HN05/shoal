@@ -574,7 +574,9 @@ worktree.
 
 It takes an agent of its own as a branch workspace does, through the same
 launch, queue, ready, completion and cleanup paths. That agent's opening says
-the workspace has no branch, so it cannot push or open a PR from there.
+the workspace has no branch, and names `shoal branch create`, which gives it
+one to push and open a PR from, as [Branch
+changes](git.md#branch-changes) says.
 
 Without an agent, whoever created it runs things in it, such as a CI job, a
 reviewer, the parent's agent or the user's shell. Everything else goes through
@@ -584,6 +586,12 @@ children, holds, checkpoints and removal.
 A fork PR's head opens in one, placed as `create --no-branch` places one. Shoal
 reuses that workspace for the PR, and moves it to the PR's new head while it
 holds nothing of its own.
+
+An agent delivers a change to a fork's PR from a new PR that builds on it. Its
+branch starts at the fork's head, so it keeps the contributor's commits, and
+the fork's PR stays linked as related. Shoal never closes the fork's PR, which
+stays the contributor's. Chats have no worktree, so this does not apply to
+them.
 
 Its starting commit counts as kept on removal, since a fork's head or a local
 commit is on no remote. Commits made on top count as unsaved work. A restore

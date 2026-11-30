@@ -1,4 +1,4 @@
-//! Branch names, renaming and checkout fast-forwards.
+//! Branch names, creation, renaming and checkout fast-forwards.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
@@ -189,6 +189,17 @@ pub async fn commit_summary(repo: &Path, rev: &str) -> Result<(UnixTime, String)
         .split_once('\0')
         .context("git log printed no commit summary")?;
     Ok((UnixTime::from_seconds(time.parse()?), subject.to_owned()))
+}
+
+/// Create the local branch `name` at the detached HEAD of `worktree` and
+/// check it out there, keeping the worktree's changes; an existing branch
+/// is an error.
+pub async fn create_at_head(worktree: &Path, name: &BranchName) -> Result<String> {
+    git::run_isolated(
+        worktree,
+        &["switch", "--no-track", "--create", name.as_str()],
+    )
+    .await
 }
 
 pub async fn rename(repo: &Path, from: &BranchName, to: &BranchName) -> Result<String> {

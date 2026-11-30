@@ -138,14 +138,26 @@ Shoal suffixes only the branch names it derives, as
 [Suffixes](../reference/workspaces.md#suffixes) says. A suffix never changes
 the space's name.
 
-### Branch rename
+### Branch changes
 
 `shoal branch rename` changes a ready workspace's branch in one durable
-operation. The workspace keeps its name, path, identity, resources and links.
-An interrupted rename blocks reuse of the workspace until an explicit repair,
-or until cleanup verifies that its worktree is deleted.
-[Rename a branch](../reference/workspaces.md#rename-a-branch) says what it
+operation. `shoal branch create` gives a workspace at a commit a new branch at
+its HEAD the same way, which makes it a branch workspace. Both record the
+branch the workspace moves to before Git runs. A retry then reads the worktree
+to finish or cancel the change, instead of running Git again.
+
+The workspace keeps its name, path, identity, resources and links. An
+interrupted change blocks reuse of the workspace until an explicit repair, or
+until cleanup verifies that its worktree is deleted.
+[Rename a branch](../reference/workspaces.md#rename-a-branch) and
+[Create a branch](../reference/workspaces.md#create-a-branch) say what each
 refuses.
+
+A new branch takes a name no local or remote branch has, so its first push
+creates a branch of its own rather than joining another. A workspace at a fork
+PR's head records that its branch builds on that PR, which a new PR's default
+body names. Its assigned PRs become related in the same transaction, since
+their heads are not the new branch and their merges cannot complete its work.
 
 A branch switched outside Shoal, such as with `git switch` in the worktree,
 shows in the daemon's sweeps as a `branch_changed` event. It changes no

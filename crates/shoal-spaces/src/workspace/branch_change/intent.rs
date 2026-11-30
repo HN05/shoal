@@ -6,7 +6,10 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 use shoal_store::Write;
 
-use crate::{git, model::Workspace};
+use crate::{
+    git,
+    model::{MadeFor, StartingCommit, Workspace},
+};
 
 /// The workspace's name stays.
 pub(super) struct BranchIntent {
@@ -68,6 +71,36 @@ impl Spaces {
                      WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1) AND base_ref=?2",
                     params![repository_id, old_base, git::local_ref(&intent.branch)],
                 )?;
+                release(tx, &id)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Records the workspace at `at` as on the new branch, building on the
+    /// PR it was made for. Its assigned PRs, whose heads are not that
+    /// branch, become related, and the reservation goes, in the same
+    /// transaction. The diff still compares with the starting commit.
+    pub(super) async fn commit_creation(
+        &self,
+        workspace: &Workspace,
+        at: &StartingCommit,
+        intent: BranchIntent,
+    ) -> Result<()> {
+        let id = workspace.id.clone();
+        let builds_on = match at.made_for {
+            Some(MadeFor::Pr(number)) => Some(number),
+            Some(MadeFor::Ref(_)) | None => None,
+        };
+        let records = self.records.clone();
+        self.store
+            .write(move |tx| {
+                tx.execute(
+                    "UPDATE workspaces SET branch=?2,start_commit=NULL,made_for=NULL,builds_on=?3
+                     WHERE id=?1",
+                    params![id, intent.branch, builds_on],
+                )?;
+                records.links().relate_assigned_prs(tx, &id)?;
                 release(tx, &id)?;
                 Ok(())
             })
