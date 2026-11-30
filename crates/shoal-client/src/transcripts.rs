@@ -84,7 +84,12 @@ pub async fn follow_session<D: Daemon>(
     session: Option<AgentSessionId>,
     start: FollowStart,
 ) -> Result<SessionFollow<D>> {
-    let (responses, followed) = open(&daemon, &space, &session, &start, false).await?;
+    let mut cursor = Cursor::holding(start.from);
+    let bounded = FollowStart {
+        from: cursor.resume(),
+        tail: start.tail,
+    };
+    let (responses, followed) = open(&daemon, &space, &session, &bounded, false).await?;
     Ok(SessionFollow {
         daemon,
         // Its number may name another space by the time it follows again.
@@ -93,7 +98,7 @@ pub async fn follow_session<D: Daemon>(
         tail: start.tail,
         responses: Some(responses),
         session: followed.clone(),
-        cursor: Cursor::holding(start.from),
+        cursor,
         first: Some(followed),
     })
 }
@@ -253,8 +258,8 @@ struct Chunk {
     reset: bool,
 }
 
-/// The most a follow opened again spends of its request on where it read
-/// each file to, well within a frame.
+/// The most a follow spends of its request on where it read each file to,
+/// well within a frame.
 const RESUME_BYTES: usize = 32 << 10;
 
 /// Where a follow read each of its session's files to, and what of them
@@ -276,9 +281,9 @@ impl Cursor {
         }
     }
 
-    /// Where a follow opened again reads on from: the files read furthest,
-    /// as many as [`RESUME_BYTES`] holds; the daemon sends the others from
-    /// their start, which [`Self::take`] skips to where it read them to.
+    /// Where a follow reads on from: the files read furthest, as many as
+    /// [`RESUME_BYTES`] holds; the daemon sends the others from their
+    /// start, which [`Self::take`] skips to where it read them to.
     fn resume(&mut self) -> BTreeMap<PathBuf, ReadTo> {
         let mut read: Vec<_> = self.read.iter().collect();
         read.sort_by_key(|(_, read)| std::cmp::Reverse(read.offset));

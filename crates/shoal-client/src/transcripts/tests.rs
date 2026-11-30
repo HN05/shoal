@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use shoal_protocol::{
     protocol::{MAX_FRAME, Request, SpaceMethod},
@@ -38,6 +38,11 @@ fn following_again_after_many_files_fits_in_a_frame_and_keeps_the_furthest_read(
     let mut cursor = read(2_000);
     let from = cursor.resume();
     assert_eq!(from.get(&file(1_999)).map(|read| read.offset), Some(2_000));
+    assert_fits_in_a_frame(from);
+}
+
+/// Check that a follow from `from` fits in a frame.
+fn assert_fits_in_a_frame(from: BTreeMap<PathBuf, ReadTo>) {
     let method = SpaceMethod::FollowSession {
         space: SpaceSelector::id(&"space".into()),
         session: None,
@@ -46,6 +51,29 @@ fn following_again_after_many_files_fits_in_a_frame_and_keeps_the_furthest_read(
     };
     let request = serde_json::to_vec(&Request::new(method)).unwrap();
     assert!(request.len() < MAX_FRAME, "{} bytes", request.len());
+}
+
+#[test]
+fn a_follow_from_what_its_caller_holds_of_many_files_fits_in_a_frame() {
+    let held = (0..2_000).map(|number| {
+        let read = number as u64 + 1;
+        let read = ReadTo {
+            offset: read,
+            size: read,
+        };
+        (file(number), read)
+    });
+    let mut cursor = Cursor::holding(held.collect());
+    let from = cursor.resume();
+    let left_out = file(0);
+    assert!(!from.contains_key(&left_out));
+    assert_fits_in_a_frame(from);
+    // The daemon sends the file left out from its start, of which the
+    // caller holds the first byte.
+    assert_eq!(
+        cursor.take(&left_out, chunk(0, 3), vec![7; 3]),
+        Some((1, vec![7; 2]))
+    );
 }
 
 #[test]

@@ -73,11 +73,18 @@ A follow starts each file where its `FollowStart` says:
   read the file to and the file's length then. The follow sends the file from
   that offset. These offsets hold for the session the follow names, or else
   for the space's current one.
+- A request carries as many offsets as fit in a frame, those read furthest.
+  The follow starts each other file as if `from` left it out, and passes on
+  only the bytes past the offset the app gave.
 - With `tail`, the follow starts each other file at its last `tail` bytes,
   from the first line start among them. When they hold none, it starts at the
   start of the line they lie in. An app opening a long session shows its end
   this way.
 - Otherwise, the follow sends the file from offset 0.
+
+Under a `tail`, a file whose offset the request leaves out may start past that
+offset. Its bytes then come with an offset past what the app holds, and the app
+reads what lies between with `read_session_file`.
 
 When the tool writes a file anew, the follow sends it again from offset 0,
 marked as a reset. Shoal tells that a file was written anew only by its getting
@@ -93,11 +100,9 @@ follow does.
 
 A daemon restart does not end a follow, nor does a restart of the space's
 machine or the hub, which the daemon reports as `machine_unreachable`. The
-follow then follows again from where it read each file to. Under a `tail`, a
-file the follow then has to start again may skip bytes it did not read, and
-the app reads them with `read_session_file`. A follow and a read under a
-scope token need a scope that reaches the space, and a follow ends once its
-token is revoked.
+follow then follows again from where it read each file to. A follow and a read
+under a scope token need a scope that reaches the space, and a follow ends once
+its token is revoked.
 
 Following an agent's session and messaging it count as your
 [interaction](sleep.md#interaction) with the agent. An agent you watch and talk to from an
