@@ -113,6 +113,11 @@ subsystem. Each subsystem thus builds and tests alone. Its design file says
 what its crate holds and what it leaves to the daemon.
 [Composition](daemon.md#composition) says what the daemon keeps.
 
+### Clients
+
+Quay is Shoal's graphical and terminal client. It reaches Shoal only through
+`shoal-client` and the protocol, as any app does. [Quay](quay.md) covers it.
+
 ## Remaining work
 
 Filesystem restrictions come next. These items also remain open:
