@@ -24,6 +24,8 @@ pub enum Request {
 pub struct ApprovalCard {
     /// Such as `3.2`.
     pub number: String,
+    /// The name of the space that asks.
+    pub space: String,
     /// What approving it does, such as `open issue "Fix the cache"`.
     pub title: String,
     /// Why the space asks.
@@ -74,6 +76,20 @@ pub(crate) fn requests(model: &Model, space: &SpaceId) -> Vec<Request> {
     approvals.chain(questions).collect()
 }
 
+/// The requests the user decides whose space is gone, such as an issue
+/// proposal, which outlives the space that made it; oldest first.
+pub(crate) fn without_space(model: &Model) -> Vec<ApprovalCard> {
+    let mut requests: Vec<_> = (model.replica.approvals())
+        .filter(|request| user_decides(request, &request.space_id))
+        .filter(|request| model.replica.space(&request.space_id).is_none())
+        .collect();
+    requests.sort_by_key(|request| request.created_at);
+    requests
+        .into_iter()
+        .map(|request| approval(model, request))
+        .collect()
+}
+
 fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
     let deciding = model.writes.decision_on(request);
     let actions = match deciding {
@@ -99,6 +115,7 @@ fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
     };
     ApprovalCard {
         number: request.number.to_string(),
+        space: request.space_name().to_owned(),
         title: request.subject(),
         reason: request.reason.clone(),
         body: proposed_body(request),

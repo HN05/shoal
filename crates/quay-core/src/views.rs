@@ -60,6 +60,9 @@ pub struct Screen {
     /// Settings, while they are open.
     pub settings: Option<settings::SettingsView>,
     pub notices: Vec<NoticeView>,
+    /// The approval requests the user decides whose space is gone, such as
+    /// issue proposals, which outlive their space; no thread shows them.
+    pub requests_without_space: Vec<thread::ApprovalCard>,
 }
 
 /// What the middle of the screen shows.
@@ -90,6 +93,7 @@ impl Model {
             palette: palette::palette(self),
             settings: settings::settings(self),
             notices: notices(self),
+            requests_without_space: thread::without_space(self),
         }
     }
 }

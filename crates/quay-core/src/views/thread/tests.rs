@@ -221,3 +221,21 @@ fn an_approval_says_what_approving_it_does() {
     assert_eq!(card.body.as_deref(), Some("Login fails on Safari."));
     assert_eq!(card.warnings, ["No type label"]);
 }
+
+#[test]
+fn a_proposal_outlives_its_space_on_the_screen() {
+    let proposal = Record::Approval(Box::new(issue_proposal("w1", 1, 3)));
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0)), proposal.clone()]);
+    assert!(model.screen().requests_without_space.is_empty());
+    let removed =
+        shoal_protocol::subscriptions::Update::Removed(space(workspace("w1", 1, "fix", 0)).key());
+    model.update(Msg::Records {
+        source: crate::replica::Source::local(),
+        update: removed,
+        at: crate::fixtures::at(NOW),
+    });
+    let orphaned = model.screen().requests_without_space;
+    let titles: Vec<_> = orphaned.iter().map(|card| card.title.as_str()).collect();
+    assert_eq!(titles, ["open issue \"Fix login\""]);
+    assert_eq!(orphaned[0].actions.len(), 2);
+}

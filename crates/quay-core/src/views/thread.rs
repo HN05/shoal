@@ -5,6 +5,7 @@ mod requests;
 mod timeline;
 
 pub use plan::{PlanCard, PlanStep, StepState};
+pub(crate) use requests::without_space;
 pub use requests::{ApprovalCard, QuestionCard, Request};
 pub use timeline::{Author, TimelineItem};
 

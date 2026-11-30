@@ -82,7 +82,9 @@ offers what a space has, such as a diff for a space with a worktree, rather
 than asking its kind. The sidebar lists workspaces and chats together,
 nests each space below its parent, and orders siblings by their latest
 activity. A filter lists matching threads flat. A setting hides done
-threads; the selected thread always shows.
+threads; the selected thread always shows. An issue proposal outlives the
+space that made it, so the screen lists the requests the user decides whose
+space is gone apart from any thread.
 
 A thread's status is the first that holds of: a pending approval the user
 decides, a thread or agent waiting for the user, failure, a blocker, work
