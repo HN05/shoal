@@ -80,6 +80,7 @@ fn a_viewer_s_terminal_is_written_beside_its_session() {
     let viewer = Viewer {
         session: Some("shoal-7".into()),
         again: None,
+        started: None,
         terminal: Terminal {
             size: Some(TerminalSize {
                 rows: 24,
@@ -98,5 +99,29 @@ fn a_viewer_s_terminal_is_written_beside_its_session() {
             "term": "xterm-ghostty",
         })
     );
+    assert_eq!(serde_json::from_value::<Viewer>(json).unwrap(), viewer);
+}
+
+#[test]
+fn a_viewer_that_follows_a_start_carries_the_entry_it_follows() {
+    let entry: crate::model::QueueEntry = serde_json::from_value(serde_json::json!({
+        "id": "q1",
+        "kind": "launch",
+        "repository_id": "repo",
+        "name": "ui",
+        "agent": "claude",
+        "issue_title": null,
+        "state": "starting",
+        "position": null,
+        "created_at": 0,
+        "space_id": "ui",
+    }))
+    .unwrap();
+    let viewer = Viewer {
+        started: Some(Box::new(entry)),
+        ..Viewer::default()
+    };
+    let json = serde_json::to_value(&viewer).unwrap();
+    assert_eq!(json["started"]["id"], "q1");
     assert_eq!(serde_json::from_value::<Viewer>(json).unwrap(), viewer);
 }

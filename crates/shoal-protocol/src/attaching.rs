@@ -29,6 +29,11 @@ pub struct Viewer {
     /// connection, without waking or restoring the agent a second time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<Origin>,
+    /// The queue entry whose start the attach follows: it attaches to the
+    /// session of that entry's agent once it runs, and fails with the start
+    /// as `queue start --attach` does on the entry's machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started: Option<Box<crate::model::QueueEntry>>,
     #[serde(flatten)]
     pub terminal: Terminal,
 }

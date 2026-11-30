@@ -37,11 +37,7 @@ pub(super) async fn attach<C: Prints<QueueEntry>>(
     target: Option<SpaceSelector>,
     session: Option<String>,
 ) -> Result<i32> {
-    ensure!(
-        !crate::process::scoped::inherits_scope(&ctx.paths.state),
-        "attach to sessions outside scoped executions"
-    );
-    ensure!(ctx.on_terminal(), "attach requires a terminal");
+    require_attachable(ctx)?;
     let target = match resolve(ctx, target).await? {
         Chosen::Here(target) => target,
         Chosen::Elsewhere { space, machine } => {
@@ -56,6 +52,34 @@ pub(super) async fn attach<C: Prints<QueueEntry>>(
         shoal_workers::history::record_attach(&ctx.paths, &id).await;
     }
     Ok(0)
+}
+
+/// Refuse an attach from a scoped execution, or without a terminal.
+fn require_attachable(ctx: &Context) -> Result<()> {
+    ensure!(
+        !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        "attach to sessions outside scoped executions"
+    );
+    ensure!(ctx.on_terminal(), "attach requires a terminal");
+    Ok(())
+}
+
+/// Attach to the session of the agent the start of `entry`, in the space
+/// `space` that `machine` runs, starts, once it runs there; that machine
+/// waits for it as `queue start --attach` waits here.
+pub(in crate::cli::commands) async fn attach_started_entry(
+    ctx: &Context,
+    space: SpaceId,
+    machine: &str,
+    entry: QueueEntry,
+) -> Result<i32> {
+    require_attachable(ctx)?;
+    let viewed = Viewed::started(space.clone(), entry).await;
+    let ended = viewer::view(ctx, viewed, machine).await?;
+    if ended.open {
+        shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
+    }
+    Ok(ended.code)
 }
 
 /// Remembered for `attach -` once its session was shown and still runs there.

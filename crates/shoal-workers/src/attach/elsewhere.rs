@@ -20,6 +20,9 @@ use crate::{
 /// Reports to the descriptor `report` the session it chose, then whether
 /// that session still runs once the viewer left it.
 ///
+/// A viewer that follows a queue entry's start waits for that entry's agent
+/// here, as `queue start --attach` does on this machine.
+///
 /// A session that ends as its agent moves to a new place gives way to the
 /// agent's next, which is reported as chosen in turn. Attaching again after
 /// a lost connection finds the session at the place it names, without
@@ -37,9 +40,12 @@ pub async fn for_viewer(
     let target = Target::by_id(paths, space).await?;
     super::report_attach(paths, &target).await?;
     let steps = Steps { paths, attaching };
-    let (mut target, mut session) = match &viewer.again {
-        Some(place) => super::sessions::session_again(paths, target, place).await?,
-        None => (steps.awake_session(target, viewer.session.clone(), Some(&machine))).await?,
+    let (mut target, mut session) = match (&viewer.again, &viewer.started) {
+        (Some(place), _) => super::sessions::session_again(paths, target, place).await?,
+        (None, Some(entry)) => steps.started_session(entry, Some(&machine)).await?,
+        (None, None) => {
+            (steps.awake_session(target, viewer.session.clone(), Some(&machine))).await?
+        }
     };
     let open = loop {
         if show_chosen(&mut report, &target, &session, &viewer, &machine).await? {

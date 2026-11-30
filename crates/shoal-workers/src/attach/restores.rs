@@ -8,6 +8,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 
 use super::{Attaching, Target, sessions::Steps};
+use crate::terminal::Session;
 use crate::{
     client::{connection::CommandPaths, queue},
     model::QueueEntry,
@@ -38,6 +39,19 @@ impl<A: Attaching> Steps<'_, A> {
         let restores =
             |entry: &QueueEntry| entry.kind == QueueKind::Restore && entry.space() == Some(space);
         self.resume_queued(restores, None).await
+    }
+
+    /// The session the agent the start of `entry` started runs in, once it
+    /// runs there, as `queue start --attach` attaches to it, for a viewer
+    /// on `machine` when another machine's.
+    pub(super) async fn started_session(
+        &self,
+        entry: &QueueEntry,
+        machine: Option<&str>,
+    ) -> Result<(Target, Session)> {
+        let (workspace, session) = entry_session(self.paths, entry, None).await?;
+        let target = Target::by_id(self.paths, workspace).await?;
+        self.awake_session(target, Some(session), machine).await
     }
 
     /// Wait until the agent a launch is starting in the space `space` runs

@@ -27,6 +27,7 @@ use crate::{
         attaching::{Keys, Screen},
         connection::{self, CommandPaths},
     },
+    model::QueueEntry,
 };
 
 /// The first wait before attaching again after a dropped link, which
@@ -52,6 +53,19 @@ impl Viewed {
         let viewer = Viewer {
             session,
             again: None,
+            started: None,
+            terminal: this_terminal().await,
+        };
+        Self::Session { space, viewer }
+    }
+
+    /// The session of the agent the start of `entry`, in the space `space`,
+    /// starts, once it runs there.
+    pub(in crate::cli::commands) async fn started(space: SpaceId, entry: QueueEntry) -> Self {
+        let viewer = Viewer {
+            session: None,
+            again: None,
+            started: Some(Box::new(entry)),
             terminal: this_terminal().await,
         };
         Self::Session { space, viewer }
@@ -90,6 +104,10 @@ impl Viewed {
         match self {
             Self::Session { viewer, .. } => {
                 let Some(session) = &reported.chosen else {
+                    // Following the start again finds the same agent.
+                    if let Some(entry) = &viewer.started {
+                        return Ok(entry.name.to_string());
+                    }
                     bail!("lost the connection to machine {machine} before it chose a session");
                 };
                 viewer.again = Some(session.place.clone());
