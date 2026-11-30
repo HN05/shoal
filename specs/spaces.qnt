@@ -123,10 +123,10 @@ module spaces {
     removal: str -> (str -> Removal),
     // Whether the destination of the space's recorded move imported it.
     delivered: str -> bool,
-    // Whether the space's recorded move stopped its agent, which a move
-    // that took nothing restores (`stopped_since` leaves out what was saved
-    // before it).
-    stoppedByMove: str -> bool,
+    // Whether the space's agent had a saved record when its recorded move
+    // started (`saved_before`), which a move that takes nothing leaves as it
+    // is; it restores only records saved since (`stopped_since`).
+    savedBeforeMove: str -> bool,
     // A space restored at the top level because its parent was gone.
     detached: str -> bool,
     // Whether a restore or an import that reopened the space resumes its
@@ -280,7 +280,7 @@ module spaces {
     closedByRemoval: SPACES.mapBy(s => false),
     removal: MACHINES.mapBy(m => SPACES.mapBy(s => NotRemoving)),
     delivered: SPACES.mapBy(s => false),
-    stoppedByMove: SPACES.mapBy(s => false),
+    savedBeforeMove: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
   }
@@ -534,7 +534,7 @@ module spaces {
     st' = { ...st,
       presence: setPresence(src, s, Moving(dst)),
       delivered: st.delivered.set(s, false),
-      stoppedByMove: st.stoppedByMove.set(s, false),
+      savedBeforeMove: st.savedBeforeMove.set(s, not(runs(agentOf(s)))),
     },
   }
 
@@ -550,9 +550,8 @@ module spaces {
     not(isLaunch(agentOf(s))),
   }
 
-  // Only a running agent's record is saved by this move. An asleep agent,
-  // or one whose restore waits or starts, keeps the record saved before
-  // the move, which `stopped_since` leaves out, so it stays stopped.
+  // A running agent's record is saved by this stop. An asleep agent, or one
+  // whose restore waits or starts, keeps the record it had, stopped.
   pure def cancelledRestore(a: Agent): Agent = match a {
     | RestoreQueued(c) => if (c == LastSession) Stopped(UserStop) else Stopped(MovedAway)
     | RestoreStarting(c) => if (c == LastSession) Stopped(UserStop) else Stopped(MovedAway)
@@ -564,7 +563,6 @@ module spaces {
     mayStopForMove(src, s),
     st' = { ...st,
       agent: setAgent(s, if (runs(agentOf(s))) Stopped(MovedAway) else cancelledRestore(agentOf(s))),
-      stoppedByMove: st.stoppedByMove.set(s, runs(agentOf(s))),
     },
   }
 
@@ -609,15 +607,14 @@ module spaces {
   }
 
   // A move of which nothing arrived reopens the space where it was, and
-  // queues the restores of the agents the move stopped (`stays_here`).
+  // queues the restores of the stopped agents whose records were saved
+  // since it started (`stays_here`, `stopped_since`).
   action moveAborts(s: str, src: str): bool = all {
     isMoving(at(src, s)),
     not(st.delivered.get(s)),
-    val restored = if (st.stoppedByMove.get(s)) queueSaved(s, RestoreQueued(ByDaemon)) else st
-    st' = { ...restored,
-      presence: setPresence(src, s, Ready),
-      stoppedByMove: st.stoppedByMove.set(s, false),
-    },
+    val savedSince = isStopped(agentOf(s)) and not(st.savedBeforeMove.get(s))
+    val restored = if (savedSince) queueSaved(s, resumed(agentOf(s))) else st
+    st' = { ...restored, presence: setPresence(src, s, Ready) },
   }
 
   // ---- Agent
@@ -1560,5 +1557,15 @@ module spaces {
       .then(moveStarts("solo", "m1", "m2"))
       .then(moveStopsAgent("m1", "solo"))
       .then(moveAborts("solo", "m1"))
-      .expect(agentOf("solo") == Stopped(UserStop) and not(st.stoppedByMove.get("solo")))
+      .expect(agentOf("solo") == Stopped(UserStop) and st.savedBeforeMove.get("solo"))
+
+  // A record saved after the move started, as by a protection stop while
+  // it runs, is one the move restores when it takes nothing.
+  run abortedMoveRestoresARecordSavedSinceItStartedTest =
+    init.then(soloRuns)
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(stopsFromOutside("solo", Protection))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(moveAborts("solo", "m1"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
 }
