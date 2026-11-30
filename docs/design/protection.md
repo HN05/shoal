@@ -228,6 +228,11 @@ Protection and admission count the limit as the machine's memory, and read the
 slice's own stall. Shoal thus warns and stops work before the kernel throttles
 it.
 
+Where the slice's `MemoryHigh` sits below the limit, as one another Shoal set
+before the daemon corrects it, they count that cap as the machine's memory
+instead. The kernel throttles the work from there, so the work's own reading
+names the stall it causes.
+
 The slice's memory is its working set: what its processes hold, what they
 swapped out and their active page cache. The kernel's `MemoryHigh` counts all
 page cache, so leaving all of it out would let work fill the slice far past

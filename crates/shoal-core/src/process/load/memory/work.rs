@@ -30,8 +30,20 @@ impl WorkLimit {
     /// The work's memory against the limit, and its stall where the kernel
     /// reports it.
     pub(super) fn read(self) -> Result<(Memory, Option<Stall>)> {
-        let (used, stall) = self.used(slice()?)?;
-        Ok((self.against(used), stall))
+        let slice = slice()?;
+        let (used, stall) = self.used(slice)?;
+        Ok((self.within(slice).against(used), stall))
+    }
+
+    /// The limit, lowered to where the kernel throttles `slice`, the work
+    /// slice's reading, where that is lower, as under a cap another Shoal
+    /// left: the work stalls from there whatever the limit says.
+    fn within(self, slice: Option<Slice>) -> Self {
+        let throttled = slice.map_or(u64::MAX, |slice| slice.throttled_above);
+        Self {
+            limit: self.limit.min(throttled),
+            ..self
+        }
     }
 
     /// The bytes work uses, and its stall, beside `slice`, the work slice's
@@ -59,11 +71,13 @@ impl WorkLimit {
     }
 }
 
-/// What the work slice holds, and how long its tasks stall.
+/// What the work slice holds, how long its tasks stall, and above what the
+/// kernel throttles them, `u64::MAX` where it never does.
 #[derive(Clone, Copy)]
 struct Slice {
     used: u64,
     stall: Option<Stall>,
+    throttled_above: u64,
 }
 
 /// The work slice's reading; `None` before it exists.
@@ -77,9 +91,11 @@ fn slice() -> Result<Option<Slice>> {
     let Some(used) = used else {
         return Ok(None);
     };
+    let high = crate::process::control_group::memory_high(&group)?;
     Ok(Some(Slice {
         used,
         stall: super::read_stall(&group.join("memory.pressure"))?,
+        throttled_above: high.unwrap_or(u64::MAX),
     }))
 }
 

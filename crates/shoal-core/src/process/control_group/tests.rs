@@ -36,3 +36,14 @@ fn a_group_reads_its_kills_until_it_is_gone() {
     assert_eq!(oom_kills(&gone).unwrap(), None);
     assert_eq!(working_set(&gone).unwrap(), None);
 }
+
+#[test]
+fn a_group_reads_where_the_kernel_throttles_it() {
+    let group = tempfile::tempdir().unwrap();
+    let high = group.path().join("memory.high");
+    std::fs::write(&high, "1610612736\n").unwrap();
+    assert_eq!(memory_high(group.path()).unwrap(), Some(1610612736));
+    std::fs::write(&high, "max\n").unwrap();
+    assert_eq!(memory_high(group.path()).unwrap(), Some(u64::MAX));
+    assert_eq!(memory_high(&group.path().join("gone.scope")).unwrap(), None);
+}

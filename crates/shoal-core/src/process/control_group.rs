@@ -28,6 +28,18 @@ pub fn oom_kills(group: &Path) -> Result<Option<u64>> {
     field(&events, "oom_kill").map(Some)
 }
 
+/// The memory above which the kernel throttles the control group `group`
+/// and reclaims its memory, `u64::MAX` for a group it never throttles.
+pub fn memory_high(group: &Path) -> Result<Option<u64>> {
+    let Some(high) = read(group, "memory.high")? else {
+        return Ok(None);
+    };
+    match high.trim() {
+        "max" => Ok(Some(u64::MAX)),
+        _ => number(&high).map(Some),
+    }
+}
+
 /// The file `name` of the control group `group`, `None` once it is gone.
 fn read(group: &Path, name: &str) -> Result<Option<String>> {
     let path = group.join(name);
