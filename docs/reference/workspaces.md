@@ -2,7 +2,7 @@
 
 This file says how `shoal start` opens workspaces from links and branches, how
 commands select a space, and what `list`, `inbox`, `status`, `rename`,
-`branch rename`, `adopt` and `branch base` do.
+`branch rename`, `branch create`, `adopt` and `branch base` do.
 
 ```sh
 shoal start my-project --branch fix-login
@@ -17,6 +17,7 @@ shoal status resource devices            # The workspaces that hold a devices le
 shoal rename 3 "Login retries"           # Name the space in lists and tabs
 shoal rename --request 3                 # Ask its agent to choose the name
 shoal branch rename 3 fix/login          # Rename its branch; its name stays
+shoal branch create 7 fix/pr-12          # Give a workspace at a commit a branch
 shoal adopt ../existing-worktree         # Take ownership of a linked worktree
 shoal branch base set feature-a          # Record the workspace this one builds on
 ```
@@ -568,6 +569,31 @@ runs again. That run first finishes the interrupted rename when Git completed
 it, or cancels it when the branch is unchanged, then renames to the branch it
 is given. Normal cleanup still removes such a workspace once its worktree is
 confirmed deleted.
+
+## Create a branch
+
+`shoal branch create [WORKSPACE] BRANCH` gives a ready
+[workspace at a commit](create.md#workspaces-at-a-commit) a new branch of the
+repository at its HEAD, and checks it out there. The workspace becomes a branch
+workspace that pushes and opens PRs like any other. It keeps its name, worktree
+path, `{workspace}`, links, agent, resources and uncommitted files. Its diff
+still compares with where it started.
+
+The branch must be a name no local branch, remote's branch or other workspace
+of the repository has; the creation picks no suffix. It refuses a workspace
+that has a branch and a reserved name. A scoped caller gives its own workspace
+a branch while no other execution is recorded there, as a rename does.
+
+For a fork PR's workspace, the branch starts at the fork's head with any
+commits made on top, so it keeps the contributor's commits. The workspace
+records that its branch builds on the fork's PR, and `pr open`'s default body
+says `Builds on #<number>`. The fork's PR stays linked, as `related` instead of
+`assigned`, so its merge or closing no longer decides the workspace's cleanup.
+Shoal never closes it.
+
+An interrupted creation leaves the workspace failed until `shoal branch create`
+runs again with the same branch. That run finishes the creation when Git
+completed it, or cancels it while the worktree is still at a detached HEAD.
 
 ## Adopting a worktree
 

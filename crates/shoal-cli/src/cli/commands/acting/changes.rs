@@ -5,7 +5,9 @@ use crate::cli::{
         changes::{BranchCommand, ChangesCommand, IssueCommand, PrCommand},
         ci::CiCommand,
     },
-    commands::{base, branch_rename, conflicts, diff, items, merge, review, unmerge},
+    commands::{
+        base, branch_create, branch_rename, conflicts, diff, items, merge, review, unmerge,
+    },
     ui::Acting,
 };
 
@@ -29,6 +31,7 @@ pub(super) fn acting(command: &ChangesCommand) -> Option<Acting> {
 fn branch(command: &BranchCommand) -> Option<Acting> {
     match command {
         BranchCommand::Rename(_) => Some(branch_rename::renaming()),
+        BranchCommand::Create(_) => Some(branch_create::creating()),
         BranchCommand::Base(BranchBaseArgs { command, .. }) => Some(base::basing(command.as_ref())),
         // The forge's branches are listed and deleted in a space's context.
         BranchCommand::Ls(_) | BranchCommand::Delete(_) => None,

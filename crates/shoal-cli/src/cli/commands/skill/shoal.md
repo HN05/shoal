@@ -155,7 +155,8 @@ it. Its issue and PR activity reaches its parent's agent, each update naming
 the child.
 
 `--no-branch` makes a workspace at a commit, with no branch or PR. An agent
-started there with `shoal start --in` cannot push.
+started there with `shoal start --in` cannot push until `shoal branch create`
+gives it a branch.
 
 `--copy` gives the child your committed, uncommitted, untracked and ignored
 files. `--checkpoint <number>` gives it one of your checkpoints' files
@@ -986,6 +987,7 @@ your own space.
 shoal repo sync
 shoal conflicts [<branch>]
 shoal branch base [set <workspace>]
+shoal branch create <name>
 shoal branch ls [--merged | --unmerged] [-r REPO]
 shoal branch delete <branch>... [--force] [-r REPO]
 shoal refresh [<workspace>]
@@ -1019,6 +1021,11 @@ watch reports a `merge_conflict` when the check newly fails, until the space
 is done.
 
 `branch base set` records that a workspace builds on another's branch.
+
+`branch create` gives a workspace at a commit, such as a fork PR's, a new
+branch at its HEAD that no local or remote branch has, so it can push and open
+a PR. A fork PR's branch keeps the fork's commits, the new PR's default body
+says `Builds on #<number>`, and the fork's PR stays linked as related.
 
 `branch ls` lists the forge's branches of the space's repository, or of the
 one `--repo` names. Each row says whether the default branch has the branch's

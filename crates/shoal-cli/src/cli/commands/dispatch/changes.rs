@@ -3,8 +3,8 @@ use anyhow::Result;
 use crate::cli::{
     args::changes::{BranchCommand, ChangesCommand},
     commands::{
-        base, branch_rename, changes, ci, conflicts, diff, forge_branches, items, merge, review,
-        unmerge,
+        base, branch_create, branch_rename, changes, ci, conflicts, diff, forge_branches, items,
+        merge, review, unmerge,
     },
     context::Context,
 };
@@ -35,6 +35,9 @@ async fn branch(ctx: Context, command: BranchCommand) -> Result<i32> {
     match command {
         BranchCommand::Rename(args) => {
             branch_rename::rename_branch(&ctx.typed(&args), args.workspace, args.branch).await
+        }
+        BranchCommand::Create(args) => {
+            branch_create::create_branch(&ctx.typed(&args), args.workspace, args.branch).await
         }
         BranchCommand::Base(args) => base::run(ctx, args).await,
         BranchCommand::Ls(args) => {

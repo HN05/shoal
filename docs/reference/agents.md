@@ -652,8 +652,8 @@ the rebased branch with `git push --force-with-lease`. Auto mode still judges
 every command, other pushes included.
 
 A workspace at a commit has no branch and gets no entry, and neither does a
-chat. A branch renamed while the agent runs keeps its old name in the entry
-until the agent's next launch.
+chat. A branch renamed or created while the agent runs reaches the entry at
+the agent's next launch.
 
 ### Trusted directories
 

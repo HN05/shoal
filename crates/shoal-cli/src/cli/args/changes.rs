@@ -19,6 +19,11 @@ pub enum BranchCommand {
     /// worktree directory.
     #[command(allow_missing_positional = true)]
     Rename(BranchRenameArgs),
+    /// Give a workspace at a commit, such as a fork PR's, a new branch of
+    /// the repository at its HEAD, so it can push and open a PR; the
+    /// workspace keeps its name, worktree, links and agent.
+    #[command(allow_missing_positional = true)]
+    Create(BranchCreateArgs),
     /// Show, set or clear the workspace a stacked workspace builds on.
     #[command(args_conflicts_with_subcommands = true)]
     Base(BranchBaseArgs),
@@ -38,6 +43,13 @@ pub enum BranchCommand {
 pub struct BranchRenameArgs {
     pub workspace: Option<SpaceSelector>,
     /// New literal Git branch name.
+    pub branch: String,
+}
+
+#[derive(Debug, Args)]
+pub struct BranchCreateArgs {
+    pub workspace: Option<SpaceSelector>,
+    /// Literal Git branch name, which no local or remote branch has.
     pub branch: String,
 }
 

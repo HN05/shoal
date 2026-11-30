@@ -62,6 +62,11 @@ pub fn rename_branch(workspace: SpaceSelector, branch: String) -> Prepared<Works
     Prepared::new(WorkspaceMethod::RenameBranch { workspace, branch })
 }
 
+/// Give `workspace`, at a commit, the new branch `branch` at its HEAD.
+pub fn create_branch(workspace: SpaceSelector, branch: String) -> Prepared<Workspace> {
+    Prepared::new(WorkspaceMethod::CreateBranch { workspace, branch })
+}
+
 /// Build `workspace` on the workspace `base`, or on the default branch
 /// without one.
 pub fn set_base(workspace: SpaceSelector, base: Option<String>) -> Prepared<Workspace> {

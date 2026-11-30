@@ -332,6 +332,7 @@ shoal alert list                    # Problems the daemon found when it started 
 shoal stop 3                        # Stop survivors; asks before forgetting an unprovable execution
 shoal setup 3 --skip                # Accept a failed setup
 shoal branch rename 3 topic         # Finish an interrupted rename, then rename
+shoal branch create 7 topic         # Finish an interrupted branch creation
 shoal adopt <path>                  # Reclaim a worktree at its recorded path after checking it
 ```
 
