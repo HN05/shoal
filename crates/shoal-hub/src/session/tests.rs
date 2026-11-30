@@ -54,9 +54,15 @@ async fn a_call_its_caller_gives_up_on_waits_for_no_reply() {
 
 /// A request that `caller` forwards, for the space `space` when given.
 fn forwarded(caller: Vouched, space: Option<&str>) -> Call {
+    forwarded_method(caller, space, serde_json::json!("list_spaces"))
+}
+
+/// The request `method` that `caller` forwards, for the space `space` when
+/// given.
+fn forwarded_method(caller: Vouched, space: Option<&str>, method: serde_json::Value) -> Call {
     let request = Forwarded {
         caller,
-        method: serde_json::json!("list_spaces"),
+        method,
         summary: "list".into(),
         space: space.map(SpaceId::from),
         unheard: false,
@@ -93,6 +99,16 @@ fn an_answer_to_a_request_that_names_no_space_acts_for_its_caller() {
 
     assert_eq!(scoped.space, Some(SpaceId::from("caller")));
     assert_eq!(user.space, None);
+}
+
+#[test]
+fn an_answer_to_the_users_request_acts_for_the_space_its_method_names() {
+    let method = serde_json::json!({"progress": {"space": "named"}});
+    let call = forwarded_method(Vouched::User, None, method);
+
+    let (unit, _) = super::answer_unit(&call);
+
+    assert_eq!(unit.space, Some(SpaceId::from("named")));
 }
 
 #[test]

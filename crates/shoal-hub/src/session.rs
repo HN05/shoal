@@ -301,7 +301,7 @@ where
 fn answer_unit(call: &Call) -> (Unit, Option<profile::Span>) {
     let name = call.name();
     let span = profile::span("answer", || name.clone());
-    let unit = Unit::new(UnitKind::Answer, name).acting_for(call.acts_for().cloned());
+    let unit = Unit::new(UnitKind::Answer, name).acting_for(call.acts_for());
     (unit, span)
 }
 

@@ -84,14 +84,25 @@ pub struct Forwarded {
 }
 
 impl Forwarded {
-    /// The space it acts for: the space its machine was chosen by, else its
-    /// caller's, none for the user's.
-    pub fn acts_for(&self) -> Option<&SpaceId> {
+    /// The space it acts for: the space its machine was chosen by, else the
+    /// one its method names by ID, else its caller's; none for the user's
+    /// request that names none.
+    pub fn acts_for(&self) -> Option<SpaceId> {
         let caller = match &self.caller {
             Vouched::Space(vouched) => Some(&vouched.space),
             Vouched::User => None,
         };
-        self.space.as_ref().or(caller)
+        (self.space.clone())
+            .or_else(|| self.named_space())
+            .or_else(|| caller.cloned())
+    }
+
+    /// The space its method names by ID, read from the method as sent.
+    fn named_space(&self) -> Option<SpaceId> {
+        match crate::protocol::Method::deserialize(&self.method).ok()? {
+            crate::protocol::Method::Operation(operation) => operation.named_space().cloned(),
+            _ => None,
+        }
     }
 }
 

@@ -622,7 +622,7 @@ impl Call {
     /// request it forwards, or the space an event is told above or a held
     /// request came from. A call about several spaces, or none, acts for
     /// none.
-    pub fn acts_for(&self) -> Option<&SpaceId> {
+    pub fn acts_for(&self) -> Option<SpaceId> {
         match self {
             Self::Keep { space, .. }
             | Self::Kept { space }
@@ -632,15 +632,15 @@ impl Call {
             | Self::Continue { space, .. }
             | Self::Owner { space }
             | Self::Claim { space, .. }
-            | Self::Settle { space, .. } => Some(space),
+            | Self::Settle { space, .. } => Some(space.clone()),
             Self::Forward { request, .. }
             | Self::Route { request, .. }
             | Self::RouteStream { request, .. }
             | Self::Serve { request }
             | Self::Stream { request, .. }
             | Self::ServeStream { request, .. } => request.acts_for(),
-            Self::Tell { told } => Some(&told.above),
-            Self::Expired { expired } => expired.from.as_ref(),
+            Self::Tell { told } => Some(told.above.clone()),
+            Self::Expired { expired } => expired.from.clone(),
             Self::Pair
             | Self::Members
             | Self::Revoke { .. }

@@ -1,6 +1,8 @@
 //! Which requests a daemon forwards through the hub when the space they act
 //! on belongs to another machine. Every request kind decides it, with no
 //! default.
+use shoal_ids::space_ids::SpaceId;
+
 use crate::{
     approvals::ApprovalRequest, hub::directory::Keeps, item_numbers::ItemNumber,
     space_names::SpaceSelector, threads::ThreadNumber,
@@ -319,6 +321,17 @@ impl Operation {
             Self::Hub(method) => method.forwarding(),
             Self::App(method) => method.forwarding(),
             Self::Machine(method) => method.forwarding(),
+        }
+    }
+
+    /// The space the request acts on, when it names it by ID.
+    pub fn named_space(&self) -> Option<&SpaceId> {
+        match self.target()? {
+            Target::Space(space)
+            | Target::Files(space)
+            | Target::Removable(space)
+            | Target::Acting(space) => space.given_id(),
+            Target::Item(_) => None,
         }
     }
 

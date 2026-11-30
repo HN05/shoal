@@ -2,7 +2,7 @@
 //! acts for.
 use shoal_daemon_base::slow_record::{self, Counted, Unit};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{protocol::Target, scope_tokens::ScopeToken, slow_units::UnitKind};
+use shoal_protocol::{scope_tokens::ScopeToken, slow_units::UnitKind};
 
 use super::{Manager, scope::Caller};
 use crate::protocol::{ExecutionMethod, Method, Operation, Request};
@@ -55,15 +55,7 @@ pub(super) async fn attribute_refused(
 /// The space `operation` acts for: the space it names by ID, else its
 /// caller's own, none for the user's request that names none by ID.
 pub(super) fn acted_for(operation: &Operation, caller: Option<&Caller>) -> Option<SpaceId> {
-    let named = match operation.target() {
-        Some(
-            Target::Space(space)
-            | Target::Files(space)
-            | Target::Removable(space)
-            | Target::Acting(space),
-        ) => space.given_id().cloned(),
-        Some(Target::Item(_)) | None => None,
-    };
+    let named = operation.named_space().cloned();
     named.or_else(|| caller.map(|caller| caller.space_id.clone()))
 }
 
