@@ -37,7 +37,9 @@ FROM docker.io/library/rust:${RUST}-trixie
 # deps.yml and the Zig download below; xz-utils unpacks it. pkg-config and
 # libssl-dev build cargo-outdated, which links the cargo crate. tini reaps
 # orphans as the job container's first process (see below).
+# The wasm32 target serves ci.yml's check that agent-sessions builds for it.
 RUN rustup component add rustfmt clippy \
+ && rustup target add wasm32-unknown-unknown \
  && apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
       git \

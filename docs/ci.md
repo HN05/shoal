@@ -14,7 +14,8 @@ three jobs:
   runs the identity module's tests there when a PR changes them, the
   dependencies or the workflow, and the binary's tests when it changes the
   binary, the dependencies or the workflow.
-- `crates` checks that each crate builds alone.
+- `crates` checks that each crate builds alone, and that `agent-sessions`
+  builds for `wasm32-unknown-unknown`.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs
 under `specs/`, as [space states](design/states.md#the-spec) describes, on the

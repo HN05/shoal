@@ -365,7 +365,7 @@ jobs:
       # shell; the tracked files are touched as in the musl job. Every crate
       # outside PRs and for a PR whose base the checkout lacks, else each
       # crate the PR can affect.
-      - name: cargo check of each crate alone (holding a /ci-target slot)
+      - name: cargo check of each crate alone, and of agent-sessions for wasm32 (holding a /ci-target slot)
         shell: bash
         run: |
           set -euo pipefail
@@ -387,6 +387,12 @@ jobs:
             for package in $packages; do
               cargo check --locked -p "$package"
             done
+          fi
+          # Apps run agent-sessions in a browser. The image carries the
+          # target, so adding it does nothing there.
+          if [ "$packages" = all ] || grep -qx agent-sessions <<< "$packages"; then
+            rustup target add wasm32-unknown-unknown
+            cargo check --locked -p agent-sessions --target wasm32-unknown-unknown
           fi
 
   # specs/ models Shoal's state in Quint (docs/design/states.md). The job is
