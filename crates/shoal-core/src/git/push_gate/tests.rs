@@ -249,3 +249,27 @@ async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
         ["git@forge.test:someone/app.git"]
     );
 }
+
+#[test]
+fn a_push_lists_the_refs_where_the_users_push_rewrite_sends_it() {
+    let rewrites = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+        (pairs.iter())
+            .map(|(base, prefix)| ((*base).to_owned(), (*prefix).to_owned()))
+            .collect()
+    };
+    let url = "https://forge/team/app.git";
+    assert_eq!(push_destination(&[], url), url);
+    let longest = rewrites(&[
+        ("git@forge:", "https://forge/"),
+        ("git@writer:", "https://forge/team/"),
+    ]);
+    assert_eq!(push_destination(&longest, url), "git@writer:app.git");
+    // Of equally long prefixes, the base Git meets first wins, wherever its
+    // prefix appears.
+    let tied = rewrites(&[
+        ("git@first:", "https://forge/unused/"),
+        ("git@second:", "https://forge/"),
+        ("git@first:", "https://forge/"),
+    ]);
+    assert_eq!(push_destination(&tied, url), "git@first:team/app.git");
+}

@@ -102,25 +102,32 @@ pub(crate) async fn remote_urls(repo: &Path) -> Result<RemoteUrls> {
 
 async fn remote_urls_from_git(repo: &Path) -> Result<RemoteUrls> {
     let listed = run(repo, &["config", "--null", "--list"]).await?;
-    let mut urls = RemoteUrls::default();
-    for entry in listed.split('\0') {
-        let Some((key, value)) = entry.split_once('\n') else {
-            continue;
-        };
-        if let Some((_, variable)) = key
-            .strip_prefix("remote.")
-            .and_then(|rest| rest.rsplit_once('.'))
-        {
-            urls.add(variable, value);
+    Ok(RemoteUrls::listed(&listed))
+}
+
+impl RemoteUrls {
+    /// Those `git config --null --list` printed as `listed`.
+    pub(crate) fn listed(listed: &str) -> Self {
+        let mut urls = Self::default();
+        for entry in listed.split('\0') {
+            let Some((key, value)) = entry.split_once('\n') else {
+                continue;
+            };
+            if let Some((_, variable)) = key
+                .strip_prefix("remote.")
+                .and_then(|rest| rest.rsplit_once('.'))
+            {
+                urls.add(variable, value);
+            }
+            if let Some((base, variable)) = key
+                .strip_prefix("url.")
+                .and_then(|rest| rest.rsplit_once('.'))
+            {
+                urls.add_rewrite(base, variable, value);
+            }
         }
-        if let Some((base, variable)) = key
-            .strip_prefix("url.")
-            .and_then(|rest| rest.rsplit_once('.'))
-        {
-            urls.add_rewrite(base, variable, value);
-        }
+        urls
     }
-    Ok(urls)
 }
 
 pub async fn remote_url(repo: &Path, remote: &str) -> Result<String> {

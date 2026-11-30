@@ -314,7 +314,8 @@ opens.
 
 Shoal holds plain `git push` by rewriting the agent's push URLs, through its
 Git environment, to a Shoal remote helper. The helper asks the daemon about
-each ref.
+each ref. It reads the refs where the push goes, after the user's push
+rewrites, since those decide what the push changes.
 
 The rewrite covers each remote's URL and every repository on its host, in that
 URL's own form and in the HTTPS and SSH forms forges serve. The rewrites are

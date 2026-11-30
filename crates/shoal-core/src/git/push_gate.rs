@@ -136,11 +136,42 @@ pub fn is_rewrite(key: &OsStr) -> bool {
     })
 }
 
-/// The remote's refs at `url`, as `git ls-remote` prints them.
+/// The refs where a push to `url` goes, as `git ls-remote` prints them.
+/// `ls-remote` applies fetch rewrites only, so the configuration's push
+/// rewrites apply first, as the push to `url` will.
 pub async fn list_remote(url: &str) -> Result<String> {
-    output(&["ls-remote", "--", url])
+    let config = output(&["config", "--null", "--list"]).await?;
+    let rewrites = super::RemoteUrls::listed(&config).push_rewrites;
+    let destination = push_destination(&rewrites, url);
+    output(&["ls-remote", "--", &destination])
         .await
         .context("list the remote's refs")
+}
+
+/// `url` as the push rewrites `rewrites`, `(base, prefix)` in configuration
+/// order, rewrite it: by the longest prefix it starts with, and of equally
+/// long ones by the base Git meets first, since Git gathers each base's
+/// prefixes at the place it first appears.
+fn push_destination(rewrites: &[(String, String)], url: &str) -> String {
+    let mut bases: Vec<&str> = Vec::new();
+    for (base, _) in rewrites {
+        if !bases.contains(&base.as_str()) {
+            bases.push(base);
+        }
+    }
+    let mut best: Option<(&str, &str)> = None;
+    for base in bases {
+        for (_, prefix) in rewrites.iter().filter(|(known, _)| known == base) {
+            let longer = best.is_none_or(|(_, known)| prefix.len() > known.len());
+            if url.starts_with(prefix.as_str()) && longer {
+                best = Some((base, prefix));
+            }
+        }
+    }
+    match best {
+        Some((base, prefix)) => format!("{base}{}", &url[prefix.len()..]),
+        None => url.to_owned(),
+    }
 }
 
 /// The object `rev` names.
