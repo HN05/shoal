@@ -339,13 +339,24 @@ module spaces {
     st' = startRemoval(m, s, UnderCompleted),
   }
 
-  // Once a removal has stopped the space's own agent, it takes each child
-  // as `Removal::Parent`, whatever keeps it. A child in an operation or
-  // still preparing cannot go, which retains the parent.
+  // What a removal checks again at each stage (`check_space_removal`):
+  // an unattended removal's own claims, and that what it removes the space
+  // for still stands — a completion with cleanup, or a completed ancestor.
+  def removalStillHolds(m: str, s: str): bool = and {
+    not(unattended(st.removal.get(s))) or not(ownKept(s)),
+    st.removal.get(s) != Completed or st.work.get(s) == Done(true),
+    st.removal.get(s) != UnderCompleted or completedAbove(m, s),
+  }
+
+  // Once a removal has stopped the space's own agent and checked itself
+  // again, it takes each child as `Removal::Parent`, whatever keeps it. A
+  // child in an operation or still preparing cannot go, which retains the
+  // parent.
   def mayCascade(m: str, c: str): bool = and {
     attached(c),
     isRemoving(at(m, PARENT.get(c))),
     isDown(agentOf(PARENT.get(c))),
+    removalStillHolds(m, PARENT.get(c)),
     at(m, c) == Ready or at(m, c) == Failed,
   }
 
@@ -367,14 +378,13 @@ module spaces {
   }
 
   // The space goes once its agent is down and every space below has gone.
-  // An unattended removal checks its claims again at each stage, so one
-  // that appeared since retains the space. The removal record carries no
+  // The last stage checks the removal again. The removal record carries no
   // completion or blockers, and closes the threads that wait.
   def mayEndRemoval(m: str, s: str): bool = and {
     isRemoving(at(m, s)),
     st.agentAt.get(s) != m or isDown(agentOf(s)),
     below(s).forall(c => gone(c)),
-    not(unattended(st.removal.get(s))) or not(ownKept(s)),
+    removalStillHolds(m, s),
   }
 
   action removalEnds(m: str, s: str): bool = all {
@@ -1066,13 +1076,19 @@ module spaces {
 
   // A chat's undo during its unattended removal reopens a thread, which
   // retains the chat.
+  // It takes no child once that happened.
   run claimDuringCleanupRetainsTheSpaceTest =
     init.then(leadAndWork)
       .then(threadOpens("lead"))
       .then(done("lead", true))
       .then(cleanupDue("m1", "lead"))
       .then(undoDone("lead"))
-      .expect(st.waitingThread.get("lead") and not(mayEndRemoval("m1", "lead")))
+      .expect(and {
+        st.waitingThread.get("lead"),
+        not(mayCascade("m1", "work")),
+        not(mayEndRemoval("m1", "lead")),
+      })
+
 
   // The sweep under a completed parent leaves a held child.
   run heldChildStaysUnderADoneParentTest =
