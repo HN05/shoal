@@ -1,10 +1,10 @@
 //! Which unit of work a request is for the slow record, and the space it
 //! acts for.
-use shoal_daemon_base::slow_record::{Counted, Unit};
+use shoal_daemon_base::slow_record::{self, Counted, Unit};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{protocol::Target, slow_units::UnitKind};
+use shoal_protocol::{protocol::Target, scope_tokens::ScopeToken, slow_units::UnitKind};
 
-use super::scope::Caller;
+use super::{Manager, scope::Caller};
 use crate::protocol::{ExecutionMethod, Method, Operation, Request};
 
 /// The unit of work `request` is, named `name`, none for a connection that
@@ -30,6 +30,25 @@ fn carries_other_work(method: &Method) -> bool {
             | Method::HubLink(_)
             | Method::Operation(Operation::Execution(ExecutionMethod::Execute { .. }))
     )
+}
+
+/// Record the space the request `operation` from `scope` acts for, which a
+/// refusal before its caller was known left unattributed. It reads the
+/// token's caller only here, so that a request that passes reads it once.
+pub(super) async fn attribute_refused(
+    manager: &Manager,
+    operation: &Operation,
+    scope: Option<&ScopeToken>,
+) {
+    let caller = match scope {
+        Some(token) => (manager.coordination.caller(manager, token).await)
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    if let Some(space) = acted_for(operation, caller.as_ref()) {
+        slow_record::acts_for(space);
+    }
 }
 
 /// The space `operation` acts for: the space it names by ID, else its

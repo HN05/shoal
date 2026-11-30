@@ -713,6 +713,7 @@ async fn answer_request(
     let caller = match scope::authorize(&server.manager, scope, &mut operation).await {
         Ok(caller) => caller,
         Err(error) => {
+            request_units::attribute_refused(&server.manager, &operation, scope).await;
             let failed = elsewhere::Failed {
                 error: &error,
                 refused: answer::refusal(&error),

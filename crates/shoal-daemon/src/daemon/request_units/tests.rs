@@ -57,3 +57,41 @@ fn an_executions_connection_is_no_unit_of_its_own() {
     assert!(of(&execute, "execute").is_none());
     assert!(of(&check, "check_merge").is_some());
 }
+
+#[tokio::test]
+async fn a_refused_scoped_request_acts_for_its_callers_space() {
+    use shoal_protocol::profile::{self, Kind, Source};
+    use std::time::Duration;
+    let daemon = crate::daemon::test_daemon::TestDaemon::start().await;
+    let manager = &daemon.manager;
+    let new = crate::daemon::workspace::NewWorkspace::default();
+    let workspace = manager.spaces.create_workspace_with(
+        &**manager,
+        &daemon.repository.id,
+        "refused".into(),
+        None,
+        new,
+    );
+    let workspace = workspace.await.unwrap();
+    let token = (manager.spaces)
+        .issue_scope(&SpaceSelector::id(&workspace.id))
+        .await
+        .unwrap();
+    let operation = Operation::Daemon(DaemonMethod::Status);
+    // Its steps take it past the threshold without a clock.
+    let unit = Unit::new(UnitKind::Request, "refused status").counting(Counted::OwnSteps);
+    let refused = async {
+        profile::step(Kind::StoreRun, Duration::from_secs(1), || {
+            Source::Named("read")
+        });
+        attribute_refused(manager, &operation, Some(&token)).await;
+    };
+
+    slow_record::timed(unit, &None, refused).await;
+
+    let kept: Vec<_> = (slow_record::record().newest_first().into_iter())
+        .filter(|unit| unit.subject == "refused status")
+        .map(|unit| unit.space)
+        .collect();
+    assert_eq!(kept, [Some(workspace.id.clone())]);
+}
