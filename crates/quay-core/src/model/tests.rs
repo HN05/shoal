@@ -4,11 +4,13 @@ use super::{Config, Model, Selection};
 use crate::{
     Msg,
     effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
-    fixtures::{NOW, REPOSITORY, at, changed, chat, message, model_with, space, workspace},
+    fixtures::{
+        NOW, REPOSITORY, approval, at, changed, chat, message, model_with, space, workspace,
+    },
     messages::PanelTab,
     replica::Source,
     settings::{Change, Theme},
-    writes::{Accepted, Write},
+    writes::{Accepted, ShownRequest, Write},
 };
 
 /// The daemon effects of `effects`, which the tests compare.
@@ -188,13 +190,13 @@ fn a_start_refused_after_the_user_moved_on_waits_in_its_draft() {
 #[test]
 fn a_second_decision_on_the_same_request_waits_for_the_first() {
     let mut model = model_with(Vec::new());
-    let approval = "1.2".parse().unwrap();
+    let request = ShownRequest::new(approval("w1", 1, 2));
     let first = model.update(Msg::Decide {
-        approval,
+        request: request.clone(),
         approve: true,
     });
     let second = model.update(Msg::Decide {
-        approval,
+        request,
         approve: false,
     });
     assert_eq!(written(&first).len(), 1);

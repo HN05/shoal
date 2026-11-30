@@ -9,7 +9,7 @@ use super::super::{
     Action, Role,
     status::{asks_user, user_decides},
 };
-use crate::{Model, Msg};
+use crate::{Model, Msg, writes::ShownRequest};
 
 #[derive(Debug, Clone)]
 pub enum Request {
@@ -74,7 +74,7 @@ fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
             Action::with_role(
                 "Approve",
                 Msg::Decide {
-                    approval: request.number,
+                    request: ShownRequest::new(request.clone()),
                     approve: true,
                 },
                 Role::Primary,
@@ -82,7 +82,7 @@ fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
             Action::with_role(
                 "Deny",
                 Msg::Decide {
-                    approval: request.number,
+                    request: ShownRequest::new(request.clone()),
                     approve: false,
                 },
                 Role::Destructive,

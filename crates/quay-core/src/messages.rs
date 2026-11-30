@@ -10,7 +10,7 @@ use crate::{
     effects::TerminalTarget,
     replica::Source,
     settings::{Change, Settings},
-    writes::{Accepted, WriteId},
+    writes::{Accepted, ShownRequest, WriteId},
 };
 
 #[derive(Debug, Clone)]
@@ -69,8 +69,9 @@ pub enum Msg {
         text: String,
     },
     SubmitAnswer(ItemNumber),
+    /// Approve or deny the request as the user was shown it.
     Decide {
-        approval: ItemNumber,
+        request: ShownRequest,
         approve: bool,
     },
     Rename {

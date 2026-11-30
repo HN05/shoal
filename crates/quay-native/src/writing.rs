@@ -39,9 +39,18 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             let thread = ThreadNumber::Full(thread);
             threads::post(connector, thread, post, attachments, code, changes, None).await?;
         }
-        Write::Decide { approval, approve } => {
+        Write::Decide { shown, approve } => {
+            let (number, shown) = (shown.number(), Box::new(shown.request().clone()));
             let details = ProposalDecision::default();
-            approvals::decide(connector, approval, approve, None, details, BTreeMap::new()).await?;
+            approvals::decide(
+                connector,
+                number,
+                approve,
+                Some(shown),
+                details,
+                BTreeMap::new(),
+            )
+            .await?;
         }
         Write::Message { space, text } => {
             let to = AlertTarget::Space {

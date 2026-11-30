@@ -4,7 +4,10 @@
 //! daemon's reason when the daemon refuses it.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    alerts::Sender, approvals::DecisionStatus, item_numbers::ItemNumber, space_names::SpaceName,
+    alerts::Sender,
+    approvals::{ApprovalRequest, DecisionStatus},
+    item_numbers::ItemNumber,
+    space_names::SpaceName,
     time::UnixTime,
 };
 
@@ -22,9 +25,9 @@ pub enum Write {
         thread: ItemNumber,
         text: String,
     },
-    /// Approve or deny the approval request `approval`.
+    /// Approve or deny the approval request `shown`.
     Decide {
-        approval: ItemNumber,
+        shown: ShownRequest,
         approve: bool,
     },
     /// Send `text` to the agent of `space`.
@@ -39,6 +42,35 @@ pub enum Write {
     /// Start an agent in a new space.
     Start(Start),
 }
+
+/// An approval request as the user was shown it. A decision binds to that
+/// record, so a request that took its number since is never decided by it.
+#[derive(Debug, Clone)]
+pub struct ShownRequest(Box<ApprovalRequest>);
+
+impl ShownRequest {
+    pub fn new(request: ApprovalRequest) -> Self {
+        Self(Box::new(request))
+    }
+
+    pub fn number(&self) -> ItemNumber {
+        self.0.number
+    }
+
+    pub fn request(&self) -> &ApprovalRequest {
+        &self.0
+    }
+}
+
+/// The same record: the same number, key and creation.
+impl PartialEq for ShownRequest {
+    fn eq(&self, other: &Self) -> bool {
+        let (one, two) = (&self.0, &other.0);
+        (one.number, &one.key, one.created_at) == (two.number, &two.key, two.created_at)
+    }
+}
+
+impl Eq for ShownRequest {}
 
 /// A new space with an agent working on `task`. As with `shoal start`,
 /// a branch gives the space a worktree on it, and the daemon decides the
@@ -89,8 +121,8 @@ impl Pending {
                         && post.post.text == *text
                 })
             }
-            Write::Decide { approval, .. } => !replica.approvals().any(|request| {
-                request.number == *approval && request.status == DecisionStatus::Pending
+            Write::Decide { shown, .. } => !replica.approvals().any(|request| {
+                request.number == shown.number() && request.status == DecisionStatus::Pending
             }),
             // Its alert lasts only until the agent reads it, which can come
             // before any subscription reports it.
@@ -193,11 +225,8 @@ impl Writes {
 
     /// The decision pending on `approval`: approve or deny.
     pub fn decision_on(&self, approval: ItemNumber) -> Option<bool> {
-        self.pending().find_map(|pending| match pending.write {
-            Write::Decide {
-                approval: decided,
-                approve,
-            } if decided == approval => Some(approve),
+        self.pending().find_map(|pending| match &pending.write {
+            Write::Decide { shown, approve } if shown.number() == approval => Some(*approve),
             _ => None,
         })
     }

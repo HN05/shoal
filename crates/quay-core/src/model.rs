@@ -106,7 +106,7 @@ impl Model {
                 Vec::new()
             }
             Msg::SubmitAnswer(thread) => self.submit_answer(thread),
-            Msg::Decide { approval, approve } => self.decide(approval, approve),
+            Msg::Decide { request, approve } => self.decide(request, approve),
             Msg::Rename { space, name } => self.rename(space, name),
             Msg::OpenPanel(tab) => self.open_panel(tab),
             Msg::ClosePanel => {

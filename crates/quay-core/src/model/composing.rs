@@ -6,7 +6,7 @@ use shoal_protocol::{item_numbers::ItemNumber, space_names::SpaceName};
 use super::{Draft, Model, Selection};
 use crate::{
     effects::{DaemonEffect, Effect},
-    writes::{Start, Write, WriteId},
+    writes::{ShownRequest, Start, Write, WriteId},
 };
 
 impl Model {
@@ -61,11 +61,11 @@ impl Model {
         self.issue(write).1
     }
 
-    pub(super) fn decide(&mut self, approval: ItemNumber, approve: bool) -> Vec<Effect> {
-        if self.writes.decision_on(approval).is_some() {
+    pub(super) fn decide(&mut self, shown: ShownRequest, approve: bool) -> Vec<Effect> {
+        if self.writes.decision_on(shown.number()).is_some() {
             return Vec::new();
         }
-        self.issue(Write::Decide { approval, approve }).1
+        self.issue(Write::Decide { shown, approve }).1
     }
 
     pub(super) fn rename(&mut self, space: SpaceId, name: String) -> Vec<Effect> {

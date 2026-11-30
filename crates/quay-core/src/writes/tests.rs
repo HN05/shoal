@@ -5,7 +5,7 @@ use shoal_protocol::{
     subscriptions::{Update, records::Record},
 };
 
-use super::{Accepted, Start, Write, WriteId, Writes};
+use super::{Accepted, ShownRequest, Start, Write, WriteId, Writes};
 use crate::{
     fixtures::{REPOSITORY, approval, at, named, post, space, thread, workspace},
     replica::{Replica, ReplicaBatch, Source},
@@ -85,7 +85,7 @@ fn a_decision_is_confirmed_once_its_request_is_no_longer_pending() {
     let request = approval("w1", 1, 2);
     let mut writes = Writes::default();
     let decide = Write::Decide {
-        approval: number("1.2"),
+        shown: ShownRequest::new(request.clone()),
         approve: true,
     };
     let records = vec![Record::Approval(Box::new(request.clone()))];
@@ -171,4 +171,16 @@ fn a_refused_write_leaves_the_pending_ones() {
     assert_eq!(writes.refuse(first).unwrap().write, rename("w1", "One"));
     assert_eq!(writes.pending().count(), 1);
     assert!(writes.refuse(first).is_none());
+}
+
+#[test]
+fn a_shown_request_is_its_record_not_its_number() {
+    let shown = approval("w1", 1, 2);
+    let mut reused = shown.clone();
+    reused.created_at = at(50);
+    assert_eq!(
+        ShownRequest::new(shown.clone()),
+        ShownRequest::new(shown.clone())
+    );
+    assert_ne!(ShownRequest::new(shown), ShownRequest::new(reused));
 }
