@@ -1,0 +1,65 @@
+use std::time::Duration;
+
+use quay_core::{Config, Msg};
+use shoal_client::connection::Connector;
+use shoal_protocol::paths::Paths;
+
+use crate::App;
+
+/// A generous bound on a wait that should end at once, so a regression
+/// fails instead of hanging.
+const HANG_GUARD: Duration = Duration::from_secs(60);
+
+/// A connector to a daemon that is not running, in a state directory of its
+/// own.
+fn absent_daemon(state: &tempfile::TempDir) -> Connector {
+    Connector {
+        paths: Paths::new(Some(state.path().to_owned())).unwrap(),
+        scope: None,
+    }
+}
+
+/// Apply the runtime's reports until `done` holds of the app.
+async fn until(app: &mut App, done: impl Fn(&App) -> bool) {
+    let wait = async {
+        while !done(app) {
+            app.next().await;
+        }
+    };
+    tokio::time::timeout(HANG_GUARD, wait).await.unwrap();
+}
+
+fn notices(app: &App) -> Vec<(String, String)> {
+    (app.model().screen().notices.into_iter())
+        .map(|notice| (notice.title, notice.detail))
+        .collect()
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_daemon_that_cannot_be_reached_shows_as_a_lost_source() {
+    let state = tempfile::tempdir().unwrap();
+    let (mut app, shell) = App::start(absent_daemon(&state), Config::default());
+    assert!(shell.is_empty());
+    until(&mut app, |app| !notices(app).is_empty()).await;
+    let (title, detail) = &notices(&app)[0];
+    assert_eq!(title, "Connection lost");
+    assert!(detail.contains("connect to"), "{detail}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_write_the_daemon_cannot_take_rolls_back_with_its_reason() {
+    let state = tempfile::tempdir().unwrap();
+    let (mut app, _) = App::start(absent_daemon(&state), Config::default());
+    app.send(Msg::Rename {
+        space: "w1".into(),
+        name: "Renamed".to_owned(),
+    });
+    assert_eq!(app.model().writes().pending().count(), 1);
+    until(&mut app, |app| app.model().writes().pending().count() == 0).await;
+    let notices = notices(&app);
+    assert!(
+        (notices.iter())
+            .any(|(title, detail)| title == "Rename refused" && detail.contains("connect to")),
+        "{notices:?}"
+    );
+}

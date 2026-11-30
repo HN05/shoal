@@ -1,0 +1,24 @@
+[package]
+name = "quay-native"
+version = "0.1.0"
+description = "Quay's native runtime, which runs the core's effects against the local daemon"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+quay-core.workspace = true
+shoal-client.workspace = true
+shoal-ids.workspace = true
+shoal-protocol.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+
+[dev-dependencies]
+shoal-ids = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

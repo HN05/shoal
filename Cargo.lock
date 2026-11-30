@@ -2387,6 +2387,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "quay-native"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "quay-core",
+ "shoal-client",
+ "shoal-ids",
+ "shoal-protocol",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
