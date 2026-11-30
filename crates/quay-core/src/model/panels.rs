@@ -1,9 +1,10 @@
-//! The panels around the thread: the right panel, the terminal drawer and
-//! settings.
+//! The panels around the thread: the right panel, the terminal drawer, the
+//! command palette and settings.
 use crate::{
     effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
     messages::PanelTab,
     settings::Change,
+    views::palette,
 };
 
 use super::Model;
@@ -62,6 +63,31 @@ impl Model {
         self.ui.drawer.open = true;
         self.ui.drawer.active = Some(target.clone());
         vec![Effect::Shell(ShellEffect::OpenTerminal(target))]
+    }
+
+    pub(super) fn move_palette(&mut self, by: isize) -> Vec<Effect> {
+        let count = palette::items(self).len();
+        if let Some(state) = &mut self.ui.palette
+            && count > 0
+        {
+            let last = count - 1;
+            state.selected = state.selected.saturating_add_signed(by).min(last);
+        }
+        Vec::new()
+    }
+
+    /// Run the palette's selected item, closing the palette.
+    pub(super) fn run_palette(&mut self) -> Vec<Effect> {
+        let Some(state) = &self.ui.palette else {
+            return Vec::new();
+        };
+        let selected = state.selected;
+        let item = palette::items(self).into_iter().nth(selected);
+        self.ui.close_palette();
+        match item {
+            Some(item) => self.update(item.action.msg),
+            None => Vec::new(),
+        }
     }
 
     pub(super) fn change_setting(&mut self, change: Change) -> Vec<Effect> {

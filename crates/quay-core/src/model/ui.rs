@@ -24,6 +24,7 @@ pub(crate) struct Ui {
     pub(crate) panel: Option<PanelTab>,
     pub(crate) loads: Loads,
     pub(crate) drawer: Drawer,
+    pub(crate) palette: Option<PaletteState>,
     pub(crate) settings_open: bool,
     pub(crate) notices: Vec<Notice>,
     next_notice: u64,
@@ -96,6 +97,13 @@ impl<T> Loaded<T> {
 pub(crate) struct Drawer {
     pub(crate) open: bool,
     pub(crate) active: Option<TerminalTarget>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct PaletteState {
+    pub(crate) query: String,
+    /// The index of the selected item among those the query matches.
+    pub(crate) selected: usize,
 }
 
 /// Something the user should know that no screen shows, such as why the
@@ -180,6 +188,20 @@ impl Ui {
 
     pub(crate) fn close_panel(&mut self) {
         self.panel = None;
+    }
+
+    pub(crate) fn open_palette(&mut self) {
+        self.palette = Some(PaletteState::default());
+    }
+
+    pub(crate) fn filter_palette(&mut self, query: String) {
+        if let Some(palette) = &mut self.palette {
+            *palette = PaletteState { query, selected: 0 };
+        }
+    }
+
+    pub(crate) fn close_palette(&mut self) {
+        self.palette = None;
     }
 
     pub(crate) fn open_settings(&mut self) {

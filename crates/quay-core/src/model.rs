@@ -120,6 +120,20 @@ impl Model {
             Msg::ReloadPanel => self.load_panel(),
             Msg::ToggleDrawer => self.toggle_drawer(),
             Msg::OpenTerminal(target) => self.open_terminal(target),
+            Msg::OpenPalette => {
+                self.ui.open_palette();
+                Vec::new()
+            }
+            Msg::FilterPalette(query) => {
+                self.ui.filter_palette(query);
+                Vec::new()
+            }
+            Msg::MovePalette(by) => self.move_palette(by),
+            Msg::RunPalette => self.run_palette(),
+            Msg::ClosePalette => {
+                self.ui.close_palette();
+                Vec::new()
+            }
             Msg::OpenSettings => {
                 self.ui.open_settings();
                 Vec::new()

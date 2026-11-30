@@ -281,6 +281,16 @@ fn opening_the_drawer_shows_the_agents_terminal() {
 }
 
 #[test]
+fn the_palette_runs_its_selected_item() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::OpenPalette);
+    model.update(Msg::FilterPalette("settings".to_owned()));
+    model.update(Msg::RunPalette);
+    assert!(model.ui.settings_open);
+    assert!(model.ui.palette.is_none());
+}
+
+#[test]
 fn a_changed_setting_is_saved() {
     let mut model = model_with(Vec::new());
     let effects = model.update(Msg::ChangeSetting(Change::Theme(Theme::Dark)));

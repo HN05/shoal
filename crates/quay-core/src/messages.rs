@@ -84,6 +84,13 @@ pub enum Msg {
     ReloadPanel,
     ToggleDrawer,
     OpenTerminal(TerminalTarget),
+    OpenPalette,
+    FilterPalette(String),
+    /// Move the palette's selection down by `by` items, or up when negative.
+    MovePalette(isize),
+    /// Run the palette's selected item.
+    RunPalette,
+    ClosePalette,
     OpenSettings,
     CloseSettings,
     ChangeSetting(Change),

@@ -3,6 +3,7 @@
 //! it out in its platform's conventions and sends each action's message
 //! back.
 pub mod drawer;
+pub mod palette;
 pub mod panel;
 pub mod settings;
 pub mod sidebar;
@@ -54,6 +55,8 @@ pub struct Screen {
     pub panel: Option<panel::Panel>,
     /// The terminal drawer, while it is open.
     pub drawer: Option<drawer::Drawer>,
+    /// The command palette, while it is open.
+    pub palette: Option<palette::Palette>,
     /// Settings, while they are open.
     pub settings: Option<settings::SettingsView>,
     pub notices: Vec<NoticeView>,
@@ -82,6 +85,7 @@ impl Model {
             main: main(self),
             panel: panel::panel(self),
             drawer: drawer::drawer(self),
+            palette: palette::palette(self),
             settings: settings::settings(self),
             notices: notices(self),
         }
