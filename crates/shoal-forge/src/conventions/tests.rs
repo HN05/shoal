@@ -127,7 +127,22 @@ fn a_template_without_headings_still_takes_precedence() {
 #[test]
 fn linked_issues_close_only_without_a_description() {
     let issues = [IssueNumber::new(7), IssueNumber::new(9)];
-    assert_eq!(pull_description(None, &[]), "");
-    assert_eq!(pull_description(None, &issues), "Closes #7\nCloses #9");
-    assert_eq!(pull_description(Some("".into()), &issues), "");
+    assert_eq!(pull_description(None, None, &[]), "");
+    assert_eq!(
+        pull_description(None, None, &issues),
+        "Closes #7\nCloses #9"
+    );
+    assert_eq!(pull_description(Some("".into()), None, &issues), "");
+}
+
+#[test]
+fn a_pr_names_the_pr_it_builds_on_before_the_issues_it_closes() {
+    let fork = Some(PullNumber::new(12));
+    let issues = [IssueNumber::new(7)];
+    assert_eq!(pull_description(None, fork, &[]), "Builds on #12");
+    assert_eq!(
+        pull_description(None, fork, &issues),
+        "Builds on #12\nCloses #7"
+    );
+    assert_eq!(pull_description(Some("Fix".into()), fork, &issues), "Fix");
 }

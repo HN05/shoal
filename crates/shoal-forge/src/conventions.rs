@@ -15,7 +15,7 @@ use shoal_forge_types::{
     backends::ForgeKind,
     conventions::labels::Label,
     items::{item::Item, link::ItemKind},
-    numbers::IssueNumber,
+    numbers::{IssueNumber, PullNumber},
 };
 
 /// The forge's labels and milestones.
@@ -57,11 +57,21 @@ pub(crate) trait Templates {
 }
 
 /// A new PR's description: a supplied `body` verbatim, otherwise a line
-/// for each of the linked `issues` that closes it when the PR merges.
-pub fn pull_description(body: Option<String>, issues: &[IssueNumber]) -> String {
+/// naming the PR it `builds_on`, then a line for each of the linked
+/// `issues` that closes it when the PR merges.
+pub fn pull_description(
+    body: Option<String>,
+    builds_on: Option<PullNumber>,
+    issues: &[IssueNumber],
+) -> String {
     body.unwrap_or_else(|| {
+        let building = builds_on.map(|number| format!("Builds on #{number}"));
         let closing = issues.iter().map(|number| format!("Closes #{number}"));
-        closing.collect::<Vec<_>>().join("\n")
+        building
+            .into_iter()
+            .chain(closing)
+            .collect::<Vec<_>>()
+            .join("\n")
     })
 }
 

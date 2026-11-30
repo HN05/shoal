@@ -179,7 +179,8 @@ impl Links {
 }
 
 /// Fill what the caller left unset: the title from the first linked issue,
-/// then the last commit; a closing reference to each linked issue; the base
+/// then the last commit; a reference to the PR the branch builds on and a
+/// closing reference to each linked issue; the base
 /// workspace's branch, then the default branch; draft state from
 /// `default_draft`.
 async fn new_pull(
@@ -228,7 +229,7 @@ async fn new_pull(
     };
     Ok(NewPull {
         title,
-        body: conventions::pull_description(options.body, &issues),
+        body: conventions::pull_description(options.body, workspace.builds_on, &issues),
         head: workspace.require_branch("shoal pr open")?.clone(),
         head_repository: None,
         base,
