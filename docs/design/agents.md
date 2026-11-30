@@ -199,7 +199,9 @@ new path. Both keep other project settings.
 
 The operation edits the tools' default configs and each config location an
 agent ran with. The daemon records those locations, inherited variables
-included, when the CLI trusts its space there. It cannot find them later: a
+included, when the CLI trusts its space there. A chat without a repository
+records its location for each repository whose workspaces directory it
+trusts. It cannot find them later: a
 renamed or removed space, or a changed `[env]`, no longer resolves to them, and
 the daemon never reads a caller's environment. A removal forgets the locations
 after cleanup, when no agent can add one.

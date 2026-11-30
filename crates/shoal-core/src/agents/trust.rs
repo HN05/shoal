@@ -299,6 +299,20 @@ fn launch_trust_paths(
     paths
 }
 
+/// The repositories among `registered` whose removal or move drops one of
+/// `trusted`, the entries a launch adds: those whose workspaces directory
+/// is one of them, as a chat without a repository trusts the directories of
+/// the repositories it reaches outside its own directory.
+pub fn repositories_trusted<'r>(
+    registered: &'r [Repository],
+    trusted: &[PathBuf],
+) -> Vec<&'r Repository> {
+    let trusted: Vec<PathBuf> = trusted.iter().map(|path| trust_key(path)).collect();
+    (registered.iter())
+        .filter(|repository| trusted.contains(&trust_key(&repository.workspaces_dir)))
+        .collect()
+}
+
 /// Whether trusting `trusted` trusts `path`: as trust entries spell both,
 /// `path` is `trusted` or lies below it.
 fn covers(trusted: &Path, path: &Path) -> bool {

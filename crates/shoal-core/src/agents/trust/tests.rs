@@ -277,3 +277,32 @@ fn a_launch_trusts_each_added_directory_its_repository_does_not_cover() {
         [checkout, workspaces, placed]
     );
 }
+
+#[test]
+fn a_launch_keeps_its_config_for_each_repository_whose_workspaces_it_trusts() {
+    let root = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(root.path()).unwrap();
+    let repository = |id: &str, workspaces: &Path| -> Repository {
+        serde_json::from_value(json!({
+            "id": id, "path": workspaces.join("checkout"), "source": id,
+            "last_used": 0, "workspaces_dir": workspaces,
+        }))
+        .unwrap()
+    };
+    let (inside, outside) = (root.join("chats/inside"), root.join("elsewhere"));
+    let registered = [
+        repository("inside", &inside),
+        repository("outside", &outside),
+    ];
+    let trusted = CLAUDE_CODE.launch_paths(
+        None,
+        &root.join("chats"),
+        &[inside.clone(), outside.clone()],
+    );
+    // The chat's own entry covers the workspaces inside it, which a removal
+    // of their repository leaves trusted.
+    let kept: Vec<_> = (repositories_trusted(&registered, &trusted).into_iter())
+        .map(|repository| repository.id.to_string())
+        .collect();
+    assert_eq!(kept, ["outside"]);
+}

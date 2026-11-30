@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 
 use crate::{
-    agents::{AgentHome, HomeRecords, trust::TrustFile},
+    agents::{
+        AgentHome, HomeRecords,
+        trust::{TrustFile, repositories_trusted},
+    },
     client::connection::CommandPaths,
     launch::environment,
     model::{ChatHome, Repository, Space, Workspace},
@@ -126,7 +129,8 @@ async fn chat(
 /// Trust `directory` and `added`, the other working directories its agent
 /// gets, for the tool of `file` running with `environment`.
 /// [`TrustFile::launch_paths`] gives them for `repository`, whose removal
-/// or move cleans the entries for its paths. Paths outside it stay trusted,
+/// or move cleans the entries for its paths, as that of each repository
+/// whose workspaces directory is among them does. Other paths stay trusted,
 /// such as the `root_dir` of a chat without a repository.
 pub(super) async fn directory(
     file: &TrustFile,
@@ -135,11 +139,42 @@ pub(super) async fn directory(
     repository: Option<&Repository>,
     (directory, added): (&Path, &[PathBuf]),
 ) {
+    let trusted = file.launch_paths(repository, directory, added);
+    keep_trusted_config_location(file, paths, repository, &trusted, environment).await;
+    warn(file.trust(environment, &trusted));
+}
+
+/// [`keep_config_location`] for each repository whose removal or move
+/// drops one of `trusted`, the entries a launch in a space of `repository`
+/// adds: that repository, or for a chat without one, the repositories
+/// [`repositories_trusted`] names.
+async fn keep_trusted_config_location(
+    file: &TrustFile,
+    paths: &CommandPaths,
+    repository: Option<&Repository>,
+    trusted: &[PathBuf],
+    environment: &AgentEnvironment<'_>,
+) {
     if let Some(repository) = repository {
         keep_config_location(file, paths, Holder::Repository(repository), environment).await;
+        return;
     }
-    let paths = file.launch_paths(repository, directory, added);
-    warn(file.trust(environment, &paths));
+    // The tools' default locations are always cleaned, so need no lookup.
+    if environment.config_variables().is_empty() {
+        return;
+    }
+    match crate::client::repositories::list(paths).await {
+        Ok(registered) => {
+            for repository in repositories_trusted(&registered, trusted) {
+                let holder = Holder::Repository(repository);
+                keep_config_location(file, paths, holder, environment).await;
+            }
+        }
+        Err(error) => eprintln!(
+            "warning: removing or moving a repository may leave {} trust entries behind: {error:#}",
+            file.tool()
+        ),
+    }
 }
 
 /// The trust paths of the workspace's repository and `added` for the tool
