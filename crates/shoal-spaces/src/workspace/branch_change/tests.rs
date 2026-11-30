@@ -296,3 +296,42 @@ async fn a_branch_that_pushes_to_a_prs_head_gives_way_to_one_of_its_own() {
         ("origin", "fix-9")
     );
 }
+
+#[tokio::test]
+async fn opening_the_pr_again_records_its_head_where_the_branch_pushes() {
+    let (manager, _) = assigned_fork_pull(fork_pull(Some(true))).await;
+    let at_pr = pr_workspace(&manager).await.unwrap();
+    let branched = create_at_head(&manager, &at_pr).await.unwrap();
+    let local = git(&branched.path, &["rev-parse", "HEAD"]);
+    // The contributor pushes again.
+    let origin = manager.root.path().join("origin");
+    git(&origin, &["switch", "-q", "--detach", "refs/pull/9/head"]);
+    std::fs::write(origin.join("more"), "more\n").unwrap();
+    commit(&origin, "more");
+    let moved = git(&origin, &["rev-parse", "HEAD"]).trim().to_owned();
+    git(&origin, &["update-ref", "refs/pull/9/head", &moved]);
+
+    let opened = manager
+        .spaces
+        .open_pull_head(
+            &*manager,
+            branched.repository().into(),
+            "https://forge.example/team/repo/pulls/9".parse().unwrap(),
+            PullHead {
+                number: PullNumber::new(9),
+                reference: "refs/pull/9/head".into(),
+                commit: moved.clone().into(),
+                base: None,
+            },
+            Default::default(),
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(opened.workspace.id, branched.id);
+    assert_eq!(opened.workspace.head, branched.head);
+    assert_eq!(git(&branched.path, &["rev-parse", "HEAD"]), local);
+    let recorded = git(&branched.path, &["rev-parse", "refs/remotes/pr-9/main"]);
+    assert_eq!(recorded.trim(), moved);
+}

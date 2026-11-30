@@ -29,6 +29,10 @@ async fn a_branch_that_tracks_a_fork_head_pushes_there_with_plain_git_push() -> 
     track_fork_head(&repo, &branch, &head).await?;
     std::fs::write(repo.join("change"), "change\n")?;
     commit(&repo, "change");
+    assert_eq!(
+        tracking_ref(&repo, &branch).await?,
+        "refs/remotes/pr-7/main"
+    );
     let status = git(&repo, &["status", "--short", "--branch"]);
     assert!(
         status.starts_with("## pr-7...pr-7/main [ahead 1]"),

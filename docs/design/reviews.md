@@ -147,7 +147,9 @@ reservation and the repository's Git gate. Shoal first verifies the recorded
 worktree and its branch, so it never moves a switched or replaced checkout.
 
 A fork's PR opens its workspace at a commit, without setup, since the reviewer
-only reads the checkout.
+only reads the checkout. A workspace whose branch pushes to the fork's head
+reviews it in place: Shoal fetches the PR's head and records it as the fork's,
+leaving the branch, and the review reads that head.
 
 ### A chat reviews its linked PR
 

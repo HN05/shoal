@@ -62,6 +62,27 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
     Ok(())
 }
 
+/// The ref that tracks the fork's head for `branch`, which pushes there.
+pub async fn tracking_ref(repo: &Path, branch: &BranchName) -> Result<String> {
+    let upstream = git::upstream(repo, &git::local_ref(branch)).await?;
+    let tracking = upstream
+        .map(|upstream| upstream.tracking)
+        .unwrap_or_default();
+    ensure!(
+        !tracking.is_empty(),
+        "branch {branch} tracks no fork head; shoal branch create --head sets it up"
+    );
+    Ok(tracking)
+}
+
+/// Record `commit`, which the forge reports as the fork's head and which is
+/// fetched, as what the fork has where `branch` pushes.
+pub async fn record_head(repo: &Path, branch: &BranchName, commit: &CommitId) -> Result<()> {
+    let tracking = tracking_ref(repo, branch).await?;
+    git::run_isolated(repo, &["update-ref", &tracking, commit.as_str()]).await?;
+    Ok(())
+}
+
 /// What a failed push of a branch that pushes to PR `pull`'s head in a fork
 /// adds to Git's own reason, which the forge's refusal gives.
 pub fn refused_push_hint(pull: crate::forge::numbers::PullNumber) -> String {

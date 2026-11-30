@@ -67,12 +67,16 @@ pub(crate) async fn review_commits(
 /// The commit a PR review reads: the fetched head branch `head`, or for a
 /// workspace at a commit, opened at the head of a PR whose branch origin
 /// does not have, as a fork's, the head it was last moved to, whatever was
-/// committed on top of it there since.
+/// committed on top of it there since. A branch that pushes to a fork's
+/// head reads the head last fetched from the PR.
 pub(super) async fn pull_review_head(workspace: &Workspace, head: &BranchName) -> Result<String> {
     if let Some(at) = workspace.at() {
         return Ok(at.commit.clone().into());
     }
-    let head_ref = git::remote_ref("origin", head.as_str());
+    let head_ref = match (workspace.pushes_to_pull(), workspace.branch()) {
+        (Some(_), Some(branch)) => git::fork_head::tracking_ref(&workspace.path, branch).await?,
+        _ => git::remote_ref("origin", head.as_str()),
+    };
     git::resolve_commit(&workspace.path, &head_ref, git::run)
         .await
         .map(String::from)

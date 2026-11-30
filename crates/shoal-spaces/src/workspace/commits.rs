@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_refs::CommitId;
+use shoal_refs::{BranchName, CommitId};
 
 use super::super::workspace::{
     NewWorkspace,
@@ -121,11 +121,14 @@ impl Spaces {
         if let Some(workspace) = self.pull_workspace(&repo.id, &url, head.number).await? {
             (self.ensure_takes_over(daemon, &workspace, caller)).await?;
             // A branch workspace pushes to the PR's head, which it keeps.
-            if workspace.at().is_some() {
-                self.move_to_pull_head(daemon, &repo, &workspace, &head)
-                    .await?;
-                if let Some(base) = head.base {
-                    self.record_diff_ref(&workspace.id, base).await?;
+            match workspace.branch() {
+                Some(branch) => record_fork_head(&repo, &workspace.path, branch, &head).await?,
+                None => {
+                    self.move_to_pull_head(daemon, &repo, &workspace, &head)
+                        .await?;
+                    if let Some(base) = head.base {
+                        self.record_diff_ref(&workspace.id, base).await?;
+                    }
                 }
             }
             // Its last opener owns it, as a reopened branch's does. A
@@ -255,8 +258,8 @@ impl Spaces {
     }
 
     /// The repository's workspace for a fork's PR: the one at a commit
-    /// made for or linked to it, or a branch workspace it is assigned to,
-    /// as `shoal branch create --head` leaves one.
+    /// made for or linked to it, or the branch workspace that pushes to its
+    /// head, as `shoal branch create --head` leaves one.
     pub async fn pull_workspace(
         &self,
         repository_id: &RepositoryId,
@@ -269,7 +272,7 @@ impl Spaces {
             workspace.repository() == repository_id
                 && match workspace.at() {
                     Some(at) => at.made_for == made_for || linked,
-                    None => linked && workspace.branch().is_some(),
+                    None => workspace.pushes_to_pull() == Some(number),
                 }
         }))
     }
@@ -566,6 +569,18 @@ async fn fetch_job_commit(
 }
 
 /// Checks that the fetched head is the commit the forge reported.
+/// Fetch the PR's head and record it as the fork's where `branch` of the
+/// worktree at `path` pushes, so a review of the PR reads that head.
+async fn record_fork_head(
+    repo: &Repository,
+    path: &std::path::Path,
+    branch: &BranchName,
+    head: &PullHead,
+) -> Result<()> {
+    let fetched = pull_head(repo, head).await?.at.commit;
+    git::fork_head::record_head(path, branch, &fetched).await
+}
+
 pub(super) async fn pull_head(repo: &Repository, head: &PullHead) -> Result<Start> {
     let fetched = git::fetch::reference(&repo.path, "origin", &head.reference).await?;
     anyhow::ensure!(
