@@ -50,15 +50,21 @@ class Problem:
         return f"{self.path}:{self.line}: `{self.column}` {self.reason}"
 
 
+def named(table, column):
+    """The `table.column` that SQLite reads *table* and *column* as,
+    whatever their case."""
+    return f"{table}.{column}".lower()
+
+
 def schema_columns(schema):
     """Each `table.column` of the *schema* whose column holds where a row
     stands."""
     db = sqlite3.connect(":memory:")
     db.executescript(schema)
     tables = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-    return {f"{table}.{column}" for table in tables
+    return {named(table, column) for table in tables
             for (column,) in db.execute("SELECT name FROM pragma_table_info(?)", (table,))
-            if column in STATE_NAMES}
+            if column.lower() in STATE_NAMES}
 
 
 def declarations(path, text):
@@ -67,7 +73,7 @@ def declarations(path, text):
     for declaration in DECLARATION.finditer(code):
         column = DECLARED_COLUMN.search(code, declaration.end())
         if column:
-            yield f"{column.group(1)}.{column.group(2)}", code.count("\n", 0, column.start()) + 1
+            yield named(column.group(1), column.group(2)), code.count("\n", 0, column.start()) + 1
 
 
 def depth_zero_pieces(text):
@@ -120,18 +126,18 @@ def writes(sql):
     code = executable(sql)
     for update in UPDATE.finditer(code):
         for column, at in assigned(code, update.end()):
-            yield f"{update.group(1)}.{column}", at
+            yield named(update.group(1), column), at
     for insert in INSERT.finditer(code):
         table = insert.group(2)
         if insert.group(1):
             names = (insert.group(3) or "").strip("()").split(",")
             for name in names if insert.group(3) else STATE_NAMES:
-                yield f"{table}.{name.strip()}", insert.start()
+                yield named(table, name.strip()), insert.start()
         end = STATEMENT_END.search(code, insert.end())
         # An upsert may hold a handler for each of several conflicts.
         for upsert in UPSERT_SET.finditer(code, insert.end(), end.start() if end else len(code)):
             for column, at in assigned(code, upsert.end()):
-                yield f"{table}.{column}", at
+                yield named(table, column), at
 
 
 def file_writes(path, text):
@@ -170,7 +176,7 @@ def problems(root, directories, listing):
     declared = {column: (path, line) for path, text in texts.items() if path.endswith(".rs")
                 for column, line in declarations(path, text)}
     listed = {column: kind for kind in ("observations", "unconverted")
-              for column in listing.get(kind, [])}
+              for column in map(str.lower, listing.get(kind, []))}
     found = []
     # The schema's own package lists and declares its columns.
     if SCHEMA in texts:
