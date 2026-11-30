@@ -16,6 +16,18 @@ mod read_only;
 pub(crate) use shoal_coordination::scope::ScopedExecution;
 pub use shoal_coordination::scope::{Access, Caller, ScopeRefusal, outside_scope};
 
+/// The caller `token` stands for: a process of a space here, or one
+/// another machine vouches for, or `None` for the user's request another
+/// machine forwarded. An unknown token fails.
+pub(crate) async fn caller_of(manager: &Manager, token: &ScopeToken) -> Result<Option<Caller>> {
+    match manager.hub.vouched_caller(token) {
+        Some(vouched) => Ok(vouched),
+        None => (manager.coordination.caller(manager, token).await?)
+            .map(Some)
+            .ok_or_else(|| anyhow::anyhow!("expired or unknown workspace scope")),
+    }
+}
+
 /// Resolve `token`, which may stand for a caller another machine vouches
 /// for, and confine `method` to the spaces the caller's scope reaches, as
 /// `docs/design/spaces.md` defines it. Optional space filters default
@@ -28,15 +40,8 @@ pub(crate) async fn authorize(
     let Some(token) = token else {
         return Ok(None);
     };
-    let caller = match manager.hub.vouched_caller(token) {
-        // The user's request, which another machine forwarded.
-        Some(None) => return Ok(None),
-        Some(Some(caller)) => caller,
-        None => manager
-            .coordination
-            .caller(manager, token)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("expired or unknown workspace scope"))?,
+    let Some(caller) = caller_of(manager, token).await? else {
+        return Ok(None);
     };
     permitted(caller.access, method)?;
     let reads_only = method.reads_space();

@@ -1,8 +1,15 @@
+use std::time::Duration;
+
 use shoal_daemon_base::slow_record::Counted;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
+use shoal_protocol::hub::routing::{Vouched, VouchedSpace};
+use shoal_protocol::profile::{self, Kind, Source};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_schedule::priority::Priority;
 
 use super::*;
+use crate::daemon::test_daemon::TestDaemon;
 use crate::protocol::{AgentMethod, DaemonMethod};
 
 fn progress_of(space: SpaceSelector) -> Operation {
@@ -58,40 +65,53 @@ fn an_executions_connection_is_no_unit_of_its_own() {
     assert!(of(&check, "check_merge").is_some());
 }
 
-#[tokio::test]
-async fn a_refused_scoped_request_acts_for_its_callers_space() {
-    use shoal_protocol::profile::{self, Kind, Source};
-    use std::time::Duration;
-    let daemon = crate::daemon::test_daemon::TestDaemon::start().await;
-    let manager = &daemon.manager;
-    let new = crate::daemon::workspace::NewWorkspace::default();
-    let workspace = manager.spaces.create_workspace_with(
-        &**manager,
-        &daemon.repository.id,
-        "refused".into(),
-        None,
-        new,
-    );
-    let workspace = workspace.await.unwrap();
-    let token = (manager.spaces)
-        .issue_scope(&SpaceSelector::id(&workspace.id))
-        .await
-        .unwrap();
+/// The space a slow refusal of a request from `token`, kept as `subject`,
+/// acts for.
+async fn refused_from(manager: &Manager, token: &ScopeToken, subject: &str) -> Option<SpaceId> {
     let operation = Operation::Daemon(DaemonMethod::Status);
     // Its steps take it past the threshold without a clock.
-    let unit = Unit::new(UnitKind::Request, "refused status").counting(Counted::OwnSteps);
+    let unit = Unit::new(UnitKind::Request, subject).counting(Counted::OwnSteps);
     let refused = async {
         profile::step(Kind::StoreRun, Duration::from_secs(1), || {
             Source::Named("read")
         });
-        attribute_refused(manager, &operation, Some(&token)).await;
+        attribute_refused(manager, &operation, Some(token)).await;
     };
-
     slow_record::timed(unit, &None, refused).await;
+    let kept = (slow_record::record().newest_first().into_iter())
+        .find(|unit| unit.subject == subject)
+        .expect("the refusal is kept");
+    kept.space
+}
 
-    let kept: Vec<_> = (slow_record::record().newest_first().into_iter())
-        .filter(|unit| unit.subject == "refused status")
-        .map(|unit| unit.space)
-        .collect();
-    assert_eq!(kept, [Some(workspace.id.clone())]);
+#[tokio::test]
+async fn a_refused_scoped_request_acts_for_its_callers_space() {
+    let daemon = TestDaemon::start().await;
+    let workspace = daemon.workspace("refused").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let token = daemon.manager.spaces.issue_scope(&selector).await.unwrap();
+
+    let space = refused_from(&daemon.manager, &token, "refused here").await;
+
+    assert_eq!(space, Some(workspace.id.clone()));
+}
+
+#[tokio::test]
+async fn a_refused_forwarded_request_acts_for_its_vouched_callers_space() {
+    let daemon = TestDaemon::start().await;
+    let space = SpaceId::generate();
+    let vouched = Vouched::Space(VouchedSpace {
+        space: space.clone(),
+        everywhere: false,
+        permissions: Permissions::of_mode(PermissionsConfig::KEY_DEFAULTS),
+        granted: None,
+        read_only: false,
+        priority: Priority::NORMAL,
+        chat_modes: Vec::new(),
+    });
+    let held = daemon.manager.hub.hold_vouch(vouched);
+
+    let refused = refused_from(&daemon.manager, &held.token, "refused forwarded").await;
+
+    assert_eq!(refused, Some(space));
 }

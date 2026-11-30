@@ -33,7 +33,8 @@ fn carries_other_work(method: &Method) -> bool {
 }
 
 /// Record the space the request `operation` from `scope` acts for, which a
-/// refusal before its caller was known left unattributed. It reads the
+/// refusal before its caller was known left unattributed: its caller is a
+/// space's process here or one another machine vouches for. It reads the
 /// token's caller only here, so that a request that passes reads it once.
 pub(super) async fn attribute_refused(
     manager: &Manager,
@@ -41,7 +42,7 @@ pub(super) async fn attribute_refused(
     scope: Option<&ScopeToken>,
 ) {
     let caller = match scope {
-        Some(token) => (manager.coordination.caller(manager, token).await)
+        Some(token) => (super::scope::caller_of(manager, token).await)
             .ok()
             .flatten(),
         None => None,
