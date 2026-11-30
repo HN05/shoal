@@ -18,6 +18,7 @@ use shoal_protocol::{
 use super::{
     delivery::{self, Delivered},
     ensure_open,
+    rechecks::{self, Offer},
     records::{self, Author, NewRecord},
 };
 use crate::{
@@ -115,20 +116,28 @@ fn current_offer(thread: &Thread, side: Side, answered: Option<i64>) -> Result<&
             thread.number
         )
     })?;
+    if let Some(post) = answered
+        && post != offer.id
+    {
+        return Err(replaced(thread, side, post, offer.id));
+    }
+    Ok(offer)
+}
+
+/// The refusal of an answer from `side` of `thread` to the post `answered`,
+/// whose surface the post `latest` replaced.
+fn replaced(thread: &Thread, side: Side, answered: i64, latest: i64) -> anyhow::Error {
     let named = |id: i64| {
         (thread.post_number(id)).map_or_else(|| id.to_string(), |number| format!("#{number}"))
     };
-    if let Some(post) = answered {
-        ensure!(
-            post == offer.id,
-            "post {} of thread {} is not the latest surface {other} posted, which alone takes \
-             actions; answer {}",
-            named(post),
-            thread.number,
-            named(offer.id)
-        );
-    }
-    Ok(offer)
+    anyhow::anyhow!(
+        "post {} of thread {} is not the latest surface {} posted, which alone takes actions; \
+         answer {}",
+        named(answered),
+        thread.number,
+        thread.party(side.other()),
+        named(latest)
+    )
 }
 
 /// Who posts: the side it takes, none for a participant, who sends it, and
@@ -206,10 +215,12 @@ pub fn record_post(
 ) -> Result<(Thread, Delivered)> {
     let thread = records::reread(tx, id)?;
     ensure_open(&thread)?;
-    // The surface was checked before the post's files were copied; another
-    // post may have replaced it since.
     if let (Some(side), Some(answer)) = (poster.side, &post.answer) {
-        current_offer(&thread, side, answer.post)?;
+        let answered = (answer.post).context("an answer names the post it answers")?;
+        let offer = rechecks::offer(tx, id, side, answered)?;
+        if let Offer::Replaced { latest } = offer {
+            return Err(replaced(&thread, side, answered, latest));
+        }
     }
     match poster.side {
         Some(Side::Holder) => records::ensure_held_by(&thread, &poster.seen)?,

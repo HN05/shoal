@@ -32,6 +32,7 @@ mod post_columns;
 mod post_files;
 pub mod posting;
 mod reading;
+mod rechecks;
 mod records;
 mod resolving;
 
