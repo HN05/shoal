@@ -8,8 +8,9 @@ use shoal_protocol::{
     threads::CloseCause,
 };
 
-use crate::{Spaces, daemon::Daemon, model::Space, threads};
+use crate::{Spaces, daemon::Daemon, events, model::Space, threads};
 use anyhow::Result;
+use shoal_protocol::events::EventKind;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Followed {
@@ -39,16 +40,28 @@ impl Spaces {
         join_all(told).await;
     }
 
-    /// Skips a disposable workspace, such as a CI job's, which runs no
-    /// agent, so it never wrote a review or opened a thread on another
-    /// machine. A disposable chat starts with an agent, so its removal tells
-    /// them.
+    /// Skips a space that [wrote nothing elsewhere](Self::wrote_nothing_elsewhere).
     pub async fn tell_removed(&self, daemon: &dyn Daemon, space: &Space) {
-        if space.disposable && space.worktree().is_some() {
+        if self.wrote_nothing_elsewhere(space).await {
             return;
         }
         let closed = Followed::Closed(CloseCause::Removal);
         self.tell_other_machines(daemon, &space.id, closed).await;
+    }
+
+    /// Whether the space is disposable and no agent ever started in it, as a
+    /// CI job's workspace: then it wrote no review and opened no thread on
+    /// another machine. The journal keeps every agent start while the space
+    /// is recorded; a failed read counts as a start.
+    pub(crate) async fn wrote_nothing_elsewhere(&self, space: &Space) -> bool {
+        if !space.disposable {
+            return false;
+        }
+        let id = space.id.clone();
+        let started = (self.store)
+            .read(move |db| events::newest_of(db, &id, &[EventKind::AgentStarted]))
+            .await;
+        matches!(started, Ok(None))
     }
 
     /// Closes the threads the other machine's space opened here, and those
@@ -84,3 +97,6 @@ async fn tell(daemon: &dyn Daemon, machine: &Member, id: &SpaceId, followed: Fol
         );
     }
 }
+
+#[cfg(test)]
+mod tests;
