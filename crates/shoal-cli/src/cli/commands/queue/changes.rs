@@ -27,7 +27,7 @@ pub(super) async fn start<C: Prints<QueueEntry>>(
     if attach {
         super::attach::require_session(ctx, &entry).await?;
     }
-    let entry = queue::start(&ctx.paths, entry).await?;
+    let entry = queue::start(&ctx.paths, entry, None).await?;
     ctx.emit(
         &format!("Starting {} from the agent queue", entry.name),
         entry.clone(),
@@ -45,7 +45,7 @@ pub(super) async fn cancel<C: Prints<QueueEntry>>(
 ) -> Result<i32> {
     require_scope_token(ctx)?;
     let entry = selection::selected(ctx, entry, "Cancel> ").await?;
-    let entry = queue::remove(&ctx.paths, entry).await?;
+    let entry = queue::remove(&ctx.paths, entry, None).await?;
     let message = match entry.kind {
         QueueKind::Launch => format!("Removed {} from the agent queue", entry.name),
         QueueKind::Restore => format!(

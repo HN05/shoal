@@ -173,7 +173,7 @@ const REQUESTS: &[&str] = &[
     r#""list_queue_everywhere""#,
     r#"{"queued_plan":{"entry":"q1"}}"#,
     r#"{"open_start":{"entry":"q1"}}"#,
-    r#"{"queue_remove":{"entry":"q1"}}"#,
+    r#"{"queue_remove":{"entry":"q1","machine":"fedora"}}"#,
     r#"{"queue_start":{"entry":"q1"}}"#,
     r#"{"started_launch":{"entry":"q1"}}"#,
     r#"{"queue_hold":{"entry":"q1"}}"#,

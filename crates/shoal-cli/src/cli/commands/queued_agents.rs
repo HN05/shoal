@@ -70,7 +70,7 @@ pub(super) async fn remove<C: Prints<QueueEntry>>(
     if !found {
         return Ok(None);
     }
-    let entry = queue::remove(&ctx.paths, selector.to_owned()).await?;
+    let entry = queue::remove(&ctx.paths, selector.to_owned(), None).await?;
     ctx.emit(
         &format!("Removed {} from the agent queue", entry.name),
         entry,

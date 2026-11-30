@@ -199,3 +199,25 @@ async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positio
         [serde_json::json!("list_queue")]
     );
 }
+
+#[tokio::test]
+async fn a_cancel_of_another_machine_s_entry_goes_to_that_machine() {
+    let (_temp, manager) = manager().await;
+    let cancelled = Body::QueueEntry(waiting("away", "shoal"));
+    let (_link, forwarded) = join_with_fedora(&manager, cancelled).await;
+
+    let cancel = QueueMethod::QueueRemove {
+        entry: "away".into(),
+        machine: Some("fedora".into()),
+    };
+    let answer = super::handle(&manager, cancel, None).await.unwrap();
+    let Answer::Body(Body::QueueEntry(entry)) = answer else {
+        panic!("the cancel is not answered with its entry");
+    };
+    assert_eq!(entry.id, "away");
+    // Fedora takes the entry for its own.
+    assert_eq!(
+        *forwarded.lock().unwrap(),
+        [serde_json::json!({"queue_remove": {"entry": "away"}})]
+    );
+}

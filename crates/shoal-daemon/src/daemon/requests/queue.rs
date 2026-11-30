@@ -2,7 +2,9 @@
 //! what each requires of the space it acts on.
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result, ensure};
+use shoal_ids::member_ids::MemberId;
+use shoal_protocol::hub::Member;
 
 use super::super::{
     Manager,
@@ -12,7 +14,7 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::model::Queues;
-use crate::protocol::{Body, QueueMethod};
+use crate::protocol::{Body, Operation, QueueMethod};
 use crate::state::QueueKind;
 use shoal_agents::queue::commands::{CommandRequest, admit_command};
 use shoal_protocol::protocol::RetryStart;
@@ -23,6 +25,9 @@ pub(super) async fn handle(
     method: QueueMethod,
     caller: Option<&Caller>,
 ) -> Result<Answer> {
+    if let Some(machine) = entry_elsewhere(manager, &method).await? {
+        return on_entry_machine(manager, &machine, method, caller).await;
+    }
     Ok(Answer::Body(match method {
         QueueMethod::QueueHold { entry } => {
             let manager = manager.clone();
@@ -79,13 +84,13 @@ pub(super) async fn handle(
                 .open_queued_start(&**manager, &entry, caller)
                 .await?,
         ),
-        QueueMethod::QueueRemove { entry } => Body::QueueEntry(
+        QueueMethod::QueueRemove { entry, .. } => Body::QueueEntry(
             manager
                 .agents
                 .queue_remove(&**manager, &entry, caller)
                 .await?,
         ),
-        QueueMethod::QueueStart { entry, here } => {
+        QueueMethod::QueueStart { entry, here, .. } => {
             let entry = manager.agents.queue_start(&**manager, &entry, here).await?;
             if entry.kind == QueueKind::Restore
                 && let Some(space) = entry.space()
@@ -145,6 +150,32 @@ pub(super) async fn handle(
     }))
 }
 
+/// The other joined machine whose queue holds the entry `method` names.
+async fn entry_elsewhere(manager: &Manager, method: &QueueMethod) -> Result<Option<Member>> {
+    let machine = method.entry_machine().map(MemberId::as_str);
+    manager.hub.other_machine(manager, machine).await
+}
+
+/// The answer of `machine`, whose queue holds the entry `method` names,
+/// which decides it for `caller` as it decides its own callers' requests.
+async fn on_entry_machine(
+    manager: &Manager,
+    machine: &Member,
+    method: QueueMethod,
+    caller: Option<&Caller>,
+) -> Result<Answer> {
+    ensure!(
+        !matches!(method, QueueMethod::QueueStart { here: true, .. }),
+        "a start in the caller's own process starts an entry of this machine"
+    );
+    let operation = Operation::Queue(method.on_entry_machine());
+    let answer = manager.hub.ask_machine(manager, machine, operation, caller);
+    let body = answer
+        .await
+        .with_context(|| format!("machine {}", machine.name))?;
+    Ok(Answer::Body(body))
+}
+
 impl Checked for QueueMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
@@ -172,6 +203,10 @@ impl Scoped for QueueMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
+        // The machine whose queue holds the entry checks the caller there.
+        if entry_elsewhere(manager, self).await?.is_some() {
+            return Ok(None);
+        }
         Ok(match self {
             // Each answer confines the entries to those below the caller.
             QueueMethod::ListQueue

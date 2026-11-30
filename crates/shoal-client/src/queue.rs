@@ -1,5 +1,6 @@
 //! Requests about the agent queue, the hold that keeps a starting entry's
 //! slot, and a `shoal run` command's admission.
+use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::queue::WorkerStart;
 use std::time::Duration;
@@ -55,17 +56,38 @@ pub async fn open_start(daemon: &impl Daemon, entry: QueueEntryId) -> Result<Que
     request(daemon, QueueMethod::OpenStart { entry }).await
 }
 
-/// Start the entry `entry` names by ID now, whatever waits before it.
-pub async fn start(daemon: &impl Daemon, entry: String) -> Result<QueueEntry> {
+/// Start the entry `entry` names by ID, of this machine's queue or of the
+/// joined machine `machine`'s, now, whatever waits before it.
+pub async fn start(
+    daemon: &impl Daemon,
+    entry: String,
+    machine: Option<MemberId>,
+) -> Result<QueueEntry> {
     let here = false;
-    request(daemon, QueueMethod::QueueStart { entry, here }).await
+    request(
+        daemon,
+        QueueMethod::QueueStart {
+            entry,
+            here,
+            machine,
+        },
+    )
+    .await
 }
 
 /// Mark the waiting launch `entry` starting for this process, which starts
 /// it itself, now, whatever waits before it, and holds its slot.
 pub async fn start_here(daemon: &impl Daemon, entry: &QueueEntryId) -> Result<QueueEntry> {
-    let (entry, here) = (entry.to_string(), true);
-    request(daemon, QueueMethod::QueueStart { entry, here }).await
+    let (entry, here, machine) = (entry.to_string(), true, None);
+    request(
+        daemon,
+        QueueMethod::QueueStart {
+            entry,
+            here,
+            machine,
+        },
+    )
+    .await
 }
 
 /// Start the launch `entry`, which this process holds, here once its
@@ -85,9 +107,14 @@ pub async fn started_workspace(
     request(daemon, QueueMethod::StartedLaunch { entry }).await
 }
 
-/// Take the entry `entry` names by ID out of the queue.
-pub async fn remove(daemon: &impl Daemon, entry: String) -> Result<QueueEntry> {
-    request(daemon, QueueMethod::QueueRemove { entry }).await
+/// Take the entry `entry` names by ID out of this machine's queue or the
+/// joined machine `machine`'s.
+pub async fn remove(
+    daemon: &impl Daemon,
+    entry: String,
+    machine: Option<MemberId>,
+) -> Result<QueueEntry> {
+    request(daemon, QueueMethod::QueueRemove { entry, machine }).await
 }
 
 /// Every joined machine's queue, this machine's first.

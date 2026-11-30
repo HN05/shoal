@@ -1,6 +1,7 @@
 use crate::space_names::SpaceSelector;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::member_ids::MemberId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 use super::{Forwarding, Lifetime, Target};
@@ -33,16 +34,24 @@ pub enum QueueMethod {
     /// workspace must still be ready, with its verified worktree. Answers
     /// with the plan, as [`Self::QueuedPlan`].
     OpenStart { entry: QueueEntryId },
-    /// Cancel a waiting entry, named by ID; a cancelled restore leaves its
-    /// agent stopped.
-    QueueRemove { entry: String },
-    /// Start a waiting entry, named by ID, now, regardless of the limits;
-    /// with `here`, a launch the caller starts in its own process, which
-    /// holds its slot.
+    /// Cancel a waiting entry, named by ID, of this machine's queue or of
+    /// the joined machine `machine`'s; a cancelled restore leaves its agent
+    /// stopped.
+    QueueRemove {
+        entry: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<MemberId>,
+    },
+    /// Start a waiting entry, named by ID, of this machine's queue or of the
+    /// joined machine `machine`'s, now, regardless of the limits; with
+    /// `here`, a launch of this machine's that the caller starts in its own
+    /// process, which holds its slot.
     QueueStart {
         entry: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         here: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<MemberId>,
     },
     /// Start the launch `entry`, which the caller held while its workspace
     /// was prepared, in the caller: at once when its start asked for that,
@@ -153,6 +162,40 @@ impl QueueMethod {
             | Self::SetPriority { .. }
             | Self::AdmitCommand { .. } => false,
         }
+    }
+}
+
+impl QueueMethod {
+    /// The other machine whose queue holds the entry the request names, as
+    /// its caller named it.
+    pub fn entry_machine(&self) -> Option<&MemberId> {
+        match self {
+            Self::QueueRemove { machine, .. } | Self::QueueStart { machine, .. } => {
+                machine.as_ref()
+            }
+            Self::QueueAgent { .. }
+            | Self::ListQueue
+            | Self::ListQueueEverywhere
+            | Self::QueuedPlan { .. }
+            | Self::OpenStart { .. }
+            | Self::QueueClaim { .. }
+            | Self::StartedLaunch { .. }
+            | Self::QueueHold { .. }
+            | Self::QueueAttach { .. }
+            | Self::QueueFail { .. }
+            | Self::QueueRetry { .. }
+            | Self::AdmitCommand { .. }
+            | Self::SetPriority { .. } => None,
+        }
+    }
+
+    /// The request as the machine whose queue holds its entry handles it,
+    /// naming no machine.
+    pub fn on_entry_machine(mut self) -> Self {
+        if let Self::QueueRemove { machine, .. } | Self::QueueStart { machine, .. } = &mut self {
+            *machine = None;
+        }
+        self
     }
 }
 

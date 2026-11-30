@@ -65,7 +65,7 @@ impl<A: Attaching> Steps<'_, A> {
             return Ok(false);
         };
         let entry = match restore.state {
-            QueueState::Queued => queue::start(self.paths, restore.id.to_string()).await?,
+            QueueState::Queued => queue::start(self.paths, restore.id.to_string(), None).await?,
             QueueState::Starting => restore,
             QueueState::Failed => bail!("the restore of {} failed", restore.name),
         };

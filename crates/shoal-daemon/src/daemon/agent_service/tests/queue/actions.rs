@@ -200,6 +200,7 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
     let mut method = crate::protocol::QueueMethod::QueueStart {
         entry: "two".into(),
         here: false,
+        machine: None,
     };
     assert!(
         crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method)
