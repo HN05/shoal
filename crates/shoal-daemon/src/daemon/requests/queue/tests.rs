@@ -1,9 +1,24 @@
+use std::sync::{Arc, Mutex};
+
+use shoal_hub::test_support::{Linked, join_stand_in};
+use shoal_protocol::hub::{
+    Member,
+    directory::{Directory, ListedRepository, RegisteredRepository, RepositoryOrigin},
+    link::{Call, Reply},
+    routing::Answered,
+};
+use shoal_store::test_support::seeds;
+
 use crate::{
     daemon::{
+        Manager,
         agent_service::tests::queue::launch_in,
+        answer::Answer,
         test_support::{global_config, manager, repository},
     },
-    protocol::{QueueMethod, RetryStart},
+    model::{QueueEntry, Queues},
+    protocol::{Body, QueueMethod, Response, RetryStart},
+    state::{QueueKind, QueueState},
 };
 
 /// A failed launch the user restores through the queue, not only in their
@@ -44,4 +59,143 @@ async fn the_users_restore_of_a_failed_launch_engages_them() {
 
     let interactions = manager.agents.interactions().await.unwrap();
     assert!(interactions.contains_key(&workspace.id));
+}
+
+/// A machine of the hub, `connected` or offline.
+fn member(id: &str, connected: bool) -> Member {
+    serde_json::from_value(serde_json::json!({
+        "id": id,
+        "number": 0,
+        "kind": "machine",
+        "name": id,
+        "version": null,
+        "joined_at": 0,
+        "last_seen": null,
+        "connected": connected,
+        "hub": false,
+    }))
+    .unwrap()
+}
+
+/// Join `manager` as the machine `laptop` to a stand-in for the hub that
+/// lists `fedora`, which registers the repository `shoal` and answers each
+/// request forwarded to it with `fedora`, and `mac`, which is offline. It
+/// keeps each forwarded request in `forwarded`.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the stand-in leaves every other call unanswered"
+)]
+async fn join_with_fedora(
+    manager: &Manager,
+    fedora: Body,
+) -> (Linked, Arc<Mutex<Vec<serde_json::Value>>>) {
+    let forwarded = Arc::new(Mutex::new(Vec::new()));
+    let kept = forwarded.clone();
+    let frame = serde_json::to_value(Response::new(1, fedora)).unwrap();
+    let repository = ListedRepository {
+        machine: "fedora".into(),
+        repository: RegisteredRepository {
+            id: "shoal".into(),
+            repository: RepositoryOrigin {
+                origin: Some("example.com/shoal".into()),
+                url: None,
+                name: "shoal".into(),
+            },
+            shared: false,
+        },
+    };
+    let directory = Directory {
+        machines: vec![
+            member("laptop", true),
+            member("fedora", true),
+            member("mac", false),
+        ],
+        repositories: vec![repository],
+        ..Default::default()
+    };
+    let answer = move |call| match call {
+        Call::Repositories | Call::Directory => Reply::Directory(directory.clone()),
+        Call::Forward {
+            machine, request, ..
+        } if machine == "fedora" => {
+            kept.lock().unwrap().push(request.method);
+            let frames = vec![frame.clone()];
+            Reply::Answered(Answered { frames })
+        }
+        _ => Reply::Left,
+    };
+    let link = join_stand_in(&manager.hub, "laptop", answer).await;
+    (link, forwarded)
+}
+
+/// A launch waiting first in its machine's queue, of the repository `repository`.
+fn waiting(id: &str, repository: &str) -> QueueEntry {
+    serde_json::from_value(serde_json::json!({
+        "id": id,
+        "kind": "launch",
+        "repository_id": repository,
+        "name": id,
+        "agent": "claude",
+        "issue_title": null,
+        "state": "queued",
+        "position": 1,
+        "created_at": 0,
+        "space_id": null,
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "any other body is not the queue's"
+)]
+async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positions() {
+    let (_temp, manager) = manager().await;
+    let near = seeds::QueueEntry::new("near", QueueKind::Launch, QueueState::Queued);
+    (manager.store.write(move |tx| seeds::queue_entry(tx, &near)))
+        .await
+        .unwrap();
+    let fedora = Body::QueueEntries(vec![waiting("away", "shoal")]);
+    let (_link, forwarded) = join_with_fedora(&manager, fedora).await;
+
+    let answer = super::handle(&manager, QueueMethod::ListQueueEverywhere, None);
+    let Answer::Pages(pages) = answer.await.unwrap() else {
+        panic!("the queue is not listed in pages");
+    };
+    let parts = (pages.unwrap().into_iter()).flat_map(|page| match page {
+        Body::QueuesEverywhere(parts) => parts,
+        body => panic!("not a page of the queue: {body:?}"),
+    });
+    let queues = Queues::from_parts(parts.collect());
+
+    let listed: Vec<_> = (queues.entries.iter())
+        .map(|listed| {
+            let machine = listed.machine.as_ref().map(|machine| machine.name.clone());
+            let name = (listed.repository.as_ref()).map(|repository| repository.name.clone());
+            (
+                listed.entry.id.to_string(),
+                machine,
+                listed.entry.position,
+                name,
+            )
+        })
+        .collect();
+    let laptop = Some("laptop".to_owned());
+    let (fedora, shoal) = (Some("fedora".to_owned()), Some("shoal".to_owned()));
+    assert_eq!(
+        listed,
+        [
+            ("near".to_owned(), laptop, Some(1), None),
+            ("away".to_owned(), fedora, Some(1), shoal),
+        ]
+    );
+    let unreachable: Vec<_> = (queues.unreachable.iter())
+        .map(|queue| queue.machine.name.as_str())
+        .collect();
+    assert_eq!(unreachable, ["mac"]);
+    assert_eq!(
+        *forwarded.lock().unwrap(),
+        [serde_json::json!("list_queue")]
+    );
 }

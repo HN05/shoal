@@ -230,6 +230,15 @@ pub struct Machine {
     pub name: String,
 }
 
+impl From<&Member> for Machine {
+    fn from(member: &Member) -> Self {
+        Self {
+            id: member.id.clone(),
+            name: member.name.clone(),
+        }
+    }
+}
+
 /// A machine or device paired with the hub, the hub's own machine included.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Member {

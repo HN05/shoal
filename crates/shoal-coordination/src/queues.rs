@@ -1,0 +1,144 @@
+//! Every joined machine's agent queue as one listing, which reads each
+//! other machine's through the hub.
+use std::time::Duration;
+
+use anyhow::Result;
+use futures_util::future::join_all;
+use shoal_protocol::hub::{
+    Machine, Member, MemberKind,
+    directory::{HubView, ListedRepository},
+};
+use shoal_protocol::model::{MachineEntry, QueueEntry, Queues, UnreachableQueue};
+use shoal_protocol::protocol::{Operation, QueueMethod};
+
+use crate::{Coordination, daemon::Daemon, scope::Caller, time::UnixTime};
+
+/// How long another machine has to answer for its queue before the listing
+/// names it unreachable, so one slow machine holds up no listing.
+const ANSWER_WITHIN: Duration = Duration::from_secs(5);
+
+/// What another machine answered for its queue, or why it did not.
+type Answer = Result<Vec<QueueEntry>, String>;
+
+impl Coordination {
+    /// The entries `caller` sees in every joined machine's queue: this
+    /// machine's first, then each other machine's, which that machine
+    /// lists for `caller`.
+    pub async fn queues_everywhere(
+        &self,
+        daemon: &dyn Daemon,
+        caller: Option<&Caller>,
+    ) -> Result<Queues> {
+        let here = self.visible_queue(daemon).await?;
+        let view = match daemon.hub().repositories_view().await {
+            Ok(view) => view,
+            Err(error) => return Ok(without_hub(here, format!("{error:#}"))),
+        };
+        let Some(view) = view else {
+            return Ok(listing(here, None, Vec::new(), &[]));
+        };
+        let own = own_machine(&view);
+        let others = (view.directory.machines.iter())
+            .filter(|member| member.id != view.machine && member.kind == MemberKind::Machine);
+        let answers =
+            join_all(others.map(|member| async {
+                (member.clone(), other_queue(daemon, member, caller).await)
+            }));
+        let answers = answers.await;
+        let repositories = &view.directory.repositories;
+        Ok(listing(here, own, answers, repositories))
+    }
+}
+
+/// The queue `member` lists for `caller`, asked through the hub, or why it
+/// does not answer within [`ANSWER_WITHIN`].
+async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: Option<&Caller>) -> Answer {
+    if !member.connected {
+        return Err(member.offline(UnixTime::now()));
+    }
+    let list = Operation::Queue(QueueMethod::ListQueue);
+    let asked = daemon.relay().ask_machine(member, list, caller);
+    match tokio::time::timeout(ANSWER_WITHIN, asked).await {
+        Ok(body) => body
+            .and_then(Vec::<QueueEntry>::try_from)
+            .map_err(|error| format!("{error:#}")),
+        Err(_) => Err(format!(
+            "machine {} did not answer within {} seconds",
+            member.name,
+            ANSWER_WITHIN.as_secs()
+        )),
+    }
+}
+
+/// This machine, as the hub lists it in `view`.
+fn own_machine(view: &HubView) -> Option<Machine> {
+    (view.directory.machines.iter())
+        .find(|member| member.id == view.machine)
+        .map(Machine::from)
+}
+
+/// This machine's entries `here`, `error` saying why the hub could not
+/// name the other machines.
+fn without_hub(here: Vec<QueueEntry>, error: String) -> Queues {
+    Queues {
+        hub_unreachable: Some(error),
+        ..listing(here, None, Vec::new(), &[])
+    }
+}
+
+/// This machine's entries `here`, on the machine `own` when it is in a hub,
+/// then each other machine's answer, naming each entry's repository by
+/// what that machine registers in `repositories`.
+fn listing(
+    here: Vec<QueueEntry>,
+    own: Option<Machine>,
+    others: Vec<(Member, Answer)>,
+    repositories: &[ListedRepository],
+) -> Queues {
+    let mut queues = Queues {
+        entries: (here.into_iter())
+            .map(|entry| MachineEntry {
+                machine: own.clone(),
+                here: true,
+                repository: None,
+                entry,
+            })
+            .collect(),
+        ..Queues::default()
+    };
+    for (member, answer) in others {
+        match answer {
+            Ok(entries) => (queues.entries)
+                .extend((entries.into_iter()).map(|entry| elsewhere(&member, entry, repositories))),
+            Err(error) => queues.unreachable.push(UnreachableQueue {
+                machine: Machine::from(&member),
+                error,
+            }),
+        }
+    }
+    queues
+}
+
+/// `entry` of the queue of `member`, with its repository as `member`
+/// registers it among `repositories`.
+fn elsewhere(
+    member: &Member,
+    entry: QueueEntry,
+    repositories: &[ListedRepository],
+) -> MachineEntry {
+    let repository = (repositories.iter())
+        .find(|listed| {
+            listed.machine == member.id
+                && entry.repository_id.as_ref() == Some(&listed.repository.id)
+        })
+        .map(|listed| listed.repository.repository.clone());
+    MachineEntry {
+        machine: Some(Machine::from(member)),
+        here: false,
+        repository,
+        entry,
+    }
+}
+
+#[cfg(test)]
+mod tests;

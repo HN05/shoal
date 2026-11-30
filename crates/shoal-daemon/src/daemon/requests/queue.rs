@@ -11,6 +11,7 @@ use super::super::{
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };
+use crate::model::Queues;
 use crate::protocol::{Body, QueueMethod};
 use crate::state::QueueKind;
 use shoal_agents::queue::commands::{CommandRequest, admit_command};
@@ -60,6 +61,14 @@ pub(super) async fn handle(
         }
         QueueMethod::ListQueue => {
             Body::QueueEntries(manager.coordination.visible_queue(&**manager).await?)
+        }
+        QueueMethod::ListQueueEverywhere => {
+            let queues = manager
+                .coordination
+                .queues_everywhere(&**manager, caller)
+                .await;
+            let parts = queues.map(Queues::into_parts);
+            return Ok(Answer::pages(parts, Body::QueuesEverywhere));
         }
         QueueMethod::QueuedPlan { entry } => {
             Body::QueuedPlan(manager.agents.queued_plan(&entry).await?)
@@ -142,6 +151,7 @@ impl Checked for QueueMethod {
             Self::SetPriority { .. } => Some(TargetCheck::Space),
             Self::QueueAgent { .. } | Self::AdmitCommand { .. } => Some(TargetCheck::Workspace),
             Self::ListQueue
+            | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
@@ -164,7 +174,9 @@ impl Scoped for QueueMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             // Each answer confines the entries to those below the caller.
-            QueueMethod::ListQueue | QueueMethod::QueueRemove { .. } => None,
+            QueueMethod::ListQueue
+            | QueueMethod::ListQueueEverywhere
+            | QueueMethod::QueueRemove { .. } => None,
             QueueMethod::SetPriority { space, .. } => Some(space),
             QueueMethod::AdmitCommand {
                 space,

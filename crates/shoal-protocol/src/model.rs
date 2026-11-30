@@ -11,6 +11,7 @@ mod links;
 mod merges;
 mod ports;
 mod queue;
+mod queues;
 mod ready;
 mod removal;
 mod repositories;
@@ -44,6 +45,7 @@ pub use queue::{
     HeldBy, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan, QueuedStart,
     StoppedSpace,
 };
+pub use queues::{MachineEntry, QueuePart, Queues, UnreachableQueue};
 pub use ready::{ReadyMarks, ReadyOutcome, ReviewMark, SkippedPr};
 pub use removal::{
     BranchTarget, EventCause, KeptBranch, KeptChat, KeptWorkspace, LocatedRemoved, RemovedKind,

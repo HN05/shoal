@@ -21,23 +21,21 @@ pub enum QueueMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pr: Option<crate::forge::items::reference::ItemInput>,
     },
+    /// This machine's queue.
     ListQueue,
+    /// Every joined machine's queue, each machine's read through the hub,
+    /// with those that cannot answer at once listed as unreachable.
+    ListQueueEverywhere,
     /// The plan a queued start runs.
-    QueuedPlan {
-        entry: QueueEntryId,
-    },
+    QueuedPlan { entry: QueueEntryId },
     /// Open the space of the starting launch `entry` for the agent its
     /// caller runs there now, as admission would for a queued agent. A
     /// workspace must still be ready, with its verified worktree. Answers
     /// with the plan, as [`Self::QueuedPlan`].
-    OpenStart {
-        entry: QueueEntryId,
-    },
+    OpenStart { entry: QueueEntryId },
     /// Cancel a waiting entry, named by ID; a cancelled restore leaves its
     /// agent stopped.
-    QueueRemove {
-        entry: String,
-    },
+    QueueRemove { entry: String },
     /// Start a waiting entry, named by ID, now, regardless of the limits;
     /// with `here`, a launch the caller starts in its own process, which
     /// holds its slot.
@@ -51,18 +49,12 @@ pub enum QueueMethod {
     /// else when the limits admit it now. One they do not admit stays
     /// waiting for the queue, which starts it once the caller lets go.
     /// Answers with the entry, starting or waiting.
-    QueueClaim {
-        entry: QueueEntryId,
-    },
+    QueueClaim { entry: QueueEntryId },
     /// The workspace a launch that left the queue started its agent in,
     /// while the daemon still knows it.
-    StartedLaunch {
-        entry: QueueEntryId,
-    },
+    StartedLaunch { entry: QueueEntryId },
     /// Keep a starting entry's slot while the connection stays open.
-    QueueHold {
-        entry: QueueEntryId,
-    },
+    QueueHold { entry: QueueEntryId },
     /// Record the workspace a starting entry opened, or the existing one a
     /// waiting launch opens, or the chat a launch starts its agent in.
     QueueAttach {
@@ -71,10 +63,7 @@ pub enum QueueMethod {
     },
     /// End a starting entry that could not start its agent; a launch in a
     /// recorded space stays there as a failed entry.
-    QueueFail {
-        entry: QueueEntryId,
-        error: String,
-    },
+    QueueFail { entry: QueueEntryId, error: String },
     /// Queue the failed launch `entry` again exactly as it was, and start
     /// it as `start` says. Answers with the entry as it waits or starts.
     QueueRetry {
@@ -131,6 +120,7 @@ impl QueueMethod {
             Self::QueueHold { .. } => Lifetime::Resumed,
             Self::QueueAgent { .. }
             | Self::ListQueue
+            | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
@@ -149,7 +139,7 @@ impl QueueMethod {
 impl QueueMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListQueue | Self::QueuedPlan { .. } => true,
+            Self::ListQueue | Self::ListQueueEverywhere | Self::QueuedPlan { .. } => true,
             Self::QueueAgent { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
@@ -168,12 +158,14 @@ impl QueueMethod {
 
 impl QueueMethod {
     /// A space's priority goes to its machine. An entry is named by an ID
-    /// only its machine knows, so entry requests stay with the caller.
+    /// only its machine knows, so entry requests stay with the caller. The
+    /// listing of every machine asks each one itself.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::SetPriority { .. } => Forwarding::Online,
             Self::QueueAgent { .. }
             | Self::ListQueue
+            | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }
@@ -197,6 +189,7 @@ impl QueueMethod {
             // It names the space its entry's start opened.
             Self::QueueAttach { .. }
             | Self::ListQueue
+            | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
             | Self::QueueRemove { .. }

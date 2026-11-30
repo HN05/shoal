@@ -7,10 +7,10 @@ use std::time::Duration;
 use anyhow::Result;
 use tokio::{io::AsyncReadExt as _, sync::oneshot};
 
-use crate::connection::{Daemon, open, open_split, request, stream_closed};
+use crate::connection::{Daemon, open, open_split, pages, request, stream_closed};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    model::{QueueEntry, QueuedPlan},
+    model::{QueueEntry, QueuedPlan, Queues},
     protocol::QueueMethod,
     runs::{AdmissionFrame, AdmitAs, CommandKey, RunReport},
 };
@@ -88,6 +88,12 @@ pub async fn started_workspace(
 /// Take the entry `entry` names by ID out of the queue.
 pub async fn remove(daemon: &impl Daemon, entry: String) -> Result<QueueEntry> {
     request(daemon, QueueMethod::QueueRemove { entry }).await
+}
+
+/// Every joined machine's queue, this machine's first.
+pub async fn everywhere(daemon: &impl Daemon) -> Result<Queues> {
+    let parts = pages(daemon, QueueMethod::ListQueueEverywhere).await?;
+    Ok(Queues::from_parts(parts))
 }
 
 /// Record `space` as the workspace the starting `entry` opened, or the

@@ -24,6 +24,7 @@ mod code;
 mod coordinators;
 pub mod daemon;
 pub mod permissions;
+pub mod queues;
 pub mod scope;
 pub mod threads;
 

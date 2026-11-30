@@ -170,6 +170,7 @@ const REQUESTS: &[&str] = &[
     // The agent queue.
     r#"{"queue_agent":{"workspace":"fix","launch":{"agent":null,"prompt":"Fix the build"}}}"#,
     r#""list_queue""#,
+    r#""list_queue_everywhere""#,
     r#"{"queued_plan":{"entry":"q1"}}"#,
     r#"{"open_start":{"entry":"q1"}}"#,
     r#"{"queue_remove":{"entry":"q1"}}"#,
