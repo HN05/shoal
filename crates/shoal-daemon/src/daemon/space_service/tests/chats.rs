@@ -383,6 +383,26 @@ async fn a_renamed_chat_keeps_its_files() {
 }
 
 #[tokio::test]
+async fn a_chat_execution_recreates_a_missing_tmpdir() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let chat = manager
+        .start_chat(repo.id.clone().into(), "talk".into(), "claude".into(), None)
+        .await
+        .unwrap();
+    let tmp_dir = chat.tmp_dir.clone().unwrap();
+    manager.agents.end_executions(&*manager, &chat.id).await;
+    std::fs::remove_dir(&tmp_dir).unwrap();
+    manager.run_chat_agent(chat, None).await.unwrap();
+    assert!(tmp_dir.is_dir(), "its agent's first command needs it");
+}
+
+#[tokio::test]
 async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
     use std::os::unix::fs::PermissionsExt;
     let (temp, manager) = manager().await;
