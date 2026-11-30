@@ -11,6 +11,7 @@ use crate::{
     config::permissions::PermissionChange,
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
+use shoal_protocol::hub::MachineSelector;
 use shoal_protocol::launches::{ItemChoice, Launch, SpaceChoice, StartTarget};
 use shoal_protocol::links::issue::Claim;
 use shoal_protocol::space_names::SpaceSelector;
@@ -312,10 +313,16 @@ pub struct StartArgs {
     /// The joined machine the new space starts on, by the number or name
     /// shoal hub ls shows, or its ID, where that machine's queue starts its agent in
     /// the background, or at once for --here and --focus, which attach this
-    /// terminal to it there. Naming this machine keeps the start here; without
-    /// it, the hub's placement picks the machine.
-    #[arg(long, value_name = "MACHINE", conflicts_with = "in_workspace")]
-    pub machine: Option<String>,
+    /// terminal to it there. Without a value, or naming this machine, it keeps
+    /// the start here; without the flag, the hub's placement picks the machine.
+    #[arg(
+        long,
+        value_name = "MACHINE",
+        num_args = 0..=1,
+        default_missing_value = "",
+        conflicts_with = "in_workspace"
+    )]
+    pub machine: Option<MachineSelector>,
     /// Run in this terminal instead of a new tab or detached session.
     #[arg(short = 'H', long)]
     pub here: bool,
@@ -438,7 +445,7 @@ impl StartArgs {
             claim: Claim::confirmed(self.yes),
             now: self.now,
             here: false,
-            needs_this_machine: false,
+            needs_this_machine: self.machine == Some(MachineSelector::This),
             task: Vec::new(),
             prompt: None,
             setup: None,
@@ -446,7 +453,7 @@ impl StartArgs {
             env: None,
             setup_env: None,
             unplaceable: None,
-            machine: self.machine.clone(),
+            machine: self.machine.clone().and_then(MachineSelector::named),
             forwarded: None,
         }
     }

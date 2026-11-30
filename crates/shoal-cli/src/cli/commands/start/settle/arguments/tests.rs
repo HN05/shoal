@@ -48,3 +48,16 @@ fn ci_takes_a_run_or_a_picker_and_names_the_work_alone() {
         );
     }
 }
+
+#[test]
+fn a_bare_machine_keeps_the_start_on_this_machine() {
+    let here = start(&["--machine"]).launch();
+    assert_eq!((here.machine, here.needs_this_machine), (None, true));
+    let desk = start(&["--machine", "desk"]).launch();
+    assert_eq!(
+        (desk.machine, desk.needs_this_machine),
+        (Some("desk".into()), false)
+    );
+    let placed = start(&[]).launch();
+    assert_eq!((placed.machine, placed.needs_this_machine), (None, false));
+}
