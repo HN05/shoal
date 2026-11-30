@@ -268,6 +268,7 @@ fn text() -> BTreeSet<String> {
         internal::ProxyReportArgs,
         internal::PushGateArgs,
         internal::QueueStartArgs,
+        internal::RefusedCallArgs,
         internal::SecretToolArgs,
         internal::SessionArgs,
         internal::ShowDemoArgs,

@@ -131,6 +131,78 @@ fn claude_codes_own_timer_tools_are_refused_with_shoals_timer() {
 }
 
 #[test]
+fn a_refused_shell_call_is_recorded_and_its_batch_given_the_note() {
+    for space in [AgentSpace::Chat, WORKSPACE.into()] {
+        let settings = settings_of(&Claude.hook_args(space, false).unwrap());
+        let [refused] = settings["hooks"]["PermissionDenied"]
+            .as_array()
+            .unwrap()
+            .as_slice()
+        else {
+            panic!("{settings}");
+        };
+        assert_eq!(refused["matcher"], "Bash");
+        let command = refused["hooks"][0]["command"].as_str().unwrap();
+        assert!(
+            command.contains("internal refused-call --integration claude"),
+            "{command}"
+        );
+        let [batch] = settings["hooks"]["PostToolBatch"]
+            .as_array()
+            .unwrap()
+            .as_slice()
+        else {
+            panic!("{settings}");
+        };
+        // Without a recorded refusal, the batch hook runs no Shoal.
+        let command = batch["hooks"][0]["command"].as_str().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let output = std::process::Command::new("sh")
+            .args(["-c", command])
+            .env("TMPDIR", temp.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{command}");
+        assert!(output.stdout.is_empty(), "{command}");
+    }
+}
+
+#[test]
+fn refusal_events_name_the_refused_shell_call_and_the_batchs_calls() {
+    use crate::agents::refused_calls::RefusalEvent;
+    let refused = |tool: &str| {
+        json!({
+            "hook_event_name": "PermissionDenied",
+            "tool_name": tool,
+            "tool_input": {"command": "shoal list | jq ."},
+            "tool_use_id": "toolu_01",
+            "reason": "Unsanctioned Communication",
+        })
+    };
+    assert_eq!(
+        Claude.refusal_event(&refused("Bash")),
+        Some(RefusalEvent::Refused {
+            call: "toolu_01".into(),
+            command: "shoal list | jq .".into(),
+        })
+    );
+    assert_eq!(Claude.refusal_event(&refused("WebFetch")), None);
+    let batch = json!({
+        "hook_event_name": "PostToolBatch",
+        "tool_calls": [
+            {"tool_name": "Bash", "tool_input": {}, "tool_use_id": "toolu_01"},
+            {"tool_name": "Read", "tool_input": {}, "tool_use_id": "toolu_02"},
+        ],
+    });
+    assert_eq!(
+        Claude.refusal_event(&batch),
+        Some(RefusalEvent::Batch {
+            calls: vec!["toolu_01".into(), "toolu_02".into()],
+        })
+    );
+}
+
+#[test]
 fn proxied_settings_send_api_requests_to_the_proxy() {
     // The hooks are the same; the wrapper's merge adds the proxy's URL.
     assert_eq!(

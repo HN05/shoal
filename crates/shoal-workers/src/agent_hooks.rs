@@ -4,6 +4,7 @@ pub mod changes;
 pub mod delivery;
 mod input;
 pub mod plan;
+pub mod refused_calls;
 pub mod subagents;
 pub mod turns;
 pub mod worktrees;

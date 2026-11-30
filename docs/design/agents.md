@@ -149,6 +149,18 @@ reads settings but not the agent's instructions. Auto mode then allows the
 `--force-with-lease` push of a rebased branch. The classifier still judges each
 command, where an allow rule would pass every push.
 
+Auto mode judges a Bash call as a whole, so it may refuse a pipe, list, loop
+or substitution that holds a `shoal` command when the `shoal` command alone
+would pass. Every Claude agent, chats included, then gets a note before its
+next model request. The note tells it to run each `shoal` command the call held
+as a call of its own before it reports the refusal or asks the user. A
+`PermissionDenied` hook records such a refused call in the agent's temporary
+directory, and the `PostToolBatch` hook of its batch prints the note, so
+neither asks the daemon. A refused lone `shoal` command gets no note, and Shoal
+changes no call before auto mode judges it. The check errs towards a note,
+since a needless one costs the agent little. Codex has no auto-mode check and
+gets no note.
+
 ## Working directories
 
 Every agent, chats included, gets the `agent.dirs` entries as working

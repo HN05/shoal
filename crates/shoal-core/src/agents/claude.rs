@@ -155,17 +155,22 @@ impl Integration for Claude {
     fn tool_change(&self, event: &Value) -> Option<shoal_protocol::changes::ToolChange> {
         changes::change(event)
     }
+
+    fn refusal_event(&self, event: &Value) -> Option<super::refused_calls::RefusalEvent> {
+        refusals::event(event)
+    }
 }
 
 /// One `--settings` carries every hook; Claude Code merges it with the user's
 /// own settings, and a later `--settings` would replace it. Every agent
 /// reports its turn's state and its subagents, is refused the timer tools
-/// whose timers its stops would end, and may run the commands that finish
-/// its assignment; a workspace's agent also gets the worktree and subagent hooks
-/// and tells auto mode that its branch is its own. For a proxied agent the
-/// wrapper merges these with any others into the one that names the
-/// proxy's URL, since these settings win over the user's own `env` and the
-/// inherited environment.
+/// whose timers its stops would end, hears why auto mode refused a call
+/// that combines a `shoal` command with others, and may run the commands
+/// that finish its assignment; a workspace's agent also gets the worktree
+/// and subagent hooks and tells auto mode that its branch is its own. For a
+/// proxied agent the wrapper merges these with any others into the one that
+/// names the proxy's URL, since these settings win over the user's own `env`
+/// and the inherited environment.
 fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
     let shoal = hooks::shoal()?;
     let workspace = space.workspace();
@@ -184,7 +189,8 @@ fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
         .chain(subagents)
         .chain(changes)
         .chain(wake_hooks(&shoal))
-        .chain([timers::refused()]);
+        .chain([timers::refused()])
+        .chain(refusals::hooks(&shoal));
     let mut settings = json!({
         "hooks": hooks::by_event(groups),
         "permissions": {"allow": lifecycle_rules()},
@@ -370,6 +376,7 @@ const PROMPT_CACHE_1H: &str = "ENABLE_PROMPT_CACHING_1H";
 mod changes;
 mod plan;
 mod prompt_cache;
+mod refusals;
 mod reset;
 mod settings;
 mod timers;

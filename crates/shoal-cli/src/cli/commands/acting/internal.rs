@@ -20,6 +20,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::TurnFailed(_)
         | InternalCommand::Plan(_)
         | InternalCommand::Change(_)
+        | InternalCommand::RefusedCall(_)
         | InternalCommand::Deliver(_)
         | InternalCommand::Wake(_)
         | InternalCommand::SubagentStart(_)

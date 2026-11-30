@@ -47,6 +47,11 @@ pub enum InternalCommand {
     /// not tell were the agent's as hook context; Shoal's agent hooks call
     /// it before and after tool calls.
     Change(ChangeArgs),
+    /// Record a refused shell call of an agent with this integration that
+    /// combines a `shoal` command with others, or print the note it needs
+    /// after its batch, as the hook event on stdin says; Shoal's agent hooks
+    /// call it.
+    RefusedCall(RefusedCallArgs),
     /// Print the space's new alerts, item activity and leftover processes as
     /// hook context, reading the hook event on stdin and never failing the
     /// agent; Shoal's agent hooks run it after tool calls and when a prompt
@@ -226,6 +231,13 @@ pub struct PlanArgs {
 
 #[derive(Debug, Args)]
 pub struct ChangeArgs {
+    /// The integration whose hook event stdin carries.
+    #[arg(long)]
+    pub integration: crate::ai::IntegrationKind,
+}
+
+#[derive(Debug, Args)]
+pub struct RefusedCallArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
@@ -582,6 +594,11 @@ impl LeafCommand for PlanArgs {
 
 impl LeafCommand for ChangeArgs {
     const PATH: &'static [&'static str] = internal!("change");
+    type Output = Text;
+}
+
+impl LeafCommand for RefusedCallArgs {
+    const PATH: &'static [&'static str] = internal!("refused-call");
     type Output = Text;
 }
 
