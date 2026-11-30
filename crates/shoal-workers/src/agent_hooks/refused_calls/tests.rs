@@ -21,9 +21,13 @@ fn a_record_survives_another_hooks_removal_of_the_empty_directory() {
     let calls: Vec<String> = (0..300).map(|n| format!("toolu_{n}")).collect();
     let done = std::sync::atomic::AtomicBool::new(false);
     let added = std::thread::scope(|scope| {
+        // Each failed write needs a removal of the empty directory, so no
+        // more removals than an add retries keep the outcome from depending
+        // on how often the race wins on a loaded runner.
         scope.spawn(|| {
-            while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                records.take(&[]);
+            let mut removals = 0;
+            while removals < WRITE_ATTEMPTS && !done.load(std::sync::atomic::Ordering::Relaxed) {
+                removals += u32::from(std::fs::remove_dir(&records.0).is_ok());
             }
         });
         // Stop the removing thread whether or not every add succeeds, so a
