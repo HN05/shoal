@@ -239,3 +239,36 @@ fn a_proposal_outlives_its_space_on_the_screen() {
     assert_eq!(titles, ["open issue \"Fix login\""]);
     assert_eq!(orphaned[0].actions.len(), 2);
 }
+
+#[test]
+fn an_approved_push_shows_while_it_runs_and_offers_its_decision_again_if_it_fails() {
+    let request = approval("w1", 1, 2);
+    let mut model = selected(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Approval(Box::new(request.clone())),
+    ]);
+    let approve = |model: &Model| match &thread_view(model).requests[..] {
+        [Request::Approval(card)] => card.clone(),
+        requests => panic!("expected one approval: {requests:?}"),
+    };
+    model.update(approve(&model).actions[0].msg.clone());
+    let id = model.writes().pending().next().unwrap().id;
+    model.update(Msg::WriteAccepted {
+        id,
+        accepted: crate::writes::Accepted::default(),
+    });
+    let mut pushing = request.clone();
+    pushing.operation = Some("push-1".to_owned());
+    model.update(crate::fixtures::changed(Record::Approval(Box::new(
+        pushing,
+    ))));
+    assert_eq!(model.writes().pending().count(), 0);
+    let card = approve(&model);
+    assert!(card.running && card.actions.is_empty());
+    // The push failed: the request waits for another approval.
+    model.update(crate::fixtures::changed(Record::Approval(Box::new(
+        request,
+    ))));
+    let card = approve(&model);
+    assert!(!card.running && card.actions.len() == 2);
+}

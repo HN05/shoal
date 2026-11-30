@@ -127,9 +127,13 @@ impl Pending {
                         && post.post.text == *text
                 })
             }
-            Write::Decide { shown, .. } => !replica
-                .approvals()
-                .any(|request| shown.is(request) && request.status == DecisionStatus::Pending),
+            // An approved push stays pending while the daemon pushes, with
+            // its operation recorded, and again, without one, if it fails.
+            Write::Decide { shown, .. } => !replica.approvals().any(|request| {
+                shown.is(request)
+                    && request.status == DecisionStatus::Pending
+                    && request.operation.is_none()
+            }),
             // Its alert lasts only until the agent reads it, which can come
             // before any subscription reports it.
             Write::Message { .. } => true,

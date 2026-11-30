@@ -36,7 +36,10 @@ pub struct ApprovalCard {
     pub warnings: Vec<String>,
     /// The decision the daemon has yet to confirm: approve or deny.
     pub deciding: Option<bool>,
-    /// Approve and deny, while no decision is pending.
+    /// Whether the daemon runs what the user approved, such as a push. A
+    /// failed one leaves the request pending, to approve again.
+    pub running: bool,
+    /// Approve and deny, while no decision is pending or running.
     pub actions: Vec<Action>,
 }
 
@@ -92,9 +95,10 @@ pub(crate) fn without_space(model: &Model) -> Vec<ApprovalCard> {
 
 fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
     let deciding = model.writes.decision_on(request);
-    let actions = match deciding {
-        Some(_) => Vec::new(),
-        None => vec![
+    let running = request.operation.is_some();
+    let actions = match deciding.is_some() || running {
+        true => Vec::new(),
+        false => vec![
             Action::with_role(
                 "Approve",
                 Msg::Decide {
@@ -121,6 +125,7 @@ fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
         body: proposed_body(request),
         warnings: request.warnings.clone(),
         deciding,
+        running,
         actions,
     }
 }
