@@ -45,6 +45,34 @@ fn drop_recorded(db: &Write<'_>, id: &SpaceId, url: &str, kept: Option<Relation>
     Ok(())
 }
 
+/// Record `relation` of `url` in place of its other recorded relation,
+/// keeping a first record and filling in a newly known title.
+pub(crate) fn insert_recorded(
+    db: &Write<'_>,
+    id: &SpaceId,
+    relation: Relation,
+    kind: LinkKind,
+    url: &str,
+    title: Option<&str>,
+) -> Result<()> {
+    drop_recorded(db, id, url, Some(relation))?;
+    let added = db.execute(
+        "INSERT INTO space_items(space_id,relation,kind,url,title)
+         VALUES (?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
+        rusqlite::params![id, relation, kind, url, title],
+    )?;
+    if added == 0 {
+        db.execute(
+            "UPDATE space_items SET title=COALESCE(?4,title)
+             WHERE space_id=?1 AND relation=?2 AND url=?3",
+            rusqlite::params![id, relation, url, title],
+        )?;
+    } else {
+        events::record_link(db, id, EventKind::Linked, relation, kind, url)?;
+    }
+    Ok(())
+}
+
 /// Drop the replay cursors of items that are no longer linked.
 pub fn forget_activity(db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
     let urls = serde_json::to_string(urls)?;
@@ -79,22 +107,7 @@ impl Links {
         }
         self.records.spaces().ensure_accepts_links(db, id)?;
         ensure_unassigned(db, id, kind, url)?;
-        drop_recorded(db, id, url, Some(relation))?;
-        let added = db.execute(
-            "INSERT INTO space_items(space_id,relation,kind,url,title)
-             VALUES (?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
-            rusqlite::params![id, relation, kind, url, title],
-        )?;
-        if added == 0 {
-            db.execute(
-                "UPDATE space_items SET title=COALESCE(?4,title)
-                 WHERE space_id=?1 AND relation=?2 AND url=?3",
-                rusqlite::params![id, relation, url, title],
-            )?;
-        } else {
-            events::record_link(db, id, EventKind::Linked, relation, kind, url)?;
-        }
-        Ok(())
+        insert_recorded(db, id, relation, kind, url, title)
     }
 
     /// Remove recorded items with what their links kept, returning how many

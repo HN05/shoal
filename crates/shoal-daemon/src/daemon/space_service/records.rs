@@ -108,6 +108,10 @@ impl LinkRecords for SpaceRecords {
         Ok(shoal_links::linked::recorded_items(db, id, relation)?)
     }
 
+    fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+        shoal_links::pr::relate_assigned(&crate::daemon::links::records::LinkRecords, tx, id)
+    }
+
     fn remove_issue_links(
         &self,
         tx: &Connection,

@@ -1124,6 +1124,9 @@ pub trait LinkRecords: Send + Sync {
         relation: Relation,
     ) -> Result<Vec<LinkedItem>>;
 
+    /// Links the PRs the space assigns as related instead.
+    fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
+
     /// Forgets the logins the removed space stood for on its issues, and its
     /// issue links, and returns them.
     fn remove_issue_links(

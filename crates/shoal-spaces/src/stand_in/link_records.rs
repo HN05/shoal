@@ -34,6 +34,10 @@ impl LinkRecords for NothingLinked {
         LinkRecords::recorded_items(&Absent, db, id, relation)
     }
 
+    fn relate_assigned_prs(&self, _: &shoal_store::Write<'_>, _: &SpaceId) -> Result<()> {
+        Ok(())
+    }
+
     fn remove_issue_links(
         &self,
         _: &Connection,

@@ -145,6 +145,41 @@ pub fn store_registration(
     Ok(())
 }
 
+/// Link each PR the space `id` assigns as related instead, in the caller's
+/// transaction, for a workspace whose work no longer completes them, such as
+/// one that took a branch of its own at a fork PR's head. Each keeps its
+/// title and watch cursor, as an assignment keeps a related link's.
+pub fn relate_assigned(
+    records: &dyn crate::daemon::Records,
+    db: &Write<'_>,
+    id: &SpaceId,
+) -> anyhow::Result<()> {
+    let urls = watched_urls(registration(db, id)?.as_ref()).to_vec();
+    if urls.is_empty() {
+        return Ok(());
+    }
+    let mut titles = titles::of_space(db, id)?;
+    store_registration(db, id, None)?;
+    titles::forget(db, id, &urls)?;
+    let strings: Vec<String> = urls.iter().map(ToString::to_string).collect();
+    records.ready_marks().forget_ready_marks(db, id, &strings)?;
+    for url in &urls {
+        let kind = ItemKind::Pr;
+        events::record_link(
+            db,
+            id,
+            EventKind::Unlinked,
+            Relation::Assigned,
+            kind,
+            url.url(),
+        )?;
+        let title = titles.remove(url.url());
+        let related = Relation::Related;
+        crate::records::insert_recorded(db, id, related, kind.into(), url.url(), title.as_deref())?;
+    }
+    Ok(())
+}
+
 /// Replace the space's PR registration with `registration`, if it still
 /// has one.
 pub fn update_registration(

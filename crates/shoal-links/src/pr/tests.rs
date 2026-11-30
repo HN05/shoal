@@ -60,3 +60,48 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
         .unwrap();
     assert_eq!(counts, (0, 1));
 }
+
+#[tokio::test]
+async fn relating_assigned_prs_keeps_their_titles_and_cursors() {
+    let root = tempfile::tempdir().unwrap();
+    let links = service(root.path()).await;
+    let (id, url) = (
+        SpaceId::from("workspace"),
+        "https://github.com/team/repo/pull/8",
+    );
+    let service = links.clone();
+    let (related, registered, cursors) = (links.store)
+        .write(move |tx| {
+            seeds::ready_workspace(tx, "repo", id.as_str(), "at-pr")?;
+            tx.execute(
+                "INSERT INTO pr_activity(space_id,url,record) VALUES (?1,?2,'{}')",
+                rusqlite::params![id, url],
+            )?;
+            let watch = Registration {
+                kind: RegistrationKind::Watch {
+                    urls: vec![url.parse()?],
+                    merged_head: None,
+                },
+                error: None,
+            };
+            let titled = Some((url.parse()?, "Fork's fix".to_owned()));
+            service.record_change(tx, &id, RegistrationChange::new(None, Some(watch), titled))?;
+
+            relate_assigned(&*service.records, tx, &id)?;
+
+            let count = |table: &str| -> rusqlite::Result<i64> {
+                let query = format!("SELECT COUNT(*) FROM {table} WHERE space_id=?1");
+                tx.query_row(&query, [&id], |row| row.get(0))
+            };
+            let related = crate::linked::recorded_items(tx, &id, Relation::Related)?;
+            Ok((related, registration(tx, &id)?, count("pr_activity")?))
+        })
+        .await
+        .unwrap();
+    let related: Vec<_> = (related.iter())
+        .map(|item| (item.url.url(), item.title.as_deref()))
+        .collect();
+    assert_eq!(related, [(url, Some("Fork's fix"))]);
+    assert!(registered.is_none());
+    assert_eq!(cursors, 1);
+}
