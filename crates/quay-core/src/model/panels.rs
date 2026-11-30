@@ -42,15 +42,23 @@ impl Model {
 
     pub(super) fn toggle_drawer(&mut self) -> Vec<Effect> {
         self.ui.drawer.open = !self.ui.drawer.open;
+        self.show_drawer()
+    }
+
+    /// Show the selected space's terminals in the open drawer: the one it
+    /// showed last for that space, else its agent's.
+    pub(super) fn show_drawer(&mut self) -> Vec<Effect> {
         if !self.ui.drawer.open {
             return Vec::new();
         }
         let Some(space) = self.ui.selected_space().cloned() else {
             return Vec::new();
         };
-        let target = (self.ui.drawer.active.clone()).unwrap_or(TerminalTarget::Agent {
-            space: space.clone(),
-        });
+        let target = (self.ui.drawer.active.clone())
+            .filter(|target| *target.space() == space)
+            .unwrap_or(TerminalTarget::Agent {
+                space: space.clone(),
+            });
         self.ui.drawer.active = Some(target.clone());
         self.ui.loads.demos.start(space.clone());
         vec![

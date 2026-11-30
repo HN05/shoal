@@ -296,6 +296,31 @@ fn opening_the_drawer_shows_the_agents_terminal() {
 }
 
 #[test]
+fn the_drawer_follows_the_selected_space() {
+    let (one, two) = (workspace("w1", 1, "a", 0), workspace("w2", 2, "b", 0));
+    let mut model = model_with(vec![space(one.clone()), space(two.clone())]);
+    model.update(Msg::SelectSpace(one.space.id.clone()));
+    model.update(Msg::ToggleDrawer);
+    let opened = |effects: &[Effect]| -> Vec<TerminalTarget> {
+        (effects.iter())
+            .filter_map(|effect| match effect {
+                Effect::Shell(ShellEffect::OpenTerminal(target)) => Some(target.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let agent_of =
+        |record: &shoal_protocol::subscriptions::records::SpaceRecord| TerminalTarget::Agent {
+            space: record.space.id.clone(),
+        };
+    let effects = model.update(Msg::SelectSpace(two.space.id.clone()));
+    assert_eq!(opened(&effects), [agent_of(&two)]);
+    model.update(Msg::ToggleDrawer);
+    model.update(Msg::SelectSpace(one.space.id.clone()));
+    assert_eq!(opened(&model.update(Msg::ToggleDrawer)), [agent_of(&one)]);
+}
+
+#[test]
 fn the_palette_runs_its_selected_item() {
     let mut model = model_with(Vec::new());
     model.update(Msg::OpenPalette);

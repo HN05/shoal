@@ -57,3 +57,12 @@ pub enum TerminalTarget {
     /// The terminal demo `name` of `space`.
     Demo { space: SpaceId, name: String },
 }
+
+impl TerminalTarget {
+    /// The space whose terminal it is.
+    pub fn space(&self) -> &SpaceId {
+        match self {
+            Self::Agent { space } | Self::Demo { space, .. } => space,
+        }
+    }
+}
