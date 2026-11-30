@@ -37,6 +37,10 @@ pub enum Transition<S> {
     Gone,
 }
 
+/// A column that a move sets in its own statement, with its value: one that
+/// a `CHECK` ties to the state, or that a trigger on the move reads.
+pub type Tied<'a> = (&'static str, &'a dyn ToSql);
+
 /// Move the row `id` of `L`'s column to `to` while it holds one of `from`.
 /// Refuses a move `L` does not declare; a row may always stay as it is.
 pub fn transition<L: LifecycleColumn>(
@@ -45,17 +49,33 @@ pub fn transition<L: LifecycleColumn>(
     from: &[L::State],
     to: L::State,
 ) -> Result<Transition<L::State>> {
+    transition_with::<L>(db, id, from, to, &[])
+}
+
+/// [`transition`], setting each column of `tied` in the move's own
+/// statement, which a `CHECK` or a trigger reads with the new state.
+pub fn transition_with<L: LifecycleColumn>(
+    db: &Write<'_>,
+    id: &L::Id,
+    from: &[L::State],
+    to: L::State,
+    tied: &[Tied<'_>],
+) -> Result<Transition<L::State>> {
     if let Some(from) = (from.iter()).find(|from| **from != to && !L::MOVES.contains(&(**from, to)))
     {
         bail!("{}.{} never moves from {from} to {to}", L::TABLE, L::COLUMN);
     }
     let (table, column, key) = (L::TABLE, L::COLUMN, L::KEY);
     let marks: Vec<String> = (0..from.len()).map(|at| format!("?{}", at + 3)).collect();
+    let sets: String = (tied.iter().enumerate())
+        .map(|(at, (tied, _))| format!(",{tied}=?{}", at + 3 + from.len()))
+        .collect();
     let mut values: Vec<&dyn ToSql> = vec![&to, id];
     values.extend(from.iter().map(|state| state as &dyn ToSql));
+    values.extend(tied.iter().map(|(_, value)| *value));
     let moved = db.execute(
         &format!(
-            "UPDATE {table} SET {column}=?1 WHERE {key}=?2 AND {column} IN ({})",
+            "UPDATE {table} SET {column}=?1{sets} WHERE {key}=?2 AND {column} IN ({})",
             marks.join(",")
         ),
         rusqlite::params_from_iter(values),
@@ -112,6 +132,18 @@ macro_rules! lifecycle {
                 to: $state,
             ) -> $crate::__private::anyhow::Result<$crate::transitions::Transition<$state>> {
                 $crate::transitions::transition::<Self>(db, id, from, to)
+            }
+
+            /// [`Self::transition`], also setting each column of `tied` in
+            /// the move's own statement.
+            $vis fn transition_with(
+                db: &$crate::Write<'_>,
+                id: &$id,
+                from: &[$state],
+                to: $state,
+                tied: &[$crate::transitions::Tied<'_>],
+            ) -> $crate::__private::anyhow::Result<$crate::transitions::Transition<$state>> {
+                $crate::transitions::transition_with::<Self>(db, id, from, to, tied)
             }
         }
 

@@ -203,8 +203,11 @@ The transition sets the column to its new state only while the row holds one
 of the states it moves from, and refuses a move the declaration lacks. It
 reports whether the row moved, holds another state or is gone, and the
 caller handles each outcome. Columns written along with the state, such as an
-error, are written after the move in the same transaction. A new row's insert
-picks its first state.
+error, are written after the move in the same transaction. The move's own
+statement sets instead a column that a `CHECK` ties to the state, such as a
+failed review's failure, or that a trigger on the move reads: SQLite checks
+each statement, and a trigger sees only the row that statement wrote. A new
+row's insert picks its first state.
 
 Every `state`, `status` or `phase` column is declared either as a lifecycle
 or as an observation, which code recomputes rather than moves, such as

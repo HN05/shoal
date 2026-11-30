@@ -92,3 +92,35 @@ fn a_row_may_stay_in_the_state_it_holds() {
     assert_eq!(stayed.unwrap(), Transition::Moved);
     assert_eq!(state(&tx, "a"), QueueState::Starting);
 }
+
+#[test]
+fn a_move_sets_the_columns_tied_to_its_state_in_its_own_statement() {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute(
+        "CREATE TABLE entries(id TEXT PRIMARY KEY, state TEXT NOT NULL, seen TEXT,
+            CHECK((state='starting') = (seen IS NOT NULL)))",
+        [],
+    )
+    .unwrap();
+    db.execute("INSERT INTO entries VALUES ('a','queued',NULL)", [])
+        .unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let tied: [Tied<'_>; 1] = [("seen", &"now")];
+    let moved = transition_with::<Entries>(
+        &tx,
+        &"a",
+        &[QueueState::Queued],
+        QueueState::Starting,
+        &tied,
+    );
+    assert_eq!(moved.unwrap(), Transition::Moved);
+    let seen: String = tx
+        .query_row("SELECT seen FROM entries WHERE id='a'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(
+        (state(&tx, "a"), seen.as_str()),
+        (QueueState::Starting, "now")
+    );
+}
