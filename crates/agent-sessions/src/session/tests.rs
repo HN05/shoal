@@ -1,0 +1,49 @@
+use std::path::Path;
+
+use crate::{ClaudeCode, Session, test_support::summary};
+
+const TRANSCRIPT: &[u8] = include_bytes!("../../fixtures/claude/session.jsonl");
+
+/// The events of `bytes`, given to the session in pieces of `size` bytes.
+fn read_in_pieces(session: &mut Session, file: &str, bytes: &[u8], size: usize) -> Vec<String> {
+    bytes
+        .chunks(size)
+        .enumerate()
+        .flat_map(|(index, piece)| session.read(Path::new(file), (index * size) as u64, piece))
+        .map(|event| summary(&event))
+        .collect()
+}
+
+#[test]
+fn a_file_read_in_pieces_makes_the_events_it_makes_whole() {
+    let whole = read_in_pieces(
+        &mut Session::new(ClaudeCode::default()),
+        "s.jsonl",
+        TRANSCRIPT,
+        TRANSCRIPT.len(),
+    );
+
+    for size in [3, 17, 256, 4096] {
+        let pieces = read_in_pieces(
+            &mut Session::new(ClaudeCode::default()),
+            "s.jsonl",
+            TRANSCRIPT,
+            size,
+        );
+        assert_eq!(pieces, whole, "in pieces of {size} bytes");
+    }
+}
+
+#[test]
+fn bytes_from_offset_0_start_the_file_over() {
+    let mut session = Session::new(ClaudeCode::default());
+    let first = read_in_pieces(&mut session, "s.jsonl", TRANSCRIPT, TRANSCRIPT.len());
+    session.read(Path::new("s.jsonl"), TRANSCRIPT.len() as u64, b"{\"type\":");
+
+    let again = read_in_pieces(&mut session, "s.jsonl", TRANSCRIPT, TRANSCRIPT.len());
+
+    assert_eq!(
+        again, first,
+        "the usage and subagents the file told are told again, and the partial line is gone"
+    );
+}

@@ -1,0 +1,132 @@
+use crate::{ClaudeCode, test_support::read_whole};
+
+const TRANSCRIPT: &[u8] = include_bytes!("../../fixtures/claude/session.jsonl");
+const SUBAGENT: &[u8] =
+    include_bytes!("../../fixtures/claude/session/subagents/agent-a4231b5d34d3f9ed7.jsonl");
+const DESCRIPTION: &[u8] =
+    include_bytes!("../../fixtures/claude/session/subagents/agent-a4231b5d34d3f9ed7.meta.json");
+
+const TRANSCRIPT_FILE: &str = "p/session.jsonl";
+const SUBAGENT_FILE: &str = "p/session/subagents/agent-a4231b5d34d3f9ed7.jsonl";
+const DESCRIPTION_FILE: &str = "p/session/subagents/agent-a4231b5d34d3f9ed7.meta.json";
+
+#[test]
+fn transcript_makes_its_events() {
+    let events = read_whole(ClaudeCode::default(), &[(TRANSCRIPT_FILE, TRANSCRIPT)]);
+
+    let expected = [
+        "user: scrubbed content 1",
+        "thinking: ",
+        "usage Some(\"msg_011CgidnWSWEhnLYBNNMimg5\"): in 32232 read 0 written 32230 out 174 reasoning 17",
+        "call toolu_01PKbyUe1opbDohnPZ7p92X4 Bash: {\"command\":\"scrubbed command 43\",\"description\":\"scrubbed description 44\"}",
+        "result toolu_01PKbyUe1opbDohnPZ7p92X4: scrubbed content 56",
+        "thinking: ",
+        "usage Some(\"msg_011Cgidq9orsj3EWvvpyUMbR\"): in 45433 read 41164 written 4267 out 292 reasoning 74",
+        "assistant: scrubbed text 89",
+        "call toolu_015yz8XHVx9vCQWEWiHVjWBj Bash: {\"command\":\"scrubbed command 98\",\"description\":\"scrubbed description 99\"}",
+        "result toolu_015yz8XHVx9vCQWEWiHVjWBj: scrubbed content 111",
+        "call toolu_01L3ugB86skjBLwoLkJ5JeY2 Bash: {\"command\":\"scrubbed command 134\",\"description\":\"scrubbed description 135\"}",
+        "usage Some(\"msg_011CgiehkVpbCoaaGpmWVh36\"): in 56963 read 56195 written 766 out 279 reasoning 0",
+        "result toolu_01L3ugB86skjBLwoLkJ5JeY2 failed: scrubbed content 146",
+        "user: scrubbed content 178",
+        "call toolu_0177nBnMJvDiFaGae8c3Umxi Agent: {\"description\":\"scrubbed description 183\",\"prompt\":\"scrubbed prompt 185\",\"subagent_type\":\"scrubbed subagent_type 184\"}",
+        "usage Some(\"msg_011Cgif6mF7NctWQ21yw6XQj\"): in 82243 read 81263 written 976 out 805 reasoning 249",
+        "call toolu_01N8Jz7tVaiteKUAXdLaqHnb Bash: {\"command\":\"scrubbed command 197\",\"description\":\"scrubbed description 198\"}",
+        "result toolu_0177nBnMJvDiFaGae8c3Umxi: scrubbed text 209",
+        "subagent a4231b5d34d3f9ed7 by Some(\"toolu_0177nBnMJvDiFaGae8c3Umxi\") named Some(\"scrubbed description 210\") in Some(\"p/session/subagents/agent-a4231b5d34d3f9ed7.jsonl\")",
+        "error: scrubbed text 236",
+    ]
+    .map(|event| format!("{TRANSCRIPT_FILE}: {event}"));
+    assert_eq!(events, expected);
+}
+
+#[test]
+fn a_description_tells_its_subagent_and_the_file_of_its_transcript() {
+    let events = read_whole(
+        ClaudeCode::default(),
+        &[(DESCRIPTION_FILE, DESCRIPTION), (SUBAGENT_FILE, SUBAGENT)],
+    );
+
+    assert_eq!(
+        events.first().map(String::as_str),
+        Some(
+            "p/session/subagents/agent-a4231b5d34d3f9ed7.meta.json: subagent a4231b5d34d3f9ed7 \
+             by Some(\"toolu_0177nBnMJvDiFaGae8c3Umxi\") named Some(\"scrubbed description\") \
+             in Some(\"p/session/subagents/agent-a4231b5d34d3f9ed7.jsonl\")"
+        )
+    );
+    let from_transcript = events[1..]
+        .iter()
+        .all(|event| event.starts_with(SUBAGENT_FILE));
+    assert!(from_transcript, "{events:#?}");
+    assert!(
+        events.contains(&format!("{SUBAGENT_FILE}: user: scrubbed content 1")),
+        "{events:#?}"
+    );
+}
+
+#[test]
+fn a_subagent_is_told_once() {
+    let events = read_whole(
+        ClaudeCode::default(),
+        &[
+            (TRANSCRIPT_FILE, TRANSCRIPT),
+            (DESCRIPTION_FILE, DESCRIPTION),
+        ],
+    );
+
+    let told = events.iter().filter(|event| event.contains(": subagent "));
+    assert_eq!(told.count(), 1, "{events:#?}");
+}
+
+#[test]
+fn unrecognised_records_and_blocks_are_other() {
+    let lines = concat!(
+        r#"{"type":"brand-new","timestamp":"t"}"#,
+        "\n",
+        r#"{"type":"assistant","message":{"id":"m","content":[{"type":"new_block"},{"type":"text","text":"hi"}]}}"#,
+        "\n",
+        r#"{"type":"user","message":{"content":[{"type":"new_block"}]}}"#,
+        "\n",
+        r#"{"type":"system","subtype":"new_subtype"}"#,
+        "\n",
+    );
+
+    let events = read_whole(ClaudeCode::default(), &[("t.jsonl", lines.as_bytes())]);
+
+    let expected = [
+        "other: \"brand-new\"",
+        "other: \"new_block\"",
+        "assistant: hi",
+        "other: \"new_block\"",
+        "other: \"system\"",
+    ]
+    .map(|event| format!("t.jsonl: {event}"));
+    assert_eq!(events, expected);
+}
+
+#[test]
+fn a_failed_request_is_an_error_with_the_api_message() {
+    let line = r#"{"type":"system","subtype":"api_error","level":"error","error":{"status":529,"error":{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}}}"#;
+
+    let events = read_whole(
+        ClaudeCode::default(),
+        &[("t.jsonl", format!("{line}\n").as_bytes())],
+    );
+
+    assert_eq!(events, ["t.jsonl: error: Overloaded"]);
+}
+
+#[test]
+fn messages_claude_code_adds_for_the_model_make_none() {
+    let lines = concat!(
+        r#"{"type":"user","isMeta":true,"message":{"content":"Caveat"}}"#,
+        "\n",
+        r#"{"type":"user","isCompactSummary":true,"message":{"content":"Summary"}}"#,
+        "\n",
+    );
+
+    let events = read_whole(ClaudeCode::default(), &[("t.jsonl", lines.as_bytes())]);
+
+    assert_eq!(events, Vec::<String>::new());
+}

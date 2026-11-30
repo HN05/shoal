@@ -1,14 +1,19 @@
 //! Parsing the files of an agent tool's session into events, from the bytes
 //! a follow of the session delivers. It does no I/O, so it builds for any
 //! target, `wasm32-unknown-unknown` included.
+mod claude;
 mod events;
 mod files;
+mod json;
 mod session;
+#[cfg(test)]
+mod test_support;
 
 use std::path::Path;
 
 use serde_json::Value;
 
+pub use claude::ClaudeCode;
 pub use events::{Event, EventKind, TokenUsage};
 pub use session::Session;
 

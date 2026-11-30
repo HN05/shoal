@@ -1,0 +1,53 @@
+//! What the tests of the modules share: reading fixtures and describing
+//! events in a line each, so that a failed comparison reads as text.
+use std::path::Path;
+
+use crate::{Event, EventKind, Session, Tool};
+
+/// The events of `files`, each read whole, in order.
+pub(crate) fn read_whole(tool: impl Tool + 'static, files: &[(&str, &[u8])]) -> Vec<String> {
+    let mut session = Session::new(tool);
+    files
+        .iter()
+        .flat_map(|(file, bytes)| session.read(Path::new(file), 0, bytes))
+        .map(|event| summary(&event))
+        .collect()
+}
+
+/// `event` in a line.
+pub(crate) fn summary(event: &Event) -> String {
+    let file = event.file.display();
+    let kind = match &event.kind {
+        EventKind::UserMessage { text } => format!("user: {text}"),
+        EventKind::AssistantText { text } => format!("assistant: {text}"),
+        EventKind::Thinking { text } => format!("thinking: {text}"),
+        EventKind::ToolCall { id, name, input } => format!("call {id} {name}: {input}"),
+        EventKind::ToolResult {
+            id,
+            output,
+            is_error,
+        } => {
+            let failed = if *is_error { " failed" } else { "" };
+            format!("result {id}{failed}: {output}")
+        }
+        EventKind::Subagent {
+            id,
+            tool_call,
+            name,
+            file,
+        } => format!("subagent {id} by {tool_call:?} named {name:?} in {file:?}"),
+        EventKind::Usage(usage) => format!(
+            "usage {:?}: in {} read {} written {} out {} reasoning {}",
+            usage.response,
+            usage.input,
+            usage.cache_read,
+            usage.cache_write,
+            usage.output,
+            usage.reasoning
+        ),
+        EventKind::Error { message } => format!("error: {message}"),
+        EventKind::Other { record } => format!("other: {}", record["type"]),
+        EventKind::Unreadable { line } => format!("unreadable: {line}"),
+    };
+    format!("{file}: {kind}")
+}

@@ -69,3 +69,6 @@ impl Session {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests;
