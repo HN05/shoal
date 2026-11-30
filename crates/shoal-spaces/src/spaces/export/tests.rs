@@ -438,7 +438,11 @@ async fn a_finished_move_tells_the_user_how_each_space_ended() {
     };
     assert_eq!(alert.kind, AlertKind::MoveFinished);
     assert!(alert.message.contains("talk"), "{}", alert.message);
-    assert!(alert.message.contains("mini may already have it"));
+    assert!(
+        alert.message.contains("mini may already have it"),
+        "{}",
+        alert.message
+    );
 }
 
 #[tokio::test]

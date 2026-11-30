@@ -326,7 +326,10 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
             match *state {
                 "ready" | "failed" => assert_eq!(error, "original error"),
                 // A removal names the command that finishes it.
-                "removing" => assert!(error.contains(&format!("shoal rm {}", saved["number"]))),
+                "removing" => assert!(
+                    error.contains(&format!("shoal rm {}", saved["number"])),
+                    "{error}"
+                ),
                 _ => assert_eq!(
                     error,
                     "daemon stopped during workspace operation; inspect before cleanup"
@@ -832,7 +835,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
     let worktrees = git(&fixture.repo, &["worktree", "list", "--porcelain"]);
     for (name, path) in ["directory-only", "git-removed"].iter().zip(&paths) {
         assert!(!git(&fixture.repo, &["rev-parse", &format!("refs/heads/{name}")]).is_empty());
-        assert!(!worktrees.contains(path.to_str().unwrap()));
+        assert!(!worktrees.contains(path.to_str().unwrap()), "{worktrees}");
     }
     // Explicit removal of a deleted worktree needs no reconciliation first.
     let workspace = fixture.add("explicit");

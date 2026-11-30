@@ -52,7 +52,8 @@ async fn a_number_selects_a_workspace_or_a_chat_and_a_command_takes_its_kind() {
     assert!(
         refused
             .to_string()
-            .contains(&format!("{} (talk)", chat.number))
+            .contains(&format!("{} (talk)", chat.number)),
+        "{refused}"
     );
     let missing = manager.spaces.space(&number(99.into())).await.unwrap_err();
     assert!(missing.to_string().contains("no space 99"), "{missing}");

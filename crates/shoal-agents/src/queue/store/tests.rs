@@ -115,6 +115,7 @@ async fn a_launch_in_a_space_removed_before_it_records_is_refused() {
         .await
         .unwrap();
     let (refused, queued) = recorded;
-    assert!(refused.unwrap_err().contains("was removed"));
+    let reason = refused.unwrap_err();
+    assert!(reason.contains("was removed"), "{reason}");
     assert!(!queued);
 }

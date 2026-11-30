@@ -453,10 +453,10 @@ fn review_opens_a_pr_head_against_its_base_and_reuses_the_owner() {
         git(&author, &["rev-parse", "stack/top"]).trim()
     );
     assert_eq!(ended["failure"], "execution-failed");
+    let urls = fs::read_to_string(fixture.root.path().join("curl-urls")).unwrap();
     assert!(
-        fs::read_to_string(fixture.root.path().join("curl-urls"))
-            .unwrap()
-            .contains("https://forge.example/api/v1/repos/team/project/pulls/7\n")
+        urls.contains("https://forge.example/api/v1/repos/team/project/pulls/7\n"),
+        "{urls}"
     );
     let url = "https://forge.example/team/project/pulls/7";
     let linked_prs =

@@ -112,7 +112,8 @@ async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
         ]
     );
     let all = manager.space_log(&fix, LogFilter::All, 50).await.unwrap();
-    assert!(kinds(&all).contains(&EventKind::AgentState));
+    let found = kinds(&all);
+    assert!(found.contains(&EventKind::AgentState), "{found:?}");
     let newest = manager
         .space_log(&fix, LogFilter::Entries, 2)
         .await

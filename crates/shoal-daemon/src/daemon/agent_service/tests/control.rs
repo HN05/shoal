@@ -329,7 +329,9 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
         assert!(
             events[0]
                 .message
-                .contains(&format!("shoal resume {} --execution {id}", workspace.id))
+                .contains(&format!("shoal resume {} --execution {id}", workspace.id)),
+            "{}",
+            events[0].message
         );
         assert_eq!(
             manager.agents.agent_overload(id).await,
@@ -352,8 +354,16 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
             )
             .await;
         let events = manager.notifications.list(false, 1).await.unwrap();
-        assert!(events[0].message.contains("critical memory pressure"));
-        assert!(events[0].message.contains("recovery record unavailable"));
+        assert!(
+            events[0].message.contains("critical memory pressure"),
+            "{}",
+            events[0].message
+        );
+        assert!(
+            events[0].message.contains("recovery record unavailable"),
+            "{}",
+            events[0].message
+        );
         manager
             .agents
             .finish_execution(&*manager, id.clone(), ExecutionKind::Command, Some(143))
@@ -538,7 +548,9 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
     assert!(
         notifications[0]
             .message
-            .contains("second: critical memory pressure")
+            .contains("second: critical memory pressure"),
+        "{}",
+        notifications[0].message
     );
     // Already stopping and disconnected agents cannot be selected again.
     drop(first.stop);

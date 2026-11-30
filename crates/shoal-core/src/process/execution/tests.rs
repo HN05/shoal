@@ -356,7 +356,8 @@ async fn an_agent_below_another_agents_wrapper_keeps_its_processes() -> anyhow::
     let runs = agents.map(|agents| Processes::runs_outside_group(&execution, &scan, &agents));
     process::signal(&job, libc::SIGKILL)?;
     outer.wait().await?;
-    assert!(inspected?.owned.contains(&job));
+    let owned = inspected?.owned;
+    assert!(owned.contains(&job), "{owned:?}");
     assert!(runs?);
     Ok(())
 }

@@ -39,7 +39,11 @@ fn systemd_escapes_expansion_and_quotes() {
             .lines()
             .any(|line| line == "OOMPolicy=continue")
     );
-    assert!(definition.content.contains("%%name/$$data"));
+    assert!(
+        definition.content.contains("%%name/$$data"),
+        "{}",
+        definition.content
+    );
 }
 
 #[test]

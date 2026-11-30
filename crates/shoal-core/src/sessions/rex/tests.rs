@@ -179,10 +179,10 @@ async fn a_gone_block_reads_as_gone_and_is_already_closed() {
     let (root, rex) = fake(r#"{('block', 'inspect'): (3, 'not found')}"#);
     assert_eq!(rex.block("block:1").await.unwrap(), None);
     rex.close("block:1").await.unwrap();
+    let calls = calls(&root);
     assert!(
-        calls(&root)
-            .iter()
-            .all(|call| !call.contains(&"close".to_owned()))
+        calls.iter().all(|call| !call.contains(&"close".to_owned())),
+        "{calls:?}"
     );
 }
 
@@ -355,7 +355,7 @@ async fn closing_a_block_leaves_its_window_to_rex() {
         .filter(|call| call.contains(&"close".to_owned()))
         .collect();
     assert_eq!(closes.len(), 1);
-    assert!(closes[0].contains(&"block".to_owned()));
+    assert!(closes[0].contains(&"block".to_owned()), "{:?}", closes[0]);
 }
 
 #[tokio::test]

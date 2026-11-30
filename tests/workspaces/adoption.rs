@@ -75,7 +75,8 @@ fn one_off_workspace_paths_reject_existing_and_protected_directories() {
         "precious"
     );
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
-    assert!(!git(&fixture.repo, &["branch", "--list", "rejected"]).contains("rejected"));
+    let branches = git(&fixture.repo, &["branch", "--list", "rejected"]);
+    assert!(!branches.contains("rejected"), "{branches}");
 }
 
 #[test]
@@ -140,7 +141,11 @@ fn adopt_cli_preserves_work_and_uses_normal_lifecycle() {
     );
     let diff = fixture.run(&["diff", &fixture.id("adopt/topic")]);
     assert!(diff.status.success());
-    assert!(String::from_utf8_lossy(&diff.stdout).contains("+work in progress"));
+    assert!(
+        String::from_utf8_lossy(&diff.stdout).contains("+work in progress"),
+        "{}",
+        printed(&diff)
+    );
     // Full ownership includes resource release and repository removal of this external path.
     fixture.ok(&[
         "acquire",

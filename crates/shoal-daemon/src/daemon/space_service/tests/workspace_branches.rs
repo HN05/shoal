@@ -746,7 +746,8 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
         .to_owned();
     let pending = undecided_merge(&f, &workspace).await;
     assert_eq!(pending.status, DecisionStatus::Pending);
-    assert!(pending.subject().contains(&head));
+    let subject = pending.subject();
+    assert!(subject.contains(&head), "{subject}");
     assert!(pending.reason.contains("1 commit)"), "{}", pending.reason);
     assert_eq!(undecided_merge(&f, &workspace).await.number, pending.number);
     assert_eq!(git(&f.repo, &["rev-parse", "main"]), main);

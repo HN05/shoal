@@ -573,7 +573,7 @@ async fn hand_over(
     // A stop sees the restart before the execution's record goes, so no
     // moment shows it neither.
     let renewing = fixture.agents.renewing_workspaces().await;
-    assert!(renewing.contains(&workspace.id));
+    assert!(renewing.contains(&workspace.id), "{renewing:?}");
     let command = ExecutionKind::Command;
     let complete = (fixture.agents)
         .finish_execution(&*fixture.daemon, id.to_owned(), command, Some(0))

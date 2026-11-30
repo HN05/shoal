@@ -9,10 +9,13 @@ fn the_wrapper_shares_checkouts_by_the_resolved_pins() {
     fs::create_dir(&files).unwrap();
     prepare(&files, &cache).unwrap();
     let xcconfig = fs::read_to_string(files.join(XCCONFIG)).unwrap();
-    assert!(xcconfig.contains(&format!(
-        "COMPILATION_CACHE_CAS_PATH = {}/CompilationCache.noindex",
-        cache.display()
-    )));
+    assert!(
+        xcconfig.contains(&format!(
+            "COMPILATION_CACHE_CAS_PATH = {}/CompilationCache.noindex",
+            cache.display()
+        )),
+        "{xcconfig}"
+    );
     let modified = fs::metadata(files.join(XCCONFIG))
         .unwrap()
         .modified()

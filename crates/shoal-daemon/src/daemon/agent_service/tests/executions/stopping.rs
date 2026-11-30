@@ -74,10 +74,12 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
     ] {
         assert!(message.contains(&expected), "{message}");
     }
+    let elapsed = started.elapsed();
     assert!(
         (timing::WORKSPACE_STOP_TIMEOUT
             ..=timing::WORKSPACE_STOP_TIMEOUT + timing::WORKSPACE_STOP_POLL_INTERVAL)
-            .contains(&started.elapsed())
+            .contains(&elapsed),
+        "{elapsed:?}"
     );
     assert_eq!(
         manager

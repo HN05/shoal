@@ -55,7 +55,7 @@ user_email = "me@example.com"
     assert_eq!(forges.pinned("git.example.com"), None);
     assert!(forges.pins().is_empty());
     // A written token never shows, though a changed one names another account.
-    assert!(!format!("{forges:?}").contains("written"));
+    assert!(!format!("{forges:?}").contains("written"), "{forges:?}");
     let user = forges.identity(Whose::User);
     assert!(!user.contains("\"written\""), "{user}");
     let changed: Forges = toml::from_str(

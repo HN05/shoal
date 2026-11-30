@@ -206,7 +206,8 @@ async fn a_refused_assignment_warns_and_keeps_the_link() {
     let warnings = fixture.link().await;
     assert!(warnings[0].contains("forbidden"), "{warnings:?}");
     // Linking it again tries again.
-    assert!(fixture.link().await[0].contains("forbidden"));
+    let warnings = fixture.link().await;
+    assert!(warnings[0].contains("forbidden"), "{warnings:?}");
     let registrations = fixture.links.issue_registrations(&fixture.workspace.id);
     assert_eq!(registrations.await.unwrap().len(), 1);
 }

@@ -200,7 +200,10 @@ fn a_dropped_key_gives_the_value_it_falls_back_to() {
     let drop_merge = PermissionChange::assigned("merge=mode").unwrap();
     // A master session merges directly, which a worker does not hold.
     let refused = drop_merge.ensure_held(&master, &worker).unwrap_err();
-    assert!(format!("{refused:#}").contains("merge=mode would give merge=direct"));
+    assert!(
+        format!("{refused:#}").contains("merge=mode would give merge=direct"),
+        "{refused:#}"
+    );
     assert!(drop_merge.ensure_held(&worker, &worker).is_ok());
     assert!(drop_merge.ensure_held(&master, &master).is_ok());
     let set_merge = PermissionChange::assigned("merge=direct").unwrap();

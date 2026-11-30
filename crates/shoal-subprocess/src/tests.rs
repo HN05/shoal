@@ -83,7 +83,10 @@ async fn reports_spawn_failure_and_limits_unicode_diagnostics() {
         .output()
         .await
         .unwrap_err();
-    assert!(format!("{error:#}").contains("/nonexistent-shoal-test-tool"));
+    assert!(
+        format!("{error:#}").contains("/nonexistent-shoal-test-tool"),
+        "{error:#}"
+    );
     let text = format!("{}END", "é".repeat(MAX_DIAGNOSTIC_CHARS));
     let error = Run::new(shell("cat >&2; exit 1"))
         .input(text.into_bytes())
@@ -95,7 +98,7 @@ async fn reports_spawn_failure_and_limits_unicode_diagnostics() {
             .to_string()
             .ends_with(&"é".repeat(MAX_DIAGNOSTIC_CHARS))
     );
-    assert!(!error.to_string().contains("END"));
+    assert!(!error.to_string().contains("END"), "{error}");
 }
 
 #[tokio::test]
@@ -192,5 +195,6 @@ async fn observer_receives_each_run_with_long_arguments_cut_to_their_end() {
     Run::new(command).capture().await.unwrap();
     let cut = format!("…{}", "y".repeat(OBSERVED_ARGUMENT_CHARS - 1));
     let expected = format!("/bin/sh -c exit 0 observed-run {cut}");
-    assert!(OBSERVED.lock().unwrap().contains(&expected));
+    let observed = OBSERVED.lock().unwrap();
+    assert!(observed.contains(&expected), "{observed:?}");
 }

@@ -60,11 +60,8 @@ fn background_additions_open_tabs_in_the_repository_workspace() {
         assert_eq!(tab[2..4], ["--workspace", "w7"], "{tab:?}");
         assert!(tab.iter().any(|arg| arg == "--no-focus"), "{tab:?}");
     }
-    assert!(
-        !fs::read_to_string(fixture.root.path().join("zmx-calls"))
-            .unwrap_or_default()
-            .contains("attach")
-    );
+    let calls = fs::read_to_string(fixture.root.path().join("zmx-calls")).unwrap_or_default();
+    assert!(!calls.contains("attach"), "{calls}");
 }
 
 #[test]
@@ -171,11 +168,8 @@ fn focused_starts_attach_the_terminal_to_their_herdr_tab() {
             ["session", "attach", "default"]
         );
     }
-    assert!(
-        !fs::read_to_string(fixture.root.path().join("zmx-calls"))
-            .unwrap_or_default()
-            .contains("attach")
-    );
+    let calls = fs::read_to_string(fixture.root.path().join("zmx-calls")).unwrap_or_default();
+    assert!(!calls.contains("attach"), "{calls}");
 }
 
 #[test]

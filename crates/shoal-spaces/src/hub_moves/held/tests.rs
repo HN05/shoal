@@ -30,28 +30,16 @@ async fn a_held_move_waits_for_its_reader_once_packed_until_its_time_is_up() {
         .export_moving_space(&*manager, &selector, packing))
     .await
     .unwrap();
-    assert!(
-        manager
-            .spaces
-            .held_for_reader()
-            .await
-            .unwrap()
-            .contains(&work.id)
-    );
+    let held = manager.spaces.held_for_reader().await.unwrap();
+    assert!(held.contains(&work.id), "{held:?}");
 
     (manager.store)
         .write(|tx| Ok(tx.execute("UPDATE space_moves SET held_until=0", [])?))
         .await
         .unwrap();
 
-    assert!(
-        !manager
-            .spaces
-            .held_for_reader()
-            .await
-            .unwrap()
-            .contains(&work.id)
-    );
+    let held = manager.spaces.held_for_reader().await.unwrap();
+    assert!(!held.contains(&work.id), "{held:?}");
 }
 
 #[test]

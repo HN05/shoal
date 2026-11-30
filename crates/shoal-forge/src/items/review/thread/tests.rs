@@ -54,12 +54,8 @@ fn replies_come_before_resolution_on_each_forge() {
     );
     assert_eq!(github[1].1, "graphql");
     assert_eq!(github[1].2["variables"], json!({"id": "T_1"}));
-    assert!(
-        github[1].2["query"]
-            .as_str()
-            .unwrap()
-            .contains("resolveReviewThread")
-    );
+    let query = github[1].2["query"].as_str().unwrap();
+    assert!(query.contains("resolveReviewThread"), "{query}");
 
     let gitlab = Target::GitLab {
         discussion: "abc".into(),

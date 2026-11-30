@@ -1783,7 +1783,11 @@ fn a_runners_repository_variables_reach_no_git_of_the_tests() {
         "{}",
         String::from_utf8_lossy(&output.stdout)
     );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
     assert_eq!(state(), before);
 }
 

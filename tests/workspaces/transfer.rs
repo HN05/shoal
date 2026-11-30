@@ -719,7 +719,10 @@ fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
         .map(|import| import["space"]["name"].clone())
         .collect();
     assert_eq!(names.len(), 2, "{imported}");
-    assert!(names.contains(&"first".into()) && names.contains(&"second".into()));
+    assert!(
+        names.contains(&"first".into()) && names.contains(&"second".into()),
+        "{names:?}"
+    );
     let mut failed: Vec<_> = imported["failed"]
         .as_array()
         .unwrap()

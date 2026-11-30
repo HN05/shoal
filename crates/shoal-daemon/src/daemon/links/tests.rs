@@ -235,7 +235,10 @@ async fn an_assignment_replaces_the_recorded_relation_and_refuses_another() {
     assert!(links.related.is_empty());
     for relation in [Relation::Opened, Relation::Related] {
         let refused = link_issue(&manager, &id, relation).await.unwrap_err();
-        assert!(format!("{refused:#}").contains("linked as assigned"));
+        assert!(
+            format!("{refused:#}").contains("linked as assigned"),
+            "{refused:#}"
+        );
     }
     let links = manager.spaces.workspace_by_id(&id).await.unwrap().links;
     assert!(links.issue().is_some() && links.opened.is_empty() && links.related.is_empty());

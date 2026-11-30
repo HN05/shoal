@@ -94,7 +94,8 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_what_needs_a_worktree() {
     // Every agent reports its subagents' starts; a workspace's also briefs
     // them.
     let brief = shared["SubagentStart"].as_array_mut().unwrap().pop();
-    assert!(brief.unwrap().to_string().contains("subagent-start"));
+    let brief = brief.unwrap().to_string();
+    assert!(brief.contains("subagent-start"), "{brief}");
     assert_eq!(chat["hooks"], Value::Object(shared));
     // It may run the commands that finish its assignment, but has no branch.
     assert_eq!(chat["permissions"], workspace["permissions"]);
@@ -169,11 +170,10 @@ fn proxied_settings_send_api_requests_to_the_proxy() {
     let environment = settings["autoMode"]["environment"].as_array().unwrap();
     assert_eq!(environment.len(), 4, "{environment:?}");
     assert_eq!(environment[0], "$defaults");
+    let branch = environment[1].as_str().unwrap();
     assert!(
-        environment[1]
-            .as_str()
-            .unwrap()
-            .contains("Git branch `fix-login-redirect`")
+        branch.contains("Git branch `fix-login-redirect`"),
+        "{branch}"
     );
     assert_eq!(environment[2..], [json!("$defaults"), json!("mine")]);
 }

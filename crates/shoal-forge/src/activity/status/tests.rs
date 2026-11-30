@@ -20,7 +20,11 @@ fn rate_limited_checks_are_reported_as_unread() {
     status.record_snapshot(snapshot);
     assert!(status.checks.is_empty());
     assert_eq!(status.errors.len(), 1, "{:?}", status.errors);
-    assert!(status.errors[0].contains("forge.example"));
+    assert!(
+        status.errors[0].contains("forge.example"),
+        "{}",
+        status.errors[0]
+    );
 }
 
 fn review(reviewer: &str, verdict: Verdict) -> (String, Verdict) {

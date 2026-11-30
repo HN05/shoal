@@ -54,8 +54,10 @@ fn the_launch_file_carries_the_command_and_goes_once_read() {
         &[("SHOAL_PLACE_PLAN", "{\"secret\":1}".into())],
     )
     .unwrap();
-    assert!(!typed.text().contains("secret"));
-    assert!(!typed.command().concat().contains("secret"));
+    let text = typed.text();
+    assert!(!text.contains("secret"), "{text}");
+    let command = typed.command().concat();
+    assert!(!command.contains("secret"), "{command}");
     let file = typed.file.to_path_buf();
     typed.hand_over().unwrap();
     let launch = read(&file).unwrap();
@@ -75,7 +77,8 @@ fn the_launch_file_names_what_the_command_runs_without() {
     )
     .unwrap();
     // The line names this executable, whose path may contain `exec`.
-    assert!(!typed.command()[2].contains("${SHELL"));
+    let command = typed.command();
+    assert!(!command[2].contains("${SHELL"), "{}", command[2]);
     let file = typed.file.to_path_buf();
     typed.hand_over().unwrap();
     assert_eq!(read(&file).unwrap().clear, ["HERDR_ENV"]);

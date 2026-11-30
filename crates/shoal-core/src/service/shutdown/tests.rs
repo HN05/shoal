@@ -54,13 +54,8 @@ async fn ownership_lock_child() -> Result<()> {
 async fn failed_signals_and_stalled_drains_leave_the_service_loaded() -> Result<()> {
     let root = tempfile::tempdir_in("/tmp")?;
     let (paths, _owner) = owned_daemon(root.path())?;
-    assert!(
-        await_exit(&paths, false)
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("could not signal")
-    );
+    let error = await_exit(&paths, false).await.unwrap_err().to_string();
+    assert!(error.contains("could not signal"), "{error}");
     let started = Instant::now();
     assert!(await_exit(&paths, true).await.is_err());
     assert_eq!(started.elapsed(), SERVICE_STOP_TIMEOUT);

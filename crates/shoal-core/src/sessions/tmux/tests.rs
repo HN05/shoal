@@ -89,13 +89,15 @@ fn windows_open_in_the_session_and_splits_beside_their_pane() {
     assert!(
         ["placed", "/work"]
             .iter()
-            .all(|word| window.contains(&(*word).to_owned()))
+            .all(|word| window.contains(&(*word).to_owned())),
+        "{window:?}"
     );
     assert!(window.ends_with(&["-d".into(), "/bin/sh".into(), "-c".into(), "run".into()]));
     shell.focus = true;
     shell.beside = Some("%4");
     assert_eq!(words(&shell)[..4], ["split-window", "-h", "-t", "%4"]);
-    assert!(!words(&shell).contains(&"-d".to_owned()));
+    let split = words(&shell);
+    assert!(!split.contains(&"-d".to_owned()), "{split:?}");
 }
 
 #[test]

@@ -38,7 +38,8 @@ async fn a_package_that_cannot_be_read_still_ends_for_the_daemon() {
 
     let read = send_package(&mut package, &mut client).await;
 
-    assert!(format!("{:#}", read.unwrap_err()).contains("the pipe broke"));
+    let error = format!("{:#}", read.unwrap_err());
+    assert!(error.contains("the pipe broke"), "{error}");
     let mut received = Vec::new();
     daemon.read_to_end(&mut received).await.unwrap();
     assert_eq!(received, b"shoal workspace");
@@ -86,5 +87,8 @@ async fn a_refusal_ends_a_package_that_never_ends() {
 
     assert!(read.is_ok());
     let refused = <()>::try_from(answer.unwrap().body).unwrap_err();
-    assert!(format!("{refused:#}").contains("another version"));
+    assert!(
+        format!("{refused:#}").contains("another version"),
+        "{refused:#}"
+    );
 }

@@ -43,7 +43,7 @@ fn each_side_opens_what_the_other_sealed_in_order() {
 fn a_sealed_frame_hides_its_text_and_a_changed_one_does_not_open() {
     let (mut member, mut hub) = linked();
     let mut sealed = member.sending.seal("{\"code\":\"ABCDEFGH\"}".into());
-    assert!(!sealed.data.contains("ABCDEFGH"));
+    assert!(!sealed.data.contains("ABCDEFGH"), "{}", sealed.data);
     let mut data = sealed.data.into_bytes();
     data[0] = if data[0] == b'A' { b'B' } else { b'A' };
     sealed.data = String::from_utf8(data).unwrap();

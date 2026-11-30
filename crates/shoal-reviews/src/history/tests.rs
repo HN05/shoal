@@ -100,7 +100,7 @@ fn a_long_history_keeps_its_newest_part() {
     let reviews = [review(vec![finding(1, None), long, finding(9, None)])];
     let text = history(&[], &reviews, None, 4096);
     assert!(text.starts_with("[earlier history omitted]"));
-    assert!(text.contains("Problem 9"));
+    assert!(text.contains("Problem 9"), "{text}");
     assert!(text.len() <= 4096, "{}", text.len());
 }
 
@@ -135,8 +135,8 @@ fn false_positives_come_first_and_the_newest_are_kept() {
     let section = listed(&many, FALSE_POSITIVES_LIMIT);
     assert!(text.starts_with(&section));
     assert!(section.len() <= FALSE_POSITIVES_LIMIT, "{}", section.len());
-    assert!(section.contains("## Claim 1\n"));
-    assert!(!section.contains("## Claim 2000\n"));
+    assert!(section.contains("## Claim 1\n"), "{section}");
+    assert!(!section.contains("## Claim 2000\n"), "{section}");
     assert!(text.contains("Problem 9"), "{text}");
     assert!(listed(&many, 100).is_empty());
     assert!(listed(&[], PROMPT_LIMIT).is_empty());

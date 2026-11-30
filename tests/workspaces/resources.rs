@@ -1745,7 +1745,11 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     ] {
         let rendered = fixture.run(&args);
         assert!(rendered.status.success());
-        assert!(String::from_utf8_lossy(&rendered.stdout).contains(related.to_str().unwrap()));
+        assert!(
+            String::from_utf8_lossy(&rendered.stdout).contains(related.to_str().unwrap()),
+            "{}",
+            printed(&rendered)
+        );
     }
     assert_eq!(
         fs::read_to_string(related.join("DESIGN.MD")).unwrap(),
@@ -1859,7 +1863,10 @@ fn acquire_picks_an_omitted_resource_of_its_kind() {
         .map(|lease| lease["pool"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(pools.len(), 2, "{pools:?}");
-    assert!(pools.contains(&"workers".into()) && pools.contains(&"server".into()));
+    assert!(
+        pools.contains(&"workers".into()) && pools.contains(&"server".into()),
+        "{pools:?}"
+    );
 }
 
 #[test]

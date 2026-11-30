@@ -99,7 +99,11 @@ fn an_offline_machine_s_spaces_are_skipped_unless_named() {
     let selected = elsewhere(spaces(), None, false);
     assert!(selected.spaces.is_empty());
     assert_eq!(skipped_names(&selected), ["away"]);
-    assert!(selected.skipped[0].reason.contains("laptop is offline"));
+    assert!(
+        selected.skipped[0].reason.contains("laptop is offline"),
+        "{}",
+        selected.skipped[0].reason
+    );
     // A named one goes to the daemon, which refuses it at once, naming
     // the machine.
     assert_eq!(names(&elsewhere(spaces(), None, true).spaces), ["away"]);

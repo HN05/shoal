@@ -333,7 +333,10 @@ fn simulator_requires_confirmed_native_boot_and_shutdown_states() {
             failed["udid"]
         );
         let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
-        assert!(!events.contains(&format!("[\"delete\", {}]", failed["udid"])));
+        assert!(
+            !events.contains(&format!("[\"delete\", {}]", failed["udid"])),
+            "{events}"
+        );
         fs::remove_file(&overrides).unwrap();
         fixture.ok(&[
             "release",
@@ -456,7 +459,7 @@ fn simulator_policy_capacity_reclamation_and_external_devices() {
         );
     }
     let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
-    assert!(!events.contains("external"));
+    assert!(!events.contains("external"), "{events}");
     fixture.ok(&["rm", "--wait", &fixture.id("worker"), "--yes"]);
 }
 
@@ -758,11 +761,8 @@ fn clean_simulator_prefers_fresh_capacity_and_logs_invalid_reasons() {
     let history = fixture.ok(&["history", "sim", "--all"]);
     assert_eq!(history[0]["action"], "create");
     assert_eq!(history[1]["status"], "failed");
-    assert!(
-        !fs::read_to_string(fixture.root.path().join("sim-events"))
-            .unwrap()
-            .contains("erase")
-    );
+    let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
+    assert!(!events.contains("erase"), "{events}");
 }
 
 #[test]
@@ -857,11 +857,8 @@ fn clean_simulator_can_replace_an_empty_incompatible_device_to_preserve_apps() {
     assert_eq!(history[0]["action"], "create_after_eviction");
     assert_eq!(history[0]["evicted"][0]["udid"], tablet["udid"]);
     assert_eq!(history[0]["evicted"][0]["installed_apps"], 0);
-    assert!(
-        !fs::read_to_string(fixture.root.path().join("sim-events"))
-            .unwrap()
-            .contains("erase")
-    );
+    let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
+    assert!(!events.contains("erase"), "{events}");
 }
 
 #[test]
@@ -907,7 +904,8 @@ fn clean_simulator_daemon_requires_reason_and_records_erase_failures() {
     assert_eq!(entry["status"], "failed");
     assert_eq!(entry["action"], "erase");
     assert_eq!(entry["erase_completed"], false);
-    assert!(entry["error"].as_str().unwrap().contains("injected"));
+    let error = entry["error"].as_str().unwrap();
+    assert!(error.contains("injected"), "{error}");
 }
 
 #[test]

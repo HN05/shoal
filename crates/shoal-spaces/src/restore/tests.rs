@@ -767,7 +767,11 @@ async fn a_restored_workspace_goes_below_its_parent_while_that_exists() {
     remove(SpaceSelector::id(&parent.id)).await;
     let restored = manager.restore_workspace(&child_selector).await.unwrap();
     assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
-    assert!(restored.warnings[0].contains(parent.id.as_str()));
+    assert!(
+        restored.warnings[0].contains(parent.id.as_str()),
+        "{}",
+        restored.warnings[0]
+    );
     assert_eq!(parent_of(child.id.clone()).await, None);
     let removed = manager.spaces.removed_workspaces().await.unwrap();
     assert_eq!(removed.len(), 1);

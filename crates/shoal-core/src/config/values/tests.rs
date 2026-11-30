@@ -84,5 +84,6 @@ async fn a_forgotten_value_no_longer_answers() {
 #[tokio::test]
 async fn a_machine_joined_to_no_hub_reads_no_other_machines_value() {
     let error = Values::default().resolve(SETTING, &on_desk()).await;
-    assert!(format!("{:#}", error.unwrap_err()).contains("joined to no hub"));
+    let error = format!("{:#}", error.unwrap_err());
+    assert!(error.contains("joined to no hub"), "{error}");
 }

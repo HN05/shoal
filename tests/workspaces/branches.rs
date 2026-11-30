@@ -54,12 +54,16 @@ fn diff_excludes_new_main_commits_before_and_after_rebase_and_uses_git_configura
             String::from_utf8_lossy(&output.stderr)
         );
         let diff = String::from_utf8(output.stdout).unwrap();
-        assert!(diff.contains("workspace"));
-        assert!(!diff.contains("main-only") && !diff.contains("upstream-only"));
+        assert!(diff.contains("workspace"), "{diff}");
+        assert!(
+            !diff.contains("main-only") && !diff.contains("upstream-only"),
+            "{diff}"
+        );
         if rebase {
             assert!(
                 diff.contains("staged workspace content")
-                    && diff.contains("unstaged workspace content")
+                    && diff.contains("unstaged workspace content"),
+                "{diff}"
             );
         }
     }
@@ -71,7 +75,11 @@ fn diff_excludes_new_main_commits_before_and_after_rebase_and_uses_git_configura
     );
     let output = fixture.run(&["diff", &fixture.id("changes")]);
     assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stdout).contains("configured-diff"));
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("configured-diff"),
+        "{}",
+        printed(&output)
+    );
     // A missing base blocks review, but is irrelevant to commands without the placeholder.
     git(&fixture.repo, &["branch", "-m", "renamed-main"]);
     assert!(

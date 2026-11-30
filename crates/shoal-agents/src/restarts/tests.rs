@@ -54,7 +54,8 @@ async fn skipped(fixture: &Fixture, workspace: &Workspace) -> String {
 async fn a_space_whose_agent_cannot_restart_is_skipped_with_why() {
     let fixture = Arc::new(Fixture::new().await);
     let workspace = fixture.workspace("agents").await;
-    assert!(skipped(&fixture, &workspace).await.contains("no agent"));
+    let reason = skipped(&fixture, &workspace).await;
+    assert!(reason.contains("no agent"), "{reason}");
 
     let custom = fixture
         .agents
@@ -68,7 +69,8 @@ async fn a_space_whose_agent_cannot_restart_is_skipped_with_why() {
         .await
         .unwrap();
     track(&fixture, &workspace, &custom.plan.id, "custom", false).await;
-    assert!(skipped(&fixture, &workspace).await.contains("resume"));
+    let reason = skipped(&fixture, &workspace).await;
+    assert!(reason.contains("resume"), "{reason}");
     assert!(!*custom.stop.borrow());
 
     track(&fixture, &workspace, &custom.plan.id, "claude", true).await;

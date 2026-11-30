@@ -142,7 +142,10 @@ async fn a_move_is_recorded_with_its_package_until_it_ends() {
     assert_eq!(record.checkpoints, exported_checkpoints(&exported));
     // The agent stopped earlier is no agent the move stopped.
     let saved = &record.saved_before[&workspace.id];
-    assert!(saved.contains(&ExecutionId::from("stopped-agent")));
+    assert!(
+        saved.contains(&ExecutionId::from("stopped-agent")),
+        "{saved:?}"
+    );
     // The space is the move's until it ends: another move is refused,
     // and so is packing again, which only waits for a move in its first
     // phase, before anything else can fail, such as a directory it cannot
@@ -334,7 +337,10 @@ async fn a_moved_workspace_whose_removal_hook_writes_a_file_stays() {
         .end_moved_space(&*exporting, &selector)
         .await
         .unwrap_err();
-    assert!(format!("{error:#}").contains("changed here after its export"));
+    assert!(
+        format!("{error:#}").contains("changed here after its export"),
+        "{error:#}"
+    );
     assert!(
         exporting
             .spaces
@@ -368,7 +374,10 @@ async fn a_carried_workspace_whose_removal_hook_writes_a_file_keeps_the_move_her
         .end_moved_space(&*exporting, &selector)
         .await
         .unwrap_err();
-    assert!(format!("{error:#}").contains("changed here after its export"));
+    assert!(
+        format!("{error:#}").contains("changed here after its export"),
+        "{error:#}"
+    );
     for kept in [&workspace, &child] {
         assert!(exporting.spaces.workspace_by_id(&kept.id).await.is_ok());
     }

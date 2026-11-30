@@ -503,7 +503,11 @@ async fn a_merge_links_the_default_branchs_runs_for_its_merge_commit() {
     let following = following(true, json!([listed_run("running")])).await;
     let merged = following.merge(Some(MERGED)).await;
     assert_eq!(merged[0].kind, UpdateKind::Merged, "{merged:?}");
-    assert!(!merged[0].message.contains(UNFOLLOWED_MERGE));
+    assert!(
+        !merged[0].message.contains(UNFOLLOWED_MERGE),
+        "{}",
+        merged[0].message
+    );
     assert!(following.awaits().await);
 
     following.follow().await;
@@ -513,7 +517,11 @@ async fn a_merge_links_the_default_branchs_runs_for_its_merge_commit() {
         listings[0].contains("ref=refs%2Fheads%2Fmain"),
         "{listings:?}"
     );
-    assert!(listings[0].contains(&format!("head_sha={MERGED}")));
+    assert!(
+        listings[0].contains(&format!("head_sha={MERGED}")),
+        "{}",
+        listings[0]
+    );
     let run = run_url(&following);
     assert_eq!(following.related().await, std::slice::from_ref(&run));
 
@@ -619,7 +627,11 @@ async fn a_pushed_merge_links_the_default_branchs_runs_for_its_commit() {
         listings[0].contains("ref=refs%2Fheads%2Fmain"),
         "{listings:?}"
     );
-    assert!(listings[0].contains(&format!("head_sha={MERGED}")));
+    assert!(
+        listings[0].contains(&format!("head_sha={MERGED}")),
+        "{}",
+        listings[0]
+    );
     assert_eq!(following.related().await, [run_url(&following)]);
 }
 

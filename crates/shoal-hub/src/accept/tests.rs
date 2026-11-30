@@ -44,20 +44,25 @@ async fn a_member_that_follows_the_hub_alerts_only_once_it_did_not_for_a_while()
 fn the_alert_names_the_update_by_how_the_member_updates() {
     let follows = advice(Updates::Follows, false);
     assert_eq!(follows.grace, FOLLOW_GRACE);
-    assert!(follows.update.contains(&format!("--version {OWN_VERSION}")));
+    assert!(
+        follows.update.contains(&format!("--version {OWN_VERSION}")),
+        "{}",
+        follows.update
+    );
     let homebrew = advice(Updates::Homebrew, false);
     assert_eq!(homebrew.grace, Duration::ZERO);
-    assert!(homebrew.update.contains("brew upgrade"));
     assert!(
-        advice(Updates::Manual, false)
-            .update
-            .contains(&format!("--version {OWN_VERSION}"))
+        homebrew.update.contains("brew upgrade"),
+        "{}",
+        homebrew.update
     );
+    let update = advice(Updates::Manual, false).update;
     assert!(
-        advice(Updates::Homebrew, true)
-            .update
-            .contains("shoal hub update")
+        update.contains(&format!("--version {OWN_VERSION}")),
+        "{update}"
     );
+    let update = advice(Updates::Homebrew, true).update;
+    assert!(update.contains("shoal hub update"), "{update}");
 }
 
 #[test]
@@ -102,6 +107,8 @@ async fn the_hub_signs_its_version_over_the_refused_members_nonce() {
     assert!(
         refusal
             .message
-            .contains(&format!("--version {OWN_VERSION}"))
+            .contains(&format!("--version {OWN_VERSION}")),
+        "{}",
+        refusal.message
     );
 }

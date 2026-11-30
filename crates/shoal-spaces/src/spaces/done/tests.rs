@@ -295,7 +295,8 @@ async fn a_summary_ends_the_notice_and_each_done_replaces_it() {
         .unwrap()
         .unwrap();
     assert_eq!(recorded.summary, None);
-    assert!(!manager.done_notices().await[2].contains("summary"));
+    let notices = manager.done_notices().await;
+    assert!(!notices[2].contains("summary"), "{}", notices[2]);
 
     manager
         .spaces

@@ -54,7 +54,8 @@ async fn a_job_counts_as_just_started_until_its_runner_starts() {
     let starting = fixture.record_claim("starting", &job, None, None).await;
     fixture.runner.jobs.begin_claim(&starting.id);
     assert_eq!(ages(&fixture).await.len(), 2);
-    assert!(ages(&fixture).await.contains(&Duration::ZERO));
+    let found = ages(&fixture).await;
+    assert!(found.contains(&Duration::ZERO), "{found:?}");
 }
 
 #[tokio::test]

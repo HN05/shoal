@@ -604,7 +604,10 @@ fn approval_decisions_pick_an_omitted_pending_request() {
     let (signing, web) = (number(&signing), number(&web));
     let (output, rows) = fixture.pick(&["approvals", "--approve"], &web_row, "");
     assert!(output.status.success(), "{}", printed(&output));
-    assert!(rows.contains(&format!("{signing_row}\t")) && rows.contains(&format!("{web_row}\t")));
+    assert!(
+        rows.contains(&format!("{signing_row}\t")) && rows.contains(&format!("{web_row}\t")),
+        "{rows}"
+    );
     let (output, rows) = fixture.pick(&["approvals", "--deny"], &signing_row, "");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(!rows.contains(&format!("{web_row}\t")), "{rows:?}");
@@ -620,8 +623,11 @@ fn approval_decisions_pick_an_omitted_pending_request() {
             )
         })
         .collect();
-    assert!(statuses.contains(&(web, "approved".into())));
-    assert!(statuses.contains(&(signing, "denied".into())));
+    assert!(statuses.contains(&(web, "approved".into())), "{statuses:?}");
+    assert!(
+        statuses.contains(&(signing, "denied".into())),
+        "{statuses:?}"
+    );
 }
 
 #[test]
@@ -1108,7 +1114,7 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
         &fixture.id("agent"),
     ]);
     let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
-    assert!(!events.contains("\"erase\""));
+    assert!(!events.contains("\"erase\""), "{events}");
     let child = fixture
         .command()
         .args([

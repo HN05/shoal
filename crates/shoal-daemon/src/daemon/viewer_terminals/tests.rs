@@ -8,7 +8,10 @@ async fn the_worker_runs_with_the_viewer_s_term_on_no_host_s_terminal() {
     let command = worker_command(&["shoal".into()], Some("xterm-ghostty"), terminal, None);
     let command = command.unwrap();
     let envs: Vec<_> = command.as_std().get_envs().collect();
-    assert!(envs.contains(&(OsStr::new("TERM"), Some(OsStr::new("xterm-ghostty")))));
+    assert!(
+        envs.contains(&(OsStr::new("TERM"), Some(OsStr::new("xterm-ghostty")))),
+        "{envs:?}"
+    );
     // A daemon started inside tmux would otherwise switch its own client.
     for inherited in ["TMUX", "TMUX_PANE", "ZELLIJ", "HERDR_PANE_ID"] {
         assert!(

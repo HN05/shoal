@@ -9,8 +9,8 @@ fn edits_dotted_and_quoted_keys_without_losing_comments() {
     let parsed: toml::Value = toml::from_str(&result).unwrap();
     assert_eq!(parsed["commands"]["test.unit"][0].as_str(), Some("cargo"));
     let result = edit(&result, "commands.\"test.unit\"", None).unwrap();
-    assert!(!result.contains("test.unit"));
-    assert!(result.contains("# keep"));
+    assert!(!result.contains("test.unit"), "{result}");
+    assert!(result.contains("# keep"), "{result}");
 }
 
 #[test]

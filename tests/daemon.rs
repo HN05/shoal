@@ -278,7 +278,11 @@ fn second_daemon_cannot_steal_the_socket() {
     let daemon = Daemon::start();
     let output = daemon.run(&["daemon", "run"]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("already owns"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("already owns"),
+        "{}",
+        printed(&output)
+    );
     assert!(daemon.run(&["status"]).status.success());
 }
 
@@ -857,11 +861,8 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     assert_eq!(fs::read_to_string(&pid_path).unwrap(), original);
     let preview: Value =
         serde_json::from_slice(&run(&["--json", "daemon", "install", "--dry-run"]).stdout).unwrap();
-    assert!(
-        fs::read_to_string(preview["path"].as_str().unwrap())
-            .unwrap()
-            .contains(replacement.to_str().unwrap())
-    );
+    let written = fs::read_to_string(preview["path"].as_str().unwrap()).unwrap();
+    assert!(written.contains(replacement.to_str().unwrap()), "{written}");
     let inspection: Value =
         serde_json::from_slice(&run(&["--json", "status", &keep_running]).stdout).unwrap();
     assert_eq!(inspection["executions"][0]["state"], "running");

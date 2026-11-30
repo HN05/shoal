@@ -66,8 +66,16 @@ async fn a_failed_launch_stays_on_its_space_with_its_error() {
         .find(|notification| notification.kind == AlertKind::StartFailed)
         .unwrap();
     let number = workspace.number;
-    assert!(told.message.contains(&format!("`shoal resume {number}`")));
-    assert!(told.message.contains(&format!("`shoal rm {number}`")));
+    assert!(
+        told.message.contains(&format!("`shoal resume {number}`")),
+        "{}",
+        told.message
+    );
+    assert!(
+        told.message.contains(&format!("`shoal rm {number}`")),
+        "{}",
+        told.message
+    );
 }
 
 /// A new launch in the space replaces its failed one, and removing the

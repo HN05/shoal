@@ -87,7 +87,10 @@ async fn an_agent_converts_the_spaces_its_scope_reaches() {
             Ok(_) => assert!(allowed, "{}", chat.name),
             Err(error) => {
                 assert!(!allowed, "{}: {error:#}", chat.name);
-                assert!(format!("{error:#}").contains("outside this space's scope"));
+                assert!(
+                    format!("{error:#}").contains("outside this space's scope"),
+                    "{error:#}"
+                );
             }
         }
     }

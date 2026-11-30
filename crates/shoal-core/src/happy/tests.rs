@@ -24,5 +24,5 @@ fn codex_sessions_never_receive_a_positional_prompt() {
     let words = strings(&command);
     assert_eq!(words[..2], ["happy", "codex"]);
     assert_eq!(words.last(), Some(&"--yolo"));
-    assert!(!words.contains(&"Fix #34"));
+    assert!(!words.contains(&"Fix #34"), "{words:?}");
 }

@@ -58,7 +58,11 @@ fn server_demos_print_their_address_without_a_scheme() {
         None,
     )
     .unwrap();
-    assert!(over_ssh[1].contains("ssh -L 49300:localhost:49300 "));
+    assert!(
+        over_ssh[1].contains("ssh -L 49300:localhost:49300 "),
+        "{}",
+        over_ssh[1]
+    );
 }
 
 #[test]

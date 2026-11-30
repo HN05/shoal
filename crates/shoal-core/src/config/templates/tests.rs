@@ -44,7 +44,7 @@ fn the_facts_tell_each_launch_how_it_receives_updates() {
         for system in [workspace.system, chat.unwrap().system] {
             let watches = system.contains("`shoal watch pr`");
             assert_eq!(watches, delivery == Delivery::Watched, "{system}");
-            assert!(!system.contains("{updates}"));
+            assert!(!system.contains("{updates}"), "{system}");
         }
     }
 }
@@ -291,7 +291,8 @@ fn plan_instructions_swap_only_configured_labels() {
         add.contains("add the label") && add.contains("`planned` for `worker`."),
         "{add}"
     );
-    assert!(!first("").contains("label"));
+    let text = first("");
+    assert!(!text.contains("label"), "{text}");
 }
 
 #[test]
@@ -347,13 +348,20 @@ fn review_instructions_keep_their_fixed_part_before_any_template() {
     };
     let built_in = review_instructions(Some(review_base()), &fields);
     assert!(built_in.starts_with("You are reviewing the committed changes of Shoal workspace fix-login, on branch fix/login, checked out at /state/reviews/7."));
-    assert!(built_in.contains("git diff abc123...HEAD --stat"));
-    assert!(!built_in.contains("<!--"));
+    assert!(
+        built_in.contains("git diff abc123...HEAD --stat"),
+        "{built_in}"
+    );
+    assert!(!built_in.contains("<!--"), "{built_in}");
     let replaced = review_instructions(Some("Follow .review/review.md in {path}."), &fields);
-    assert!(replaced.contains("shoal review submit"));
+    assert!(replaced.contains("shoal review submit"), "{replaced}");
     assert!(replaced.ends_with("Follow .review/review.md in /state/reviews/7."));
-    assert!(!replaced.contains("careful senior colleague"));
-    assert!(!review_instructions(None, &fields).contains("careful senior colleague"));
+    assert!(!replaced.contains("careful senior colleague"), "{replaced}");
+    let instructions = review_instructions(None, &fields);
+    assert!(
+        !instructions.contains("careful senior colleague"),
+        "{instructions}"
+    );
 }
 
 #[test]
@@ -379,7 +387,7 @@ fn a_workspace_agent_is_told_to_run_the_configured_commands_through_shoal() {
         None,
     );
     let system = plain.unwrap().system;
-    assert!(system.contains("`shoal run <name>`"));
+    assert!(system.contains("`shoal run <name>`"), "{system}");
     assert!(!system.contains("This repository's commands"), "{system}");
     let repo = repository();
     let chat = brief(
@@ -388,5 +396,6 @@ fn a_workspace_agent_is_told_to_run_the_configured_commands_through_shoal() {
         chat(ChatHome::Checkout(&repo), Delivery::Pushed),
         None,
     );
-    assert!(!chat.unwrap().system.contains("shoal run"));
+    let system = chat.unwrap().system;
+    assert!(!system.contains("shoal run"), "{system}");
 }

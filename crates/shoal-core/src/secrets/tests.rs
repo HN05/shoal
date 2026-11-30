@@ -120,5 +120,8 @@ async fn apply_records_the_names_hooks_drop() {
         .clone()
         .unwrap();
     let names: Vec<_> = names.to_str().unwrap().split(':').collect();
-    assert!(names.contains(&"A_TOKEN") && names.contains(&"B_TOKEN"));
+    assert!(
+        names.contains(&"A_TOKEN") && names.contains(&"B_TOKEN"),
+        "{names:?}"
+    );
 }

@@ -582,7 +582,11 @@ fn failed_ci_lookup_preserves_checks_while_comments_and_conflicts_wake() {
             UpdateKind::LookupFailed
         ]
     );
-    assert!(updates[2].message.contains("no status available"));
+    assert!(
+        updates[2].message.contains("no status available"),
+        "{}",
+        updates[2].message
+    );
     assert!(failed.changes(&failed, "pr").is_empty());
     let mut recovered = rest_snapshot("rev-1", true, &[("review", CheckState::Success)]);
     recovered

@@ -316,7 +316,8 @@ async fn a_full_machine_queues_until_a_start_ends() {
     assert!(
         failures
             .iter()
-            .any(|message| message.contains("setup failed"))
+            .any(|message| message.contains("setup failed")),
+        "{failures:?}"
     );
     assert!(!told(&fixture, AlertKind::QueueStarted).is_empty());
 }
@@ -365,7 +366,10 @@ async fn abandoned_starts_expire_after_the_grace_period_unless_held() {
         .collect();
     assert_eq!(remaining, std::slice::from_ref(&held.id));
     let failures = told(&fixture, AlertKind::StartFailed);
-    assert!(failures.iter().any(|message| message.contains("abandoned")));
+    assert!(
+        failures.iter().any(|message| message.contains("abandoned")),
+        "{failures:?}"
+    );
     // Releasing the hold starts a fresh grace period instead of ending it.
     fixture.agents.release_queue_hold(&held.id).await.unwrap();
     dispatch(&fixture).await;
@@ -735,7 +739,7 @@ async fn restart_keeps_restores_in_order_without_starting_one_twice() {
         ]
     );
     let restores = restarted.agents.queued_stopped_restores().await.unwrap();
-    assert!(restores.contains(&agents[1].0));
+    assert!(restores.contains(&agents[1].0), "{restores:?}");
 }
 
 #[tokio::test]

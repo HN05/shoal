@@ -154,7 +154,11 @@ async fn an_empty_thread_reaches_its_holder_with_its_first_post() {
     send(fixture, Some(&child), &thread, "Postgres or SQLite?").await;
     let received = alerts(fixture, &tree.parent).await;
     assert_eq!(received.len(), 1, "{received:?}");
-    assert!(received[0].contains(&thread.number.to_string()));
+    assert!(
+        received[0].contains(&thread.number.to_string()),
+        "{}",
+        received[0]
+    );
     assert_eq!(
         fixture
             .coordination
@@ -845,7 +849,10 @@ async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     .unwrap();
     send(fixture, None, &thread, "Any news?").await;
     let unlinked = alerts(fixture, &tree.beside).await;
-    assert!(!unlinked.iter().any(|alert| alert.contains("Any news?")));
+    assert!(
+        !unlinked.iter().any(|alert| alert.contains("Any news?")),
+        "{unlinked:?}"
+    );
 }
 
 #[tokio::test]

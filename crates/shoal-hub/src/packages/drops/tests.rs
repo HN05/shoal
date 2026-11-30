@@ -101,10 +101,13 @@ fn the_alert_says_how_far_behind_each_package_is_and_what_takes_it_over() {
     let message = drop_message(&laptop, away, (&busy, &kept), 2);
     // Each space with a package names how far behind it is and its
     // restore; one without names none.
-    assert!(message.contains("20m 0s") && message.contains("shoal restore 7"));
-    assert!(message.contains("shoal restore 8"));
-    assert!(!message.contains("shoal restore 9"));
-    assert!(message.contains(" 2 other"));
+    assert!(
+        message.contains("20m 0s") && message.contains("shoal restore 7"),
+        "{message}"
+    );
+    assert!(message.contains("shoal restore 8"), "{message}");
+    assert!(!message.contains("shoal restore 9"), "{message}");
+    assert!(message.contains(" 2 other"), "{message}");
 }
 
 #[tokio::test]

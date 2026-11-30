@@ -36,7 +36,8 @@ async fn a_failure_reaches_the_requesting_agent() {
     assert!(
         messages
             .iter()
-            .any(|message| message.text().contains(workspace.name.as_str()))
+            .any(|message| message.text().contains(workspace.name.as_str())),
+        "{messages:?}"
     );
     let notifications = manager.notifications.list(true, 10).await.unwrap();
     assert!(

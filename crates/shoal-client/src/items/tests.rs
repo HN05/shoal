@@ -51,7 +51,8 @@ async fn item_wait_continues_on_the_replacement_daemon() {
             panic!("expected an item wait");
         };
         assert_eq!(workspace, "work");
-        assert!((1..=600).contains(&timeout_secs.unwrap()));
+        let timeout_secs = timeout_secs.unwrap();
+        assert!((1..=600).contains(&timeout_secs), "{timeout_secs}");
         let updates = Updates {
             updates: Vec::new(),
             alerts: Vec::new(),

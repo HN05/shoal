@@ -1305,12 +1305,8 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
         json!([format!("POST {endpoint}/comments/5/replies"), {"body": "Fixed"}, "Bearer usertoken"])
     );
     assert_eq!(sent[3][0], "POST graphql");
-    assert!(
-        sent[3][1]["query"]
-            .as_str()
-            .unwrap()
-            .contains("resolveReviewThread")
-    );
+    let query = sent[3][1]["query"].as_str().unwrap();
+    assert!(query.contains("resolveReviewThread"), "{query}");
 
     // A thread someone answered resolves without asking.
     fixture.respond(json!({
@@ -1333,12 +1329,8 @@ fn review_threads_take_replies_and_ask_before_resolving_without_one() {
     fixture.ok(&[&["pr", "resolve", "6", "--yes"][..], &pr].concat());
     let sent = fixture.requests();
     assert_eq!(sent[2][1]["variables"], json!({"id": "T_1", "after": "c1"}));
-    assert!(
-        sent[3][1]["query"]
-            .as_str()
-            .unwrap()
-            .contains("resolveReviewThread")
-    );
+    let query = sent[3][1]["query"].as_str().unwrap();
+    assert!(query.contains("resolveReviewThread"), "{query}");
 
     let nothing = fixture.run(&[&["pr", "reply", "7"][..], &pr].concat());
     assert!(!nothing.status.success(), "{}", printed(&nothing));
@@ -1357,11 +1349,15 @@ fn forgejo_threads_take_replies_but_cannot_be_resolved() {
     }));
     let pr = ["--space", &fixture.id("topic"), "8"];
     fixture.ok(&[&["pr", "reply", "5", "--body", "Kept"][..], &pr].concat());
-    assert!(fixture.requests().contains(&json!([
-        format!("POST {endpoint}/reviews/3/comments"),
-        {"body": "Kept", "path": "a.rs", "new_position": 4, "extra_lines_count": 0},
-        "token usertoken"
-    ])));
+    let requests = fixture.requests();
+    assert!(
+        requests.contains(&json!([
+            format!("POST {endpoint}/reviews/3/comments"),
+            {"body": "Kept", "path": "a.rs", "new_position": 4, "extra_lines_count": 0},
+            "token usertoken"
+        ])),
+        "{requests:?}"
+    );
     let refused = fixture.run(&[&["pr", "resolve", "5", "--body", "Kept"][..], &pr].concat());
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert!(
@@ -1449,11 +1445,12 @@ fn pr_views_count_the_base_commits_the_head_lacks() {
         fixture.requests();
         let view = &fixture.ok(&args)[0];
         assert!(view["pr"].get("behind").is_none(), "{view}");
+        let requests = fixture.requests();
         assert!(
-            !fixture
-                .requests()
+            !requests
                 .iter()
                 .any(|request| request[0].as_str().unwrap().contains("compare")),
+            "{requests:?}"
         );
     }
 
@@ -3605,12 +3602,8 @@ fn scoped_check_logs_resolve_web_indices_and_use_the_agent_account() {
         format!("{}/actions/runs/2765/jobs/1", fixture.web)
     );
     assert_eq!(result["data"]["truncated"], false);
-    assert!(
-        result["data"]["text"]
-            .as_str()
-            .unwrap()
-            .contains("assertion failed")
-    );
+    let text = result["data"]["text"].as_str().unwrap();
+    assert!(text.contains("assertion failed"), "{text}");
     // The step comes from the log where the server lists no job steps, as
     // before Forgejo 17.
     let requests = fixture.requests();
@@ -3961,12 +3954,8 @@ fn view_automatically_includes_failed_logs_and_leaves_successful_checks_quiet(ou
                 assert_eq!(logs.len(), 1);
                 assert_eq!(logs[0]["name"], "rust");
                 assert_eq!(logs[0]["failed_step"], "Main Test");
-                assert!(
-                    logs[0]["text"]
-                        .as_str()
-                        .unwrap()
-                        .contains("assertion failed")
-                );
+                let text = logs[0]["text"].as_str().unwrap();
+                assert!(text.contains("assertion failed"), "{text}");
             }
             "unavailable" => assert!(
                 views[0]["errors"]
@@ -6189,7 +6178,8 @@ fn proposed_prs_wait_for_approval_at_their_commit() {
         fixture.ok(&["status", &fixture.id("topic")])["workspace"]["links"]["prs"],
         json!([{"kind": "pr", "url": url, "title": "Fix"}])
     );
-    assert!(messages(&fixture)[0].contains(&url));
+    let messages = messages(&fixture);
+    assert!(messages[0].contains(&url), "{}", messages[0]);
     // Outdated requests stay until the workspace goes, so their numbers are
     // not reused for newer ones.
     let listed = fixture.ok(&["approvals"]);
@@ -6320,12 +6310,8 @@ fn proposed_issues_keep_their_attachments_until_decided() {
         !copies.starts_with(fixture.root.path().join("state")),
         "{kept}"
     );
-    assert!(
-        proposed["specification"]["issue"]["body"]
-            .as_str()
-            .unwrap()
-            .contains(&kept)
-    );
+    let body = proposed["specification"]["issue"]["body"].as_str().unwrap();
+    assert!(body.contains(&kept), "{body}");
 
     // Changing a file proposes anew and leaves the earlier copy alone.
     fs::write(&image, "png2").unwrap();

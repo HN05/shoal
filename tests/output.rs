@@ -116,7 +116,7 @@ fn root_help_entry_points_are_grouped_and_subcommand_help_stays_specific() {
         assert!(output.stderr.is_empty(), "{}", printed(&output));
         let help = String::from_utf8(output.stdout).unwrap();
         assert!(help.contains("Workspaces:\n"), "{help}");
-        assert!(!help.contains('\x1b'));
+        assert!(!help.contains('\x1b'), "{help}");
         outputs.push(help);
     }
     assert!(outputs.windows(2).all(|pair| pair[0] == pair[1]));
@@ -255,7 +255,11 @@ fn repository_progress_respects_output_mode_and_clears_before_errors() {
             run_with_reply(&args, terminal, &env, Some((visible, success.clone())));
         assert!(output.status.success(), "{} {text:?}", printed(&output));
         assert_eq!(text.contains("Registering repository"), visible, "{text:?}");
-        assert!(!output.stdout.contains(&b'\r'));
+        assert!(
+            !output.stdout.contains(&b'\r'),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
         assert!(output.stderr.is_empty());
         if visible {
             assert!(text.ends_with(" \r"), "{text:?}");
@@ -329,7 +333,11 @@ fn terminal_styles_respect_redirection_json_and_environment() {
         );
         let (piped, _) = run(&args, Some(!stdout), &[]);
         let bytes = if stdout { piped.stdout } else { piped.stderr };
-        assert!(!bytes.contains(&0x1b));
+        assert!(
+            !bytes.contains(&0x1b),
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
         assert!(!bytes.is_empty());
         for opt_out in [("NO_COLOR", "1"), ("TERM", "dumb")] {
             let (_, text) = run(&args, Some(stdout), &[opt_out]);
@@ -338,11 +346,11 @@ fn terminal_styles_respect_redirection_json_and_environment() {
         let mut json_args = vec!["--json"];
         json_args.extend(args);
         let (_, text) = run(&json_args, Some(stdout), &[]);
-        assert!(!text.contains('\x1b'));
+        assert!(!text.contains('\x1b'), "{text}");
         serde_json::from_str::<serde_json::Value>(&text).unwrap();
     }
     let (_, script) = run(&["shell", "init"], Some(true), &[]);
-    assert!(!script.is_empty() && !script.contains('\x1b'));
+    assert!(!script.is_empty() && !script.contains('\x1b'), "{script}");
 }
 
 #[test]
@@ -483,5 +491,9 @@ fn status_shows_a_busy_daemon_s_own_status_when_it_refuses_the_space_lookup() {
     assert!(output.status.success(), "{}", printed(&output));
     let shown: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(shown["daemon"]["pid"], 7, "{shown}");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("the daemon is busy"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("the daemon is busy"),
+        "{}",
+        printed(&output)
+    );
 }

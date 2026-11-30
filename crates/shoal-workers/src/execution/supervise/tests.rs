@@ -362,13 +362,16 @@ async fn reattachment_child() {
         )
         .await
         .unwrap();
-        assert!(matches!(
-            outcome,
-            Outcome::Paused {
-                code: 143,
-                stop: Halt::Pause { reason: Some(reason), removed: false },
-            } if reason.contains("execution record is missing")
-        ));
+        assert!(
+            matches!(
+                &outcome,
+                Outcome::Paused {
+                    code: 143,
+                    stop: Halt::Pause { reason: Some(reason), removed: false },
+                } if reason.contains("execution record is missing")
+            ),
+            "{outcome:?}"
+        );
         let refusal = link.refusal().unwrap().to_string();
         assert!(refusal.contains("execution record is missing"), "{refusal}");
     };

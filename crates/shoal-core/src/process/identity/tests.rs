@@ -140,7 +140,7 @@ async fn children_of_an_orphaned_group_member_are_owned_with_a_live_leader() -> 
     .await?;
     signal(&child, libc::SIGKILL)?;
     leader.stdin.take().context("stdin")?.shutdown().await?;
-    assert!(owned.contains(&child));
+    assert!(owned.contains(&child), "{owned:?}");
     Ok(())
 }
 
@@ -181,9 +181,9 @@ async fn a_foreign_wrapper_and_its_agent_are_not_the_leaders() -> Result<()> {
     .await?;
     signal(&agent, libc::SIGKILL)?;
     leader.stdin.take().context("stdin")?.shutdown().await?;
-    assert!(owned.contains(&identity));
-    assert!(!owned.contains(&wrapper));
-    assert!(!owned.contains(&agent));
+    assert!(owned.contains(&identity), "{owned:?}");
+    assert!(!owned.contains(&wrapper), "{owned:?}");
+    assert!(!owned.contains(&agent), "{owned:?}");
     Ok(())
 }
 
@@ -241,8 +241,8 @@ async fn an_exited_commands_background_job_is_owned_through_its_lineage() -> Res
     )
     .await?;
     signal(&job, libc::SIGKILL)?;
-    assert!(owned.contains(&job));
-    assert!(!candidates.contains(&job));
+    assert!(owned.contains(&job), "{owned}");
+    assert!(!candidates.contains(&job), "{candidates}");
     Ok(())
 }
 
@@ -712,8 +712,8 @@ fn listings_show_live_processes_with_group_and_parent_but_no_zombies() -> Result
     let (live, own, exited) = listed?;
     let row = (child.id(), child.id(), std::process::id());
     assert!(live.contains(&row), "{live:?}");
-    assert!(own.contains(&child.id()));
-    assert!(!own.contains(&std::process::id()));
+    assert!(own.contains(&child.id()), "{own:?}");
+    assert!(!own.contains(&std::process::id()), "{own:?}");
     assert!(!exited.contains(&row), "{exited:?}");
     Ok(())
 }

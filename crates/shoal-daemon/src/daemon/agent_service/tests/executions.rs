@@ -83,7 +83,10 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
         )
         .await
         .unwrap_err();
-    assert!(format!("{error:#}").contains("injected registration failure"));
+    assert!(
+        format!("{error:#}").contains("injected registration failure"),
+        "{error:#}"
+    );
     let after = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(after.state, workspace.state);
     assert_eq!(setup_finished(&manager, &workspace).await, was_finished);
@@ -457,11 +460,14 @@ async fn recorded_child_and_unverified_group_block_completion_without_markers() 
             .error
             .unwrap();
         assert!(error.contains(&format!("PID {}", identity.pid)), "{error}");
-        assert!(error.contains(if recorded_child {
-            "owned processes still running"
-        } else {
-            "unverified process-group survivors"
-        }));
+        assert!(
+            error.contains(if recorded_child {
+                "owned processes still running"
+            } else {
+                "unverified process-group survivors"
+            }),
+            "{error}"
+        );
         child.kill().await.unwrap();
         child.wait().await.unwrap();
         // The reporting wrapper is still alive but its command/group is gone.
@@ -510,13 +516,8 @@ async fn setup_preserves_inventory_failure_in_its_retained_diagnostic() {
     );
     let workspace = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(workspace.state, WorkspaceState::Failed);
-    assert!(
-        workspace
-            .worktree
-            .error
-            .unwrap()
-            .contains("inventory fixture refused")
-    );
+    let error = workspace.worktree.error.unwrap();
+    assert!(error.contains("inventory fixture refused"), "{error}");
 }
 
 #[tokio::test]

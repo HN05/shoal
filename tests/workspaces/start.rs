@@ -3068,7 +3068,8 @@ fn start_takes_the_mode_an_issues_labels_name() {
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.is_empty(), "{rows}");
     assert_eq!(started_in(), (false, true));
-    assert!(chat_args(&fixture)[0].contains("`planned`"));
+    let args = chat_args(&fixture);
+    assert!(args[0].contains("`planned`"), "{}", args[0]);
 
     // A planned issue starts the worker without asking.
     let (output, rows) = fixture.pick_in(
@@ -3317,7 +3318,8 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
         rows.contains("Clarify retries") && rows.contains("Pick a cache"),
         "{rows}"
     );
-    assert!(chat_args(&fixture)[0].contains("Clarify retries"));
+    let args = chat_args(&fixture);
+    assert!(args[0].contains("Clarify retries"), "{}", args[0]);
     // Without a mode, every open issue is offered, and the picked one's
     // labels decide the mode without asking for one.
     install_recording_agent(&fixture, "pi");
@@ -3332,7 +3334,8 @@ fn plan_mode_opens_a_chat_on_an_issue_that_needs_a_plan() {
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.contains("Track releases"), "{rows}");
     assert!(!rows.contains("worker"), "{rows}");
-    assert!(chat_args(&fixture)[0].contains("Clarify retries"));
+    let args = chat_args(&fixture);
+    assert!(args[0].contains("Clarify retries"), "{}", args[0]);
     // Off a terminal, --issue names one.
     let output = fixture
         .command()
@@ -4034,7 +4037,11 @@ fn an_existing_workspaces_start_without_an_agent_or_default_is_refused() {
     let refused = fixture.run(&["start", "--in", id, "--here"]);
 
     assert!(!refused.status.success(), "{}", printed(&refused));
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("agent.default"));
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("agent.default"),
+        "{}",
+        printed(&refused)
+    );
     assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
 }
 

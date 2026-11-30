@@ -51,7 +51,11 @@ fn findings_on_diff_lines_become_line_comments_and_the_rest_go_in_the_body() {
     assert_eq!(posted.comments.len(), 1);
     assert_eq!(posted.comments[0].path, "src/a.rs");
     assert_eq!(posted.comments[0].line, 7);
-    assert!(posted.comments[0].body.contains("Problem 1"));
+    assert!(
+        posted.comments[0].body.contains("Problem 1"),
+        "{}",
+        posted.comments[0].body
+    );
     assert!(posted.body.starts_with("One blocker."), "{}", posted.body);
     assert!(posted.body.contains("README.md:7"), "{}", posted.body);
     assert!(!posted.body.contains("Problem 1"), "{}", posted.body);

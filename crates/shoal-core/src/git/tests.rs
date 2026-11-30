@@ -269,14 +269,16 @@ fn an_approved_push_replays_its_url_and_keeps_a_missing_ref_missing() {
         ]
         .map(std::ffi::OsString::from)
     );
-    assert!(!push.subject().contains("force"));
+    let subject = push.subject();
+    assert!(!subject.contains("force"), "{subject}");
     assert_eq!(push.request_name(), "refs/heads/topic git@mirror:o/r.git");
     let forced = PushSpecification {
         url: None,
         replaces: Some("old".into()),
         ..push
     };
-    assert!(forced.subject().contains("force"));
+    let subject = forced.subject();
+    assert!(subject.contains("force"), "{subject}");
     assert_eq!(
         approved_push_command(&forced)[4],
         std::ffi::OsString::from("origin")

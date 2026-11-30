@@ -19,9 +19,15 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_the_subagent_brief() {
         chat.remove(in_chat).into_string().unwrap(),
         workspace.remove(in_workspace).into_string().unwrap(),
     );
-    assert!(chat_starts.contains("internal subagent --integration codex"));
-    assert!(!chat_starts.contains("subagent-start"));
-    assert!(workspace_starts.contains("subagent-start"));
+    assert!(
+        chat_starts.contains("internal subagent --integration codex"),
+        "{chat_starts}"
+    );
+    assert!(!chat_starts.contains("subagent-start"), "{chat_starts}");
+    assert!(
+        workspace_starts.contains("subagent-start"),
+        "{workspace_starts}"
+    );
     // A chat changes no files of its own.
     assert_eq!(
         hook_groups(&chat),

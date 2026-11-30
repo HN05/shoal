@@ -161,7 +161,8 @@ fn picked(machine: &Base, space: &str, key: &str) -> String {
 fn the_files_picker_prints_and_opens_a_file_another_machine_keeps() {
     let hub = machine(true, "app");
     let (_laptop, space) = laptop_with_notes(&hub);
-    assert!(picked(&hub, &space, "").contains("plan"));
+    let shown = picked(&hub, &space, "");
+    assert!(shown.contains("plan"), "{shown}");
     // The desktop's opener, which records what it opens.
     let opened = hub.root.path().join("opened");
     for opener in ["xdg-open", "open"] {

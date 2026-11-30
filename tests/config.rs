@@ -31,8 +31,8 @@ fn inline_edits_validate_preserve_comments_and_work_without_a_daemon() {
         original
     );
     let saved = fs::read_to_string(&config).unwrap();
-    assert!(saved.contains("# chosen"));
-    assert!(saved.contains("# policy"));
+    assert!(saved.contains("# chosen"), "{saved}");
+    assert!(saved.contains("# policy"), "{saved}");
     for args in [
         vec!["config", "set", "ports.start", "5000"],
         vec!["config", "set", "cleanup.auto.enabled", "maybe"],
@@ -49,11 +49,8 @@ fn inline_edits_validate_preserve_comments_and_work_without_a_daemon() {
         );
     }
     assert!(run(&["config", "unset", "agent.default"]).status.success());
-    assert!(
-        !fs::read_to_string(&config)
-            .unwrap()
-            .contains("agent.default")
-    );
+    let written = fs::read_to_string(&config).unwrap();
+    assert!(!written.contains("agent.default"), "{written}");
     assert!(!home.path().join("state").exists());
 }
 
@@ -102,7 +99,11 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
     ] {
         let output = run(args, None);
         assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains(refusal));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(refusal),
+            "{}",
+            printed(&output)
+        );
     }
     assert!(!home.path().join("xdg").exists());
     let output = run(config, Some(&home.path().join("other-state")));
@@ -172,7 +173,11 @@ fn unknown_names_and_scoped_calls_leave_config_and_backup_untouched() {
             .output()
             .unwrap();
         assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("default"));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("default"),
+            "{}",
+            printed(&output)
+        );
     }
     let output = command(home.path())
         .args(["config", "install", "default"])

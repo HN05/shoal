@@ -337,7 +337,11 @@ fn root_and_clone_directories_the_daemon_cannot_write_are_refused() {
     let clone = blocked.join("clone");
     let output = fixture.run(&["repo", "add", &url, "--path", clone.to_str().unwrap()]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains(&blocked.display().to_string()));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(&blocked.display().to_string()),
+        "{}",
+        printed(&output)
+    );
     let config = fixture.root.path().join(".config/shoal/config.toml");
     fs::create_dir_all(config.parent().unwrap()).unwrap();
     fs::write(&config, "machine.root_dir = \"~/file\"\n").unwrap();
@@ -1433,5 +1437,9 @@ fn repository_setup_without_an_agent_or_terminal_is_refused() {
     let fixture = Fixture::new();
     let output = fixture.run(&["repo", "setup", fixture.repo.to_str().unwrap()]);
     assert!(!output.status.success(), "{}", printed(&output));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("agent.default"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("agent.default"),
+        "{}",
+        printed(&output)
+    );
 }

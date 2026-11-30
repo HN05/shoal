@@ -40,5 +40,9 @@ async fn a_machine_launches_an_agent_its_repositorys_config_defines_only_there()
     };
     assert!(launches("https://example.com/owner/app.git"));
     assert!(!launches("https://example.com/owner/site.git"));
-    assert!(!launchable.agents.contains(&"reviewer".to_owned()));
+    assert!(
+        !launchable.agents.contains(&"reviewer".to_owned()),
+        "{:?}",
+        launchable.agents
+    );
 }

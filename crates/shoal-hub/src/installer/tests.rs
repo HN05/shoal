@@ -111,7 +111,11 @@ fn the_installer_keeps_an_installation_it_finds() {
     fs::write(&existing, "mine").unwrap();
     let output = install(&home, &releases, "code");
     assert!(!output.status.success(), "{}", printed(&output));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("shoal hub join"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("shoal hub join"),
+        "{}",
+        printed(&output)
+    );
     assert_eq!(fs::read_to_string(&existing).unwrap(), "mine");
     assert!(!calls.exists());
 }
@@ -124,7 +128,11 @@ fn the_installer_refuses_an_asset_that_does_not_match_its_checksum() {
     let releases = publish(root.path(), &calls, Some(&"0".repeat(64)));
     let output = install(&home, &releases, "code");
     assert!(!output.status.success(), "{}", printed(&output));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("checksum"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("checksum"),
+        "{}",
+        printed(&output)
+    );
     assert!(!installed(&home).exists());
     assert!(!calls.exists());
 }

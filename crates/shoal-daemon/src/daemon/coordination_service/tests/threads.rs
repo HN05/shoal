@@ -588,9 +588,12 @@ async fn a_marked_turn_posts_its_final_message_which_a_reply_in_the_chat_answers
     );
     assert!(!replied.waits_for_user());
     // The user had not read the post, so its alert goes.
+    let alerts = users(manager, AlertKind::ThreadPosted).await;
     assert!(
-        !(users(manager, AlertKind::ThreadPosted).await.iter())
-            .any(|alert| alert.contains("Postgres or SQLite?"))
+        !alerts
+            .iter()
+            .any(|alert| alert.contains("Postgres or SQLite?")),
+        "{alerts:?}"
     );
 }
 

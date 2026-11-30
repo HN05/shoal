@@ -108,8 +108,14 @@ async fn the_reported_end_takes_effect_once_the_worker_exits_after_its_output() 
             step: Step::SetupStarted
         }
     );
-    assert!(progress.contains(&output(Stream::Stdout, "installing")));
-    assert!(progress.contains(&output(Stream::Stderr, "warning: slow")));
+    assert!(
+        progress.contains(&output(Stream::Stdout, "installing")),
+        "{progress:?}"
+    );
+    assert!(
+        progress.contains(&output(Stream::Stderr, "warning: slow")),
+        "{progress:?}"
+    );
     assert!(matches!(
         ended,
         Some(Ended::Succeeded(outcome)) if matches!(*outcome, Outcome::Prepared(_))

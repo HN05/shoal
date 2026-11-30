@@ -87,7 +87,8 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         );
     }
     // Spaces complete by number.
-    assert!(complete(&["status", ""], fixture.root.path()).contains(&"1".into()));
+    let completions = complete(&["status", ""], fixture.root.path());
+    assert!(completions.contains(&"1".into()), "{completions:?}");
     // A command taking several workspaces offers each one once.
     let choices = complete(&["rm", "--wait", "1", ""], fixture.root.path());
     assert!(choices.contains(&"2".into()), "{choices:?}");
@@ -96,7 +97,8 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         vec!["run", "--workspace", ""],
         vec!["link", "pr", "42", "assigned", "--space", ""],
     ] {
-        assert!(complete(&words, fixture.root.path()).contains(&"1".into()));
+        let completions = complete(&words, fixture.root.path());
+        assert!(completions.contains(&"1".into()), "{completions:?}");
     }
     let choices = complete(&["repo", "rm", ""], fixture.root.path());
     let target = choices.iter().position(|v| v == "project").unwrap();
@@ -168,7 +170,8 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         "--name",
         "review",
     ]);
-    assert!(described(&["release", "hold", "--space", ""]).contains(&"2:second".into()));
+    let completions = described(&["release", "hold", "--space", ""]);
+    assert!(completions.contains(&"2:second".into()), "{completions:?}");
     // A workspace that is not ready shows its state.
     let failed = fixture
         .command()
@@ -199,8 +202,10 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         "--name",
         "review",
     ]);
-    assert!(described(&["run", "--workspace", ""]).contains(&"2:second".into()));
-    assert!(!complete(&["stop", "--all", ""], fixture.root.path()).contains(&"--all".into()));
+    let completions = described(&["run", "--workspace", ""]);
+    assert!(completions.contains(&"2:second".into()), "{completions:?}");
+    let completions = complete(&["stop", "--all", ""], fixture.root.path());
+    assert!(!completions.contains(&"--all".into()), "{completions:?}");
     let cwd = Path::new(first["path"].as_str().unwrap());
     fs::write(cwd.join(".shoal.toml"), "[commands]\nreview = ['tuicr']\n").unwrap();
     // Complete the command name with an unknown workspace already on the line.
@@ -226,59 +231,59 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             .lines()
             .any(|line| line == "review")
     );
-    assert!(complete(&["rev"], cwd).contains(&"review".into()));
-    assert!(complete(&["review", "run", ""], cwd).contains(&"1".into()));
-    assert!(complete(&["acquire", "port", "w"], cwd).contains(&"web".into()));
-    assert!(complete(&["release", "port", "w"], cwd).contains(&"web".into()));
-    assert!(complete(&["acquire", "resource", "d"], cwd).contains(&"devices".into()));
-    assert!(
-        complete(
-            &[
-                "acquire",
-                "resource",
-                "devices",
-                "--space",
-                &fixture.id("first"),
-                "--member",
-                "b"
-            ],
-            fixture.root.path()
-        )
-        .contains(&"beta".into())
+    let completions = complete(&["rev"], cwd);
+    assert!(completions.contains(&"review".into()), "{completions:?}");
+    let completions = complete(&["review", "run", ""], cwd);
+    assert!(completions.contains(&"1".into()), "{completions:?}");
+    let completions = complete(&["acquire", "port", "w"], cwd);
+    assert!(completions.contains(&"web".into()), "{completions:?}");
+    let completions = complete(&["release", "port", "w"], cwd);
+    assert!(completions.contains(&"web".into()), "{completions:?}");
+    let completions = complete(&["acquire", "resource", "d"], cwd);
+    assert!(completions.contains(&"devices".into()), "{completions:?}");
+    let completions = complete(
+        &[
+            "acquire",
+            "resource",
+            "devices",
+            "--space",
+            &fixture.id("first"),
+            "--member",
+            "b",
+        ],
+        fixture.root.path(),
     );
-    assert!(
-        complete(
-            &[
-                "release",
-                "resource",
-                "devices",
-                "--space",
-                &fixture.id("first"),
-                "--name",
-                "t"
-            ],
-            fixture.root.path()
-        )
-        .contains(&"tests".into())
+    assert!(completions.contains(&"beta".into()), "{completions:?}");
+    let completions = complete(
+        &[
+            "release",
+            "resource",
+            "devices",
+            "--space",
+            &fixture.id("first"),
+            "--name",
+            "t",
+        ],
+        fixture.root.path(),
     );
-    assert!(
-        !complete(
-            &[
-                "acquire",
-                "resource",
-                "devices",
-                "--space",
-                // An ID no workspace has.
-                "0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09",
-                "--member",
-                "b",
-            ],
-            cwd,
-        )
-        .contains(&"beta".into())
+    assert!(completions.contains(&"tests".into()), "{completions:?}");
+    let completions = complete(
+        &[
+            "acquire",
+            "resource",
+            "devices",
+            "--space",
+            // An ID no workspace has.
+            "0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09",
+            "--member",
+            "b",
+        ],
+        cwd,
     );
+    assert!(!completions.contains(&"beta".into()), "{completions:?}");
     fixture.ok(&["rm", "--wait", &fixture.id("second")]);
-    assert!(!complete(&["rm", "--wait", ""], cwd).contains(&"second".into()));
+    let completions = complete(&["rm", "--wait", ""], cwd);
+    assert!(!completions.contains(&"second".into()), "{completions:?}");
     fixture.add("second");
     let scoped = fixture.run(&[
         "run",
@@ -409,7 +414,11 @@ fn workspace_context_adapters_preserve_directory_scope_and_picker_policy() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert!(!String::from_utf8_lossy(&output.stdout).contains("own-only"));
+    assert!(
+        !String::from_utf8_lossy(&output.stdout).contains("own-only"),
+        "{}",
+        printed(&output)
+    );
     let output = command(fixture.root.path(), false, false)
         .args(["config", "show"])
         .output()
@@ -1235,7 +1244,7 @@ head -n 1 "$HOME/picker-input"
             );
             let args = fs::read_to_string(fixture.root.path().join("picker-args")).unwrap();
             let input = fs::read_to_string(fixture.root.path().join("picker-input")).unwrap();
-            assert!(input.contains(workspace["id"].as_str().unwrap()));
+            assert!(input.contains(workspace["id"].as_str().unwrap()), "{input}");
             assert_eq!(input.contains("Add workspace"), !scoped);
             // Every key is bound, and those the view leaves out unbound at start.
             let unbound = scoped.then_some("ctrl-t,ctrl-a,ctrl-s,ctrl-d");
@@ -1323,7 +1332,8 @@ esac
     assert!(rows.contains(asker["id"].as_str().unwrap()), "{rows}");
     // An empty inbox still opens, so Tab can reach the other views.
     fixture.terminal_command(fixture.command().arg("inbox").env("PICK", ""), "", true);
-    assert!(read("picker-args").contains("--prompt\ninbox> \n"));
+    let args = read("picker-args");
+    assert!(args.contains("--prompt\ninbox> \n"), "{args}");
     assert_eq!(read("picker-input"), "");
 
     ask(
@@ -1391,7 +1401,11 @@ esac
         .output()
         .unwrap();
     assert!(!cleared.status.success(), "{}", printed(&cleared));
-    assert!(!String::from_utf8_lossy(&cleared.stdout).contains("agent only"));
+    assert!(
+        !String::from_utf8_lossy(&cleared.stdout).contains("agent only"),
+        "{}",
+        printed(&cleared)
+    );
     // Nor list every recipient's alerts.
     let cleared = fixture
         .command()
@@ -1401,7 +1415,11 @@ esac
         .output()
         .unwrap();
     assert!(!cleared.status.success(), "{}", printed(&cleared));
-    assert!(!String::from_utf8_lossy(&cleared.stdout).contains("agent only"));
+    assert!(
+        !String::from_utf8_lossy(&cleared.stdout).contains("agent only"),
+        "{}",
+        printed(&cleared)
+    );
     // Nor withdraw what the user sent, or send as the user.
     let asker_id = fixture.id("asker");
     let sent = fixture.ok(&["send", "--space", &asker_id, "from the user"]);
@@ -1446,7 +1464,11 @@ esac
         .output()
         .unwrap();
     assert!(!cleared.status.success(), "{}", printed(&cleared));
-    assert!(!String::from_utf8_lossy(&cleared.stdout).contains("Which database?"));
+    assert!(
+        !String::from_utf8_lossy(&cleared.stdout).contains("Which database?"),
+        "{}",
+        printed(&cleared)
+    );
     fs::remove_file(fixture.root.path().join("picker-input")).unwrap();
     let mut scoped = fixture.command();
     scoped.args([
@@ -1465,7 +1487,8 @@ esac
     // Inside a workspace with items, it starts searching for them.
     let path = Path::new(asker["path"].as_str().unwrap());
     fixture.interactive_command(fixture.command().current_dir(path).env("PICK", ""), "");
-    assert!(read("picker-args").contains("--query\n'asker\n"));
+    let args = read("picker-args");
+    assert!(args.contains("--query\n'asker\n"), "{args}");
 
     // Now bare shoal opens on the inbox, and Enter answers the thread.
     let (output, transcript, args, rows) = open("thread:", "Postgres\n");
@@ -1525,7 +1548,7 @@ esac
     assert_eq!(fixture.ok(&["approvals"])[0]["status"], "pending");
     let (output, transcript) = decide("approval:");
     assert!(output.status.success(), "{transcript}");
-    assert!(transcript.contains("serve preview"));
+    assert!(transcript.contains("serve preview"), "{transcript}");
     assert_eq!(fixture.ok(&["approvals"])[0]["status"], "approved");
 }
 
@@ -1699,7 +1722,7 @@ fn base_set_picks_a_workspace_of_the_same_repository() {
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.contains(&format!("{lower}\t")), "{rows:?}");
     assert_eq!(rows.lines().count(), 1, "{rows:?}");
-    assert!(!rows.contains(foreign["id"].as_str().unwrap()));
+    assert!(!rows.contains(foreign["id"].as_str().unwrap()), "{rows}");
     assert_eq!(
         fixture.ok(&["status", &fixture.id("upper")])["workspace"]["base_workspace"]["name"],
         "lower"
@@ -1827,7 +1850,11 @@ fn inbox_lists_untracked_worktrees_until_they_are_adopted() {
         .output()
         .unwrap();
     assert!(scoped.status.success(), "{}", printed(&scoped));
-    assert!(!String::from_utf8_lossy(&scoped.stdout).contains("untracked"));
+    assert!(
+        !String::from_utf8_lossy(&scoped.stdout).contains("untracked"),
+        "{}",
+        printed(&scoped)
+    );
 
     fixture.ok(&["adopt", stray.to_str().unwrap()]);
     assert!(untracked(&fixture).is_empty());
@@ -1972,7 +1999,10 @@ fn hold_release_picks_an_omitted_hold() {
         "",
     );
     assert!(output.status.success(), "{}", printed(&output));
-    assert!(rows.contains("demo\tdemo (show)") && rows.contains("review\t"));
+    assert!(
+        rows.contains("demo\tdemo (show)") && rows.contains("review\t"),
+        "{rows}"
+    );
     let holds = fixture.ok(&["leases", "hold", "--space", &fixture.id("upper")]);
     assert_eq!(holds.as_array().unwrap().len(), 1);
     assert_eq!(holds[0]["name"], "review");
@@ -1986,7 +2016,11 @@ fn config_show_picks_a_workspace_outside_any_checkout() {
     let (output, rows) = fixture.pick(&["config", "show"], id, "");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.starts_with(&format!("{id}\t")), "{rows:?}");
-    assert!(String::from_utf8_lossy(&output.stdout).contains("agent.default"));
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("agent.default"),
+        "{}",
+        printed(&output)
+    );
 }
 
 #[test]
@@ -2030,9 +2064,12 @@ fn cd_always_picks_even_inside_a_workspace_and_cancel_does_not_navigate() {
             .output()
             .unwrap();
         let choices = fs::read_to_string(&input).unwrap();
-        assert!(choices.contains(first["id"].as_str().unwrap()));
-        assert!(choices.contains(second["id"].as_str().unwrap()));
-        assert!(!choices.contains("missing"));
+        assert!(choices.contains(first["id"].as_str().unwrap()), "{choices}");
+        assert!(
+            choices.contains(second["id"].as_str().unwrap()),
+            "{choices}"
+        );
+        assert!(!choices.contains("missing"), "{choices}");
         if choice == "cancel" {
             assert!(!output.status.success());
             assert_eq!(fs::read_to_string(&directive).unwrap(), "");

@@ -16,7 +16,8 @@ async fn the_same_installation_replaces_its_lost_link() {
     let second = links.register(&member, "desk").unwrap();
     first.stopped().await;
     drop(first);
-    assert!(links.connected().contains(&member));
+    let connected = links.connected();
+    assert!(connected.contains(&member), "{connected:?}");
     drop(second);
     assert!(links.connected().is_empty());
 }

@@ -420,7 +420,7 @@ fn a_failure_shows_a_bounded_tail_of_what_the_viewer_printed() {
         shown.len()
     );
     assert!(shown.ends_with("last"), "{}", &shown[shown.len() - 10..]);
-    assert!(!shown.contains("first"));
+    assert!(!shown.contains("first"), "{shown}");
 }
 
 #[test]

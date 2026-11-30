@@ -92,9 +92,11 @@ fn a_failed_exit_reports_its_code_or_signal() {
     let done = status(ProgramState::Done, Some("Ready for review"));
     let failed = exit_report(&done, 2).unwrap();
     assert_eq!(failed.state, ProgramState::Error);
-    assert!(failed.message.unwrap().contains("code 2"));
+    let message = failed.message.unwrap();
+    assert!(message.contains("code 2"), "{message}");
     let killed = exit_report(&done, 128 + libc::SIGKILL).unwrap();
-    assert!(killed.message.unwrap().contains("signal 9"));
+    let message = killed.message.unwrap();
+    assert!(message.contains("signal 9"), "{message}");
 }
 
 #[test]

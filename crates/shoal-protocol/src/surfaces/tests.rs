@@ -64,12 +64,15 @@ fn a_surface_of_another_shape_or_catalog_is_refused() {
     let stream = Surface::new(
         json!({"version": "1.0", "updateComponents": {"surfaceId": "s", "components": []}}),
     );
-    assert!(refusal(stream, &[]).contains("createSurface message"));
+    let refused = refusal(stream, &[]);
+    assert!(refused.contains("createSurface message"), "{refused}");
     let empty = Surface::new(json!({"version": "1.0", "createSurface": {"surfaceId": "s"}}));
-    assert!(refusal(empty, &[]).contains("lists its components"));
+    let refused = refusal(empty, &[]);
+    assert!(refused.contains("lists its components"), "{refused}");
     let mut other = form();
     other.0["createSurface"]["catalogId"] = json!("example.com:charts");
-    assert!(refusal(other, &[]).contains("not example.com:charts"));
+    let refused = refusal(other, &[]);
+    assert!(refused.contains("not example.com:charts"), "{refused}");
 }
 
 #[test]
@@ -78,7 +81,8 @@ fn an_unknown_component_type_is_refused_by_name() {
         json!([{"id": "root", "component": "Chart", "data": []}]),
         json!({}),
     );
-    assert!(refusal(chart, &[]).contains("component root is a Chart"));
+    let refused = refusal(chart, &[]);
+    assert!(refused.contains("component root is a Chart"), "{refused}");
 }
 
 #[test]
@@ -97,15 +101,18 @@ fn references_to_missing_components_and_repeated_actions_are_refused() {
         json!([{"id": "root", "component": "Card", "child": "body"}]),
         json!({}),
     );
-    assert!(refusal(dangling, &[]).contains("names component body"));
+    let refused = refusal(dangling, &[]);
+    assert!(refused.contains("names component body"), "{refused}");
     let rootless = surface(
         json!([{"id": "top", "component": "Text", "text": "Hi"}]),
         json!({}),
     );
-    assert!(refusal(rootless, &[]).contains("no component root"));
+    let refused = refusal(rootless, &[]);
+    assert!(refused.contains("no component root"), "{refused}");
     let mut twice = form();
     twice.0["createSurface"]["components"][6]["action"]["event"]["name"] = json!("submit");
-    assert!(refusal(twice, &[]).contains("action submit"));
+    let refused = refusal(twice, &[]);
+    assert!(refused.contains("action submit"), "{refused}");
 }
 
 #[test]
@@ -118,8 +125,10 @@ fn images_name_files_attached_to_the_post() {
         ]),
         json!({}),
     );
-    assert!(refusal(pictured.clone(), &["before.png"]).contains("image after.svg"));
-    assert!(refusal(pictured.clone(), &["after.svg"]).contains("image before.png"));
+    let refused = refusal(pictured.clone(), &["before.png"]);
+    assert!(refused.contains("image after.svg"), "{refused}");
+    let refused = refusal(pictured.clone(), &["after.svg"]);
+    assert!(refused.contains("image before.png"), "{refused}");
     pictured.checked(&["before.png", "after.svg"]).unwrap();
 }
 
@@ -129,7 +138,8 @@ fn images_from_data_name_attached_files_too() {
         json!([{"id": "root", "component": "Image", "url": {"@path": "/image"}}]),
         json!({"image": "https://example.com/a.png"}),
     );
-    assert!(refusal(bound, &[]).contains("binds its url"));
+    let refused = refusal(bound, &[]);
+    assert!(refused.contains("binds its url"), "{refused}");
     let listed = surface(
         json!([
             {"id": "root", "component": "List", "children": {"componentId": "item", "path": "/items"}},
@@ -137,7 +147,11 @@ fn images_from_data_name_attached_files_too() {
         ]),
         json!({"items": [{"note": "See ![chart](https://example.com/b.png)"}]}),
     );
-    assert!(refusal(listed.clone(), &[]).contains("image https://example.com/b.png"));
+    let refused = refusal(listed.clone(), &[]);
+    assert!(
+        refused.contains("image https://example.com/b.png"),
+        "{refused}"
+    );
     listed.checked(&["https://example.com/b.png"]).unwrap();
 }
 
@@ -148,7 +162,8 @@ fn a_surface_over_its_size_is_refused() {
         json!([{"id": "root", "component": "Text", "text": long}]),
         json!({}),
     );
-    assert!(refusal(large, &[]).contains("at most"));
+    let refused = refusal(large, &[]);
+    assert!(refused.contains("at most"), "{refused}");
 }
 
 #[test]
@@ -170,10 +185,10 @@ fn the_shorthand_numbers_its_actions_and_marks_the_recommended_one() {
     assert_eq!(by_number.recommendation().as_deref(), Some("Postgres"));
     let elsewhere = Surface::choices(&choices, Some("Neither"), None);
     assert_eq!(elsewhere.recommendation(), None);
+    let lines = elsewhere.text_lines(None);
     assert!(
-        elsewhere
-            .text_lines(None)
-            .contains(&"Recommended: Neither".to_owned())
+        lines.contains(&"Recommended: Neither".to_owned()),
+        "{lines:?}"
     );
 }
 
@@ -219,11 +234,16 @@ fn an_answer_is_refused_for_what_the_surface_does_not_take() {
     let refused = |id: &str, given: &[(&str, Value)]| {
         form().resolve(id, values(given)).unwrap_err().to_string()
     };
-    assert!(refused("delete", &[]).contains("it has submit, cancel"));
-    assert!(refused("cancel", &[("name", json!("Ada"))]).contains("takes no values"));
-    assert!(refused("submit", &[("colour", json!("red"))]).contains("it takes name, size"));
-    assert!(refused("submit", &[("size", json!("xl"))]).contains("not \"xl\""));
-    assert!(refused("submit", &[("size", json!(["s", "l"]))]).contains("takes one of"));
+    let reason = refused("delete", &[]);
+    assert!(reason.contains("it has submit, cancel"), "{reason}");
+    let reason = refused("cancel", &[("name", json!("Ada"))]);
+    assert!(reason.contains("takes no values"), "{reason}");
+    let reason = refused("submit", &[("colour", json!("red"))]);
+    assert!(reason.contains("it takes name, size"), "{reason}");
+    let reason = refused("submit", &[("size", json!("xl"))]);
+    assert!(reason.contains("not \"xl\""), "{reason}");
+    let reason = refused("submit", &[("size", json!(["s", "l"]))]);
+    assert!(reason.contains("takes one of"), "{reason}");
     // Empty text, as `--value size=` gives it, selects no option.
     let cleared = form()
         .resolve("submit", values(&[("size", json!(""))]))
@@ -252,7 +272,8 @@ fn values_given_as_text_take_their_input_type() {
         json!({"notify": true, "volume": 7})
     );
     let loud = settings.resolve("save", values(&[("volume", json!("11"))]));
-    assert!(loud.unwrap_err().to_string().contains("from 0 to 10"));
+    let refused = loud.unwrap_err().to_string();
+    assert!(refused.contains("from 0 to 10"), "{refused}");
 }
 
 #[test]
@@ -324,17 +345,20 @@ fn control_characters_are_refused_but_newlines_in_text() {
         json!([{"id": "root", "component": "Text", "text": "Red \u{1b}[31m"}]),
         json!({}),
     );
-    assert!(refusal(escaped, &[]).contains("control character"));
+    let refused = refusal(escaped, &[]);
+    assert!(refused.contains("control character"), "{refused}");
     let mut named = form();
     named.0["createSurface"]["components"][4]["action"]["event"]["name"] = json!("sub\nmit");
-    assert!(refusal(named, &[]).contains("a name takes none"));
+    let refused = refusal(named, &[]);
+    assert!(refused.contains("a name takes none"), "{refused}");
     let lines = surface(
         json!([{"id": "root", "component": "Text", "text": "First\nSecond"}]),
         json!({}),
     );
     lines.checked(&[]).unwrap();
     let typed = form().resolve("submit", values(&[("name", json!("Ada\u{7}"))]));
-    assert!(typed.unwrap_err().to_string().contains("control character"));
+    let refused = typed.unwrap_err().to_string();
+    assert!(refused.contains("control character"), "{refused}");
     assert!(
         form()
             .resolve("sub\u{1b}mit", serde_json::Map::new())
@@ -371,7 +395,8 @@ fn a_date_input_takes_date_bounds() {
             "min": "tomorrow", "value": {"@path": "/when"}}]),
         json!({"when": ""}),
     );
-    assert!(refusal(vague, &[]).contains("schema"));
+    let refused = refusal(vague, &[]);
+    assert!(refused.contains("schema"), "{refused}");
 }
 
 #[test]
@@ -447,7 +472,11 @@ fn images_by_reference_name_attached_files_too() {
             "text": "See ![chart][latency] and ![Map]\n\n[latency]: https://example.com/a.png\n[map]: map.png"}]),
         json!({}),
     );
-    assert!(refusal(referenced.clone(), &["map.png"]).contains("image https://example.com/a.png"));
+    let refused = refusal(referenced.clone(), &["map.png"]);
+    assert!(
+        refused.contains("image https://example.com/a.png"),
+        "{refused}"
+    );
     let attached = ["https://example.com/a.png", "map.png"];
     let lines = referenced
         .clone()
@@ -487,14 +516,22 @@ fn images_by_reference_name_attached_files_too() {
             "text": "![chart][ref]\n\n[ref]:\n  https://example.com/chart.png"}]),
         json!({}),
     );
-    assert!(refusal(below, &[]).contains("image https://example.com/chart.png"));
+    let refused = refusal(below, &[]);
+    assert!(
+        refused.contains("image https://example.com/chart.png"),
+        "{refused}"
+    );
     // Labels match with their whitespace trimmed and collapsed.
     let spaced = surface(
         json!([{"id": "root", "component": "Text",
             "text": "![chart][ Latency  Chart ]\n\n[latency chart]: https://example.com/c.png"}]),
         json!({}),
     );
-    assert!(refusal(spaced, &[]).contains("image https://example.com/c.png"));
+    let refused = refusal(spaced, &[]);
+    assert!(
+        refused.contains("image https://example.com/c.png"),
+        "{refused}"
+    );
     // A code block defines nothing, fenced or indented.
     for code in ["```\n[ref]: shown.png\n```", "    [ref]: shown.png"] {
         let text = format!("![chart][ref]\n\n{code}\n\n[ref]: https://example.com/d.png");
@@ -502,7 +539,11 @@ fn images_by_reference_name_attached_files_too() {
             json!([{"id": "root", "component": "Text", "text": text}]),
             json!({}),
         );
-        assert!(refusal(coded, &["shown.png"]).contains("image https://example.com/d.png"));
+        let refused = refusal(coded, &["shown.png"]);
+        assert!(
+            refused.contains("image https://example.com/d.png"),
+            "{refused}"
+        );
     }
     // A quote or a list item defines what it holds.
     for container in [
@@ -514,7 +555,11 @@ fn images_by_reference_name_attached_files_too() {
             json!([{"id": "root", "component": "Text", "text": text}]),
             json!({}),
         );
-        assert!(refusal(contained, &[]).contains("image https://example.com/e.png"));
+        let refused = refusal(contained, &[]);
+        assert!(
+            refused.contains("image https://example.com/e.png"),
+            "{refused}"
+        );
     }
     // A bracket without a definition is text, not an image.
     let plain = surface(
@@ -557,17 +602,23 @@ fn images_a_text_function_takes_are_checked_too() {
         )
     };
     let whole = formatted("![chart](https://example.com/chart.png)");
-    assert!(refusal(whole.clone(), &[]).contains("image https://example.com/chart.png"));
+    let refused = refusal(whole.clone(), &[]);
+    assert!(
+        refused.contains("image https://example.com/chart.png"),
+        "{refused}"
+    );
     whole.checked(&["https://example.com/chart.png"]).unwrap();
     let split = formatted("![chart](${/url}");
-    assert!(refusal(split, &[]).contains("part of an image"));
+    let refused = refusal(split, &[]);
+    assert!(refused.contains("part of an image"), "{refused}");
     // Data the function joins counts as its parts too.
     let joined = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
             "args": {"value": "${/prefix}${/suffix}"}}}]),
         json!({"prefix": "!", "suffix": "[chart](https://example.com/x.png)"}),
     );
-    assert!(refusal(joined, &[]).contains("part of an image"));
+    let refused = refusal(joined, &[]);
+    assert!(refused.contains("part of an image"), "{refused}");
     // So does data a template the function binds interpolates.
     let templated = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
@@ -575,7 +626,8 @@ fn images_a_text_function_takes_are_checked_too() {
         json!({"template": "${/prefix}${/suffix}", "prefix": "!",
             "suffix": "[x](https://example.com/x.png)"}),
     );
-    assert!(refusal(templated, &[]).contains("part of an image"));
+    let refused = refusal(templated, &[]);
+    assert!(refused.contains("part of an image"), "{refused}");
     // An image whose file a function interpolates is one too, whatever is
     // attached.
     let interpolated = surface(
@@ -583,20 +635,29 @@ fn images_a_text_function_takes_are_checked_too() {
             "args": {"value": "![chart](${url})"}}}]),
         json!({"url": "https://example.com/x.png"}),
     );
-    assert!(refusal(interpolated, &["${url}"]).contains("part of an image"));
+    let refused = refusal(interpolated, &["${url}"]);
+    assert!(refused.contains("part of an image"), "{refused}");
     // An object's keys show when a function formats it.
     let keyed = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
             "args": {"value": "${/obj}"}}}]),
         json!({"obj": {"![x](https://example.com/x.png)": "ok"}}),
     );
-    assert!(refusal(keyed, &[]).contains("image https://example.com/x.png"));
+    let refused = refusal(keyed, &[]);
+    assert!(
+        refused.contains("image https://example.com/x.png"),
+        "{refused}"
+    );
     // So does an image that only serializing bound data unescapes.
     let serialized = surface(
         json!([{"id": "root", "component": "Text", "text": {"@path": "/obj"}}]),
         json!({"obj": {"x": "\\![x](https://example.com/x.png)"}}),
     );
-    assert!(refusal(serialized, &[]).contains("image https://example.com/x.png"));
+    let refused = refusal(serialized, &[]);
+    assert!(
+        refused.contains("image https://example.com/x.png"),
+        "{refused}"
+    );
     // However far past what Shoal places the item that shows it lies.
     let mut items = vec![json!({}); 2000];
     items.push(json!({"obj": {"x": "\\![x](https://example.com/x.png)"}}));
@@ -607,7 +668,11 @@ fn images_a_text_function_takes_are_checked_too() {
         ]),
         json!({"items": items}),
     );
-    assert!(refusal(listed, &[]).contains("image https://example.com/x.png"));
+    let refused = refusal(listed, &[]);
+    assert!(
+        refused.contains("image https://example.com/x.png"),
+        "{refused}"
+    );
     let plain = surface(
         json!([{"id": "root", "component": "Text", "text": {"@call": "formatString",
             "args": {"value": "Hello ${/name}"}}}]),
@@ -671,7 +736,8 @@ fn nested_list_items_give_their_buttons_ids_of_their_own() {
     assert_eq!(Value::Object(resolved), json!({"task": 2}));
     let mut marked = form();
     marked.0["createSurface"]["components"][4]["action"]["event"]["name"] = json!("submit#1");
-    assert!(refusal(marked, &[]).contains("holds #"));
+    let refused = refusal(marked, &[]);
+    assert!(refused.contains("holds #"), "{refused}");
 }
 
 #[test]
@@ -898,7 +964,8 @@ fn a_component_named_in_two_places_or_a_named_root_is_refused() {
         ]),
         json!({"open": [], "closed": []}),
     );
-    assert!(refusal(shared, &[]).contains("named by open and closed"));
+    let refused = refusal(shared, &[]);
+    assert!(refused.contains("named by open and closed"), "{refused}");
     let looping = surface(
         json!([
             {"id": "root", "component": "List", "children": {"componentId": "inner", "path": "/items"}},
@@ -906,7 +973,8 @@ fn a_component_named_in_two_places_or_a_named_root_is_refused() {
         ]),
         json!({"items": [1, 2, 3]}),
     );
-    assert!(refusal(looping, &[]).contains("names root"));
+    let refused = refusal(looping, &[]);
+    assert!(refused.contains("names root"), "{refused}");
 }
 
 #[test]
@@ -975,7 +1043,8 @@ fn data_may_hold_a_catalog_id_key() {
     let mut custom = shop.clone();
     custom.0["createSurface"]["components"][0]["action"]["event"]["context"]["label"] =
         json!({"@call": "formatString", "catalogId": "custom", "args": {"value": "x"}});
-    assert!(refusal(custom, &[]).contains("not custom"));
+    let refused = refusal(custom, &[]);
+    assert!(refused.contains("not custom"), "{refused}");
 }
 
 #[test]

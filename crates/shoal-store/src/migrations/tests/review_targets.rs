@@ -64,13 +64,16 @@ fn refusal(target: Value) -> Result<String> {
 #[test]
 fn a_pr_review_without_a_url_fails_the_migration_naming_its_row() -> Result<()> {
     let target = json!({"kind": "pr", "head": "topic", "base": "main", "post": false});
-    assert!(refusal(target)?.contains("reviews row 2"));
+    let refused = refusal(target)?;
+    assert!(refused.contains("reviews row 2"), "{refused}");
     Ok(())
 }
 
 #[test]
 fn a_review_whose_target_has_no_kind_fails_the_migration() -> Result<()> {
-    assert!(refusal(json!({}))?.contains("reviews row 2"));
-    assert!(refusal(json!([PR]))?.contains("reviews row 2"));
+    let refused = refusal(json!({}))?;
+    assert!(refused.contains("reviews row 2"), "{refused}");
+    let refused = refusal(json!([PR]))?;
+    assert!(refused.contains("reviews row 2"), "{refused}");
     Ok(())
 }

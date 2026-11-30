@@ -211,9 +211,10 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
             .await
             .unwrap();
         assert_eq!(remaining, 0);
+        let worktrees = git(&checkout, &["worktree", "list", "--porcelain"]);
         assert!(
-            !git(&checkout, &["worktree", "list", "--porcelain"])
-                .contains(workspace.path.to_str().unwrap())
+            !worktrees.contains(workspace.path.to_str().unwrap()),
+            "{worktrees}"
         );
     }
 }

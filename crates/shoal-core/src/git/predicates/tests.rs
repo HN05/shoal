@@ -32,11 +32,11 @@ async fn predicates_distinguish_answers_errors_and_spawn_failure() {
                 None => {
                     let error = format!("{:#}", result.unwrap_err());
                     if script.contains("broken") {
-                        assert!(error.contains("broken") && error.contains("128"));
+                        assert!(error.contains("broken") && error.contains("128"), "{error}");
                     } else if script == "missing executable" {
-                        assert!(error.contains("missing-git"));
+                        assert!(error.contains("missing-git"), "{error}");
                     } else if script.contains("unknown option") {
-                        assert!(error.contains("unknown option exists"));
+                        assert!(error.contains("unknown option exists"), "{error}");
                     }
                 }
             }

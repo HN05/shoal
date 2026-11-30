@@ -94,7 +94,10 @@ fn tables_add_servers_and_layers_merge_each_by_name() {
 #[test]
 fn a_table_that_defines_no_server_is_refused() {
     let error = servers("", "", "[mcp.docs]\nargs = ['--stdio']\n").unwrap_err();
-    assert!(format!("{error:#}").contains("mcp.docs needs a command"));
+    assert!(
+        format!("{error:#}").contains("mcp.docs needs a command"),
+        "{error:#}"
+    );
     // The preset that brings the server may come from another layer.
     assert!(
         servers(

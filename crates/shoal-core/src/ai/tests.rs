@@ -442,7 +442,7 @@ fn reviews_run_with_their_template_after_the_launcher_before_its_args() {
     let args = codex.review_args(&fields).unwrap();
     assert!(codex.review_writes_output());
     assert_eq!(args.first(), Some(&OsString::from("exec")));
-    assert!(args.contains(&"/tmp/review.json".into()));
+    assert!(args.contains(&"/tmp/review.json".into()), "{args:?}");
     assert_eq!(args.last(), Some(&OsString::from("Review it")));
     let claude = arguments(&agents, "claude");
     assert!(!claude.review_writes_output());
@@ -527,7 +527,10 @@ fn gate_runs_reach_shoal_and_stay_read_only() {
         claude.gate_resume_args(&fields, &session).unwrap(),
     ];
     for args in &claude_runs {
-        assert!(args.contains(&"--permission-mode=dontAsk".into()));
+        assert!(
+            args.contains(&"--permission-mode=dontAsk".into()),
+            "{args:?}"
+        );
         let allowed = args
             .iter()
             .find_map(|arg| arg.to_str()?.strip_prefix("--allowedTools="))
@@ -569,7 +572,10 @@ fn a_resumed_review_names_its_session_and_stays_read_only_with_shoal() {
     let (codex, claude) = (arguments(&agents, "codex"), arguments(&agents, "claude"));
     let resumed = codex.review_resume_args(&fields, &session).unwrap();
     assert_eq!(resumed[..2], ["exec", "resume"].map(OsString::from));
-    assert!(resumed.contains(&"permissions.shoal_review.filesystem={\":root\"=\"read\"}".into()));
+    assert!(
+        resumed.contains(&"permissions.shoal_review.filesystem={\":root\"=\"read\"}".into()),
+        "{resumed:?}"
+    );
     assert_eq!(
         resumed[resumed.len() - 2..],
         ["0199a2", "Review it"].map(OsString::from)

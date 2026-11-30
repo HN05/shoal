@@ -445,8 +445,10 @@ fn a_kind_the_journal_does_not_know_fails_the_statement() -> Result<()> {
     let db = fixture()?;
     let call = |sql: &str| db.query_row(sql, [], |_| Ok(()));
     let unknown = call("SELECT journal_append('deleted','work',json_object())");
-    assert!(format!("{:#}", unknown.unwrap_err()).contains("unknown event kind deleted"));
+    let error = format!("{:#}", unknown.unwrap_err());
+    assert!(error.contains("unknown event kind deleted"), "{error}");
     let unexpected = call("SELECT journal_append('renamed','work',json_object('name','retry'))");
-    assert!(format!("{:#}", unexpected.unwrap_err()).contains("invalid trigger source"));
+    let error = format!("{:#}", unexpected.unwrap_err());
+    assert!(error.contains("invalid trigger source"), "{error}");
     Ok(())
 }

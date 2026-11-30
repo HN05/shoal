@@ -170,7 +170,9 @@ async fn a_taken_preferred_port_is_only_suggested_and_the_conflict_notified() {
     assert!(
         notified[0]
             .1
-            .contains(&suggestion.suggested_port.to_string())
+            .contains(&suggestion.suggested_port.to_string()),
+        "{}",
+        notified[0].1
     );
     assert!(reserved(&fixture).await.is_empty());
 }

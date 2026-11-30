@@ -58,8 +58,10 @@ fn a_move_from_a_third_machine_takes_a_workspace_to_a_joined_one_with_its_id_and
     assert_eq!(listed(&hub, &work, &desk_id)["number"], number);
     let there = desk.ok(&["status", &work]);
     let there = there["workspace"]["path"].as_str().unwrap();
+    let notes = fs::read_to_string(format!("{there}/notes"));
     assert!(
-        fs::read_to_string(format!("{there}/notes")).is_ok_and(|notes| notes.contains("laptop"))
+        notes.as_ref().is_ok_and(|notes| notes.contains("laptop")),
+        "{notes:?}"
     );
     assert!(own_spaces(&laptop).iter().all(|space| space["id"] != work));
     // Its agent hears where it is now.

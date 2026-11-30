@@ -149,7 +149,8 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
     for part in ["critical memory pressure", "an update arrives for it"] {
         assert!(text.contains(part), "{text}");
     }
-    assert!(items[0].note().contains("shoal attach 4"));
+    let note = items[0].note();
+    assert!(note.contains("shoal attach 4"), "{note}");
 }
 
 #[test]

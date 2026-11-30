@@ -346,8 +346,10 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
         .await
         .unwrap();
     assert_eq!(next.number, checkpoints[0].number.get() + 1);
+    let refs = checkpoint_refs(&checkout);
     assert!(
-        checkpoint_refs(&checkout).contains(&git::checkpoint::reference(&checkpoints[0].commit))
+        refs.contains(&git::checkpoint::reference(&checkpoints[0].commit)),
+        "{refs:?}"
     );
 }
 
@@ -575,7 +577,11 @@ async fn a_restored_agent_forks_the_session_another_space_holds() {
 
     let restored = manager.restore_workspace(&selector).await.unwrap();
     assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
-    assert!(restored.warnings[0].contains("holder"));
+    assert!(
+        restored.warnings[0].contains("holder"),
+        "{}",
+        restored.warnings[0]
+    );
     let agents = crate::execution::recovery::stopped_agents(&manager.paths, &workspace.id).unwrap();
     let [agent] = agents.as_slice() else {
         panic!("{agents:?}");

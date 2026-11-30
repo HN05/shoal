@@ -63,7 +63,7 @@ fn session_cleanup_is_scoped_to_sessions_this_state_created() -> Result<()> {
     std::fs::create_dir(&state)?;
     std::fs::create_dir(&other)?;
     let label = state_label(&state)?;
-    assert!(!label.contains(char::is_whitespace));
+    assert!(!label.contains(char::is_whitespace), "{label}");
     let listed = |labels: &str| parse_list(&format!("name=session\t{labels}\n"));
     for (_, fields) in listed(&format!("{CREATED}\t{label}")) {
         assert!(in_state(&fields, &label));
@@ -91,7 +91,7 @@ fn state_labels_identify_equivalent_paths_and_reject_missing_directories() -> Re
     std::fs::create_dir(state.join("child"))?;
     std::os::unix::fs::symlink(&state, &alias)?;
     let label = state_label(&state)?;
-    assert!(!label.contains(char::is_whitespace));
+    assert!(!label.contains(char::is_whitespace), "{label}");
     for equivalent in [
         state.join(""),
         state.join("."),

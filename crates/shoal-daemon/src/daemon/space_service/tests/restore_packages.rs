@@ -169,7 +169,10 @@ async fn a_package_cut_short_records_nothing_and_keeps_none_of_it() {
     let refused = import_file(&importing, None, short).await.unwrap_err();
 
     assert_eq!(Reason::of(&refused), Some(Reason::NotImported));
-    assert!(format!("{refused:#}").contains("ends inside a bundle"));
+    assert!(
+        format!("{refused:#}").contains("ends inside a bundle"),
+        "{refused:#}"
+    );
     assert!(importing.spaces.removed_spaces().await.unwrap().is_empty());
     let [cloned] = importing
         .repositories

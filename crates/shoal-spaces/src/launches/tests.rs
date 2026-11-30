@@ -113,7 +113,8 @@ async fn a_chat_check_leaves_a_plan_issue_to_a_picker() {
         .spaces
         .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
         .await;
-    assert!(format!("{:#}", started.unwrap_err()).contains("missing issue"));
+    let error = format!("{:#}", started.unwrap_err());
+    assert!(error.contains("missing issue"), "{error}");
 }
 
 /// A check of a launch on the branch a workspace has answers with that
@@ -194,5 +195,6 @@ async fn a_check_leaves_the_branch_to_a_picker() {
         .spaces
         .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
         .await;
-    assert!(format!("{:#}", started.unwrap_err()).contains("--base"));
+    let error = format!("{:#}", started.unwrap_err());
+    assert!(error.contains("--base"), "{error}");
 }

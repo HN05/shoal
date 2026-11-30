@@ -821,7 +821,8 @@ async fn a_chat_without_a_repository_watches_a_number_in_the_named_repository() 
         .links
         .wait_items(&**manager, chat, &selection, None, Some(60))
         .await;
-    assert!(unknown.unwrap_err().to_string().contains("--repo"));
+    let error = unknown.unwrap_err().to_string();
+    assert!(error.contains("--repo"), "{error}");
     let repository = Some(&served.repository.id);
     let updates = (manager
         .links
@@ -841,7 +842,8 @@ async fn a_chat_without_a_repository_watches_a_number_in_the_named_repository() 
         .links
         .wait_items(&**manager, chat, &issues, repository, Some(60))
         .await;
-    assert!(refused.unwrap_err().to_string().contains("item number"));
+    let error = refused.unwrap_err().to_string();
+    assert!(error.contains("item number"), "{error}");
 }
 
 #[tokio::test]
@@ -2826,14 +2828,12 @@ async fn cursors_survive_restart_are_workspace_owned_and_clear_on_unwatch() {
             .is_err()
     );
     // The longest timeout passes validation and reaches the missing links.
-    assert!(
-        restarted
-            .wait_prs(workspace.id.as_str(), Some(3600))
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("no linked items")
-    );
+    let error = restarted
+        .wait_prs(workspace.id.as_str(), Some(3600))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no linked items"), "{error}");
     assert!(
         restarted
             .spaces

@@ -360,11 +360,8 @@ fn done_defaults_to_cleanup_and_releases_workspace_resources() {
     let completion = fixture.ok(&["done", &fixture.id("finished")]);
     assert_eq!(completion["cleanup"], true);
     wait_removed(&fixture, "finished");
-    assert!(
-        fs::read_to_string(fixture.root.path().join("done-events"))
-            .unwrap()
-            .contains("|cleanup|")
-    );
+    let events = fs::read_to_string(fixture.root.path().join("done-events")).unwrap();
+    assert!(events.contains("|cleanup|"), "{events}");
     assert!(!wrapper.wait().unwrap().success());
     assert!(!Path::new(workspace["path"].as_str().unwrap()).exists());
     assert!(

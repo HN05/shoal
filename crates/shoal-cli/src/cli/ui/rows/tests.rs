@@ -199,7 +199,8 @@ fn queue_status_names_a_restore_that_waits_for_an_update() {
     );
     entry.state = crate::state::QueueState::Starting;
     entry.position = None;
-    assert!(!queue_status_cell(&entry).0.contains("update"));
+    let cell = queue_status_cell(&entry).0;
+    assert!(!cell.contains("update"), "{cell}");
 }
 
 #[test]

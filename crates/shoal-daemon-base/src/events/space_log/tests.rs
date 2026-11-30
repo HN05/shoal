@@ -133,5 +133,6 @@ async fn every_event_of_a_space_s_log_includes_its_agent_states_in_order() {
         .await
         .unwrap();
     assert_eq!(ids(&newest), every[every.len() - 600..]);
-    assert!(kinds(&newest).contains(&EventKind::AgentState));
+    let found = kinds(&newest);
+    assert!(found.contains(&EventKind::AgentState), "{found:?}");
 }

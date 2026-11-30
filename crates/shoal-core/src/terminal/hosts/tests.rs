@@ -156,8 +156,8 @@ fn only_a_place_its_host_serves_nests_agent_sessions() {
 #[test]
 fn a_nested_session_keeps_only_the_variables_of_the_place_it_nests_in() {
     let dropped = nested_session_variables(HostName::Zmx, HostName::Tmux);
-    assert!(!dropped.contains(&"TMUX_PANE"));
-    assert!(dropped.contains(&"HERDR_PANE_ID"));
-    assert!(dropped.contains(&crate::env::SCOPE_TOKEN));
-    assert!(dropped.contains(&crate::env::NESTED_SESSION));
+    assert!(!dropped.contains(&"TMUX_PANE"), "{dropped:?}");
+    assert!(dropped.contains(&"HERDR_PANE_ID"), "{dropped:?}");
+    assert!(dropped.contains(&crate::env::SCOPE_TOKEN), "{dropped:?}");
+    assert!(dropped.contains(&crate::env::NESTED_SESSION), "{dropped:?}");
 }

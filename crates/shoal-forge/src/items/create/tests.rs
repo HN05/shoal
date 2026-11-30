@@ -77,11 +77,10 @@ async fn an_issue_whose_finish_fails_comes_back_with_the_labels_the_forge_kept()
     };
     let created = github.create_issue(&account, &issue).await.unwrap();
     assert_eq!(created.item.labels, ["bug"]);
+    let unfinished = created.unfinished.unwrap();
     assert!(
-        created
-            .unfinished
-            .unwrap()
-            .contains("did not assign someone")
+        unfinished.contains("did not assign someone"),
+        "{unfinished}"
     );
 }
 

@@ -381,7 +381,8 @@ async fn a_missing_value_fails_the_firing_with_its_path() {
 
     let run = run.unwrap();
     assert_eq!(run.outcome, RunOutcome::Failed);
-    assert!(run.reason.unwrap().contains("payload.issue"));
+    let reason = run.reason.unwrap();
+    assert!(reason.contains("payload.issue"), "{reason}");
     assert!(fixture.recorded.tasks().is_empty());
 }
 

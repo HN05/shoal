@@ -54,7 +54,11 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
     assert!(output.status.success(), "{}", printed(&output));
     let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(workspace["state"], "ready");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("post-setup output"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("post-setup output"),
+        "{}",
+        printed(&output)
+    );
     let path = fs::canonicalize(workspace["path"].as_str().unwrap()).unwrap();
     assert_eq!(
         fs::read_to_string(home.join("post-setup-ran")).unwrap(),
@@ -212,7 +216,11 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
     ] {
         let output = fixture.run(&args);
         assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("resource busy"));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("resource busy"),
+            "{}",
+            printed(&output)
+        );
         assert_eq!(
             fixture.ok(&["status", &fixture.id("hooked")])["resources"][0],
             *lease
@@ -547,12 +555,8 @@ test ! -f "$HOME/fail-after" || { echo 'external cleanup failed' >&2; exit 8; }
     fs::write(fixture.root.path().join("fail-after"), "").unwrap();
     let result = fixture.ok(&["rm", "--wait", &fixture.id("hooked"), "--yes"]);
     assert_eq!(result["removed"], true);
-    assert!(
-        result["hook_error"]
-            .as_str()
-            .unwrap()
-            .contains("external cleanup failed")
-    );
+    let error = result["hook_error"].as_str().unwrap();
+    assert!(error.contains("external cleanup failed"), "{error}");
     assert!(
         !fixture
             .run(&["status", &fixture.id("hooked")])

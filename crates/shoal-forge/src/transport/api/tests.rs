@@ -72,7 +72,7 @@ fn forgejo_responses_report_status_and_messages() {
 fn an_oversized_response_names_the_limit_and_a_timeout_is_transient() {
     use std::io::{Error, ErrorKind};
     let oversized = curl_unrun(Error::from(ErrorKind::FileTooLarge), MAX_RESPONSE_BYTES);
-    assert!(format!("{oversized:#}").contains("64 MiB"));
+    assert!(format!("{oversized:#}").contains("64 MiB"), "{oversized:#}");
     let slow = curl_unrun(Error::from(ErrorKind::TimedOut), 4);
     assert!(slow.downcast_ref::<Transient>().is_some());
 }

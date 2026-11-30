@@ -266,7 +266,8 @@ fn additions_open_owned_windows_that_removal_closes_leaving_the_users_blocks() {
             .iter()
             .any(|workspace| workspace["name"] == "placed")
     });
-    assert!(rex.windows(&session).contains(&"placed".to_owned()));
+    let windows = rex.windows(&session);
+    assert!(windows.contains(&"placed".to_owned()), "{windows:?}");
     // Every rex call above was a client that has since disconnected; the
     // agent keeps running in its block.
     rex.wait_until(AGENT_RUNNING, || agent_running(&fixture, "placed"));
@@ -280,7 +281,8 @@ fn additions_open_owned_windows_that_removal_closes_leaving_the_users_blocks() {
     rex.wait_until("the agent's output to show", || {
         rex.screen(&placed).contains("agent ran")
     });
-    assert!(!rex.screen(&placed).contains("internal"));
+    let screen = rex.screen(&placed);
+    assert!(!screen.contains("internal"), "{screen}");
 
     // An agent in the user's own block is recorded where it runs, but the
     // block stays the user's.

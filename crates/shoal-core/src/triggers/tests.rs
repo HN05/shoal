@@ -55,7 +55,8 @@ fn a_firing_fails_on_a_missing_lookup_or_a_value_its_flag_refuses() {
             trigger.launch.launch(&input.into(), None).unwrap_err()
         )
     };
-    assert!(failure(json!({})).contains("payload.priority"));
+    let reason = failure(json!({}));
+    assert!(reason.contains("payload.priority"), "{reason}");
     let refused = failure(json!({ "payload": { "issue": "a title", "priority": "low" } }));
     assert!(refused.starts_with("issue a title"), "{refused}");
     let refused = failure(json!({ "payload": { "issue": 4, "priority": "soon" } }));

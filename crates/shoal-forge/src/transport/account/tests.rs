@@ -52,13 +52,8 @@ async fn agents_use_their_own_token_then_the_users() {
         header(&account, "agent.example").await.unwrap().unwrap(),
         "header = \"Authorization: token agent-a\"\n"
     );
-    assert!(
-        header(&account, "user.example")
-            .await
-            .unwrap()
-            .unwrap()
-            .contains("user-u")
-    );
+    let value = header(&account, "user.example").await.unwrap().unwrap();
+    assert!(value.contains("user-u"), "{value}");
     assert_eq!(header(&account, "none.example").await.unwrap(), None);
     // Each login's token is fetched once for the account's requests.
     header(&account, "agent.example").await.unwrap();
@@ -76,13 +71,8 @@ async fn malformed_tokens_are_refused() {
         );
     }
     let padded = Account::user(logins(&[("forge.example", " abc\n")], &fetches));
-    assert!(
-        header(&padded, "forge.example")
-            .await
-            .unwrap()
-            .unwrap()
-            .contains("token abc\"")
-    );
+    let value = header(&padded, "forge.example").await.unwrap().unwrap();
+    assert!(value.contains("token abc\""), "{value}");
 }
 
 #[tokio::test]
@@ -96,8 +86,10 @@ async fn each_forge_signs_in_with_its_own_scheme_from_one_fetch() {
         .authorization(&on(ForgeKind::Forgejo))
         .await
         .unwrap();
-    assert!(header(github).contains("Bearer abc"));
-    assert!(header(forgejo).contains("token abc"));
+    let value = header(github);
+    assert!(value.contains("Bearer abc"), "{value}");
+    let value = header(forgejo);
+    assert!(value.contains("token abc"), "{value}");
     assert_eq!(fetches.load(Ordering::SeqCst), 1);
 }
 

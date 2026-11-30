@@ -53,11 +53,14 @@ async fn failures_are_never_replayed_and_unfinished_transactions_are_discarded()
             })
             .await
             .unwrap_err();
-        assert!(error.to_string().contains(if panic {
-            "database worker failed"
-        } else {
-            "error after commit"
-        }));
+        assert!(
+            error.to_string().contains(if panic {
+                "database worker failed"
+            } else {
+                "error after commit"
+            }),
+            "{error}"
+        );
     }
     assert!(
         store
@@ -159,14 +162,8 @@ async fn full_queue_waits_and_drains_cancelled_callers_before_shutdown() -> Resu
         cancelled.try_recv(),
         Err(std::sync::mpsc::TryRecvError::Disconnected)
     );
-    assert!(
-        store
-            .run(|_| Ok(()))
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("shut down")
-    );
+    let error = store.run(|_| Ok(())).await.unwrap_err().to_string();
+    assert!(error.contains("shut down"), "{error}");
     store.shutdown().await;
     let reopened = Store::open(root.path().join("state.db")).await?;
     assert_eq!(

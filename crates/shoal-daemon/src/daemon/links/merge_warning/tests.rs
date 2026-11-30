@@ -226,7 +226,10 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
         )
         .await
         .unwrap_err();
-    assert!(refused.to_string().contains("changed since you confirmed"));
+    assert!(
+        refused.to_string().contains("changed since you confirmed"),
+        "{refused}"
+    );
     let refused = manager
         .links
         .confirmed_merge(
@@ -239,7 +242,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
         )
         .await
         .unwrap_err();
-    assert!(refused.to_string().contains("only a merge"));
+    assert!(refused.to_string().contains("only a merge"), "{refused}");
 }
 
 /// Watch the PR at `url` for the workspace `id`, its one linked PR, in the

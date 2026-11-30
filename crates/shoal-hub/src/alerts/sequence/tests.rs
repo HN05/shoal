@@ -168,7 +168,11 @@ fn spares_a_machine_used_or_never_heard_of_wait_out_their_quiet_period() {
         },
         now,
     );
-    assert!(second.spares.iter().all(|spare| !used.contains(spare)));
+    assert!(
+        second.spares.iter().all(|spare| !used.contains(spare)),
+        "{:?} {used:?}",
+        second.spares
+    );
     assert_eq!(second.spares.len(), SPARES);
     let laptop = report(&mut db, "laptop", Report::default(), now);
     assert!(laptop.spares.iter().all(|spare| *spare > 25));

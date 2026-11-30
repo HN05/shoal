@@ -50,7 +50,10 @@ async fn refuses_unconfirmed_work_before_returning() {
         .start_removal(&manager.daemon(), &selector, NOTHING.clone(), None, true)
         .await
         .unwrap_err();
-    assert!(format!("{error:#}").contains("confirm it or pass --yes"));
+    assert!(
+        format!("{error:#}").contains("confirm it or pass --yes"),
+        "{error:#}"
+    );
     let retained = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(retained.state, WorkspaceState::Ready);
 

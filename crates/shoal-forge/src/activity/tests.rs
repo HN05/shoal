@@ -49,7 +49,7 @@ async fn a_run_whose_jobs_were_cancelled_reports_it_and_keeps_their_logs() -> Re
     let log = forgejo
         .run_job_log(&account, &run, &JobRef::Name("rust".into()))
         .await?;
-    assert!(log.text.contains("context canceled"));
+    assert!(log.text.contains("context canceled"), "{}", log.text);
     Ok(())
 }
 

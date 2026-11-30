@@ -38,7 +38,8 @@ fn additional_hook_paths_are_validated_in_global_config() {
 
 #[test]
 fn the_template_sets_nothing() {
-    assert!(PACKAGED.contains(&("default", TEMPLATE)));
+    let names: Vec<_> = PACKAGED.iter().map(|(name, _)| name).collect();
+    assert!(PACKAGED.contains(&("default", TEMPLATE)), "{names:?}");
     // Each setting stays commented out, so every release's defaults apply.
     let written: toml::Table = toml::from_str(TEMPLATE).unwrap();
     assert!(written.is_empty(), "the template sets {written}");
@@ -223,7 +224,11 @@ fn launch_profiles_run_with_their_base_tool_as_a_repository_sets_it() {
         direct.arguments,
         effective.launch(&"claude".into()).arguments
     );
-    assert!(direct.environment.remove.contains("ANTHROPIC_BASE_URL"));
+    assert!(
+        direct.environment.remove.contains("ANTHROPIC_BASE_URL"),
+        "{:?}",
+        direct.environment.remove
+    );
     assert_eq!(
         effective.launch(&"claude".into()).environment,
         Default::default()

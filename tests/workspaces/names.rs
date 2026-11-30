@@ -109,7 +109,11 @@ fn workspace_rename_cli_infers_context_and_enforces_execution_scope() {
     assert!(output.status.success());
     // The workspace keeps the directory it was created in, after its
     // first branch.
-    assert!(String::from_utf8_lossy(&output.stdout).contains("SHOAL_WORKSPACE=original\n"));
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("SHOAL_WORKSPACE=original\n"),
+        "{}",
+        printed(&output)
+    );
 }
 
 #[test]
@@ -159,7 +163,11 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
     git(path, &["add", "after-rename"]);
     let diff = fixture.run(&["diff", &fixture.id("original")]);
     assert!(diff.status.success());
-    assert!(String::from_utf8_lossy(&diff.stdout).contains("changed after rename"));
+    assert!(
+        String::from_utf8_lossy(&diff.stdout).contains("changed after rename"),
+        "{}",
+        printed(&diff)
+    );
     fixture.ok(&["done", "--undo", &fixture.id("original")]);
     fixture.ok(&["done", &fixture.id("original")]);
     for field in ["id", "path", "checkout"] {
@@ -173,9 +181,8 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
         git(path, &["rev-parse", "feature/topic@{upstream}"]),
         git(path, &["rev-parse", "main"])
     );
-    assert!(
-        git(path, &["reflog", "show", "feature/topic"]).contains("renamed refs/heads/original")
-    );
+    let reflog = git(path, &["reflog", "show", "feature/topic"]);
+    assert!(reflog.contains("renamed refs/heads/original"), "{reflog}");
     assert_eq!(
         fs::read_to_string(path.join("dirty")).unwrap(),
         "preserve\n"

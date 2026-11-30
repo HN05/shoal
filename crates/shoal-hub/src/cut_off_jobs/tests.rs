@@ -47,8 +47,12 @@ async fn a_handed_job_reruns_once_its_run_finishes_and_the_user_hears_of_it() {
     assert!(held(&hub).await.is_empty());
     let reran = alerts(&hub, AlertKind::JobsRerun).await;
     assert_eq!(reran.len(), 1);
-    assert!(reran[0].contains("rust of https://forge.example/team/repo/actions/runs/7"));
-    assert!(reran[0].contains("machine laptop"));
+    assert!(
+        reran[0].contains("rust of https://forge.example/team/repo/actions/runs/7"),
+        "{}",
+        reran[0]
+    );
+    assert!(reran[0].contains("machine laptop"), "{}", reran[0]);
 }
 
 #[tokio::test]

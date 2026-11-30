@@ -75,7 +75,8 @@ async fn a_run_whose_leftovers_cannot_be_proven_stopped_stays_tracked() {
     .await
     .unwrap_err();
     assert!(error.downcast_ref::<LeftRunning>().is_some(), "{error:#}");
-    assert!(runs.unfinished.lock().unwrap().contains(root.path()));
+    let unfinished = runs.unfinished.lock().unwrap();
+    assert!(unfinished.contains(root.path()), "{unfinished:?}");
 }
 
 #[tokio::test]

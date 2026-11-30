@@ -34,7 +34,8 @@ async fn a_removal_the_daemon_stopped_fails_its_workspace_for_shoal_rm() {
     let failed = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(failed.state, WorkspaceState::Failed);
     let hint = format!("shoal rm {}", workspace.number);
-    assert!(failed.worktree.error.unwrap().contains(&hint));
+    let error = failed.worktree.error.unwrap();
+    assert!(error.contains(&hint), "{error}");
     assert_eq!(
         removal_entries(&manager, &selector).await,
         [
@@ -92,7 +93,8 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
 
     assert_eq!(failed.state, WorkspaceState::Failed);
     let hint = format!("shoal rm {}", workspace.number);
-    assert!(failed.worktree.error.unwrap().contains(&hint));
+    let error = failed.worktree.error.unwrap();
+    assert!(error.contains(&hint), "{error}");
     // It ended before it began its work, which records the start.
     assert_eq!(
         removal_entries(&manager, &selector).await,

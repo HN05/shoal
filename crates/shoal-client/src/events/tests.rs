@@ -76,6 +76,6 @@ async fn follower_reconnects_at_the_last_displayed_cursor() {
         .await
         .unwrap()
         .unwrap_err();
-    assert!(error.to_string().contains("received Busy"));
+    assert!(error.to_string().contains("received Busy"), "{error}");
     server.await.unwrap();
 }

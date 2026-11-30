@@ -327,14 +327,12 @@ async fn results_outlive_removal_as_long_as_its_record() {
         .unwrap()
         .to_path_buf();
     assert_eq!(std::fs::read_to_string(&result).unwrap(), "No leaks");
+    let alerts = manager.notifications.list(true, 50).await.unwrap();
     assert!(
-        manager
-            .notifications
-            .list(true, 50)
-            .await
-            .unwrap()
+        alerts
             .iter()
             .any(|n| n.kind == AlertKind::SpaceDone && n.message.contains("report.md")),
+        "{alerts:?}"
     );
 
     manager

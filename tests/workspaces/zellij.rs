@@ -634,7 +634,8 @@ fn additions_outside_zellij_open_sessions_that_removal_ends() {
             )
         });
         wait_for_agent(&fixture, "outside");
-        assert!(zellij.sessions().contains(&"outside".to_owned()));
+        let listed = zellij.sessions();
+        assert!(listed.contains(&"outside".to_owned()), "{listed:?}");
         // The place the agent's start opened records itself once its worker
         // runs there, which can follow the agent's registration.
         wait_until("the place to record itself", || {

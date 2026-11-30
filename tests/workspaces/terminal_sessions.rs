@@ -103,8 +103,11 @@ fn an_agent_shortcut_replaces_reused_zmx_ownership() -> anyhow::Result<()> {
         ),
     )?;
     let sessions = fs::read_to_string(home.join("zmx-sessions"))?;
-    assert!(sessions.contains(&format!("shoal.workspace={new_id}")));
-    assert!(!sessions.contains("shoal.demo="));
+    assert!(
+        sessions.contains(&format!("shoal.workspace={new_id}")),
+        "{sessions}"
+    );
+    assert!(!sessions.contains("shoal.demo="), "{sessions}");
     fixture.ok(&["rm", "--wait", &fixture.id("old-owner"), "--yes"]);
     assert!(!zmx_calls(&fixture).iter().any(|call| call[0] == "kill"));
     assert!(agent.child.try_wait()?.is_none());

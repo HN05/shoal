@@ -155,8 +155,14 @@ fn done_workspaces_are_named_since_resume_all_skips_them() {
         workspace(root.path(), "finished", true),
     );
     let (open_only, done_only) = (continuation(&[&open]), continuation(&[&done]));
-    assert!(open_only.contains("--all") && !open_only.contains("resume 7"));
-    assert!(done_only.contains("resume 7") && !done_only.contains("--all"));
+    assert!(
+        open_only.contains("--all") && !open_only.contains("resume 7"),
+        "{open_only}"
+    );
+    assert!(
+        done_only.contains("resume 7") && !done_only.contains("--all"),
+        "{done_only}"
+    );
     let both = continuation(&[&open, &done]);
     assert!(
         both.contains("--all") && both.contains("resume 7"),
@@ -204,14 +210,8 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
         .await
         .unwrap();
     // Its waiting wrapper restores it, not the queue, and ends with the system.
-    assert!(
-        !fixture
-            .agents
-            .queued_stopped_restores()
-            .await
-            .unwrap()
-            .contains(&id)
-    );
+    let restores = fixture.agents.queued_stopped_restores().await.unwrap();
+    assert!(!restores.contains(&id), "{restores:?}");
 
     let mut stop = execution.stop.clone();
     assert!(*stop.borrow_and_update());

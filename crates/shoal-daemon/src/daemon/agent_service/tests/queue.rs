@@ -556,10 +556,10 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         .await
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
+    let queued = queue(&manager).await;
     assert!(
-        queue(&manager)
-            .await
-            .contains(&("idle".into(), Restore, Queued))
+        queued.contains(&("idle".into(), Restore, Queued)),
+        "{queued:?}"
     );
     let launched = launch.entry.unwrap().id;
     manager

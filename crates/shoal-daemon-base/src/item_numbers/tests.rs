@@ -85,8 +85,10 @@ async fn a_number_of_the_other_kind_names_the_right_command() -> Result<()> {
             request(db, "web", requested)?;
             let refusal =
                 |kind, number| -> Result<String> { Ok(unknown(db, kind, number)?.to_string()) };
-            assert!(refusal(ItemKind::Approval, asked)?.contains("shoal view thread"));
-            assert!(refusal(ItemKind::Thread, requested)?.contains("shoal approvals"));
+            let refused = refusal(ItemKind::Approval, asked)?;
+            assert!(refused.contains("shoal view thread"), "{refused}");
+            let refused = refusal(ItemKind::Thread, requested)?;
+            assert!(refused.contains("shoal approvals"), "{refused}");
             let absent = ItemNumber {
                 space: 1.into(),
                 item: 3,

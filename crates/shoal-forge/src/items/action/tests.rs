@@ -156,12 +156,8 @@ fn draft_state_is_a_mutation_on_github_and_a_title_on_forgejo() {
     assert_eq!(planned.len(), 1);
     assert_eq!(planned[0].1, "graphql");
     assert_eq!(planned[0].2["variables"], json!({"id": "PR_1"}));
-    assert!(
-        planned[0].2["query"]
-            .as_str()
-            .unwrap()
-            .contains("markPullRequestReadyForReview")
-    );
+    let query = planned[0].2["query"].as_str().unwrap();
+    assert!(query.contains("markPullRequestReadyForReview"), "{query}");
     assert_eq!(
         requests(&forgejo, &pr(&forgejo, true, &[]), ready.clone()),
         [(
@@ -575,18 +571,12 @@ fn automatic_merges_use_each_forges_requests() {
         enable[0].2["variables"],
         json!({"id": "PR_1", "method": "SQUASH", "head": "c0ffee"})
     );
-    assert!(
-        enable[0].2["query"]
-            .to_string()
-            .contains("enablePullRequestAutoMerge")
-    );
+    let query = enable[0].2["query"].to_string();
+    assert!(query.contains("enablePullRequestAutoMerge"), "{query}");
     let disable = requests(&github, &open, Action::CancelAutoMerge);
     assert_eq!(disable[0].2["variables"], json!({"id": "PR_1"}));
-    assert!(
-        disable[0].2["query"]
-            .to_string()
-            .contains("disablePullRequestAutoMerge")
-    );
+    let query = disable[0].2["query"].to_string();
+    assert!(query.contains("disablePullRequestAutoMerge"), "{query}");
     // GitHub keeps its own setting for deleting the branch.
     assert!(github.plan(&open, &auto(true)).is_err());
     // GitHub refuses to merge later what it would merge now.

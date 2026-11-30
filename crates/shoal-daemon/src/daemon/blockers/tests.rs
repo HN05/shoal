@@ -127,7 +127,11 @@ fn the_cleared_message_names_what_cleared_and_what_still_blocks() {
         updated_at: crate::time::UnixTime::EPOCH,
     };
     let text = cleared_message(&cleared, Some(&progress));
-    assert!(text.contains(&format!("CI run {RUN} (step Fix), Needs it: run 12 passed")));
-    assert!(text.contains(&format!("Still open:\n- PR {PR}")));
-    assert!(!cleared_message(&cleared, None).contains("Still open"));
+    assert!(
+        text.contains(&format!("CI run {RUN} (step Fix), Needs it: run 12 passed")),
+        "{text}"
+    );
+    assert!(text.contains(&format!("Still open:\n- PR {PR}")), "{text}");
+    let message = cleared_message(&cleared, None);
+    assert!(!message.contains("Still open"), "{message}");
 }

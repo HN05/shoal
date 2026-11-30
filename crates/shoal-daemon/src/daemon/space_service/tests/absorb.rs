@@ -254,7 +254,8 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
         .spaces
         .absorb_space(&manager.daemon(), &absorb(&worker), None)
         .await;
-    assert!(format!("{:#}", refused.unwrap_err()).contains("not done"));
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("not done"), "{error}");
     assert_eq!(head(&parent.path), parent_head);
 
     let request = Absorb {

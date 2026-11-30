@@ -355,7 +355,10 @@ async fn a_denial_reaches_the_agent_and_the_third_of_one_commit_stops_asking() {
         assert!(denied.contains("Squash the fixup commits."), "{denied}");
     }
     let refused = fixture.push("refs/heads/fix-login").await.unwrap_err();
-    assert!(format!("{refused:#}").contains("Squash the fixup commits."));
+    assert!(
+        format!("{refused:#}").contains("Squash the fixup commits."),
+        "{refused:#}"
+    );
     assert_eq!(fixture.runs().len(), 1 + DENIALS as usize);
     // A new commit is a new action, which the gate hears.
     fixture.change("squashed\n");

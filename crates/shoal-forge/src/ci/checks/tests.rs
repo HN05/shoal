@@ -44,19 +44,19 @@ fn logs_come_from_the_failed_job_a_check_links_where_the_forge_serves_them() {
 #[test]
 fn a_failed_check_update_names_the_failed_step_or_why_its_log_is_unavailable() {
     let log = |step: Option<&str>| Ok(CheckLog::from_text("pr", "rust", "", step.map(Into::into)));
-    assert!(
-        failed_log_summary(log(Some("Test")))
-            .unwrap()
-            .contains("Test")
-    );
+    let summary = failed_log_summary(log(Some("Test"))).unwrap();
+    assert!(summary.contains("Test"), "{summary}");
     assert_eq!(failed_log_summary(log(None)).as_deref(), Some(""));
     let external = anyhow::Error::new(NoJobLog {
         name: "coverage".into(),
     });
     assert_eq!(failed_log_summary(Err(external)), None);
     let summary = failed_log_summary(Err(anyhow::anyhow!("{}", "x".repeat(1000)))).unwrap();
-    assert!(summary.contains(&"x".repeat(MAX_LOG_ERROR)));
-    assert!(!summary.contains(&"x".repeat(MAX_LOG_ERROR + 1)));
+    assert!(summary.contains(&"x".repeat(MAX_LOG_ERROR)), "{summary}");
+    assert!(
+        !summary.contains(&"x".repeat(MAX_LOG_ERROR + 1)),
+        "{summary}"
+    );
 }
 
 #[tokio::test]

@@ -26,7 +26,7 @@ fn an_issues_subject_names_it_by_number_title_and_url() {
     issue.details = " \n".into();
     issue.comments = None;
     let unknown = Subject::issue(&issue).text;
-    assert!(!unknown.contains("Issue description"));
+    assert!(!unknown.contains("Issue description"), "{unknown}");
     assert!(!unknown.contains("The issue has"), "{unknown}");
 }
 

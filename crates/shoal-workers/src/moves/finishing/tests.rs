@@ -55,7 +55,11 @@ async fn a_move_that_stopped_while_another_machine_imported_it_stays_stopped_her
     let id = record.space.clone();
 
     let report = finish(&paths, record.clone(), &Unfollowed).await.unwrap();
-    assert!(report.failed[0].error.contains("mini may already have it"));
+    assert!(
+        report.failed[0].error.contains("mini may already have it"),
+        "{}",
+        report.failed[0].error
+    );
     assert!(path.exists());
     // The move ended, so nothing finishes it again.
     let left = crate::client::transfer::abandon_move(&paths, SpaceSelector::id(&id));
@@ -107,7 +111,9 @@ async fn a_package_its_command_took_before_it_went_leaves_the_space_stopped_here
     assert!(
         report.failed[0]
             .error
-            .contains("what read its package may already have it")
+            .contains("what read its package may already have it"),
+        "{}",
+        report.failed[0].error
     );
     assert!(path.exists());
 }

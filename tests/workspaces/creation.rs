@@ -505,8 +505,8 @@ fn add_base_accepts_branches_tags_commits_and_revision_expressions() {
         let output = fixture.run(&["diff", &fixture.id(&name)]);
         assert!(output.status.success(), "{}", printed(&output));
         let diff = String::from_utf8(output.stdout).unwrap();
-        assert!(diff.contains("workspace change"));
-        assert!(!diff.contains("source-only"));
+        assert!(diff.contains("workspace change"), "{diff}");
+        assert!(!diff.contains("source-only"), "{diff}");
     }
     // A remote branch base is fetched first, so an unreachable remote stops
     // creation instead of starting from a stale tracking ref.
@@ -598,7 +598,11 @@ printf '%s' "$SHOAL_WORKSPACE" > setup-workspace
     assert!(output.status.success(), "{}", printed(&output));
     let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(workspace["state"], "ready");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("setup output"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("setup output"),
+        "{}",
+        printed(&output)
+    );
     let path = Path::new(workspace["path"].as_str().unwrap());
     assert_eq!(
         fs::read_to_string(path.join("setup-cwd")).unwrap(),
@@ -785,7 +789,7 @@ fn setup_cmd_local_override_absolute_path_failure_and_retry() {
     let issues = report[0]["issues"].as_array().unwrap();
     assert_eq!(issues.len(), 1);
     let issue = issues[0].as_str().unwrap();
-    assert!(issue.contains("setup failed (exit 17"));
+    assert!(issue.contains("setup failed (exit 17"), "{issue}");
     assert_eq!(
         fixture.ok(&["status", &fixture.id("failed-setup")])["workspace"],
         failed["workspace"]
@@ -1350,10 +1354,13 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
         );
         let invocation = strip_shoal_arguments(&fs::read_to_string(&agent_args).unwrap(), '\0');
         let prompt = invocation.split('\0').next().unwrap();
-        assert!(prompt.contains(title));
-        assert!(prompt.contains(&url));
-        assert!(prompt.contains(body));
-        assert!(invocation.contains("\0--model\0test-model\0"));
+        assert!(prompt.contains(title), "{prompt}");
+        assert!(prompt.contains(&url), "{prompt}");
+        assert!(prompt.contains(body), "{prompt}");
+        assert!(
+            invocation.contains("\0--model\0test-model\0"),
+            "{invocation}"
+        );
         assert_eq!(
             fixture.ok(&["status", workspace["id"].as_str().unwrap()])["executions"],
             serde_json::json!([])
@@ -1501,7 +1508,10 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
         assert_eq!(parts.next(), Some(expected));
         let prompt = parts.next().unwrap();
         assert!(prompt.contains(&url) && prompt.contains(body), "{prompt}");
-        assert!(invocation.contains("\0--model\0test-model\0"));
+        assert!(
+            invocation.contains("\0--model\0test-model\0"),
+            "{invocation}"
+        );
         assert_eq!(
             fixture.ok(&["status", workspace["id"].as_str().unwrap()])["executions"],
             serde_json::json!([])

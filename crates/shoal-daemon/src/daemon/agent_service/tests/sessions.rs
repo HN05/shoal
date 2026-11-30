@@ -264,13 +264,10 @@ async fn failed_session_close_does_not_block_removal_or_other_sessions_and_is_re
             .and_then(|space| space.into_workspace().ok())
             .is_none()
     );
+    let alerts = manager.notifications.list(true, 100).await?;
     assert!(
-        manager
-            .notifications
-            .list(true, 100)
-            .await?
-            .iter()
-            .any(|n| n.message.contains("close failed"))
+        alerts.iter().any(|n| n.message.contains("close failed")),
+        "{alerts:?}"
     );
     host.fail.store(false, Ordering::Relaxed);
     manager.agents.cleanup_orphan_sessions(&*manager).await;

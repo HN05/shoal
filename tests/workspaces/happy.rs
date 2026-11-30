@@ -180,8 +180,14 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
             strip_shoal_arguments(&recorded, '\0').contains(expected_args),
             "{recorded}"
         );
-        assert!(recorded.contains(&format!("execution={execution_id}\n")));
-        assert!(recorded.contains(&format!("workspace={name}\n")));
+        assert!(
+            recorded.contains(&format!("execution={execution_id}\n")),
+            "{recorded}"
+        );
+        assert!(
+            recorded.contains(&format!("workspace={name}\n")),
+            "{recorded}"
+        );
         assert!(!recorded.contains("scope=\n"), "{recorded}");
         assert!(recorded.contains("stdin=eof\nstdout=notty\n"), "{recorded}");
         if agent == "claude" {
@@ -496,9 +502,12 @@ fn happy_codex_prompts_are_delivered_through_a_seeded_session() {
         if variant == "legacy" {
             assert_eq!(fields[1], key, "legacy sessions use the account secret");
         }
-        assert!(recorded.contains(
-            "args=codex\0--happy-starting-mode\0remote\0--started-by\0daemon\0--yolo\0\n"
-        ));
+        assert!(
+            recorded.contains(
+                "args=codex\0--happy-starting-mode\0remote\0--started-by\0daemon\0--yolo\0\n"
+            ),
+            "{recorded}"
+        );
 
         // The server saw a session created the way happy-cli creates them,
         // a wait for it to come alive, and one encrypted user message.
@@ -841,7 +850,10 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
         recorded.contains(&format!("cwd={}\n", checkout.display())),
         "{recorded}"
     );
-    assert!(recorded.contains(&format!("space={}\n", chat_record["id"].as_str().unwrap())));
+    assert!(
+        recorded.contains(&format!("space={}\n", chat_record["id"].as_str().unwrap())),
+        "{recorded}"
+    );
     assert!(recorded.contains("stdin=eof\nstdout=notty"), "{recorded}");
     let claude = args(&recorded);
     assert_eq!(

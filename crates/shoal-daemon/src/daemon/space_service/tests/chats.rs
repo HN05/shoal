@@ -366,7 +366,8 @@ async fn a_renamed_chat_keeps_its_files() {
         }
     );
     assert_eq!(previous_name, "talk");
-    assert!(manager.spaces.chats().await.unwrap().contains(&renamed));
+    let chats = manager.spaces.chats().await.unwrap();
+    assert!(chats.contains(&renamed), "{chats:?}");
 
     // The old name is free, and the rename is journaled.
     start("talk").await.unwrap();
