@@ -25,6 +25,11 @@ The protocol gives each integration's parser beside where its tool keeps its
 files, as `FollowedSession::parser`. A tool whose format Shoal does not read
 has none, and an app shows its bytes as they come.
 
+Neither tool documents its format. Codex states what a rollout keeps in its
+`codex-rollout` crate's `policy.rs`, and the records' shapes in
+`codex-protocol`'s `ResponseItem` and `EventMsg`. When Codex's sessions parse
+wrong, compare the parser with those first.
+
 A tool's records become events of one set: user messages, the agent's text and
 thinking, tool calls and their results, subagents, token usage and errors.
 Records that carry none of these, such as a tool's bookkeeping, make no event.

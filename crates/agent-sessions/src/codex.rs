@@ -1,6 +1,8 @@
 //! Codex's session file, the rollout `rollout-<time>-<id>.jsonl`. Each
 //! record has a `type` and a `payload`: a `response_item` is what the model
 //! saw or said, an `event_msg` what Codex reported along the way.
+//! [Agent sessions](../../../docs/design/agent-sessions.md) names where Codex
+//! defines them.
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
