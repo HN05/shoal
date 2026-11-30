@@ -237,28 +237,32 @@ async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservat
     (manager.store)
         .write(move |tx| {
             let gone = record(tx, &*records, "gone")?;
-            record(tx, &*records, "here")?;
+            let here = record(tx, &*records, "here")?;
             let checkout = std::path::Path::new("/repo");
             let repository = shoal_protocol::test_support::repository("repo", checkout);
             seeds::repository(tx, &repository)?;
-            let item = ItemNumber {
-                space: gone,
-                item: 1,
-            };
-            seeds::issue_proposal(tx, "proposal", &"repo".into(), &"gone".into(), item)?;
+            for (key, space, number) in [("of-gone", "gone", gone), ("of-here", "here", here)] {
+                let item = ItemNumber {
+                    space: number,
+                    item: 1,
+                };
+                seeds::issue_proposal(tx, key, &"repo".into(), &space.into(), item)?;
+            }
             spaces::records::remove(tx, &SpaceId::from("gone"))
         })
         .await?;
-    let moving = |to: u32| Numbering {
+    let moving = |from: u32, to: u32| Numbering {
         reserved: vec![ReservedRenumbering {
-            from: SpaceNumber::new(1),
+            from: SpaceNumber::new(from),
             to: SpaceNumber::new(to),
         }],
         ..Numbering::default()
     };
-    // A number a space here holds is not taken.
-    for to in [2, 4] {
-        manager.hub.take_numbering(&*manager, moving(to)).await?;
+    // A number a space here holds is not taken, and a stale answer leaves
+    // the proposals of the space that holds the number now where they are.
+    for (from, to) in [(1, 2), (2, 5), (1, 4)] {
+        let numbering = moving(from, to);
+        manager.hub.take_numbering(&*manager, numbering).await?;
     }
     let reserved = (manager.store).read(|tx| super::super::HubRecords.reserved_numbers(tx));
     assert_eq!(reserved.await?, [SpaceNumber::new(4)]);

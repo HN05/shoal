@@ -663,3 +663,26 @@ async fn a_chat_owns_its_requests_until_it_goes() -> Result<()> {
         })
         .await
 }
+
+#[test]
+fn a_reserved_number_moves_only_a_removed_spaces_proposals() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    let live = seeds::ready_workspace(&db, "repo", "live", "live")?.number;
+    let repo = "repo".into();
+    // The removed space "gone" held 2; "live" holds its own number.
+    seeds::issue_proposal(&db, "of-gone", &repo, &"gone".into(), item(2, 1))?;
+    seeds::issue_proposal(&db, "of-live", &repo, &"live".into(), item(live.get(), 1))?;
+    assert!(renumber_reserved(&db, 2.into(), 4.into())?);
+    assert!(!renumber_reserved(&db, live, 5.into())?);
+    assert!(!renumber_reserved(&db, 2.into(), 6.into())?);
+    let numbers: Vec<(String, u32)> = db
+        .prepare("SELECT id, space_number FROM access_requests ORDER BY id")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    assert_eq!(
+        numbers,
+        [("of-gone".into(), 4), ("of-live".into(), live.get())]
+    );
+    Ok(())
+}

@@ -110,11 +110,14 @@ pub fn renumber(tx: &Write<'_>, id: &SpaceId, from: SpaceNumber, to: SpaceNumber
     Ok(())
 }
 
-/// Give the requests that outlive their space and hold the number `from`,
-/// a removed space's issue proposals, the number `to`; whether any did.
+/// Give the issue proposals of a removed space that hold the number
+/// `from` the number `to`; whether any did. A live space's proposals keep
+/// its number, which may be `from` once the removed space's were decided.
 pub fn renumber_reserved(tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber) -> Result<bool> {
     let renumbered = tx.execute(
-        "UPDATE access_requests SET space_number=?2 WHERE space_id IS NULL AND space_number=?1",
+        "UPDATE access_requests SET space_number=?2
+            WHERE space_id IS NULL AND space_number=?1
+                AND proposer_id NOT IN (SELECT id FROM spaces)",
         params![from, to],
     )?;
     Ok(renumbered > 0)
