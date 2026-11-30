@@ -3,27 +3,23 @@
 use anyhow::{Result, anyhow, bail};
 use tokio::{
     io::BufReader,
-    net::{
-        UnixStream,
-        unix::{OwnedReadHalf, OwnedWriteHalf},
-    },
+    net::unix::{OwnedReadHalf, OwnedWriteHalf},
     sync::mpsc,
     task::JoinHandle,
-    time::{Duration, Instant, sleep, timeout},
+    time::{Duration, Instant, sleep},
 };
 
 use super::program_status::Reporter;
 use crate::{
     client::{
-        connection::{self, CommandPaths},
-        executions,
+        connection::CommandPaths,
+        executions::{self, Reattached},
     },
     model::Protection,
     paths::Paths,
     process::identity::Identity,
     protocol::{
-        self, AwaitingRestore, Body, Control, ExecutionEvent, ExecutionMethod, Method, Reattach,
-        Request, Response, timing,
+        self, AwaitingRestore, Body, Control, ExecutionEvent, ExecutionMethod, Reattach, timing,
     },
 };
 
@@ -336,39 +332,13 @@ async fn attempt(
     request: &Reattach,
     status: &Reporter,
 ) -> Result<Option<Attached>, Refused> {
-    let Ok(stream) = UnixStream::connect(&paths.socket).await else {
-        return Ok(None);
-    };
-    let (reader, mut writer) = stream.into_split();
-    // The launch scope belongs to the previous daemon; the request carries
-    // the execution's own token instead.
-    let request = Request {
-        protocol: protocol::VERSION,
-        id: 1,
-        method: Method::Reattach(protocol::Reattachment::Reattach(request.clone())),
-        scope: None,
-    };
-    if protocol::write(&mut writer, &request).await.is_err() {
-        return Ok(None);
-    }
-    let mut reader = BufReader::new(reader);
-    let reply = timeout(
-        timing::REATTACH_RESPONSE_TIMEOUT,
-        protocol::read::<Response>(&mut reader),
-    )
-    .await;
-    // Any protocol version may answer; only its verdict matters.
-    let body = match reply {
-        Ok(Ok(reply)) => reply.body,
-        Ok(Err(error))
-            if !connection::stream_closed(&error) && !connection::is_unreachable(&error) =>
-        {
-            return Err(Refused(format!("{error:#}")));
+    match executions::reattach(paths, request).await {
+        Reattached::Attached(reader, writer) => {
+            Ok(Some(Attached::new(reader, writer, status.clone())))
         }
-        Ok(Err(_)) | Err(_) => return Ok(None),
-    };
-    <()>::try_from(body).map_err(|error| Refused(format!("{error:#}")))?;
-    Ok(Some(Attached::new(reader, writer, status.clone())))
+        Reattached::Unreachable => Ok(None),
+        Reattached::Refused(reason) => Err(Refused(reason)),
+    }
 }
 
 /// What a write's caller hears of it. An armed link leaves a failed write
