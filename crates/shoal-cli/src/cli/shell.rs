@@ -39,12 +39,22 @@ fn is_init_line(line: &str) -> bool {
     )
 }
 
+/// The integration the calling shell loads: none in a scoped process, such
+/// as an agent's, whose shell never moves and whose agent tool may replay its
+/// startup functions in another shell.
+pub fn init_script(state: &Path) -> &'static str {
+    match crate::process::scoped::inherits_scope(state) {
+        true => "",
+        false => INIT,
+    }
+}
+
 /// Directory changes use a private data file, never shell code evaluated from
 /// a repository path or command output. The wrapper works in Bash and Zsh. A
 /// place Shoal opens that keeps a shell, such as a Herdr tab, exports its
 /// file, which the place's shell follows once at a prompt after the worker
 /// writes it.
-pub const INIT: &str = r#"_shoal_enter_tab_workspace() {
+const INIT: &str = r#"_shoal_enter_tab_workspace() {
   local shoal_destination
   { [ -n "${SHOAL_SHELL_DIRECTIVE-}" ] && [ -s "$SHOAL_SHELL_DIRECTIVE" ]; } || return 0
   IFS= read -r shoal_destination < "$SHOAL_SHELL_DIRECTIVE" || :
@@ -120,7 +130,7 @@ fi
 pub fn recovery_directory(path: &Path, state: &Path) -> Result<PathBuf> {
     ensure!(
         !crate::process::scoped::inherits_scope(state),
-        "workspace processes cannot navigate outside their worktree"
+        "a scoped process's shell never moves"
     );
     ensure!(path.is_absolute(), "recovery path must be absolute");
     let destination = path

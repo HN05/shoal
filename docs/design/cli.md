@@ -175,8 +175,7 @@ and a request the hub holds for an offline machine. A test walks the command
 tree and refuses a leaf command that is neither pinned, wire nor text.
 
 `shoal shell` prints text in every format, because a shell reads it, not a
-program. An agent's shell inherits `SHOAL_OUTPUT=json` and must still load
-the integration.
+program.
 
 Progress during a silent wait belongs to the CLI, as
 [Progress](../reference/output.md#progress) describes.
@@ -224,3 +223,8 @@ a pending destination, the shell moves to the nearest directory above that
 still exists, after the command or at the next prompt. This recovery needs no
 daemon and is off for scoped callers.
 [Navigation](../reference/install.md#navigation) gives the details.
+
+A scoped process's shell, such as an agent's, never moves, so `shoal shell
+init` gives it no integration. An agent's tool can replay the user's startup
+functions in each command, in another shell or before the space's `TMPDIR`
+exists, where the wrapper would only fail.

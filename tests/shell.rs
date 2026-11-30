@@ -109,6 +109,22 @@ printf 'recovery-ok\n'
 }
 
 #[test]
+fn a_scoped_shell_loads_no_integration() {
+    let root = tempfile::tempdir().unwrap();
+    let output = support::cli(root.path())
+        .args(["shell", "init"])
+        .env("SHOAL_SCOPE_TOKEN", "test-scope")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "",
+        "an agent's shell must not define the shoal function"
+    );
+}
+
+#[test]
 fn tab_shell_enters_the_workspace_its_worker_wrote_once() {
     let root = tempfile::tempdir().unwrap();
     let integration = root.path().join("init.sh");

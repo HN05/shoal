@@ -90,7 +90,8 @@ Without the shell function, a command prints the destination and leaves the
 shell where it is. On a terminal, it also says how to load the integration.
 `--json` prints the path and moves the shell the same way.
 
-A scoped process's shell, such as its agent's, never moves.
+A scoped process's shell, such as an agent's, never moves. `shoal shell init`
+prints nothing there, so the shell runs `shoal` without the function.
 
 After a move, the function redraws the Zsh prompt. Bash redraws its prompt
 through `PROMPT_COMMAND`.
