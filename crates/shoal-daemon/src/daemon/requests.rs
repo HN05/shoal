@@ -84,7 +84,7 @@ pub(super) async fn handle(
         .check_target(&*server.manager, check.0, check.1, caller)
         .await?;
     match operation {
-        Operation::Daemon(method) => daemon::handle(server, method).await,
+        Operation::Daemon(method) => daemon::handle(server, method, caller).await,
         Operation::Repository(method) => {
             repositories::handle(&server.manager, method, caller).await
         }

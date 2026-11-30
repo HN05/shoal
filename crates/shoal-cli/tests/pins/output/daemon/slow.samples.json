@@ -1,0 +1,109 @@
+[
+  [
+    {
+      "ended": 1795900000,
+      "kind": "request",
+      "kinds": [
+        {
+          "kind": "store_queue",
+          "ms": 12.0
+        },
+        {
+          "kind": "store_run",
+          "ms": 80.5
+        },
+        {
+          "kind": "gate_wait",
+          "ms": 20.1
+        }
+      ],
+      "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
+      "steps": [
+        {
+          "kind": "store_run",
+          "ms": 70.2,
+          "source": "crates/shoal-spaces/src/progress.rs:88"
+        },
+        {
+          "kind": "gate_wait",
+          "ms": 20.1,
+          "source": "git"
+        },
+        {
+          "kind": "store_queue",
+          "ms": 12.0,
+          "source": "crates/shoal-spaces/src/progress.rs:88"
+        }
+      ],
+      "subject": "set_progress",
+      "total_ms": 123.4
+    },
+    {
+      "ended": 1795900060,
+      "kind": "answer",
+      "kinds": [
+        {
+          "kind": "hub_call",
+          "ms": 230.0
+        }
+      ],
+      "steps": [
+        {
+          "kind": "hub_call",
+          "ms": 230.0,
+          "source": "serve list_spaces"
+        }
+      ],
+      "subject": "serve list_spaces",
+      "total_ms": 240.0
+    },
+    {
+      "ended": 1795900120,
+      "kind": "refresh",
+      "kinds": [
+        {
+          "kind": "gate_hold",
+          "ms": 140.0
+        }
+      ],
+      "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
+      "steps": [
+        {
+          "kind": "gate_hold",
+          "ms": 140.0,
+          "source": "changes"
+        }
+      ],
+      "subject": "subscribe",
+      "total_ms": 150.3
+    },
+    {
+      "ended": 1795900180,
+      "kind": "pass",
+      "kinds": [
+        {
+          "kind": "subprocess",
+          "ms": 800.0
+        }
+      ],
+      "steps": [
+        {
+          "kind": "subprocess",
+          "ms": 800.0,
+          "source": "git fetch --prune origin"
+        }
+      ],
+      "subject": "checkout sync",
+      "total_ms": 850.7
+    },
+    {
+      "ended": 1795900240,
+      "kind": "pass",
+      "kinds": [],
+      "steps": [],
+      "subject": "cleanup",
+      "total_ms": 101.0
+    }
+  ],
+  []
+]

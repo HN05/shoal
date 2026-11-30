@@ -12,6 +12,12 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 pub enum DaemonMethod {
     Status,
     ReloadConfig,
+    /// The daemon's slow record, newest first, as far as the caller's
+    /// scope reaches. Answers with [`super::Body::SlowUnits`].
+    SlowUnits {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<crate::time::UnixTime>,
+    },
 }
 
 /// Ask the daemon to exit. Daemons answer it before their protocol check, so
@@ -154,9 +160,18 @@ impl Exited {
 }
 
 impl DaemonMethod {
+    /// Whether it administers the daemon, which reaches a daemon of any
+    /// release, rather than reading what it recorded.
+    pub(super) fn controls_daemon(&self) -> bool {
+        match self {
+            Self::Status | Self::ReloadConfig => true,
+            Self::SlowUnits { .. } => false,
+        }
+    }
+
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::Status => true,
+            Self::Status | Self::SlowUnits { .. } => true,
             Self::ReloadConfig => false,
         }
     }
@@ -166,13 +181,13 @@ impl DaemonMethod {
     /// Each is about the caller's machine's daemon.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Status | Self::ReloadConfig => Forwarding::Never,
+            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } => Forwarding::Never,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::Status | Self::ReloadConfig => None,
+            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } => None,
         }
     }
 }

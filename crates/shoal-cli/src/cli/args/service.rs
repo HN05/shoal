@@ -144,6 +144,12 @@ pub enum DaemonCommand {
     Restart(DaemonRestartArgs),
     /// Run in the foreground, without registering an OS service.
     Run(DaemonRunArgs),
+    /// List the daemon's slow units of work, the newest first, with where
+    /// their time went.
+    ///
+    /// A unit is a request, a hub call the daemon answers, a subscription's
+    /// refresh or a background pass that took longer than 100ms.
+    Slow(DaemonSlowArgs),
     /// Relay standard input and output to the running daemon's socket, as
     /// a machine's link to the hub does through [machine.hub] connect.
     ///
@@ -172,6 +178,13 @@ pub struct DaemonRunArgs {
 
 #[derive(Debug, Args)]
 pub struct DaemonConnectArgs {}
+
+#[derive(Debug, Args)]
+pub struct DaemonSlowArgs {
+    /// Only units that ended within this long, such as 10m or 1h.
+    #[arg(long, value_name = "DURATION")]
+    pub since: Option<shoal_core::span::Span>,
+}
 
 #[derive(Debug, Args)]
 pub struct DaemonStopArgs {

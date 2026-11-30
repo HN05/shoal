@@ -31,6 +31,7 @@ pub(super) fn acting(command: &Service) -> Option<Acting> {
                 | DaemonCommand::Stop(_)
                 | DaemonCommand::Restart(_)
                 | DaemonCommand::Run(_)
+                | DaemonCommand::Slow(_)
                 | DaemonCommand::Connect(_),
         }
         | Service::Hub {

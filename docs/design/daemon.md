@@ -2,8 +2,8 @@
 
 This file covers the daemon process, held in `shoal-daemon`,
 `shoal-daemon-base` and `shoal-store`: its state directory, connections and
-limits, operations, composition, store, journal, startup, exits, service and
-updates, and how it proves that processes ended. [Daemon](../reference/daemon.md) says what
+limits, slow record, operations, composition, store, journal, startup, exits,
+service and updates, and how it proves that processes ended. [Daemon](../reference/daemon.md) says what
 each command does; this file gives the reasons.
 
 ## State directory
@@ -70,6 +70,43 @@ operations do.
 The client keeps a daemon error's typed code and message without changing the
 wire format. It keeps an unfamiliar code verbatim, so it can show an error
 from a daemon of another release.
+
+## Slow record
+
+The daemon times all its work, so that a slow moment in real use leaves a
+record to read afterwards. It times a unit of work: a request, a hub link call
+it answers, a subscription's refresh or a pass of a background loop. Each unit
+tallies the time of its steps per kind:
+
+- a store operation's wait for the store's thread, and its run there;
+- a wait for a gate, and the time the gate was held;
+- a subprocess;
+- a hub link call, until its reply.
+
+The tally also keeps the unit's few slowest steps. A store operation names its
+caller's source line, a gate its name, and a subprocess or call its command.
+The tally has a fixed size, so timing allocates nothing on the common path.
+
+Steps count toward the unit whose task takes them. A spawned task works for no
+unit, so each background loop's pass is a unit of its own.
+
+A unit is slow when it takes longer than 100ms, a constant in
+`shoal-protocol`'s `slow_units`. A request that keeps its connection open, such
+as a wait or a stream, counts only its steps, never its open time. An
+execution's connection and a hub member's link are no units; the requests they
+carry are.
+
+The daemon keeps its last 1000 slow units in memory, never in the store, and
+logs a line for each. At most ten lines a minute go to the log; the next line
+says how many were left out. `shoal daemon slow` reads the record. The user
+reads every unit. A space's process reads the units for the spaces it sees and
+those for no space. A unit acts for the space its request names by ID, or else
+for its caller's space.
+
+A daemon process runs one daemon, so the record belongs to the process.
+
+`SHOAL_PROFILE=1` adds timing lines to stderr, which
+[profiling](../profiling.md) describes. It changes nothing the record keeps.
 
 ## Operations
 

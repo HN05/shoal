@@ -279,6 +279,7 @@ response_bodies! {
     MachineUnpaused(crate::pause::Unpaused),
     MachineCaffeinated(crate::caffeine::Caffeine),
     KeepAwake(crate::caffeine::KeepAwakeState),
+    SlowUnits(Vec<crate::slow_units::SlowUnit>),
     PlacementAsked(crate::hub::placement::Asked),
     Queued(crate::hub::routing::Queued),
     AppConfig(

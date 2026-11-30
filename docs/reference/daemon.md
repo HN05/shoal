@@ -10,6 +10,7 @@ shoal daemon install --dry-run     # Preview the OS service definition
 shoal daemon install               # Register and start the per-user service
 shoal daemon stop|start|restart
 shoal status                       # Outside a space: the daemon, alerts, stalls, cleanup, memory limit
+shoal daemon slow [--since 10m]    # Work that took longer than 100ms, newest first
 ```
 
 ## The service
@@ -151,6 +152,31 @@ seconds.
 
 Every command reports, with its PID, a daemon that owns the state directory
 but does not answer.
+
+## Slow work
+
+`shoal daemon slow` lists the daemon's slow units of work, the newest first: a
+request, a hub call it answered, a subscription's refresh or a background pass
+that took longer than 100ms. Each shows when it ended, what it was, how long it
+took and the space it acted for. Below it come its time per kind and its
+slowest steps:
+
+- `store_queue` and `store_run`: a store operation waiting for the store and
+  running there, named by its source line;
+- `gate_wait` and `gate_hold`: waiting for a gate and holding it, named by the
+  gate;
+- `subprocess`: a command the daemon ran;
+- `hub_call`: a call on the hub link, until its reply.
+
+A request that keeps its connection open, such as `shoal watch pr`, counts only
+its steps.
+
+The daemon keeps the last 1000 such units until it exits, and logs each.
+`--since 10m` lists only those that ended in the last ten minutes. `--json`
+prints the units as JSON.
+
+A space's process sees the units of the spaces it sees and those of no space.
+[The slow record](../design/daemon.md#slow-record) says why.
 
 ## Daemon restarts
 

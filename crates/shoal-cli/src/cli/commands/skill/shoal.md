@@ -1247,6 +1247,11 @@ daemon restarts.
 `shoal config reload` applies the config on disk without stopping anything.
 An invalid file leaves the previous settings in place.
 
+`shoal daemon slow` lists the daemon's work that took longer than 100ms, such
+as requests and background passes, the newest first, with where the time went:
+store, gates, subprocesses or hub calls. `--since 10m` limits how far back.
+An agent sees the work of the spaces it sees and that of no space.
+
 `shoal pause` stops all work on the machine until `shoal unpause`, even
 across restarts. Every agent stops with its session saved, and spaces with
 something to do continue on other machines of the hub. An alert names where

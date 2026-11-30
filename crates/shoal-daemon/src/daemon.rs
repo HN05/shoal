@@ -64,6 +64,7 @@ pub mod scope;
 mod shared_repositories;
 mod shutdown_lock;
 mod sleep_lock;
+mod slow_units;
 mod space_service;
 mod startup;
 pub(crate) use shoal_store as store;

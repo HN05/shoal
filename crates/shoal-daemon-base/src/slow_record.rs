@@ -34,6 +34,12 @@ pub fn record() -> &'static SlowRecord {
     &RECORD
 }
 
+/// Keep `unit` in the daemon's record, as a slow unit of work is kept.
+#[cfg(any(test, feature = "test-support"))]
+pub fn keep(unit: SlowUnit) {
+    RECORD.keep(unit);
+}
+
 /// The last slow units, oldest first, and how their log lines are limited.
 #[derive(Default)]
 pub struct SlowRecord {

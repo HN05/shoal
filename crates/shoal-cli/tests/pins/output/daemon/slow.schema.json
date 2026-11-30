@@ -1,0 +1,149 @@
+{
+  "$defs": {
+    "Kind": {
+      "oneOf": [
+        {
+          "const": "store_queue",
+          "type": "string"
+        },
+        {
+          "const": "store_run",
+          "type": "string"
+        },
+        {
+          "const": "gate_wait",
+          "type": "string"
+        },
+        {
+          "const": "gate_hold",
+          "type": "string"
+        },
+        {
+          "const": "subprocess",
+          "type": "string"
+        },
+        {
+          "const": "hub_call",
+          "type": "string"
+        }
+      ]
+    },
+    "KindTime": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "ms": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "ms"
+      ],
+      "type": "object"
+    },
+    "SlowStep": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "ms": {
+          "format": "double",
+          "type": "number"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "source",
+        "ms"
+      ],
+      "type": "object"
+    },
+    "SlowUnit": {
+      "properties": {
+        "ended": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "kind": {
+          "$ref": "#/$defs/UnitKind"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/KindTime"
+          },
+          "type": "array"
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/SlowStep"
+          },
+          "type": "array"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "total_ms": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "ended",
+        "kind",
+        "subject",
+        "total_ms",
+        "kinds",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnitKind": {
+      "oneOf": [
+        {
+          "const": "request",
+          "type": "string"
+        },
+        {
+          "const": "answer",
+          "type": "string"
+        },
+        {
+          "const": "refresh",
+          "type": "string"
+        },
+        {
+          "const": "pass",
+          "type": "string"
+        }
+      ]
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/SlowUnit"
+  },
+  "title": "Array_of_SlowUnit",
+  "type": "array"
+}

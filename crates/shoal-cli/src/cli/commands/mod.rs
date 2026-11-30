@@ -84,6 +84,7 @@ mod setup;
 mod simulators;
 mod skill;
 mod sleep;
+mod slow_units;
 mod space_selection;
 mod spaces;
 mod start;

@@ -157,7 +157,7 @@ impl Operation {
     /// Daemon administration, which must reach a daemon of any release.
     pub fn controls_daemon(&self) -> bool {
         match self {
-            Self::Daemon(_) => true,
+            Self::Daemon(method) => method.controls_daemon(),
             Self::Repository(_)
             | Self::Workspace(_)
             | Self::Space(_)

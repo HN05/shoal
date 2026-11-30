@@ -111,6 +111,7 @@ pins! {
     create: create::CreateArgs,
     daemon_install: service::DaemonInstallArgs,
     daemon_restart: service::DaemonRestartArgs,
+    daemon_slow: service::DaemonSlowArgs,
     daemon_start: service::DaemonStartArgs,
     daemon_stop: service::DaemonStopArgs,
     demo: sessions::DemoArgs,

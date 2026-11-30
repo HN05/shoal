@@ -39,6 +39,7 @@ pub(super) async fn run(ctx: Context, command: DaemonCommand, daemon: Daemon) ->
         DaemonCommand::Start(args) => daemon::start(&ctx.typed(&args)).await,
         DaemonCommand::Stop(args) => daemon::stop(&ctx.typed(&args), args.wait.when()).await,
         DaemonCommand::Restart(args) => daemon::restart(&ctx.typed(&args), args.wait.when()).await,
+        DaemonCommand::Slow(args) => super::slow_units::run(&ctx.typed(&args), args).await,
         DaemonCommand::Connect(_) => super::hub::relay(&ctx).await,
     }
 }

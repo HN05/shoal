@@ -23,12 +23,19 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The daemon's own requests, which read how it runs.
-pub(super) async fn handle(server: &Server, method: DaemonMethod) -> Result<Answer> {
+pub(super) async fn handle(
+    server: &Server,
+    method: DaemonMethod,
+    caller: Option<&Caller>,
+) -> Result<Answer> {
     Ok(Answer::Body(match method {
         DaemonMethod::Status => Body::Status(status(server).await?),
         DaemonMethod::ReloadConfig => {
             server.manager.reload_config_and_recheck().await?;
             Body::Ok
+        }
+        DaemonMethod::SlowUnits { since } => {
+            Body::SlowUnits(server.manager.slow_units(caller, since).await?)
         }
     }))
 }
@@ -36,7 +43,7 @@ pub(super) async fn handle(server: &Server, method: DaemonMethod) -> Result<Answ
 impl Checked for DaemonMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::Status | Self::ReloadConfig => None,
+            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } => None,
         }
     }
 }
@@ -44,9 +51,12 @@ impl Checked for DaemonMethod {
 impl Scoped for DaemonMethod {
     async fn scope(&mut self, _: &Manager, _: &Caller) -> Result<Option<&mut SpaceSelector>> {
         // Reloading applies the config on disk and stops nothing, so a
-        // setup agent may apply the config it wrote.
+        // setup agent may apply the config it wrote. The slow record reads
+        // as far as the caller's scope reaches.
         Ok(match self {
-            DaemonMethod::Status | DaemonMethod::ReloadConfig => None,
+            DaemonMethod::Status | DaemonMethod::ReloadConfig | DaemonMethod::SlowUnits { .. } => {
+                None
+            }
         })
     }
 }
