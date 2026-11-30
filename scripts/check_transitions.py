@@ -4,8 +4,7 @@ declared neither as a lifecycle nor as an observation, as
 `docs/design/daemon.md`, under Transactions, says.
 
 A `shoal_store::lifecycle!` invocation declares a lifecycle column, and
-`scripts/state_columns.toml` lists the observations and the lifecycle columns
-whose writers have not moved to a transition yet, which the check skips. It
+`scripts/state_columns.toml` lists the observations, which the check skips. It
 reads the sources `check_stored_json.py` reads. An `UPDATE`'s `SET`, an
 upsert's `DO UPDATE SET` and a `REPLACE` write a column; a plain `INSERT`
 starts a new row's lifecycle and is accepted."""
@@ -152,18 +151,18 @@ def file_writes(path, text):
 
 
 def listing_problems(listed, schema, declared):
-    """Each entry of the *listed* columns, a `kind` per `table.column`, that
-    names no column of the *schema*, or a column a lifecycle *declared*."""
+    """Each of the *listed* observations, as `table.column`, that names no
+    column of the *schema*, or a column a lifecycle *declared*."""
     path = f"scripts/{COLUMNS.name}"
     found = []
-    for column, kind in sorted(listed.items()):
+    for column in sorted(listed):
         if column not in schema:
-            found.append(Problem(path, 0, column, f"is listed as {kind}, but the schema has no "
-                                 "such column holding a state: remove its entry"))
+            found.append(Problem(path, 0, column, "is listed as an observation, but the schema "
+                                 "has no such column holding a state: remove its entry"))
         elif column in declared:
             source, line = declared[column]
-            found.append(Problem(path, 0, column, f"is listed as {kind}, but {source}:{line} "
-                                 "declares it a lifecycle: remove its entry"))
+            found.append(Problem(path, 0, column, f"is listed as an observation, but "
+                                 f"{source}:{line} declares it a lifecycle: remove its entry"))
     return found
 
 
@@ -175,8 +174,7 @@ def problems(root, directories, listing):
     texts = {path: (root / path).read_text() for path in sources(root, directories)}
     declared = {column: (path, line) for path, text in texts.items() if path.endswith(".rs")
                 for column, line in declarations(path, text)}
-    listed = {column: kind for kind in ("observations", "unconverted")
-              for column in map(str.lower, listing.get(kind, []))}
+    listed = set(map(str.lower, listing.get("observations", [])))
     found = []
     # The schema's own package lists and declares its columns.
     if SCHEMA in texts:
@@ -185,7 +183,7 @@ def problems(root, directories, listing):
                           "`shoal_store::lifecycle!`, nor as an observation in "
                           f"scripts/{COLUMNS.name}")
                   for column in sorted(schema_columns(texts[SCHEMA]) - declared.keys()
-                                       - listed.keys())]
+                                       - listed)]
     found += [Problem(path, line, column, f"writes a lifecycle column outside its transition: "
                       f"call the `transition` of the lifecycle {declared[column][0]} declares")
               for path, text in texts.items() for column, line in file_writes(path, text)

@@ -218,8 +218,7 @@ row's insert picks its first state.
 Every `state`, `status` or `phase` column is declared either as a lifecycle
 or as an observation, which code recomputes rather than moves, such as
 `thread_code.state`, and writes freely. `scripts/state_columns.toml` lists
-the observations, and the lifecycle columns whose writers have not moved to a
-transition yet. CI's `scripts/check_transitions.py` refuses any other write
+the observations. CI's `scripts/check_transitions.py` refuses any other write
 to a lifecycle column, and any column declared neither way.
 
 ### Closed sets

@@ -6,7 +6,6 @@ import check_transitions as check
 
 SCHEMA = """CREATE TABLE jobs (id TEXT PRIMARY KEY, state TEXT NOT NULL, seen INTEGER);
 CREATE TABLE notes (id TEXT PRIMARY KEY, status TEXT NOT NULL);
-CREATE TABLE moves (id TEXT PRIMARY KEY, phase TEXT NOT NULL);
 """
 DECLARATION = """shoal_store::lifecycle! {
     /// Where a job stands.
@@ -15,7 +14,7 @@ DECLARATION = """shoal_store::lifecycle! {
     }
 }
 """
-LISTING = {"observations": ["notes.status"], "unconverted": ["moves.phase"]}
+LISTING = {"observations": ["notes.status"]}
 
 
 class CheckTransitionsTests(unittest.TestCase):
@@ -87,15 +86,12 @@ class CheckTransitionsTests(unittest.TestCase):
                    '// db.execute("UPDATE jobs SET state=?1")\n')
         self.assertEqual(self.found(), [])
 
-    def test_the_writes_of_an_unconverted_lifecycle_and_an_observation_are_skipped(self):
-        self.write("crates/jobs/src/store.rs",
-                   'const A: &str = "UPDATE moves SET phase=?1";\n'
-                   'const B: &str = "UPDATE notes SET status=?1";\n')
+    def test_the_writes_of_an_observation_are_skipped(self):
+        self.write("crates/jobs/src/store.rs", 'const A: &str = "UPDATE notes SET status=?1";\n')
         self.assertEqual(self.found(), [])
 
     def test_a_state_column_declared_neither_way_is_refused(self):
-        listing = {"unconverted": ["moves.phase"]}
-        self.assertEqual(self.found(listing), [(check.SCHEMA, 0, "notes.status")])
+        self.assertEqual(self.found({}), [(check.SCHEMA, 0, "notes.status")])
 
     def test_a_declaration_in_a_comment_declares_nothing(self):
         self.write("crates/jobs/src/lifecycle.rs", "// " + DECLARATION.replace("\n", "\n// "))
@@ -103,8 +99,7 @@ class CheckTransitionsTests(unittest.TestCase):
         self.assertEqual(self.found(), [(check.SCHEMA, 0, "jobs.state")])
 
     def test_an_entry_for_a_missing_or_declared_column_is_refused(self):
-        listing = {"observations": ["notes.status", "gone.state"],
-                   "unconverted": ["moves.phase", "jobs.state"]}
+        listing = {"observations": ["notes.status", "gone.state", "jobs.state"]}
         listed = f"scripts/{check.COLUMNS.name}"
         self.assertEqual(self.found(listing), [(listed, 0, "gone.state"),
                                                (listed, 0, "jobs.state")])
