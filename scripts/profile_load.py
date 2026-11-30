@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Measure Shoal's latency under load.
+
+Builds the `profiling` cargo profile and starts a foreground daemon in a
+temporary home and state directory, as profile_shoal.py does, so nothing
+reaches the user's own daemon. It loads the machine and the daemon, times the
+chosen commands and the agents' hook calls over --duration seconds, and
+reports their p50, p95, p99 and max. It then reads the daemon's slow record
+and sums where the slow units' time went per kind.
+
+  python3 scripts/profile_load.py --cpu 8 --io 2 --memory 2G \\
+      --agents 20 --subscribers 5 --duration 60
+
+Machine load comes from processes the tool starts: --cpu busy loops, --io
+writers that write and fsync in the sandbox, and --memory held. Shoal load
+comes from --agents workspaces, each of whose simulated agent sends the hook
+calls of a Claude Code agent's tool call --rate times a second, and
+--subscribers live subscriptions, as `shoal log --follow` holds. Every
+process it starts sits in one process group, which it stops as it ends.
+"""
+import argparse
+import collections
+import contextlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from profile_shoal import IDENTITY, fixture_repository
+from sandbox import build
+from sandbox_hub import Machine
+
+DEFAULT_COMMANDS = ("list --json", "status --json")
+PERCENTILES = (50, 95, 99)
+IO_CHUNK = 1 << 20
+IO_FILE_CHUNKS = 64
+SIZE = re.compile(r"^(\d+)([KMG]?)$")
+UNITS = {"": 1, "K": 1 << 10, "M": 1 << 20, "G": 1 << 30}
+# What the hooks of a Claude Code agent send for one Bash call: the change
+# report before it, then its turn state, change report and delivery after.
+HOOK_CALLS = (
+    ("change", ["internal", "change", "--integration", "claude"], "PreToolUse"),
+    ("agent-state", ["internal", "agent-state", "working"], None),
+    ("change", ["internal", "change", "--integration", "claude"], "PostToolUse"),
+    ("deliver", ["internal", "deliver"], "PostToolUse"),
+)
+CPU_LOOP = "while True: pass"
+MEMORY_HOLD = ("import sys, time\n"
+               "held = bytearray(int(sys.argv[1]))\n"
+               "for page in range(0, len(held), 4096): held[page] = 1\n"
+               "time.sleep(1e9)\n")
+IO_WRITE = ("import os, sys\n"
+            "chunk = os.urandom(int(sys.argv[2]))\n"
+            "while True:\n"
+            "    with open(sys.argv[1], 'wb') as out:\n"
+            "        for _ in range(int(sys.argv[3])):\n"
+            "            out.write(chunk); out.flush(); os.fsync(out.fileno())\n")
+
+
+def size(text):
+    """The bytes a size such as 512M or 2G names."""
+    match = SIZE.match(text.upper())
+    if not match:
+        raise argparse.ArgumentTypeError(f"expected a size such as 512M or 2G, got {text}")
+    return int(match.group(1)) * UNITS[match.group(2)]
+
+
+def percentile(values, percent):
+    """The nearest-rank `percent` percentile of `values`."""
+    ordered = sorted(values)
+    rank = max(1, -(-len(ordered) * percent // 100))
+    return ordered[rank - 1]
+
+
+def summary(values):
+    """The percentiles and max of `values`, in milliseconds."""
+    return {**{f"p{percent}": percentile(values, percent) for percent in PERCENTILES},
+            "max": max(values)}
+
+
+class Group:
+    """The process group of every process the run starts, which `stop` ends."""
+
+    def __init__(self):
+        self.pgid = None
+
+    def popen(self, args, **kwargs):
+        process = subprocess.Popen(args, process_group=self.pgid or 0, **kwargs)
+        self.pgid = self.pgid or process.pid
+        return process
+
+    def stop(self):
+        if self.pgid is None:
+            return
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(self.pgid, signal.SIGTERM)
+
+
+class Daemon:
+    """A sandboxed daemon of the build `name`, its fixture and its Shoal load."""
+
+    def __init__(self, name, sandbox, shoal, group):
+        self.name = name
+        self.machine = Machine(name, sandbox / name, shoal, IDENTITY)
+        self.group = group
+        self.workspaces = []
+        self.process = None
+
+    @contextlib.contextmanager
+    def running(self):
+        with open(self.machine.log_path, "w") as log:
+            self.process = self.group.popen(
+                [str(self.machine.shoal), "daemon", "run"], env=self.machine.env,
+                stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+            try:
+                self.machine.wait_for_daemon(self.process)
+                yield self
+            finally:
+                self.machine.run(["daemon", "stop"])
+                self.process.wait()
+
+    def prepare(self, agents):
+        """Register a repository and create a workspace for each agent."""
+        repo = fixture_repository(self.machine)
+        self.machine.register(repo, "project")
+        for number in range(agents):
+            created = self.machine.json(["create", "project", "--branch", f"agent-{number}"])
+            self.workspaces.append(created)
+
+    def agent_env(self, workspace):
+        """The environment a process of `workspace` runs with."""
+        exported = self.machine.json(["internal", "env", str(workspace["number"])])
+        return {**self.machine.env, **exported}
+
+    def timed(self, args, env=None, stdin=None, cwd=None):
+        """Milliseconds a `shoal args` run took, and whether it succeeded."""
+        began = time.perf_counter()
+        result = subprocess.run([str(self.machine.shoal), *args], env=env or self.machine.env,
+                                cwd=cwd or self.machine.home, input=stdin,
+                                capture_output=True, text=True)
+        return (time.perf_counter() - began) * 1000, result.returncode == 0
+
+    def slow_record(self):
+        return self.machine.json(["daemon", "slow"])
+
+
+class Timings:
+    """Each measured call's milliseconds by (build, call), and how many failed."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.calls = collections.defaultdict(list)
+        self.failed = collections.Counter()
+
+    def add(self, daemon, call, millis, succeeded):
+        with self.lock:
+            self.calls[(daemon.name, call)].append(millis)
+            if not succeeded:
+                self.failed[(daemon.name, call)] += 1
+
+    def names(self):
+        """The calls measured, in order."""
+        return sorted({call for _, call in self.calls})
+
+
+def machine_load(options, group, sandbox):
+    """Start the busy loops, writers and memory the options ask for."""
+    python = sys.executable
+    for _ in range(options.cpu):
+        group.popen([python, "-c", CPU_LOOP], stdin=subprocess.DEVNULL)
+    for number in range(options.io):
+        target = sandbox / f"io-{number}"
+        group.popen([python, "-c", IO_WRITE, str(target), str(IO_CHUNK), str(IO_FILE_CHUNKS)],
+                    stdin=subprocess.DEVNULL)
+    if options.memory:
+        group.popen([python, "-c", MEMORY_HOLD, str(options.memory)], stdin=subprocess.DEVNULL)
+
+
+def subscribers(daemon, count):
+    for _ in range(count):
+        daemon.group.popen([str(daemon.machine.shoal), "log", "--follow"],
+                           env=daemon.machine.env, cwd=daemon.machine.home,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+
+
+def hook_event(name, workspace, call):
+    """The hook event a Claude Code agent's `name` hook reads for `call`."""
+    return json.dumps({"hook_event_name": name, "tool_name": "Bash",
+                       "tool_use_id": call, "tool_input": {"command": "true"},
+                       "session_id": "profile-load", "cwd": workspace["path"]})
+
+
+def simulate_agent(daemon, workspace, rate, until, timings):
+    """Send the hook calls of one tool call `rate` times a second until `until`."""
+    env = daemon.agent_env(workspace)
+    period, calls = 1 / rate, 0
+    while (now := time.monotonic()) < until:
+        calls += 1
+        for name, args, event in HOOK_CALLS:
+            stdin = hook_event(event, workspace, f"call-{calls}") if event else None
+            millis, succeeded = daemon.timed(args, env=env, stdin=stdin, cwd=workspace["path"])
+            timings.add(daemon, f"hook {name}", millis, succeeded)
+        time.sleep(max(0.0, period - (time.monotonic() - now)))
+
+
+def measure_commands(daemons, commands, until, timings):
+    """Time each command in turn on each of `daemons` until `until`."""
+    while time.monotonic() < until:
+        for command in commands:
+            for daemon in daemons:
+                millis, succeeded = daemon.timed(shlex.split(command))
+                timings.add(daemon, command, millis, succeeded)
+
+
+def load_daemon(daemon, options, until, timings):
+    """Start the daemon's subscribers and agent threads."""
+    subscribers(daemon, options.subscribers)
+    threads = [threading.Thread(target=simulate_agent, daemon=True,
+                                args=(daemon, workspace, options.rate, until, timings))
+               for workspace in daemon.workspaces]
+    for thread in threads:
+        thread.start()
+    return threads
+
+
+def where_time_went(record):
+    """The milliseconds the slow units of `record` spent per kind, and their count."""
+    kinds = collections.Counter()
+    for unit in record:
+        for time_of_kind in unit["kinds"]:
+            kinds[time_of_kind["kind"]] += time_of_kind["ms"]
+    return kinds, len(record)
+
+
+COLUMNS = [f"p{percent}" for percent in PERCENTILES] + ["max"]
+
+
+def report(timings, build):
+    """The percentiles of each call `build` made."""
+    print(f"{'call':<32} {'runs':>6} {'failed':>6}" + "".join(f"{column:>9}" for column in COLUMNS))
+    for call in timings.names():
+        values = timings.calls.get((build, call))
+        if not values:
+            continue
+        row = summary(values)
+        print(f"{call:<32} {len(values):>6} {timings.failed[(build, call)]:>6}"
+              + "".join(f"{row[column]:>9.1f}" for column in COLUMNS))
+
+
+def report_slow(daemon, record):
+    kinds, count = where_time_went(record)
+    print(f"\nslow units of {daemon.name}: {count}")
+    for kind, millis in kinds.most_common():
+        print(f"  {kind:<12} {millis:>10.1f} ms")
+
+
+def run(options, sandbox, group, builds, daemons):
+    """Load the machine and the daemon of each of `builds`, (name, shoal)
+    pairs, which go into `daemons`, then measure and report."""
+    with contextlib.ExitStack() as running:
+        for name, shoal in builds:
+            daemon = Daemon(name, sandbox, shoal, group)
+            daemons.append(daemon)
+            running.enter_context(daemon.running())
+            daemon.prepare(options.agents)
+        machine_load(options, group, sandbox)
+        until = time.monotonic() + options.duration
+        timings = Timings()
+        threads = [thread for daemon in daemons
+                   for thread in load_daemon(daemon, options, until, timings)]
+        measure_commands(daemons, options.command or DEFAULT_COMMANDS, until, timings)
+        for thread in threads:
+            thread.join()
+        records = [(daemon, daemon.slow_record()) for daemon in daemons]
+    report(timings, daemons[0].name)
+    for daemon, record in records:
+        report_slow(daemon, record)
+
+
+def parser():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--duration", type=float, default=30,
+                        help="seconds to measure under load (default 30)")
+    parser.add_argument("--command", action="append", metavar="ARGS",
+                        help="shoal arguments to time; repeatable "
+                             f"(default: {', '.join(DEFAULT_COMMANDS)})")
+    parser.add_argument("--cpu", type=int, default=0, metavar="N", help="busy processes")
+    parser.add_argument("--io", type=int, default=0, metavar="N",
+                        help="processes that write and fsync in the sandbox")
+    parser.add_argument("--memory", type=size, default=0, metavar="SIZE",
+                        help="memory to hold, such as 2G")
+    parser.add_argument("--agents", type=int, default=0, metavar="N",
+                        help="workspaces whose simulated agent sends hook calls")
+    parser.add_argument("--rate", type=float, default=1.0, metavar="HZ",
+                        help="tool calls a second each agent's hooks report (default 1)")
+    parser.add_argument("--subscribers", type=int, default=0, metavar="N",
+                        help="live subscriptions, as shoal log --follow holds")
+    parser.add_argument("--keep", action="store_true",
+                        help="keep the temporary homes, states and daemon logs")
+    return parser
+
+
+def main():
+    arguments = parser()
+    options = arguments.parse_args()
+    if options.duration <= 0 or options.rate <= 0:
+        arguments.error("--duration and --rate must be positive")
+    builds = [("local", build("profiling"))]
+    sandbox = Path(tempfile.mkdtemp(prefix="shoal-load-")).resolve()
+    group, daemons = Group(), []
+    try:
+        run(options, sandbox, group, builds, daemons)
+    finally:
+        group.stop()
+        if options.keep:
+            for daemon in daemons:
+                print(f"kept {daemon.machine.kept()}")
+        else:
+            for daemon in daemons:
+                daemon.machine.remove()
+            shutil.rmtree(sandbox, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

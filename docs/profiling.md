@@ -1,7 +1,8 @@
 # Profiling
 
 This file covers the contributor tools that measure where Shoal and its tests
-spend time. The user documentation leaves them out.
+spend time, alone and under load. The user documentation leaves the tools
+out.
 
 ## Commands
 
@@ -25,6 +26,35 @@ request names the call, then the request, such as `serve space_log`.
 A line for work a daemon does as part of a request or an answer names that
 line's kind and subject after `within`, such as `directory within request
 list_spaces`. The daemon's own work, such as its reports, names none.
+
+## Under load
+
+`python3 scripts/profile_load.py` measures latency under load, which one timed
+run cannot show. It builds the `profiling` profile and starts a foreground
+daemon in a temporary home, as `profile_shoal.py` does, so it never touches
+your own daemon. `--help` shows its options.
+
+It loads the machine with processes of its own: `--cpu N` busy loops, `--io N`
+writers that write and fsync in the sandbox, and `--memory SIZE` held. It loads
+the daemon too: `--agents N` workspaces, each with a simulated agent that sends
+the hook calls of a Claude Code tool call `--rate` times a second, and
+`--subscribers N` live subscriptions. Every process it starts sits in one
+process group, which it stops as it ends, and `--duration` bounds the run.
+
+Meanwhile it times the commands `--command` names, `list` and `status` by
+default, and each hook call. It reports the p50, p95, p99 and max of each.
+It then reads the daemon's slow record and sums where the slow units' time
+went per kind.
+
+CI does not run the tool.
+
+## The slow record
+
+Every daemon keeps its last slow units of work in memory, whether or not
+`SHOAL_PROFILE` is set, and logs each. `shoal daemon slow` lists them with
+where their time went, which shows what made a slow moment in real use slow.
+[The slow record](design/daemon.md#slow-record) says what a unit is and what
+it tallies.
 
 ## Tests
 
