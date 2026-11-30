@@ -491,3 +491,27 @@ async fn a_done_workspace_in_the_middle_of_a_stack_keeps_it_one_stack() {
     assert!(check(&fixture).await.is_empty());
     assert!(reported(&queued, &older).is_empty());
 }
+
+#[tokio::test]
+async fn a_renamed_branch_hears_of_its_conflict_again_under_its_new_name() {
+    let Pair {
+        fixture,
+        queued,
+        older,
+        younger,
+    } = pair(ON).await;
+    change(&older, "tracked", "older\n");
+    change(&younger, "tracked", "younger\n");
+    check(&fixture).await;
+    reported(&queued, &older);
+    reported(&queued, &younger);
+
+    let selector = SpaceSelector::id(&younger.id);
+    (fixture.spaces)
+        .rename_branch(&*fixture, &selector, "renamed", None)
+        .await
+        .unwrap();
+    check(&fixture).await;
+    assert_eq!(reported(&queued, &younger).len(), 1);
+    assert!(reported(&queued, &older).is_empty());
+}

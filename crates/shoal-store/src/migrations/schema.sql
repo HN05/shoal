@@ -1271,6 +1271,7 @@ CREATE TABLE conflicts_between_spaces (
     other_id TEXT NOT NULL,
     head TEXT NOT NULL,
     other_head TEXT NOT NULL,
+    branch TEXT NOT NULL,
     sensitive TEXT NOT NULL,
     PRIMARY KEY(workspace_id, other_id)
 );

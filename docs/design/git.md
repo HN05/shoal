@@ -266,10 +266,13 @@ in a worktree. No worktree's attributes or merge drivers apply there, so a
 background check writes nothing into a workspace.
 
 The store keeps what each pair's last check covered, by this machine's
-workspace and the other: both heads and a digest of the sensitive patterns. A
-pair is therefore checked, and reported, once per pair of heads, and again
-when the repository lists other sensitive files. A pass forgets the pairs
-whose side is done, removed or merged.
+workspace and the other: both heads, the branch the report went under and a
+digest of the sensitive patterns. A pair is therefore checked, and reported,
+once per pair of heads. It is reported again when the repository lists other
+sensitive files, or when the branch is renamed, since its update waits under
+the branch's name.
+
+A pass forgets the pairs whose side is done, removed or merged.
 
 A conflict goes to each side's agent as [links](links.md#merge-conflicts)
 says. The workspace started later stacks on the other, or stops until the

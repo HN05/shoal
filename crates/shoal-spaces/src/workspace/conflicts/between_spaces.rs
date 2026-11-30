@@ -106,11 +106,13 @@ struct Pass {
 }
 
 impl Pass {
-    /// Whether the last check of `pair` covered its heads, with the same
-    /// `sensitive` patterns.
+    /// Whether the last check of `pair` covered it as it is now: its heads,
+    /// the branch it reported under and the `sensitive` patterns.
     fn covers(&self, pair: &Pair<'_>, sensitive: &Sensitive) -> bool {
         (self.covered.get(&pair_ids(pair))).is_some_and(|check| {
-            check.heads == pair_heads(pair) && check.sensitive == sensitive.digest
+            check.heads == pair_heads(pair)
+                && check.branch == pair.side.workspace.branch.branch
+                && check.sensitive == sensitive.digest
         })
     }
 
@@ -272,6 +274,7 @@ impl Spaces {
     async fn record_pair(&self, pair: &Pair<'_>, sensitive: &Sensitive) -> Result<()> {
         let check = reported::Check {
             heads: pair_heads(pair),
+            branch: pair.side.workspace.branch.branch.clone(),
             sensitive: sensitive.digest.clone(),
         };
         let (id, other) = pair_ids(pair);
