@@ -286,18 +286,20 @@ pub fn parent(db: &Connection, child: &SpaceId, parent: &SpaceId) -> Result<()> 
 /// Record a move of the space `space` to a file, which takes only that
 /// space, in its first phase.
 pub fn moving(db: &Connection, space: &SpaceId) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_moves(space_id,destination,destination_kind,ticket,carrying,unsaved,
-                phase,created_at)
-            VALUES (?1,'{\"path\":\"/moving.shoal\"}','file','ticket','\"subtree\"','\"all\"',
-                'packing',0)",
-        [space],
-    )?;
-    db.execute(
-        "INSERT INTO moving_spaces(space_id,move_id) VALUES (?1,?1)",
-        [space],
-    )?;
-    Ok(())
+    in_savepoint(db, || {
+        db.execute(
+            "INSERT INTO space_moves(space_id,destination,destination_kind,ticket,carrying,
+                    unsaved,phase,created_at)
+                VALUES (?1,'{\"path\":\"/moving.shoal\"}','file','ticket','\"subtree\"',
+                    '\"all\"','packing',0)",
+            [space],
+        )?;
+        db.execute(
+            "INSERT INTO moving_spaces(space_id,move_id) VALUES (?1,?1)",
+            [space],
+        )?;
+        Ok(())
+    })
 }
 
 /// Record the pending approval request `key` of the space `space` for
