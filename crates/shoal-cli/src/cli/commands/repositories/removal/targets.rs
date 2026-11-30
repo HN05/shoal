@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 use shoal_client::output::repositories::RepositoryElsewhere;
 use shoal_protocol::{
-    hub::{Member, directory::HubView},
+    hub::{MachineSelector, Member, directory::HubView},
     model::Repository,
     repository::url_key,
 };
@@ -14,17 +14,22 @@ pub(in crate::cli::commands::repositories) enum Machines {
     /// Wherever the repository is registered: here, else the one other
     /// machine that registers it.
     Found,
-    Named(Vec<String>),
+    Named(Vec<MachineSelector>),
     All,
 }
 
 impl Machines {
-    pub fn of(named: Vec<String>, all: bool) -> Self {
+    pub fn of(named: Vec<MachineSelector>, all: bool) -> Self {
         match (all, named.is_empty()) {
             (true, _) => Self::All,
             (false, true) => Self::Found,
             (false, false) => Self::Named(named),
         }
+    }
+
+    /// Whether it names only this machine, which needs no hub.
+    pub fn only_this(&self) -> bool {
+        matches!(self, Self::Named(named) if named.iter().all(|machine| *machine == MachineSelector::This))
     }
 }
 
@@ -109,23 +114,25 @@ fn found(here: Option<&Repository>, selected: &[&RepositoryElsewhere]) -> Result
 /// The repository `named` names on the joined machine `machine` names:
 /// its registration of that name, else of one of `origins`.
 fn on_machine(
-    machine: &str,
+    machine: &MachineSelector,
     named: &str,
     registered: &Registered,
     origins: &[&str],
 ) -> Result<Target> {
+    let MachineSelector::Named(machine) = machine else {
+        return here(named, registered);
+    };
     let Some(view) = registered.view else {
-        bail!("this machine joined no hub, so its repositories are here; leave out --machine");
+        bail!(
+            "this machine joined no hub, so its repositories are here; pass --machine without a value"
+        );
     };
     let member = view
         .directory
         .named_machine(machine)
         .map_err(anyhow::Error::msg)?;
     if member.id == view.machine {
-        return match registered.here {
-            Some(here) => Ok(Target::Here(here.clone())),
-            None => bail!("this machine registers no repository {named}; shoal repo ls lists them"),
-        };
+        return here(named, registered);
     }
     match of_machine(member, named, registered.elsewhere, origins)? {
         Some(other) => Ok(Target::Elsewhere(other)),
@@ -214,6 +221,13 @@ fn same_machine(a: &Target, b: &Target) -> bool {
         (Target::Here(_), Target::Here(_)) => true,
         (Target::Elsewhere(a), Target::Elsewhere(b)) => a.machine_id == b.machine_id,
         _ => false,
+    }
+}
+
+fn here(named: &str, registered: &Registered) -> Result<Target> {
+    match registered.here {
+        Some(here) => Ok(Target::Here(here.clone())),
+        None => bail!("this machine registers no repository {named}; shoal repo ls lists them"),
     }
 }
 

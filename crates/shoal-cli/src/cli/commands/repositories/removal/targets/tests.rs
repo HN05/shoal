@@ -2,6 +2,10 @@ use serde_json::json;
 
 use super::*;
 
+fn named(machine: &str) -> MachineSelector {
+    MachineSelector::Named(machine.into())
+}
+
 /// A machine `id`, named as its ID, online unless `offline`.
 fn member(id: &str, offline: bool) -> serde_json::Value {
     json!({
@@ -113,7 +117,7 @@ fn every_machine_takes_its_registration_of_the_name_or_else_of_the_origin() {
         places(resolve("web", &found, &Machines::All)),
         ["here", "desk:d-web", "laptop:l-site"]
     );
-    let named = Machines::Named(vec!["laptop".into(), "here".into(), "laptop".into()]);
+    let named = Machines::Named(vec![named("laptop"), named("here"), named("laptop")]);
     assert_eq!(
         places(resolve("web", &found, &named)),
         ["laptop:l-site", "here"]
@@ -124,7 +128,7 @@ fn every_machine_takes_its_registration_of_the_name_or_else_of_the_origin() {
 fn a_named_machine_without_it_is_refused() {
     let (elsewhere, view) = (elsewhere(), view(&[]));
     let found = registered(None, &elsewhere, &view);
-    let named = Machines::Named(vec!["laptop".into()]);
+    let named = Machines::Named(vec![named("laptop")]);
     let error = resolve("api", &found, &named).unwrap_err().to_string();
     assert!(
         error.contains("machine laptop registers no repository api"),
@@ -146,5 +150,24 @@ fn an_offline_machine_it_would_act_on_refuses_the_removal_naming_it() {
     assert_eq!(
         places(resolve("api", &found, &Machines::All)),
         ["desk:d-api"]
+    );
+}
+
+#[test]
+fn this_machine_takes_its_own_registration_without_a_hub() {
+    let web = local("web");
+    let this = Machines::Named(vec![MachineSelector::This]);
+    assert!(this.only_this());
+    let alone = |here| Registered {
+        here,
+        here_origin: None,
+        elsewhere: &[],
+        view: None,
+    };
+    assert_eq!(places(resolve("web", &alone(Some(&web)), &this)), ["here"]);
+    let error = resolve("web", &alone(None), &this).unwrap_err().to_string();
+    assert!(
+        error.contains("this machine registers no repository web"),
+        "{error}"
     );
 }

@@ -213,9 +213,15 @@ pub struct RepoRmArgs {
     /// checkout or workspace, else a picker.
     pub repository: Option<String>,
     /// Remove it on the joined machine MACHINE names, by the number, name or ID shoal hub
-    /// ls shows; repeatable.
-    #[arg(long, value_name = "MACHINE", conflicts_with = "all")]
-    pub machine: Vec<String>,
+    /// ls shows; without a value, this machine. Repeatable.
+    #[arg(
+        long,
+        value_name = "MACHINE",
+        num_args = 0..=1,
+        default_missing_value = "",
+        conflicts_with = "all"
+    )]
+    pub machine: Vec<shoal_protocol::hub::MachineSelector>,
     /// Remove it on every joined machine that registers it.
     #[arg(short = 'A', long)]
     pub all: bool,

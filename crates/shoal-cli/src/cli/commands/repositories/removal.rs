@@ -1,6 +1,7 @@
 //! `shoal repo rm`, here or on other joined machines.
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_client::output::repositories::{RemovedRepository, RepositoryElsewhere};
+use shoal_protocol::hub::MachineSelector;
 
 use super::elsewhere;
 use crate::{
@@ -58,10 +59,11 @@ async fn targets(ctx: &Context, named: Option<String>, machines: Machines) -> Re
     if let (Some(local), Machines::Found) = (local, machines) {
         return Ok(vec![Target::Here(local.clone())]);
     }
-    // Where it names machines, a removal that could not ask the hub would
-    // act on fewer than it names.
+    // Where it names other machines, a removal that could not ask the hub
+    // would act on fewer than it names.
     let (elsewhere, view) = match machines {
         Machines::Found => elsewhere::registered_or_left_out(ctx).await,
+        named if named.only_this() => (Vec::new(), None),
         Machines::Named(_) | Machines::All => elsewhere::registered(ctx).await?,
     };
     let registered = Registered {
@@ -176,7 +178,7 @@ async fn picked(here: &[Repository], other: RepositoryElsewhere, machines: Machi
     let origin = other.registered.repository.origin.as_deref();
     let local = of_origin(here, origin).await;
     let machines = match machines {
-        Machines::Found => Machines::Named(vec![other.machine_id.clone()]),
+        Machines::Found => Machines::Named(vec![MachineSelector::Named(other.machine_id.clone())]),
         named => named,
     };
     Named {

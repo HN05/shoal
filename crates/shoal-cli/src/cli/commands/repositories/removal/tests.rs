@@ -15,7 +15,9 @@ async fn a_picked_registration_acts_on_its_machine_alone_unless_others_are_named
     let found = picked(&[], desks(), Machines::Found).await;
     assert_eq!(found.named, "r-desk");
     assert!(found.local.is_none());
-    assert!(matches!(found.machines, Machines::Named(named) if named == ["m-desk"]));
+    assert!(
+        matches!(found.machines, Machines::Named(named) if named == [MachineSelector::Named("m-desk".into())])
+    );
     let all = picked(&[], desks(), Machines::All).await;
     assert!(matches!(all.machines, Machines::All));
 }
