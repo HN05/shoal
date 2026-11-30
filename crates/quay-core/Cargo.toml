@@ -1,0 +1,19 @@
+[package]
+name = "quay-core"
+version = "0.1.0"
+description = "Quay's model, its messages and update, and the view model of each screen"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+shoal-ids.workspace = true
+shoal-protocol.workspace = true
+
+[dev-dependencies]
+shoal-protocol = { workspace = true, features = ["test-support"] }

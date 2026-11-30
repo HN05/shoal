@@ -7,6 +7,9 @@
 [agent-sessions]
 dependencies = []
 
+[quay-core]
+dependencies = ["shoal-ids", "shoal-protocol"]
+
 [shoal]
 dependencies = ["shoal-cli", "shoal-daemon"]
 dev-dependencies = [
