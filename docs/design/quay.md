@@ -118,12 +118,17 @@ Every client renders from its in-memory model. Input reaches the screen
 within one frame.
 
 A write shows in the model at once, as pending: a message in the timeline, a
-decision on its request, a new name, a new thread in the sidebar. A
-subscription confirms it once the change arrives, such as the user's post in
-the thread or the space a start created. When the daemon refuses it, the
-write rolls back with the daemon's reason, and what the user typed returns to
-the composer it came from. On a healthy link, a confirmation arrives within
-a few hundred milliseconds.
+decision on its request, a new name, a new thread in the sidebar. It is
+confirmed once the daemon accepts it and a subscription brings its change,
+such as the user's post in the thread or the space a start created. Neither
+confirms alone: a change can arrive before the daemon refuses the write. A
+message to an agent is confirmed on acceptance, since the agent can read its
+alert before any subscription reports it. A later rename of a space replaces
+a pending one.
+
+When the daemon refuses a write, it rolls back with the daemon's reason, and
+what the user typed returns to the composer it came from. On a healthy link,
+a confirmation arrives within a few hundred milliseconds.
 
 ### Replicas
 

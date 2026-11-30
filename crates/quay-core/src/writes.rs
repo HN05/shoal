@@ -1,7 +1,7 @@
-//! Writes the user made that no subscription has confirmed yet. Each shows
-//! in the view models at once as pending. It is confirmed once its change
-//! arrives through a subscription, or rolled back with the daemon's reason
-//! when the daemon refuses it.
+//! Writes the user made that are not yet confirmed. Each shows in the view
+//! models at once as pending. It is confirmed once the daemon accepts it and
+//! its change arrives through a subscription, or rolled back with the
+//! daemon's reason when the daemon refuses it.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::Sender, approvals::DecisionStatus, item_numbers::ItemNumber, space_names::SpaceName,
@@ -65,13 +65,18 @@ pub struct Pending {
     pub issued_at: UnixTime,
     /// Set once the daemon accepted the write.
     pub accepted: Option<Accepted>,
-    /// The newest post or alert the replica held when the write was issued,
-    /// which the confirming one comes after.
+    /// The newest post of the thread an answer goes to when it was issued.
     baseline: i64,
 }
 
 impl Pending {
+    /// Whether the daemon accepted the write and the replica shows its
+    /// change. A change can arrive before a refusal, as when another client
+    /// resolves the thread an answer goes to, so neither confirms alone.
     fn confirmed(&self, replica: &Replica) -> bool {
+        let Some(accepted) = &self.accepted else {
+            return false;
+        };
         match &self.write {
             Write::Answer { thread, text } => {
                 let Some(thread) = replica.thread(*thread) else {
@@ -87,31 +92,39 @@ impl Pending {
             Write::Decide { approval, .. } => !replica.approvals().any(|request| {
                 request.number == *approval && request.status == DecisionStatus::Pending
             }),
-            Write::Message { space, text } => replica.alerts().any(|alert| {
-                alert.seq > self.baseline
-                    && alert.sender == Sender::User
-                    && alert.recipient.as_ref().is_some_and(|to| to.id == *space)
-                    && alert.message == *text
-            }),
+            // Its alert lasts only until the agent reads it, which can come
+            // before any subscription reports it.
+            Write::Message { .. } => true,
             Write::Rename { space, name } => replica
                 .space(space)
                 .is_some_and(|record| record.space.name == *name),
-            Write::Start(_) => (self.accepted.as_ref())
-                .and_then(|accepted| accepted.created.as_ref())
-                .is_some_and(|created| replica.space(created).is_some()),
+            Write::Start(_) => {
+                (accepted.created.as_ref()).is_some_and(|created| replica.space(created).is_some())
+            }
         }
     }
 }
 
-/// The newest post or alert in `replica` that a confirmation of `write`
-/// must come after.
+impl Write {
+    /// Whether this write replaces `earlier`, whose change no subscription
+    /// shows once this one lands, as a later rename of the same space
+    /// does.
+    fn supersedes(&self, earlier: &Write) -> bool {
+        match (self, earlier) {
+            (Write::Rename { space, .. }, Write::Rename { space: renamed, .. }) => space == renamed,
+            _ => false,
+        }
+    }
+}
+
+/// The newest post of the thread an answer goes to, which the confirming
+/// post comes after.
 fn baseline(write: &Write, replica: &Replica) -> i64 {
     match write {
         Write::Answer { thread, .. } => (replica.thread(*thread))
             .and_then(|thread| thread.posts.iter().map(|post| post.id).max())
             .unwrap_or(0),
-        Write::Message { .. } => replica.alerts().map(|alert| alert.seq).max().unwrap_or(0),
-        Write::Decide { .. } | Write::Rename { .. } | Write::Start(_) => 0,
+        Write::Decide { .. } | Write::Message { .. } | Write::Rename { .. } | Write::Start(_) => 0,
     }
 }
 
@@ -123,8 +136,11 @@ pub struct Writes {
 }
 
 impl Writes {
-    /// Record `write` as pending from `at`, against what `replica` holds.
+    /// Record `write` as pending from `at`, against what `replica` holds,
+    /// in place of the pending writes it supersedes.
     pub fn issue(&mut self, write: Write, replica: &Replica, at: UnixTime) -> WriteId {
+        self.pending
+            .retain(|pending| !write.supersedes(&pending.write));
         self.next += 1;
         let id = WriteId(self.next);
         self.pending.push(Pending {

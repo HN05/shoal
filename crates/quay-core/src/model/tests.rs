@@ -48,7 +48,7 @@ fn a_new_model_subscribes_to_every_topic() {
 }
 
 #[test]
-fn a_message_shows_pending_until_its_alert_arrives() {
+fn a_message_shows_pending_until_the_daemon_accepts_it() {
     let target = workspace("w1", 1, "fix", 0);
     let mut model = model_with(vec![space(target.clone())]);
     model.update(Msg::SelectSpace(target.space.id.clone()));
@@ -60,8 +60,11 @@ fn a_message_shows_pending_until_its_alert_arrives() {
     };
     assert_eq!(written(&effects), [expected]);
     assert!(!model.ui.composers.contains_key(&target.space.id));
-    assert_eq!(model.writes.pending().count(), 1);
     model.update(changed(Record::Alert(message(1, &target, "hello", NOW))));
+    assert_eq!(model.writes.pending().count(), 1);
+    let id = model.writes.pending().next().unwrap().id;
+    let accepted = Accepted::default();
+    model.update(Msg::WriteAccepted { id, accepted });
     assert_eq!(model.writes.pending().count(), 0);
 }
 
