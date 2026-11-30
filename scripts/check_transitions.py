@@ -84,11 +84,27 @@ def depth_zero_pieces(text):
     yield text[start:], start
 
 
+def clause_end(code, start):
+    """The offset in the [`executable`] *code* where the clause at *start*
+    ends: at the first [`SET_END`] outside parentheses, such as a
+    subquery's, or at a parenthesis that closes one opened before it."""
+    depth = 0
+    for match in re.finditer(r"[()]|" + SET_END.pattern, code[start:], re.IGNORECASE):
+        if match.group(0) == "(":
+            depth += 1
+        elif match.group(0) == ")":
+            depth -= 1
+            if depth < 0:
+                return start + match.start()
+        elif depth == 0:
+            return start + match.start()
+    return len(code)
+
+
 def assigned(code, start):
     """(column, offset) of each column the `SET` clause at *start* of the
     [`executable`] *code* assigns."""
-    end = SET_END.search(code, start)
-    clause = code[start:end.start() if end else len(code)]
+    clause = code[start:clause_end(code, start)]
     for piece, at in depth_zero_pieces(clause):
         target = re.match(r"\s*(?:(\w+)|\(([\w\s,]*)\))\s*=(?!=)", piece)
         if not target:

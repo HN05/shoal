@@ -52,6 +52,15 @@ class CheckTransitionsTests(unittest.TestCase):
                                         ("crates/jobs/tests/rows.sql", 3, "jobs.state"),
                                         ("crates/jobs/tests/rows.sql", 4, "jobs.state")])
 
+    def test_a_set_after_a_subquery_is_refused(self):
+        self.write("crates/jobs/src/store.rs",
+                   'const A: &str = "UPDATE jobs SET seen=(SELECT max(seen) FROM jobs '
+                   'WHERE id=?1), state=?2";\n'
+                   'const B: &str = "INSERT INTO jobs(id) SELECT id FROM s WHERE true '
+                   'ON CONFLICT(id) DO UPDATE SET seen=(SELECT 1 FROM s), state=?1";\n')
+        self.assertEqual(self.found(), [("crates/jobs/src/store.rs", 1, "jobs.state"),
+                                        ("crates/jobs/src/store.rs", 2, "jobs.state")])
+
     def test_inserts_reads_and_sets_of_other_columns_are_accepted(self):
         self.write("crates/jobs/src/store.rs",
                    'const A: &str = "INSERT INTO jobs(id,state) VALUES (?1,?2)";\n'
