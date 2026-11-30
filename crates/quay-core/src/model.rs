@@ -15,7 +15,7 @@ use crate::{
     writes::Writes,
 };
 pub(crate) use composing::start_of;
-pub(crate) use ui::{Draft, Selection, Ui};
+pub(crate) use ui::{Draft, Load, Selection, Ui};
 
 /// How a client runs the core.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -66,6 +66,18 @@ impl Model {
             Msg::Tick(now) => self.tick(now),
             Msg::WriteAccepted { id, accepted } => self.accept_write(id, accepted),
             Msg::WriteRefused { id, reason } => self.refuse_write(id, reason),
+            Msg::DiffLoaded { space, result } => {
+                self.ui.loads.diffs.finish(space, result);
+                Vec::new()
+            }
+            Msg::FilesLoaded { space, result } => {
+                self.ui.loads.files.finish(space, result);
+                Vec::new()
+            }
+            Msg::DemosLoaded { space, result } => {
+                self.ui.loads.demos.finish(space, result);
+                Vec::new()
+            }
             Msg::SettingsLoaded(settings) => self.load_settings(settings),
             Msg::SelectSpace(space) => self.select_space(space),
             Msg::ToggleProject(project) => {
@@ -100,7 +112,24 @@ impl Model {
             Msg::SubmitAnswer(thread) => self.submit_answer(thread),
             Msg::Decide { approval, approve } => self.decide(approval, approve),
             Msg::Rename { space, name } => self.rename(space, name),
+            Msg::OpenPanel(tab) => self.open_panel(tab),
+            Msg::ClosePanel => {
+                self.ui.close_panel();
+                Vec::new()
+            }
+            Msg::ReloadPanel => self.load_panel(),
+            Msg::ToggleDrawer => self.toggle_drawer(),
+            Msg::OpenTerminal(target) => self.open_terminal(target),
+            Msg::OpenSettings => {
+                self.ui.open_settings();
+                Vec::new()
+            }
+            Msg::CloseSettings => {
+                self.ui.close_settings();
+                Vec::new()
+            }
             Msg::ChangeSetting(change) => self.change_setting(change),
+            Msg::OpenUrl(url) => self.open_url(url),
             Msg::DismissNotice(id) => {
                 self.ui.dismiss_notice(id);
                 Vec::new()

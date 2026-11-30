@@ -2,10 +2,12 @@
 //! the user does.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    item_numbers::ItemNumber, model::SpaceKind, subscriptions::Update, time::UnixTime,
+    demos::Running, files::AttachedFile, item_numbers::ItemNumber, model::SpaceKind,
+    subscriptions::Update, time::UnixTime,
 };
 
 use crate::{
+    effects::TerminalTarget,
     replica::Source,
     settings::{Change, Settings},
     writes::{Accepted, WriteId},
@@ -34,6 +36,18 @@ pub enum Msg {
     WriteRefused {
         id: WriteId,
         reason: String,
+    },
+    DiffLoaded {
+        space: SpaceId,
+        result: Result<String, String>,
+    },
+    FilesLoaded {
+        space: SpaceId,
+        result: Result<Vec<AttachedFile>, String>,
+    },
+    DemosLoaded {
+        space: SpaceId,
+        result: Result<Vec<Running>, String>,
     },
     /// The settings the shell stored.
     SettingsLoaded(Settings),
@@ -64,7 +78,16 @@ pub enum Msg {
         space: SpaceId,
         name: String,
     },
+    OpenPanel(PanelTab),
+    ClosePanel,
+    /// Read what the open panel shows again.
+    ReloadPanel,
+    ToggleDrawer,
+    OpenTerminal(TerminalTarget),
+    OpenSettings,
+    CloseSettings,
     ChangeSetting(Change),
+    OpenUrl(String),
     DismissNotice(u64),
 }
 
@@ -74,4 +97,26 @@ pub enum Msg {
 pub enum ProjectKey {
     Repository(RepositoryId),
     NoRepository,
+}
+
+/// A tab of the right panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelTab {
+    Diff,
+    Files,
+    Preview,
+    Pr,
+}
+
+impl PanelTab {
+    pub const ALL: [Self; 4] = [Self::Diff, Self::Files, Self::Preview, Self::Pr];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Diff => "Diff",
+            Self::Files => "Files",
+            Self::Preview => "Preview",
+            Self::Pr => "PR",
+        }
+    }
 }

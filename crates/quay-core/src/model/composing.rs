@@ -12,7 +12,7 @@ use crate::{
 impl Model {
     pub(super) fn select_space(&mut self, space: SpaceId) -> Vec<Effect> {
         self.ui.selection = Selection::Space(space);
-        Vec::new()
+        self.load_panel()
     }
 
     pub(super) fn submit_composer(&mut self) -> Vec<Effect> {

@@ -1,14 +1,75 @@
-//! The panels around the thread.
+//! The panels around the thread: the right panel, the terminal drawer and
+//! settings.
 use crate::{
-    effects::{Effect, ShellEffect},
+    effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
+    messages::PanelTab,
     settings::Change,
 };
 
 use super::Model;
 
 impl Model {
+    pub(super) fn open_panel(&mut self, tab: PanelTab) -> Vec<Effect> {
+        self.ui.panel = Some(tab);
+        self.load_panel()
+    }
+
+    /// Read what the open panel shows of the selected space.
+    pub(super) fn load_panel(&mut self) -> Vec<Effect> {
+        let (Some(tab), Some(space)) = (self.ui.panel, self.ui.selected_space().cloned()) else {
+            return Vec::new();
+        };
+        let has_worktree =
+            (self.replica.space(&space)).is_some_and(|record| record.space.worktree.is_some());
+        let effect = match tab {
+            PanelTab::Diff if has_worktree => {
+                self.ui.loads.diffs.start(space.clone());
+                DaemonEffect::LoadDiff { space }
+            }
+            PanelTab::Files => {
+                self.ui.loads.files.start(space.clone());
+                DaemonEffect::LoadFiles { space }
+            }
+            PanelTab::Preview if has_worktree => {
+                self.ui.loads.demos.start(space.clone());
+                DaemonEffect::LoadDemos { space }
+            }
+            PanelTab::Diff | PanelTab::Preview | PanelTab::Pr => return Vec::new(),
+        };
+        vec![Effect::Daemon(effect)]
+    }
+
+    pub(super) fn toggle_drawer(&mut self) -> Vec<Effect> {
+        self.ui.drawer.open = !self.ui.drawer.open;
+        if !self.ui.drawer.open {
+            return Vec::new();
+        }
+        let Some(space) = self.ui.selected_space().cloned() else {
+            return Vec::new();
+        };
+        let target = (self.ui.drawer.active.clone()).unwrap_or(TerminalTarget::Agent {
+            space: space.clone(),
+        });
+        self.ui.drawer.active = Some(target.clone());
+        self.ui.loads.demos.start(space.clone());
+        vec![
+            Effect::Daemon(DaemonEffect::LoadDemos { space }),
+            Effect::Shell(ShellEffect::OpenTerminal(target)),
+        ]
+    }
+
+    pub(super) fn open_terminal(&mut self, target: TerminalTarget) -> Vec<Effect> {
+        self.ui.drawer.open = true;
+        self.ui.drawer.active = Some(target.clone());
+        vec![Effect::Shell(ShellEffect::OpenTerminal(target))]
+    }
+
     pub(super) fn change_setting(&mut self, change: Change) -> Vec<Effect> {
         self.settings.apply(change);
         vec![Effect::Shell(ShellEffect::SaveSettings(self.settings))]
+    }
+
+    pub(super) fn open_url(&mut self, url: String) -> Vec<Effect> {
+        vec![Effect::Shell(ShellEffect::OpenUrl(url))]
     }
 }

@@ -1,5 +1,6 @@
 //! What [`crate::Model::update`] asks a runtime or the shell to do. Each
 //! result comes back as a [`crate::Msg`].
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::subscriptions::records::Topic;
 
 use crate::{
@@ -25,13 +26,34 @@ pub enum DaemonEffect {
     /// Send `write`, answering with `Msg::WriteAccepted` or
     /// `Msg::WriteRefused`.
     Write { id: WriteId, write: Write },
+    /// Read the diff of `space`'s workspace, answering with
+    /// `Msg::DiffLoaded`.
+    LoadDiff { space: SpaceId },
+    /// List the files attached to `space`, answering with
+    /// `Msg::FilesLoaded`.
+    LoadFiles { space: SpaceId },
+    /// List the demos running in `space`, answering with
+    /// `Msg::DemosLoaded`.
+    LoadDemos { space: SpaceId },
 }
 
 #[derive(Debug, Clone)]
 pub enum ShellEffect {
+    OpenUrl(String),
+    /// Show the terminal `target` in the terminal drawer.
+    OpenTerminal(TerminalTarget),
     /// Keep the settings for the next run.
     SaveSettings(Settings),
     /// Write the batch to the client's replica store, for a client without
     /// a daemon of its own.
     Store(Box<ReplicaBatch>),
+}
+
+/// A terminal the drawer shows.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TerminalTarget {
+    /// The terminal of `space`'s agent, attached as `shoal attach` does.
+    Agent { space: SpaceId },
+    /// The terminal demo `name` of `space`.
+    Demo { space: SpaceId, name: String },
 }

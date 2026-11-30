@@ -2,9 +2,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{item_numbers::ItemNumber, model::SpaceKind};
+use shoal_protocol::{
+    demos::Running, files::AttachedFile, item_numbers::ItemNumber, model::SpaceKind,
+};
 
-use crate::{messages::ProjectKey, writes::WriteId};
+use crate::{
+    effects::TerminalTarget,
+    messages::{PanelTab, ProjectKey},
+    writes::WriteId,
+};
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ui {
@@ -15,6 +21,10 @@ pub(crate) struct Ui {
     pub(crate) composers: BTreeMap<SpaceId, String>,
     /// The unsent answer to each question.
     pub(crate) answers: BTreeMap<ItemNumber, String>,
+    pub(crate) panel: Option<PanelTab>,
+    pub(crate) loads: Loads,
+    pub(crate) drawer: Drawer,
+    pub(crate) settings_open: bool,
     pub(crate) notices: Vec<Notice>,
     next_notice: u64,
 }
@@ -39,6 +49,55 @@ pub(crate) struct Draft {
     pub(crate) task: String,
 }
 
+/// What the right panel read of each space.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Loads {
+    pub(crate) diffs: Loaded<String>,
+    pub(crate) files: Loaded<Vec<AttachedFile>>,
+    pub(crate) demos: Loaded<Vec<Running>>,
+}
+
+/// What a panel read of each space, or is reading.
+#[derive(Debug, Clone)]
+pub(crate) struct Loaded<T>(BTreeMap<SpaceId, Load<T>>);
+
+impl<T> Default for Loaded<T> {
+    fn default() -> Self {
+        Self(BTreeMap::new())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Load<T> {
+    Loading,
+    Loaded(T),
+    Failed(String),
+}
+
+impl<T> Loaded<T> {
+    pub(crate) fn start(&mut self, space: SpaceId) {
+        self.0.insert(space, Load::Loading);
+    }
+
+    pub(crate) fn finish(&mut self, space: SpaceId, result: Result<T, String>) {
+        let load = match result {
+            Ok(value) => Load::Loaded(value),
+            Err(reason) => Load::Failed(reason),
+        };
+        self.0.insert(space, load);
+    }
+
+    pub(crate) fn get(&self, space: &SpaceId) -> Option<&Load<T>> {
+        self.0.get(space)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Drawer {
+    pub(crate) open: bool,
+    pub(crate) active: Option<TerminalTarget>,
+}
+
 /// Something the user should know that no screen shows, such as why the
 /// daemon refused a write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +108,13 @@ pub(crate) struct Notice {
 }
 
 impl Ui {
+    pub(crate) fn selected_space(&self) -> Option<&SpaceId> {
+        match &self.selection {
+            Selection::Space(space) => Some(space),
+            _ => None,
+        }
+    }
+
     pub(crate) fn toggle_project(&mut self, project: ProjectKey) {
         if !self.collapsed.remove(&project) {
             self.collapsed.insert(project);
@@ -110,6 +176,18 @@ impl Ui {
         if answer.trim().is_empty() {
             *answer = text;
         }
+    }
+
+    pub(crate) fn close_panel(&mut self) {
+        self.panel = None;
+    }
+
+    pub(crate) fn open_settings(&mut self) {
+        self.settings_open = true;
+    }
+
+    pub(crate) fn close_settings(&mut self) {
+        self.settings_open = false;
     }
 
     pub(crate) fn notify(&mut self, title: impl Into<String>, detail: impl Into<String>) {

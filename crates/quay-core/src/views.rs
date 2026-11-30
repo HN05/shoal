@@ -2,6 +2,9 @@
 //! filtered, grouped and formatted, with the actions it offers. A shell lays
 //! it out in its platform's conventions and sends each action's message
 //! back.
+pub mod drawer;
+pub mod panel;
+pub mod settings;
 pub mod sidebar;
 pub mod status;
 pub mod thread;
@@ -47,6 +50,12 @@ impl Action {
 pub struct Screen {
     pub sidebar: sidebar::Sidebar,
     pub main: Main,
+    /// The right panel, while it is open.
+    pub panel: Option<panel::Panel>,
+    /// The terminal drawer, while it is open.
+    pub drawer: Option<drawer::Drawer>,
+    /// Settings, while they are open.
+    pub settings: Option<settings::SettingsView>,
     pub notices: Vec<NoticeView>,
 }
 
@@ -71,6 +80,9 @@ impl Model {
         Screen {
             sidebar: sidebar::sidebar(self),
             main: main(self),
+            panel: panel::panel(self),
+            drawer: drawer::drawer(self),
+            settings: settings::settings(self),
             notices: notices(self),
         }
     }

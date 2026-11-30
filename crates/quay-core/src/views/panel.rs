@@ -1,0 +1,175 @@
+//! The right panel: the selected space's diff, attached files, previews and
+//! PRs.
+mod diff;
+mod links;
+
+pub use diff::{DiffFile, DiffLine, DiffView, Hunk, LineKind};
+pub use links::{Checks, PrCard};
+
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{
+    demos::{Kind, Running},
+    files::AttachedFile,
+};
+
+use super::{Action, Role};
+use crate::{Model, Msg, messages::PanelTab, model::Load, time::ago};
+
+#[derive(Debug, Clone)]
+pub struct Panel {
+    pub tabs: Vec<Tab>,
+    pub content: Content,
+    pub close: Action,
+    /// Reads the content again, for a tab that reads it.
+    pub reload: Option<Action>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Tab {
+    pub label: &'static str,
+    pub selected: bool,
+    pub open: Action,
+}
+
+#[derive(Debug, Clone)]
+pub enum Content {
+    Diff(Loadable<DiffView>),
+    Files(Loadable<Vec<FileRow>>),
+    Preview(Loadable<Vec<PreviewRow>>),
+    Pr(Vec<PrCard>),
+    /// The tab shows nothing for this space, for the reason given.
+    Unavailable(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Loadable<T> {
+    Loading,
+    Loaded(T),
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileRow {
+    pub name: String,
+    /// What the file is, when whoever attached it said.
+    pub title: Option<String>,
+    /// Such as `1.2 KB`.
+    pub size: String,
+    pub added: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct PreviewRow {
+    pub name: String,
+    pub kind: &'static str,
+    pub url: Option<String>,
+    /// Opens the preview; none for a demo without a page.
+    pub open: Option<Action>,
+}
+
+pub(crate) fn panel(model: &Model) -> Option<Panel> {
+    let tab = model.ui.panel?;
+    let tabs = (PanelTab::ALL.into_iter())
+        .map(|candidate| Tab {
+            label: candidate.label(),
+            selected: candidate == tab,
+            open: Action::new(candidate.label(), Msg::OpenPanel(candidate)),
+        })
+        .collect();
+    let reload = (tab != PanelTab::Pr).then(|| Action::new("Reload", Msg::ReloadPanel));
+    Some(Panel {
+        tabs,
+        content: content(model, tab),
+        close: Action::new("Close", Msg::ClosePanel),
+        reload,
+    })
+}
+
+fn content(model: &Model, tab: PanelTab) -> Content {
+    let Some(space) = model.ui.selected_space() else {
+        return Content::Unavailable("Select a thread".to_owned());
+    };
+    let has_worktree =
+        (model.replica.space(space)).is_some_and(|record| record.space.worktree.is_some());
+    let loads = &model.ui.loads;
+    match tab {
+        PanelTab::Diff if !has_worktree => Content::Unavailable("A chat has no diff".to_owned()),
+        PanelTab::Preview if !has_worktree => {
+            Content::Unavailable("A chat runs no demos".to_owned())
+        }
+        PanelTab::Diff => Content::Diff(loadable(loads.diffs.get(space), |text| diff::parse(text))),
+        PanelTab::Files => Content::Files(loadable(loads.files.get(space), |files| {
+            files.iter().map(|file| file_row(model, file)).collect()
+        })),
+        PanelTab::Preview => Content::Preview(loadable(loads.demos.get(space), |demos| {
+            demos.iter().filter_map(preview_row).collect()
+        })),
+        PanelTab::Pr => Content::Pr(links::prs(model, space)),
+    }
+}
+
+/// What `load` shows once `show` turns what it read into rows; a panel
+/// that has not started reading shows as loading.
+fn loadable<T, V>(load: Option<&Load<T>>, show: impl FnOnce(&T) -> V) -> Loadable<V> {
+    match load {
+        None | Some(Load::Loading) => Loadable::Loading,
+        Some(Load::Loaded(value)) => Loadable::Loaded(show(value)),
+        Some(Load::Failed(reason)) => Loadable::Failed(reason.clone()),
+    }
+}
+
+fn file_row(model: &Model, file: &AttachedFile) -> FileRow {
+    FileRow {
+        name: file.name.clone(),
+        title: file.title.clone(),
+        size: size(file.bytes),
+        added: ago(file.created_at, model.now),
+    }
+}
+
+/// `bytes` in the largest unit that keeps a whole number before the point.
+fn size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1000 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64 / 1000.0;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < UNITS.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
+}
+
+/// The preview of a running demo, unless it is a terminal, which the
+/// terminal drawer shows.
+fn preview_row(demo: &Running) -> Option<PreviewRow> {
+    let kind = match demo.kind {
+        Kind::Terminal => return None,
+        Kind::Server => "Server",
+        Kind::Web => "Web page",
+        Kind::Simulator => "Simulator",
+    };
+    let open =
+        (demo.url.clone()).map(|url| Action::with_role("Open", Msg::OpenUrl(url), Role::Primary));
+    Some(PreviewRow {
+        name: demo.launch.name.clone(),
+        kind,
+        url: demo.url.clone(),
+        open,
+    })
+}
+
+/// The terminal demos of `space`, for the terminal drawer.
+pub(crate) fn terminal_demos<'a>(model: &'a Model, space: &SpaceId) -> Vec<&'a Running> {
+    match model.ui.loads.demos.get(space) {
+        Some(Load::Loaded(demos)) => (demos.iter())
+            .filter(|demo| demo.kind == Kind::Terminal)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

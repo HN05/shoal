@@ -6,8 +6,9 @@ use shoal_protocol::{
 use super::{Config, Model, Selection};
 use crate::{
     Msg,
-    effects::{DaemonEffect, Effect, ShellEffect},
-    fixtures::{NOW, REPOSITORY, at, changed, message, model_with, space, workspace},
+    effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
+    fixtures::{NOW, REPOSITORY, at, changed, chat, message, model_with, space, workspace},
+    messages::PanelTab,
     replica::Source,
     settings::{Change, Theme},
     writes::{Accepted, Write},
@@ -230,6 +231,53 @@ fn losing_a_source_tells_the_user_once() {
             "the daemon stopped".to_owned()
         )]
     );
+}
+
+#[test]
+fn the_right_panel_reads_what_its_tab_shows_of_the_selected_space() {
+    let work = workspace("w1", 1, "fix", 0);
+    let talk = chat("c1", 2, 0);
+    let mut model = model_with(vec![space(work.clone()), space(talk.clone())]);
+    model.update(Msg::SelectSpace(work.space.id.clone()));
+    assert_eq!(
+        daemon(&model.update(Msg::OpenPanel(PanelTab::Diff))),
+        [DaemonEffect::LoadDiff {
+            space: work.space.id.clone()
+        }]
+    );
+    assert_eq!(
+        daemon(&model.update(Msg::OpenPanel(PanelTab::Files))),
+        [DaemonEffect::LoadFiles {
+            space: work.space.id.clone()
+        }]
+    );
+    assert!(model.update(Msg::OpenPanel(PanelTab::Pr)).is_empty());
+    model.update(Msg::OpenPanel(PanelTab::Diff));
+    // A chat has no diff to read.
+    assert!(
+        model
+            .update(Msg::SelectSpace(talk.space.id.clone()))
+            .is_empty()
+    );
+}
+
+#[test]
+fn opening_the_drawer_shows_the_agents_terminal() {
+    let work = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(work.clone())]);
+    model.update(Msg::SelectSpace(work.space.id.clone()));
+    let effects = model.update(Msg::ToggleDrawer);
+    let agent = TerminalTarget::Agent {
+        space: work.space.id.clone(),
+    };
+    assert!(
+        matches!(&effects[..], [
+            Effect::Daemon(DaemonEffect::LoadDemos { .. }),
+            Effect::Shell(ShellEffect::OpenTerminal(target)),
+        ] if *target == agent),
+        "{effects:?}"
+    );
+    assert!(model.update(Msg::ToggleDrawer).is_empty());
 }
 
 #[test]

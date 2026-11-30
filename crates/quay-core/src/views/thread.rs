@@ -22,6 +22,8 @@ use super::{
 };
 use crate::{
     Model, Msg,
+    effects::TerminalTarget,
+    messages::PanelTab,
     model::{Draft, start_of},
     writes::{Write, WriteId},
 };
@@ -55,6 +57,7 @@ pub struct Header {
     pub mode: Option<String>,
     /// The progress line its agent set.
     pub progress: Option<String>,
+    pub actions: Vec<Action>,
 }
 
 /// The branch and environment toolbar.
@@ -114,6 +117,14 @@ pub(crate) fn thread(model: &Model, space: &SpaceId) -> Option<ThreadView> {
 
 fn header(model: &Model, record: &SpaceRecord) -> Header {
     let space = &record.space;
+    let terminal = TerminalTarget::Agent {
+        space: space.id.clone(),
+    };
+    let mut actions = vec![Action::new("Open terminal", Msg::OpenTerminal(terminal))];
+    if space.worktree.is_some() {
+        actions.push(Action::new("Diff", Msg::OpenPanel(PanelTab::Diff)));
+    }
+    actions.push(Action::new("Pull request", Msg::OpenPanel(PanelTab::Pr)));
     Header {
         title: title(model, record),
         number: format!("#{}", space.number),
@@ -122,6 +133,7 @@ fn header(model: &Model, record: &SpaceRecord) -> Header {
         agent: space.agent.as_ref().map(ToString::to_string),
         mode: space.mode.as_ref().map(|mode| mode.as_str().to_owned()),
         progress: (space.progress.as_ref()).and_then(|progress| progress.status.clone()),
+        actions,
     }
 }
 
