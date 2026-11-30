@@ -173,6 +173,11 @@ jobs:
       - name: Lifecycle columns change only through their transitions
         run: python3 scripts/check_transitions.py
 
+      # Reads only the Rust and SQL sources, so it runs whatever the change
+      # affects.
+      - name: Store tables are written only by their owners
+        run: python3 scripts/check_table_owners.py
+
       # Reads only the Rust sources, so it runs whatever the change affects.
       - name: Assertions over contains show the searched text
         run: python3 scripts/check_assert_messages.py

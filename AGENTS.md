@@ -81,6 +81,8 @@ should take another shape, change it now, while that is cheap.
   table's writer fills from the typed value, and Rust decodes the rest. CI's
   `scripts/check_stored_json.py` refuses SQL that reads, writes or builds such
   a path, and `docs/design/daemon.md` says why.
+- Write a table only from the crate that owns it, as
+  [`docs/design/daemon.md`](docs/design/daemon.md#table-owners) says.
 - Declare each record a JSON column holds once with `stored_record!`, and
   write and read it through the declaration's `Json`. Never bind serialized
   JSON into a column directly. `docs/design/daemon.md`, under Stored JSON,

@@ -1,0 +1,213 @@
+# The crate that writes each table of the store's schema, which
+# `scripts/check_table_owners.py` checks. `docs/design/daemon.md`, under Table
+# owners, states the rule.
+
+[owners]
+shoal-agents = [
+    "agent_oom_kills",
+    "agent_queue",
+    "agent_queue_blockers",
+    "agent_restarts",
+    "agent_stops",
+    "execution_subagent_requests",
+    "execution_subagents",
+    "execution_unretried_turns",
+    "execution_upstream_resets",
+    "executions",
+    "failed_launches",
+    "machine_caffeine",
+    "machine_pause",
+    "owned_places",
+    "place_watcher_env",
+    "place_watchers",
+    "reply_times",
+    "repository_agent_environments",
+    "session_cleanup",
+    "space_agent_state",
+    "space_engagement",
+    "space_sleep",
+    "space_turn_retries",
+    "space_turns",
+    "space_wake_timers",
+    "started_launches",
+]
+shoal-apps = [
+    "app_entries",
+    "app_revisions",
+]
+shoal-coordination = [
+    "access_requests",
+    "space_change_bases",
+    "space_change_commands",
+    "space_change_numbers",
+    "space_changes",
+    "space_current_thread",
+    "space_edit_reports",
+    "space_scopes",
+    "thread_code",
+    "thread_holders",
+    "thread_links",
+    "thread_post_changes",
+    "thread_post_files",
+    "thread_posts",
+    "threads",
+]
+shoal-daemon-base = [
+    "alert_attachments",
+    "alert_sequence",
+    "alerts",
+    "forge_hosts",
+    "hub_alert_numbering",
+    "hub_alert_numbering_spares",
+    "hub_unconfirmed_alerts",
+    "run_usage",
+]
+shoal-demos = [
+    "demo_viewers",
+    "demos",
+]
+shoal-hub = [
+    "hub_alert_numbers",
+    "hub_ci_job_reruns",
+    "hub_dark_busy",
+    "hub_dark_lags",
+    "hub_escalated_threads",
+    "hub_forward_nonces",
+    "hub_freed_alert_numbers",
+    "hub_identity",
+    "hub_issue_overlap_deliveries",
+    "hub_issue_overlaps",
+    "hub_kept_numbers",
+    "hub_kept_removed",
+    "hub_known_tree",
+    "hub_members",
+    "hub_membership",
+    "hub_move_fences",
+    "hub_numbering",
+    "hub_numbering_spares",
+    "hub_numbers",
+    "hub_outbox",
+    "hub_package_states",
+    "hub_packages",
+    "hub_presence",
+    "hub_queue",
+    "hub_repositories",
+    "hub_reserved_numbers",
+    "hub_shared_items",
+    "hub_space_claims",
+    "hub_space_copies",
+    "hub_spaces",
+    "hub_takeovers",
+    "hub_user_alerts",
+    "hub_value_fetches",
+    "shared_items",
+]
+shoal-leases = [
+    "container_projects",
+    "ports",
+    "repository_resource_leases",
+    "resource_leases",
+    "resource_pools",
+    "simulator_clean_requests",
+    "simulators",
+]
+shoal-links = [
+    "agent_assigned_issues",
+    "issue_assignments",
+    "merge_runs",
+    "pending_updates",
+    "pr_activity",
+    "pr_cleanup",
+    "space_issue",
+    "space_item_activity",
+    "space_items",
+    "space_pr_titles",
+]
+shoal-repositories = [
+    "contribution_grace",
+    "repositories",
+    "repository_moves",
+    "repository_removals",
+]
+shoal-reviews = [
+    "gate_sessions",
+    "gate_verdicts",
+    "review_reopens",
+    "reviews",
+]
+shoal-runner = [
+    "ci_job_reruns",
+    "ci_jobs",
+    "ci_passed_jobs",
+    "runners",
+    "trigger_issues",
+    "trigger_keys",
+    "trigger_runs",
+    "trigger_states",
+]
+shoal-spaces = [
+    "changed_on_both_sides",
+    "chat_marks",
+    "checkpoint_numbers",
+    "checkpoints",
+    "cleanup_grace",
+    "conflicts_between_spaces",
+    "kept_branches",
+    "merges",
+    "moved_parents",
+    "moving_spaces",
+    "pending_moves",
+    "removal_directories",
+    "removed_space_files",
+    "removed_spaces",
+    "space_blockers",
+    "space_completion",
+    "space_conversions",
+    "space_files",
+    "space_holds",
+    "space_moves",
+    "space_parents",
+    "space_priority",
+    "space_progress",
+    "space_review",
+    "spaces",
+    "waiting_preparations",
+    "workspace_renames",
+    "workspaces",
+]
+shoal-store = [
+    "agent_handoffs",
+    "applied_reports",
+    "journal_pruned",
+    "space_events",
+]
+
+# Writes that break the rule today. Each entry must still match a write, so the
+# change that moves a writer to the table's owner removes its entry.
+[exceptions]
+# The triggers that write a table another crate owns.
+triggers = [
+    "agent_handoff_removal_forgotten",
+    "agent_handoff_space_removed",
+    "hub_package_states_removed",
+    "repository_triggers_removed",
+    "space_changes_removal_forgotten",
+    "space_changes_space_removed",
+    "space_engagement_removed",
+    "space_oom_kills_removed",
+    "space_removed",
+    "space_restart_removed",
+    "space_wake_timer_removed",
+    "thread_removal_forgotten",
+    "thread_space_numbered",
+    "thread_space_removed",
+    "thread_space_restored",
+]
+
+# The tables each crate writes that another crate owns.
+[exceptions.crates]
+shoal-agents = ["alerts"]
+shoal-coordination = ["alerts"]
+shoal-daemon = ["resource_pools", "spaces", "workspaces"]
+shoal-daemon-base = ["journal_pruned", "space_events"]
+shoal-hub = ["hub_alert_numbering", "hub_alert_numbering_spares", "hub_unconfirmed_alerts"]

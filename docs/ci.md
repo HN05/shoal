@@ -33,6 +33,12 @@ refuses a write to a lifecycle column outside its declared transition, and a
 lifecycle nor as an observation, as [transactions](design/daemon.md#transactions)
 say. It skips the columns `scripts/state_columns.toml` lists.
 
+It also runs `scripts/check_table_owners.py`, whatever the change affects. It
+refuses a write to a store table from production code of a crate other than
+its owner, a table `scripts/table_owners.toml` does not name once, and an
+exception there that matches no write, as [table owners](design/daemon.md#table-owners)
+say.
+
 It also runs `scripts/check_assert_messages.py`, whatever the change affects.
 It refuses an `assert!` over `.contains(` that passes no message, in every
 package's `src/` and `tests/`, and names each one's file and line.

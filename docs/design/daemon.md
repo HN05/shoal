@@ -226,6 +226,19 @@ to a lifecycle column, and any column declared neither way.
 The `states!` macro gives a closed set of Shoal names one spelling across
 serde, `Display`, SQLite and clap, and rejects unknown values everywhere.
 
+### Table owners
+
+One crate writes each table of the store, triggers included: a trigger counts
+as code of the crate that owns the table it fires on. Other crates change a
+table through its owner's operations, reached directly, through an
+[interface](#interfaces) or through a `Records` method. A row that goes with
+its parent row leaves through an `ON DELETE CASCADE` foreign key.
+
+`scripts/table_owners.toml` names each table's owner. It lists as exceptions
+the writes that break the rule today, each of which a later change moves to
+the owner. CI's `scripts/check_table_owners.py` refuses any other write from
+production code, and an exception that no longer matches a write.
+
 ### Stored JSON
 
 A table keeps each value that a query filters, joins, groups or sorts on in a
@@ -234,12 +247,12 @@ those columns and never a path inside stored JSON. A renamed field then fails
 to compile or fails a test, where SQL that reads its path would quietly match
 nothing.
 
-Each table has one writer, which fills its columns from the typed value. Code
-that changes a field of the JSON reads the row, changes the typed value and
-writes it back in one transaction, so no SQL writes a path either. A JSON
-array that a query reads is a table of its own, with a position where its
-order matters. SQL reads an array only when it is a bound parameter, as
-`json_each(?1)`.
+Each table has one writer, its [owner](#table-owners), which fills its
+columns from the typed value. Code that changes a field of the JSON reads the
+row, changes the typed value and writes it back in one transaction, so no SQL
+writes a path either. A JSON array that a query reads is a table of its own,
+with a position where its order matters. SQL reads an array only when it is a
+bound parameter, as `json_each(?1)`.
 
 No SQL builds JSON with field names: a query selects columns, and Rust builds
 the value. The journal's triggers are the exception. Each passes
