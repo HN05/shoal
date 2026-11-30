@@ -3,7 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::forge::{activity::view::ItemView, ci::run_view::RunView, items::link::LinkKind};
-use shoal_protocol::{model::Relation, reviews::Review};
+use shoal_protocol::{links::issue::Worker, model::Relation, reviews::Review};
 
 /// What `shoal view` shows of one selected item.
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -15,13 +15,15 @@ pub enum Shown {
 }
 
 /// An issue or PR as the forge reports it, with the relations under which
-/// the space links it.
+/// the space links it and the other spaces that work an issue.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ShownItem {
     #[serde(flatten)]
     pub view: Box<ItemView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relations: Vec<Relation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workers: Vec<Worker>,
 }
 
 /// The workspace's latest local review.

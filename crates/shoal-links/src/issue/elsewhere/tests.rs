@@ -168,3 +168,41 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
 
     assert!(assigned.await.unwrap().shared.is_empty());
 }
+
+#[tokio::test]
+async fn an_issue_s_workers_span_machines_besides_the_viewer_s_line() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    // `viewer` runs here below `lead`, which runs on another machine and
+    // works the issue; so do `here`, beside it, and `remote`, elsewhere.
+    let viewer = SpaceId::from("viewer".to_owned());
+    let seeded = viewer.clone();
+    (store.write(move |db| {
+        shoal_store::test_support::seeds::ready_workspace(db, "repo", "here", "here")?;
+        db.execute(
+            "INSERT INTO space_issue(space_id,url) VALUES ('here',?1)",
+            [ISSUE],
+        )?;
+        shoal_store::test_support::seeds::ready_workspace(db, "repo", "viewer", "viewer")?;
+        let lead = SpaceId::from("lead".to_owned());
+        shoal_store::test_support::seeds::parent(db, &seeded, &lead)?;
+        Ok(())
+    }))
+    .await
+    .unwrap();
+    let links = service(root.path(), store, "");
+    let spaces = [("lead", None, true), ("remote", None, true)];
+    let daemon = StandIn {
+        hub: Some(Ok(directory(&spaces))),
+        ..StandIn::default()
+    };
+
+    let workers = (links.issue_workers(&daemon, &issue(), Claimant::Space(&viewer))).await;
+
+    let ids: Vec<_> = (workers.unwrap().into_iter())
+        .map(|worker| worker.id.to_string())
+        .collect();
+    assert_eq!(ids, ["here", "remote"]);
+}

@@ -5,6 +5,7 @@ use crate::cli::{
 };
 use crate::client::output::items::Viewed;
 use anyhow::{Result, ensure};
+use shoal_protocol::links::issue::Worker;
 
 use super::{ci, links};
 use crate::client::output::view::{RunRead, Shown, ShownItem, ShownReview, ShownRun};
@@ -215,12 +216,14 @@ fn render(item: &ShownItem, palette: Palette, emoji: bool) {
             outln!("{}", palette.paint(Style::Heading, heading));
             outln!("URL:      {}", view.url);
             render_relations(&item.relations);
+            render_workers(&item.workers, palette);
             render_details(&view.url, details, palette, emoji);
         }
         None => {
             outln!("{}", palette.paint(Style::Heading, kind));
             outln!("URL:      {}", view.url);
             render_relations(&item.relations);
+            render_workers(&item.workers, palette);
         }
     }
     for log in &view.check_logs {
@@ -237,6 +240,19 @@ pub(super) fn render_relations(relations: &[Relation]) {
         let names: Vec<_> = relations.iter().map(|relation| relation.as_str()).collect();
         outln!("Relation: {}", names.join(", "));
     }
+}
+
+fn render_workers(workers: &[Worker], palette: Palette) {
+    for line in worker_lines(workers) {
+        outln!("{}", palette.paint(Style::Warning, &line));
+    }
+}
+
+/// A line for each other worker of an issue, as `status` names them.
+fn worker_lines(workers: &[Worker]) -> Vec<String> {
+    (workers.iter())
+        .map(|worker| format!("Also worked by {worker}"))
+        .collect()
 }
 
 fn render_details(url: &ItemRef, details: &Details, palette: Palette, emoji: bool) {

@@ -1734,6 +1734,12 @@
         },
         "url": {
           "$ref": "#/$defs/ItemRef"
+        },
+        "workers": {
+          "items": {
+            "$ref": "#/$defs/Worker"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -2111,6 +2117,44 @@
       },
       "required": [
         "url"
+      ],
+      "type": "object"
+    },
+    "Worker": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name"
       ],
       "type": "object"
     }

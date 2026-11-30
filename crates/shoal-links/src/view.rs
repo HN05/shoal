@@ -9,13 +9,20 @@ use shoal_forge_types::{
     ForgeRepo,
     activity::view::ItemView,
     items::{
-        link::Selection,
+        link::{LinkKind, Selection},
         reference::{ItemInput, ItemRef},
     },
 };
-use shoal_protocol::{model::SelectedItem, protocol::RepoTarget, views::Viewed};
+use shoal_protocol::{
+    model::SelectedItem,
+    protocol::RepoTarget,
+    views::{IssueWorkers, Viewed},
+};
 
-use crate::{Links, daemon::Daemon, place::Place, space::LinkSpace, target::ForgeTarget};
+use crate::{
+    Links, daemon::Daemon, issue::workers::Claimant, place::Place, space::LinkSpace,
+    target::ForgeTarget,
+};
 
 impl Links {
     /// The items `selection` names in the `target` repository, each issue
@@ -32,11 +39,13 @@ impl Links {
         let account = self.forges.read_account(caller);
         let target = (self.selection_target(daemon, target, selection, true, caller)).await?;
         let items = (self.view_selection(daemon, &target, selection, &account)).await?;
+        let workers = (self.viewed_workers(daemon, &target, &items)).await?;
         // Nothing to read, so no forge is needed, as for a local repository.
         if !items.iter().any(|item| item.kind().item().is_some()) {
             return Ok(Viewed {
                 items,
                 views: Vec::new(),
+                workers,
             });
         }
         let forge = target.forge()?;
@@ -49,7 +58,34 @@ impl Links {
         forge
             .read_failed_logs(agent.as_ref().unwrap_or(&account), &mut views)
             .await;
-        Ok(Viewed { items, views })
+        Ok(Viewed {
+            items,
+            views,
+            workers,
+        })
+    }
+
+    /// The other spaces that work each issue among `items`, besides those on
+    /// the ancestor line of the space `target` comes from.
+    async fn viewed_workers(
+        &self,
+        daemon: &dyn Daemon,
+        target: &ForgeTarget,
+        items: &[SelectedItem],
+    ) -> Result<Vec<IssueWorkers>> {
+        let claimant = match target.origin.as_ref().and_then(Place::space_id) {
+            Some(id) => Claimant::Space(id),
+            None => Claimant::Below(None),
+        };
+        let mut viewed = Vec::new();
+        for item in items.iter().filter(|item| item.kind() == LinkKind::Issue) {
+            let workers = (self.issue_workers(daemon, &item.url, claimant)).await?;
+            if !workers.is_empty() {
+                let url = item.url.clone();
+                viewed.push(IssueWorkers { url, workers });
+            }
+        }
+        Ok(viewed)
     }
 
     /// The items `selection` names in `target`: in a space's own

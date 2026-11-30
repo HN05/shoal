@@ -13,6 +13,7 @@ impl Links for Recorded {
             Ok(Viewed {
                 items: Vec::new(),
                 views: Vec::new(),
+                workers: Vec::new(),
             })
         })
     }

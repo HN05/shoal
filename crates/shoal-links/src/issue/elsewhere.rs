@@ -75,6 +75,27 @@ impl Links {
         Ok(self.tree(&directory).await?.line(claimant))
     }
 
+    /// The spaces of any machine that work `url`, besides those on
+    /// `claimant`'s ancestor line; this machine's only while the hub cannot
+    /// be reached.
+    pub(crate) async fn issue_workers(
+        &self,
+        daemon: &dyn Daemon,
+        url: &ItemRef,
+        claimant: Claimant<'_>,
+    ) -> Result<Vec<Worker>> {
+        let directory = directory(daemon, url).await.ok().flatten();
+        let line = match &directory {
+            Some(directory) => self.tree(directory).await?.line(claimant),
+            None => HashSet::new(),
+        };
+        let mut workers = self.local_workers(url, claimant, &line).await?;
+        if let Some(directory) = &directory {
+            workers.extend(remote_workers(directory, url, &line));
+        }
+        Ok(workers)
+    }
+
     /// This machine's workers of `url` that `claimant` counts, besides
     /// those of `line`.
     async fn local_workers(

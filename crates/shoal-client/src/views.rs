@@ -1,4 +1,6 @@
 //! What `shoal view` reads from the forge through the daemon.
+use std::collections::HashMap;
+
 use crate::forge::items::reference::ItemInput;
 use anyhow::Result;
 use shoal_protocol::views::Viewed;
@@ -6,7 +8,6 @@ use shoal_protocol::views::Viewed;
 use crate::{
     connection::{self, Daemon},
     forge::{
-        activity::view::ItemView,
         ci::{
             JobState,
             checks::CheckLog,
@@ -38,7 +39,7 @@ pub async fn read(
     };
     let viewed = view_items(daemon, target, selection, comments).await?;
     let runs = read_runs(daemon, &runs_target, &viewed.items).await;
-    Ok(in_selection_order(&viewed.items, viewed.views, runs))
+    Ok(in_selection_order(viewed, runs))
 }
 
 /// The selection and its issues' and PRs' views, reassembled from the
@@ -86,21 +87,20 @@ async fn read_runs(
     runs
 }
 
-/// The issues and PRs, and the runs, each read in selection order, merged
-/// back into that order.
-fn in_selection_order(
-    items: &[SelectedItem],
-    views: Vec<ItemView>,
-    runs: Vec<ShownRun>,
-) -> Vec<Shown> {
-    let (mut views, mut runs) = (views.into_iter(), runs.into_iter());
-    items
-        .iter()
+/// The issues and PRs `viewed` read, with each issue's other workers, and
+/// the runs, each read in selection order, merged back into that order.
+fn in_selection_order(viewed: Viewed, runs: Vec<ShownRun>) -> Vec<Shown> {
+    let (mut views, mut runs) = (viewed.views.into_iter(), runs.into_iter());
+    let mut workers: HashMap<_, _> = (viewed.workers.into_iter())
+        .map(|issue| (issue.url, issue.workers))
+        .collect();
+    (viewed.items.iter())
         .filter_map(|item| match item.kind().item() {
             Some(_) => views.next().map(|view| {
                 Shown::Item(ShownItem {
                     view: Box::new(view),
                     relations: item.relations.clone(),
+                    workers: workers.remove(&item.url).unwrap_or_default(),
                 })
             }),
             None => runs.next().map(Shown::Run),
