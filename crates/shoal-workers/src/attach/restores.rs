@@ -23,34 +23,42 @@ impl<A: Attaching> Steps<'_, A> {
     /// session, where its wrapper waits; `false` when no restore of it
     /// waits in the queue.
     pub async fn resume_stopped(&self, execution: &ExecutionId) -> Result<bool> {
-        self.resume_queued(|entry| {
+        let restores = |entry: &QueueEntry| {
             entry.kind == QueueKind::Restore && entry.execution.as_ref() == Some(execution)
-        })
-        .await
+        };
+        self.resume_queued(restores, Some(execution)).await
     }
 
     /// Start the queued restore of an agent of the space `space`, as
     /// [`Self::resume_stopped`] does; `false` when none waits in the queue.
+    /// The daemon starts such a restore as a new execution, so any agent
+    /// session of the space counts: the space showed none.
     pub async fn resume_space(&self, space: &SpaceId) -> Result<bool> {
-        self.resume_queued(|entry| entry.kind == QueueKind::Restore && entry.space() == Some(space))
-            .await
+        let restores =
+            |entry: &QueueEntry| entry.kind == QueueKind::Restore && entry.space() == Some(space);
+        self.resume_queued(restores, None).await
     }
 
     /// Wait until the agent a launch is starting in the space `space` runs
     /// in its session, as one a start that attaches to it at once asked to
     /// start now; `false` when no launch is starting there.
     pub(super) async fn await_starting_launch(&self, space: &SpaceId) -> Result<bool> {
-        self.resume_queued(|entry| {
+        let starting = |entry: &QueueEntry| {
             let starting = entry.kind == QueueKind::Launch && entry.state == QueueState::Starting;
             starting && entry.space() == Some(space)
-        })
-        .await
+        };
+        self.resume_queued(starting, None).await
     }
 
     /// Start the first queued entry that `picks` picks, unless it is already
-    /// starting, and wait until its agent runs in a session. Fails at once when
-    /// the entry leaves the queue without one. Returns `false` when none waits.
-    async fn resume_queued(&self, picks: impl Fn(&QueueEntry) -> bool) -> Result<bool> {
+    /// starting, and wait until its agent runs in a session, only
+    /// `execution`'s when given. Fails once the entry leaves the queue
+    /// without an agent. Returns `false` when none waits.
+    async fn resume_queued(
+        &self,
+        picks: impl Fn(&QueueEntry) -> bool,
+        execution: Option<&ExecutionId>,
+    ) -> Result<bool> {
         let entries = queue::entries(self.paths).await?;
         let Some(restore) = entries.into_iter().find(picks) else {
             return Ok(false);
@@ -61,8 +69,28 @@ impl<A: Attaching> Steps<'_, A> {
             QueueState::Failed => bail!("the restore of {} failed", restore.name),
         };
         self.attaching.resuming(&entry)?;
-        entry_session(self.paths, &entry, entry.execution.as_ref()).await?;
+        entry_session(self.paths, &entry, execution).await?;
         Ok(true)
+    }
+}
+
+/// Where a queue entry's start stands, as one poll reads it.
+enum Start {
+    /// It waits or starts in the queue, in the workspace it names, if any.
+    Queued(Option<SpaceId>),
+    /// Its agent registered in the workspace, which took the entry.
+    Registered(SpaceId),
+    /// It left the queue without an agent registering for it.
+    Left,
+}
+
+impl Start {
+    fn workspace(&self) -> Option<&SpaceId> {
+        match self {
+            Self::Queued(workspace) => workspace.as_ref(),
+            Self::Registered(workspace) => Some(workspace),
+            Self::Left => None,
+        }
     }
 }
 
@@ -71,10 +99,9 @@ impl<A: Attaching> Steps<'_, A> {
 /// of the workspace, such as a shell left after a failed setup, do not
 /// count. When given, only `execution`'s session counts.
 ///
-/// A launch learns its workspace while it starts. The daemon records where
-/// the agent runs before it takes the entry out of the queue. So an entry
-/// that was gone before the sessions were read, with no agent session among
-/// them, did not start in one.
+/// A launch learns its workspace while it starts. Its agent can register
+/// before its terminal host lists its session, so an entry its agent took
+/// waits for that session too.
 pub async fn entry_session(
     paths: &CommandPaths,
     entry: &QueueEntry,
@@ -83,43 +110,23 @@ pub async fn entry_session(
     let deadline = tokio::time::Instant::now() + WAIT;
     let mut workspace = entry.space().cloned();
     loop {
-        let current = (queue::entries(paths).await?)
-            .into_iter()
-            .find(|queued| queued.id == entry.id);
-        if let Some(failed) = current
-            .as_ref()
-            .filter(|queued| queued.state == QueueState::Failed)
-        {
-            let error = failed.error.as_deref().unwrap_or("its start failed");
-            bail!(
-                "{} did not start: {error}; shoal resume starts it again",
-                entry.name
-            );
-        }
-        if let Some(opened) = current.as_ref().and_then(QueueEntry::space) {
+        // Read before the sessions: an entry that left without an agent
+        // before they were read, with no agent session among them, did not
+        // start in one.
+        let start = entry_start(paths, entry).await?;
+        if let Some(opened) = start.workspace() {
             workspace = Some(opened.to_owned());
         }
-        if workspace.is_none() && current.is_none() {
-            // The launch left the queue before a poll saw its workspace;
-            // names repeat, so the daemon says which one its agent took.
-            workspace = queue::started_workspace(paths, entry.id.clone()).await?;
+        if let Some(id) = &workspace
+            && let Some(session) = agent_session_name(paths, id, execution).await?
+        {
+            return Ok((id.clone(), session));
         }
-        match &workspace {
-            Some(id) => {
-                if let Some(session) = agent_session_name(paths, id, execution).await? {
-                    return Ok((id.clone(), session));
-                }
-                ensure!(
-                    current.is_some(),
-                    "{} has no agent session to attach; shoal status {id} shows whether its agent runs, and shoal alert list why it did not start",
-                    entry.name
-                );
-            }
-            None if current.is_none() => {
-                bail!("{} did not start; shoal alert list shows why", entry.name)
-            }
-            None => {}
-        }
+        ensure!(
+            !matches!(start, Start::Left),
+            "{} did not start; shoal alert list shows why",
+            entry.name
+        );
         let attach = workspace.as_ref().map_or("", SpaceId::as_str);
         ensure!(
             tokio::time::Instant::now() < deadline,
@@ -128,6 +135,31 @@ pub async fn entry_session(
             WAIT.as_secs()
         );
         tokio::time::sleep(POLL).await;
+    }
+}
+
+/// Where the start of `entry` stands, refusing one that failed with its
+/// error. The daemon records the workspace an agent took an entry in as the
+/// entry goes, so an entry gone without that record left without an agent.
+async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> {
+    let current = (queue::entries(paths).await?)
+        .into_iter()
+        .find(|queued| queued.id == entry.id);
+    match current {
+        Some(failed) if failed.state == QueueState::Failed => {
+            let error = failed.error.as_deref().unwrap_or("its start failed");
+            bail!(
+                "{} did not start: {error}; shoal resume starts it again",
+                entry.name
+            )
+        }
+        Some(queued) => Ok(Start::Queued(queued.space().cloned())),
+        None => Ok(
+            match queue::started_workspace(paths, entry.id.clone()).await? {
+                Some(workspace) => Start::Registered(workspace),
+                None => Start::Left,
+            },
+        ),
     }
 }
 

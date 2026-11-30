@@ -977,6 +977,53 @@ fn attach_previous_returns_to_a_session_an_agent_launch_left_running() {
     drop((launched, other));
 }
 
+/// `attach` to a workspace whose agent exited, leaving no session, resumes
+/// its last session and attaches once the restored agent runs, which the
+/// daemon starts as a new execution.
+#[test]
+fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
+    let fixture = Fixture::with_config(Some(
+        "[machine.overload.disk]\nenabled = false\n[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n",
+    ));
+    let home = fixture.root.path();
+    install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
+    // zmx lists the sessions the daemon opens.
+    fs::write(home.join("zmx-keep-sessions"), "").unwrap();
+    let workspace = fixture.add("exited");
+    let state = home
+        .join("state/workspaces")
+        .join(workspace["id"].as_str().unwrap());
+    fs::create_dir_all(&state).unwrap();
+    fs::write(
+        state.join("exited-agent.last-session.json"),
+        r#"{"execution":"exited-agent","agent":"waiter","mode":"worker"}"#,
+    )
+    .unwrap();
+
+    let (output, transcript) = fixture.terminal_command(
+        fixture.command().args(["attach", &fixture.id("exited")]),
+        "",
+        true,
+    );
+    assert!(
+        output.status.success(),
+        "{}\n{transcript}",
+        printed(&output)
+    );
+    let opened = zmx_calls(&fixture)
+        .into_iter()
+        .find(|call| call[0] == "run")
+        .unwrap();
+    let attached = zmx_calls(&fixture)
+        .into_iter()
+        .rfind(|call| call[0] == "attach")
+        .unwrap();
+    assert_eq!(attached, ["attach", opened[1].as_str()]);
+
+    fixture.ok(&["stop", &fixture.id("exited")]);
+    wait_zmx_sessions_ended(home);
+}
+
 #[test]
 fn attach_reaches_a_session_shoal_opened_for_a_workspace_without_an_agent() {
     let fixture = Fixture::new();
