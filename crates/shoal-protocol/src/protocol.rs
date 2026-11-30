@@ -96,7 +96,9 @@ pub use reviews::{ReviewMethod, ReviewPiece};
 pub use secrets::SecretMethod;
 pub use simulators::SimulatorMethod;
 pub use spaces::SpaceMethod;
-pub use status::{AccessStall, DaemonStatus, MemoryLimitSource, PRIVACY_PROMPT, WorkMemoryLimit};
+pub use status::{
+    AccessStall, DaemonStatus, MemoryLimitSource, PRIVACY_PROMPT, SliceMemoryCap, WorkMemoryLimit,
+};
 pub use subscriptions::SubscriptionMethod;
 pub use threads::ThreadMethod;
 pub use triggers::TriggerMethod;

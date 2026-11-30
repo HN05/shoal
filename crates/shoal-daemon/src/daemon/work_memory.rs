@@ -2,12 +2,15 @@
 //! on this machine, as `docs/design/protection.md` describes, which caps the
 //! work slice on Linux.
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_protocol::protocol::{ScopeMemory, WorkMemoryLimit};
+use shoal_protocol::protocol::{ScopeMemory, SliceMemoryCap, WorkMemoryLimit};
 
 use super::{Manager, log};
 use crate::{
     config::{Config, memory_limit::MemoryLimit},
-    process::load::{self, WorkLimit},
+    process::{
+        self,
+        load::{self, WorkLimit},
+    },
 };
 
 impl Manager {
@@ -82,17 +85,47 @@ pub(crate) fn limit(config: &Config) -> Option<u64> {
     in_bytes(config.machine.work_memory_limit().limit?)
 }
 
-/// The limit in effect under `config`, as `shoal status` shows it.
+/// The limit in effect under `config`, as `shoal status` shows it, with
+/// the work slice's cap where it differs.
 pub(crate) fn limit_status(config: &Config) -> WorkMemoryLimit {
     let effect = config.machine.work_memory_limit();
+    let bytes = effect.limit.and_then(in_bytes);
     WorkMemoryLimit {
-        bytes: effect.limit.and_then(in_bytes),
+        bytes,
         percent: match effect.limit {
             Some(MemoryLimit::Percent(percent)) => Some(percent),
             _ => None,
         },
         source: effect.source,
+        slice: slice_throttle().and_then(|throttle| differing(bytes, throttle, page_size())),
     }
+}
+
+/// Above what the kernel throttles the work slice, `u64::MAX` where it
+/// never does; none without a slice, or for one that cannot be read, which
+/// is logged.
+fn slice_throttle() -> Option<u64> {
+    let group = process::work_slice::control_group()?;
+    (process::control_group::memory_high(&group))
+        .inspect_err(|error| log!("work slice cap: {error:#}"))
+        .ok()?
+}
+
+/// The slice's cap, where it throttles above `throttle`, as status shows it
+/// beside the limit of `bytes`; none where the two match. The kernel keeps
+/// the cap in whole pages of `page` bytes, so a limit matches the cap it
+/// rounds down to.
+fn differing(bytes: Option<u64>, throttle: u64, page: u64) -> Option<SliceMemoryCap> {
+    let cap = (throttle != u64::MAX).then_some(throttle);
+    let in_pages = bytes.map(|bytes| bytes - bytes % page.max(1));
+    (cap != in_pages).then_some(SliceMemoryCap { bytes: cap })
+}
+
+/// The bytes in a page of memory, a common 4096 where it cannot be read.
+fn page_size() -> u64 {
+    // SAFETY: sysconf has no memory-safety preconditions.
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    u64::try_from(page).unwrap_or(4096)
 }
 
 /// `limit` in bytes on this machine; none for a share of RAM that cannot be

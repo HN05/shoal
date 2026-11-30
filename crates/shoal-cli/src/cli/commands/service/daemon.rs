@@ -18,7 +18,9 @@ use crate::{
     },
     client::connection::CommandPaths,
     paths::Paths,
-    protocol::{Exit, ExitRequest, ExitWhen, MemoryLimitSource, Work, WorkMemoryLimit},
+    protocol::{
+        Exit, ExitRequest, ExitWhen, MemoryLimitSource, SliceMemoryCap, Work, WorkMemoryLimit,
+    },
     service::{self, Platform},
 };
 
@@ -100,8 +102,22 @@ fn status_message(status: &crate::protocol::DaemonStatus) -> String {
 }
 
 /// The limit on Shoal's work memory and what sets it, such as
-/// `Work memory limit: 22.5 GiB, 75% of RAM, from load`.
+/// `Work memory limit: 22.5 GiB, 75% of RAM, from load`, with the work
+/// slice's cap where it differs.
 fn work_memory_line(limit: &WorkMemoryLimit) -> String {
+    let line = limit_line(limit);
+    match limit.slice {
+        Some(SliceMemoryCap { bytes: Some(bytes) }) => format!(
+            "{line}; the work slice throttles above {}",
+            ui::size_label(bytes)
+        ),
+        Some(SliceMemoryCap { bytes: None }) => format!("{line}; the work slice has no cap"),
+        None => line,
+    }
+}
+
+/// The limit on Shoal's work memory and what sets it.
+fn limit_line(limit: &WorkMemoryLimit) -> String {
     let mut parts: Vec<String> = limit.bytes.map(ui::size_label).into_iter().collect();
     parts.extend(limit.percent.map(|percent| format!("{percent}% of RAM")));
     let source = match limit.source {

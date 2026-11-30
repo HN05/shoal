@@ -128,6 +128,11 @@ workspace.
 Status names the limit on work memory in effect, in `work_memory`, and
 whether `load` or `memory_limit` sets it.
 
+On Linux, status also names the work slice's cap, in `work_memory.slice`,
+while the cap the kernel enforces differs from the limit, as one another
+Shoal left, until the daemon
+[corrects it](../design/protection.md#memory-limit).
+
 Status needs no request capacity, and neither do `daemon stop` and `restart`.
 When a daemon with full request slots refuses to say which space the current
 directory is in, `shoal status` warns and shows the daemon's status.

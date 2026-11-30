@@ -233,6 +233,7 @@ async fn typed_requests_extract_payloads_and_acknowledgements() {
             bytes: None,
             percent: None,
             source: shoal_protocol::protocol::MemoryLimitSource::Load,
+            slice: None,
         },
     };
     let status: DaemonStatus = reply(Response::new(1, Body::Status(status))).await.unwrap();

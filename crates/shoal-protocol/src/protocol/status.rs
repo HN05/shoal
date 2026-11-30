@@ -49,6 +49,18 @@ pub struct WorkMemoryLimit {
     /// The share of RAM the limit is, in percent, where it is one.
     pub percent: Option<u8>,
     pub source: MemoryLimitSource,
+    /// The cap the work slice has where it differs from `bytes`, as one
+    /// another Shoal left; none while it matches, or without a slice to
+    /// read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slice: Option<SliceMemoryCap>,
+}
+
+/// The memory above which the kernel throttles Shoal's work slice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SliceMemoryCap {
+    /// The cap in bytes; none for a slice the kernel never throttles.
+    pub bytes: Option<u64>,
 }
 
 /// The cause besides a slow system that file access timeouts name: a privacy

@@ -123,6 +123,7 @@ const NO_LIMIT: WorkMemoryLimit = WorkMemoryLimit {
     bytes: None,
     percent: None,
     source: MemoryLimitSource::Load,
+    slice: None,
 };
 
 #[test]
@@ -132,6 +133,7 @@ fn status_names_the_work_memory_limit_and_what_sets_it() {
             bytes,
             percent,
             source,
+            slice: None,
         })
     };
     let from_load = line(Some(24 << 30), Some(75), MemoryLimitSource::Load);
@@ -153,4 +155,26 @@ fn an_exit_points_to_restoring_only_the_spaces_it_stopped() {
     let restore = left.restore().unwrap_or_default();
     assert!(restore.ends_with("shoal resume 2 5"), "{restore}");
     assert_eq!(Left::Spaces(Vec::new()).restore(), None);
+}
+
+#[test]
+fn status_names_a_slice_cap_that_differs_from_the_limit() {
+    let limit = |slice| WorkMemoryLimit {
+        bytes: Some(3 << 30),
+        percent: Some(75),
+        source: MemoryLimitSource::Load,
+        slice,
+    };
+    let lower = work_memory_line(&limit(Some(SliceMemoryCap {
+        bytes: Some(3 << 29),
+    })));
+    assert!(
+        lower.ends_with("from load; the work slice throttles above 1.5 GiB"),
+        "{lower}"
+    );
+    let uncapped = work_memory_line(&limit(Some(SliceMemoryCap { bytes: None })));
+    assert!(
+        uncapped.ends_with("the work slice has no cap"),
+        "{uncapped}"
+    );
 }

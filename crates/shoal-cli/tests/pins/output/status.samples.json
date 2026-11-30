@@ -4619,6 +4619,9 @@
       "work_memory": {
         "bytes": 6,
         "percent": 6,
+        "slice": {
+          "bytes": 3
+        },
         "source": "load"
       }
     },
@@ -5183,6 +5186,9 @@
       "work_memory": {
         "bytes": 10,
         "percent": 10,
+        "slice": {
+          "bytes": null
+        },
         "source": "config"
       }
     },

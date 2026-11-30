@@ -5625,6 +5625,22 @@
       ],
       "type": "string"
     },
+    "SliceMemoryCap": {
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "bytes"
+      ],
+      "type": "object"
+    },
     "Space": {
       "oneOf": [
         {
@@ -7003,6 +7019,16 @@
           "type": [
             "integer",
             "null"
+          ]
+        },
+        "slice": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SliceMemoryCap"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "source": {
