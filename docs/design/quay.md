@@ -89,8 +89,8 @@ decides, a thread or agent waiting for the user, failure, a blocker, work
 under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
-The timeline and work log take the agent's session events once the session
-parser crate exists. A preview of a demo on another machine has no link
+The timeline and work log will take the agent's session events from
+`agent-sessions`, which the core does not read yet. A preview of a demo on another machine has no link
 until the client forwards it through the demo's stream, since its URL names
 that machine's ports.
 
@@ -171,7 +171,8 @@ types its records carry.
 - **The native runtime** (`quay-native`) runs the core's daemon effects
   against the local daemon, and drives a client's loop. The terminal client,
   the Linux app and the UniFFI layer of the Apple apps use it.
-- **The session parser** turns agent session bytes into events. It is pure,
+- **The session parser** (`agent-sessions`) turns agent session bytes into
+  events. It is pure,
   incremental and builds for wasm32. It depends on no Quay crate, so Shoal
   can use it too.
 - **The gateway** knows nothing of Quay. It handles sign-in through
@@ -182,5 +183,4 @@ types its records carry.
   feature. The Apple and Linux apps ship as app bundles. `quay` ships with
   Shoal's version and tag, as its own Homebrew formula in the same tap.
 
-The session parser, the gateway, the binary and the clients are decided and
-not yet built.
+The gateway, the binary and the clients are decided and not yet built.
