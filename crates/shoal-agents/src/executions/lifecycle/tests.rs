@@ -8,7 +8,7 @@ fn recorded(db: &Write<'_>, id: &str, state: ExecutionState) {
 }
 
 /// The state execution `id` holds; none once it is forgotten.
-fn state(db: &Write<'_>, id: &str) -> Option<ExecutionState> {
+fn state(db: &rusqlite::Connection, id: &str) -> Option<ExecutionState> {
     shoal_store::find_execution(db, &id.into())
         .unwrap()
         .map(|execution| execution.state)

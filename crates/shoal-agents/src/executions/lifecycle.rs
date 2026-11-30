@@ -1,6 +1,7 @@
 //! Where an execution's record stands: running while a wrapper reports for
 //! it, unknown while none does and the daemon cannot tell whether it runs.
 use anyhow::{Result, bail};
+use rusqlite::Connection;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
@@ -38,14 +39,18 @@ pub fn mark_unknown(tx: &Write<'_>, id: &ExecutionId) -> Result<()> {
 /// Mark the executions a stopped daemon left running as of unknown state,
 /// which the next one resolves once it sees whether they still run.
 pub fn interrupt_running(tx: &Write<'_>) -> Result<()> {
-    let running = tx
-        .prepare("SELECT id FROM executions WHERE state=?1")?
-        .query_map([ExecutionState::Running], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<ExecutionId>>>()?;
-    for id in &running {
+    for id in &running_executions(tx)? {
         mark_unknown(tx, id)?;
     }
     Ok(())
+}
+
+/// The executions recorded as running.
+fn running_executions(db: &Connection) -> Result<Vec<ExecutionId>> {
+    Ok(db
+        .prepare("SELECT id FROM executions WHERE state=?1")?
+        .query_map([ExecutionState::Running], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 #[cfg(test)]
