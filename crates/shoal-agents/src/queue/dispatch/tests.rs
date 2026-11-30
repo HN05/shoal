@@ -45,21 +45,47 @@ fn a_launch_that_left_the_queue_gives_no_start() {
     assert!(start.unwrap().is_none());
 }
 
-#[test]
-fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
-    let mut db = migrated().unwrap();
-    let db = shoal_store::test_support::write(&mut db).unwrap();
+/// Record a launch `a` waiting in a chat, which a move then takes,
+/// returning the chat.
+fn launch_in_moving_chat(db: &Write<'_>) -> SpaceId {
     let chat = shoal_protocol::test_support::chat("talk", None, "talk", "/root".as_ref());
-    seeds::chat(&db, &chat).unwrap();
+    seeds::chat(db, &chat).unwrap();
     let entry = seeds::QueueEntry {
         space: Some(chat.id.clone()),
         ..seeds::QueueEntry::new("a", QueueKind::Launch, QueueState::Queued)
     };
-    seeds::queue_entry(&db, &entry).unwrap();
-    seeds::moving(&db, &chat.id).unwrap();
+    seeds::queue_entry(db, &entry).unwrap();
+    seeds::moving(db, &chat.id).unwrap();
+    chat.id
+}
+
+fn state(db: &Write<'_>, id: &str) -> QueueState {
+    queue::entry(db, id, |row| row.get("state")).unwrap()
+}
+
+#[test]
+fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
+    let mut db = migrated().unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    launch_in_moving_chat(&db);
 
     let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
     assert!(start.unwrap().is_none());
-    let state: QueueState = queue::entry(&db, "a", |row| row.get("state")).unwrap();
-    assert_eq!(state, QueueState::Queued);
+    assert_eq!(state(&db, "a"), QueueState::Queued);
+}
+
+#[test]
+fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
+    let mut db = migrated().unwrap();
+    let db = shoal_store::test_support::write(&mut db).unwrap();
+    let chat = launch_in_moving_chat(&db);
+
+    let Err(refusal) = mark_requested(&db, "a".into(), Some(&chat), UnixTime::now(), None) else {
+        panic!("the start of a moving space's launch went ahead");
+    };
+    assert_eq!(
+        crate::refusal::Reason::of(&refusal),
+        Some(crate::refusal::Reason::MoveInProgress)
+    );
+    assert_eq!(state(&db, "a"), QueueState::Queued);
 }

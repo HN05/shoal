@@ -4,7 +4,7 @@
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use rusqlite::{OptionalExtension, params};
@@ -146,17 +146,14 @@ impl Agents {
             entry.state = QueueState::Starting;
             return Ok(entry);
         }
-        self.ensure_space_stays(&entry).await?;
         let base = self.start_base(daemon, &entry).await?;
         match self.waiting_wrapper(&entry).await? {
             Some(execution) => self.grant_now(&entry, &execution).await?,
             None => {
-                let bases = base.map(|base| (entry.id.clone(), base));
-                let starts = self
-                    .mark_starting(vec![entry.id.clone()], bases.into_iter().collect())
-                    .await?;
+                let start = self.mark_requested_starting(&entry, base).await?;
                 let caller = here.then_some(&entry.id);
-                self.start_launches(daemon, starts, caller).await?;
+                self.start_launches(daemon, start.into_iter().collect(), caller)
+                    .await?;
                 if entry.kind == QueueKind::Job {
                     daemon.job_admission().wake_jobs();
                 }
@@ -165,17 +162,6 @@ impl Agents {
         entry.state = QueueState::Starting;
         entry.position = None;
         Ok(entry)
-    }
-
-    /// Refuse to start `entry` while a recorded move takes its space, whose
-    /// agents start where the move ends.
-    async fn ensure_space_stays(&self, entry: &QueueEntry) -> Result<()> {
-        let Some(space) = entry.space_id.clone() else {
-            return Ok(());
-        };
-        (self.store)
-            .read(move |db| shoal_store::ensure_space_not_moving(db, &space))
-            .await
     }
 
     /// The branch a done blocker gives `entry` to build on, refusing one
@@ -202,8 +188,10 @@ impl Agents {
         );
         // The wrapper reads its grant once it sees the entry starting.
         self.agent_queue.grant_restore(execution, Grant::Queue);
-        self.mark_starting(vec![entry.id.clone()], HashMap::new())
-            .await?;
+        if let Err(error) = self.mark_requested_starting(entry, None).await {
+            self.agent_queue.revoke_restore(execution);
+            return Err(error);
+        }
         Ok(())
     }
 

@@ -22,11 +22,12 @@ use super::{
 };
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::model::HeldBy;
+use crate::model::{HeldBy, QueueEntry};
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
 use shoal_store::records::Json;
@@ -485,6 +486,20 @@ impl Agents {
             .await
     }
 
+    /// Mark the waiting `entry` starting on `base` at its caller's request,
+    /// returning its start when the daemon starts it. A move of its space
+    /// refuses it, even one recorded since the caller chose it.
+    pub async fn mark_requested_starting(
+        &self,
+        entry: &QueueEntry,
+        base: Option<String>,
+    ) -> Result<Option<Start>> {
+        let (id, space) = (entry.id.clone(), entry.space_id.clone());
+        self.store
+            .write(move |tx| mark_requested(tx, id, space.as_ref(), UnixTime::now(), base))
+            .await
+    }
+
     /// Start each admitted launch other than `caller`'s, which starts in the
     /// caller, and return whether `caller`'s was among them.
     pub async fn start_launches(
@@ -630,6 +645,22 @@ fn mark_entry_starting(
         name,
         env: env.into_inner(),
     }))
+}
+
+/// Mark the waiting entry `id` starting on `base` as
+/// [`mark_entry_starting`] does, refusing it while a recorded move takes
+/// its `space`.
+fn mark_requested(
+    tx: &Write<'_>,
+    id: QueueEntryId,
+    space: Option<&SpaceId>,
+    now: UnixTime,
+    base: Option<String>,
+) -> Result<Option<Start>> {
+    if let Some(space) = space {
+        shoal_store::ensure_space_not_moving(tx, space)?;
+    }
+    mark_entry_starting(tx, id, now, base)
 }
 
 /// Whether a recorded move takes the space the entry `id` starts in.
