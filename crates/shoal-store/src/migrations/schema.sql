@@ -1286,6 +1286,12 @@ CREATE TABLE trigger_issues (
     PRIMARY KEY(scope, name, url)
 );
 
+CREATE TABLE moving_spaces (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    move_id TEXT NOT NULL REFERENCES space_moves(space_id) ON DELETE CASCADE,
+    PRIMARY KEY(space_id, move_id)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1425,6 +1431,8 @@ CREATE INDEX hub_dark_busy_member ON hub_dark_busy(member_id);
 
 CREATE UNIQUE INDEX hub_numbers_reserved ON hub_numbers(member_id, reserved)
     WHERE reserved IS NOT NULL;
+
+CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

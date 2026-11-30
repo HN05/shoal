@@ -23,6 +23,7 @@ mod journal_shapes;
 mod json_rows;
 mod known_machines;
 mod move_destination_kind;
+mod moving_spaces;
 mod pending_plan_columns;
 mod place_origins;
 mod post_alerts;
@@ -37,7 +38,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 366;
+pub const SCHEMA_VERSION: i64 = 367;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -394,6 +395,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         366,
         include_str!("migrations/0366_hub_reserved_renumberings.sql"),
         None,
+    ),
+    (
+        367,
+        include_str!("migrations/0367_moving_spaces.sql"),
+        Some(Step::After(moving_spaces::fill)),
     ),
 ];
 

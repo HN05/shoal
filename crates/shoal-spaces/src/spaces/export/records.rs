@@ -31,7 +31,9 @@ shoal_store::lifecycle! {
 const COLUMNS: &str =
     "space_id,destination,destination_kind,ticket,carrying,unsaved,phase,checkpoints,saved_before";
 
-/// Refuses a space another move already takes.
+/// Refuses a space another move already takes. The move takes its own
+/// space and every space whose stopped work it records, whose agents stay
+/// stopped here until it ends.
 pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
     if read(tx, &record.space)?.is_some() {
         let message = "another move of this space is recorded; Shoal finishes it first";
@@ -54,6 +56,12 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
             UnixTime::now(),
         ],
     )?;
+    for space in std::iter::once(&record.space).chain(record.saved_before.keys()) {
+        tx.execute(
+            "INSERT OR IGNORE INTO moving_spaces(space_id,move_id) VALUES (?1,?2)",
+            params![space, record.space],
+        )?;
+    }
     Ok(())
 }
 

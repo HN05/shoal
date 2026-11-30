@@ -115,3 +115,38 @@ fn ssh_move() -> MoveRecord {
         saved_before: Default::default(),
     }
 }
+
+#[test]
+fn a_move_takes_its_space_and_those_it_saved_work_of_until_forgotten() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    for name in ["top", "below", "beside"] {
+        seeds::chat(
+            &tx,
+            &test_support::chat(name, None, name, Path::new("/root")),
+        )?;
+    }
+    let record = MoveRecord {
+        space: "top".into(),
+        destination: MoveDestination::File {
+            path: "/moving.shoal".into(),
+        },
+        ticket: MoveTicket::generate(),
+        carrying: Carrying::Subtree,
+        unsaved: UnsavedWork::All,
+        phase: MovePhase::Packing,
+        checkpoints: Default::default(),
+        saved_before: [("below".into(), Default::default())].into(),
+    };
+    let moving = |tx: &Write<'_>| -> Result<Vec<bool>> {
+        (["top", "below", "beside"].into_iter())
+            .map(|id| shoal_store::space_moving(tx, &id.into()))
+            .collect()
+    };
+
+    insert(&tx, &record)?;
+    assert_eq!(moving(&tx)?, [true, true, false]);
+    forget(&tx, &record.space)?;
+    assert_eq!(moving(&tx)?, [false, false, false]);
+    Ok(())
+}
