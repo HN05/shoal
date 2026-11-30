@@ -91,7 +91,8 @@ and what came of it before is gone. It sends it from offset 0, or under a
 `tail`, when the request left out the file's offset, from the file's tail.
 Shoal tells that a file was written anew only by its getting shorter, never by
 its content. A file that is shorter than the offset in `from` comes the same
-way.
+way. The app calls the parser's `Session::start_over` for the file before it
+reads a reset's bytes.
 
 `transcripts::read_session_file` reads an earlier range of a session's file:
 the bytes from an offset up to a length, as many as fit in a frame, and none

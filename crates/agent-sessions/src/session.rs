@@ -37,14 +37,20 @@ impl Session {
             .collect()
     }
 
+    /// Forget what it read of `file`, whose tool wrote it anew. A follow
+    /// marks such a file's bytes as a reset, which may start past offset 0
+    /// under a tail, so the app calls this before it reads them.
+    pub fn start_over(&mut self, file: &Path) {
+        self.tool.reset(file);
+        self.files.remove(file);
+    }
+
     /// What it read of `file`, started over when bytes from `offset` begin
     /// it anew.
     fn file(&mut self, file: &Path, offset: u64) -> &mut FileRead {
         let framing = self.tool.framing(file);
-        let restart = offset == 0 && self.files.get(file).is_some_and(FileRead::started);
-        if restart {
-            self.tool.reset(file);
-            self.files.remove(file);
+        if offset == 0 && self.files.get(file).is_some_and(FileRead::started) {
+            self.start_over(file);
         }
         self.files
             .entry(file.to_owned())

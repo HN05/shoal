@@ -54,6 +54,15 @@ fn bytes_after_a_gap_start_at_the_next_line() {
 }
 
 #[test]
+fn a_file_s_first_bytes_past_its_start_begin_a_record() {
+    let mut file = FileRead::new(Framing::Lines);
+
+    let pieces = file.take(20, b"{\"c\":3}\n");
+
+    assert_eq!(pieces, records(&[json!({"c": 3})]));
+}
+
+#[test]
 fn bytes_given_before_are_skipped() {
     let mut file = FileRead::new(Framing::Lines);
     let first = b"{\"a\":1}\n{\"b\"";

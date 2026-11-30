@@ -47,9 +47,15 @@ so a description that differs replaces what the result told.
 
 A session reads each file's bytes as the follow delivers them, with their
 offset. It keeps a partial record until the bytes that complete it arrive.
+A file's first bytes start a record wherever they start, since a follow from a
+file's tail starts it at a line start. Bytes after a gap skip to the next
+record.
+
 Bytes from offset 0 of a file it read before start that file over, since the
-follow sends a file its tool wrote anew that way. The events it made of that
-file before no longer hold, and the app drops them.
+follow sends a file its tool wrote anew that way. Under a tail, such a file may
+come again from its tail, marked as a reset, and the app starts it over first.
+The events the session made of that file before no longer hold, and the app
+drops them.
 
 A tool may report one response's usage more than once. The library tells it
 again only when it changed, and a later usage of the same response replaces

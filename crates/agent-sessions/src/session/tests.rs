@@ -49,6 +49,23 @@ fn bytes_from_offset_0_start_the_file_over() {
 }
 
 #[test]
+fn a_file_started_over_past_offset_0_tells_its_events_again() {
+    let mut session = Session::new(ClaudeCode::default());
+    let first = read_in_pieces(&mut session, "s.jsonl", TRANSCRIPT, TRANSCRIPT.len());
+    let file = Path::new("s.jsonl");
+    session.read(file, TRANSCRIPT.len() as u64, b"{\"type\":");
+
+    session.start_over(file);
+    let again: Vec<_> = session.read(file, 1_000_000, TRANSCRIPT);
+
+    assert_eq!(
+        again.iter().map(summary).collect::<Vec<_>>(),
+        first,
+        "a reset from a file's tail reads its first bytes as whole records"
+    );
+}
+
+#[test]
 fn each_file_keeps_its_own_partial_line() {
     let mut session = Session::new(Codex::default());
     let message = |text: &str| {

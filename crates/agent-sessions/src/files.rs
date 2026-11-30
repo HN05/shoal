@@ -56,7 +56,8 @@ impl FileRead {
 
     /// What of `bytes`, from `offset`, it was not given before. Bytes after
     /// a gap start mid-record, so it drops the partial record before them
-    /// and skips to the next record.
+    /// and skips to the next record. A file's first bytes start a record
+    /// wherever they start, as a follow from a file's tail sends them.
     fn unread<'a>(&mut self, offset: u64, bytes: &'a [u8]) -> Option<&'a [u8]> {
         let end = offset + bytes.len() as u64;
         if end <= self.position {
@@ -64,6 +65,7 @@ impl FileRead {
         }
         let bytes = match offset.checked_sub(self.position) {
             Some(0) => bytes,
+            Some(_) if !self.started() => bytes,
             Some(_gap) => {
                 self.pending.clear();
                 self.skipping = true;
