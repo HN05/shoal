@@ -54,6 +54,12 @@ refused. A chat without a repository creates only these:
 
 A workspace parent must be ready. Children can have children of their own.
 
+`--issue` reopens the workspace that already links the issue, as
+[`shoal start`](workspaces.md#issues) does. When that workspace is the parent
+or a space above it, the create is refused and names the workspace, since a
+workspace cannot go below itself. `--branch` beside `--issue` creates a new
+workspace for the issue instead.
+
 ## Children with an agent
 
 Run inside a workspace or a chat, `shoal start` also creates a child of that

@@ -1,6 +1,8 @@
 use crate::daemon::Manager;
+use crate::daemon::links::issue::test_support::Fixture;
 use crate::daemon::test_support::{global_config, manager, repository};
-use shoal_protocol::launches::{Launch, StartTarget};
+use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
+use shoal_protocol::space_names::SpaceSelector;
 
 /// A registered repository and an agent that starts without limits, which
 /// `agent.default` names.
@@ -55,4 +57,65 @@ async fn a_creation_records_a_top_level_workspace_without_an_agent() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// A creation on the issue that the space it goes below links, which would
+/// reopen that space below itself, is refused with the issue and the
+/// workspace that links it.
+#[tokio::test]
+async fn a_creation_on_the_issue_its_parent_links_names_both() {
+    let issue = Fixture::new(&["fix"], &[], "").await;
+    let parent = &issue.workspaces[0];
+    issue.link(parent).await;
+    let launch = Launch {
+        issue: Some(ItemChoice::Named("7".parse().unwrap())),
+        ..Launch::default()
+    };
+    let below = Some(SpaceSelector::id(&parent.id));
+
+    let refused = (issue.manager.spaces.create_placed_workspace(
+        &issue.manager.daemon(),
+        launch,
+        (below, None),
+        None,
+    ))
+    .await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("/team/repo/issues/7"), "{error}");
+    assert!(
+        error.contains(&format!("workspace {}", parent.number)),
+        "{error}"
+    );
+    assert_eq!(
+        issue.manager.spaces.list_workspaces().await.unwrap().len(),
+        1
+    );
+}
+
+/// The new branch the refusal names creates a child on the issue.
+#[tokio::test]
+async fn a_creation_on_its_parent_s_issue_with_a_branch_creates_a_child() {
+    let issue = Fixture::new(&["fix"], &[], "").await;
+    let parent = &issue.workspaces[0];
+    issue.link(parent).await;
+    let launch = Launch {
+        issue: Some(ItemChoice::Named("7".parse().unwrap())),
+        branch: Some("other".into()),
+        ..Launch::default()
+    };
+    let below = Some(SpaceSelector::id(&parent.id));
+
+    let started = (issue.manager.spaces.create_placed_workspace(
+        &issue.manager.daemon(),
+        launch,
+        (below, None),
+        None,
+    ))
+    .await
+    .unwrap();
+
+    let child = &started.workspace;
+    assert_eq!(child.branch().map(|b| b.as_str()), Some("other"));
+    assert_eq!(child.parent.as_ref().map(|p| &p.id), Some(&parent.id));
 }

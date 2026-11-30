@@ -37,6 +37,6 @@ pub(crate) fn agent_ended(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 #[cfg(test)]
-pub(in crate::daemon::links) mod test_support;
+pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;

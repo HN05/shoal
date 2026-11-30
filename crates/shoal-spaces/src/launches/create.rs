@@ -5,7 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{collections::BTreeMap, sync::Arc};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -58,6 +58,8 @@ impl Spaces {
         };
         if !reopens(&placement) {
             launch.parent = launch.parent.or(below);
+            (self.ensure_issue_workspace_moves(&**daemon, &placement, launch.parent.as_ref()))
+                .await?;
         }
         let follows = Follows {
             agent: None,
@@ -86,6 +88,52 @@ impl Spaces {
         let repository = self.parent_repository(daemon, parent).await?.registered();
         launch.repository = repository.map(|id| id.to_string());
         Ok(())
+    }
+
+    /// Refuses to reopen the workspace that links the placement's issue below
+    /// `parent` when `parent` is that workspace or below it, which the tree
+    /// would refuse without naming the issue.
+    async fn ensure_issue_workspace_moves(
+        &self,
+        daemon: &dyn Daemon,
+        placement: &Placement,
+        parent: Option<&SpaceSelector>,
+    ) -> Result<()> {
+        let Some(issue) = &placement.issue else {
+            return Ok(());
+        };
+        let Some(workspace) = self.reopened_branch_owner(daemon, placement).await? else {
+            return Ok(());
+        };
+        let Some(parent) = self.parent_space_id(daemon, parent).await? else {
+            return Ok(());
+        };
+        ensure!(
+            !self.within_subtree(&workspace.id, &parent).await?,
+            "workspace {} ({}) already links issue {}, and the creation would reopen it below itself; pass --branch to create a new workspace for the issue",
+            workspace.number,
+            workspace.name,
+            issue.url
+        );
+        Ok(())
+    }
+
+    /// The workspace on the existing branch the placement opens.
+    async fn reopened_branch_owner(
+        &self,
+        daemon: &dyn Daemon,
+        placement: &Placement,
+    ) -> Result<Option<crate::model::Workspace>> {
+        let PlacedHome::Workspace(repository, opening) = &placement.home else {
+            return Ok(None);
+        };
+        let WorkspaceStart::Branch(branch) = &opening.start else {
+            return Ok(None);
+        };
+        let repo = (daemon.repositories())
+            .repository(crate::repository::Selector::from(repository.clone()))
+            .await?;
+        self.opening_owner(daemon, &repo, branch).await
     }
 
     async fn reopened_placement(&self, worker: &Launch) -> Result<Placement> {
