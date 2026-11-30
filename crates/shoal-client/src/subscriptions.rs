@@ -12,6 +12,15 @@ use shoal_protocol::{
     protocol::{Body, Responses, SubscriptionMethod},
 };
 
+/// What a subscription reports next.
+#[derive(Debug)]
+pub enum Event {
+    Update(Update),
+    /// Its connection closed, as when the daemon restarts. The next call
+    /// subscribes again, giving the daemon time to come back.
+    Disconnected,
+}
+
 /// A subscription to the records of some topics.
 pub struct Subscription<D> {
     daemon: D,
@@ -50,33 +59,42 @@ impl<D: Daemon> Subscription<D> {
     /// snapshot once the subscription reconnected after a daemon restart.
     /// Cancelling it, as `tokio::select!` does, loses no update.
     pub async fn next(&mut self) -> Result<Update> {
+        loop {
+            if let Event::Update(update) = self.next_event().await? {
+                return Ok(update);
+            }
+        }
+    }
+
+    /// The next update, as [`Self::next`] gives it, or that the connection
+    /// closed, which a client reports while the subscription reconnects.
+    pub async fn next_event(&mut self) -> Result<Event> {
         if let Some(records) = self.first.take() {
-            return Ok(Update::Snapshot {
+            return Ok(Event::Update(Update::Snapshot {
                 records,
                 resynced: false,
-            });
+            }));
         }
-        loop {
-            let Some(stream) = &mut self.stream else {
-                let (stream, records) =
-                    resubscribe(&self.daemon, &self.topics, self.log.as_ref()).await?;
-                self.stream = Some(stream);
-                return Ok(Update::Snapshot {
-                    records,
-                    resynced: true,
-                });
-            };
-            match stream.next().await {
-                Ok(response) => {
-                    return match response.body.into_result()? {
-                        Body::RecordChanged(record) => Ok(Update::Changed(Box::new(record))),
-                        Body::RecordRemoved(key) => Ok(Update::Removed(key)),
-                        body => Err(body.unexpected("RecordChanged")),
-                    };
-                }
-                Err(error) if connection::stream_closed(&error) => self.stream = None,
-                Err(error) => return Err(error),
+        let Some(stream) = &mut self.stream else {
+            let (stream, records) =
+                resubscribe(&self.daemon, &self.topics, self.log.as_ref()).await?;
+            self.stream = Some(stream);
+            return Ok(Event::Update(Update::Snapshot {
+                records,
+                resynced: true,
+            }));
+        };
+        match stream.next().await {
+            Ok(response) => match response.body.into_result()? {
+                Body::RecordChanged(record) => Ok(Event::Update(Update::Changed(Box::new(record)))),
+                Body::RecordRemoved(key) => Ok(Event::Update(Update::Removed(key))),
+                body => Err(body.unexpected("RecordChanged")),
+            },
+            Err(error) if connection::stream_closed(&error) => {
+                self.stream = None;
+                Ok(Event::Disconnected)
             }
+            Err(error) => Err(error),
         }
     }
 }

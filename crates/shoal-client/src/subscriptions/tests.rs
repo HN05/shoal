@@ -22,7 +22,7 @@ use shoal_protocol::subscriptions::{
 use shoal_protocol::threads::ThreadOpening;
 use shoal_protocol::threads::{NewPost, OutcomeKind, Resolving, Thread, ThreadKind, ThreadNumber};
 
-use super::Subscription;
+use super::{Event, Subscription};
 
 type Subscribed = Subscription<Connector>;
 
@@ -782,4 +782,23 @@ async fn after_a_restart_the_subscription_resyncs() {
         panic!("expected the workspace: {records:?}");
     };
     assert_eq!(kept.space.holds.len(), 1);
+}
+
+#[tokio::test]
+async fn a_restart_reports_the_disconnection_before_the_resync() {
+    let mut daemon = TestDaemon::start().await;
+    daemon.workspace("kept").await;
+    let mut subscription = subscribe(daemon.connector(), &[Topic::Spaces]).await;
+    snapshot(&mut subscription).await;
+    daemon.restart().await;
+    let event = tokio::time::timeout(HANG, subscription.next_event()).await;
+    assert!(matches!(event, Ok(Ok(Event::Disconnected))), "{event:?}");
+    let event = tokio::time::timeout(HANG, subscription.next_event()).await;
+    assert!(
+        matches!(
+            event,
+            Ok(Ok(Event::Update(Update::Snapshot { resynced: true, .. })))
+        ),
+        "{event:?}"
+    );
 }
