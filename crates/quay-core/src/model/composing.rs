@@ -72,7 +72,7 @@ impl Model {
         match SpaceName::parse(&name) {
             Ok(name) => self.issue(Write::Rename { space, name }).1,
             Err(error) => {
-                self.ui.notify("Rename refused", format!("{error:#}"));
+                self.ui.notify("Rename refused", format!("{error:#}"), None);
                 Vec::new()
             }
         }

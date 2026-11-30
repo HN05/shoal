@@ -128,7 +128,9 @@ a pending one.
 
 When the daemon refuses a write, it rolls back with the daemon's reason.
 What the user typed returns to where it came from, ahead of anything typed
-there since; a refused start returns to its repository's draft. On a
+there since; a refused start returns to its repository's draft. Text whose
+place is gone, such as an answer to a thread another client resolved, stays
+in the notice of the refusal. On a
 healthy link, a confirmation arrives within a few hundred milliseconds.
 
 ### Replicas

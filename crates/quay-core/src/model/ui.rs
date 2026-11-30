@@ -112,6 +112,8 @@ pub(crate) struct Notice {
     pub(crate) id: u64,
     pub(crate) title: String,
     pub(crate) detail: String,
+    /// What the user wrote that a refused write could not give back.
+    pub(crate) unsent: Option<String>,
 }
 
 impl Ui {
@@ -228,12 +230,13 @@ impl Ui {
         self.settings_open = false;
     }
 
-    pub(crate) fn notify(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    pub(crate) fn notify(&mut self, title: &str, detail: String, unsent: Option<String>) {
         self.next_notice += 1;
         self.notices.push(Notice {
             id: self.next_notice,
-            title: title.into(),
-            detail: detail.into(),
+            title: title.to_owned(),
+            detail,
+            unsent,
         });
     }
 

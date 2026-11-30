@@ -1,11 +1,18 @@
-use shoal_protocol::subscriptions::records::{Record, Topic};
+use shoal_protocol::{
+    item_numbers::ItemNumber,
+    subscriptions::{
+        Update,
+        records::{Record, Topic},
+    },
+};
 
 use super::{Config, Model, Selection};
 use crate::{
     Msg,
     effects::{DaemonEffect, Effect, ShellEffect, TerminalTarget},
     fixtures::{
-        NOW, REPOSITORY, approval, at, changed, chat, message, model_with, space, workspace,
+        NOW, REPOSITORY, approval, at, changed, chat, message, model_with, post, space, thread,
+        workspace,
     },
     messages::PanelTab,
     replica::Source,
@@ -374,4 +381,44 @@ fn an_accepted_start_shows_the_new_space_in_the_open_drawer_and_panel() {
             .update(changed(space(workspace("w9", 9, "fix-login", NOW))))
             .is_empty()
     );
+}
+
+#[test]
+fn a_refused_answer_returns_to_its_question_or_else_stays_in_the_notice() {
+    let asked = thread("w1", 1, 1, true, vec![post(1, "space", "Which?", 0)]);
+    let question: ItemNumber = "1.1".parse().unwrap();
+    let mut model = model_with(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(asked.clone())),
+    ]);
+    let refuse = |model: &mut Model, text: &str| {
+        model.update(Msg::EditAnswer {
+            thread: question,
+            text: text.to_owned(),
+        });
+        model.update(Msg::SubmitAnswer(question));
+        let id = model.writes.pending().next().unwrap().id;
+        let reason = "refused".to_owned();
+        model.update(Msg::WriteRefused { id, reason });
+    };
+    refuse(&mut model, "Left");
+    assert_eq!(model.ui.answers[&question], "Left");
+    model.ui.answers.clear();
+    model.update(Msg::EditAnswer {
+        thread: question,
+        text: "Right".to_owned(),
+    });
+    model.update(Msg::SubmitAnswer(question));
+    // Another client resolves the thread before the daemon refuses the answer.
+    let removed = Update::Removed(Record::Thread(Box::new(asked)).key());
+    model.update(Msg::Records {
+        source: Source::local(),
+        update: removed,
+        at: at(NOW),
+    });
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "the thread is resolved".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    let unsent = model.screen().notices.last().unwrap().unsent.clone();
+    assert_eq!(unsent.as_deref(), Some("Right"));
 }

@@ -75,6 +75,8 @@ pub enum Main {
 pub struct NoticeView {
     pub title: String,
     pub detail: String,
+    /// What the user wrote that has nowhere else to show, to copy.
+    pub unsent: Option<String>,
     pub dismiss: Action,
 }
 
@@ -112,6 +114,7 @@ fn notices(model: &Model) -> Vec<NoticeView> {
         .map(|notice| NoticeView {
             title: notice.title.clone(),
             detail: notice.detail.clone(),
+            unsent: notice.unsent.clone(),
             dismiss: Action::new("Dismiss", Msg::DismissNotice(notice.id)),
         })
         .collect()

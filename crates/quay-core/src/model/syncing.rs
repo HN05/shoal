@@ -28,7 +28,7 @@ impl Model {
         // unreachable.
         let state = self.replica.source_state(&source);
         if state.is_none_or(|state| state.reachable) {
-            self.ui.notify("Connection lost", reason);
+            self.ui.notify("Connection lost", reason, None);
         }
         self.apply_batch(ReplicaBatch::of_loss(source, state.unwrap_or_default()))
     }
@@ -65,11 +65,18 @@ impl Model {
     }
 
     /// Undo what `pending` showed, giving back what the user typed, and
-    /// tell the user why the daemon refused it.
+    /// tell the user why the daemon refused it. Text whose place no view
+    /// shows any more stays in the notice.
     fn roll_back(&mut self, pending: Pending, reason: String) {
+        let mut unsent = None;
         let title = match pending.write {
             Write::Answer { thread, text } => {
-                self.ui.restore_answer(thread, text);
+                let asked =
+                    (self.replica.thread(thread)).is_some_and(|thread| thread.waits_for_user());
+                match asked {
+                    true => self.ui.restore_answer(thread, text),
+                    false => unsent = Some(text),
+                }
                 "Answer not sent"
             }
             Write::Decide { .. } => "Decision not recorded",
@@ -90,7 +97,7 @@ impl Model {
                 "Thread not started"
             }
         };
-        self.ui.notify(title, reason);
+        self.ui.notify(title, reason, unsent);
     }
 
     pub(super) fn load_settings(&mut self, settings: Settings) -> Vec<Effect> {
