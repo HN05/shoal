@@ -43,3 +43,6 @@ pub(super) async fn started<C: Prints<QueueEntry>>(
         shoal_workers::attach::entry_session(&ctx.paths, entry, None).await?;
     sessions::attach(ctx, Some(SpaceSelector::id(&workspace)), Some(session)).await
 }
+
+#[cfg(test)]
+mod tests;
