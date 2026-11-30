@@ -83,6 +83,17 @@ class TimedTests(unittest.TestCase):
         self.assertTrue(succeeded)
 
 
+class PauseTests(unittest.TestCase):
+    def test_waits_out_the_rest_of_the_period(self):
+        self.assertEqual(profile_load.pause(1.0, 10.0, 10.25, 100.0), 0.75)
+
+    def test_never_waits_past_the_end_of_the_measurement(self):
+        self.assertEqual(profile_load.pause(100.0, 10.0, 10.5, 11.0), 0.5)
+
+    def test_a_call_that_took_its_whole_period_waits_not_at_all(self):
+        self.assertEqual(profile_load.pause(1.0, 10.0, 12.0, 100.0), 0.0)
+
+
 class ReportSlowTests(unittest.TestCase):
     def test_reports_a_build_without_a_slow_record_instead_of_failing(self):
         printed = io.StringIO()

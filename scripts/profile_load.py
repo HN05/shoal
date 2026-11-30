@@ -235,7 +235,13 @@ def simulate_agent(daemon, workspace, rate, until, timings):
             millis, succeeded = daemon.timed(args, until, env=env, stdin=stdin,
                                              cwd=workspace["path"])
             timings.add(daemon, f"hook {name}", millis, succeeded)
-        time.sleep(max(0.0, period - (time.monotonic() - now)))
+        time.sleep(pause(period, now, time.monotonic(), until))
+
+
+def pause(period, began, now, until):
+    """Seconds to wait at `now` before the call that follows one begun at
+    `began`, `period` apart, but never past `until`."""
+    return max(0.0, min(began + period, until) - now)
 
 
 def measure_commands(daemons, commands, until, timings):
