@@ -36,7 +36,9 @@ event, so a model checker tests every order of events against it.
 
 The spec models what the code decides, and each action names the code it
 follows. Where the code and a design file disagree, the spec follows the code
-and an issue records the disagreement.
+and an issue records the disagreement. Where following the code needs more than
+the model holds, such as two agents of one space, the spec follows the design
+file and names that issue.
 
 An unattended removal checks the space's own claims again at each stage, so a
 claim that appears meanwhile retains the space. A parent's removal takes the

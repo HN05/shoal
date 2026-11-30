@@ -234,8 +234,10 @@ module spaces {
     if (isChat(s)) isLive(at(m, s)) and not(isMoving(at(m, s))) and at(m, s) != Restoring
     else at(m, s) == Ready
   def takesCompletionAnywhere(s: str): bool = takesCompletion(st.agentAt.get(s), s)
-  // A space whose agent may be queued, admitted or woken: a removal or a
-  // move reserves it against these.
+  // A space whose agent may be queued, admitted or woken: a removal
+  // reserves it against these. So does a move here, as moves.md says; the
+  // code admits and registers a kept launch during a move's delivery,
+  // which needs two agents of one space to model (#4153).
   def takesAgents(s: str): bool = home(s) == Ready or isBusy(home(s))
   // An agent registers only into a ready workspace or a chat: a lifecycle
   // operation refuses registration too (`ExecutionKindExt::reserve`).
