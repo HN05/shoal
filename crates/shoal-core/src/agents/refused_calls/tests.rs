@@ -16,6 +16,8 @@ fn a_shoal_command_in_a_pipe_a_list_or_a_loop_combines_shoal() {
         "ls target | xargs shoal files add",
         "SHOAL_OUTPUT=json /usr/local/bin/shoal list && echo listed",
         "shoal ready &\nwait",
+        "2>/dev/null shoal list | jq .",
+        "2> /dev/null >out.json shoal list && cat out.json",
     ] {
         assert!(combines_shoal(command), "{command}");
     }
@@ -28,6 +30,7 @@ fn a_lone_shoal_command_or_one_without_shoal_does_not() {
         "shoal send 3.1 'a | b && c; for x'",
         "shoal list --json 2>&1 >listed.json",
         "SHOAL_OUTPUT=json shoal list # | grep",
+        "2> /dev/null shoal list",
         "shoal issue open --title T --body-file - <<'EOF'\nRead it | then act; done\nEOF",
         "cargo build | tail -5 && git push",
         "rg shoal crates | head",

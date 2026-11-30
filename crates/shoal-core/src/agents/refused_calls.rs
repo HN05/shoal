@@ -65,8 +65,14 @@ const HEADS: [&str; 3] = ["for", "select", "case"];
 
 fn program(words: &[String]) -> Program<'_> {
     let mut loops = false;
+    let mut operand = false;
     for (index, word) in words.iter().enumerate() {
-        if CONDITIONS.contains(&word.as_str()) {
+        if std::mem::take(&mut operand) {
+            continue;
+        }
+        if let Some(target) = redirection(word) {
+            operand = target.is_empty();
+        } else if CONDITIONS.contains(&word.as_str()) {
             loops = true;
         } else if HEADS.contains(&word.as_str()) {
             return Program {
@@ -81,6 +87,18 @@ fn program(words: &[String]) -> Program<'_> {
         }
     }
     Program { words: None, loops }
+}
+
+/// Redirection operators, longest first.
+const REDIRECTIONS: [&str; 9] = ["&>>", "&>", ">>", ">&", "<&", "<>", ">|", ">", "<"];
+
+/// The target of `word` when it redirects, such as `2>/dev/null`, which is
+/// empty when the next word names it.
+fn redirection(word: &str) -> Option<&str> {
+    let operator = word.trim_start_matches(|c: char| c.is_ascii_digit());
+    REDIRECTIONS
+        .iter()
+        .find_map(|redirection| operator.strip_prefix(redirection))
 }
 
 /// Programs that run the command their later words name.
