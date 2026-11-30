@@ -122,7 +122,7 @@ impl Spaces {
         let merged = folded.merged.as_ref();
         let updated = merged.is_some_and(|merged| merged.updated);
         if updated && sides.method != MergeMethod::Merge {
-            (self.record_integrated(&target.id, sides.head.clone())).await?;
+            (self.record_integrated(daemon, &target.id, sides.head.clone())).await?;
         }
         Ok(Folded {
             merge: merged.map(|merged| AbsorbedCode {

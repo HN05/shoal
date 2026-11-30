@@ -1080,7 +1080,7 @@ module spaces {
   // `shoal done` removes the blockers, closes the threads that wait, forgets
   // the last sessions, and cancels the restores the daemon would carry out,
   // with a restart under way; their recovery records stay for a resume. A
-  // repeat fails only when it would change nothing (`record_done`).
+  // repeat fails only when it would change nothing (`decide::done`).
   def mayMarkDone(s: str, cleanup: bool): bool = and {
     takesCompletionAnywhere(s),
     or {
@@ -1117,7 +1117,7 @@ module spaces {
     },
   }
 
-  // Its undo takes the same space (`DoneSpace`).
+  // Its undo takes the same space (`DoneSpace`, `decide::undone`).
   action undoDone(s: str): bool = all {
     takesCompletionAnywhere(s),
     isDone(st.work.get(s)),

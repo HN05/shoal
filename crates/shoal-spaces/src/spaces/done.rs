@@ -1,10 +1,11 @@
-//! Recording a space's completion: `shoal done` and its withdrawal.
+//! Recording a space's completion: `shoal done` and its withdrawal. Their
+//! decisions live in [`decide`].
 use crate::Spaces;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, Records};
 use crate::model::EventCause;
-use crate::opened_elsewhere::Followed;
 use anyhow::{Context, Result, ensure};
 use rusqlite::OptionalExtension;
+use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
@@ -12,8 +13,10 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     config::Effective,
+    follow_ups::{FollowUp, FollowUps},
     hooks::{Hook, HookKind},
     model::{Completion, HandedBack, Space},
+    time::UnixTime,
     {
         gates::{GuardMode, ResourceGuard},
         item_numbers::ItemNumber,
@@ -24,41 +27,32 @@ use crate::{
         workspace_files::Attacher,
     },
 };
+use decide::{Recorded, Request};
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector, threads::CloseCause};
 use shoal_refs::CommitId;
 
 impl Spaces {
-    /// Stops the space's demos unless `done` keeps them, then records `done`
-    /// at the HEAD of where its agent works. `attacher` attaches the copies
-    /// of the files it hands back, which the space's attached files keep
-    /// after its removal.
+    /// Records `done` at the HEAD of where the space's agent works, then
+    /// stops its demos unless `done` keeps them. `attacher` attaches the
+    /// copies of the files it hands back, which the space's attached files
+    /// keep after its removal.
     pub async fn mark_space_done(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        done: Done,
+        mut done: Done,
         attacher: &Attacher,
     ) -> Result<Completion> {
         done.check()?;
-        // Before completion, whose cleanup may remove the space at once.
-        if !done.keep_demos {
-            daemon.demos().stop_demos(selector, None).await?;
-        }
-        // Serialize cleanup choices with the PR and completion sweeps.
+        // Serialize cleanup choices with the PR and completion sweeps, until
+        // the hook has run.
         let (space, _guard) = self.lock_space_gate(selector).await?;
         let head = self
             .completion_head(daemon, &space, done.integrated)
             .await?;
-        let results = (self.keep_results(daemon, &space, done.results, attacher)).await?;
-        let completion = Completion {
-            head,
-            cleanup: done.cleanup,
-            integrated: done.integrated,
-            results,
-            summary: done.summary,
-            error: None,
-        };
-        self.record_done(daemon, &space, completion).await
+        let files = std::mem::take(&mut done.results);
+        let results = (self.keep_results(daemon, &space, files, attacher)).await?;
+        self.record_done(daemon, &space, done, head, results).await
     }
 
     /// Reopens the threads it closed. Only holds and threads that wait keep
@@ -70,27 +64,19 @@ impl Spaces {
     ) -> Result<Completion> {
         let (space, _guard) = self.lock_space_gate(selector).await?;
         self.verify_space(daemon, &space).await?;
-        let id = space.id.clone();
         let records = self.records.clone();
-        let (completion, delivered) = self
+        let undone = space.clone();
+        let (completion, follow_ups) = self
             .store
             .write(move |tx| {
-                require_ready_space(tx, &id)?;
-                let completion =
-                    take_completion(tx, &id)?.context("the space is not marked done")?;
-                let (_, delivered) =
-                    threads::reopen(tx, records.coordination(), &id, CloseCause::Completion)?;
-                Ok((completion, delivered))
+                let id = &undone.id;
+                require_ready_space(tx, id)?;
+                let taken = take_completion(tx, id)?;
+                let reopened = reopen_threads(tx, records.as_ref(), id)?;
+                decide::undone(&undone, taken, reopened)
             })
             .await?;
-        daemon
-            .coordination()
-            .announce_threads(daemon.coordination_daemon(), delivered)
-            .await;
-        let reopened = Followed::Reopened(CloseCause::Completion);
-        self.tell_other_machines(daemon, &space.id, reopened).await;
-        self.signals.wake_cleanup();
-        daemon.assignees().settle_agents(&space.id);
+        self.follow_up(daemon, follow_ups).await;
         Ok(completion)
     }
 
@@ -101,28 +87,23 @@ impl Spaces {
 
     /// As `shoal done --integrated` records it, keeping what a completion
     /// recorded says otherwise.
-    pub async fn record_integrated(&self, id: &SpaceId, head: CommitId) -> Result<()> {
+    pub async fn record_integrated(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        head: CommitId,
+    ) -> Result<()> {
         let id = id.to_owned();
-        self.store
+        let follow_ups = self
+            .store
             .write(move |tx| {
-                let completion = match take_completion(tx, &id)? {
-                    Some(recorded) => Completion {
-                        head,
-                        integrated: true,
-                        ..recorded
-                    },
-                    None => Completion {
-                        head,
-                        cleanup: false,
-                        integrated: true,
-                        results: Vec::new(),
-                        summary: None,
-                        error: None,
-                    },
-                };
-                record_completion(tx, &id, &completion).map(drop)
+                let completion = decide::integrated(recorded(tx, &id)?, head);
+                let (_, follow_ups) = record_completion(tx, &id, &completion)?;
+                Ok(follow_ups)
             })
-            .await
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(())
     }
 
     /// `shoal resume` restores a stopped agent, which says its work is not
@@ -172,100 +153,51 @@ impl Spaces {
         Ok(head)
     }
 
-    /// With cleanup also when the space's settings request it. The caller
-    /// holds the space's PR gate and has verified ownership and the
-    /// completion's HEAD.
+    /// The caller holds the space's PR gate and has verified ownership and
+    /// the completion's HEAD.
     async fn record_done(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
-        completion: Completion,
+        done: Done,
+        head: CommitId,
+        results: Vec<HandedBack>,
     ) -> Result<Completion> {
         let settings = daemon.settings().space_settings(space).await?;
         let hook = self.done_hook(space, &settings).await?;
-        let completion = Completion {
-            cleanup: completion.cleanup || settings.cleanup.done.enabled,
-            ..completion
+        let request = Request {
+            keep_demos: done.keep_demos,
+            runs_hook: hook.is_some(),
         };
-        let persisted = self
-            .persist_completion(daemon, &space.id, &completion)
-            .await?;
-        // Rerunning the hook is the one effect a repeated done may have
-        // left.
-        ensure!(
-            persisted.changed || hook.is_some(),
-            "the space is already marked done at this HEAD"
-        );
-        if persisted.progressed {
-            self.publications.request(&space.id);
-        }
-        daemon.assignees().settle_agents(&space.id);
-        let closed = persisted.closed;
-        daemon.agents().forget_last_sessions(&space.id);
-        // Finished work needs no agent; only naming the space in `shoal
-        // restore` restores it now.
-        if let Err(error) = daemon.queue().cancel_stopped_restores(&space.id).await {
-            crate::log!("agent queue: {error:#}");
-        }
-        daemon
-            .coordination()
-            .notify_space(
-                daemon.coordination_daemon(),
-                &space.name,
-                &space.id,
-                AlertKind::SpaceDone,
-                done_notice(&space.number.to_string(), &completion, &closed),
-            )
-            .await;
+        let cleanup = settings.cleanup.done.enabled;
+        let completion = decide::completion(done, head, results, cleanup);
+        let follow_ups = (self.persist_completion(space, &completion, request)).await?;
+        self.follow_up(daemon, follow_ups).await;
         if let Some((command, _resources)) = hook {
             (self.run_done_hook(daemon, space, &settings, &command, &completion)).await;
         }
-        self.signals.wake_cleanup();
         Ok(completion)
     }
 
-    /// Sets the summary as the status line, and closes the space's open
-    /// threads, here and on the other machines, telling their openers: its
-    /// finished work no longer waits on them.
+    /// Records the completion and what it changes, deciding inside the
+    /// transaction, so a refused repeat leaves nothing.
     async fn persist_completion(
         &self,
-        daemon: &dyn Daemon,
-        space: &SpaceId,
+        space: &Space,
         completion: &Completion,
-    ) -> Result<Persisted> {
-        let id = space.to_owned();
+        request: Request,
+    ) -> Result<FollowUps> {
+        let space = space.clone();
         let completion = completion.clone();
-        let now = crate::time::UnixTime::now();
+        let now = UnixTime::now();
         let records = self.records.clone();
-        let (persisted, delivered) = self
-            .store
+        self.store
             .write(move |tx| {
-                require_ready_space(tx, &id)?;
-                let replaced = record_completion(tx, &id, &completion)?;
-                // Completion removes what blocked the space.
-                let progressed =
-                    progress::record_status(tx, &id, completion.summary.as_deref(), now)?
-                        | progress::remove_blockers(tx, &id, now)?;
-                let (closed, delivered) =
-                    threads::close(tx, records.coordination(), &id, CloseCause::Completion)?;
-                // Finished work leaves its failed turn alone, and has
-                // nothing left for a timer to wake it for.
-                records.wakes().cancel_wake(tx, &id)?;
-                let persisted = Persisted {
-                    changed: replaced || !closed.is_empty() || progressed,
-                    closed,
-                    progressed,
-                };
-                Ok((persisted, delivered))
+                require_ready_space(tx, &space.id)?;
+                let recorded = apply_completion(tx, records.as_ref(), &space.id, &completion, now);
+                decide::done(&space, &completion, recorded?, request)
             })
-            .await?;
-        daemon
-            .coordination()
-            .announce_threads(daemon.coordination_daemon(), delivered)
-            .await;
-        let closed = Followed::Closed(CloseCause::Completion);
-        self.tell_other_machines(daemon, space, closed).await;
-        Ok(persisted)
+            .await
     }
 
     /// Runs where the space's agent works, and holds off permit and
@@ -307,26 +239,25 @@ impl Spaces {
     }
 }
 
-struct Persisted {
-    /// It replaced another completion, released a hold or closed a thread.
-    changed: bool,
-    closed: Vec<ItemNumber>,
-    progressed: bool,
-}
-
 pub fn recorded(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<Completion>> {
     rows::read(db, id)
 }
 
 /// Returns whether it differs from the recorded one in any field.
-pub fn record_completion(tx: &Write<'_>, id: &SpaceId, completion: &Completion) -> Result<bool> {
+pub fn record_completion(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    completion: &Completion,
+) -> Result<(bool, FollowUps)> {
     let recorded = rows::read(tx, id)?;
     rows::write(tx, id, completion, EventCause::Manual)?;
-    Ok(recorded.as_ref() != Some(completion))
+    let changed = recorded.as_ref() != Some(completion);
+    Ok((changed, completion_changed(id)))
 }
 
-pub fn take_completion(tx: &Write<'_>, id: &SpaceId) -> Result<Option<Completion>> {
-    Ok(tx
+/// With what its withdrawal causes.
+pub fn take_completion(tx: &Write<'_>, id: &SpaceId) -> Result<Option<(Completion, FollowUps)>> {
+    let taken = tx
         .query_row(
             &format!(
                 "DELETE FROM space_completion WHERE space_id=?1 RETURNING {}",
@@ -336,7 +267,48 @@ pub fn take_completion(tx: &Write<'_>, id: &SpaceId) -> Result<Option<Completion
             rows::completion,
         )
         .optional()?
-        .flatten())
+        .flatten();
+    Ok(taken.map(|completion| (completion, completion_changed(id))))
+}
+
+/// Cleanup reads a space's completion, and Shoal assigns the agent account
+/// on the forge only while the space's work is not done.
+fn completion_changed(id: &SpaceId) -> FollowUps {
+    FollowUps::wake(Wake::Cleanup).then(FollowUp::SettleAgents(id.clone()))
+}
+
+/// Records `completion`, which ends the space's work: its summary becomes
+/// the status line, and its blockers, its open threads and its wake timer
+/// go. Closing the threads tells their openers.
+fn apply_completion(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    id: &SpaceId,
+    completion: &Completion,
+    now: UnixTime,
+) -> Result<Recorded> {
+    let (replaced, recorded) = record_completion(tx, id, completion)?;
+    let progressed = progress::record_status(tx, id, completion.summary.as_deref(), now)?
+        | progress::remove_blockers(tx, id, now)?;
+    let (closed, delivered) =
+        threads::close(tx, records.coordination(), id, CloseCause::Completion)?;
+    // Finished work leaves its failed turn alone, and has nothing left for
+    // a timer to wake it for.
+    records.wakes().cancel_wake(tx, id)?;
+    Ok(Recorded {
+        replaced,
+        progressed,
+        closed,
+        follow_ups: FollowUps::call(FollowUp::Announce(delivered)).and(recorded),
+    })
+}
+
+/// Reopens the threads the space's completion closed, telling their
+/// openers.
+fn reopen_threads(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
+    let reopen = threads::reopen(tx, records.coordination(), id, CloseCause::Completion);
+    let (_, delivered) = reopen?;
+    Ok(FollowUps::call(FollowUp::Announce(delivered)))
 }
 
 /// Names the threads it closed and the files it handed back.
@@ -392,6 +364,7 @@ pub fn results_preview(results: &[HandedBack]) -> String {
     }
 }
 
+mod decide;
 pub(crate) mod rows;
 
 #[cfg(test)]
