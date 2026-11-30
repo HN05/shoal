@@ -46,7 +46,7 @@ async fn named(hub: &Hub, name: &str) -> Member {
 }
 
 /// Why the hub refuses to rename `selector` to `name`.
-async fn refused(hub: &Hub, selector: &str, name: &str) -> String {
+async fn refused(hub: &Arc<Hub>, selector: &str, name: &str) -> String {
     let error = hub.rename_member(selector, name).await.unwrap_err();
     format!("{error:#}")
 }
@@ -248,4 +248,36 @@ async fn a_machine_hears_concurrent_renames_in_the_order_the_hub_records_them() 
     let recorded = members.iter().find(|member| member.id == id).unwrap();
     let heard = heard.lock().unwrap();
     assert_eq!(heard.last(), Some(&recorded.name), "heard {heard:?}");
+}
+
+#[tokio::test]
+async fn the_hub_tells_a_machine_its_name_again_until_it_keeps_it() {
+    let (_root, hub) = hub().await;
+    let laptop = named(&hub, "laptop").await;
+    let (heard, mut hearing) = tokio::sync::mpsc::unbounded_channel();
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    // The machine cannot keep the first name it hears, as with a full disk.
+    let link = answering(move |call| {
+        let Call::Named { name, .. } = call else {
+            return Reply::Delivered;
+        };
+        heard.send(name).unwrap();
+        match calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+            0 => Reply::Failed {
+                message: "the disk is full".into(),
+            },
+            _ => Reply::Delivered,
+        }
+    });
+    let registration = hub.links.register(&laptop.id, "laptop").unwrap();
+    registration.serve_calls(link.opener.clone());
+
+    hub.rename_member("laptop", "desk").await.unwrap();
+
+    let mut names = Vec::new();
+    for _ in 0..2 {
+        let name = tokio::time::timeout(stand_in::HANG, hearing.recv()).await;
+        names.push(name.unwrap().unwrap());
+    }
+    assert_eq!(names, ["desk", "desk"]);
 }

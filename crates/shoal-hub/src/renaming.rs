@@ -1,6 +1,6 @@
 //! Renaming a member of the hub, and a joined machine's copy of its own
 //! name.
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
@@ -22,11 +22,16 @@ use crate::{
 /// The most characters a member's name holds.
 const MAX_NAME_CHARS: usize = 40;
 
+/// The first wait before telling a machine its name again, which doubles
+/// up to [`MAX_RETRY`].
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const MAX_RETRY: Duration = Duration::from_secs(5 * 60);
+
 impl Hub {
     /// Rename the member `selector` names to `name`, on the hub itself or
     /// through this machine's link.
     pub async fn rename_hub_member(
-        &self,
+        self: &Arc<Self>,
         daemon: &dyn Daemon,
         selector: String,
         name: String,
@@ -49,7 +54,11 @@ impl Hub {
     /// it while its link is open. The reply names the settings other
     /// machines fetched from it. Renames take turns until the machine
     /// answers, since it applies each call it hears at once.
-    pub(super) async fn rename_member(&self, selector: &str, name: &str) -> Result<Renamed> {
+    pub(super) async fn rename_member(
+        self: &Arc<Self>,
+        selector: &str,
+        name: &str,
+    ) -> Result<Renamed> {
         self.own_member().await?;
         let own = self.hub_identity().await?.public.clone();
         let (selector, name) = (selector.to_owned(), checked_name(name)?);
@@ -72,43 +81,88 @@ impl Hub {
         Ok(renamed)
     }
 
-    /// Tell the renamed `member` its name, when it is a machine whose link
-    /// is open. One that is offline learns it from its next link's welcome.
-    async fn tell_renamed(&self, member: &Member) {
-        if member.kind != MemberKind::Machine {
+    /// As the hub: tell the machine `welcomed`, whose link now serves the
+    /// hub's calls, the name it has when a rename changed it after its
+    /// welcome. A rename either finds those calls or wrote before this reads.
+    pub(super) async fn tell_name_since_welcome(self: Arc<Self>, welcomed: Member) {
+        let _ordered = self.renames.lock().await;
+        let Some(recorded) = self.recorded_member(&welcomed.id).await else {
             return;
+        };
+        if recorded.name != welcomed.name {
+            self.tell_renamed(&recorded).await;
+        }
+    }
+
+    /// Tell the renamed `member` its name, and keep telling it in the
+    /// background once that fails, as while the machine cannot write it.
+    async fn tell_renamed(self: &Arc<Self>, member: &Member) {
+        if !self.told_name(member).await {
+            tokio::spawn((self.clone()).keep_telling_name(member.id.clone()));
+        }
+    }
+
+    /// Tell the member `id` the name the hub records for it again, after
+    /// each failure, until it keeps one. Each try reads the name in turn
+    /// with renames, so it never sends a name a later rename replaced.
+    async fn keep_telling_name(self: Arc<Self>, id: MemberId) {
+        let mut wait = FIRST_RETRY;
+        loop {
+            tokio::time::sleep(wait).await;
+            let _ordered = self.renames.lock().await;
+            let Some(member) = self.recorded_member(&id).await else {
+                return;
+            };
+            if self.told_name(&member).await {
+                return;
+            }
+            wait = (wait * 2).min(MAX_RETRY);
+        }
+    }
+
+    /// Whether `member` has its name, as far as its link goes: the machine
+    /// kept it, or nothing reaches it now. A device keeps its own name, and
+    /// a machine whose link is closed learns it from its next welcome.
+    async fn told_name(&self, member: &Member) -> bool {
+        if member.kind != MemberKind::Machine {
+            return true;
         }
         let Some(calls) = self.links.calls(&member.id) else {
-            return;
+            return true;
         };
         let call = Call::Named {
             member: member.id.clone(),
             name: member.name.clone(),
         };
         match calls.call(call).await {
-            Ok(Reply::Delivered) => {}
-            Ok(reply) => log!("hub: {} answered its new name with {reply:?}", member.id),
-            Err(error) => log!("hub: could not tell {} its new name: {error:#}", member.id),
+            Ok(Reply::Delivered) => true,
+            Ok(reply) => {
+                log!("hub: {} answered its new name with {reply:?}", member.id);
+                false
+            }
+            Err(error) => {
+                log!("hub: could not tell {} its new name: {error:#}", member.id);
+                false
+            }
         }
     }
 
-    /// As the hub: tell the machine `welcomed`, whose link now serves the
-    /// hub's calls, the name it has when a rename changed it after its
-    /// welcome. A rename either finds those calls or wrote before this reads.
-    pub(super) async fn tell_name_since_welcome(self: Arc<Self>, welcomed: Member) {
-        let own = match self.hub_identity().await {
-            Ok(identity) => identity.public.clone(),
-            Err(error) => return log!("hub: could not read the hub's key: {error:#}"),
+    /// The member `id` as the hub records it, none once it is gone or the
+    /// store cannot be read, which the log says.
+    async fn recorded_member(&self, id: &MemberId) -> Option<Member> {
+        let recorded = async {
+            let own = self.hub_identity().await?.public.clone();
+            let id = id.clone();
+            self.store
+                .read(move |tx| members::find(tx, &id, &own))
+                .await
         };
-        let _ordered = self.renames.lock().await;
-        let id = welcomed.id.clone();
-        let recorded = self.store.read(move |tx| members::find(tx, &id, &own));
         match recorded.await {
-            Ok(Some(recorded)) if recorded.member.name != welcomed.name => {
-                self.tell_renamed(&recorded.member).await
+            Ok(recorded) => recorded.map(|recorded| recorded.member),
+            Err(error) => {
+                log!("hub: could not read {id}'s name: {error:#}");
+                None
             }
-            Ok(_) => {}
-            Err(error) => log!("hub: could not read {}'s name: {error:#}", welcomed.id),
         }
     }
 
