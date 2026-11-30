@@ -43,28 +43,40 @@ impl Links {
         let items = (self.view_selection(daemon, &target, selection, &account)).await?;
         let workers = (self.viewed_workers(daemon, viewer.as_ref(), &items)).await?;
         // Nothing to read, so no forge is needed, as for a local repository.
-        if !items.iter().any(|item| item.kind().item().is_some()) {
-            return Ok(Viewed {
-                items,
-                views: Vec::new(),
-                workers,
-            });
-        }
-        let forge = target.forge()?;
-        let mut views = read_views(&self.forges, forge, &account, &items, comments).await;
-        // Logs are read as the agent account, whose token is the reading
-        // one's for a scoped caller and the user's without one of its own.
-        let own_token =
-            caller.is_none() && (self.config.current().machine.forges).has_agent_token(&forge.host);
-        let agent = own_token.then(|| self.forges.agent_account());
-        forge
-            .read_failed_logs(agent.as_ref().unwrap_or(&account), &mut views)
-            .await;
+        let views = if items.iter().any(|item| item.kind().item().is_some()) {
+            let read = (target.forge()?, &account, caller);
+            self.item_views(read, &items, comments).await
+        } else {
+            Vec::new()
+        };
         Ok(Viewed {
             items,
             views,
             workers,
         })
+    }
+
+    /// Each issue and PR among `items` as the forge of the request reports
+    /// it now, read as `account`, with the logs of its failed checks.
+    async fn item_views(
+        &self,
+        (forge, account, caller): (&ForgeRepo, &Account, Option<&Caller>),
+        items: &[SelectedItem],
+        comments: bool,
+    ) -> Vec<ItemView> {
+        let mut views = read_views(&self.forges, forge, account, items, comments).await;
+        let logs = self.log_account(forge, caller);
+        (forge.read_failed_logs(logs.as_ref().unwrap_or(account), &mut views)).await;
+        views
+    }
+
+    /// The account failed logs are read as in `forge` when it is not the
+    /// reading one: the agent account, whose token is the reading one's for
+    /// a scoped caller and the user's without one of its own.
+    fn log_account(&self, forge: &ForgeRepo, caller: Option<&Caller>) -> Option<Account> {
+        let forges = &self.config.current().machine.forges;
+        let own_token = caller.is_none() && forges.has_agent_token(&forge.host);
+        own_token.then(|| self.forges.agent_account())
     }
 
     /// The other spaces that work each issue among `items`, besides those on
