@@ -114,7 +114,8 @@ module spaces {
     // withdrawing the completion, or restoring the space, reopens.
     closedByDone: str -> bool,
     closedByRemoval: str -> bool,
-    removal: str -> Removal,
+    // Per machine, since a move can leave a copy on each.
+    removal: str -> (str -> Removal),
     // Whether the destination of the space's recorded move imported it.
     delivered: str -> bool,
     // A space restored at the top level because its parent was gone.
@@ -208,15 +209,22 @@ module spaces {
   def gone(s: str): bool = MACHINES.forall(m => not(isLive(at(m, s))))
   def agentOf(s: str): Agent = st.agent.get(s)
   def home(s: str): Presence = at(st.agentAt.get(s), s)
+  def isHome(m: str, s: str): bool = st.agentAt.get(s) == m
+  def removalAt(m: str, s: str): Removal = st.removal.get(m).get(s)
+
+  // A space's claims, work and agent belong to its home copy: the one its
+  // agent belongs to. The model keeps them once per space, so a second copy
+  // that a move leaves behind carries only its presence, and goes only by
+  // `shoal rm`.
 
   // Holds and threads take a ready workspace, or a chat no removal holds.
-  def takesClaimsAnywhere(s: str): bool = MACHINES.exists(m => at(m, s) == Ready)
+  def takesClaimsAnywhere(s: str): bool = home(s) == Ready
   // `done` and its undo take a ready workspace, or any chat whatever its
   // removal (`require_ready_space`).
   def takesCompletion(m: str, s: str): bool =
     if (isChat(s)) isLive(at(m, s)) and not(isMoving(at(m, s))) and at(m, s) != Restoring
     else at(m, s) == Ready
-  def takesCompletionAnywhere(s: str): bool = MACHINES.exists(m => takesCompletion(m, s))
+  def takesCompletionAnywhere(s: str): bool = takesCompletion(st.agentAt.get(s), s)
   // A space whose agent may be queued, admitted or woken: a removal or a
   // move reserves it against these.
   def takesAgents(s: str): bool = home(s) == Ready or isBusy(home(s))
@@ -260,7 +268,7 @@ module spaces {
     waitingThread: SPACES.mapBy(s => false),
     closedByDone: SPACES.mapBy(s => false),
     closedByRemoval: SPACES.mapBy(s => false),
-    removal: SPACES.mapBy(s => NotRemoving),
+    removal: MACHINES.mapBy(m => SPACES.mapBy(s => NotRemoving)),
     delivered: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
@@ -331,7 +339,7 @@ module spaces {
 
   def startRemoval(m: str, s: str, why: Removal): State = { ...st,
     presence: setPresence(m, s, Removing(at(m, s) == Failed)),
-    removal: st.removal.set(s, why),
+    removal: st.removal.setBy(m, here => here.set(s, why)),
     resumeOnReady: st.resumeOnReady.set(s, false),
   }
 
@@ -345,6 +353,7 @@ module spaces {
   // Completion cleanup checks only the space's own claims
   // (`cleanup_completed`), not those of the spaces below.
   action cleanupDue(m: str, s: str): bool = all {
+    isHome(m, s),
     at(m, s) == Ready,
     st.work.get(s) == Done(true),
     not(ownKept(s)),
@@ -354,6 +363,7 @@ module spaces {
   // The sweep under a completed ancestor removes a space with nothing
   // below it and nothing that keeps it (`sweep_under_completed`).
   def maySweepUnder(m: str, s: str): bool = and {
+    isHome(m, s),
     at(m, s) == Ready,
     completedAbove(m, s),
     not(ownKept(s)),
@@ -369,9 +379,9 @@ module spaces {
   // an unattended removal's own claims, and that what it removes the space
   // for still stands — a completion with cleanup, or a completed ancestor.
   def removalStillHolds(m: str, s: str): bool = and {
-    not(unattended(st.removal.get(s))) or not(ownKept(s)),
-    st.removal.get(s) != Completed or st.work.get(s) == Done(true),
-    st.removal.get(s) != UnderCompleted or completedAbove(m, s),
+    not(unattended(removalAt(m, s))) or not(ownKept(s)),
+    removalAt(m, s) != Completed or st.work.get(s) == Done(true),
+    removalAt(m, s) != UnderCompleted or completedAbove(m, s),
   }
 
   // Once a removal has stopped the space's own agent and checked itself
@@ -413,18 +423,24 @@ module spaces {
     removalStillHolds(m, s),
   }
 
+  // Removing the home copy drops the space's claims and work with it;
+  // removing a second copy drops only that copy.
+  def removedHome(s: str): State = { ...st,
+    work: st.work.set(s, Open),
+    blocked: st.blocked.set(s, false),
+    held: st.held.set(s, false),
+    waitingThread: st.waitingThread.set(s, false),
+    closedByRemoval: st.closedByRemoval.set(s,
+      st.closedByRemoval.get(s) or st.waitingThread.get(s)),
+    closedByDone: st.closedByDone.set(s, false),
+  }
+
   action removalEnds(m: str, s: str): bool = all {
     mayEndRemoval(m, s),
-    st' = { ...st,
+    val dropped = if (isHome(m, s)) removedHome(s) else st
+    st' = { ...dropped,
       presence: setPresence(m, s, Removed),
-      work: st.work.set(s, Open),
-      blocked: st.blocked.set(s, false),
-      held: st.held.set(s, false),
-      waitingThread: st.waitingThread.set(s, false),
-      closedByRemoval: st.closedByRemoval.set(s,
-        st.closedByRemoval.get(s) or st.waitingThread.get(s)),
-      closedByDone: st.closedByDone.set(s, false),
-      removal: st.removal.set(s, NotRemoving),
+      removal: st.removal.setBy(m, here => here.set(s, NotRemoving)),
     },
   }
 
@@ -436,7 +452,7 @@ module spaces {
     st' = { ...st,
       presence: setPresence(m, s,
         if (at(m, s) == Removing(true) or toFailed) Failed else Ready),
-      removal: st.removal.set(s, NotRemoving),
+      removal: st.removal.setBy(m, here => here.set(s, NotRemoving)),
     },
   }
 
@@ -479,10 +495,8 @@ module spaces {
     st.resumeOnReady.get(s),
     st.agentAt.get(s) == m,
     at(m, s) == Ready,
-    st' = { ...st,
-      agent: setAgent(s, reopenResumed(agentOf(s))),
-      resumeOnReady: st.resumeOnReady.set(s, false),
-    },
+    val resumedHere = if (isSaved(agentOf(s))) queueSaved(s, reopenResumed(agentOf(s))) else st
+    st' = { ...resumedHere, resumeOnReady: st.resumeOnReady.set(s, false) },
   }
 
   // ---- Moves between joined machines, which the hub settles
@@ -536,6 +550,7 @@ module spaces {
       agentAt: st.agentAt.set(s, dst),
       work: st.work.set(s, Open),
       blocked: st.blocked.set(s, false),
+      held: st.held.set(s, false),
       delivered: st.delivered.set(s, true),
     },
   }
@@ -561,11 +576,8 @@ module spaces {
   action moveAborts(s: str, src: str): bool = all {
     isMoving(at(src, s)),
     not(st.delivered.get(s)),
-    st' = { ...st,
-      presence: setPresence(src, s, Ready),
-      agent: if (agentOf(s) == Stopped(MovedAway)) setAgent(s, RestoreQueued(ByDaemon))
-        else st.agent,
-    },
+    val restored = if (agentOf(s) == Stopped(MovedAway)) queueSaved(s, RestoreQueued(ByDaemon)) else st
+    st' = { ...restored, presence: setPresence(src, s, Ready) },
   }
 
   // ---- Agent
@@ -709,13 +721,18 @@ module spaces {
     agentOf(s) == LaunchFailed or isSaved(agentOf(s)) and home(s) == Ready,
   }
 
+  // Queueing a saved agent's restore (`add_stopped_restore`) says the work
+  // is not finished, so it withdraws a done space's completion, whoever
+  // asks: a resume, a reopen's resume or a move that stays here.
+  def queueSaved(s: str, restore: Agent): State = {
+    val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
+    { ...withdrawn, agent: setAgent(s, restore) }
+  }
+
   action userResumes(s: str): bool = all {
     mayResume(s),
     if (agentOf(s) == LaunchFailed) st' = { ...st, agent: setAgent(s, LaunchQueued) }
-    else {
-      val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
-      st' = { ...withdrawn, agent: setAgent(s, resumed(agentOf(s))) }
-    },
+    else st' = queueSaved(s, resumed(agentOf(s))),
   }
 
   action restartBegins(s: str): bool = all {
@@ -754,8 +771,8 @@ module spaces {
     SPACES.exists(s => isLive(at(m, s))),
     st' = { ...st,
       presence: st.presence.setBy(m, here => here.keys().mapBy(s => quarantined(isChat(s), here.get(s)))),
-      removal: st.removal.keys().mapBy(s =>
-        if (isRemoving(at(m, s))) NotRemoving else st.removal.get(s)),
+      removal: st.removal.setBy(m, here => here.keys().mapBy(s =>
+        if (isRemoving(at(m, s))) NotRemoving else here.get(s))),
       agent: st.agent.keys().mapBy(s =>
         if (st.agentAt.get(s) != m) agentOf(s)
         else if (runs(agentOf(s))) Unknown
@@ -1348,5 +1365,62 @@ module spaces {
         agentOf("solo") == Stopped(MovedAway),
         not(mayWake("solo")),
         not(st.resumeOnReady.get("solo")),
+      })
+
+  // A reopen's resume and a move that stays here withdraw a done space's
+  // completion, as every queued restore of a saved agent does.
+  run reopenResumeWithdrawsTheCompletionTest =
+    init.then(soloRuns)
+      .then(remove("m1", "solo"))
+      .then(removalStopsAgent("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .then(restore("m1", "solo", true))
+      .then(restoreEnds("m1", "solo"))
+      .then(setupEnds("m1", "solo"))
+      .then(threadOpens("solo"))
+      .then(done("solo", false))
+      .then(reopenedResumes("m1", "solo"))
+      .expect(st.work.get("solo") == Open and st.waitingThread.get("solo")
+        and agentOf("solo") == RestoreQueued(ByDaemon))
+
+  run abortedMoveWithdrawsTheCompletionTest =
+    init.then(soloRuns)
+      .then(done("solo", false))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(moveAborts("solo", "m1"))
+      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // A move does not carry the space's holds: the removal record has none.
+  run moveLeavesTheHoldsBehindTest =
+    init
+      .then(create("m1", "solo", false, false))
+      .then(setupEnds("m1", "solo"))
+      .then(hold("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2", false))
+      .then(sourceEnds("solo", "m1"))
+      .expect(not(st.held.get("solo")))
+
+  // Removing the second copy a move left behind leaves the home copy's
+  // claims and completion alone.
+  run removingTheStayingSourceKeepsTheHomeClaimsTest =
+    init
+      .then(create("m1", "solo", false, false))
+      .then(setupEnds("m1", "solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2", false))
+      .then(restoreEnds("m2", "solo"))
+      .then(setupEnds("m2", "solo"))
+      .then(hold("solo"))
+      .then(done("solo", false))
+      .then(sourceStays("solo", "m1"))
+      .then(remove("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .expect(and {
+        st.held.get("solo"),
+        st.work.get("solo") == Done(false),
+        at("m2", "solo") == Ready,
+        at("m1", "solo") == Removed,
       })
 }

@@ -55,8 +55,10 @@ reopening a done space's work.
 The spec models a space as its regions and leaves out what does not move
 them, such as a worktree's files, a PR or the forge. It moves only a
 top-level space with nothing below it, between joined machines whose hub
-settles each import. Its claims are holds, threads that wait and queued
-launches; proposals, pushes, conversions and merge runs are left out.
+settles each import. A space's claims, work and agent belong to the copy its
+agent belongs to, so a second copy that a move leaves behind carries only its
+presence. Its claims are holds, threads that wait and queued launches;
+proposals, pushes, conversions and merge runs are left out.
 
 CI's `spec (quint)` job typechecks each spec, runs its tests and simulates it
 against its invariants. A violation prints the trace and the seed that
