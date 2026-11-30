@@ -85,7 +85,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
     entry.mode = Some("review".into());
     let plain = Palette::stdout(true);
     assert_eq!(
-        queue_rows(std::slice::from_ref(&entry), &[], plain),
+        queue_rows(&[here(None, entry.clone())], &[], plain),
         ["○ ui  review  queued, position 2"]
     );
     entry.mode = None;
@@ -145,6 +145,87 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         level: 95,
     });
     assert!(queue_status_cell(&entry).0.ends_with("97% busy, 95% level"));
+}
+
+/// `entry` of this machine's queue, on the machine `machine` of a hub.
+fn here(machine: Option<&str>, entry: QueueEntry) -> MachineEntry {
+    MachineEntry {
+        machine: machine.map(|name| shoal_protocol::hub::Machine {
+            id: name.into(),
+            name: name.into(),
+        }),
+        here: true,
+        repository: None,
+        entry,
+    }
+}
+
+/// A launch `name` waiting first in its machine's queue.
+fn waiting(name: &str) -> QueueEntry {
+    serde_json::from_value(serde_json::json!({
+        "id": name,
+        "kind": "launch",
+        "repository_id": "repo",
+        "name": name,
+        "agent": "claude",
+        "issue_title": null,
+        "state": "queued",
+        "position": 1,
+        "created_at": 0,
+        "space_id": null,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn queue_rows_name_the_machine_once_an_entry_waits_on_another() {
+    let plain = Palette::stdout(true);
+    let alone = [here(Some("laptop"), waiting("ui"))];
+    assert_eq!(queue_rows(&alone, &[], plain), ["○ ui  queued, position 1"]);
+    // Another machine's repository is named as that machine tells it.
+    let away = MachineEntry {
+        machine: Some(shoal_protocol::hub::Machine {
+            id: "fedora".into(),
+            name: "fedora".into(),
+        }),
+        here: false,
+        repository: Some(shoal_protocol::hub::directory::RepositoryOrigin {
+            origin: None,
+            url: None,
+            name: "shoal".into(),
+        }),
+        entry: waiting("api"),
+    };
+    let both = [here(Some("laptop"), waiting("ui")), away];
+    assert_eq!(
+        queue_rows(&both, &[], plain),
+        [
+            "○ ui   unknown repository  laptop  queued, position 1",
+            "○ api  shoal               fedora  queued, position 1",
+        ]
+    );
+}
+
+#[test]
+fn unreachable_queues_name_their_machine_and_why() {
+    let queues = Queues {
+        unreachable: vec![crate::model::UnreachableQueue {
+            machine: shoal_protocol::hub::Machine {
+                id: "mac".into(),
+                name: "mac".into(),
+            },
+            error: "machine mac is offline (never connected)".into(),
+        }],
+        hub_unreachable: Some("connection refused".into()),
+        ..Queues::default()
+    };
+    assert_eq!(
+        unreachable_queue_lines(&queues),
+        [
+            "mac: unreachable: machine mac is offline (never connected)",
+            "Other machines: the hub cannot be asked: connection refused",
+        ]
+    );
 }
 
 #[test]

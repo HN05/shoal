@@ -1009,7 +1009,7 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
     wait_until("the first agent start", || {
         (fixture.ok(&["list"]).as_array().unwrap().iter())
             .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture
         .command()
@@ -1039,7 +1039,7 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
     // It waits as a launch in the workspace it set up, which it keeps.
     let status = fixture.ok(&["status", &fixture.id("happy")]);
     assert_eq!(
-        fixture.ok(&["queue"])[0]["space_id"],
+        support::queued_entries(fixture.ok(&["queue"]))[0]["space_id"],
         status["workspace"]["id"]
     );
     assert_eq!(
@@ -1101,7 +1101,7 @@ fn a_happy_chat_whose_start_fails_keeps_its_failed_launch() {
     let [chat] = chats.as_array().unwrap().as_slice() else {
         panic!("{chats}");
     };
-    let queue = fixture.ok(&["queue"]);
+    let queue = support::queued_entries(fixture.ok(&["queue"]));
     let failed: Vec<_> = (queue.as_array().unwrap().iter())
         .filter(|entry| entry["state"] == "failed")
         .map(|entry| entry["space_id"].clone())

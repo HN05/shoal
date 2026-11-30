@@ -186,7 +186,7 @@ impl Fixture {
     /// The ID of the agent queue's entry named `name`, which queue commands
     /// select it by, since a name never does.
     pub(crate) fn queued(&self, name: &str) -> String {
-        let entries = self.ok(&["queue"]);
+        let entries = support::queued_entries(self.ok(&["queue"]));
         let entry = (entries.as_array().unwrap().iter()).find(|entry| entry["name"] == name);
         entry.map_or_else(
             || name.to_owned(),

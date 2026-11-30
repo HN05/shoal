@@ -26,8 +26,8 @@ use crate::{
     },
     config::modes::ModeName,
     model::{
-        AgentRestart, Asleep, PreparationWait, QueueEntry, Repository, ReviewMark, Space,
-        SpaceKind, Workspace, WorkspaceUsage,
+        AgentRestart, Asleep, MachineEntry, PreparationWait, QueueEntry, Queues, Repository,
+        ReviewMark, Space, SpaceKind, Workspace, WorkspaceUsage,
     },
     state::{AgentState, QueueKind, QueueState},
 };
@@ -477,36 +477,23 @@ pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
 }
 
 /// One aligned row per agent queue entry: its workspace name, its repository
-/// when the entries span several, its mode, its place, and what it starts.
+/// when the entries span several, its machine when any waits on another,
+/// its mode, its place in its machine's queue, and what it starts.
 pub fn queue_rows(
-    entries: &[QueueEntry],
+    entries: &[MachineEntry],
     repositories: &[Repository],
     palette: Palette,
 ) -> Vec<String> {
-    let names: Vec<&str> = entries
-        .iter()
-        .map(|entry| {
-            repositories
-                .iter()
-                .find(|repo| entry.repository_id.as_ref() == Some(&repo.id))
-                .map_or("unknown repository", crate::model::Repository::display_name)
-        })
-        .collect();
-    let several = names.iter().collect::<HashSet<_>>().len() > 1;
-    let cells: Vec<[Cell; 5]> = entries
-        .iter()
-        .zip(names)
-        .map(|(entry, repository)| {
+    let names = (entries.iter()).map(|listed| queue_repository(listed, repositories));
+    let names = named_repository_cells(names);
+    let machines = queue_machine_cells(entries);
+    let cells: Vec<[Cell; 6]> = (entries.iter().zip(names).zip(machines))
+        .map(|((listed, repository), machine)| {
+            let entry = &listed.entry;
             [
                 (entry.name.to_string(), Some(Style::Heading)),
-                (
-                    if several {
-                        repository.into()
-                    } else {
-                        String::new()
-                    },
-                    None,
-                ),
+                (repository, None),
+                (machine, None),
                 mode_cell(entry.mode.as_ref(), &ModeName::DEFAULT),
                 queue_status_cell(entry),
                 (queue_subject(entry), None),
@@ -516,8 +503,46 @@ pub fn queue_rows(
     entries
         .iter()
         .zip(aligned(cells, palette))
-        .map(|(entry, row)| format!("{} {row}", ListStatus::of_entry(entry).marker(palette)))
+        .map(|(listed, row)| {
+            let marker = ListStatus::of_entry(&listed.entry).marker(palette);
+            format!("{marker} {row}")
+        })
         .collect()
+}
+
+/// The name of the repository `listed` starts in: one of this machine's
+/// `repositories`, or as its own machine tells it.
+fn queue_repository<'a>(
+    listed: &'a MachineEntry,
+    repositories: &'a [Repository],
+) -> Option<&'a str> {
+    match &listed.repository {
+        Some(repository) => Some(repository.name.as_str()),
+        None => (repositories.iter())
+            .find(|repo| listed.entry.repository_id.as_ref() == Some(&repo.id))
+            .map(Repository::display_name),
+    }
+}
+
+/// Each entry's machine, or empty cells while every entry waits on this
+/// machine.
+fn queue_machine_cells(entries: &[MachineEntry]) -> Vec<String> {
+    let elsewhere = entries.iter().any(|listed| listed.elsewhere().is_some());
+    (entries.iter())
+        .map(|listed| match (elsewhere, &listed.machine) {
+            (true, Some(machine)) => machine.name.clone(),
+            _ => String::new(),
+        })
+        .collect()
+}
+
+/// A line for each machine whose queue the listing lacks, with why.
+pub fn unreachable_queue_lines(queues: &Queues) -> Vec<String> {
+    let machines = (queues.unreachable.iter())
+        .map(|queue| format!("{}: unreachable: {}", queue.machine.name, queue.error));
+    let hub = (queues.hub_unreachable.iter())
+        .map(|error| format!("Other machines: the hub cannot be asked: {error}"));
+    machines.chain(hub).collect()
 }
 
 /// `PR #12` or `issue #3` for a linked item, `workspace` for a mark made

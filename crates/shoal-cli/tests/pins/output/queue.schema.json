@@ -286,6 +286,59 @@
       ],
       "type": "object"
     },
+    "Machine": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "MachineEntry": {
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/QueueEntry"
+        },
+        "here": {
+          "type": "boolean"
+        },
+        "machine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Machine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "here",
+        "entry"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
     "ModeName": {
       "type": "string"
     },
@@ -727,8 +780,57 @@
       ],
       "type": "object"
     },
+    "Queues": {
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/MachineEntry"
+          },
+          "type": "array"
+        },
+        "hub_unreachable": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unreachable": {
+          "items": {
+            "$ref": "#/$defs/UnreachableQueue"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
     "RepositoryId": {
       "type": "string"
+    },
+    "RepositoryOrigin": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
     },
     "RunId": {
       "format": "uint64",
@@ -819,6 +921,21 @@
       "format": "int64",
       "type": "integer"
     },
+    "UnreachableQueue": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        }
+      },
+      "required": [
+        "machine",
+        "error"
+      ],
+      "type": "object"
+    },
     "WaitingJob": {
       "properties": {
         "handle": {
@@ -853,10 +970,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
     {
-      "items": {
-        "$ref": "#/$defs/QueueEntry"
-      },
-      "type": "array"
+      "$ref": "#/$defs/Queues"
     },
     {
       "$ref": "#/$defs/QueueEntry"

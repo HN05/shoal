@@ -478,7 +478,7 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
     // The restore's agent fails, which frees its queue entry and ends its
     // session, before the next one starts.
     wait_until("the failed restore to leave the queue", || {
-        fixture.ok(&["queue"]) == serde_json::json!([])
+        support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     wait_zmx_sessions_ended(fixture.root.path());
 

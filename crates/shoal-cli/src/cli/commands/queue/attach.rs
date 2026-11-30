@@ -2,25 +2,36 @@
 use anyhow::{Result, bail};
 
 use crate::{
-    cli::{
-        commands::{queued_agents, sessions},
-        context::{CommandContext, Context},
-        leaf::Prints,
-    },
-    model::QueueEntry,
+    cli::{commands::sessions, context::CommandContext, leaf::Prints},
+    model::{MachineEntry, QueueEntry},
 };
+
+use super::selection::Selected;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Refuse to attach to the entry `selector` names when starting it starts
-/// no agent's session, such as a CI job or a command, before anything
-/// starts it.
-pub(super) async fn require_session(ctx: &Context, selector: &str) -> Result<()> {
-    let entries = queued_agents::entries(ctx).await?;
-    let sessionless =
-        (entries.iter()).find(|entry| entry.id == selector && !entry.kind.starts_session());
-    match sessionless {
-        Some(entry) => bail!("{} starts no agent session to attach", entry.name),
-        None => Ok(()),
+/// Whether starting `listed` starts an agent's session to attach to: a
+/// launch's or a restore's of this machine's queue.
+pub(super) fn offered(listed: &MachineEntry) -> bool {
+    listed.here && listed.entry.kind.starts_session()
+}
+
+/// Refuse to attach to the entry `selected` when starting it starts no
+/// agent's session here, such as a CI job, a command or another machine's
+/// entry, before anything starts it.
+pub(super) fn require_session(selected: &Selected) -> Result<()> {
+    let Some(listed) = &selected.listed else {
+        return Ok(());
+    };
+    let name = &listed.entry.name;
+    if let Some(machine) = listed.elsewhere() {
+        bail!(
+            "{name} waits on machine {}; start it without --attach, then attach with shoal attach once it runs",
+            machine.name
+        );
+    }
+    match listed.entry.kind.starts_session() {
+        true => Ok(()),
+        false => bail!("{name} starts no agent session to attach"),
     }
 }
 

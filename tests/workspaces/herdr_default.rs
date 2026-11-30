@@ -221,7 +221,7 @@ fn a_start_queued_outside_herdr_keeps_the_herdr_session_it_chose() {
             .unwrap()
             .iter()
             .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture
         .command()

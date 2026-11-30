@@ -1379,7 +1379,7 @@ fn repository_setup_starts_its_agent_past_max_heavy_agents() {
             .unwrap()
             .iter()
             .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
 
     let output = fixture
@@ -1390,7 +1390,10 @@ fn repository_setup_starts_its_agent_past_max_heavy_agents() {
     assert!(output.status.success(), "{}", printed(&output));
     // The setup agent ran instead of waiting for the first agent's slot.
     assert!(!chat_args(&fixture).is_empty());
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
 
     fixture.ok(&["stop", &fixture.id("first")]);
     first.wait().unwrap();

@@ -439,6 +439,21 @@ order would fight the rank. Positions count waiting entries machine-wide, as
 admission does. For the same reason, every caller sees the whole queue, while
 acting on an entry keeps the scope rules.
 
+### Every machine's queue
+
+Each machine admits its own entries, so each keeps its own queue and the
+positions it gives them. A start the hub placed on another machine would
+otherwise vanish from its caller's view. `shoal queue` therefore lists every
+joined machine's queue, this machine's first, each entry with its machine.
+
+The caller's daemon asks each other machine for its queue through the hub, as
+the caller, and waits a few seconds at most. A machine that is offline or does
+not answer is listed as unreachable, so one slow machine fails no listing.
+
+An entry's ID is its machine's own. A start or cancel of another machine's
+entry names that machine, and goes there through the hub. That machine checks
+the caller's scope and permissions as it does for its own callers.
+
 ### Priority
 
 A space's [priority](../reference/queue.md#queue-order) goes first, so the user

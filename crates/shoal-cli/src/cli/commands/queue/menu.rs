@@ -18,17 +18,17 @@ pub(super) async fn choose(ctx: &CommandContext<QueueArgs>) -> Result<i32> {
     if waiting.is_empty() {
         return listing::list(ctx, None).await;
     }
-    let entry = selection::pick_entry(ctx, &waiting, "Queue> ").await?;
+    let listed = selection::pick_entry(ctx, &waiting, "Queue> ").await?;
     let mut actions = vec![(Action::Cancel, "Cancel")];
     let limits = crate::config::permissions::PermissionKey::Limits;
     if crate::cli::commands::authorization::permits(ctx, limits).await? {
         actions.insert(0, (Action::Start, "Start now"));
-        if entry.kind.starts_session() {
+        if super::attach::offered(&listed) {
             actions.insert(1, (Action::StartAttached, "Start and attach"));
         }
     }
-    let action = ui::pick_choice(ctx, &format!("{}> ", entry.name), &actions)?;
-    let entry = Some(entry.id.into());
+    let action = ui::pick_choice(ctx, &format!("{}> ", listed.entry.name), &actions)?;
+    let entry = Some(listed.entry.id.into());
     match action {
         Action::Start => changes::start(ctx, entry, false).await,
         Action::StartAttached => changes::start(ctx, entry, true).await,

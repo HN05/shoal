@@ -12,7 +12,7 @@ use crate::{
         output::Palette,
         ui,
     },
-    model::QueueEntry,
+    model::{MachineEntry, QueueEntry, Queues},
     state::{QueueKind, QueueState},
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -38,14 +38,20 @@ pub(super) async fn current(ctx: &Context, launch: &QueueEntry) -> Result<Option
     Ok(entries.into_iter().find(|entry| entry.id == launch.id))
 }
 
-pub(super) async fn listed(ctx: &Context, filter: &ListFilter) -> Result<Vec<QueueEntry>> {
-    let mut entries = entries(ctx).await?;
-    entries.retain(|entry| filter.keeps_entry(entry));
-    Ok(entries)
+/// Every joined machine's queue, this machine's first.
+pub(super) async fn everywhere(ctx: &Context) -> Result<Queues> {
+    queue::everywhere(&ctx.paths).await
+}
+
+/// Every joined machine's entries that `filter` keeps.
+pub(super) async fn listed(ctx: &Context, filter: &ListFilter) -> Result<Queues> {
+    let mut queues = everywhere(ctx).await?;
+    (queues.entries).retain(|listed| filter.keeps_machine_entry(listed));
+    Ok(queues)
 }
 
 /// Text rows for `entries`; JSON output needs none.
-pub(super) async fn rows(ctx: &Context, entries: &[QueueEntry]) -> Result<Vec<String>> {
+pub(super) async fn rows(ctx: &Context, entries: &[MachineEntry]) -> Result<Vec<String>> {
     if ctx.json || entries.is_empty() {
         return Ok(Vec::new());
     }

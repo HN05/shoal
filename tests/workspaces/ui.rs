@@ -2168,7 +2168,7 @@ fn text_listings_lead_with_the_ids_their_commands_take() {
     let start = ["start", repo, "--branch", "later", "--add-blocker", first];
     let started = fixture.run(&[&start[..], &["--agent", "claude"]].concat());
     assert!(started.status.success(), "{}", printed(&started));
-    let queued = fixture.ok(&["queue"]);
+    let queued = support::queued_entries(fixture.ok(&["queue"]));
     let entry = queued[0]["id"].as_str().unwrap();
     let text = |args: &[&str]| {
         let output = fixture.command().arg("--text").args(args).output().unwrap();

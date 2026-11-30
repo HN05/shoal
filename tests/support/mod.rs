@@ -127,3 +127,14 @@ pub fn shoal_binary() -> &'static str {
             .unwrap_or_else(|_| env!("CARGO_BIN_EXE_shoal").to_owned())
     })
 }
+
+/// The entries `shoal queue --json` printed in `listing`, of every machine
+/// it listed.
+pub fn queued_entries(listing: serde_json::Value) -> serde_json::Value {
+    let entries = listing["entries"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{listing}"));
+    (entries.iter())
+        .map(|listed| listed["entry"].clone())
+        .collect()
+}

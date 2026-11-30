@@ -400,7 +400,10 @@ fn discard_agent_drops_the_agents_a_reopened_workspace_kept() {
     );
     assert!(removed.saved(&reopened).is_empty());
     assert!(Path::new(reopened["space"]["path"].as_str().unwrap()).is_dir());
-    assert_eq!(removed.fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(removed.fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
 }
 
 #[test]

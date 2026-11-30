@@ -299,8 +299,7 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
     // as a workspace agent's does; starting the entry wakes it at once.
     let id = chat["id"].as_str().unwrap();
     wait_until("restore waiting for an update", || {
-        fixture
-            .ok(&["queue"])
+        support::queued_entries(fixture.ok(&["queue"]))
             .as_array()
             .unwrap()
             .iter()
@@ -779,7 +778,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
         .spawn()
         .unwrap();
     wait_until("the first agent start", || {
-        fixture.ok(&["queue"]) == serde_json::json!([])
+        support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
             && fixture.ok(&["list"])[0]["running"] == true
     });
 
@@ -804,7 +803,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
         transcript.contains(&format!("Queued chat {},", chat["number"])),
         "{transcript}"
     );
-    let entries = fixture.ok(&["queue"]);
+    let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries[0]["space_id"], chat["id"], "{entries}");
     fixture.ok(&["stop", &fixture.id("first")]);
     first.wait().unwrap();
@@ -1224,7 +1223,10 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
         .output()
         .unwrap();
     assert!(!output.status.success(), "{}", printed(&output));
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
     // Nor is registering another repository offered there.
     let unregistered = repository_with(fixture.root.path(), "third", &[("tracked", "third\n")]);
     let (output, transcript) = fixture.terminal_command(
@@ -1283,7 +1285,10 @@ fn a_chat_creates_child_workspaces_below_itself() {
     assert_eq!(at_commit["parent"]["id"], chat.as_str(), "{at_commit}");
     assert_eq!(at_commit["branch"], Value::Null, "{at_commit}");
     // Neither queues an agent of its own.
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
     agent.kill().unwrap();
     agent.wait().unwrap();
 }
@@ -1501,7 +1506,7 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
     let error = fs::read_to_string(home.join("later.err")).unwrap();
     let code = fs::read_to_string(home.join("later")).unwrap();
     assert_eq!(code.trim(), "0", "{error}");
-    let queue = fixture.ok(&["queue"]);
+    let queue = support::queued_entries(fixture.ok(&["queue"]));
     let later = (queue.as_array().unwrap().iter())
         .find(|entry| entry["name"] == "later")
         .unwrap_or_else(|| panic!("{queue}"));
@@ -2277,7 +2282,7 @@ fn assert_failed_launch_kept(fixture: &Fixture, context: &str) {
     let [chat] = chats.as_array().unwrap().as_slice() else {
         panic!("{chats} {context}");
     };
-    let queue = fixture.ok(&["queue"]);
+    let queue = support::queued_entries(fixture.ok(&["queue"]));
     let failed: Vec<_> = (queue.as_array().unwrap().iter())
         .filter(|entry| entry["state"] == "failed")
         .map(|entry| entry["space_id"].clone())
@@ -2751,7 +2756,10 @@ fn discarding_a_chats_agent_drops_its_failed_launch() {
         .collect();
     assert_eq!(launches, [chat.as_str()], "{discarded}");
     assert_eq!(discarded["discarded"], serde_json::json!(["saved"]));
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
     assert_eq!(fixture.ok(&["list", "--chats"])[0]["id"], chat.as_str());
 }
 

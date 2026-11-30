@@ -875,7 +875,7 @@ fn a_failed_setup_leaves_its_agent_waiting_until_setup_retries_it() {
     let fixture = failing_setup_fixture();
     let path = fail_setup(&fixture, "failing");
     // The agent waits for a retried setup without holding a slot.
-    let entries = fixture.ok(&["queue"]);
+    let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
     assert_eq!(entries[0]["state"], "queued", "{entries}");
     assert_eq!(
@@ -957,7 +957,7 @@ fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
     fs::write(&release, "").unwrap();
     // Its preparation leaves the agent waiting, in place of the start.
     wait_until("the agent to wait for setup", || {
-        let entries = fixture.ok(&["queue"]);
+        let entries = support::queued_entries(fixture.ok(&["queue"]));
         entries.as_array().is_some_and(|entries| {
             entries.len() == 1
                 && entries[0]["state"] == "queued"
@@ -982,7 +982,7 @@ fn a_retry_that_fails_again_keeps_the_agent_waiting() {
         "r\n\n",
     );
     assert!(!output.status.success(), "{transcript}");
-    let entries = fixture.ok(&["queue"]);
+    let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
     assert_eq!(entries[0]["state"], "queued", "{entries}");
     assert_eq!(
@@ -1016,7 +1016,7 @@ fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
     assert!(!output.status.success(), "{transcript}");
     let ready = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
     assert_eq!(ready["state"], "ready", "{ready}");
-    let entries = fixture.ok(&["queue"]);
+    let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
     assert_eq!(
         entries[0]["blockers"],
@@ -2231,7 +2231,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         follow(started.operation.unwrap());
         started.workspace
     };
-    let blockers = || fixture.ok(&["queue"])[0]["blockers"].clone();
+    let blockers = || support::queued_entries(fixture.ok(&["queue"]))[0]["blockers"].clone();
     // An agent meant to start at once waits for the failed setup.
     let launch = QueuedLaunch {
         now: true,
@@ -2614,7 +2614,10 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
     assert_eq!(on_issue["links"]["issues"][0]["url"], url);
     assert_eq!(at_commit["name"], "Read only");
     assert_eq!(at_commit["repository_id"], on_branch["repository_id"]);
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
 }
 
 /// Inside a workspace, `shoal create` makes a child below it, and naming

@@ -217,7 +217,10 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
     fs::write(&armed, "").unwrap();
     let failed = fixture.run(&["restore", "--from", file.to_str().unwrap(), "--repo", repo]);
     assert!(!failed.status.success(), "{}", printed(&failed));
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
     assert!(path.exists() && !path.join("post-setup-done").exists());
 
     fs::remove_file(&armed).unwrap();

@@ -396,7 +396,7 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
     git(blocker_path, &["commit", "-q", "-m", "work"]);
     let output = scoped_command(&fixture, "parent", &start);
     assert!(output.status.success(), "{}", printed(&output));
-    let queue = fixture.ok(&["queue"]);
+    let queue = support::queued_entries(fixture.ok(&["queue"]));
     let [entry] = queue.as_array().unwrap().as_slice() else {
         panic!("{queue}");
     };
@@ -3404,7 +3404,7 @@ fn add_queues_agents_past_max_heavy_agents_until_removed() {
             .unwrap()
             .iter()
             .any(|workspace| workspace["name"] == name && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     };
     wait_until("the first agent start", || started("first"));
 
@@ -3413,13 +3413,13 @@ fn add_queues_agents_past_max_heavy_agents_until_removed() {
     ]);
     assert_eq!(queued["state"], "queued", "{queued}");
     assert_eq!(queued["position"], 1, "{queued}");
-    let entries = fixture.ok(&["queue"]);
+    let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
     assert_eq!(entries[0]["name"], "second");
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
     assert_eq!(
-        fixture.ok(&["queue", "--repo", "other"]),
+        support::queued_entries(fixture.ok(&["queue", "--repo", "other"])),
         serde_json::json!([])
     );
     // A queued entry's workspace is recorded at once, its agent waiting.
@@ -3437,21 +3437,33 @@ fn add_queues_agents_past_max_heavy_agents_until_removed() {
             .map(|entry| entry["name"].as_str().unwrap().to_owned())
             .collect()
     };
-    assert_eq!(names(fixture.ok(&["queue"])), ["second", "third"]);
+    assert_eq!(
+        names(support::queued_entries(fixture.ok(&["queue"]))),
+        ["second", "third"]
+    );
     let cancelled = fixture.ok(&["queue", "cancel", &fixture.queued("third")]);
     assert_eq!(cancelled["name"], "third", "{cancelled}");
-    assert_eq!(names(fixture.ok(&["queue"])), ["second"]);
+    assert_eq!(
+        names(support::queued_entries(fixture.ok(&["queue"]))),
+        ["second"]
+    );
     // So does one stopped, having nothing to save.
     fixture.ok(&[
         "start", "--wait", repo, "--branch", "fourth", "--here", "--agent", "waiter",
     ]);
     let stopped = fixture.ok(&["stop", &fixture.id("fourth")]);
     assert_eq!(stopped["cancelled"][0]["name"], "fourth", "{stopped}");
-    assert_eq!(names(fixture.ok(&["queue"])), ["second"]);
+    assert_eq!(
+        names(support::queued_entries(fixture.ok(&["queue"]))),
+        ["second"]
+    );
 
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("second"), "--yes"]);
     assert_eq!(removed["branch"], "second", "{removed}");
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
 
     // Without a terminal nothing shows a focused launch, so it is refused,
     // while one started now skips the queue.
@@ -3485,7 +3497,10 @@ fn add_queues_agents_past_max_heavy_agents_until_removed() {
     // Each start's workspace stays, its queued agent cancelled or stopped.
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 4);
     fixture.ok(&["rm", "--wait", shared["id"].as_str().unwrap()]);
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
     fixture.ok(&["stop", &fixture.id("first")]);
     first.wait().unwrap();
 }
@@ -3523,7 +3538,7 @@ fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
     wait_until("the first agent start", || {
         (fixture.ok(&["list"]).as_array().unwrap().iter())
             .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     // The start names the repository by its path.
     let queued = fixture.ok(&[
@@ -3569,7 +3584,7 @@ fn a_queued_worker_start_opens_in_its_workspaces_terminal_host() {
     wait_until("the first agent start", || {
         (fixture.ok(&["list"]).as_array().unwrap().iter())
             .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let hosted = fixture.id("hosted");
     let queued = fixture.ok(&["start", "--in", &hosted, "--here", "--agent", "counter"]);
@@ -3615,7 +3630,7 @@ fn queue_start_attaches_to_the_started_agents_session() {
             .unwrap()
             .iter()
             .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture
         .command()
@@ -3625,7 +3640,7 @@ fn queue_start_attaches_to_the_started_agents_session() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let queued = &fixture.ok(&["queue"])[0];
+    let queued = &support::queued_entries(fixture.ok(&["queue"]))[0];
     assert_eq!(queued["name"], "second");
     // A session the workspace already has, such as a shell, is not the agent's.
     let workspace = queued["space_id"].as_str().unwrap();
@@ -3724,7 +3739,7 @@ fn a_queued_agent_keeps_its_callers_output_setting() {
             .unwrap()
             .iter()
             .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
-            && fixture.ok(&["queue"]) == serde_json::json!([])
+            && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture
         .command()
@@ -3868,7 +3883,10 @@ fn resume_without_a_terminal_or_host_is_refused_before_queuing() {
         "{}",
         printed(&output)
     );
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
     assert!(record.exists());
 }
 
@@ -3920,7 +3938,7 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
     assert_eq!(names, ["first", "second", "third"], "{queued}");
     wait_until("the first restore", || paths[0].join("restored").exists());
     // The restored agent takes the only slot, so the others wait.
-    let waiting = fixture.ok(&["queue"]);
+    let waiting = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(waiting.as_array().unwrap().len(), 2, "{waiting}");
     assert_eq!(waiting[0]["name"], "second", "{waiting}");
     assert_eq!(waiting[0]["state"], "queued", "{waiting}");
@@ -3943,7 +3961,10 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
     assert!(!paths[3].join("restored").exists());
     // Stopping everything also cancels the restore still waiting.
     fixture.ok(&["stop", "--all"]);
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
     assert!(!paths[2].join("restored").exists());
 }
 
@@ -4042,7 +4063,10 @@ fn an_existing_workspaces_start_without_an_agent_or_default_is_refused() {
         "{}",
         printed(&refused)
     );
-    assert_eq!(fixture.ok(&["queue"]), serde_json::json!([]));
+    assert_eq!(
+        support::queued_entries(fixture.ok(&["queue"])),
+        serde_json::json!([])
+    );
 }
 
 /// Without a terminal, a start that names no agent queues `agent.default`

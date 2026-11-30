@@ -16,7 +16,7 @@ use super::{
         fixture::Base,
         install_test_script, printed,
         prompt::{self, AnswerOptions},
-        pty,
+        pty, queued_entries,
         wait::wait_for,
         zmx::PASSTHROUGH_ZMX,
     },
@@ -310,7 +310,7 @@ fn an_attach_during_a_launch_shows_the_agent_s_session_not_the_place_opened_for_
         .spawn()
         .unwrap();
     wait_for("the launch starting", || {
-        let queue = laptop.ok(&["queue"]);
+        let queue = queued_entries(laptop.ok(&["queue"]));
         (queue.as_array().unwrap().iter())
             .any(|entry| entry["space_id"] == space.as_str() && entry["state"] == "starting")
             .then_some(())

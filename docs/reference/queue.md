@@ -462,8 +462,11 @@ waits until all but one have merged and their workspaces are gone.
 ## List the queue
 
 `shoal queue` lists the entries of every repository, or of one with `--repo`.
-Positions count waiting entries across the machine. Each line starts with the
-entry's ID, which `queue start` and `queue cancel` take. Then it shows:
+On a machine joined to a hub, it lists every joined machine's queue, this
+machine's first. Each machine admits its own entries, so an entry's position
+counts the waiting entries of its machine. Each line starts with the entry's
+ID, which `queue start` and `queue cancel` take. Then it shows its machine,
+once an entry waits on another machine, and:
 
 - the state: `queued, position N` or `starting`;
 - for a waiting launch, `blocked by` and what blocks it;
@@ -483,6 +486,10 @@ What holds an entry back is one of:
 
 The stagger between starts is too brief to show. A restore shows its agent,
 and a command its `shoal run` command.
+
+A machine that is offline, or does not answer within 5 seconds, is listed as
+unreachable, with why, after the entries. When the hub cannot be asked, the
+listing names that and lists this machine's entries alone.
 `shoal list` shows the entries after the workspaces.
 
 On a terminal, `shoal queue` picks a waiting entry. It then starts it, with or
@@ -490,7 +497,14 @@ without attaching to the agent it starts, or cancels it.
 
 ### The queue as JSON
 
-`shoal queue --json` gives each entry with:
+`shoal queue --json` gives `entries`, each with its `machine` (`id` and
+`name`, none on a machine in no hub), `here` for this machine's, its
+`repository` for another machine's, with the `origin` and `name` that
+machine reports, and the `entry` itself. `unreachable` lists the machines
+without a listing, each with its `error`, and `hub_unreachable` says why the
+hub could not be asked.
+
+Each `entry` gives:
 
 - `kind`: `launch`, `restore`, `job`, `command` or `seed_build`;
 - `space_id`, the space it starts its agent in, a workspace or a chat, once
@@ -520,7 +534,7 @@ without attaching to the agent it starts, or cancels it.
 
 `shoal queue start` starts a waiting entry now, regardless of the limits, as
 `--now` does. It takes the entry's ID or, for a queued restore, its space's
-number or ID. It also restores an idle agent that waits for an update. It
+number or ID. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update. It
 refuses:
 
 - a launch still waiting for the work whose branch it builds on,
@@ -528,9 +542,11 @@ refuses:
 
 With `--attach` on a terminal, it then waits for the session the agent runs
 in, and attaches to it as `shoal attach` does. It waits up to ten minutes,
-since setup comes first. Only a launch or a restore starts an agent to attach.
+since setup comes first. Only a launch or a restore of this machine starts
+an agent to attach.
 
-`shoal queue cancel` removes a waiting entry. A cancelled restore stops the
+`shoal queue cancel` removes a waiting entry, of this machine or, through
+the hub, of another. A cancelled restore stops the
 waiting wrapper as `shoal stop` does, and leaves the agent for
 `shoal resume`. A cancelled command exits, naming the cancel, and a cancelled
 seed build waits for the next check. `shoal stop` of a space also cancels the
@@ -547,7 +563,8 @@ reaches:
 - a new space's launch, through the parent it goes below.
 
 A scoped caller starts an entry its scope reaches as its
-[`limits` permission](modes.md#permitted-actions) allows.
+[`limits` permission](modes.md#permitted-actions) allows. Another machine's
+entry is checked there, as that machine checks its own callers.
 
 ## Priority
 

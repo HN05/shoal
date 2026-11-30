@@ -2,11 +2,11 @@
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::directory::Listed;
+use shoal_protocol::hub::directory::{Listed, RepositoryOrigin};
 
 use crate::{
     cli::{context::Context, list_status::ListStatus, ui},
-    model::{QueueEntry, Space, Workspace},
+    model::{MachineEntry, QueueEntry, Space, Workspace},
 };
 
 /// No statuses keeps every status.
@@ -68,12 +68,30 @@ impl ListFilter {
     /// Another machine's space, whose repository the filter matches by its
     /// origin.
     pub(super) fn keeps_remote(&self, remote: &Listed) -> bool {
-        let origin = (remote.space.repository.as_ref()).and_then(|origin| origin.origin.as_ref());
-        let repository = match &self.repository {
+        self.keeps_origin(remote.space.repository.as_ref())
+            && self.keeps_status(remote.space.status)
+    }
+
+    /// An entry of any machine's queue: one of another machine's, whose
+    /// repository ID is that machine's own, by its repository's origin.
+    pub(super) fn keeps_machine_entry(&self, listed: &MachineEntry) -> bool {
+        match listed.here {
+            true => self.keeps_entry(&listed.entry),
+            false => {
+                self.keeps_origin(listed.repository.as_ref())
+                    && self.keeps_status(ListStatus::of_entry(&listed.entry))
+            }
+        }
+    }
+
+    /// Whether the repository filter keeps another machine's repository,
+    /// which it tells by `repository`'s origin.
+    fn keeps_origin(&self, repository: Option<&RepositoryOrigin>) -> bool {
+        let origin = repository.and_then(|repository| repository.origin.as_ref());
+        match &self.repository {
             Some(_) => origin.is_some() && origin == self.origin.as_ref(),
             None => true,
-        };
-        repository && self.keeps_status(remote.space.status)
+        }
     }
 
     /// A chat without a repository is in none, which a repository filter
@@ -115,3 +133,6 @@ impl ListFilter {
         self.statuses.is_empty() || self.statuses.contains(&status)
     }
 }
+
+#[cfg(test)]
+mod tests;
