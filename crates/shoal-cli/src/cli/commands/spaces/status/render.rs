@@ -5,63 +5,80 @@ use crate::{
         commands::{base, ci, create, links, progress, resources},
         list_status::{ListStatus, ListStatusStyle},
         output::{Palette, Style},
+        text::Text,
         ui,
     },
     forge::activity::status::PrStatus,
     model::{AgentStatus, Completion, Head, Space},
+    time::UnixTime,
 };
 use shoal_protocol::links::pr::RegistrationKind;
 use shoal_protocol::status::{SpaceDetail, SpaceStatus, WorktreeStatus};
 
 pub(super) fn render_status(view: &StatusView, json: bool) {
-    let palette = Palette::stdout(json);
+    out!(
+        "{}",
+        status_text(view, Palette::stdout(json), UnixTime::now())
+    );
+}
+
+/// The text `shoal status` shows for `view` at the time `now`.
+fn status_text(view: &StatusView, palette: Palette, now: UnixTime) -> String {
+    let mut text = Text::default();
+    let out = &mut text;
     let status = &view.status;
     match &status.space {
-        SpaceDetail::Workspace(worktree) => render_workspace(worktree, palette),
-        SpaceDetail::Chat { chat } => render_chat(chat, palette),
+        SpaceDetail::Workspace(worktree) => render_workspace(out, worktree, palette, now),
+        SpaceDetail::Chat { chat } => render_chat(out, chat, palette, now),
     }
-    render_activity(view, palette);
-    progress::render_section(status.space.progress(), palette);
+    render_activity(out, view, palette, now);
+    progress::render_section(out, status.space.progress(), palette);
     if let Some(worktree) = status.space.worktree() {
-        render_leases(worktree, palette);
+        render_leases(out, worktree, palette);
     }
-    render_assignment(status, palette);
-    render_permissions(status, palette);
-    render_cleanup(status, palette);
-    render_attention(status);
+    render_assignment(out, status, palette);
+    render_permissions(out, status, palette);
+    render_cleanup(out, status, palette);
+    render_attention(out, status);
+    render_machine(out, status, palette);
+    text.into_string()
+}
+
+fn render_machine(out: &mut Text, status: &SpaceStatus, palette: Palette) {
     if let Some(machine) = &status.machine {
         let note = format!(
             "Runs on machine {}, which keeps its sessions and transcripts",
             machine.name
         );
-        outln!("{}", palette.paint(Style::Muted, &note));
+        writeln!(out, "{}", palette.paint(Style::Muted, &note));
     }
 }
 
-fn render_workspace(status: &WorktreeStatus, palette: Palette) {
+fn render_workspace(out: &mut Text, status: &WorktreeStatus, palette: Palette, now: UnixTime) {
     let workspace = &status.workspace;
-    outln!(
+    writeln!(
+        out,
         "{}  {}",
         palette.paint(Style::Heading, &workspace.name),
         palette.workspace_state(workspace.state)
     );
-    outln!("Number:        {}", workspace.number);
+    writeln!(out, "Number:        {}", workspace.number);
     if let Some(mode) = &workspace.mode {
-        outln!("Mode:          {mode}");
+        writeln!(out, "Mode:          {mode}");
     }
-    outln!("Path:          {}", workspace.path.display());
+    writeln!(out, "Path:          {}", workspace.path.display());
     match &workspace.head {
-        Head::Branch(branch) => outln!("Branch:        {branch}"),
-        Head::Commit(at) => outln!("At:            {}", at.label()),
+        Head::Branch(branch) => writeln!(out, "Branch:        {branch}"),
+        Head::Commit(at) => writeln!(out, "At:            {}", at.label()),
     }
     if let Some(copied) = &workspace.copied_from {
-        outln!("Copied from:   {}", copy_source(copied));
+        writeln!(out, "Copied from:   {}", copy_source(copied));
     }
-    base::render(workspace);
-    create::render(&workspace.parent, &workspace.children);
+    base::render(out, workspace);
+    create::render(out, &workspace.parent, &workspace.children);
     if !status.chats.is_empty() {
         let chats: Vec<_> = status.chats.iter().map(|chat| chat.name.as_str()).collect();
-        outln!("Chats:         {}", chats.join(", "));
+        writeln!(out, "Chats:         {}", chats.join(", "));
     }
     let setup = match (workspace.setup_skipped, status.setup_finished) {
         (true, _) => "skipped".to_owned(),
@@ -71,16 +88,17 @@ fn render_workspace(status: &WorktreeStatus, palette: Palette) {
             None => "in progress".to_owned(),
         },
     };
-    outln!("Setup:         {setup}");
+    writeln!(out, "Setup:         {setup}");
     if workspace.disposable {
-        outln!("Disposable:    yes");
+        writeln!(out, "Disposable:    yes");
     }
     if let Some(job) = &workspace.job {
-        outln!("Job:           {}", ui::job_subject(job));
-        outln!("Run:           {}", job.run.url);
+        writeln!(out, "Job:           {}", ui::job_subject(job));
+        writeln!(out, "Run:           {}", job.run.url);
     }
     match &status.diff {
-        Some(diff) => outln!(
+        Some(diff) => writeln!(
+            out,
             "Changes:       {} file{}, +{} -{}",
             diff.files_changed,
             if diff.files_changed == 1 { "" } else { "s" },
@@ -88,24 +106,25 @@ fn render_workspace(status: &WorktreeStatus, palette: Palette) {
             diff.deletions
         ),
         None => {
-            outln!("Changes:       unavailable");
+            writeln!(out, "Changes:       unavailable");
             if let Some(error) = &status.diff_error {
-                outln!("  {}", palette.paint(Style::Warning, error));
+                writeln!(out, "  {}", palette.paint(Style::Warning, error));
             }
         }
     }
-    render_changed_on_both_sides(status, palette);
-    render_sync(status, palette);
+    render_changed_on_both_sides(out, status, palette);
+    render_sync(out, status, palette, now);
     if let Some(error) = &workspace.error {
-        outln!("Error:         {}", palette.paint(Style::Error, error));
+        writeln!(out, "Error:         {}", palette.paint(Style::Error, error));
     }
-    render_holds(&workspace.holds);
+    render_holds(out, &workspace.holds);
 }
 
-fn render_holds(holds: &[crate::model::SpaceHold]) {
-    outln!("Holds:         {}", holds.len());
+fn render_holds(out: &mut Text, holds: &[crate::model::SpaceHold]) {
+    writeln!(out, "Holds:         {}", holds.len());
     for hold in holds {
-        outln!(
+        writeln!(
+            out,
             "  {}{}",
             hold.name,
             hold.reason
@@ -126,7 +145,7 @@ fn copy_source(copied: &crate::model::CopiedFrom) -> String {
     }
 }
 
-fn render_changed_on_both_sides(status: &WorktreeStatus, palette: Palette) {
+fn render_changed_on_both_sides(out: &mut Text, status: &WorktreeStatus, palette: Palette) {
     let changed = status.changed_on_both_sides.as_ref();
     let Some(changed) = changed.filter(|changed| !changed.files.is_empty()) else {
         return;
@@ -136,76 +155,77 @@ fn render_changed_on_both_sides(status: &WorktreeStatus, palette: Palette) {
         changed.target,
         changed.files.join(", ")
     );
-    outln!("  {}", palette.paint(Style::Warning, &line));
+    writeln!(out, "  {}", palette.paint(Style::Warning, &line));
 }
 
-fn render_chat(chat: &Space, palette: Palette) {
+fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
     let status = ListStatus::of_chat(chat);
-    outln!(
+    writeln!(
+        out,
         "{}  {}",
         palette.paint(Style::Heading, &chat.name),
         palette.paint(status.style(), status.label())
     );
-    outln!("Number:        {}", chat.number);
+    writeln!(out, "Number:        {}", chat.number);
     if let Some(agent) = &chat.agent {
-        outln!("Agent:         {agent}");
+        writeln!(out, "Agent:         {agent}");
     }
-    outln!("Mode:          {}", chat.agent_mode());
+    writeln!(out, "Mode:          {}", chat.agent_mode());
     if let Some(workspace) = chat.workdir.workspace() {
-        outln!("Workspace:     {}", workspace.name);
+        writeln!(out, "Workspace:     {}", workspace.name);
     }
     if chat.running {
-        render_agent_state(chat.agent_state);
+        render_agent_state(out, chat.agent_state, now);
     }
-    render_sleep(chat.sleep, chat.wake_at);
-    render_asleep(chat.asleep.as_ref(), chat.number);
-    render_restart(chat.restart.as_ref());
-    create::render(&chat.parent, &chat.children);
-    render_holds(&chat.holds);
+    render_sleep(out, chat.sleep, chat.wake_at);
+    render_asleep(out, chat.asleep.as_ref(), chat.number);
+    render_restart(out, chat.restart.as_ref());
+    create::render(out, &chat.parent, &chat.children);
+    render_holds(out, &chat.holds);
 }
 
-fn render_sync(status: &WorktreeStatus, palette: Palette) {
+fn render_sync(out: &mut Text, status: &WorktreeStatus, palette: Palette, now: UnixTime) {
     let Some(sync) = &status.sync else {
         return;
     };
-    let now = crate::time::UnixTime::now();
-    let at = |time: crate::time::UnixTime| time.local_ago(now);
-    outln!(
+    let at = |time: UnixTime| time.local_ago(now);
+    writeln!(
+        out,
         "Last sync:     {}",
         sync.synced_at.map_or_else(|| "none".to_owned(), at)
     );
     if let (Some(error), Some(since)) = (&sync.error, sync.failing_since) {
         let error = error.lines().next().unwrap_or_default();
         let failing = format!("failing since {}: {error}", at(since));
-        outln!("  {}", palette.paint(Style::Warning, &failing));
+        writeln!(out, "  {}", palette.paint(Style::Warning, &failing));
     }
 }
 
-fn render_activity(view: &StatusView, palette: Palette) {
+fn render_activity(out: &mut Text, view: &StatusView, palette: Palette, now: UnixTime) {
     if let Some(worktree) = view.status.space.worktree() {
-        render_processes(worktree, palette);
+        render_processes(out, worktree, palette);
     }
-    render_jobs(&view.status, palette);
-    render_sessions(view, palette);
-    render_transcripts(view, palette);
+    render_jobs(out, &view.status, palette);
+    render_sessions(out, view, palette);
+    render_transcripts(out, view, palette);
     if let Some(worktree) = view.status.space.worktree() {
-        render_agent(worktree);
+        render_agent(out, worktree, now);
     }
-    render_retries(&view.status);
+    render_retries(out, &view.status, now);
 }
 
-fn render_sessions(view: &StatusView, palette: Palette) {
-    outln!("Sessions:      {}", view.sessions.len());
+fn render_sessions(out: &mut Text, view: &StatusView, palette: Palette) {
+    writeln!(out, "Sessions:      {}", view.sessions.len());
     for session in &view.sessions {
-        outln!("  {}", session.label());
+        writeln!(out, "  {}", session.label());
     }
     if let Some(error) = &view.sessions_error {
-        outln!("  {}", palette.paint(Style::Warning, error));
+        writeln!(out, "  {}", palette.paint(Style::Warning, error));
     }
 }
 
-fn render_transcripts(view: &StatusView, palette: Palette) {
-    outln!("Transcripts:   {}", view.transcripts.len());
+fn render_transcripts(out: &mut Text, view: &StatusView, palette: Palette) {
+    writeln!(out, "Transcripts:   {}", view.transcripts.len());
     for transcript in &view.transcripts {
         let session = &transcript.session;
         let running = if session.current { "  running" } else { "" };
@@ -214,15 +234,19 @@ fn render_transcripts(view: &StatusView, palette: Palette) {
             (None, Some(error)) => palette.paint(Style::Warning, error),
             (None, None) => "not found".to_owned(),
         };
-        outln!("  {}  {}{running}  {path}", session.agent, session.session);
+        writeln!(
+            out,
+            "  {}  {}{running}  {path}",
+            session.agent, session.session
+        );
     }
     if let Some(error) = &view.transcripts_error {
-        outln!("  {}", palette.paint(Style::Warning, error));
+        writeln!(out, "  {}", palette.paint(Style::Warning, error));
     }
 }
 
-fn render_processes(status: &WorktreeStatus, palette: Palette) {
-    outln!("Executions:    {}", status.executions.len());
+fn render_processes(out: &mut Text, status: &WorktreeStatus, palette: Palette) {
+    writeln!(out, "Executions:    {}", status.executions.len());
     for execution in &status.executions {
         let pid = execution
             .child
@@ -230,7 +254,8 @@ fn render_processes(status: &WorktreeStatus, palette: Palette) {
             .or(execution.wrapper.as_ref())
             .map(|identity| format!("  pid {}", identity.pid))
             .unwrap_or_default();
-        outln!(
+        writeln!(
+            out,
             "  {}  {}{}",
             execution.id,
             palette.execution_state(execution.state),
@@ -239,40 +264,42 @@ fn render_processes(status: &WorktreeStatus, palette: Palette) {
     }
 
     match &status.workspace.usage {
-        Some(usage) => outln!(
+        Some(usage) => writeln!(
+            out,
             "Usage:         {}, {} process{}",
             ui::usage_label(usage),
             usage.processes,
             if usage.processes == 1 { "" } else { "es" }
         ),
-        None => outln!("Usage:         none"),
+        None => writeln!(out, "Usage:         none"),
     }
-    outln!("Leftovers:     {}", status.leftover_count);
+    writeln!(out, "Leftovers:     {}", status.leftover_count);
     for leftover in &status.leftovers {
-        outln!("  {}  {}", leftover.pid, leftover.command);
+        writeln!(out, "  {}  {}", leftover.pid, leftover.command);
     }
     if let Some(more) = status.leftover_count.checked_sub(status.leftovers.len())
         && more > 0
     {
-        outln!("  and {more} more");
+        writeln!(out, "  and {more} more");
     }
 }
 
-fn render_jobs(status: &SpaceStatus, palette: Palette) {
+fn render_jobs(out: &mut Text, status: &SpaceStatus, palette: Palette) {
     if !status.jobs.is_empty() {
-        outln!("CI jobs:       {}", status.jobs.len());
+        writeln!(out, "CI jobs:       {}", status.jobs.len());
     }
     for job in &status.jobs {
         let subject = job.job.as_deref().map(ui::job_subject).unwrap_or_default();
         let usage = job.usage.as_ref().map(ui::usage_label).unwrap_or_default();
-        outln!(
+        writeln!(
+            out,
             "  {}  {subject}  {}",
             palette.paint(Style::Heading, &job.name),
             palette.paint(Style::Muted, &usage)
         );
     }
     if !status.waiting_jobs.is_empty() {
-        outln!("Waiting jobs:  {}", status.waiting_jobs.len());
+        writeln!(out, "Waiting jobs:  {}", status.waiting_jobs.len());
     }
     for entry in &status.waiting_jobs {
         let subject = entry
@@ -285,7 +312,8 @@ fn render_jobs(status: &SpaceStatus, palette: Palette) {
             .as_ref()
             .map(|held| format!("held by {}", ui::held_by_label(held)))
             .unwrap_or_default();
-        outln!(
+        writeln!(
+            out,
             "  {}  {subject}  {}",
             palette.paint(Style::Heading, &entry.name),
             palette.paint(Style::Muted, &held)
@@ -293,33 +321,42 @@ fn render_jobs(status: &SpaceStatus, palette: Palette) {
     }
 }
 
-fn render_agent(status: &WorktreeStatus) {
-    render_agent_state(status.workspace.agent_state);
-    render_sleep(status.workspace.sleep, status.workspace.wake_at);
-    render_asleep(status.workspace.asleep.as_ref(), status.workspace.number);
-    render_restart(status.workspace.restart.as_ref());
+fn render_agent(out: &mut Text, status: &WorktreeStatus, now: UnixTime) {
+    render_agent_state(out, status.workspace.agent_state, now);
+    render_sleep(out, status.workspace.sleep, status.workspace.wake_at);
+    render_asleep(
+        out,
+        status.workspace.asleep.as_ref(),
+        status.workspace.number,
+    );
+    render_restart(out, status.workspace.restart.as_ref());
 }
 
-fn render_retries(status: &SpaceStatus) {
+fn render_retries(out: &mut Text, status: &SpaceStatus, now: UnixTime) {
     if let Some(retry) = &status.proxy_retry {
-        outln!("API retry:     {}", proxy_retry_label(retry));
+        writeln!(out, "API retry:     {}", proxy_retry_label(retry, now));
     }
     if let Some(retry) = &status.turn_retry {
-        outln!("Turn retry:    {}", turn_retry_label(retry));
+        writeln!(out, "Turn retry:    {}", turn_retry_label(retry));
     }
 }
 
-fn render_agent_state(agent_state: Option<AgentStatus>) {
-    outln!(
+fn render_agent_state(out: &mut Text, agent_state: Option<AgentStatus>, now: UnixTime) {
+    writeln!(
+        out,
         "Agent state:   {}",
         agent_state.map_or("none", |status| { ui::agent_state_label(status.state) })
     );
     if let Some(expires_at) = agent_state.and_then(|status| status.prompt_cache_expires_at) {
-        outln!("Prompt cache:  {}", prompt_cache_label(expires_at));
+        writeln!(
+            out,
+            "Prompt cache:  {}",
+            prompt_cache_label(expires_at, now)
+        );
     }
 }
 
-fn render_sleep(sleep: Option<crate::state::Sleep>, wake_at: Option<crate::time::UnixTime>) {
+fn render_sleep(out: &mut Text, sleep: Option<crate::state::Sleep>, wake_at: Option<UnixTime>) {
     if sleep.is_none() && wake_at.is_none() {
         return;
     }
@@ -329,18 +366,26 @@ fn render_sleep(sleep: Option<crate::state::Sleep>, wake_at: Option<crate::time:
         None => "awake",
     };
     match wake_at {
-        Some(at) => outln!("Sleep:         {until}; timer at {}", at.local_minutes()),
-        None => outln!("Sleep:         {until}"),
+        Some(at) => writeln!(
+            out,
+            "Sleep:         {until}; timer at {}",
+            at.local_minutes()
+        ),
+        None => writeln!(out, "Sleep:         {until}"),
     }
 }
 
-fn render_asleep(asleep: Option<&crate::model::Asleep>, number: shoal_ids::space_ids::SpaceNumber) {
+fn render_asleep(
+    out: &mut Text,
+    asleep: Option<&crate::model::Asleep>,
+    number: shoal_ids::space_ids::SpaceNumber,
+) {
     if let Some(asleep) = asleep {
         let (label, wake) = (ui::asleep_label(asleep), ui::wake_now(number));
-        outln!("Asleep:        {label}; {wake}");
+        writeln!(out, "Asleep:        {label}; {wake}");
         if !asleep.keeps.is_empty() {
             let kept: Vec<String> = asleep.keeps.iter().map(kept_label).collect();
-            outln!("Keeps:         {}", kept.join(", "));
+            writeln!(out, "Keeps:         {}", kept.join(", "));
         }
     }
 }
@@ -356,7 +401,7 @@ fn kept_label(kept: &crate::model::KeptLease) -> String {
     label
 }
 
-fn render_restart(restart: Option<&crate::model::AgentRestart>) {
+fn render_restart(out: &mut Text, restart: Option<&crate::model::AgentRestart>) {
     let Some(restart) = restart else {
         return;
     };
@@ -367,18 +412,19 @@ fn render_restart(restart: Option<&crate::model::AgentRestart>) {
     if let Some(change) = &restart.change {
         line += &format!(", with {}", change.assignments().join(" "));
     }
-    outln!("Restart:       {line}");
+    writeln!(out, "Restart:       {line}");
 }
 
-fn render_leases(status: &WorktreeStatus, palette: Palette) {
-    outln!("Ports:         {}", status.ports.len());
+fn render_leases(out: &mut Text, status: &WorktreeStatus, palette: Palette) {
+    writeln!(out, "Ports:         {}", status.ports.len());
     for port in &status.ports {
-        outln!("  {}={} ({})", port.name, port.port, port.env_var);
+        writeln!(out, "  {}={} ({})", port.name, port.port, port.env_var);
     }
 
-    outln!("Simulators:    {}", status.simulators.len());
+    writeln!(out, "Simulators:    {}", status.simulators.len());
     for simulator in &status.simulators {
-        outln!(
+        writeln!(
+            out,
             "  {}={}  {}  {}  {}",
             simulator.lease_name.as_deref().unwrap_or("default"),
             simulator.udid.as_deref().unwrap_or("pending"),
@@ -389,7 +435,8 @@ fn render_leases(status: &WorktreeStatus, palette: Palette) {
     }
 
     if let Some(project) = &status.containers {
-        outln!(
+        writeln!(
+            out,
             "Containers:    {}  {}  acquired by {}",
             project.project,
             project.state,
@@ -397,9 +444,10 @@ fn render_leases(status: &WorktreeStatus, palette: Palette) {
         );
     }
 
-    outln!("Resources:     {}", status.resources.len());
+    writeln!(out, "Resources:     {}", status.resources.len());
     for resource in &status.resources {
-        outln!(
+        writeln!(
+            out,
             "  {}/{} -> {} [{}]{}",
             resource.pool,
             resource.name,
@@ -410,32 +458,32 @@ fn render_leases(status: &WorktreeStatus, palette: Palette) {
     }
 }
 
-fn render_assignment(status: &SpaceStatus, palette: Palette) {
+fn render_assignment(out: &mut Text, status: &SpaceStatus, palette: Palette) {
     for issue in &status.issues {
-        outln!("Issue:         {}", issue.url);
+        writeln!(out, "Issue:         {}", issue.url);
         let looked_up = (status.issue_states.iter()).find(|state| state.url == issue.url);
         if let Some(state) = looked_up.and_then(|looked_up| looked_up.state.as_ref()) {
-            outln!("  State:       {state}");
+            writeln!(out, "  State:       {state}");
         }
         let lookup = looked_up.and_then(|looked_up| looked_up.error.as_ref());
         for error in issue.error.iter().chain(lookup) {
-            outln!("  {}", palette.paint(Style::Warning, error));
+            writeln!(out, "  {}", palette.paint(Style::Warning, error));
         }
         for worker in &issue.workers {
             let worker = format!("Also worked by {worker}");
-            outln!("  {}", palette.paint(Style::Warning, &worker));
+            writeln!(out, "  {}", palette.paint(Style::Warning, &worker));
         }
     }
     if let Some(completion) = &status.completion {
-        render_completion(completion, palette);
+        render_completion(out, completion, palette);
     }
-    render_pr_watch(status, palette);
+    render_pr_watch(out, status, palette);
     let links = status.space.links();
-    render_recorded("Opened:", &links.opened);
-    render_recorded("Related:", &links.related);
+    render_recorded(out, "Opened:", &links.opened);
+    render_recorded(out, "Related:", &links.related);
 }
 
-fn render_completion(completion: &Completion, palette: Palette) {
+fn render_completion(out: &mut Text, completion: &Completion, palette: Palette) {
     let choice = if completion.cleanup {
         "cleanup requested"
     } else {
@@ -446,9 +494,9 @@ fn render_completion(completion: &Completion, palette: Palette) {
     } else {
         ""
     };
-    outln!("Completion:    done ({choice}{integrated})");
+    writeln!(out, "Completion:    done ({choice}{integrated})");
     if let Some(summary) = &completion.summary {
-        outln!("  Summary:     {summary}");
+        writeln!(out, "  Summary:     {summary}");
     }
     if !completion.results.is_empty() {
         let names: Vec<_> = completion
@@ -456,116 +504,134 @@ fn render_completion(completion: &Completion, palette: Palette) {
             .iter()
             .map(|result| result.name.as_str())
             .collect();
-        outln!("  Results:     {}", names.join(", "));
+        writeln!(out, "  Results:     {}", names.join(", "));
     }
     if let Some(error) = &completion.error {
-        outln!("  {}", palette.paint(Style::Warning, error));
+        writeln!(out, "  {}", palette.paint(Style::Warning, error));
     }
 }
 
-fn render_pr_watch(status: &SpaceStatus, palette: Palette) {
+fn render_pr_watch(out: &mut Text, status: &SpaceStatus, palette: Palette) {
     match &status.pr_cleanup {
         Some(registration) => {
             match &registration.kind {
                 RegistrationKind::Watch { urls, .. } => {
                     for url in urls {
-                        outln!("PR watch:      {url}");
+                        writeln!(out, "PR watch:      {url}");
                         if let Some(pr) = status.prs.iter().find(|pr| pr.url == *url) {
-                            render_pr(pr, palette);
+                            render_pr(out, pr, palette);
                         }
                     }
                 }
-                RegistrationKind::Acknowledgement { head } => outln!("PR watch:      {head}"),
+                RegistrationKind::Acknowledgement { head } => {
+                    writeln!(out, "PR watch:      {head}")
+                }
             }
             if let Some(error) = &registration.error {
-                outln!("  {}", palette.paint(Style::Warning, error));
+                writeln!(out, "  {}", palette.paint(Style::Warning, error));
             }
         }
-        None => outln!("PR watch:      none"),
+        None => writeln!(out, "PR watch:      none"),
     }
 }
 
-fn render_cleanup(status: &SpaceStatus, palette: Palette) {
-    outln!("Cleanup:       {}", status.cleanup_reason);
+fn render_cleanup(out: &mut Text, status: &SpaceStatus, palette: Palette) {
+    writeln!(out, "Cleanup:       {}", status.cleanup_reason);
     if let Some(at) = status.cleanup_at {
-        outln!("Grace period:  ends {}", at.local_minutes());
+        writeln!(out, "Grace period:  ends {}", at.local_minutes());
     }
     let error = status
         .space
         .worktree()
         .and_then(|worktree| worktree.cleanup_error.as_ref());
     if let Some(error) = error {
-        outln!("Auto cleanup:  {}", palette.paint(Style::Warning, error));
+        writeln!(
+            out,
+            "Auto cleanup:  {}",
+            palette.paint(Style::Warning, error)
+        );
     }
 }
 
-fn render_permissions(status: &SpaceStatus, palette: Palette) {
+fn render_permissions(out: &mut Text, status: &SpaceStatus, palette: Palette) {
     let Some(permissions) = &status.permissions else {
-        outln!("Permissions:   unavailable");
+        writeln!(out, "Permissions:   unavailable");
         if let Some(error) = &status.permissions_error {
-            outln!("  {}", palette.paint(Style::Warning, error));
+            writeln!(out, "  {}", palette.paint(Style::Warning, error));
         }
         return;
     };
-    outln!("Permissions:");
+    writeln!(out, "Permissions:");
     for (key, value, from) in permissions.entries() {
-        outln!("  {:<26}{value:<9}{from}", key.as_str());
+        writeln!(out, "  {:<26}{value:<9}{from}", key.as_str());
     }
 }
 
-fn render_attention(status: &SpaceStatus) {
+fn render_attention(out: &mut Text, status: &SpaceStatus) {
     let review = status.space.review();
     if review.is_empty() {
-        outln!("Review:        none");
+        writeln!(out, "Review:        none");
     } else {
-        outln!("Review:        ready for review");
-        outln!("{}", links::review_lines(review, status.space.kind()));
+        writeln!(out, "Review:        ready for review");
+        writeln!(out, "{}", links::review_lines(review, status.space.kind()));
     }
     let attention = &status.attention;
-    outln!("Threads:       {} waiting", attention.waiting_threads);
-    outln!("Approvals:     {} pending", attention.pending_approvals);
-    outln!("Files:         {} attached", attention.attached_files);
-    outln!("Notifications: {} unread", attention.unread_notifications);
+    writeln!(out, "Threads:       {} waiting", attention.waiting_threads);
+    writeln!(
+        out,
+        "Approvals:     {} pending",
+        attention.pending_approvals
+    );
+    writeln!(out, "Files:         {} attached", attention.attached_files);
+    writeln!(
+        out,
+        "Notifications: {} unread",
+        attention.unread_notifications
+    );
 }
 
-fn render_recorded(label: &str, items: &[crate::model::LinkedItem]) {
+fn render_recorded(out: &mut Text, label: &str, items: &[crate::model::LinkedItem]) {
     for item in items {
         match &item.title {
-            Some(title) => outln!("{label:<15}{} {title}", item.url),
-            None => outln!("{label:<15}{}", item.url),
+            Some(title) => writeln!(out, "{label:<15}{} {title}", item.url),
+            None => writeln!(out, "{label:<15}{}", item.url),
         }
     }
 }
 
-fn render_pr(pr: &PrStatus, palette: Palette) {
+fn render_pr(out: &mut Text, pr: &PrStatus, palette: Palette) {
     if let Some(state) = pr.state {
         let conflicts = match pr.merge_conflicts {
             Some(true) => format!(", {}", palette.paint(Style::Error, "merge conflicts")),
             Some(false) => ", no merge conflicts".into(),
             None => String::new(),
         };
-        outln!("  State:       {state}{conflicts}");
+        writeln!(out, "  State:       {state}{conflicts}");
     }
     if let Some(review) = pr.review {
-        outln!("  Review:      {}", palette.review_state(review));
+        writeln!(out, "  Review:      {}", palette.review_state(review));
     }
     if pr.state.is_some() {
-        outln!("  Checks:      {}", pr.checks.len());
+        writeln!(out, "  Checks:      {}", pr.checks.len());
     }
     for check in &pr.checks {
-        outln!("    {}: {}", check.name, palette.check_result(check.result));
+        writeln!(
+            out,
+            "    {}: {}",
+            check.name,
+            palette.check_result(check.result)
+        );
     }
     if !pr.waiting_runs.is_empty() {
         let line = ci::waiting_runs_line(&pr.url, pr.waiting_runs.len());
-        outln!("  {}", palette.paint(Style::Warning, &line));
+        writeln!(out, "  {}", palette.paint(Style::Warning, &line));
     }
     for error in &pr.errors {
-        outln!("  {}", palette.paint(Style::Warning, error));
+        writeln!(out, "  {}", palette.paint(Style::Warning, error));
     }
 }
 
-fn proxy_retry_label(retry: &shoal_protocol::executions::ProxyRetry) -> String {
-    let now = crate::time::UnixTime::now();
+fn proxy_retry_label(retry: &shoal_protocol::executions::ProxyRetry, now: UnixTime) -> String {
     format!(
         "{} (attempt {} failed), next attempt in {}s",
         retry.failure.describe(),
@@ -574,8 +640,7 @@ fn proxy_retry_label(retry: &shoal_protocol::executions::ProxyRetry) -> String {
     )
 }
 
-fn prompt_cache_label(expires_at: crate::time::UnixTime) -> String {
-    let now = crate::time::UnixTime::now();
+fn prompt_cache_label(expires_at: UnixTime, now: UnixTime) -> String {
     let at = expires_at.local_minutes();
     if expires_at > now {
         format!("expires at {at}")

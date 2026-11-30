@@ -9,6 +9,7 @@ use crate::{
     cli::{
         context::Context,
         output::{Palette, Style},
+        text::Text,
         ui::{self, Acting, Fallback},
     },
     client::progress,
@@ -170,20 +171,24 @@ fn render(progress: Option<&Progress>, palette: Palette) {
     }
 }
 
-pub(in crate::cli) fn render_section(progress: Option<&Progress>, palette: Palette) {
+pub(in crate::cli) fn render_section(
+    out: &mut Text,
+    progress: Option<&Progress>,
+    palette: Palette,
+) {
     let Some(progress) = progress else {
-        outln!("Progress:      none");
+        writeln!(out, "Progress:      none");
         return;
     };
-    outln!("Progress:      {}", summary(progress));
+    writeln!(out, "Progress:      {}", summary(progress));
     if let Some(status) = &progress.status {
-        outln!("  {status}");
+        writeln!(out, "  {status}");
     }
     for line in blocker_lines(&progress.blockers) {
-        outln!("  {line}");
+        writeln!(out, "  {line}");
     }
     for line in step_lines(progress, palette) {
-        outln!("  {line}");
+        writeln!(out, "  {line}");
     }
 }
 

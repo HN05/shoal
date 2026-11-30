@@ -14,6 +14,7 @@ use crate::{
         context::Context,
         output::{Palette, Style},
         shell,
+        text::Text,
         ui::{self, Fallback},
     },
     client::connection::CommandPaths,
@@ -279,12 +280,16 @@ fn report(ctx: &CommandContext<CreateArgs>, child: &Workspace) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn render(parent: &Option<SpaceRef>, children: &[SpaceRef]) {
+pub(super) fn render(out: &mut Text, parent: &Option<SpaceRef>, children: &[SpaceRef]) {
     if let Some(parent) = parent {
-        outln!("Parent space:  {}", super::base::describe_space(parent));
+        writeln!(
+            out,
+            "Parent space:  {}",
+            super::base::describe_space(parent)
+        );
     }
     if !children.is_empty() {
         let children: Vec<_> = (children.iter()).map(super::base::describe_space).collect();
-        outln!("Child spaces:  {}", children.join(", "));
+        writeln!(out, "Child spaces:  {}", children.join(", "));
     }
 }

@@ -9,43 +9,48 @@ use crate::cli::{
     context::CommandContext,
     list_status::ListStatusStyle,
     output::{Palette, Style},
+    text::Text,
 };
 
 pub(super) fn show(ctx: &CommandContext<StatusArgs>, reported: ReportedStatus) -> Result<()> {
     let palette = Palette::stdout(ctx.json);
-    ctx.show(reported, |reported| render(reported, palette))
+    ctx.show(reported, |reported| out!("{}", text(reported, palette)))
 }
 
-fn render(reported: &ReportedStatus, palette: Palette) {
+fn text(reported: &ReportedStatus, palette: Palette) -> String {
+    let mut text = Text::default();
+    let out = &mut text;
     let space = &reported.space.space;
-    outln!(
+    writeln!(
+        out,
         "{}  {}",
         palette.paint(Style::Heading, &space.name),
         palette.paint(space.status.style(), space.status.label())
     );
-    outln!("Machine:       {}", reported.machine.label());
-    outln!("Number:        {}", space.number);
-    outln!("Kind:          {}", space.kind());
+    writeln!(out, "Machine:       {}", reported.machine.label());
+    writeln!(out, "Number:        {}", space.number);
+    writeln!(out, "Kind:          {}", space.kind());
     if let Some(repository) = &space.repository {
-        outln!("Repository:    {}", repository.name);
+        writeln!(out, "Repository:    {}", repository.name);
     }
     if let Some(mode) = &space.mode {
-        outln!("Mode:          {mode}");
+        writeln!(out, "Mode:          {mode}");
     }
     if let Some(parent) = &space.parent {
-        outln!("Parent:        {parent}");
+        writeln!(out, "Parent:        {parent}");
     }
-    progress::render_section(space.progress.as_ref(), palette);
+    progress::render_section(out, space.progress.as_ref(), palette);
     for thread in &space.threads {
-        outln!("Thread {}:  {}", thread.number, thread.one_line());
+        writeln!(out, "Thread {}:  {}", thread.number, thread.one_line());
     }
     for request in &space.approvals {
         let about = crate::cli::commands::approvals::about(request);
-        outln!("Approval {}:  {about}", request.number);
+        writeln!(out, "Approval {}:  {about}", request.number);
     }
     let note = format!(
         "{}; this is what it last reported",
         reported.machine.offline(UnixTime::now())
     );
-    outln!("{}", palette.paint(Style::Muted, &note));
+    writeln!(out, "{}", palette.paint(Style::Muted, &note));
+    text.into_string()
 }

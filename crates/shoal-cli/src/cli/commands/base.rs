@@ -11,6 +11,7 @@ use crate::{
     cli::{
         args::changes::BaseCommand,
         context::Context,
+        text::Text,
         ui::{self, Acting, Fallback},
     },
     model::{Located, RefWorktree, SpaceRef, Workspace, WorkspaceRef},
@@ -82,10 +83,12 @@ async fn show<C: Prints<Bases>>(
         stacked_workspaces: workspace.stacked_workspaces.clone(),
     };
     ctx.show(value, |_| {
+        let mut text = Text::default();
         if workspace.base_workspace.is_none() {
-            outln!("No base workspace");
+            writeln!(text, "No base workspace");
         }
-        render(&workspace);
+        render(&mut text, &workspace);
+        out!("{}", text.into_string());
     })?;
     Ok(0)
 }
@@ -140,13 +143,13 @@ async fn pick(ctx: &Context, selector: &SpaceSelector) -> Result<String> {
     )
 }
 
-pub(super) fn render(workspace: &Workspace) {
+pub(super) fn render(out: &mut Text, workspace: &Workspace) {
     if let Some(base) = &workspace.base_workspace {
-        outln!("Base workspace: {}", describe(base));
+        writeln!(out, "Base workspace: {}", describe(base));
     }
     if !workspace.stacked_workspaces.is_empty() {
         let stacked: Vec<_> = workspace.stacked_workspaces.iter().map(describe).collect();
-        outln!("Stacked workspaces: {}", stacked.join(", "));
+        writeln!(out, "Stacked workspaces: {}", stacked.join(", "));
     }
 }
 

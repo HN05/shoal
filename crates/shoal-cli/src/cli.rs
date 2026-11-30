@@ -16,6 +16,7 @@ mod progress;
 pub mod recent;
 pub mod shell;
 mod supervision;
+mod text;
 pub mod ui;
 pub mod usage;
 
