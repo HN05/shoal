@@ -105,12 +105,17 @@ async fn walking_away_hands_the_spaces_with_work_over_once_until_the_user_is_bac
     agents.user_away(daemon, true).await;
     agents.user_away(daemon, true).await;
     assert_eq!(handings(&fixture), [Handing([working.id.clone()].into())]);
-    assert!(!agents.presence().borrow().handing_over);
+    let presence = *agents.presence().borrow();
+    assert!(
+        !presence.handing_over && presence.handed_over,
+        "{presence:?}"
+    );
     assert!(agents.agent_queue.holds_admission());
     assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 0);
     // Back, the machine admits work and retires what went.
     agents.user_away(daemon, false).await;
     assert!(!agents.agent_queue.holds_admission());
+    assert!(!agents.presence().borrow().handed_over);
     assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
     // The next absence hands over again.
     agents.user_away(daemon, true).await;
@@ -150,7 +155,7 @@ async fn a_machine_that_hands_nothing_over_only_holds_its_queue() {
 #[tokio::test]
 async fn a_sleep_does_not_wait_for_a_hand_over_under_way() {
     let (fixture, _, _) = handing_over().await;
-    let under_way = fixture.agents.presences.handed_over.lock().await;
+    let under_way = fixture.agents.presences.handing.lock().await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     (fixture.agents)
         .hand_over_before_sleep(&*fixture.daemon, deadline)

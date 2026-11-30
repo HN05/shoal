@@ -30,14 +30,15 @@ pub struct Presence {
     pub away: bool,
     /// The spaces with something to do are going to other machines.
     pub handing_over: bool,
+    /// A hand-over finished since the user was last here.
+    pub handed_over: bool,
 }
 
 /// What [`Agents`] keeps of the user's presence.
 pub struct Presences {
     presence: watch::Sender<Presence>,
-    /// Held through a hand-over; true once one finished, until the user
-    /// is back.
-    handed_over: tokio::sync::Mutex<bool>,
+    /// Held through a hand-over, so one runs at a time.
+    handing: tokio::sync::Mutex<()>,
     /// The spaces a hand-over sent to other machines, which a later one
     /// leaves out until this machine retires its copies.
     gone: std::sync::Mutex<HashSet<SpaceId>>,
@@ -47,7 +48,7 @@ impl Default for Presences {
     fn default() -> Self {
         Self {
             presence: watch::Sender::new(Presence::default()),
-            handed_over: Default::default(),
+            handing: Default::default(),
             gone: Default::default(),
         }
     }
@@ -77,6 +78,18 @@ impl Presences {
     /// Forget the spaces that went, whose copies this machine retires.
     pub(crate) fn forget_gone(&self) {
         self.gone.lock().unwrap().clear();
+    }
+
+    fn current(&self) -> Presence {
+        *self.presence.borrow()
+    }
+
+    /// Whether a hand-over finished since the user was last here, which
+    /// from now on none has.
+    fn take_handed_over(&self) -> bool {
+        let mut handed_over = false;
+        self.set(|presence| handed_over = std::mem::take(&mut presence.handed_over));
+        handed_over
     }
 
     fn set(&self, change: impl FnOnce(&mut Presence)) {
@@ -120,37 +133,41 @@ impl Agents {
         if self.keep_awake() != KeepAwake::Handover {
             return;
         }
-        let Ok(handed_over) = self.presences.handed_over.try_lock() else {
+        let Ok(handing) = self.presences.handing.try_lock() else {
             return;
         };
         let window = HandoverWindow::Until(deadline);
-        (self.hand_over_holding(daemon, handed_over, Shutdown::Sleep, window)).await;
+        (self.hand_over_holding(daemon, handing, Shutdown::Sleep, window)).await;
     }
 
     /// Stop the spaces with something to do and hand them over within
     /// `window`, holding the machine awake meanwhile, unless they went
     /// since the user was last here or this machine hands nothing over.
     async fn hand_over_once(&self, daemon: &dyn Daemon, why: Shutdown, window: HandoverWindow) {
-        let handed_over = self.presences.handed_over.lock().await;
-        (self.hand_over_holding(daemon, handed_over, why, window)).await;
+        let handing = self.presences.handing.lock().await;
+        (self.hand_over_holding(daemon, handing, why, window)).await;
     }
 
-    /// [`Self::hand_over_once`] while holding `handed_over`, the presence's
-    /// record of whether a hand-over finished since the user was here.
+    /// [`Self::hand_over_once`] while `_handing` keeps any other from
+    /// starting.
     async fn hand_over_holding(
         &self,
         daemon: &dyn Daemon,
-        mut handed_over: tokio::sync::MutexGuard<'_, bool>,
+        _handing: tokio::sync::MutexGuard<'_, ()>,
         why: Shutdown,
         window: HandoverWindow,
     ) {
-        if *handed_over || !daemon.handovers().hands_over(Leaving::Away).await {
+        if self.presences.current().handed_over
+            || !daemon.handovers().hands_over(Leaving::Away).await
+        {
             return;
         }
         self.presences.set(|presence| presence.handing_over = true);
         self.stop_for_shutdown_of(daemon, why, window).await;
-        self.presences.set(|presence| presence.handing_over = false);
-        *handed_over = true;
+        self.presences.set(|presence| {
+            presence.handing_over = false;
+            presence.handed_over = true;
+        });
     }
 
     /// Admit work again once the user is back after a hand-over, or the
@@ -159,10 +176,10 @@ impl Agents {
     /// While a hand-over is under way, a later reading of the user's
     /// presence comes back once it ends, so the wake does not wait for it.
     pub async fn come_back(&self, daemon: &dyn Daemon) {
-        let Ok(mut handed_over) = self.presences.handed_over.try_lock() else {
+        let Ok(_handing) = self.presences.handing.try_lock() else {
             return;
         };
-        if std::mem::take(&mut *handed_over) {
+        if self.presences.take_handed_over() {
             self.stay_unless_shut_down(daemon).await;
         }
     }
