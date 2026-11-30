@@ -153,6 +153,10 @@ module spaces {
     // which it starts on its own only while that launch waits
     // (`claim_waiting`); a stopped agent leaves it for `shoal setup`.
     prepForAgent: str -> bool,
+    // Whether a stop left the workspace's waiting preparation stopped, the
+    // one state in which `shoal setup` starts it (`admit_explicit_preparation`)
+    // and the queue no longer claims it (`claim_waiting`).
+    prepStopped: str -> bool,
     // Whether the space's queued restore follows a load stop's recovery
     // readings, which a daemon crash sends back to the queue while it
     // starts (`return_recovery_starts`, `restores_on_recovery`); any other
@@ -328,6 +332,7 @@ module spaces {
     savedBeforeMove: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
     prepForAgent: SPACES.mapBy(s => false),
+    prepStopped: SPACES.mapBy(s => false),
     recoveryRestore: SPACES.mapBy(s => false),
     blockedRestore: SPACES.mapBy(s => false),
     wrapperWaits: SPACES.mapBy(s => false),
@@ -349,11 +354,13 @@ module spaces {
       agent: setAgent(s, if (withAgent) LaunchQueued else NoAgent),
       agentAt: st.agentAt.set(s, m),
       prepForAgent: st.prepForAgent.set(s, withAgent),
+      prepStopped: st.prepStopped.set(s, false),
     },
   }
 
   def mayClaimPreparation(m: str, s: str): bool = and {
     at(m, s) == Preparing(AwaitingBlockers),
+    not(st.prepStopped.get(s)),
     not(st.prepForAgent.get(s)) or agentOf(s) == LaunchQueued,
   }
 
@@ -388,10 +395,15 @@ module spaces {
 
   // `shoal setup` runs from ready, failed or a waiting preparation, with no other execution
   // recorded there (`SetupWorkspace`, `ExecutionKindExt::reserve`).
-  action runSetup(m: str, s: str): bool = all {
+  def maySetUp(m: str, s: str): bool = and {
     not(isChat(s)),
-    at(m, s) == Ready or at(m, s) == Failed or at(m, s) == Preparing(AwaitingBlockers),
+    at(m, s) == Ready or at(m, s) == Failed
+      or at(m, s) == Preparing(AwaitingBlockers) and st.prepStopped.get(s),
     not(hasExecution(s)),
+  }
+
+  action runSetup(m: str, s: str): bool = all {
+    maySetUp(m, s),
     st' = { ...st, presence: setPresence(m, s, Preparing(SettingUp)) },
   }
 
@@ -865,6 +877,8 @@ module spaces {
       // A manual stop keeps the agent's record as a last session whether or
       // not the work is done (`keep_stopped_as_last_sessions`).
       agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else Stopped(UserStop)),
+      prepStopped: if (home(s) == Preparing(AwaitingBlockers)) st.prepStopped.set(s, true)
+        else st.prepStopped,
     },
   }
 
@@ -2100,6 +2114,7 @@ module spaces {
   run stoppedPreparationWaitsForSetupTest =
     init
       .then(create("m1", "solo", true, true))
+      .expect(not(maySetUp("m1", "solo")))
       .then(userStops("solo"))
       .expect(agentOf("solo") == NoAgent and not(mayClaimPreparation("m1", "solo")))
       .then(runSetup("m1", "solo"))
