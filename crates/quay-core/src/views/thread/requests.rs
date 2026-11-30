@@ -75,7 +75,7 @@ pub(crate) fn requests(model: &Model, space: &SpaceId) -> Vec<Request> {
 }
 
 fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
-    let deciding = model.writes.decision_on(request.number);
+    let deciding = model.writes.decision_on(request);
     let actions = match deciding {
         Some(_) => Vec::new(),
         None => vec![

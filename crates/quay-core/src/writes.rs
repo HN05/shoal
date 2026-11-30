@@ -60,13 +60,19 @@ impl ShownRequest {
     pub fn request(&self) -> &ApprovalRequest {
         &self.0
     }
+
+    /// Whether `request` is the record shown: the same number, key and
+    /// creation, which a request that reused its number does not share.
+    pub fn is(&self, request: &ApprovalRequest) -> bool {
+        let shown = &self.0;
+        (shown.number, &shown.key, shown.created_at)
+            == (request.number, &request.key, request.created_at)
+    }
 }
 
-/// The same record: the same number, key and creation.
 impl PartialEq for ShownRequest {
     fn eq(&self, other: &Self) -> bool {
-        let (one, two) = (&self.0, &other.0);
-        (one.number, &one.key, one.created_at) == (two.number, &two.key, two.created_at)
+        self.is(&other.0)
     }
 }
 
@@ -121,9 +127,9 @@ impl Pending {
                         && post.post.text == *text
                 })
             }
-            Write::Decide { shown, .. } => !replica.approvals().any(|request| {
-                request.number == shown.number() && request.status == DecisionStatus::Pending
-            }),
+            Write::Decide { shown, .. } => !replica
+                .approvals()
+                .any(|request| shown.is(request) && request.status == DecisionStatus::Pending),
             // Its alert lasts only until the agent reads it, which can come
             // before any subscription reports it.
             Write::Message { .. } => true,
@@ -223,10 +229,10 @@ impl Writes {
             })
     }
 
-    /// The decision pending on `approval`: approve or deny.
-    pub fn decision_on(&self, approval: ItemNumber) -> Option<bool> {
+    /// The decision pending on `request`: approve or deny.
+    pub fn decision_on(&self, request: &ApprovalRequest) -> Option<bool> {
         self.pending().find_map(|pending| match &pending.write {
-            Write::Decide { shown, approve } if shown.number() == approval => Some(*approve),
+            Write::Decide { shown, approve } if shown.is(request) => Some(*approve),
             _ => None,
         })
     }

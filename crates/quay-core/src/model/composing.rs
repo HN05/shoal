@@ -62,7 +62,7 @@ impl Model {
     }
 
     pub(super) fn decide(&mut self, shown: ShownRequest, approve: bool) -> Vec<Effect> {
-        if self.writes.decision_on(shown.number()).is_some() {
+        if self.writes.decision_on(shown.request()).is_some() {
             return Vec::new();
         }
         self.issue(Write::Decide { shown, approve }).1

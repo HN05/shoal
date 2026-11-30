@@ -184,3 +184,26 @@ fn a_shown_request_is_its_record_not_its_number() {
     );
     assert_ne!(ShownRequest::new(shown), ShownRequest::new(reused));
 }
+
+#[test]
+fn a_decision_follows_its_request_not_a_replacement_under_its_number() {
+    let shown = approval("w1", 1, 2);
+    let mut replacement = shown.clone();
+    replacement.created_at = at(50);
+    let mut writes = Writes::default();
+    let decide = Write::Decide {
+        shown: ShownRequest::new(shown.clone()),
+        approve: true,
+    };
+    let id = writes.issue(
+        decide,
+        &replica(vec![Record::Approval(Box::new(shown.clone()))]),
+        at(10),
+    );
+    assert_eq!(writes.decision_on(&shown), Some(true));
+    assert_eq!(writes.decision_on(&replacement), None);
+    // One batch both decides the request and brings a new one under its number.
+    let replaced = vec![Record::Approval(Box::new(replacement))];
+    accept(&mut writes, id, replaced.clone());
+    assert_eq!(pending_after(&mut writes, replaced), 0);
+}
