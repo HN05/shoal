@@ -3,6 +3,10 @@ use std::time::Duration;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
 use shoal_schedule::priority::Priority;
+use shoal_store::test_support::seeds;
+
+use crate::protocol::{Body, Response};
+use crate::state::{QueueKind, QueueState};
 
 use crate::config::permissions::{PermissionKey, PermissionsConfig};
 use shoal_hub::test_support::linked;
@@ -154,4 +158,51 @@ async fn a_request_whose_answer_goes_on_is_refused_where_answers_are_collected()
         .await
         .unwrap_err();
     assert!(refused.to_string().contains("stream"), "{refused:#}");
+}
+
+/// The bodies of the frames this daemon answered the forwarded `method`
+/// from the user with.
+async fn served(daemon: &TestDaemon, method: serde_json::Value) -> Vec<Body> {
+    let request = Forwarded {
+        caller: Vouched::User,
+        method,
+        summary: "queue".into(),
+        space: None,
+        unheard: false,
+    };
+    let answered = daemon
+        .manager
+        .hub
+        .serve_forwarded(&*daemon.manager, request);
+    (answered.await.unwrap().frames.into_iter())
+        .map(|frame| serde_json::from_value::<Response>(frame).unwrap().body)
+        .collect()
+}
+
+#[tokio::test]
+async fn another_machine_lists_and_cancels_this_machine_s_queue_entries() {
+    let daemon = TestDaemon::start().await;
+    let waiting = seeds::QueueEntry::new("waiting", QueueKind::Launch, QueueState::Queued);
+    (daemon.manager.store)
+        .write(move |tx| seeds::queue_entry(tx, &waiting))
+        .await
+        .unwrap();
+
+    let listed = served(&daemon, serde_json::json!("list_queue")).await;
+    let ids: Vec<String> = (listed.iter())
+        .flat_map(|body| match body {
+            Body::QueueEntries(entries) => entries.iter().map(|e| e.id.to_string()).collect(),
+            _ => Vec::new(),
+        })
+        .collect();
+    assert_eq!(ids, ["waiting"]);
+
+    let cancel = serde_json::json!({"queue_remove": {"entry": "waiting"}});
+    let cancelled = served(&daemon, cancel).await;
+    assert!(
+        matches!(cancelled.first(), Some(Body::QueueEntry(entry)) if entry.id == "waiting"),
+        "{cancelled:?}"
+    );
+    let left = daemon.manager.coordination.visible_queue(&*daemon.manager);
+    assert!(left.await.unwrap().is_empty());
 }

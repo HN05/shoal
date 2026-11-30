@@ -200,19 +200,21 @@ impl QueueMethod {
 }
 
 impl QueueMethod {
-    /// A space's priority goes to its machine. An entry is named by an ID
-    /// only its machine knows, so entry requests stay with the caller. The
-    /// listing of every machine asks each one itself.
+    /// A space's priority goes to its machine. Another machine lists its
+    /// queue, and starts or cancels its entry, for the caller that names
+    /// that machine; its entry's other requests stay with the caller, whose
+    /// process holds them. The listing of every machine asks each one
+    /// itself.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::SetPriority { .. } => Forwarding::Online,
-            Self::QueueAgent { .. }
+            Self::SetPriority { .. }
             | Self::ListQueue
+            | Self::QueueRemove { .. }
+            | Self::QueueStart { .. } => Forwarding::Online,
+            Self::QueueAgent { .. }
             | Self::ListQueueEverywhere
             | Self::QueuedPlan { .. }
             | Self::OpenStart { .. }
-            | Self::QueueRemove { .. }
-            | Self::QueueStart { .. }
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
