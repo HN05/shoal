@@ -215,12 +215,12 @@ impl Spaces {
             workspace.clone()
         } else if options.repair {
             if self
-                .finish_workspace_rename(daemon, workspace, options.reclaim)
+                .finish_branch_change(daemon, workspace, options.reclaim)
                 .await?
             {
                 report
                     .changes
-                    .push("Reconciled interrupted branch rename".into());
+                    .push("Reconciled interrupted branch change".into());
             }
             self.workspace_by_id(&workspace.id).await?
         } else {

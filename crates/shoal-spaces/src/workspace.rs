@@ -1,7 +1,7 @@
 //! The workspace records the daemon reads.
 mod adoption;
 mod availability;
-mod branch_rename;
+mod branch_change;
 pub mod branches;
 pub mod checkpoints;
 pub mod commits;

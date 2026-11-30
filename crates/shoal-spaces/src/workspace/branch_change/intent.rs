@@ -1,4 +1,4 @@
-//! The stored rename intent: the reserved branch a workspace is moving to.
+//! The stored branch intent: the reserved branch a workspace is moving to.
 use crate::Spaces;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
@@ -9,11 +9,11 @@ use shoal_store::Write;
 use crate::{git, model::Workspace};
 
 /// The workspace's name stays.
-pub(super) struct RenameIntent {
+pub(super) struct BranchIntent {
     pub branch: BranchName,
 }
 
-impl RenameIntent {
+impl BranchIntent {
     /// Runs in the caller's transaction.
     pub(super) fn record(&self, db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
         db.execute(
@@ -25,10 +25,10 @@ impl RenameIntent {
 }
 
 impl Spaces {
-    pub(super) async fn rename_intent(
+    pub(super) async fn branch_intent(
         &self,
         workspace_id: &SpaceId,
-    ) -> Result<Option<RenameIntent>> {
+    ) -> Result<Option<BranchIntent>> {
         let id = workspace_id.to_owned();
         self.store
             .read(move |db| {
@@ -37,7 +37,7 @@ impl Spaces {
                         "SELECT branch FROM workspace_renames WHERE workspace_id=?1",
                         [id],
                         |row| {
-                            Ok(RenameIntent {
+                            Ok(BranchIntent {
                                 branch: row.get(0)?,
                             })
                         },
@@ -52,7 +52,7 @@ impl Spaces {
     pub(super) async fn commit_rename(
         &self,
         workspace: &Workspace,
-        intent: RenameIntent,
+        intent: BranchIntent,
     ) -> Result<()> {
         let id = workspace.id.clone();
         let repository_id = workspace.repository_id.clone();
@@ -74,8 +74,8 @@ impl Spaces {
             .await
     }
 
-    /// Keeps the recorded identity.
-    pub(super) async fn cancel_rename(&self, workspace_id: &SpaceId) -> Result<()> {
+    /// Keeps the recorded head.
+    pub(super) async fn cancel_branch_change(&self, workspace_id: &SpaceId) -> Result<()> {
         let id = workspace_id.to_owned();
         self.store.write(move |db| release(db, &id)).await
     }

@@ -1,81 +1,87 @@
-//! Renaming a workspace's Git branch through a stored rename intent, which
-//! a retry reconciles with Git instead of repeating the ref change.
+//! Moving a workspace to a branch through a stored branch intent, which a
+//! retry reconciles with Git instead of repeating the ref change.
 mod intent;
+mod rename;
 
 use super::super::target_checks;
 use super::reservation::{Reservation, held};
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::refusal::{Reason, Refusal};
 use crate::{
     git,
-    model::{Head, Workspace},
+    model::{Head, Repository, Workspace},
     state::WorkspaceState,
     store,
 };
 use anyhow::{Result, bail, ensure};
-use intent::RenameIntent;
+use intent::BranchIntent;
+use shoal_daemon_base::gates::{GuardMode, PrGuard, ResourceGuard};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
+use tokio::sync::OwnedMutexGuard;
+
+/// What a branch change holds while it runs: the workspace's PR gate, its
+/// repository's Git gate and its resource guard.
+struct Held {
+    _pr: PrGuard,
+    _git: OwnedMutexGuard<()>,
+    _resources: ResourceGuard,
+}
 
 impl Spaces {
-    pub async fn rename_branch(
+    /// The workspace `selector` names, with an unfinished change of its
+    /// branch finished, its repository, and the gates the change holds. A
+    /// workspace process shares the resource guard with its own operations.
+    async fn lock_branch_change(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        branch: &str,
         caller_execution: Option<&ExecutionId>,
-    ) -> Result<Workspace> {
-        let (initial, _completion) = self.lock_pr_gate(selector).await?;
-        let (repo, _git) = daemon
+    ) -> Result<(Workspace, Repository, Held)> {
+        let (initial, pr) = self.lock_pr_gate(selector).await?;
+        let (repo, git) = daemon
             .repositories()
             .lock_repository(crate::repository::Selector::from(initial.repository()))
             .await?;
         let workspace = self.workspace_by_id(&initial.id).await?;
-        let _resources = self.gates.resource_guard(
-            &workspace.id,
-            if caller_execution.is_some() {
-                super::super::gates::GuardMode::Shared
-            } else {
-                super::super::gates::GuardMode::Exclusive
-            },
-        )?;
+        let mode = match caller_execution {
+            Some(_) => GuardMode::Shared,
+            None => GuardMode::Exclusive,
+        };
+        let resources = self.gates.resource_guard(&workspace.id, mode)?;
         let workspace = self
-            .finish_pending_rename(daemon, workspace, caller_execution)
+            .finish_pending_change(daemon, workspace, caller_execution)
             .await?;
-        let current = workspace.require_branch("renaming a branch")?.to_owned();
-        self.verify_rename_source(daemon, &workspace, &repo.path)
-            .await?;
-        git::check_branch_name(branch)?;
-        ensure!(
-            !git::branch::is_reserved_name(branch),
-            "branch name is ambiguous as a Git revision: {branch}"
-        );
-        if branch == current {
-            return Ok(workspace);
-        }
-        let (old_name, new_name) = (current.clone(), BranchName::from(branch));
-        ensure!(
-            !git::ref_exists(&repo.path, &git::local_ref(&new_name)).await?,
-            Refusal::new(
-                Reason::NameTaken,
-                format!("local branch already exists: {branch}")
-            )
-        );
+        let held = Held {
+            _pr: pr,
+            _git: git,
+            _resources: resources,
+        };
+        Ok((workspace, repo, held))
+    }
+
+    /// Move `workspace` to `branch` by `change`, the Git command that does
+    /// it, under a stored intent. A change whose end cannot be told fails
+    /// the workspace until its command runs again.
+    async fn change_branch(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        branch: &BranchName,
+        caller_execution: Option<&ExecutionId>,
+        change: impl Future<Output = Result<String>>,
+    ) -> Result<Workspace> {
         let reserved = self
-            .reserve_workspace_rename(&workspace, branch, caller_execution)
+            .reserve_branch_change(workspace, branch, caller_execution)
             .await?;
-        let result = git::branch::rename(&workspace.path, &old_name, &new_name).await;
+        let result = change.await;
         // Git may have completed even if capturing its output failed, so
         // inspect the owned worktree instead of rolling back the ref change.
-        if let Err(error) = self
-            .finish_workspace_rename(daemon, &workspace, false)
-            .await
-        {
+        if let Err(error) = self.finish_branch_change(daemon, workspace, false).await {
             let repair = format!(
-                "rename needs repair: {error:#}; run shoal branch rename again to finish it"
+                "branch change needs repair: {error:#}; run its shoal branch command again to finish it"
             );
             let failed = WorkspaceState::Failed;
             (self.finish_lifecycle(reserved, failed, Some(repair))).await?;
@@ -87,48 +93,15 @@ impl Spaces {
         self.workspace_by_id(&workspace.id).await
     }
 
-    async fn verify_rename_source(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-        checkout: &std::path::Path,
-    ) -> Result<()> {
-        target_checks::ready(workspace, workspace.state).require()?;
-        self.verify_worktree(daemon, workspace).await?;
-        let recorded = workspace.require_branch("renaming a branch")?;
-        let actual = git::head_branch(&workspace.path).await?;
-        ensure!(
-            actual.as_ref() == Some(recorded),
-            "worktree is not on its recorded branch"
-        );
-        let default = git::default_branch::resolve(
-            checkout,
-            git::default_branch::DefaultBranchLookup::Cached,
-        )
-        .await?;
-        ensure!(
-            *recorded != default,
-            "cannot rename the repository default branch"
-        );
-        ensure!(
-            !git::worktrees(checkout, git::run_isolated)
-                .await?
-                .iter()
-                .any(|tree| tree.is_branch(recorded) && tree.path != workspace.path),
-            "branch is also checked out in another worktree"
-        );
-        Ok(())
-    }
-
-    async fn reserve_workspace_rename(
+    async fn reserve_branch_change(
         &self,
         workspace: &Workspace,
-        branch: &str,
+        branch: &BranchName,
         caller_execution: Option<&ExecutionId>,
     ) -> Result<Reservation> {
         let workspace = workspace.clone();
-        let intent = RenameIntent {
-            branch: branch.to_owned().into(),
+        let intent = BranchIntent {
+            branch: branch.clone(),
         };
         let (caller_execution, records) = (caller_execution.cloned(), self.records.clone());
         self.store
@@ -141,7 +114,7 @@ impl Spaces {
                         caller_execution.as_ref()
                     )?)
                     .is_empty(),
-                    "workspace has other active or unknown executions; stop them before renaming"
+                    "workspace has other active or unknown executions; stop them before changing its branch"
                 );
                 super::availability::ensure_branch_available(
                     tx,
@@ -158,26 +131,24 @@ impl Spaces {
 
     /// The caller holds the repository's Git gate and the workspace's
     /// resource guard, so the lifecycle is reserved in the store directly.
-    async fn finish_pending_rename(
+    async fn finish_pending_change(
         &self,
         daemon: &dyn Daemon,
         workspace: Workspace,
         caller_execution: Option<&ExecutionId>,
     ) -> Result<Workspace> {
-        if self.rename_intent(&workspace.id).await?.is_none() {
+        if self.branch_intent(&workspace.id).await?.is_none() {
             return Ok(workspace);
         }
         let reserved = self
-            .reserve_rename_repair(&workspace, caller_execution)
+            .reserve_change_repair(&workspace, caller_execution)
             .await?;
-        let finished = self
-            .finish_workspace_rename(daemon, &workspace, false)
-            .await;
+        let finished = self.finish_branch_change(daemon, &workspace, false).await;
         let (state, error) = match &finished {
             Ok(_) => (WorkspaceState::Ready, None),
             Err(error) => (
                 WorkspaceState::Failed,
-                Some(format!("rename needs repair: {error:#}")),
+                Some(format!("branch change needs repair: {error:#}")),
             ),
         };
         self.finish_lifecycle(reserved, state, error).await?;
@@ -186,7 +157,7 @@ impl Spaces {
     }
 
     /// Reserves without the resource guard, which the caller already holds.
-    async fn reserve_rename_repair(
+    async fn reserve_change_repair(
         &self,
         workspace: &Workspace,
         caller_execution: Option<&ExecutionId>,
@@ -202,7 +173,7 @@ impl Spaces {
                         caller_execution.as_ref()
                     )?)
                     .is_empty(),
-                    "workspace has other active or unknown executions; stop them before renaming"
+                    "workspace has other active or unknown executions; stop them before changing its branch"
                 );
                 let state: WorkspaceState =
                     tx.query_row("SELECT state FROM workspaces WHERE id=?1", [&id], |row| {
@@ -228,44 +199,64 @@ impl Spaces {
     }
 
     /// The caller holds the repository's Git gate and has reserved the
-    /// lifecycle. An unchanged branch cancels the intent; a completed Git
-    /// rename commits it. Other HEADs and unverifiable ownership keep the
-    /// intent for a person to repair.
-    pub async fn finish_workspace_rename(
+    /// lifecycle. A worktree still on the recorded head cancels the
+    /// intent; one on the intended branch commits it. Other HEADs and
+    /// unverifiable ownership keep the intent for a person to repair.
+    pub async fn finish_branch_change(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
         reclaim: bool,
     ) -> Result<bool> {
-        let Some(intent) = self.rename_intent(&workspace.id).await? else {
+        let Some(intent) = self.branch_intent(&workspace.id).await? else {
             return Ok(false);
         };
-        let recorded = workspace.require_branch("renaming a branch")?;
-        let actual = git::head_branch(&workspace.path)
-            .await?
-            .filter(|actual| actual == recorded || *actual == intent.branch);
-        let Some(actual) = actual else {
+        let actual = git::checked_out_branch(&workspace.path).await?;
+        let moved = actual.as_ref() == Some(&intent.branch);
+        if !moved && actual.as_ref() != workspace.branch() {
             bail!(
-                "unfinished rename expected branch {recorded} or {}; check out one of them, then retry",
+                "unfinished branch change expected {} or branch {}; check out one of them, then retry",
+                recorded_head(&workspace.head),
                 intent.branch
             );
-        };
+        }
         if let Err(error) = self.verify_worktree(daemon, workspace).await {
             ensure!(
                 reclaim,
-                "unfinished rename ownership cannot be verified: {error:#}; check the worktree at {}, then reclaim it with shoal adopt {}",
+                "unfinished branch change's ownership cannot be verified: {error:#}; check the worktree at {}, then reclaim it with shoal adopt {}",
                 workspace.path.display(),
                 workspace.path.display()
             );
             let mut candidate = workspace.clone();
-            candidate.head = Head::Branch(actual.clone());
+            if let Some(actual) = actual {
+                candidate.head = Head::Branch(actual);
+            }
             self.reclaim_worktree(daemon, &candidate).await?;
         }
-        if actual == intent.branch {
-            self.commit_rename(workspace, intent).await?;
-        } else {
-            self.cancel_rename(&workspace.id).await?;
+        match (moved, &workspace.head) {
+            (true, Head::Branch(_)) => self.commit_rename(workspace, intent).await?,
+            (true, Head::Commit(_)) => bail!("a workspace at a commit has no branch to rename"),
+            (false, _) => self.cancel_branch_change(&workspace.id).await?,
         }
         Ok(true)
     }
+}
+
+/// The head a workspace records, as a branch change's repair names it.
+fn recorded_head(head: &Head) -> String {
+    match head {
+        Head::Branch(branch) => format!("branch {branch}"),
+        Head::Commit(_) => "a detached HEAD".to_owned(),
+    }
+}
+
+/// `branch` as a branch name, refusing one Git would read as something
+/// else.
+fn branch_name(branch: &str) -> Result<BranchName> {
+    git::check_branch_name(branch)?;
+    ensure!(
+        !git::branch::is_reserved_name(branch),
+        "branch name is ambiguous as a Git revision: {branch}"
+    );
+    Ok(BranchName::from(branch))
 }
