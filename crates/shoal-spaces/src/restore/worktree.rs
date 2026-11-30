@@ -42,10 +42,16 @@ impl Spaces {
                 (self.restore_branch_workspace(daemon, removed, branch, new, warnings)).await
             }
         };
-        match opened {
-            Ok(opened) => Ok(opened),
-            Err(error) => (self.failed_reopening(removed, error, warnings)).await,
-        }
+        let mut opened = match opened {
+            Ok(opened) => opened,
+            Err(error) => (self.failed_reopening(removed, error, warnings)).await?,
+        };
+        // Also for one whose worktree failed: the restore ends the record.
+        let builds_on = removed.kept_workspace()?.builds_on;
+        self.record_builds_on(&opened.workspace.id, builds_on)
+            .await?;
+        opened.workspace.builds_on = builds_on;
+        Ok(opened)
     }
 
     /// The failure `error` joins `warnings`. Returns `error` itself when the
@@ -114,11 +120,6 @@ impl Spaces {
             "workspace {} opened branch {branch} during the restore",
             opened.workspace.name
         );
-        let mut opened = opened;
-        let builds_on = removed.kept_workspace()?.builds_on;
-        self.record_builds_on(&opened.workspace.id, builds_on)
-            .await?;
-        opened.workspace.builds_on = builds_on;
         Ok(opened)
     }
 

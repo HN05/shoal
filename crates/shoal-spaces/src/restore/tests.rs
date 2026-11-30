@@ -792,6 +792,15 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
         .await
         .unwrap();
     fs::write(workspace.path.join("unsaved"), "kept").unwrap();
+    // Its branch builds on a fork's PR, as one a branch creation gave it.
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |db| {
+            db.execute("UPDATE workspaces SET builds_on=5 WHERE id=?1", [id])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
     let selector = SpaceSelector::id(&workspace.id);
     manager
         .spaces
@@ -813,6 +822,10 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
     let restored = manager.spaces.workspace(&selector).await.unwrap();
     assert_eq!(restored.state, crate::state::WorkspaceState::Failed);
     assert!(restored.checkout.is_pending());
+    assert_eq!(
+        restored.builds_on,
+        Some(crate::forge::numbers::PullNumber::new(5))
+    );
     let created = manager
         .spaces
         .create_pending_worktree(&*manager, &selector)
