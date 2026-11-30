@@ -227,7 +227,9 @@ names its responsibility.
   `ci rerun`. Listing is such an action, since each kind filters its own way:
   `ci ls`. `merge` is top-level because it merges a space's work, through its
   PR or locally.
-- A command that prints a list and exits is named `ls`; `list` names a picker.
+- A command that prints a list and exits is named `ls` rather than `list`,
+  which names a picker. A name that says what it lists, such as `leases`,
+  serves as well.
 
 ## Documentation
 
