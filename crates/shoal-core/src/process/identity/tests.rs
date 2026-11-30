@@ -241,8 +241,8 @@ async fn an_exited_commands_background_job_is_owned_through_its_lineage() -> Res
     )
     .await?;
     signal(&job, libc::SIGKILL)?;
-    assert!(owned.contains(&job), "{owned}");
-    assert!(!candidates.contains(&job), "{candidates}");
+    assert!(owned.contains(&job), "{owned:?}");
+    assert!(!candidates.contains(&job), "{candidates:?}");
     Ok(())
 }
 
