@@ -390,15 +390,19 @@ jobs:
           fi
 
   # specs/ models Shoal's state in Quint (docs/design/states.md). The job is
-  # not a required check. It takes about two minutes whatever the change, and
-  # has no path filter; the CI image carries Quint.
+  # not a required check; the CI image carries Quint.
   spec:
     name: spec (quint)
     needs: gate
     runs-on: docker
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    env:
+      # Empty outside PRs.
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
     steps:
+      # The checkout is shallow; the path filter reads the PR's base, which it
+      # fetches too.
       - name: Checkout
         env:
           SHA: ${{ github.sha }}
@@ -409,13 +413,22 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
           git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
           git checkout -q FETCH_HEAD
+          .forgejo/scripts/fetch-pr-base.sh
 
       # Each spec's tests are its runs, whose names end in `Test`; the
       # simulator then checks its `invariants` from `init` through `step`.
-      # A violation prints the seed that repeats it.
+      # A violation prints the seed that repeats it. The check takes about two
+      # minutes, so a PR runs it only when it changes the specs or this
+      # workflow, which pins the image and so Quint's version; pushes to main
+      # and dispatches, and a PR whose base the checkout lacks, always run it.
       - name: Check the specs
         run: |
           set -eu
+          if [ -n "$PR_BASE" ] && git merge-base "$PR_BASE" HEAD > /dev/null 2>&1 &&
+              git diff --quiet "$PR_BASE...HEAD" -- specs .forgejo/workflows/ci.yml; then
+            echo "the PR leaves the specs and the workflow alone: skipping the check"
+            exit 0
+          fi
           for spec in specs/*.qnt; do
             quint typecheck "$spec"
             quint test "$spec"
