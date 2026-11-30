@@ -189,7 +189,17 @@ impl Items for GitLab {
     ) -> Result<Vec<Value>> {
         let branch = encode(head.branch.as_str(), false);
         let endpoint = format!("merge_requests?state=opened&source_branch={branch}");
-        repo.pages(account, &repo.repo_endpoint(&endpoint)).await
+        let listed = repo.pages(account, &repo.repo_endpoint(&endpoint)).await?;
+        if head.repository.eq_ignore_ascii_case(&repo.path) {
+            return Ok(listed);
+        }
+        // A merge request names the project it comes from only by its ID.
+        let fork = repo
+            .sibling(head.repository)
+            .read_repository(account)
+            .await?;
+        let from_fork = |pull: &Value| pull["source_project_id"] == fork["id"];
+        Ok(listed.into_iter().filter(from_fork).collect())
     }
 
     fn branch_read(&self, repo: &ForgeRepo, branch: &str) -> (Request, &'static str) {
@@ -346,10 +356,12 @@ impl ItemShapes for GitLab {
     }
 
     /// Only merge requests within the project: a fork is another project.
+    /// A fork's merge request names its project only by ID, which the
+    /// listing already matched.
     fn has_head(&self, repo: &ForgeRepo, pull: &Value, head: &Head<'_>) -> bool {
-        head.repository.eq_ignore_ascii_case(&repo.path)
-            && pull["source_branch"] == head.branch.as_str()
-            && pull["source_project_id"] == pull["target_project_id"]
+        let own = head.repository.eq_ignore_ascii_case(&repo.path);
+        pull["source_branch"] == head.branch.as_str()
+            && (pull["source_project_id"] == pull["target_project_id"]) == own
     }
 
     /// Discussion and inline comments are both an item's notes.

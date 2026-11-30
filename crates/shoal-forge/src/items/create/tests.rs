@@ -204,6 +204,33 @@ fn gitlab_opens_merge_requests_with_draft_titles_and_labeled_issues() {
         ..head
     };
     assert!(!gitlab.kind().has_head(&gitlab, &listed, &forked));
+    // The listing keeps only a fork's own merge requests.
+    assert!(gitlab.kind().has_head(&gitlab, &fork, &forked));
+}
+
+#[tokio::test]
+async fn gitlab_finds_the_open_merge_request_from_a_forks_branch() -> anyhow::Result<()> {
+    let server = Server::start(|request| {
+        let body = match request.line.as_str() {
+            "GET /api/v4/projects/someone%2Frepo" => json!({"id": 2}),
+            line if line.contains("/merge_requests?state=opened&source_branch=main") => json!([
+                {"iid": 3, "source_branch": "main", "source_project_id": 9, "target_project_id": 1},
+                {"iid": 4, "source_branch": "main", "source_project_id": 2, "target_project_id": 1},
+                {"iid": 5, "source_branch": "main", "source_project_id": 1, "target_project_id": 1}
+            ]),
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let gitlab = repo_on(&server, ForgeKind::GitLab, "team/repo");
+    let account = agent_on(&server, "agent");
+    let main = BranchName::from("main");
+    let found = gitlab
+        .open_pull_for(&account, &main, Some("someone/repo"))
+        .await?;
+    assert_eq!(found, Some(4));
+    assert_eq!(gitlab.open_pull_for(&account, &main, None).await?, Some(5));
+    Ok(())
 }
 
 #[test]
