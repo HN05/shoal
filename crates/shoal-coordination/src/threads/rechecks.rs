@@ -1,10 +1,13 @@
 //! The preconditions on a thread that a writer reads again in its own
 //! transaction, since a post, a forward or a resolution may commit after
 //! the caller's earlier read.
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use rusqlite::params;
-use shoal_protocol::threads::Side;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::threads::{Side, Thread};
 use shoal_store::Write;
+
+use super::records;
 
 /// Where a surface that an answer was checked against stands in its thread.
 #[must_use]
@@ -33,4 +36,31 @@ pub(super) fn offer(tx: &Write<'_>, id: i64, side: Side, answered: i64) -> Resul
         true => Offer::Latest,
         false => Offer::Replaced { latest },
     })
+}
+
+/// Refuse the thread `id` for changes of `spaces` once it was resolved or
+/// one of them no longer takes part in it.
+pub(crate) fn ensure_receiving<'a>(
+    tx: &Write<'_>,
+    id: i64,
+    spaces: impl IntoIterator<Item = &'a SpaceId>,
+) -> Result<()> {
+    ensure_receives(&records::reread(tx, id)?, spaces)
+}
+
+/// Refuse `thread` for changes of `spaces` unless it is open and each of
+/// them takes part in it.
+pub(crate) fn ensure_receives<'a>(
+    thread: &Thread,
+    spaces: impl IntoIterator<Item = &'a SpaceId>,
+) -> Result<()> {
+    ensure!(thread.is_open(), "thread {} is resolved", thread.number);
+    for space in spaces {
+        ensure!(
+            thread.has_party(space),
+            "thread {} is not one the space of the changes takes part in",
+            thread.number
+        );
+    }
+    Ok(())
 }

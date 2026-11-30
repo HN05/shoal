@@ -32,7 +32,7 @@ mod post_columns;
 mod post_files;
 pub mod posting;
 mod reading;
-mod rechecks;
+pub(crate) mod rechecks;
 mod records;
 mod resolving;
 

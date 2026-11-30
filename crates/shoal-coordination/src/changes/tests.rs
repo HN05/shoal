@@ -8,6 +8,9 @@ use shoal_protocol::{
     threads::{OutcomeKind, Resolving, Thread, ThreadKind, ThreadNumber, ThreadOpening},
 };
 
+use shoal_store::Write;
+
+use super::attribution;
 use crate::{scope::Caller, stand_in};
 
 /// A workspace in a Git worktree whose agent's changes Shoal records.
@@ -71,6 +74,30 @@ impl Fixture {
             number,
         );
         switched.await.unwrap();
+    }
+
+    /// Resolve `thread`, as its opener may once a caller checked that it
+    /// takes changes.
+    async fn resolve(&self, thread: &Thread) {
+        let resolved = self.inner.coordination.resolve_thread(
+            &*self.inner.daemon,
+            Some(&self.agent),
+            ThreadNumber::Full(thread.number),
+            Resolving {
+                outcome: Some(OutcomeKind::Withdrawn),
+                ..Resolving::default()
+            },
+        );
+        resolved.await.unwrap();
+    }
+
+    /// The refusal `write` meets in a transaction of its own.
+    async fn refusal<T: Send + 'static>(
+        &self,
+        write: impl FnOnce(&Write<'_>) -> anyhow::Result<T> + Send + 'static,
+    ) -> String {
+        let written = self.inner.coordination.store.write(write).await;
+        format!("{:#}", written.err().expect("the write is refused"))
     }
 
     /// The numbers of the changes of `thread`.
@@ -178,4 +205,44 @@ async fn a_command_s_change_of_a_file_the_user_edited_meanwhile_is_mixed() {
         .map(|change| change.latest.path.as_str())
         .collect();
     assert_eq!(paths, ["lib.rs"]);
+}
+
+#[tokio::test]
+async fn a_switch_to_a_thread_resolved_since_it_was_checked_is_refused() {
+    let fixture = fixture().await;
+    let thread = fixture.thread("Parse it").await;
+    fixture.resolve(&thread).await;
+    let (space, id) = (fixture.workspace.id.clone(), thread.id);
+    let refused = (fixture.refusal(move |tx| attribution::switch(tx, &space, Some(id)))).await;
+    assert!(refused.contains("is resolved"), "{refused}");
+    let own = SpaceSelector::id(&fixture.workspace.id);
+    let coordination = &fixture.inner.coordination;
+    let current = coordination.current_thread(&*fixture.inner.daemon, &own);
+    assert_eq!(current.await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_claim_for_a_thread_resolved_since_it_was_checked_is_refused() {
+    let fixture = fixture().await;
+    let thread = fixture.thread("Parse it").await;
+    fixture.write("lib.rs", "a\n");
+    fixture.command("1", "lib.rs", "a\nb\n").await;
+    fixture.resolve(&thread).await;
+    let (named, id) = (vec![(fixture.workspace.id.clone(), 1)], thread.id);
+    let refused = (fixture.refusal(move |tx| attribution::claim(tx, &named, Some(id)))).await;
+    assert!(refused.contains("is resolved"), "{refused}");
+    assert!(fixture.of_thread(&thread).await.is_empty());
+}
+
+#[tokio::test]
+async fn an_addition_to_a_thread_resolved_since_it_was_checked_is_refused() {
+    let fixture = fixture().await;
+    let thread = fixture.thread("Parse it").await;
+    fixture.write("lib.rs", "a\n");
+    fixture.command("1", "lib.rs", "a\nb\n").await;
+    fixture.resolve(&thread).await;
+    let (named, id) = (vec![(fixture.workspace.id.clone(), 1)], thread.id);
+    let refused = (fixture.refusal(move |tx| attribution::add(tx, &named, id))).await;
+    assert!(refused.contains("is resolved"), "{refused}");
+    assert!(fixture.of_thread(&thread).await.is_empty());
 }

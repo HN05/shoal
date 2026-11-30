@@ -11,6 +11,8 @@ use shoal_protocol::{
 
 use super::records;
 use crate::scope::Caller;
+use crate::threads::rechecks;
+use shoal_store::Write;
 
 impl Coordination {
     /// The changes `numbers` names, of the space `space`, else `caller`'s,
@@ -33,14 +35,7 @@ impl Coordination {
             None => None,
         };
         (self.store)
-            .write(move |tx| {
-                let ids = ids(records::named(tx, &named)?);
-                records::set_author(tx, &ids, ChangeAuthor::Agent)?;
-                if thread.is_some() {
-                    records::set_thread(tx, &ids, thread)?;
-                }
-                records::of_ids(tx, &ids)
-            })
+            .write(move |tx| claim(tx, &named, thread))
             .await
     }
 
@@ -78,13 +73,7 @@ impl Coordination {
             .receiving_thread(daemon, caller, number, spaces(&named))
             .await?
             .id;
-        (self.store)
-            .write(move |tx| {
-                let ids = ids(records::named(tx, &named)?);
-                records::set_thread(tx, &ids, Some(thread))?;
-                records::of_ids(tx, &ids)
-            })
-            .await
+        (self.store).write(move |tx| add(tx, &named, thread)).await
     }
 
     /// Take the changes `numbers` names out of the thread `number`, which
@@ -133,9 +122,7 @@ impl Coordination {
             None => None,
         };
         let id = thread.as_ref().map(|thread| thread.id);
-        (self.store)
-            .write(move |tx| records::switch(tx, &space, id))
-            .await?;
+        (self.store).write(move |tx| switch(tx, &space, id)).await?;
         Ok(thread)
     }
 
@@ -200,16 +187,45 @@ impl Coordination {
         spaces: impl IntoIterator<Item = &SpaceId>,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
-        ensure!(thread.is_open(), "thread {} is resolved", thread.number);
-        for space in spaces {
-            ensure!(
-                thread.has_party(space),
-                "thread {} is not one the space of the changes takes part in",
-                thread.number
-            );
-        }
+        rechecks::ensure_receives(&thread, spaces)?;
         Ok(thread)
     }
+}
+
+/// Make the changes `named` the agent's, and for `thread` when it names
+/// one, which must still take them.
+pub(super) fn claim(
+    tx: &Write<'_>,
+    named: &[(SpaceId, u32)],
+    thread: Option<i64>,
+) -> Result<Vec<Change>> {
+    if let Some(thread) = thread {
+        rechecks::ensure_receiving(tx, thread, spaces(named))?;
+    }
+    let ids = ids(records::named(tx, named)?);
+    records::set_author(tx, &ids, ChangeAuthor::Agent)?;
+    if thread.is_some() {
+        records::set_thread(tx, &ids, thread)?;
+    }
+    records::of_ids(tx, &ids)
+}
+
+/// Put the changes `named` into `thread`, which must still take them, out
+/// of any other.
+pub(super) fn add(tx: &Write<'_>, named: &[(SpaceId, u32)], thread: i64) -> Result<Vec<Change>> {
+    rechecks::ensure_receiving(tx, thread, spaces(named))?;
+    let ids = ids(records::named(tx, named)?);
+    records::set_thread(tx, &ids, Some(thread))?;
+    records::of_ids(tx, &ids)
+}
+
+/// The changes of the space `space`'s agent are for `thread` from now on,
+/// which must still take them, or for none.
+pub(super) fn switch(tx: &Write<'_>, space: &SpaceId, thread: Option<i64>) -> Result<()> {
+    if let Some(thread) = thread {
+        rechecks::ensure_receiving(tx, thread, [space])?;
+    }
+    records::switch(tx, space, thread)
 }
 
 /// The spaces of the changes `named`.
