@@ -7,6 +7,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+# CI checks that it builds for wasm32-unknown-unknown, for the web client.
+[package.metadata.shoal]
+wasm32 = true
+
 [lints]
 workspace = true
 

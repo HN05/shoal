@@ -386,8 +386,9 @@ jobs:
 
       # One step, because the /ci-target slot lasts as long as the step's
       # shell; the tracked files are touched as in the musl job. Every crate
-      # without a base, else each crate the change can affect.
-      - name: cargo check of each crate alone, and of agent-sessions for wasm32 (holding a /ci-target slot)
+      # without a base, else each crate the change can affect; then those of
+      # them marked for wasm32.
+      - name: cargo check of each crate alone, and of the crates a browser runs for wasm32 (holding a /ci-target slot)
         shell: bash
         env:
           # Empty without a base the checkout could fetch.
@@ -413,11 +414,14 @@ jobs:
               cargo check --locked -p "$package"
             done
           fi
-          # Apps run agent-sessions in a browser. The image carries the
-          # target, so adding it does nothing there.
-          if [ "$packages" = all ] || grep -qx agent-sessions <<< "$packages"; then
+          # The crates a browser runs, such as agent-sessions and Quay's core.
+          # The image carries their target, so adding it does nothing there.
+          wasm=$(python3 scripts/wasm_packages.py $packages)
+          if [ -n "$wasm" ]; then
             rustup target add wasm32-unknown-unknown
-            cargo check --locked -p agent-sessions --target wasm32-unknown-unknown
+            for package in $wasm; do
+              cargo check --locked --target wasm32-unknown-unknown -p "$package"
+            done
           fi
 
   # specs/ models Shoal's state in Quint (docs/design/states.md). The job is

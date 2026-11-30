@@ -15,8 +15,9 @@ three jobs:
   when a change touches them, the dependencies or the workflow, and the
   binary's tests when it touches the binary, the dependencies or the
   workflow.
-- `crates` checks that each crate builds alone, and that `agent-sessions`
-  builds for `wasm32-unknown-unknown`.
+- `crates` checks that each crate builds alone, and that each crate whose
+  manifest sets `wasm32 = true` under `[package.metadata.shoal]` builds for
+  `wasm32-unknown-unknown`, as a browser runs it.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs
 under `specs/`, as [space states](design/states.md#the-spec) describes, on the
