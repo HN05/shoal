@@ -263,8 +263,7 @@ needs its row in the migration sample too. Raising the floor rewrites each
 migration sample in the floor's shape.
 
 Another test keeps the columns the schema marks, the pinned columns and those
-with a migration sample one set. Its list of marked columns whose records are
-not pinned yet empties as each crate pins its own.
+with a migration sample one set, so every JSON column has its pin.
 
 The store refuses, unchanged, a database below its floor, naming the release
 to start once first. It refuses a database a newer release wrote the same way.

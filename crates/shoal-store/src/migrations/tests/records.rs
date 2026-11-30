@@ -12,10 +12,6 @@ use serde_json::Value;
 use super::*;
 use crate::test_support::records::{Column, marked_columns, records_dir};
 
-/// The columns the schema marks as JSON whose records are not pinned yet,
-/// which the crates that write them pin.
-const UNPINNED: &[(&str, &str)] = &[];
-
 /// What the records directory holds of a column.
 const SCHEMA_FILE: &str = ".schema.json";
 const SAMPLES_FILE: &str = ".samples.json";
@@ -60,17 +56,10 @@ fn the_marked_pinned_and_sampled_columns_are_one_set() -> Result<()> {
     let pinned = columns_with(&dir, SAMPLES_FILE)?;
     let schemas = columns_with(&dir, SCHEMA_FILE)?;
     let sampled = columns_with(&dir, MIGRATION_SAMPLE)?;
-    let unpinned: BTreeSet<Column> = (UNPINNED.iter())
-        .map(|&(table, column)| (table.to_owned(), column.to_owned()))
-        .collect();
     let problems = [
         (
             "marked as JSON but not pinned",
-            marked
-                .difference(&pinned)
-                .filter(|column| !unpinned.contains(*column))
-                .cloned()
-                .collect::<Vec<_>>(),
+            marked.difference(&pinned).cloned().collect::<Vec<_>>(),
         ),
         (
             "pinned but not marked as JSON",
@@ -87,14 +76,6 @@ fn the_marked_pinned_and_sampled_columns_are_one_set() -> Result<()> {
         (
             "given a migration sample but not pinned",
             sampled.difference(&pinned).cloned().collect(),
-        ),
-        (
-            "listed in UNPINNED but pinned",
-            unpinned.intersection(&pinned).cloned().collect(),
-        ),
-        (
-            "listed in UNPINNED but not marked as JSON",
-            unpinned.difference(&marked).cloned().collect(),
         ),
     ];
     let found: Vec<_> = (problems.into_iter())

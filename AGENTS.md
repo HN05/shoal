@@ -51,9 +51,10 @@ Shoal makes no compatibility promise yet, to its earlier versions or to what
 they wrote. When a type, record, protocol message, output or file format
 should take another shape, change it now, while that is cheap.
 
-- A store migration rewrites what the store holds into the new shape in the
-  same change. Code reads one shape and keeps no alias, fallback or second
-  reader for an old one.
+- A change to a stored record's shape fails the migration test until a
+  migration rewrites what the store holds into the new shape:
+  [`docs/design/daemon.md`](docs/design/daemon.md#stored-json) says how. Code
+  reads one shape and keeps no alias, fallback or second reader for an old one.
 - Refuse what another version sends, such as a `shoal move` package, instead
   of converting it.
 - A process an upgrade leaves running, such as an agent's wrapper, runs its
