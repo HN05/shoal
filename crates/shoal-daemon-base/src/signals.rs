@@ -1,7 +1,73 @@
 //! What wakes the daemon's waits and background tasks when the state they
 //! read changes. Each change is announced after it is stored, and each wait
 //! subscribes before reading, so a change in between still wakes it.
+use std::ops::BitOr;
 use tokio::sync::{Notify, futures::Notified, watch};
+
+/// A wait or background task that [`Signals`] wakes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wake {
+    Messages,
+    Threads,
+    ItemUpdates,
+    Agents,
+    Cleanup,
+    Environment,
+    TurnRetry,
+    WakeTimers,
+    ExecutionUnknown,
+    LostReports,
+}
+
+impl Wake {
+    const ALL: [Self; 10] = [
+        Self::Messages,
+        Self::Threads,
+        Self::ItemUpdates,
+        Self::Agents,
+        Self::Cleanup,
+        Self::Environment,
+        Self::TurnRetry,
+        Self::WakeTimers,
+        Self::ExecutionUnknown,
+        Self::LostReports,
+    ];
+
+    fn bit(self) -> u16 {
+        1 << self as u16
+    }
+}
+
+/// The waits a committed change wakes, which [`Signals::wake`] wakes once.
+#[must_use]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Wakes(u16);
+
+impl Wakes {
+    pub fn contains(self, wake: Wake) -> bool {
+        self.0 & wake.bit() != 0
+    }
+
+    fn iter(self) -> impl Iterator<Item = Wake> {
+        Wake::ALL
+            .into_iter()
+            .filter(move |wake| self.contains(*wake))
+    }
+}
+
+impl From<Wake> for Wakes {
+    fn from(wake: Wake) -> Self {
+        Self(wake.bit())
+    }
+}
+
+impl<W: Into<Wakes>> BitOr<W> for Wakes {
+    type Output = Self;
+
+    fn bitor(self, other: W) -> Self {
+        Self(self.0 | other.into().0)
+    }
+}
 
 #[derive(Default)]
 pub struct Signals {
@@ -18,6 +84,23 @@ pub struct Signals {
 }
 
 impl Signals {
+    pub fn wake(&self, wakes: Wakes) {
+        for wake in wakes.iter() {
+            match wake {
+                Wake::Messages => self.message_queued(),
+                Wake::Threads => self.thread_changed(),
+                Wake::ItemUpdates => self.item_updates_queued(),
+                Wake::Agents => self.agent_changed(),
+                Wake::Cleanup => self.wake_cleanup(),
+                Wake::Environment => self.recheck_environment(),
+                Wake::TurnRetry => self.wake_turn_retry(),
+                Wake::WakeTimers => self.set_wake_timer(),
+                Wake::ExecutionUnknown => self.execution_became_unknown(),
+                Wake::LostReports => self.wake_lost_reports(),
+            }
+        }
+    }
+
     /// Wake the waits for a space's messages.
     pub fn message_queued(&self) {
         self.messages.advance();
@@ -124,3 +207,6 @@ impl Counter {
         self.0.subscribe()
     }
 }
+
+#[cfg(test)]
+mod tests;
