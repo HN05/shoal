@@ -299,7 +299,7 @@ jobs:
           # checks them all.
           packages=all
           if [ "$PULL_REQUEST" = true ] && [ -n "$BASE" ]; then
-            packages=$(echo $(python3 scripts/affected_packages.py "$BASE"))
+            packages=$(python3 scripts/affected_packages.py "$BASE")
             if [ -z "$packages" ]; then
               echo "the PR changes no package: skipping the musl check"
               exit 0
