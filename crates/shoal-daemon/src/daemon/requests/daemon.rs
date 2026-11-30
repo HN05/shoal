@@ -34,9 +34,12 @@ pub(super) async fn handle(
             server.manager.reload_config_and_recheck().await?;
             Body::Ok
         }
-        DaemonMethod::SlowUnits { since } => {
-            Body::SlowUnits(server.manager.slow_units(caller, since).await?)
-        }
+        DaemonMethod::SlowUnits { since, machine } => Body::SlowUnits(
+            server
+                .manager
+                .slow_units(caller, since, machine.as_deref())
+                .await?,
+        ),
     }))
 }
 

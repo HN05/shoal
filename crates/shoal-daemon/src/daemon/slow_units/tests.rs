@@ -54,8 +54,8 @@ async fn a_scoped_caller_reads_its_scopes_slow_units_and_those_for_no_space() {
     keep("kept daemon", None);
 
     let caller = Caller::of_space(mine.id.clone());
-    let scoped = manager.slow_units(Some(&caller), None).await.unwrap();
-    let user = manager.slow_units(None, None).await.unwrap();
+    let scoped = manager.slow_units(Some(&caller), None, None).await.unwrap();
+    let user = manager.slow_units(None, None, None).await.unwrap();
 
     assert_eq!(kept(&scoped), ["kept daemon", "kept mine"]);
     assert_eq!(kept(&user), ["kept daemon", "kept other", "kept mine"]);

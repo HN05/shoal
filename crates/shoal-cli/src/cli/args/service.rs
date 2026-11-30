@@ -184,6 +184,9 @@ pub struct DaemonSlowArgs {
     /// Only units that ended within this long, such as 10m or 1h.
     #[arg(long, value_name = "DURATION")]
     pub since: Option<shoal_core::span::Span>,
+    /// Read this joined machine's record instead, by its name or the ID shoal hub ls shows.
+    #[arg(long, value_name = "MACHINE")]
+    pub machine: Option<String>,
 }
 
 #[derive(Debug, Args)]

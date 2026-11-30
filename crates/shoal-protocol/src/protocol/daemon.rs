@@ -12,11 +12,14 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 pub enum DaemonMethod {
     Status,
     ReloadConfig,
-    /// The daemon's slow record, newest first, as far as the caller's
-    /// scope reaches. Answers with [`super::Body::SlowUnits`].
+    /// The slow record of the joined machine `machine` names, or of this
+    /// one, newest first, as far as the caller's scope reaches. Answers
+    /// with [`super::Body::SlowUnits`].
     SlowUnits {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         since: Option<crate::time::UnixTime>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
     },
 }
 

@@ -10,7 +10,7 @@ shoal daemon install --dry-run     # Preview the OS service definition
 shoal daemon install               # Register and start the per-user service
 shoal daemon stop|start|restart
 shoal status                       # Outside a space: the daemon, alerts, stalls, cleanup, memory limit
-shoal daemon slow [--since 10m]    # Work that took longer than 100ms, newest first
+shoal daemon slow [--since 10m] [--machine M]  # Work that took over 100ms, newest first
 ```
 
 ## The service
@@ -172,8 +172,9 @@ A request that keeps its connection open, such as `shoal watch pr`, counts only
 its steps.
 
 The daemon keeps the last 1000 such units until it exits, and logs each.
-`--since 10m` lists only those that ended in the last ten minutes. `--json`
-prints the units as JSON.
+`--since 10m` lists only those that ended in the last ten minutes. `--machine`
+reads the record of another machine joined to the hub, by its name or ID, while
+that machine is online. `--json` prints the units as JSON.
 
 A space's process sees the units of the spaces it sees and those of no space.
 [The slow record](../design/daemon.md#slow-record) says why.

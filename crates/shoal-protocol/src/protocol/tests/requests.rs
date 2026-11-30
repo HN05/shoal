@@ -11,7 +11,7 @@ const REQUESTS: &[&str] = &[
     // Daemon administration.
     r#""status""#,
     r#""reload_config""#,
-    r#"{"slow_units":{"since":1795900000}}"#,
+    r#"{"slow_units":{"since":1795900000,"machine":"desk"}}"#,
     // Repositories.
     r#""list_repositories""#,
     r#""repositories_elsewhere""#,
