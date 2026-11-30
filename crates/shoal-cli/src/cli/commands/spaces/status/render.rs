@@ -658,3 +658,6 @@ fn turn_retry_label(retry: &shoal_protocol::executions::TurnRetry) -> String {
         format!("{failure} (attempt {attempt}) at {due}")
     }
 }
+
+#[cfg(test)]
+mod tests;
