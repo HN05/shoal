@@ -5,7 +5,7 @@ use shoal_protocol::{
     approvals::{ApprovalRequest, DecisionStatus},
     state::WorkspaceState,
     subscriptions::records::{ActivityState, SpaceRecord},
-    threads::{Holder, Thread},
+    threads::Thread,
     time::UnixTime,
 };
 
@@ -108,9 +108,10 @@ pub(crate) fn user_decides(request: &ApprovalRequest, space: &SpaceId) -> bool {
         && request.decider.is_none()
 }
 
-/// Whether `thread`, a thread of `space`, waits for the user's answer.
+/// Whether `thread`, a thread of `space`, waits for the user's turn, on
+/// whichever side the user is.
 pub(crate) fn asks_user(thread: &Thread, space: &SpaceId) -> bool {
-    thread.space_id == *space && thread.holder == Holder::User && thread.resolution.is_none()
+    thread.space_id == *space && thread.waits_for_user()
 }
 
 /// When `record` last changed in a way the user sees: it started, its agent

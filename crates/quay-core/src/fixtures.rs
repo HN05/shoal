@@ -67,9 +67,12 @@ pub(crate) fn with_agent(mut record: SpaceRecord, state: ActivityState, since: i
     record
 }
 
-/// A post of `sender` (`user`, `space` or `shoal`) for [`thread`].
+/// A post of `sender` (`user`, `space` or `shoal`) for [`thread`], whose
+/// space opened it: the user posts as its holder, anyone else as its
+/// opener.
 pub(crate) fn post(id: i64, sender: &str, text: &str, created: i64) -> Value {
-    json!({"id": id, "created_at": created, "sender": sender, "text": text})
+    let side = if sender == "user" { "holder" } else { "opener" };
+    json!({"id": id, "created_at": created, "side": side, "sender": sender, "text": text})
 }
 
 /// The question `space_number.item` of the space `space_id`, held by the
@@ -89,6 +92,28 @@ pub(crate) fn thread(
         "id": item, "space_number": space_number, "item": item, "space_id": space_id,
         "space": "cache", "kind": "question", "name": "Which layout?", "opener": "space",
         "holder": holder, "created_at": 0, "posts": posts,
+    }))
+    .unwrap()
+}
+
+/// The thread `space_number.item` the user opened with the space
+/// `space_id`, which holds it, with posts of `(side, text)`.
+pub(crate) fn opened_by_user(
+    space_id: &str,
+    space_number: u32,
+    item: u32,
+    posts: &[(&str, &str)],
+) -> Thread {
+    let posts: Vec<Value> = (posts.iter().enumerate())
+        .map(|(index, (side, text))| {
+            let sender = if *side == "opener" { "user" } else { "space" };
+            json!({"id": index + 1, "created_at": 0, "side": side, "sender": sender, "text": text})
+        })
+        .collect();
+    serde_json::from_value(json!({
+        "id": item, "space_number": space_number, "item": item, "space_id": space_id,
+        "space": "cache", "kind": "request", "name": "Tidy the cache", "opener": "user",
+        "holder": {"kind": "space", "id": space_id}, "created_at": 0, "posts": posts,
     }))
     .unwrap()
 }

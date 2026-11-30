@@ -1,7 +1,9 @@
 use shoal_protocol::subscriptions::records::{ActivityState, Record};
 
 use super::{Status, status};
-use crate::fixtures::{approval, model_with, post, space, thread, with_agent, workspace};
+use crate::fixtures::{
+    approval, model_with, opened_by_user, post, space, thread, with_agent, workspace,
+};
 
 fn status_with(state: Option<ActivityState>, others: Vec<Record>) -> Status {
     let mut record = workspace("w1", 1, "fix", 0);
@@ -36,9 +38,31 @@ fn what_needs_the_user_outranks_what_the_agent_does() {
 }
 
 #[test]
-fn a_thread_the_space_holds_needs_nothing_of_the_user() {
-    let answered = Record::Thread(Box::new(thread("w1", 1, 1, false, Vec::new())));
-    assert_eq!(status_with(None, vec![answered]), Status::Idle);
+fn a_thread_waits_for_the_user_only_on_the_users_turn() {
+    let thread_record = |thread| Record::Thread(Box::new(thread));
+    let answered = thread(
+        "w1",
+        1,
+        1,
+        true,
+        vec![post(1, "space", "A?", 0), post(2, "user", "B", 1)],
+    );
+    assert_eq!(
+        status_with(None, vec![thread_record(answered)]),
+        Status::Idle
+    );
+    let asked = opened_by_user(
+        "w1",
+        1,
+        1,
+        &[("opener", "Tidy it"), ("holder", "Done; keep the logs?")],
+    );
+    assert_eq!(
+        status_with(None, vec![thread_record(asked)]),
+        Status::AwaitingInput
+    );
+    let sent = opened_by_user("w1", 1, 1, &[("opener", "Tidy it")]);
+    assert_eq!(status_with(None, vec![thread_record(sent)]), Status::Idle);
 }
 
 #[test]

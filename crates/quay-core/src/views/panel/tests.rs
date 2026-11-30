@@ -52,6 +52,7 @@ fn the_pr_tab_counts_each_prs_checks() {
         {"name": "build", "state": "success", "complete": true},
         {"name": "test", "state": "failure", "complete": true},
         {"name": "lint", "state": "in_progress", "complete": false},
+        {"name": "deploy", "state": "cancelled", "complete": true},
     ]);
     let mut model = model_with(vec![
         space(workspace("w1", 1, "fix", 0)),
@@ -66,7 +67,7 @@ fn the_pr_tab_counts_each_prs_checks() {
     assert_eq!((card.number.as_str(), card.state), ("#12", PrState::Open));
     assert_eq!(
         card.checks.summary.as_deref(),
-        Some("1 passed, 1 failed, 1 pending")
+        Some("1 passed, 1 failed, 1 ended otherwise, 1 pending")
     );
     assert_eq!(card.checks.failures, ["test"]);
     assert!(matches!(&card.open.msg, Msg::OpenUrl(url) if url.ends_with("/pulls/12")));

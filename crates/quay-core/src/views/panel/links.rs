@@ -32,6 +32,9 @@ pub struct PrCard {
 pub struct Checks {
     pub passed: usize,
     pub failed: usize,
+    /// Those that finished without passing or failing, such as cancelled
+    /// ones.
+    pub other: usize,
     pub pending: usize,
     /// The failed checks' names.
     pub failures: Vec<String>,
@@ -68,16 +71,19 @@ pub(crate) fn checks(checks: &[Check]) -> Checks {
     for check in checks {
         if !check.complete {
             counted.pending += 1;
+        } else if check.state.passed() {
+            counted.passed += 1;
         } else if check.state.failed() {
             counted.failed += 1;
             counted.failures.push(check.name.clone());
         } else {
-            counted.passed += 1;
+            counted.other += 1;
         }
     }
     let parts: Vec<String> = [
         (counted.passed, "passed"),
         (counted.failed, "failed"),
+        (counted.other, "ended otherwise"),
         (counted.pending, "pending"),
     ]
     .into_iter()
