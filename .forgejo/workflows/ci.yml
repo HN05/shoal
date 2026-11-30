@@ -238,9 +238,9 @@ jobs:
 
   # Distributed Linux binaries link musl, whose libc types differ from GNU's:
   # the shipped code must compile against them. The CI image has Zig,
-  # cargo-zigbuild and the musl targets, so every PR gets this check whichever
-  # machine takes the rust job, and it runs beside that job. The release
-  # workflow builds every target.
+  # cargo-zigbuild and the musl targets, so every PR gets this check of the
+  # packages it can affect, whichever machine takes the rust job, and it runs
+  # beside that job. The release workflow builds every target.
   musl:
     # Named `musl (check, identity test)` by its matrix, which waits on the
     # gate (see the top of the file). A skipped gate skips this job without a
@@ -295,8 +295,11 @@ jobs:
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
           set -euo pipefail
+          # A PR with a base checks the packages it can affect; anything else
+          # checks them all.
+          packages=all
           if [ "$PULL_REQUEST" = true ] && [ -n "$BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$BASE")
+            packages=$(echo $(python3 scripts/affected_packages.py "$BASE"))
             if [ -z "$packages" ]; then
               echo "the PR changes no package: skipping the musl check"
               exit 0
@@ -305,7 +308,14 @@ jobs:
           . .forgejo/scripts/lock-target-dir.sh
           git ls-files -z | xargs -0 touch -h --
           musl_target="$(uname -m)-unknown-linux-musl"
-          cargo-zigbuild check --locked --target "$musl_target" --lib --bins
+          # Cargo checks the libraries and binaries by default; `--lib` would
+          # refuse a selection without a library, such as the root package
+          # alone.
+          if [ "$packages" = all ]; then
+            cargo-zigbuild check --locked --target "$musl_target"
+          else
+            cargo-zigbuild check --locked --target "$musl_target" $(printf -- '-p %s ' $packages)
+          fi
           # Whether the change since the base touches the paths given; true
           # without a base.
           changes() {
