@@ -78,7 +78,7 @@ impl LogEntry {
 }
 
 /// The events of spaces the log shows, apart from forge activity.
-const ENTRY_KINDS: [EventKind; 35] = [
+const ENTRY_KINDS: [EventKind; 36] = [
     EventKind::Created,
     EventKind::Renamed,
     EventKind::RemovalStarted,
@@ -111,6 +111,7 @@ const ENTRY_KINDS: [EventKind; 35] = [
     EventKind::JobEnded,
     EventKind::CommandRan,
     EventKind::NoMergeRuns,
+    EventKind::CiCancelled,
     EventKind::BlockerAdded,
     EventKind::BlockerRemoved,
     EventKind::BlockerCleared,

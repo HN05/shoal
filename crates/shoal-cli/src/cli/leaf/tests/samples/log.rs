@@ -453,6 +453,10 @@ fn work(log: &mut Log) {
     }
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT, "pr": PR}}));
     log.event(json!({"kind": "no_merge_runs", "merge": {"commit": COMMIT}}));
+    log.event(
+        json!({"kind": "ci_cancelled", "cancel": {"commit": COMMIT, "pr": PR,
+        "runs": ["https://forge.example/team/repo/actions/runs/3"]}}),
+    );
 }
 
 /// Files added and removed, from each source and attacher, kept here or on

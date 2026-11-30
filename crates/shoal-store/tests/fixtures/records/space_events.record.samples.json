@@ -337,6 +337,24 @@
   },
   {
     "branch": "fix",
+    "cancel": {
+      "commit": "abc",
+      "pr": "https://forge.example/team/repo/pulls/12",
+      "runs": [
+        "https://forge.example/team/repo/actions/runs/3"
+      ]
+    },
+    "cause": "manual",
+    "error": null,
+    "kind": "ci_cancelled",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "branch": "fix",
     "cause": "manual",
     "error": null,
     "kind": "progress_changed",

@@ -157,6 +157,23 @@ but never rerun: only a new run on the head checks the head.
 
 `--json` returns `url`, `action` and the `checks` acted on.
 
+## Cancelled runs
+
+With [`[ci] cancel_on_conflict`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
+on, Shoal cancels a PR's waiting and running runs at its head once it reports
+that head's merge conflict with the PR's base, as a `merge_conflict` update
+does. It cancels only the runs the forge says ran for the PR, so a push or tag
+run on the same commit stays. The PR must be rebased before it merges, so nobody uses their results.
+The daemon of the workspace assigned the PR, or that opened it, cancels as the
+user and records the runs it cancelled in the space's log as
+`CI cancelled on conflict`. A PR that no workspace owns keeps its runs.
+
+A forge that cannot cancel runs, such as Bitbucket, keeps them, and the daemon
+logs the skipped cancel.
+
+Whatever the option says, the runner starts a job of a conflicting PR head
+last. [Tiers](queue.md#tiers) says how it ranks.
+
 ## View a run
 
 `shoal view ci` shows a run's state, branch, workflow and jobs. A number after

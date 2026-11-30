@@ -177,8 +177,10 @@ starts once it sees either:
   commit it pushed, as [push after merging](branches.md#push-after-merging)
   says.
 
-The background poll reads an opened PR only for this. It stops once it sees
-the PR merge or close, and reports nothing else of it.
+The background poll reads an opened PR only for this, and for its conflicts
+where [`[ci] cancel_on_conflict`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
+is on. It stops once it sees the PR merge or close, and reports nothing else
+of it.
 
 For ten minutes, the background poll lists the default branch's runs for the
 merge commit the forge reports, or the commit pushed. It links each new run as

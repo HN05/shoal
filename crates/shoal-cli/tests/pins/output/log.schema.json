@@ -408,6 +408,28 @@
     "BranchName": {
       "type": "string"
     },
+    "CiCancelEvent": {
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "pr": {
+          "type": "string"
+        },
+        "runs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pr",
+        "commit",
+        "runs"
+      ],
+      "type": "object"
+    },
     "CommandEstimate": {
       "properties": {
         "memory": {
@@ -1700,6 +1722,22 @@
               "required": [
                 "kind",
                 "merge"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "cancel": {
+                  "$ref": "#/$defs/CiCancelEvent"
+                },
+                "kind": {
+                  "const": "ci_cancelled",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "cancel"
               ],
               "type": "object"
             }

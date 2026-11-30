@@ -16,6 +16,7 @@ use crate::{
 };
 use shoal_forge_types::{
     ForgeRepo,
+    capability::Capability,
     ci::{
         CiAction,
         run_action::{Run, RunActed},
@@ -34,6 +35,22 @@ pub enum JobRerun {
     Unfinished,
     /// It passed, or its run no longer has it, so it needs no rerun.
     Settled,
+}
+
+/// The runs a check without side effects chose to cancel, which only
+/// [`RunActionRequests::cancel_planned`] acts on.
+pub struct PlannedCancels {
+    runs: Vec<Run>,
+}
+
+impl PlannedCancels {
+    pub fn new(runs: Vec<Run>) -> Self {
+        Self { runs }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
 }
 
 /// The requests that apply an action to a run.
@@ -80,6 +97,32 @@ impl ForgeRepo {
         let pull = (self.pull_request(account, &url).await)
             .with_context(|| format!("could not read {url}, which {} ran for", run.url))?;
         Ok((!pull.fork).then(|| pull.head.to_string()))
+    }
+
+    /// Whether the forge lists runs and cancels them, as cancelling the runs
+    /// a listing finds takes.
+    pub fn cancels_listed_runs(&self) -> bool {
+        [Capability::ReadRuns, CiAction::Cancel.capability()]
+            .into_iter()
+            .all(|capability| self.supports(capability))
+    }
+
+    /// Cancel the runs `planned` holds, returning their web URLs. A failed
+    /// cancel stops the rest.
+    pub async fn cancel_planned(
+        &self,
+        account: &Account,
+        planned: PlannedCancels,
+    ) -> Result<Vec<String>> {
+        let mut cancelled = Vec::new();
+        for run in planned.runs {
+            (self
+                .act_on_run(account, &run, CiAction::Cancel, false)
+                .await)
+                .with_context(|| format!("could not cancel {}", run.url))?;
+            cancelled.push(run.url);
+        }
+        Ok(cancelled)
     }
 
     /// Cancel `run` unless it has finished.

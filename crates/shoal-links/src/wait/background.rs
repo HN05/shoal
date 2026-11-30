@@ -21,8 +21,9 @@ use shoal_protocol::{model::Space, state::WorkspaceState, time::UnixTime};
 
 use super::{
     branch_report::{BranchReport, branch_report},
+    conflict_cancels::Conflict,
     followed::{followed_items, observed_item, opened_open_prs},
-    merge_lookups::{MergeTarget, follow_merge},
+    merge_lookups::{MergeTarget, follow_merge, followed_pr},
     reads::Lookup,
     starts::PollStart,
 };
@@ -133,10 +134,11 @@ impl Links {
     }
 
     /// Record the background `activity` of `space`'s items; tell the daemon
-    /// once one of them merged, or a PR moved into or out of draft, and
-    /// settle the agent account on its issues again once one lost an
-    /// assignee, since another Shoal acting as the same account may have
-    /// taken it off one an agent here works.
+    /// once one of them merged, or a PR moved into or out of draft, settle
+    /// the agent account on its issues again once one lost an assignee,
+    /// since another Shoal acting as the same account may have taken it off
+    /// one an agent here works, and cancel the CI of the PR heads it newly
+    /// saw conflict.
     async fn act_on_background_activity(
         &self,
         daemon: &dyn Daemon,
@@ -155,6 +157,7 @@ impl Links {
         if seen.lost_assignee {
             self.agent_settles().request(&space.id);
         }
+        (self.cancel_conflicting_runs(daemon, space, seen.conflicts)).await;
         Ok(())
     }
 
@@ -273,12 +276,37 @@ fn record_baseline_item(
         seen.lost_assignee |= previous.assignee_removed(&snapshot);
         for update in previous.changes(&snapshot, url) {
             seen.merged |= update.kind == UpdateKind::Merged;
+            if update.kind == UpdateKind::MergeConflict {
+                seen.conflicts
+                    .extend(owned_conflict(tx, id, url, &snapshot)?);
+            }
             if observed.followed {
                 events::record_item_activity(tx, id, observed.kind, url, &update)?;
             }
         }
     }
     save_observation(tx, id, url, &snapshot)
+}
+
+/// The conflict of the PR at `url` at the head `snapshot` shows, when the
+/// space `id` is assigned the PR or opened it, and so owns it.
+fn owned_conflict(
+    db: &rusqlite::Connection,
+    id: &SpaceId,
+    url: &str,
+    snapshot: &Snapshot,
+) -> Result<Option<Conflict>> {
+    let Some(head) = snapshot
+        .head()
+        .filter(|head| snapshot.conflict_reported_at(head))
+    else {
+        return Ok(None);
+    };
+    let pr = followed_pr(db, id, url)?;
+    Ok(pr.map(|pr| Conflict {
+        pr,
+        head: head.clone(),
+    }))
 }
 
 /// Whether `space` is ready for work: a worktree once its setup readied it;
@@ -294,6 +322,9 @@ pub struct Seen {
     /// A PR moved into or out of draft.
     pub changed_draft: bool,
     pub lost_assignee: bool,
+    /// The PR heads the space owns that the poll newly saw conflict with
+    /// their base.
+    pub conflicts: Vec<Conflict>,
 }
 
 /// Store `snapshot` as the background poll's observation of the item at

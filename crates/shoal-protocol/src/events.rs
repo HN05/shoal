@@ -171,6 +171,9 @@ states!(EventKind {
     /// No CI run of the default branch started for the merge commit of a
     /// PR the space watched merge within the time Shoal looked for one.
     NoMergeRuns => "no_merge_runs",
+    /// Shoal cancelled the waiting and running CI runs at a PR's head
+    /// once it reported that head conflicting with the PR's base.
+    CiCancelled => "ci_cancelled",
 });
 
 states!(
@@ -369,6 +372,9 @@ pub enum SpaceEvent {
     NoMergeRuns {
         merge: Box<MergeEvent>,
     },
+    CiCancelled {
+        cancel: Box<CiCancelEvent>,
+    },
 }
 
 impl SpaceEvent {
@@ -421,6 +427,7 @@ impl SpaceEvent {
             Self::JobEnded { .. } => EventKind::JobEnded,
             Self::CommandRan { .. } => EventKind::CommandRan,
             Self::NoMergeRuns { .. } => EventKind::NoMergeRuns,
+            Self::CiCancelled { .. } => EventKind::CiCancelled,
         }
     }
 
@@ -660,6 +667,17 @@ pub struct MergeEvent {
     pub pr: Option<String>,
     /// The commit the merge left on the default branch.
     pub commit: shoal_refs::CommitId,
+}
+
+/// The CI runs Shoal cancelled at a conflicting PR head.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CiCancelEvent {
+    /// The PR's URL.
+    pub pr: String,
+    /// The PR's head, which the runs ran on.
+    pub commit: shoal_refs::CommitId,
+    /// The web URLs of the runs it cancelled.
+    pub runs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

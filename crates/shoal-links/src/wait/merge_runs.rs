@@ -112,9 +112,10 @@ impl Links {
             .with_context(|| format!("could not list the CI runs of {}", lookup.commit))
     }
 
-    /// The PRs the space `id` links as opened, and does not watch, whose
-    /// merges the background poll reads them for: those no poll has seen
-    /// merged or closed, where `[pr] watch_merge_runs` is on.
+    /// The PRs the space `id` links as opened, and does not watch, that the
+    /// background poll reads for their merges, where `[pr] watch_merge_runs`
+    /// is on, or for their conflicts, where `[ci] cancel_on_conflict` is:
+    /// those no poll has seen merged or closed.
     pub async fn opened_prs_to_follow(
         &self,
         daemon: &dyn Daemon,
@@ -124,7 +125,11 @@ impl Links {
         let opened = (self.store)
             .read(move |db| opened_open_prs(db, &space))
             .await?;
-        if opened.is_empty() || (self.configured_merge_target(daemon, id).await?).is_none() {
+        if opened.is_empty() {
+            return Ok(Vec::new());
+        }
+        let follows_merges = (self.configured_merge_target(daemon, id).await?).is_some();
+        if !follows_merges && !self.cancels_on_conflict(daemon, id).await? {
             return Ok(Vec::new());
         }
         Ok(opened)

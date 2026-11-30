@@ -39,6 +39,8 @@ INSERT INTO space_events(space_id,record)
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"no_merge_runs","merge":{"commit":"def"},"name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"branch":"fix","cancel":{"commit":"abc","pr":"https://forge.example/team/repo/pulls/12","runs":["https://forge.example/team/repo/actions/runs/3"]},"cause":"manual","error":null,"kind":"ci_cancelled","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"progress_changed","name":"fix","path":"/work/fix","progress":{"blockers":[{"kind":"issue","lookup_failed":"timed out","name":"#3","reason":"needs a fix","target":"https://forge.example/team/repo/issues/3"}],"current":1,"status":"Reproduced","steps":[{"done":true,"name":"Reproduce"},{"blockers":[{"kind":"space","name":"child","reason":"waits for it","target":"child"}],"done":false,"name":"Fix"}],"updated_at":1795912801},"repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
     VALUES ('chat','{"cause":null,"error":"it failed","kind":"progress_changed","name":"talk","progress":{"current":null,"status":null,"steps":[],"updated_at":1795912801},"repository_id":null,"space_id":"chat","space_kind":"chat"}');

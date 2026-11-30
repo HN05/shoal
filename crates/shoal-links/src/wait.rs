@@ -4,6 +4,7 @@ pub mod activity;
 pub mod background;
 pub mod branch_report;
 pub mod changes;
+pub mod conflict_cancels;
 pub mod cursor;
 pub mod delivery;
 pub mod elsewhere;

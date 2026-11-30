@@ -9,10 +9,10 @@ use crate::{
 };
 use shoal_protocol::{
     events::{
-        AbsorbEvent, AgentEvent, AlertEvent, BlockerEvent, CommandRanEvent, EventDetails,
-        EventWorktree, FileEventKind, GateEvent, HandoffEvent, ItemActivityEvent, ItemEvent,
-        JobEndedEvent, LinkEvent, MergeEvent, ReviewEvent, ShoalEventDetails, ShoalEventKind,
-        SimulatorEvent, SpaceEvent, ThreadEvent,
+        AbsorbEvent, AgentEvent, AlertEvent, BlockerEvent, CiCancelEvent, CommandRanEvent,
+        EventDetails, EventWorktree, FileEventKind, GateEvent, HandoffEvent, ItemActivityEvent,
+        ItemEvent, JobEndedEvent, LinkEvent, MergeEvent, ReviewEvent, ShoalEventDetails,
+        ShoalEventKind, SimulatorEvent, SpaceEvent, ThreadEvent,
     },
     log::LogEntry,
     progress::Progress,
@@ -128,6 +128,7 @@ fn event_line(details: &EventDetails) -> (String, String) {
         SpaceEvent::JobEnded { job: ended } => fixed("CI job ended", job(ended)),
         SpaceEvent::CommandRan { command: ran } => fixed("Command ran", command(ran)),
         SpaceEvent::NoMergeRuns { merge: merged } => fixed("No CI run of the merge", merge(merged)),
+        SpaceEvent::CiCancelled { cancel } => fixed("CI cancelled on conflict", cancelled(cancel)),
         SpaceEvent::BlockerAdded { blocker: added } => fixed("Blocker added", blocker(added)),
         SpaceEvent::BlockerRemoved { blocker: removed } => {
             fixed("Blocker removed", blocker(removed))
@@ -482,6 +483,16 @@ fn merge(merge: &MergeEvent) -> String {
         Some(pr) => format!("{} at {commit}", reference(pr)),
         None => format!("pushed {commit}"),
     }
+}
+
+fn cancelled(cancel: &CiCancelEvent) -> String {
+    let runs: Vec<String> = cancel.runs.iter().map(|run| reference(run)).collect();
+    format!(
+        "{} at {}: {}",
+        reference(&cancel.pr),
+        cancel.commit.short(),
+        runs.join(", ")
+    )
 }
 
 fn simulator(simulator: &SimulatorEvent) -> String {

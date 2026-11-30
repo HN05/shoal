@@ -31,6 +31,7 @@ use crate::{
 };
 
 mod agents;
+mod conflicts;
 mod coordinators;
 mod hub;
 pub mod ready_marks;
@@ -145,7 +146,7 @@ impl Daemon for StandIn {
     }
 
     fn conflicts(&self) -> &dyn Conflicts {
-        &Absent
+        self
     }
 
     fn progress(&self) -> &dyn Progress {

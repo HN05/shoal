@@ -118,6 +118,15 @@ fn details_name_what_each_entry_is_about() {
 }
 
 #[test]
+fn a_cancel_on_conflict_names_the_pr_its_head_and_the_runs() {
+    let cancelled = serde_json::json!({"kind": "ci_cancelled", "cancel": {
+        "pr": "https://forge.example/team/repo/pulls/12",
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "runs": ["https://forge.example/team/repo/actions/runs/40", "https://forge.example/team/repo/actions/runs/41"]}});
+    assert_eq!(details(cancelled), "#12 at 0123456789ab: run 40, run 41");
+}
+
+#[test]
 fn a_conversion_names_what_the_space_became() {
     let converted = |record: serde_json::Value| {
         let mut record = record;

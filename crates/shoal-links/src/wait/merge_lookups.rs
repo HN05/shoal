@@ -195,7 +195,11 @@ pub fn follow_merge(
 }
 
 /// The PR at `url`, when the space `id` watches it or links it as opened.
-fn followed_pr(db: &rusqlite::Connection, id: &SpaceId, url: &str) -> Result<Option<ItemRef>> {
+pub(crate) fn followed_pr(
+    db: &rusqlite::Connection,
+    id: &SpaceId,
+    url: &str,
+) -> Result<Option<ItemRef>> {
     let watched = crate::linked::assigned_items(db, id, Some(ItemKind::Pr))?;
     let opened = crate::linked::recorded_items(db, id, Relation::Opened)?;
     let opened = opened.into_iter().map(|item| item.url);

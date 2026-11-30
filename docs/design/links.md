@@ -292,6 +292,24 @@ thus reaches the workspace's agent, or the coordinator that receives its
 activity, through the same delivery. A workspace with an agent of its own also
 alerts the agent of the nearest space above it, which coordinates the work.
 
+### Cancel on conflict
+
+A PR whose head conflicts with its base must be rebased before it merges, so
+its CI at that head spends runners on results nobody uses. Decision: with
+`[ci] cancel_on_conflict` on, the background poll that reports a PR's conflict
+cancels the runs the forge attributes to the PR at that head that have not
+finished. A push or tag run on the same commit names no PR, and its result may
+still count, so it stays. It goes by the reported conflict,
+never the forge's first guess, which a recheck may reverse. A conflict between
+two unfinished branches does not count, since either could merge first.
+
+Only a workspace assigned the PR, or that opened it, cancels, so a chat or a
+parent that follows the PR spends no requests on it. The background poll thus
+reads a PR the workspace opened for its conflicts too, as it does for its
+merge. Its daemon is the one that
+polls it. A cancel that fails is logged and not retried: the conflict is
+reported once, and the runs it leaves only cost runner time.
+
 ### Failed lookups
 
 An unavailable activity source is an explicit failure, never a passing check or

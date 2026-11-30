@@ -300,6 +300,17 @@ pub fn record_no_merge_runs(
     journal::append(db, id, SpaceEvent::NoMergeRuns { merge })
 }
 
+/// Record the CI runs `cancel` names, which Shoal cancelled at the space
+/// `id`'s conflicting PR head.
+pub fn record_ci_cancelled(
+    db: &Write<'_>,
+    id: &SpaceId,
+    cancel: &shoal_protocol::events::CiCancelEvent,
+) -> Result<()> {
+    let cancel = Box::new(cancel.clone());
+    journal::append(db, id, SpaceEvent::CiCancelled { cancel })
+}
+
 /// Record the new `progress` of the space `id`.
 pub fn record_progress(
     db: &Write<'_>,

@@ -87,8 +87,8 @@ fn open_prs(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
 }
 
 /// The PRs the space `id` links as opened, and does not watch, that no
-/// background poll has seen merged or closed. Where `[pr] watch_merge_runs`
-/// is on, the poll reads them only to follow their merges.
+/// background poll has seen merged or closed. The poll reads them only to
+/// follow their merges and to cancel CI on their conflicts.
 pub fn opened_open_prs(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let watched = crate::linked::assigned_items(db, id, Some(ItemKind::Pr))?;
     let mut open = Vec::new();
