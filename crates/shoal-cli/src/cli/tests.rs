@@ -475,4 +475,9 @@ fn machine_without_a_value_names_this_machine() {
         machines(&["--machine", "desk", "--machine"]),
         [MachineSelector::Named("desk".into()), MachineSelector::This]
     );
+    let paused = Cli::try_parse_from(["shoal", "pause", "--machine"]).unwrap();
+    let Some(Command::Sessions(SessionsCommand::Pause(pause))) = paused.command else {
+        panic!("expected pause");
+    };
+    assert_eq!(pause.machine, Some(MachineSelector::This));
 }

@@ -2,6 +2,7 @@
 use anyhow::Result;
 use shoal_protocol::{
     caffeine::{Caffeine, KeepAwakeState},
+    hub::MachineSelector,
     keep_awake::KeepAwake,
 };
 
@@ -37,6 +38,7 @@ pub(super) async fn run(ctx: &CommandContext<CaffeinateArgs>, args: CaffeinateAr
         machine,
         lasts,
     } = args;
+    let machine = machine.and_then(MachineSelector::named);
     let level = match level {
         Some(level) => level,
         None => pick_level(ctx, machine.clone()).await?,

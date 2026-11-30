@@ -9,6 +9,7 @@ use crate::cli::{
     context::{CommandContext, Context},
 };
 use crate::config::permissions::PermissionChange;
+use shoal_protocol::hub::MachineSelector;
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand) -> Result<i32> {
     match command {
@@ -33,8 +34,14 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
         }
         SessionsCommand::Queue(args) => queue::run(ctx, args).await,
         SessionsCommand::Trigger { command } => triggers::run(ctx, command).await,
-        SessionsCommand::Pause(args) => pause::pause(&ctx.typed(&args), args.machine).await,
-        SessionsCommand::Unpause(args) => pause::unpause(&ctx.typed(&args), args.machine).await,
+        SessionsCommand::Pause(args) => {
+            let machine = args.machine.clone().and_then(MachineSelector::named);
+            pause::pause(&ctx.typed(&args), machine).await
+        }
+        SessionsCommand::Unpause(args) => {
+            let machine = args.machine.clone().and_then(MachineSelector::named);
+            pause::unpause(&ctx.typed(&args), machine).await
+        }
         SessionsCommand::Caffeinate(args) => caffeinate::run(&ctx.typed(&args), args).await,
     }
 }

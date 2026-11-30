@@ -252,16 +252,18 @@ pub struct RestartArgs {
 
 #[derive(Debug, Args)]
 pub struct PauseArgs {
-    /// Pause this joined machine instead, by the number or name shoal hub ls shows, or its ID.
-    #[arg(long, value_name = "MACHINE")]
-    pub machine: Option<String>,
+    /// Pause this joined machine instead, by the number or name shoal hub ls shows, or its ID;
+    /// without a value, this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<MachineSelector>,
 }
 
 #[derive(Debug, Args)]
 pub struct UnpauseArgs {
-    /// Unpause this joined machine instead, by the number or name shoal hub ls shows, or its ID.
-    #[arg(long, value_name = "MACHINE")]
-    pub machine: Option<String>,
+    /// Unpause this joined machine instead, by the number or name shoal hub ls shows, or its ID;
+    /// without a value, this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<MachineSelector>,
 }
 
 #[derive(Debug, Args)]
@@ -303,9 +305,10 @@ pub struct DemoArgs {
 pub struct CaffeinateArgs {
     /// The keep_awake level to put in effect; omit it to choose one.
     pub level: Option<shoal_protocol::keep_awake::KeepAwake>,
-    /// Caffeinate this joined machine instead, by its name or the ID shoal hub ls shows.
-    #[arg(long, value_name = "MACHINE")]
-    pub machine: Option<String>,
+    /// Caffeinate this joined machine instead, by the number or name shoal hub ls shows, or
+    /// its ID; without a value, this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<MachineSelector>,
     #[command(flatten)]
     pub lasts: CaffeineArgs,
 }
