@@ -1,0 +1,65 @@
+use super::*;
+use crate::test_support::{commit, git, repository};
+
+/// A repository with a fork of it, bare, whose `main` the repository's
+/// HEAD is at, as a fork PR's workspace starts.
+fn with_fork(root: &Path) -> (std::path::PathBuf, ForkHead) {
+    let repo = repository(root, "repo");
+    let fork = root.join("fork.git");
+    git(root, &["clone", "--bare", "--quiet", "repo", "fork.git"]);
+    git(&repo, &["switch", "--quiet", "--detach"]);
+    let commit = git(&repo, &["rev-parse", "HEAD"]).trim().into();
+    let head = ForkHead {
+        remote: "pr-7".into(),
+        url: fork.to_string_lossy().into_owned(),
+        branch: "main".into(),
+        commit,
+    };
+    (repo, head)
+}
+
+#[tokio::test]
+async fn a_branch_that_tracks_a_fork_head_pushes_there_with_plain_git_push() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let branch = "pr-7".into();
+    track_fork_head(&repo, &branch, &head).await?;
+    git::branch::create_at_head(&repo, &branch).await?;
+    // A retry writes the same configuration again.
+    track_fork_head(&repo, &branch, &head).await?;
+    std::fs::write(repo.join("change"), "change\n")?;
+    commit(&repo, "change");
+    let status = git(&repo, &["status", "--short", "--branch"]);
+    assert!(
+        status.starts_with("## pr-7...pr-7/main [ahead 1]"),
+        "{status}"
+    );
+    git(&repo, &["push", "--quiet"]);
+    let local = git(&repo, &["rev-parse", "HEAD"]);
+    let fork = root.path().join("fork.git");
+    assert_eq!(git(&fork, &["rev-parse", "main"]), local);
+    assert!(
+        git(&fork, &["branch", "--list", "pr-7"]).is_empty(),
+        "the push created a branch of the local name in the fork"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_remote_of_the_name_that_fetches_elsewhere_is_refused() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    git(
+        &repo,
+        &["remote", "add", "pr-7", "https://example.com/other/repo"],
+    );
+    let error = track_fork_head(&repo, &"pr-7".into(), &head)
+        .await
+        .unwrap_err();
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("fetches from https://example.com/other/repo"),
+        "{message}"
+    );
+    Ok(())
+}

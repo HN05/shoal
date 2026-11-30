@@ -18,6 +18,7 @@ pub mod existing_branch;
 pub mod fetch;
 pub mod files;
 pub mod fold;
+pub mod fork_head;
 pub(crate) mod ignored;
 pub mod merge_into;
 mod merge_methods;
