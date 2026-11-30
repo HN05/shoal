@@ -3,7 +3,7 @@ use super::*;
 use std::{
     path::Path,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -13,6 +13,14 @@ const QUEUE_CAPACITY: usize = 128;
 /// runs once per space.
 const STATEMENT_CACHE_CAPACITY: usize = 128;
 type Job = Box<dyn FnOnce(&mut Option<Connection>, &Path, Syncs) + Send>;
+
+/// How long an operation waited for the connection's thread, and how long
+/// it ran there. The thread measures both with the system clock, since it
+/// runs outside the async runtime.
+pub(super) struct Timing {
+    pub queue: Duration,
+    pub run: Duration,
+}
 
 pub(super) struct Worker {
     sender: Mutex<Option<mpsc::Sender<Job>>>,
@@ -54,16 +62,20 @@ impl Worker {
         }))
     }
 
+    /// Run `operation` on the connection's thread, with how long it waited
+    /// there and how long it ran.
     pub(super) async fn run<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
+    ) -> Result<(Result<T>, Timing)> {
         let (send, receive) = oneshot::channel();
         let changed = self.changed.clone();
         #[cfg(test)]
         let opens = self.opens.clone();
+        let queued = Instant::now();
         let job = Box::new(
             move |connection: &mut Option<Connection>, path: &Path, syncs| {
+                let started = Instant::now();
                 let result = execute_operation(
                     connection,
                     path,
@@ -73,7 +85,11 @@ impl Worker {
                     &opens,
                     operation,
                 );
-                let _ = send.send(result);
+                let timing = Timing {
+                    queue: started - queued,
+                    run: started.elapsed(),
+                };
+                let _ = send.send((result, timing));
             },
         );
         // Callers are bounded by the daemon's client limit, so waiting for queue
@@ -88,7 +104,7 @@ impl Worker {
             .send(job)
             .await
             .map_err(|_| anyhow::anyhow!("database worker failed"))?;
-        receive.await.context("database worker failed")?
+        receive.await.context("database worker failed")
     }
 
     /// Stop accepting work and wait for admitted operations and connection close.

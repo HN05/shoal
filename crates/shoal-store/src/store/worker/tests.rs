@@ -226,3 +226,47 @@ async fn external_contention_fails_busy_after_a_wait_and_the_store_recovers() ->
     store.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn a_unit_tallies_a_store_operations_queue_wait_and_run_by_its_line() -> Result<()> {
+    use shoal_protocol::profile::{self, Kind};
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path().join("state.db")).await?;
+    let (entered, waiting) = oneshot::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let clone = store.clone();
+    let blocking = tokio::spawn(async move {
+        (clone.run(move |_| {
+            let _ = entered.send(());
+            Ok(held.recv()?)
+        }))
+        .await
+    });
+    waiting.await?;
+    let sender = store.worker.sender.lock().unwrap().clone().unwrap();
+    let read = store.read(select_one);
+    let line = line!() - 1;
+    let queued = profile::within(&None, read);
+    let release_once_queued = async {
+        while sender.capacity() == QUEUE_CAPACITY {
+            tokio::task::yield_now().await;
+        }
+        release.send(()).unwrap();
+    };
+    let ((read, tally), ()) = tokio::join!(queued, release_once_queued);
+    read?;
+    blocking.await??;
+
+    assert!(tally.total(Kind::StoreQueue) > Duration::ZERO);
+    assert!(tally.total(Kind::StoreRun) > Duration::ZERO);
+    let sources: Vec<String> = (tally.slowest().into_iter())
+        .map(|step| step.source.to_string())
+        .collect();
+    let expected = format!("{}:{line}", file!());
+    assert_eq!(sources, [expected.clone(), expected], "{sources:?}");
+    Ok(())
+}
+
+fn select_one(db: &Connection) -> Result<i64> {
+    Ok(db.query_row("SELECT 1", [], |row| row.get(0))?)
+}

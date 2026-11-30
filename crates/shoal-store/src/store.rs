@@ -1,9 +1,10 @@
 //! The store: the one connection to the state database, which a blocking
 //! worker owns, and the transactions operations run in on it.
-use std::{path::PathBuf, sync::Arc};
+use std::{panic::Location, path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
 use rusqlite::Connection;
+use shoal_protocol::profile::{self, Kind, Source};
 
 use crate::Write;
 use tokio::sync::watch;
@@ -50,46 +51,62 @@ impl Store {
     /// Run once on the connection's blocking worker, waiting for queue space.
     /// Only the store's own code reaches the raw connection: the migration
     /// opens its own transaction, since tests migrate plain connections.
-    pub(crate) async fn run<T: Send + 'static>(
+    #[track_caller]
+    pub(crate) fn run<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        self.worker.run(operation).await
+    ) -> impl Future<Output = Result<T>> + Send + '_ {
+        self.timed(Location::caller(), operation)
     }
 
     /// Run once in an immediate transaction that commits when the operation
     /// succeeds and rolls back when it fails.
-    pub async fn write<T: Send + 'static>(
+    #[track_caller]
+    pub fn write<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        self.run(|db| write_transaction(db, operation)).await
+    ) -> impl Future<Output = Result<T>> + Send + '_ {
+        self.timed(Location::caller(), |db| write_transaction(db, operation))
     }
 
     /// Run once in an immediate transaction that the operation owns, for one
     /// that decides its own outcome: [`Write::commit`] keeps its changes, and
     /// dropping the transaction rolls them back, even when it succeeds.
-    pub async fn write_committing<T: Send + 'static>(
+    #[track_caller]
+    pub fn write_committing<T: Send + 'static>(
         &self,
         operation: impl FnOnce(Write<'_>) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        self.run(|db| operation(Write::begin(db)?)).await
+    ) -> impl Future<Output = Result<T>> + Send + '_ {
+        self.timed(Location::caller(), |db| operation(Write::begin(db)?))
     }
 
     /// Run once in a deferred transaction, so every query reads one snapshot.
     /// The connection is query-only meanwhile, so a write fails instead of
     /// turning the read into a write.
-    pub async fn read<T: Send + 'static>(
+    #[track_caller]
+    pub fn read<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        self.run(|db| {
+    ) -> impl Future<Output = Result<T>> + Send + '_ {
+        self.timed(Location::caller(), |db| {
             db.pragma_update(None, "query_only", true)?;
             let value = read_transaction(db, operation);
             db.pragma_update(None, "query_only", false)?;
             value
         })
-        .await
+    }
+
+    /// Run `operation` on the worker, counting its wait there and its run
+    /// as steps of the unit of work this task does, named by `caller`.
+    async fn timed<T: Send + 'static>(
+        &self,
+        caller: &'static Location<'static>,
+        operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let (result, timing) = self.worker.run(operation).await?;
+        profile::step(Kind::StoreQueue, timing.queue, || Source::Line(caller));
+        profile::step(Kind::StoreRun, timing.run, || Source::Line(caller));
+        result
     }
 
     pub fn watch_changes(&self) -> watch::Receiver<()> {
