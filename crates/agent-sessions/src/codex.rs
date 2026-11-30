@@ -1,0 +1,228 @@
+//! Codex's session file, the rollout `rollout-<time>-<id>.jsonl`. Each
+//! record has a `type` and a `payload`: a `response_item` is what the model
+//! saw or said, an `event_msg` what Codex reported along the way.
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+use serde_json::Value;
+
+use crate::{
+    EventKind, Framing, Record, TokenUsage, Tool,
+    json::{count, owned, string, text},
+};
+
+/// Records that carry nothing the events tell, such as the settings of a
+/// turn.
+const QUIET_RECORDS: &[&str] = &[
+    "compacted",
+    "inter_agent_communication_metadata",
+    "session_meta",
+    "token_usage_record",
+    "turn_context",
+    "world_state",
+];
+
+/// Response items that carry nothing the events tell. A message between
+/// agents carries its payload encrypted.
+const QUIET_ITEMS: &[&str] = &["additional_tools", "agent_message"];
+
+/// Reports that carry nothing the events tell, or that repeat a response
+/// item, as an agent's message does.
+const QUIET_REPORTS: &[&str] = &[
+    "agent_message",
+    "agent_reasoning",
+    "agent_reasoning_raw_content",
+    "context_compacted",
+    "item_started",
+    "task_complete",
+    "task_started",
+    "thread_settings_applied",
+    "turn_aborted",
+];
+
+/// Codex's format.
+#[derive(Debug, Default)]
+pub struct Codex {
+    /// The session's total usage each rollout told last. Codex reports
+    /// usage again when only its rate limits changed.
+    totals: HashMap<PathBuf, Value>,
+}
+
+impl Tool for Codex {
+    fn framing(&self, file: &Path) -> Framing {
+        if file
+            .extension()
+            .is_some_and(|extension| extension == "jsonl")
+        {
+            Framing::Lines
+        } else {
+            Framing::Ignored
+        }
+    }
+
+    fn record(&mut self, file: &Path, record: Value) -> Record {
+        let timestamp = owned(&record, "timestamp");
+        let payload = record.get("payload").unwrap_or(&Value::Null);
+        let events = match string(&record, "type").unwrap_or_default() {
+            "response_item" => response_item(payload),
+            "event_msg" => self.report(file, payload),
+            kind if QUIET_RECORDS.contains(&kind) => Some(Vec::new()),
+            _ => None,
+        };
+        let events = events.unwrap_or_else(|| vec![EventKind::Other { record }]);
+        Record { timestamp, events }
+    }
+
+    fn reset(&mut self, file: &Path) {
+        self.totals.remove(file);
+    }
+}
+
+impl Codex {
+    /// The events of a report, none when it does not recognise it.
+    fn report(&mut self, file: &Path, report: &Value) -> Option<Vec<EventKind>> {
+        let events = match string(report, "type").unwrap_or_default() {
+            "user_message" => vec![EventKind::UserMessage {
+                text: owned(report, "message").unwrap_or_default(),
+            }],
+            "item_completed" => completed(report.get("item").unwrap_or(&Value::Null)),
+            "token_count" => self.usage(file, report).into_iter().collect(),
+            "error" | "stream_error" => vec![EventKind::Error {
+                message: owned(report, "message").unwrap_or_default(),
+            }],
+            kind if QUIET_REPORTS.contains(&kind) => Vec::new(),
+            _ => return None,
+        };
+        Some(events)
+    }
+
+    /// The tokens the last response used, once the session's total moved.
+    fn usage(&mut self, file: &Path, report: &Value) -> Option<EventKind> {
+        let info = report.get("info").filter(|info| info.is_object())?;
+        let total = info.get("total_token_usage")?;
+        if self.totals.get(file) == Some(total) {
+            return None;
+        }
+        self.totals.insert(file.to_owned(), total.clone());
+        let last = info.get("last_token_usage")?;
+        Some(EventKind::Usage(TokenUsage {
+            response: None,
+            input: count(last, "input_tokens"),
+            cache_read: count(last, "cached_input_tokens"),
+            cache_write: count(last, "cache_write_input_tokens"),
+            output: count(last, "output_tokens"),
+            reasoning: count(last, "reasoning_output_tokens"),
+        }))
+    }
+}
+
+/// The events of what the model saw or said, none when it does not
+/// recognise it.
+fn response_item(item: &Value) -> Option<Vec<EventKind>> {
+    let events = match string(item, "type").unwrap_or_default() {
+        "message" => message(item),
+        "reasoning" => vec![EventKind::Thinking {
+            text: reasoning(item),
+        }],
+        "function_call" => vec![tool_call(item, owned(item, "name"), function_input(item))],
+        "custom_tool_call" => vec![tool_call(
+            item,
+            owned(item, "name"),
+            item.get("input").cloned(),
+        )],
+        "local_shell_call" => vec![tool_call(
+            item,
+            Some("local_shell".to_owned()),
+            item.get("action").cloned(),
+        )],
+        "web_search_call" => vec![EventKind::ToolCall {
+            id: owned(item, "id").unwrap_or_default(),
+            name: "web_search".to_owned(),
+            input: item.get("action").cloned().unwrap_or(Value::Null),
+        }],
+        "function_call_output" | "custom_tool_call_output" => vec![tool_result(item)],
+        kind if QUIET_ITEMS.contains(&kind) => Vec::new(),
+        _ => return None,
+    };
+    Some(events)
+}
+
+/// The agent's text. Other roles' messages are context Codex adds for the
+/// model, or copies of the user's message, which a report tells.
+fn message(item: &Value) -> Vec<EventKind> {
+    if string(item, "role") != Some("assistant") {
+        return Vec::new();
+    }
+    vec![EventKind::AssistantText {
+        text: item.get("content").map(text).unwrap_or_default(),
+    }]
+}
+
+/// The reasoning's summary and its text, where Codex keeps them.
+fn reasoning(item: &Value) -> String {
+    ["summary", "content"]
+        .iter()
+        .filter_map(|key| item.get(key).map(text))
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// A call's arguments, which Codex writes as JSON in a string.
+fn function_input(item: &Value) -> Option<Value> {
+    let arguments = item.get("arguments")?;
+    let parsed = arguments
+        .as_str()
+        .and_then(|arguments| serde_json::from_str(arguments).ok());
+    Some(parsed.unwrap_or_else(|| arguments.clone()))
+}
+
+/// The call `item` makes of the tool `name`.
+fn tool_call(item: &Value, name: Option<String>, input: Option<Value>) -> EventKind {
+    EventKind::ToolCall {
+        id: owned(item, "call_id")
+            .or_else(|| owned(item, "id"))
+            .unwrap_or_default(),
+        name: name.unwrap_or_default(),
+        input: input.unwrap_or(Value::Null),
+    }
+}
+
+/// A tool's output: text, a list of blocks, or the text with whether the
+/// call succeeded.
+fn tool_result(item: &Value) -> EventKind {
+    let output = item.get("output").unwrap_or(&Value::Null);
+    let (output, success) = match output.get("content") {
+        Some(content) => (content, output.get("success")),
+        None => (output, item.get("success")),
+    };
+    EventKind::ToolResult {
+        id: owned(item, "call_id").unwrap_or_default(),
+        output: text(output),
+        is_error: success.and_then(Value::as_bool) == Some(false),
+    }
+}
+
+/// The events of an item Codex completed: the user's message and the
+/// subagents it started. The other items repeat response items.
+fn completed(item: &Value) -> Vec<EventKind> {
+    match string(item, "type") {
+        Some("UserMessage") => vec![EventKind::UserMessage {
+            text: item.get("content").map(text).unwrap_or_default(),
+        }],
+        Some("SubAgentActivity") if string(item, "kind") == Some("started") => {
+            vec![EventKind::Subagent {
+                id: owned(item, "agent_thread_id").unwrap_or_default(),
+                tool_call: owned(item, "id"),
+                name: owned(item, "agent_path"),
+                file: None,
+            }]
+        }
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

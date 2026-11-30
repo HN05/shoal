@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::{ClaudeCode, Session, test_support::summary};
+use crate::{ClaudeCode, Codex, Session, test_support::summary};
 
 const TRANSCRIPT: &[u8] = include_bytes!("../../fixtures/claude/session.jsonl");
 
@@ -46,4 +46,30 @@ fn bytes_from_offset_0_start_the_file_over() {
         again, first,
         "the usage and subagents the file told are told again, and the partial line is gone"
     );
+}
+
+#[test]
+fn each_file_keeps_its_own_partial_line() {
+    let mut session = Session::new(Codex::default());
+    let message = |text: &str| {
+        format!(r#"{{"type":"event_msg","payload":{{"type":"user_message","message":"{text}"}}}}"#)
+    };
+    let (a, b) = (message("from a"), message("from b"));
+    let (a_start, a_end) = a.split_at(10);
+
+    let mut events = session.read(Path::new("a.jsonl"), 0, a_start.as_bytes());
+    events.extend(session.read(Path::new("b.jsonl"), 0, format!("{b}\n").as_bytes()));
+    events.extend(session.read(Path::new("a.jsonl"), 10, format!("{a_end}\n").as_bytes()));
+
+    let events: Vec<_> = events.iter().map(summary).collect();
+    assert_eq!(events, ["b.jsonl: user: from b", "a.jsonl: user: from a"]);
+}
+
+#[test]
+fn a_line_without_json_is_unreadable_and_the_session_goes_on() {
+    let mut session = Session::new(Codex::default());
+
+    let events = read_in_pieces(&mut session, "r.jsonl", b"{\"type\":\n", 100);
+
+    assert_eq!(events, ["r.jsonl: unreadable: {\"type\":"]);
 }

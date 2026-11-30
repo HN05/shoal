@@ -2,6 +2,7 @@
 //! a follow of the session delivers. It does no I/O, so it builds for any
 //! target, `wasm32-unknown-unknown` included.
 mod claude;
+mod codex;
 mod events;
 mod files;
 mod json;
@@ -14,6 +15,7 @@ use std::path::Path;
 use serde_json::Value;
 
 pub use claude::ClaudeCode;
+pub use codex::Codex;
 pub use events::{Event, EventKind, TokenUsage};
 pub use session::Session;
 
