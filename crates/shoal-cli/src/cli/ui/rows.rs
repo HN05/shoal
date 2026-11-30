@@ -1,7 +1,11 @@
 //! The aligned rows pickers and lists show, with their status cells.
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceNumber;
-use std::{collections::HashSet, path::Path, time::Duration};
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+    time::Duration,
+};
 
 use super::Entries;
 
@@ -476,21 +480,25 @@ pub fn job_subject(queued: &crate::model::QueuedJob) -> String {
     subject
 }
 
-/// One aligned row per agent queue entry: its workspace name, its repository
+/// One aligned row per agent queue entry: the number of its space, which
+/// `shoal queue start` and `cancel` take, its space's name, its repository
 /// when the entries span several, its machine when any waits on another,
 /// its mode, its place in its machine's queue, and what it starts.
 pub fn queue_rows(
     entries: &[MachineEntry],
     repositories: &[Repository],
+    numbers: &SpaceNumbers,
     palette: Palette,
 ) -> Vec<String> {
     let names = (entries.iter()).map(|listed| queue_repository(listed, repositories));
     let names = named_repository_cells(names);
     let machines = queue_machine_cells(entries);
-    let cells: Vec<[Cell; 6]> = (entries.iter().zip(names).zip(machines))
+    let cells: Vec<[Cell; 7]> = (entries.iter().zip(names).zip(machines))
         .map(|((listed, repository), machine)| {
             let entry = &listed.entry;
+            let number = entry.space().and_then(|space| numbers.get(space));
             [
+                number.map_or((String::new(), None), |number| number_cell(*number)),
                 (entry.name.to_string(), Some(Style::Heading)),
                 (repository, None),
                 (machine, None),
@@ -586,6 +594,9 @@ pub fn named_repository_cells<'a>(names: impl Iterator<Item = Option<&'a str>>) 
 }
 
 pub type Cell = (String, Option<Style>);
+
+/// The number of each space a listing names, on any machine, by its ID.
+pub type SpaceNumbers = HashMap<SpaceId, SpaceNumber>;
 
 /// Rows padded into columns two spaces apart. Columns empty in every row are
 /// dropped, and each row ends at its last non-empty cell.

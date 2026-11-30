@@ -12,7 +12,7 @@ use crate::{
         output::Palette,
         ui,
     },
-    model::{MachineEntry, QueueEntry, Queues},
+    model::{Everywhere, MachineEntry, QueueEntry, Queues},
     state::{QueueKind, QueueState},
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -56,11 +56,26 @@ pub(super) async fn rows(ctx: &Context, entries: &[MachineEntry]) -> Result<Vec<
         return Ok(Vec::new());
     }
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
+    let numbers = space_numbers(ctx).await?;
     Ok(ui::queue_rows(
         entries,
         &repositories,
+        &numbers,
         Palette::stdout(ctx.json),
     ))
+}
+
+/// The number of each space the caller sees on any machine.
+pub(super) async fn space_numbers(ctx: &Context) -> Result<ui::SpaceNumbers> {
+    let everywhere = crate::client::spaces::everywhere(&ctx.paths, true).await?;
+    Ok(numbers_anywhere(&everywhere))
+}
+
+fn numbers_anywhere(everywhere: &Everywhere) -> ui::SpaceNumbers {
+    let here = (everywhere.here.iter()).map(|space| (space.id.clone(), space.number));
+    let listed = (everywhere.elsewhere.iter()).flat_map(|view| &view.directory.spaces);
+    let elsewhere = listed.map(|listed| (listed.space.id.clone(), listed.space.number));
+    here.chain(elsewhere).collect()
 }
 
 /// Remove `selector` from the queue when it is a waiting launch's ID; `None`

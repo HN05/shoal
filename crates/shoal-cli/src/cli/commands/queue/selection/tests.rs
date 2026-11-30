@@ -21,21 +21,25 @@ fn listed(id: &str, kind: &str, space: &str, here: bool) -> MachineEntry {
     .unwrap()
 }
 
+/// The ID of the entry `selector` names among `queues`, where `near` is
+/// space 3 and `away`, which runs on fedora, is 7 in the hub.
+fn named(queues: &Queues, selector: SpaceSelector) -> Result<Option<String>> {
+    let numbers = ui::SpaceNumbers::from([("near".into(), 3.into()), ("away".into(), 7.into())]);
+    let entry = space_entry(queues, &numbers, &selector)?;
+    Ok(entry.map(|listed| listed.entry.id.to_string()))
+}
+
 #[test]
-fn a_space_selector_names_the_restore_of_its_space_on_any_machine() {
+fn a_space_selector_names_the_agent_entry_of_its_space_on_any_machine() {
     let queues = Queues {
         entries: vec![
-            listed("launch", "launch", "away", false),
+            listed("tests", "command", "away", false),
             listed("restore", "restore", "away", false),
-            listed("near", "restore", "near", true),
+            listed("launch", "launch", "near", true),
         ],
         ..Queues::default()
     };
-    // `away` runs on fedora, which numbers it in the hub as 7.
-    let spaces = [("near".into(), 3.into()), ("away".into(), 7.into())];
-    let named = |selector: SpaceSelector| {
-        restore_named(&queues, &spaces, &selector).map(|listed| listed.entry.id.to_string())
-    };
+    let named = |selector| named(&queues, selector).unwrap();
     assert_eq!(
         named(SpaceSelector::Number(7.into())).as_deref(),
         Some("restore")
@@ -46,12 +50,42 @@ fn a_space_selector_names_the_restore_of_its_space_on_any_machine() {
     );
     assert_eq!(
         named(SpaceSelector::Number(3.into())).as_deref(),
-        Some("near")
+        Some("launch")
     );
     assert_eq!(named(SpaceSelector::Number(9.into())), None);
     let away = queues.find("restore").unwrap();
     assert_eq!(
         Selected::of(away).machine.as_ref().map(MemberId::as_str),
         Some("fedora")
+    );
+}
+
+#[test]
+fn a_space_selector_names_the_only_entry_of_a_space_without_an_agent_entry() {
+    let queues = Queues {
+        entries: vec![listed("tests", "command", "near", true)],
+        ..Queues::default()
+    };
+    assert_eq!(
+        named(&queues, SpaceSelector::Number(3.into()))
+            .unwrap()
+            .as_deref(),
+        Some("tests")
+    );
+}
+
+#[test]
+fn a_space_selector_refuses_several_entries_without_an_agent_entry() {
+    let queues = Queues {
+        entries: vec![
+            listed("tests", "command", "near", true),
+            listed("lint", "command", "near", true),
+        ],
+        ..Queues::default()
+    };
+    let refused = named(&queues, SpaceSelector::Number(3.into())).unwrap_err();
+    assert!(
+        refused.to_string().contains("space 3 has several entries"),
+        "{refused}"
     );
 }

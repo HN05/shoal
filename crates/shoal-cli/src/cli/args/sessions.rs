@@ -390,8 +390,8 @@ pub enum QueueCommand {
 
 #[derive(Debug, Args)]
 pub struct QueueStartArgs {
-    /// Entry by its ID, or a space by number or ID for its queued
-    /// restore; omit to choose one.
+    /// Entry by its space's number or ID, as the listing shows it, or by
+    /// its own ID; omit to choose one.
     pub entry: Option<String>,
     /// Attach this terminal to the agent's session once it has one, as
     /// shoal attach does.
@@ -401,7 +401,8 @@ pub struct QueueStartArgs {
 
 #[derive(Debug, Args)]
 pub struct QueueCancelArgs {
-    /// Entry by its ID; omit to choose one.
+    /// Entry by its space's number or ID, as the listing shows it, or by
+    /// its own ID; omit to choose one.
     pub entry: Option<String>,
 }
 

@@ -1,11 +1,10 @@
 //! The entry a `shoal queue` command acts on, named or picked.
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::member_ids::MemberId;
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
 use crate::{
     cli::{commands::queued_agents, context::Context, ui},
-    model::{Everywhere, MachineEntry, Queues},
+    model::{MachineEntry, Queues},
     state::{QueueKind, QueueState},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -71,8 +70,9 @@ pub(super) async fn selected_among(
 }
 
 /// The entry `selector` names on any machine: an entry by its ID, else a
-/// space by its number or ID, for its queued restore, as the notices of a
-/// stopped agent name it. Anything else is left for the daemon to refuse.
+/// space by its number or ID, for its entry, as the listing's rows and the
+/// notices of a stopped agent name it. Anything else is left for the daemon
+/// to refuse.
 async fn named(ctx: &Context, selector: String) -> Result<Selected> {
     let queues = queued_agents::everywhere(ctx).await?;
     if let Some(listed) = queues.find(&selector) {
@@ -81,31 +81,39 @@ async fn named(ctx: &Context, selector: String) -> Result<Selected> {
     let Ok(space) = SpaceSelector::parse(&selector) else {
         return Ok(Selected::unlisted(selector));
     };
-    let everywhere = crate::client::spaces::everywhere(&ctx.paths, true).await?;
-    match restore_named(&queues, &spaces_anywhere(&everywhere), &space) {
+    let numbers = queued_agents::space_numbers(ctx).await?;
+    match space_entry(&queues, &numbers, &space)? {
         Some(listed) => Ok(Selected::of(listed)),
         None => Ok(Selected::unlisted(selector)),
     }
 }
 
-/// Each space the caller sees on any machine, by its ID and number.
-fn spaces_anywhere(everywhere: &Everywhere) -> Vec<(SpaceId, SpaceNumber)> {
-    let here = (everywhere.here.iter()).map(|space| (space.id.clone(), space.number));
-    let listed = (everywhere.elsewhere.iter()).flat_map(|view| &view.directory.spaces);
-    let elsewhere = listed.map(|listed| (listed.space.id.clone(), listed.space.number));
-    here.chain(elsewhere).collect()
-}
-
-/// The queued restore, of any machine's queue, of the space among `spaces`
-/// that `selector` names.
-fn restore_named<'a>(
+/// The entry, of any machine's queue, of the space among `numbers` that
+/// `selector` names: its agent's launch or restore, else its only entry.
+/// Several entries without an agent's, such as commands, are ambiguous.
+fn space_entry<'a>(
     queues: &'a Queues,
-    spaces: &[(SpaceId, SpaceNumber)],
+    numbers: &ui::SpaceNumbers,
     selector: &SpaceSelector,
-) -> Option<&'a MachineEntry> {
-    let (id, _) = (spaces.iter()).find(|(id, number)| selector.selects(id, *number))?;
-    (queues.entries.iter())
-        .find(|listed| listed.entry.kind == QueueKind::Restore && listed.entry.space() == Some(id))
+) -> Result<Option<&'a MachineEntry>> {
+    let Some((space, number)) =
+        (numbers.iter()).find(|(id, number)| selector.selects(id, **number))
+    else {
+        return Ok(None);
+    };
+    let entries: Vec<&MachineEntry> = (queues.entries.iter())
+        .filter(|listed| listed.entry.space() == Some(space))
+        .collect();
+    let agent = (entries.iter())
+        .find(|listed| matches!(listed.entry.kind, QueueKind::Launch | QueueKind::Restore));
+    match (agent, entries.as_slice()) {
+        (Some(agent), _) => Ok(Some(agent)),
+        (None, []) => Ok(None),
+        (None, [only]) => Ok(Some(only)),
+        (None, _) => {
+            bail!("space {number} has several entries in the agent queue; shoal queue picks one")
+        }
+    }
 }
 
 pub(super) async fn pick_entry(

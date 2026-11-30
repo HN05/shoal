@@ -15,7 +15,7 @@ shoal start <issue-url> --agent claude --now    # Starts now regardless of the l
 shoal start <issue-url> --agent claude --add-blocker <id> --add-blocker 12  # Starts once that workspace and #12 clear
 shoal resume -A                               # Queues the restore of every stopped agent
 shoal queue                                   # Waiting and starting entries; on a terminal, pick one to act on
-shoal queue start <entry>                     # Starts a waiting entry, or a space's queued restore, now regardless of the limits
+shoal queue start <entry>                     # Starts a waiting entry, by its space's number or its ID, now regardless of the limits
 shoal queue start --attach <entry>            # Starts it and attaches this terminal to its agent's session
 shoal queue cancel <entry>                    # Removes a waiting entry or a failed launch; a restore's agent stays stopped
 shoal start <issue-url> --priority urgent      # Its queued launch and new space rank ahead of the rest
@@ -470,9 +470,10 @@ runs on.
 `shoal queue` lists the entries of every repository, or of one with `--repo`.
 On a machine joined to a hub, it lists every joined machine's queue, this
 machine's first. Each machine admits its own entries, so an entry's position
-counts the waiting entries of its machine. Each line starts with the entry's
-ID, which `queue start` and `queue cancel` take. Then it shows its machine,
-once an entry waits on another machine, and:
+counts the waiting entries of its machine. Each line starts with the number
+of the entry's space, which `queue start` and `queue cancel` take, and its
+space's name. Then it shows its machine, once an entry waits on another
+machine, and:
 
 - the state: `queued, position N` or `starting`;
 - for a waiting launch, `blocked by` and what blocks it;
@@ -540,8 +541,9 @@ Each `entry` gives:
 ## Start or cancel an entry
 
 `shoal queue start` starts a waiting entry now, regardless of the limits, as
-`--now` does. It takes the entry's ID or, for a queued restore, its space's
-number or ID. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update. It
+`--now` does. It takes the entry's ID, or its space's number or ID. A space
+selects its agent's launch or restore, or else its only entry; a space with
+several other entries, such as commands, is refused. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update. It
 refuses:
 
 - a launch still waiting for the work whose branch it builds on,
@@ -557,7 +559,7 @@ machine has not recorded yet, such as a chat's launch before it starts, is
 refused.
 
 `shoal queue cancel` removes a waiting entry, of this machine or, through
-the hub, of another. A cancelled restore stops the
+the hub, of another. It selects the entry as `queue start` does. A cancelled restore stops the
 waiting wrapper as `shoal stop` does, and leaves the agent for
 `shoal resume`. A cancelled command exits, naming the cancel, and a cancelled
 seed build waits for the next check. `shoal stop` of a space also cancels the

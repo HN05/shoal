@@ -85,7 +85,12 @@ fn queue_status_names_the_work_a_launch_waits_for() {
     entry.mode = Some("review".into());
     let plain = Palette::stdout(true);
     assert_eq!(
-        queue_rows(&[here(None, entry.clone())], &[], plain),
+        queue_rows(
+            &[here(None, entry.clone())],
+            &[],
+            &SpaceNumbers::new(),
+            plain
+        ),
         ["○ ui  review  queued, position 2"]
     );
     entry.mode = None;
@@ -181,7 +186,11 @@ fn waiting(name: &str) -> QueueEntry {
 fn queue_rows_name_the_machine_once_an_entry_waits_on_another() {
     let plain = Palette::stdout(true);
     let alone = [here(Some("laptop"), waiting("ui"))];
-    assert_eq!(queue_rows(&alone, &[], plain), ["○ ui  queued, position 1"]);
+    let none = SpaceNumbers::new();
+    assert_eq!(
+        queue_rows(&alone, &[], &none, plain),
+        ["○ ui  queued, position 1"]
+    );
     // Another machine's repository is named as that machine tells it.
     let away = MachineEntry {
         machine: Some(shoal_protocol::hub::Machine {
@@ -198,10 +207,33 @@ fn queue_rows_name_the_machine_once_an_entry_waits_on_another() {
     };
     let both = [here(Some("laptop"), waiting("ui")), away];
     assert_eq!(
-        queue_rows(&both, &[], plain),
+        queue_rows(&both, &[], &none, plain),
         [
             "○ ui   unknown repository  laptop  queued, position 1",
             "○ api  shoal               fedora  queued, position 1",
+        ]
+    );
+}
+
+#[test]
+fn queue_rows_lead_with_the_number_of_their_space() {
+    let plain = Palette::stdout(true);
+    let mut numbered = waiting("ui");
+    numbered.space_id = Some("ui-space".into());
+    let mut unknown = waiting("api");
+    unknown.space_id = Some("gone".into());
+    let entries = [
+        here(None, numbered),
+        here(None, unknown),
+        here(None, waiting("job")),
+    ];
+    let numbers = SpaceNumbers::from([("ui-space".into(), 12.into())]);
+    assert_eq!(
+        queue_rows(&entries, &[], &numbers, plain),
+        [
+            "○ 12  ui   queued, position 1",
+            "○     api  queued, position 1",
+            "○     job  queued, position 1",
         ]
     );
 }

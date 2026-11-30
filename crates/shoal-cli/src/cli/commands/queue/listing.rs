@@ -18,8 +18,8 @@ pub(super) async fn list(
         if rows.is_empty() {
             outln!("No queued agents");
         }
-        for (listed, row) in queues.entries.iter().zip(rows) {
-            outln!("{}  {row}", listed.entry.id);
+        for row in rows {
+            outln!("{row}");
         }
         for line in ui::unreachable_queue_lines(queues) {
             outln!("{line}");

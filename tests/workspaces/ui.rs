@@ -2157,7 +2157,7 @@ fn outside_a_checkout_issue_open_picks_a_workspace_and_repo_commands_a_repositor
 }
 
 #[test]
-fn text_listings_lead_with_the_ids_their_commands_take() {
+fn text_listings_lead_with_what_their_commands_take() {
     let fixture = Fixture::new();
     let repo = fixture.repo.to_str().unwrap();
     let first = fixture.add("first");
@@ -2170,14 +2170,22 @@ fn text_listings_lead_with_the_ids_their_commands_take() {
     assert!(started.status.success(), "{}", printed(&started));
     let queued = support::queued_entries(fixture.ok(&["queue"]));
     let entry = queued[0]["id"].as_str().unwrap();
+    let space = queued[0]["space_id"].as_str().unwrap();
+    let listed = fixture.ok(&["list"]);
+    let workspaces = listed.as_array().unwrap_or_else(|| panic!("{listed}"));
+    let later = (workspaces.iter()).find(|workspace| workspace["id"] == space);
+    let number = later.unwrap_or_else(|| panic!("{listed}"))["number"].to_string();
     let text = |args: &[&str]| {
         let output = fixture.command().arg("--text").args(args).output().unwrap();
         assert!(output.status.success(), "{}", printed(&output));
         String::from_utf8(output.stdout).unwrap()
     };
 
+    // Each row leads with its marker, then its space's number.
     let queue = text(&["queue", "--print"]);
-    assert!(queue.lines().any(|line| line.starts_with(entry)), "{queue}");
+    assert!(!queue.contains(entry), "{queue}");
+    let leads = |line: &str| line.split_whitespace().nth(1) == Some(number.as_str());
+    assert!(queue.lines().any(leads), "space {number}:\n{queue}");
 
     fixture.ok(&["rm", "--wait", first, "--yes"]);
     let removed = text(&["restore"]);
