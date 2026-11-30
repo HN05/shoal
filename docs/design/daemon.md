@@ -197,6 +197,12 @@ that may have changed in between. A writer therefore takes IDs and inputs,
 and reads the rows its decision rests on itself. It never takes a record, or
 a boolean, that a caller checked in an earlier store call.
 
+A precondition that several writers share is a named check over `Write`
+that returns a typed outcome, such as `shoal_store::spaces::work` for
+whether a space's work is done. A writer whose precondition no longer holds
+does nothing when its outcome was already reached, and otherwise refuses,
+naming what changed.
+
 A lifecycle column, such as `agent_queue.state`, changes only through the
 transition `shoal_store::lifecycle!` declares for it with its legal moves.
 The transition sets the column to its new state only while the row holds one

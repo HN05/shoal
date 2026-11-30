@@ -4,7 +4,10 @@
 //! one, or tells of a turn Shoal does not retry.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
+use shoal_store::{
+    Write,
+    spaces::{self, Work},
+};
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -299,7 +302,7 @@ fn due_spaces(db: &Connection, now: UnixTime) -> Result<Vec<SpaceId>> {
 }
 
 /// The space's retry when it is still due at `now`.
-fn due(db: &Connection, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>> {
+fn due(db: &Write<'_>, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>> {
     let due = db
         .query_row(
             "SELECT r.failure,r.attempt,
@@ -322,7 +325,7 @@ fn due(db: &Connection, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>
     let Some(mut due) = due else {
         return Ok(None);
     };
-    due.deliverable &= !shoal_store::spaces::done(db, space_id)?;
+    due.deliverable &= spaces::work(db, space_id)? == Work::Unfinished;
     Ok(Some(due))
 }
 

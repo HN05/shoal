@@ -9,6 +9,7 @@ use shoal_forge_types::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use shoal_store::Write;
+use shoal_store::spaces::{self, Work};
 use shoal_store::tree::OwnAgents;
 
 use super::{
@@ -176,7 +177,7 @@ fn record_observations(
 /// records every observation.
 fn recorded_urls(
     records: &dyn Records,
-    db: &rusqlite::Connection,
+    db: &Write<'_>,
     id: &SpaceId,
     poll: &Poll,
     agents: &OwnAgents,
@@ -211,8 +212,8 @@ fn recorded_urls(
 
 /// The branch of the workspace `id` while its conflicts are checked: none
 /// for a chat, a workspace at a commit and one whose assignment is done.
-fn checked_branch(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<String>> {
-    if shoal_store::spaces::done(db, id)? {
+fn checked_branch(db: &Write<'_>, id: &SpaceId) -> Result<Option<String>> {
+    if spaces::work(db, id)? == Work::Done {
         return Ok(None);
     }
     let workspace = shoal_store::spaces::find_workspace(db, id)?;

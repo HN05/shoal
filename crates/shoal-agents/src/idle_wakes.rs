@@ -3,7 +3,10 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::Result;
-use rusqlite::Connection;
+use shoal_store::{
+    Write,
+    spaces::{self, Work},
+};
 
 use crate::{Agents, daemon::Daemon, log, messages, model::Space, time::UnixTime, turn_state};
 use shoal_ids::space_ids::SpaceId;
@@ -121,9 +124,9 @@ impl Agents {
 
 /// Whether the agent of the space `id` is still idle in the turn
 /// generation `turn`, neither sleeping nor in a space whose work is done.
-fn still_idle(db: &Connection, id: &SpaceId, turn: i64) -> Result<bool> {
+fn still_idle(db: &Write<'_>, id: &SpaceId, turn: i64) -> Result<bool> {
     let idle = turn_state::idle_in(db, id, turn)?;
-    Ok(idle && sleep::current(db, id)?.is_none() && !shoal_store::spaces::done(db, id)?)
+    Ok(idle && sleep::current(db, id)?.is_none() && spaces::work(db, id)? == Work::Unfinished)
 }
 
 /// What a wake tells an agent idle for `minutes`.

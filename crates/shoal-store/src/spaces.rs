@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::Workspace, state::WorkspaceState};
 
-use crate::{WORKSPACE_COLUMNS, exists};
+use crate::{WORKSPACE_COLUMNS, Write, exists};
 
 /// What a space records of its worktree, workspace lifecycle and
 /// completion.
@@ -88,7 +88,21 @@ pub fn is_chat(db: &Connection, id: &SpaceId) -> Result<bool> {
     )
 }
 
-/// Whether `shoal done` recorded the space `id`'s work as finished.
-pub fn done(db: &Connection, id: &SpaceId) -> Result<bool> {
-    exists(db, "SELECT 1 FROM space_completion WHERE space_id=?1", [id])
+/// Where a space's work stands, as `shoal done` records it.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    Unfinished,
+    Done,
 }
+
+/// Where the work of the space `id` stands, read in the write that acts
+/// only on unfinished work, since `shoal done` may commit after an earlier
+/// read.
+pub fn work(tx: &Write<'_>, id: &SpaceId) -> Result<Work> {
+    let done = exists(tx, "SELECT 1 FROM space_completion WHERE space_id=?1", [id])?;
+    Ok(if done { Work::Done } else { Work::Unfinished })
+}
+
+#[cfg(test)]
+mod tests;
