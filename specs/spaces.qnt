@@ -66,12 +66,10 @@ module spaces {
     | _ => RestoreQueued(ByDaemon)
   }
 
-  // An import saves each agent's record here. It requests their restores,
-  // through the daemon, unless `--no-resume` leaves them stopped.
+  // An import saves each agent's record here, and `--no-resume` leaves
+  // them stopped; otherwise they resume once the space is ready.
   pure def imported(a: Agent, resume: bool): Agent =
-    if (resume) (if (isAsleep(a)) RestoreQueued(ByDaemon) else if (isSaved(a)) resumed(a) else a)
-    else if (isAsleep(a)) Stopped(MovedAway)
-    else a
+    if (not(resume) and isAsleep(a)) Stopped(MovedAway) else a
 
   // Who carries out a restore, and of what: the agent's waiting wrapper,
   // the daemon from a recovery record (`env IS NOT NULL` in the queue), or
@@ -121,6 +119,9 @@ module spaces {
     delivered: str -> bool,
     // A space restored at the top level because its parent was gone.
     detached: str -> bool,
+    // Whether a restore or an import that reopened the space resumes its
+    // saved agents once the space is ready, the one choice it took.
+    resumeOnReady: str -> bool,
   }
 
   // ---- The world the model explores
@@ -262,6 +263,7 @@ module spaces {
     removal: SPACES.mapBy(s => NotRemoving),
     delivered: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
+    resumeOnReady: SPACES.mapBy(s => false),
   }
 
   // ---- Presence
@@ -291,9 +293,14 @@ module spaces {
     st' = { ...st, presence: setPresence(m, s, Ready) },
   }
 
+  // A reopen's resume, refused in a failed workspace, leaves its agents
+  // saved for `shoal resume`.
   action setupFails(m: str, s: str): bool = all {
     at(m, s) == Preparing(SettingUp),
-    st' = { ...st, presence: setPresence(m, s, Failed) },
+    st' = { ...st,
+      presence: setPresence(m, s, Failed),
+      resumeOnReady: st.resumeOnReady.set(s, false),
+    },
   }
 
   // `shoal setup` runs again from ready or failed, with nothing else
@@ -325,6 +332,7 @@ module spaces {
   def startRemoval(m: str, s: str, why: Removal): State = { ...st,
     presence: setPresence(m, s, Removing(at(m, s) == Failed)),
     removal: st.removal.set(s, why),
+    resumeOnReady: st.resumeOnReady.set(s, false),
   }
 
   // `shoal rm` takes a ready or failed space, or a workspace whose setup
@@ -434,29 +442,46 @@ module spaces {
 
   // `shoal restore` reopens a removed space below its parent while the
   // parent takes it, and else at the top level. The model leaves out
-  // scoped callers, whom a missing parent refuses.
-  action restore(m: str, s: str): bool = all {
+  // scoped callers, whom a missing parent refuses. Its agents resume
+  // unless `--no-resume`.
+  action restore(m: str, s: str, resume: bool): bool = all {
     at(m, s) == Removed,
     gone(s),
     st' = { ...st,
       presence: setPresence(m, s, Restoring),
       agentAt: st.agentAt.set(s, m),
+      resumeOnReady: st.resumeOnReady.set(s, resume),
       detached: st.detached.set(s, st.detached.get(s)
         or hasParent(s) and not(takesChildren(m, PARENT.get(s)))),
     },
   }
 
-  // The reopened space gets its threads back. A workspace is set up again;
-  // its agents resume unless `--no-resume`.
-  action restoreEnds(m: str, s: str, resume: bool): bool = all {
+  // The reopened space gets its threads back. A workspace is set up again
+  // before its agents resume.
+  action restoreEnds(m: str, s: str): bool = all {
     at(m, s) == Restoring,
     st' = { ...st,
       presence: setPresence(m, s, if (isChat(s)) Ready else Preparing(SettingUp)),
-      agent: if (resume and isSaved(agentOf(s))) setAgent(s, resumed(agentOf(s)))
-        else st.agent,
       waitingThread: st.waitingThread.set(s,
         st.waitingThread.get(s) or st.closedByRemoval.get(s)),
       closedByRemoval: st.closedByRemoval.set(s, false),
+    },
+  }
+
+  // Once the reopened space is ready, the restore or import resumes its
+  // saved agents as it chose: a restore of a saved agent needs a ready
+  // workspace (`insert` in queue/stopped.rs). An agent that slept before an
+  // import restores through the daemon, since its wrapper stayed behind.
+  pure def reopenResumed(a: Agent): Agent =
+    if (isAsleep(a)) RestoreQueued(ByDaemon) else if (isSaved(a)) resumed(a) else a
+
+  action reopenedResumes(m: str, s: str): bool = all {
+    st.resumeOnReady.get(s),
+    st.agentAt.get(s) == m,
+    at(m, s) == Ready,
+    st' = { ...st,
+      agent: setAgent(s, reopenResumed(agentOf(s))),
+      resumeOnReady: st.resumeOnReady.set(s, false),
     },
   }
 
@@ -507,6 +532,7 @@ module spaces {
     st' = { ...st,
       presence: setPresence(dst, s, Restoring),
       agent: setAgent(s, imported(agentOf(s), resume)),
+      resumeOnReady: st.resumeOnReady.set(s, resume),
       agentAt: st.agentAt.set(s, dst),
       work: st.work.set(s, Open),
       blocked: st.blocked.set(s, false),
@@ -676,17 +702,18 @@ module spaces {
     not(isMoving(p)),
   }
 
+  // A failed launch queues again wherever the space takes a resume; a
+  // saved agent's restore needs a ready workspace or a chat (`insert`).
   def mayResume(s: str): bool = and {
     resumable(home(s)),
-    isSaved(agentOf(s)) or agentOf(s) == LaunchFailed,
+    agentOf(s) == LaunchFailed or isSaved(agentOf(s)) and home(s) == Ready,
   }
 
   action userResumes(s: str): bool = all {
     mayResume(s),
     if (agentOf(s) == LaunchFailed) st' = { ...st, agent: setAgent(s, LaunchQueued) }
     else {
-      val withdrawn = if (isDone(st.work.get(s)) and takesCompletionAnywhere(s))
-        withdrawCompletion(s) else st
+      val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
       st' = { ...withdrawn, agent: setAgent(s, resumed(agentOf(s))) }
     },
   }
@@ -866,8 +893,9 @@ module spaces {
       removalStopsAgent(m, s),
       removalEnds(m, s),
       removalFails(m, s, flag),
-      restore(m, s),
-      restoreEnds(m, s, flag),
+      restore(m, s, flag),
+      restoreEnds(m, s),
+      reopenedResumes(m, s),
       moveStarts(s, m, d),
       moveStopsAgent(m, s),
       importArrives(s, m, d, flag),
@@ -1003,15 +1031,14 @@ module spaces {
       .then(userResumes("solo"))
       .expect(st.work.get("solo") == Done(false) and agentOf("solo") == LaunchQueued)
 
-  // A resume while an operation holds the workspace restores the agent and
-  // keeps the completion it cannot withdraw.
-  run resumeDuringAnOperationKeepsTheCompletionTest =
+  // A resume of a saved agent is refused while an operation holds the
+  // workspace, and the completion stays.
+  run resumeDuringAnOperationIsRefusedTest =
     init.then(soloRuns)
       .then(stopsFromOutside("solo", Protection))
       .then(done("solo", false))
       .then(reserve("m1", "solo"))
-      .then(userResumes("solo"))
-      .expect(st.work.get("solo") == Done(false) and agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(not(mayResume("solo")) and st.work.get("solo") == Done(false))
 
   // `done` cancels a restore the daemon queued, so the done work does not
   // start again.
@@ -1147,14 +1174,28 @@ module spaces {
       .then(remove("m1", "solo"))
       .then(removalStopsAgent("m1", "solo"))
       .then(removalEnds("m1", "solo"))
-      .then(restore("m1", "solo"))
-      .then(restoreEnds("m1", "solo", true))
+      .then(restore("m1", "solo", true))
+      .then(restoreEnds("m1", "solo"))
       .expect(and {
         st.work.get("solo") == Open,
         st.waitingThread.get("solo"),
         at("m1", "solo") == Preparing(SettingUp),
-        agentOf("solo") == RestoreQueued(ByDaemon),
+        agentOf("solo") == Stopped(SpaceRemoved),
       })
+      .then(setupEnds("m1", "solo"))
+      .then(reopenedResumes("m1", "solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // A reopen whose setup fails leaves its agents for `shoal resume`.
+  run failedSetupDropsTheReopensResumeTest =
+    init.then(soloRuns)
+      .then(remove("m1", "solo"))
+      .then(removalStopsAgent("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .then(restore("m1", "solo", true))
+      .then(restoreEnds("m1", "solo"))
+      .then(setupFails("m1", "solo"))
+      .expect(not(st.resumeOnReady.get("solo")) and agentOf("solo") == Stopped(SpaceRemoved))
 
   // A daemon crash fails the operation it left, while the agent's wrapper
   // may still run.
@@ -1180,8 +1221,9 @@ module spaces {
       .expect(not(mayImport("solo", "m1", "m2")))
       .then(moveStopsAgent("m1", "solo"))
       .then(importArrives("solo", "m1", "m2", true))
-      .then(restoreEnds("m2", "solo", true))
+      .then(restoreEnds("m2", "solo"))
       .then(setupEnds("m2", "solo"))
+      .then(reopenedResumes("m2", "solo"))
       .then(admit("solo"))
       .then(registers("solo"))
       .expect(isMoving(at("m1", "solo")) and agentOf("solo") == Idle
@@ -1195,6 +1237,9 @@ module spaces {
       .then(userStops("solo"))
       .then(moveStarts("solo", "m1", "m2"))
       .then(importArrives("solo", "m1", "m2", true))
+      .then(restoreEnds("m2", "solo"))
+      .then(setupEnds("m2", "solo"))
+      .then(reopenedResumes("m2", "solo"))
       .expect(agentOf("solo") == RestoreQueued(LastSession))
 
   // A move whose import took nothing restores the agents it stopped where
@@ -1222,7 +1267,7 @@ module spaces {
       .then(setupEnds("m1", "solo"))
       .then(moveStarts("solo", "m1", "m2"))
       .then(importArrives("solo", "m1", "m2", false))
-      .then(restoreEnds("m2", "solo", false))
+      .then(restoreEnds("m2", "solo"))
       .then(setupEnds("m2", "solo"))
       .then(remove("m2", "solo"))
       .then(removalEnds("m2", "solo"))
@@ -1260,11 +1305,11 @@ module spaces {
       .then(cascade("m1", "work"))
       .then(removalEnds("m1", "work"))
       .then(removalEnds("m1", "lead"))
-      .then(restore("m1", "work"))
-      .then(restoreEnds("m1", "work", false))
+      .then(restore("m1", "work", false))
+      .then(restoreEnds("m1", "work"))
       .then(setupEnds("m1", "work"))
-      .then(restore("m1", "lead"))
-      .then(restoreEnds("m1", "lead", false))
+      .then(restore("m1", "lead", false))
+      .then(restoreEnds("m1", "lead"))
       .then(done("lead", true))
       .then(cleanupDue("m1", "lead"))
       .expect(not(mayCascade("m1", "work")) and not(maySweepUnder("m1", "work"))
@@ -1297,7 +1342,11 @@ module spaces {
       .then(sleeps("solo", SleptIdle))
       .then(moveStarts("solo", "m1", "m2"))
       .then(importArrives("solo", "m1", "m2", false))
-      .then(restoreEnds("m2", "solo", false))
+      .then(restoreEnds("m2", "solo"))
       .then(setupEnds("m2", "solo"))
-      .expect(agentOf("solo") == Stopped(MovedAway) and not(mayWake("solo")))
+      .expect(and {
+        agentOf("solo") == Stopped(MovedAway),
+        not(mayWake("solo")),
+        not(st.resumeOnReady.get("solo")),
+      })
 }
