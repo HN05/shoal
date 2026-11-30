@@ -423,3 +423,24 @@ fn a_refused_answer_returns_to_its_question_or_else_stays_in_the_notice() {
     let unsent = model.screen().notices.last().unwrap().unsent.clone();
     assert_eq!(unsent.as_deref(), Some("Right"));
 }
+
+#[test]
+fn a_refused_message_to_a_removed_space_stays_in_the_notice() {
+    let target = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(target.clone())]);
+    model.update(Msg::SelectSpace(target.space.id.clone()));
+    model.update(Msg::EditComposer("hello".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let removed = Update::Removed(space(target).key());
+    model.update(Msg::Records {
+        source: Source::local(),
+        update: removed,
+        at: at(NOW),
+    });
+    let id = model.writes.pending().next().unwrap().id;
+    let reason = "the space is gone".to_owned();
+    model.update(Msg::WriteRefused { id, reason });
+    let unsent = model.screen().notices.last().unwrap().unsent.clone();
+    assert_eq!(unsent.as_deref(), Some("hello"));
+    assert!(model.ui.composers.is_empty());
+}

@@ -81,7 +81,10 @@ impl Model {
             }
             Write::Decide { .. } => "Decision not recorded",
             Write::Message { space, text } => {
-                self.ui.restore_composer(space, text);
+                match self.replica.space(&space) {
+                    Some(_) => self.ui.restore_composer(space, text),
+                    None => unsent = Some(text),
+                }
                 "Message not sent"
             }
             Write::Rename { .. } => "Rename refused",
