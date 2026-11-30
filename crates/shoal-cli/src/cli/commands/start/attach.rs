@@ -22,11 +22,11 @@ pub(in crate::cli::commands) async fn place<C: super::Starts>(
     settings: &Effective,
     options: &super::StartOptions,
 ) -> Result<i32> {
-    if super::shown::shown_elsewhere(&launch, options) {
-        return super::shown::start(ctx, launch).await;
-    }
     let agent = (launch.agent.clone()).or_else(|| settings.agent.default.clone());
     let started = (&launch, issue_linked);
+    if super::shown::shown_elsewhere(ctx, started, (agent.as_ref(), settings), options) {
+        return super::shown::start(ctx, launch).await;
+    }
     let attach = placement::attach(ctx, started, agent.as_ref(), settings, options);
     let placed = (attach, agent.as_ref());
     super::place_agent(ctx, (&mut launch, issue_linked), placed, settings, options)?;

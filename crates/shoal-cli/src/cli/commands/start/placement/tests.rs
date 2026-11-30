@@ -1,4 +1,5 @@
-use super::{StartOptions, attaches, needs_this_machine, starts_now, waits};
+use super::{StartOptions, attaches, needs_this_machine, starts_now, waited_for, waits};
+use crate::config::modes::ModeName;
 use shoal_protocol::launches::Launch;
 
 /// A launch whose agent is told `task`, or waits for the user without one.
@@ -82,4 +83,35 @@ fn a_start_placed_elsewhere_attaches_only_when_it_skips_that_machines_queue() {
     assert!(attaches(true, true));
     // One that stays here runs in the caller once the queue starts it.
     assert!(attaches(false, false));
+}
+
+/// Whether the user waits for a start in `mode`, told `task`, under the
+/// built-in settings.
+fn waited(mode: ModeName, task: &[&str], attended: bool, options: &StartOptions) -> bool {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let launch = Launch {
+        mode: Some(mode),
+        ..told(task)
+    };
+    waited_for(attended, (&launch, false), &settings, options)
+}
+
+#[test]
+fn the_user_waits_for_an_orchestrate_chat_on_no_task_only_when_attended() {
+    let options = StartOptions::default();
+    assert!(waited(ModeName::ORCHESTRATE, &[], true, &options));
+    assert!(!waited(ModeName::ORCHESTRATE, &[], false, &options));
+}
+
+#[test]
+fn a_task_leaves_a_start_in_the_background_unless_focused() {
+    let options = StartOptions::default();
+    assert!(!waited(ModeName::ORCHESTRATE, &["sort it"], true, &options));
+    let focus = StartOptions {
+        focus: true,
+        ..Default::default()
+    };
+    assert!(waited(ModeName::ORCHESTRATE, &["sort it"], false, &focus));
 }

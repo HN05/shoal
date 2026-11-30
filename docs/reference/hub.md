@@ -536,6 +536,11 @@ start the agent there at once. Once the workspace is prepared, they attach
 your terminal to the agent as `shoal attach` does. Without a terminal, they
 leave it running there.
 
+From your own terminal, a start you wait for starts and attaches the same
+way: one whose agent waits for your input, unless its mode's `focus` setting
+sends it to the background. So an orchestrate chat on no task opens in your
+terminal on another machine, as it opens focused here.
+
 `--fork` first carries the forked session's files there. That machine's agent
 tool looks for them under the repository's settings, so its agent starts from
 them. `--copy` and `--checkpoint` carry the copied files there, except ignored

@@ -568,7 +568,10 @@ fn a_start_on_a_terminal_below_another_machine_s_space_takes_that_space_s_reposi
     let mut command = machines.hub.command();
     command.current_dir(&machines.hub.repo);
     let args = ["start", "--machine", "laptop", "--parent", &there];
-    let rest = ["--mode", "chat", "--name", "talk", "--agent", "pi"];
+    // A task keeps the chat in the background there, so the terminal returns.
+    let rest = [
+        "--mode", "chat", "--name", "talk", "--agent", "pi", "--", "talk",
+    ];
     command.args([&args[..], &rest[..]].concat());
     let (started, transcript) = prompt::answer(&mut command, "", AnswerOptions::default());
     assert!(
@@ -730,6 +733,10 @@ fn a_start_on_a_terminal_below_another_machine_s_space_picks_among_its_machine_s
         "child",
         "--agent",
         "pi",
+        // A task keeps the agent in the background there, so the terminal
+        // returns.
+        "--",
+        "work",
     ];
     let (started, transcript, rows) = start_on_terminal(&machines, &args, "remote");
     assert!(

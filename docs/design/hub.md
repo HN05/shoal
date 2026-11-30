@@ -732,6 +732,11 @@ decides once, where the worktree goes. Each machine's own [queue](queue.md)
 and admission then decide when the agent starts. Placement never moves a space
 after it is created. Rebalancing running work is a [move](moves.md).
 
+A start that `--machine` sends elsewhere keeps the caller's
+[focus](terminals.md#focus) decision. When the user waits for its agent, as
+for one that skips the queue here, the caller attaches to the agent there. So
+a chat the user talks with opens in front of them on any machine.
+
 A start whose agent would run in the caller's terminal is placed too, since
 the terminal attaches to an agent on any machine of the hub. The machine it
 goes to starts the agent detached. Placement never lets a start skip that

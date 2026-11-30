@@ -1,9 +1,10 @@
 //! A start on another joined machine that this terminal shows, attaching to the
-//! agent through that machine: one `--machine` names with `--here` or
-//! `--focus`, or one whose agent would run here and skip the queue that the
-//! hub placed there.
-use crate::cli::context::CommandContext;
+//! agent through that machine: one `--machine` names with `--here`, or that
+//! the user waits for as `--focus` says, or one whose agent would run here and
+//! skip the queue that the hub placed there.
+use crate::cli::context::{CommandContext, Context};
 use crate::client::output::starts;
+use crate::config::Effective;
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::{Launched, Started};
@@ -11,8 +12,14 @@ use shoal_protocol::protocol::{Launched, Started};
 use super::StartOptions;
 use crate::cli::commands::{links, preparation, sessions};
 
-pub(in crate::cli::commands) fn shown_elsewhere(launch: &Launch, options: &StartOptions) -> bool {
-    launch.machine.is_some() && (options.here || options.focus)
+pub(in crate::cli::commands) fn shown_elsewhere(
+    ctx: &Context,
+    started: (&Launch, bool),
+    placed: (Option<&crate::agent::Agent>, &Effective),
+    options: &StartOptions,
+) -> bool {
+    started.0.machine.is_some()
+        && (options.here || super::placement::focuses_elsewhere(ctx, started, placed, options))
 }
 
 /// A scoped caller is refused, as `shoal attach` refuses it.

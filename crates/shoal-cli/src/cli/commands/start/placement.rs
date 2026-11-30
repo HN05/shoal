@@ -81,6 +81,36 @@ pub(in crate::cli::commands) fn in_caller(
     launch.now |= !crate::env::is_scoped() && now;
 }
 
+/// Whether a start on another machine attaches this terminal to its agent
+/// there: `--focus` asks, or the user waits for it as for one here. A caller
+/// the start leaves, and an agent that runs its own way, wait for nothing.
+pub(in crate::cli::commands) fn focuses_elsewhere(
+    ctx: &Context,
+    started: (&Launch, bool),
+    (agent, settings): (Option<&crate::agent::Agent>, &Effective),
+    options: &StartOptions,
+) -> bool {
+    let attended = !leaves_caller(ctx, false) && !own_way(agent, settings);
+    waited_for(attended, started, settings, options)
+}
+
+/// Whether the user waits for the agent of a start, which only an `attended`
+/// caller does without `--focus`.
+fn waited_for(
+    attended: bool,
+    (launch, issue_linked): (&Launch, bool),
+    settings: &Effective,
+    options: &StartOptions,
+) -> bool {
+    let waits_for_user = attended && waits(launch, issue_linked);
+    starts_now(
+        launch,
+        settings.focus(&mode(launch)),
+        options,
+        waits_for_user,
+    )
+}
+
 /// Whether the caller runs or attaches to the agent of a launch sent with
 /// `now`. On a machine the hub placed it on `elsewhere`, it does only for one
 /// that skips that machine's queue; one that queues is reported as a
