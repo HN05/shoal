@@ -266,7 +266,9 @@ The rewrite covers every repository on the hosts of the repository's remotes
 at the agent's launch. For a remote at `https://git.example.com/team/app`, a
 push to any `https://git.example.com/`, `ssh://git@git.example.com/` or
 `git@git.example.com:` URL goes to the helper, including one to a remote the
-agent added later. A remote given by a path covers only that path.
+agent added later. A remote given by a path covers only that path. A
+`pushInsteadOf` rewrite of your own on such a host still applies, after the
+helper.
 
 Git runs its usual checks and pre-push hook, then hands the push to the helper.
 The helper asks the daemon about each ref. A push that may go ahead goes to the

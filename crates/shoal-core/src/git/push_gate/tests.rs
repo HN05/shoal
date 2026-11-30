@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use super::*;
 
 #[test]
-fn rewrites_send_pushes_to_the_hosts_of_the_remotes_through_the_helper() {
+fn rewrites_send_pushes_to_the_remotes_and_their_hosts_through_the_helper() {
     let urls = crate::git::RemoteUrls {
         fetch: vec![
             "git@forge:o/r.git".into(),
@@ -11,6 +11,7 @@ fn rewrites_send_pushes_to_the_hosts_of_the_remotes_through_the_helper() {
             "/srv/mirror.git".into(),
         ],
         push: vec!["ssh://forge/o/r".into()],
+        push_rewrites: Vec::new(),
     };
     let pushes = |value: &str| {
         (
@@ -21,11 +22,13 @@ fn rewrites_send_pushes_to_the_hosts_of_the_remotes_through_the_helper() {
     assert_eq!(
         rewrites_of(&urls).unwrap(),
         [
+            pushes("git@forge:o/r.git"),
+            pushes("https://user@forge:3000/o/fork"),
+            pushes("/srv/mirror.git"),
             pushes("git@forge:"),
             pushes("https://forge/"),
             pushes("ssh://git@forge/"),
             pushes("https://user@forge:3000/"),
-            pushes("/srv/mirror.git"),
             (
                 "url.shoal::ssh://forge/o/r.insteadOf".to_owned(),
                 "ssh://forge/o/r".to_owned()
@@ -35,12 +38,47 @@ fn rewrites_send_pushes_to_the_hosts_of_the_remotes_through_the_helper() {
 }
 
 #[test]
+fn a_push_rewrite_on_a_gated_host_is_restated_through_the_helper_one_character_longer() {
+    let urls = crate::git::RemoteUrls {
+        fetch: vec!["https://forge/o/r".into()],
+        push: Vec::new(),
+        push_rewrites: vec![
+            ("git@forge:".into(), "https://forge/".into()),
+            ("git@other:".into(), "https://other/".into()),
+        ],
+    };
+    let rewrites = rewrites_of(&urls).unwrap();
+    let restated = |host: &str| {
+        let (base, prefix) = (
+            format!("url.shoal::git@{host}:"),
+            format!("https://{host}/"),
+        );
+        (rewrites.iter())
+            .filter(|(key, value)| key.starts_with(&base) && value.starts_with(&prefix))
+            .count()
+    };
+    // One for each printable ASCII character after the prefix.
+    assert_eq!((restated("forge"), restated("other")), (94, 0));
+    let slash = (
+        "url.shoal::git@forge:/.pushInsteadOf".to_owned(),
+        "https://forge//".to_owned(),
+    );
+    let letter = (
+        "url.shoal::git@forge:o.pushInsteadOf".to_owned(),
+        "https://forge/o".to_owned(),
+    );
+    assert!(rewrites.contains(&slash), "{rewrites:?}");
+    assert!(rewrites.contains(&letter), "{rewrites:?}");
+}
+
+#[test]
 fn a_push_url_that_starts_a_fetch_url_cannot_be_held() {
     // Git rewrites every URL that starts with an insteadOf value.
     for fetch in ["git@forge:o/r", "git@forge:o/r.git"] {
         let urls = crate::git::RemoteUrls {
             fetch: vec![fetch.into()],
             push: vec!["git@forge:o/r".into()],
+            push_rewrites: Vec::new(),
         };
         assert!(rewrites_of(&urls).is_err(), "{fetch}");
     }
@@ -123,5 +161,41 @@ async fn a_remote_added_after_the_rewrites_pushes_through_the_helper() {
     assert_eq!(
         pushed("elsewhere").await,
         ["https://other.test/team/app.git"]
+    );
+}
+
+#[tokio::test]
+async fn a_push_rewrite_of_the_users_own_still_pushes_through_the_helper() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = crate::test_support::repository(root.path(), "repo");
+    let git = |args: &[&str]| crate::test_support::git(&repo, args);
+    git(&["remote", "add", "origin", "https://forge.test/team/app.git"]);
+    git(&[
+        "config",
+        "url.git@forge.test:.pushInsteadOf",
+        "https://forge.test/",
+    ]);
+    let rewrites = rewrites(&repo).await.unwrap();
+    for (key, value) in &rewrites {
+        git(&["config", "--add", key, value]);
+    }
+    git(&[
+        "remote",
+        "add",
+        "fork",
+        "https://forge.test/someone/app.git",
+    ]);
+
+    let pushed = |remote: &'static str| {
+        let repo = repo.clone();
+        async move { crate::git::remote_push_urls(&repo, remote).await.unwrap() }
+    };
+    assert_eq!(
+        pushed("origin").await,
+        ["shoal::https://forge.test/team/app.git"]
+    );
+    assert_eq!(
+        pushed("fork").await,
+        ["shoal::git@forge.test:someone/app.git"]
     );
 }

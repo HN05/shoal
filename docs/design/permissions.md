@@ -316,11 +316,18 @@ Shoal holds plain `git push` by rewriting the agent's push URLs, through its
 Git environment, to a Shoal remote helper. The helper asks the daemon about
 each ref.
 
-The rewrite covers every repository on the host of each remote's URL, in that
+The rewrite covers each remote's URL and every repository on its host, in that
 URL's own form and in the HTTPS and SSH forms forges serve. The rewrites are
 fixed at launch, so they cannot follow remotes. A remote added later, by Shoal
 for a fork or by hand, thus reaches the helper too, and a push to it waits for
 the same approval. A remote given by a path covers only that path.
+
+Git takes the longest matching prefix, and of equally long ones the first
+configured, which is the user's own. A push rewrite the user configured on such
+a host would thus win over the host's rewrite. Shoal restates it through the
+helper with every printable character appended, which makes each restatement
+longer, so those pushes reach the helper too and then go where the user's
+rewrite sends them.
 
 Shoal chose the rewrite over a pre-push hook for two reasons. `--no-verify`
 skips hooks, and a Shoal hook would replace the repository's own. Like scope,

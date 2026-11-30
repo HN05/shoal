@@ -38,13 +38,15 @@ pub async fn remote_names(repo: &Path) -> Result<Vec<String>> {
 }
 
 /// The URLs the repository's remotes name, as configured, before any
-/// rewriting.
+/// rewriting, and the push rewrites its configuration sets.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct RemoteUrls {
     /// Each `remote.<name>.url`, which pushes use unless a push URL is set.
     pub(crate) fetch: Vec<String>,
     /// Each `remote.<name>.pushurl`.
     pub(crate) push: Vec<String>,
+    /// Each `url.<base>.pushInsteadOf` as `(base, prefix)`.
+    pub(crate) push_rewrites: Vec<(String, String)>,
 }
 
 impl RemoteUrls {
@@ -59,6 +61,13 @@ impl RemoteUrls {
             list.push(value.to_owned());
         }
     }
+
+    /// Add the value of `url.<base>.<variable>` when it is a push rewrite.
+    fn add_rewrite(&mut self, base: &str, variable: &str, prefix: &str) {
+        if variable.eq_ignore_ascii_case("pushInsteadOf") && !prefix.is_empty() {
+            (self.push_rewrites).push((base.to_owned(), prefix.to_owned()));
+        }
+    }
 }
 
 pub(crate) async fn remote_urls(repo: &Path) -> Result<RemoteUrls> {
@@ -71,6 +80,19 @@ pub(crate) async fn remote_urls(repo: &Path) -> Result<RemoteUrls> {
                 for value in section.values(variable) {
                     urls.add(variable, &value.to_string());
                 }
+            }
+        }
+        for section in config
+            .plumbing()
+            .sections_by_name("url")
+            .into_iter()
+            .flatten()
+        {
+            let Some(base) = section.header().subsection_name() else {
+                continue;
+            };
+            for value in section.values("pushInsteadOf") {
+                urls.add_rewrite(&base.to_string(), "pushInsteadOf", &value.to_string());
             }
         }
         Ok(urls)
@@ -90,6 +112,12 @@ async fn remote_urls_from_git(repo: &Path) -> Result<RemoteUrls> {
             .and_then(|rest| rest.rsplit_once('.'))
         {
             urls.add(variable, value);
+        }
+        if let Some((base, variable)) = key
+            .strip_prefix("url.")
+            .and_then(|rest| rest.rsplit_once('.'))
+        {
+            urls.add_rewrite(base, variable, value);
         }
     }
     Ok(urls)

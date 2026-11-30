@@ -53,10 +53,20 @@ async fn remote_reads(create: Create) {
         Some("git@host.test:team/app.git")
     );
     assert_eq!(url("bare").await.as_deref(), Some("bare"));
+    git(
+        &repo,
+        &[
+            "config",
+            "url.git@Host.test:.pushInsteadOf",
+            "https://host.test/",
+        ],
+    );
     let urls = remote_urls(&repo).await.unwrap();
     let configured = ["https://example.com/a/b", "git@host.test:team/app.git"];
     assert_eq!(urls.fetch, configured);
     assert_eq!(urls.push, ["https://push.test/bare"]);
+    let rewrite = ("git@Host.test:".to_owned(), "https://host.test/".to_owned());
+    assert_eq!(urls.push_rewrites, [rewrite]);
 
     assert_eq!(push_remote(&repo, &"topic".into()).await.unwrap(), "origin");
     git(&repo, &["config", "remote.pushDefault", "fork"]);

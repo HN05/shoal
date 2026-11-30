@@ -9,7 +9,10 @@ use shoal_refs::CommitId;
 use tokio::process::Command;
 
 /// The transport the rewritten URLs name: Git runs `git-remote-shoal` for
-/// a URL that starts with `shoal::`.
+/// a URL that starts with it.
+const TRANSPORT: &str = "shoal::";
+
+/// The section of the settings that rewrite URLs to [`TRANSPORT`].
 const PREFIX: &str = "url.shoal::";
 
 /// The Git settings that send pushes to the hosts of the remotes of the
@@ -19,11 +22,12 @@ pub async fn rewrites(worktree: &Path) -> Result<Vec<(String, String)>> {
 }
 
 /// Settings that send pushes to `urls` through the helper. A remote's URL
-/// is rewritten for pushes only, by its host, so a push to another
-/// repository there, such as a remote added later, reaches the helper too.
-/// An explicit push URL ignores push rewrites, so it is rewritten for every
-/// use, which Git applies to every URL that starts with it. That fails for
-/// a fetch URL: the helper only pushes, so the agent does not start.
+/// is rewritten for pushes only, both whole and by its host, so a push to
+/// another repository there, such as a remote added later, reaches the
+/// helper too. An explicit push URL ignores push rewrites, so it is
+/// rewritten for every use, which Git applies to every URL that starts with
+/// it. That fails for a fetch URL: the helper only pushes, so the agent does
+/// not start.
 fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<(String, String)>> {
     for url in &urls.push {
         if let Some(fetch) = urls
@@ -36,20 +40,51 @@ fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<(String, String)>> {
             );
         }
     }
-    let mut hosts: Vec<String> = Vec::new();
-    for prefix in urls.fetch.iter().flat_map(|url| host_prefixes(url)) {
-        if !hosts.contains(&prefix) {
-            hosts.push(prefix);
+    let hosts: Vec<String> = urls
+        .fetch
+        .iter()
+        .flat_map(|url| host_prefixes(url))
+        .collect();
+    let mut gated: Vec<(String, String)> = Vec::new();
+    let mut gate = |base: String, prefix: String| {
+        if !gated.iter().any(|(_, known)| *known == prefix) {
+            gated.push((base, prefix));
         }
+    };
+    for prefix in urls.fetch.iter().chain(&hosts) {
+        gate(prefix.clone(), prefix.clone());
     }
-    let fetched = hosts
-        .into_iter()
-        .map(|prefix| (format!("{PREFIX}{prefix}.pushInsteadOf"), prefix));
+    for (base, prefix) in competing_rewrites(&urls.push_rewrites, &hosts) {
+        gate(base, prefix);
+    }
+    let fetched =
+        (gated.into_iter()).map(|(base, prefix)| (format!("{PREFIX}{base}.pushInsteadOf"), prefix));
     let pushed = urls
         .push
         .iter()
         .map(|url| (format!("{PREFIX}{url}.insteadOf"), url.clone()));
     Ok(fetched.chain(pushed).collect())
+}
+
+/// The configured push rewrites, as `(base, prefix)`, that Git would choose
+/// over a host's rewrite for URLs on one of `hosts`, each restated through
+/// the helper. Git takes the longest prefix a URL starts with, and the
+/// first configured of equally long ones, which the configuration's own
+/// are. Each prefix one character longer, for every printable ASCII
+/// character, is longer than the configured one, so every URL longer than
+/// it pushes through the helper to where the configured rewrite sends it.
+fn competing_rewrites(rewrites: &[(String, String)], hosts: &[String]) -> Vec<(String, String)> {
+    let competing = (rewrites.iter()).filter(|(base, prefix)| {
+        !base.starts_with(TRANSPORT) && hosts.iter().any(|host| prefix.starts_with(host.as_str()))
+    });
+    competing
+        .flat_map(|(base, prefix)| {
+            (b'!'..=b'~').map(move |next| {
+                let next = char::from(next);
+                (format!("{base}{next}"), format!("{prefix}{next}"))
+            })
+        })
+        .collect()
 }
 
 /// What the URL of every repository on the host of `url` starts with: its
