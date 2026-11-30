@@ -1,5 +1,6 @@
 //! Taking a dark machine's spaces with work over once it has stayed away.
 use rusqlite::Connection;
+use shoal_daemon_base::slow_record;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -145,7 +146,8 @@ impl Hub {
             if !self.is_hub(&**daemon) {
                 continue;
             }
-            if let Err(error) = self.take_over_dark_machines(daemon, UnixTime::now()).await {
+            let taken = self.take_over_dark_machines(daemon, UnixTime::now());
+            if let Err(error) = slow_record::pass("hub dark machines", taken).await {
                 log!("hub: could not look for dark machines' spaces: {error:#}");
             }
         }

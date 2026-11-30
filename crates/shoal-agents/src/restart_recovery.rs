@@ -4,6 +4,7 @@
 //! for the agent. Survivors and incomplete evidence keep the execution, which
 //! is checked again.
 use crate::execution::recovery::RecordExt;
+use shoal_daemon_base::slow_record;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_store::Write;
 use std::{collections::HashSet, sync::Arc, time::Duration};
@@ -136,7 +137,8 @@ async fn reconcile_until_done(agents: &Agents, daemon: &dyn Daemon) -> Pending {
     loop {
         let result = {
             let _operation = agents.gates.operation().await;
-            agents.reconcile_interrupted_agents(daemon).await
+            let reconciled = agents.reconcile_interrupted_agents(daemon);
+            slow_record::pass("restart reconciliation", reconciled).await
         };
         match result {
             Ok(pending) => return pending,

@@ -1,6 +1,7 @@
 //! Read whether the user walked away from this machine, while the
 //! `keep_awake` in effect admits nothing new then or walking away puts it at
 //! risk, as `docs/design/hub.md` describes.
+use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use shoal_power::presence::{Platform, away, connect};
@@ -22,11 +23,14 @@ pub(super) async fn run(manager: Arc<Manager>) {
 async fn follow(manager: &Manager, mut platform: impl Platform) {
     let mut failure = None;
     loop {
-        let acts = manager.agents.keep_awake().stops_when_away();
-        let risks = manager.hub.reads_walking_away();
-        let away = (acts || risks) && walked_away(&mut platform, &mut failure).await;
-        manager.hub.walked_away(risks && away);
-        manager.agents.user_away(manager, acts && away).await;
+        let read = async {
+            let acts = manager.agents.keep_awake().stops_when_away();
+            let risks = manager.hub.reads_walking_away();
+            let away = (acts || risks) && walked_away(&mut platform, &mut failure).await;
+            manager.hub.walked_away(risks && away);
+            manager.agents.user_away(manager, acts && away).await;
+        };
+        slow_record::pass("walked away", read).await;
         tokio::time::sleep(INTERVAL).await;
     }
 }

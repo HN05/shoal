@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use crate::daemon::Records;
 use crate::forge::items::reference::ItemRef;
 use crate::model::Space;
+use shoal_daemon_base::slow_record::{self, Unit};
 use shoal_ids::space_ids::SpaceId;
 use std::{
     collections::{HashMap, HashSet},
@@ -102,7 +103,9 @@ pub async fn run(daemon: Arc<dyn Daemon>) {
             schedule.request(id, now);
         }
         for id in schedule.take_due(now) {
-            if let Err(error) = daemon.spaces().publish_progress(&*daemon, &id).await {
+            let unit = Unit::pass("progress sections").acting_for(Some(id.clone()));
+            let published = daemon.spaces().publish_progress(&*daemon, &id);
+            if let Err(error) = slow_record::timed(unit, &None, published).await {
                 log!("progress sections of space {id}: {error:#}");
             }
         }

@@ -1,6 +1,7 @@
 //! Holding the operating system's sleep inhibitor, or a lock of its lid
 //! switch alone, as the `keep_awake` in effect asks. `docs/design/power.md`
 //! says why the inhibitor lasts only as long as a pipe the daemon holds open.
+use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -39,15 +40,21 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     agents.applied(None);
     loop {
         let config = agents.config.current();
-        let caffeinated = caffeine.current(&agents).await;
-        let level = caffeine::in_effect(config.machine.keep_awake, caffeinated);
-        let wants = wants(level, *presence.borrow_and_update());
-        if let Some(wanted) = wanted(&agents, &*daemon, wants).await {
+        let applied = async {
+            let caffeinated = caffeine.current(&agents).await;
+            let level = caffeine::in_effect(config.machine.keep_awake, caffeinated);
+            let wants = wants(level, *presence.borrow_and_update());
+            let Some(wanted) = wanted(&agents, &*daemon, wants).await else {
+                return (hold, caffeinated);
+            };
             let asleep = *machine_sleep.borrow_and_update();
             let inhibitor = inhibitor::platform;
-            hold = update(&*daemon, hold, (wanted, asleep), &config, inhibitor).await;
+            let hold = update(&*daemon, hold, (wanted, asleep), &config, inhibitor).await;
             agents.applied(caffeinated);
-        }
+            (hold, caffeinated)
+        };
+        let caffeinated;
+        (hold, caffeinated) = slow_record::pass("keep awake", applied).await;
         let ended = tokio::select! {
             _ = changed.changed() => None,
             _ = reloaded.changed() => None,

@@ -1,6 +1,7 @@
 //! The watchers that close places with their workspaces, as each records
 //! itself, and another watcher for each one whose process is gone, so a
 //! killed watcher costs its place no close.
+use shoal_daemon_base::slow_record;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -86,9 +87,9 @@ pub async fn run(agents: Arc<Agents>) {
         return;
     }
     loop {
-        let restarted = agents
-            .restart_missing_watchers(|workspace, watch| start(&agents.paths, workspace, watch))
-            .await;
+        let restarting = agents
+            .restart_missing_watchers(|workspace, watch| start(&agents.paths, workspace, watch));
+        let restarted = slow_record::pass("place watchers", restarting).await;
         if let Err(error) = restarted {
             log!("read the place watchers: {error:#}");
         }

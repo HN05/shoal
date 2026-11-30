@@ -1,6 +1,7 @@
 //! The CI jobs a machine's sleep or shutdown cut off, which the hub keeps
 //! and reruns in its place.
 use rusqlite::Connection;
+use shoal_daemon_base::slow_record;
 use shoal_store::Write;
 use std::time::Duration;
 
@@ -96,7 +97,8 @@ impl Hub {
             if !self.is_hub(daemon) {
                 continue;
             }
-            if let Err(error) = self.rerun_cut_off_jobs(daemon, UnixTime::now()).await {
+            let rerun = self.rerun_cut_off_jobs(daemon, UnixTime::now());
+            if let Err(error) = slow_record::pass("hub job reruns", rerun).await {
                 log!("hub: could not rerun the CI jobs machines cut off: {error:#}");
             }
         }

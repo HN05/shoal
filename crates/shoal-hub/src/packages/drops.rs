@@ -1,6 +1,7 @@
 //! The hub's alert once a machine whose spaces had something to do stays
 //! unreachable.
 use rusqlite::Connection;
+use shoal_daemon_base::slow_record;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -49,7 +50,8 @@ impl Hub {
             if !self.is_hub(daemon) {
                 continue;
             }
-            if let Err(error) = self.alert_drops(daemon, UnixTime::now()).await {
+            let alerted = self.alert_drops(daemon, UnixTime::now());
+            if let Err(error) = slow_record::pass("hub drops", alerted).await {
                 log!("hub: could not look for machines that dropped: {error:#}");
             }
         }

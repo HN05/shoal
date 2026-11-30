@@ -1,6 +1,7 @@
 //! Keeping each repository's seed at its default branch's tip. A seed
 //! failure never fails the operation that met it: a workspace without a
 //! seed still builds, only from scratch.
+use shoal_daemon_base::slow_record;
 use std::{collections::BTreeMap, ffi::OsString, sync::Arc, time::Duration};
 
 use anyhow::{Result, bail, ensure};
@@ -88,7 +89,7 @@ impl Plan {
 
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     loop {
-        repositories.refresh_seeds(&*daemon).await;
+        slow_record::pass("seed builds", repositories.refresh_seeds(&*daemon)).await;
         tokio::time::sleep(REFRESH_INTERVAL).await;
     }
 }
@@ -98,7 +99,7 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
 /// [`REFRESH_INTERVAL`] after a failure or a daemon restart.
 pub async fn run_spares(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     loop {
-        repositories.refill_spares(&*daemon).await;
+        slow_record::pass("seed spares", repositories.refill_spares(&*daemon)).await;
         tokio::select! {
             _ = tokio::time::sleep(REFRESH_INTERVAL) => {}
             _ = repositories.seeds.spare_wanted() => {}

@@ -1,4 +1,6 @@
 //! The HTTP server `[machine.webhooks] listen` sets up for webhook triggers.
+use shoal_daemon_base::slow_record::{self, Unit};
+use shoal_protocol::slow_units::UnitKind;
 use std::{convert::Infallible, net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -131,7 +133,11 @@ async fn serve(
     let service = service_fn(move |request| {
         let (runner, daemon) = (runner.clone(), daemon.clone());
         let deliveries = deliveries.clone();
-        async move { Ok::<_, Infallible>(respond(&runner, &daemon, deliveries, request).await) }
+        async move {
+            let responded = respond(&runner, &daemon, deliveries, request);
+            let unit = Unit::new(UnitKind::Request, "webhook");
+            Ok::<_, Infallible>(slow_record::timed(unit, &None, responded).await)
+        }
     });
     let _ = http1::Builder::new()
         .timer(TokioTimer::new())

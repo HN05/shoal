@@ -78,7 +78,7 @@ async fn claim_admitted_jobs(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> 
         let operation = runner.gates.owned_operation().await;
         tokio::spawn(async move {
             let _operation = operation;
-            runner.claim_job(&*daemon, &entry).await;
+            slow_record::pass("job claim", runner.claim_job(&*daemon, &entry)).await;
             runner.jobs.end_claim(&entry.id);
             daemon.queue().wake_admission();
         });

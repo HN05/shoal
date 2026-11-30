@@ -1,6 +1,7 @@
 //! Each machine's availability, which the hub works out and tells the
 //! machine.
 use rusqlite::Connection;
+use shoal_daemon_base::slow_record;
 use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
@@ -142,10 +143,13 @@ impl Hub {
             if !self.is_hub(daemon) {
                 continue;
             }
-            if let Err(error) = self.mark_presence().await {
-                log!("hub: could not record which machines are there: {error:#}");
-            }
-            self.tell_changed_availability().await;
+            let marked = async {
+                if let Err(error) = self.mark_presence().await {
+                    log!("hub: could not record which machines are there: {error:#}");
+                }
+                self.tell_changed_availability().await;
+            };
+            slow_record::pass("hub presence", marked).await;
         }
     }
 
