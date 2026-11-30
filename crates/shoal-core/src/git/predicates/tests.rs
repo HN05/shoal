@@ -45,6 +45,22 @@ async fn predicates_distinguish_answers_errors_and_spawn_failure() {
 }
 
 #[tokio::test]
+async fn a_history_contains_its_ancestors_and_no_commit_the_repository_lacks() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = test_support::repository(root.path(), "repo");
+    let parent = CommitId::from(test_support::git(&repo, &["rev-parse", "HEAD"]).trim());
+    std::fs::write(repo.join("tracked"), "child").unwrap();
+    test_support::commit(&repo, "tracked");
+    let child = CommitId::from(test_support::git(&repo, &["rev-parse", "HEAD"]).trim());
+    let missing = CommitId::from("0123456789abcdef0123456789abcdef01234567");
+    assert!(contains(&repo, &child, &parent).await.unwrap());
+    assert!(contains(&repo, &child, &child).await.unwrap());
+    assert!(!contains(&repo, &parent, &child).await.unwrap());
+    assert!(!contains(&repo, &child, &missing).await.unwrap());
+    assert!(!contains(&repo, &missing, &parent).await.unwrap());
+}
+
+#[tokio::test]
 async fn real_git_checks_history_and_exact_refs() {
     let root = tempfile::tempdir().unwrap();
     let repo = test_support::repository(root.path(), "repo");

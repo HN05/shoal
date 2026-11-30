@@ -408,6 +408,18 @@ repository runs. Registering an execution prepares the directories in the
 transaction that records it. So emptying under the store's write lock cannot
 race a start.
 
+## Superseded CI
+
+Several merges in a row each start the default branch's CI, and only the
+newest head's result says whether the branch is broken. Decision: under
+`[ci] cancel_superseded`, each background sync that succeeds lists the default
+branch's runs and cancels the unfinished ones on older commits of each
+workflow with a run on the tip. The sync is where the daemon learns of a new
+tip, and its next pass catches a run that started after the last one. The
+checkout's history decides which commits are older, so a run on a commit
+pushed after the fetch stays. A forge that cannot cancel runs is logged and
+left alone.
+
 ## The crate's boundary
 
 The `Repositories` service registers repositories and looks them up. It also:
@@ -415,7 +427,8 @@ The `Repositories` service registers repositories and looks them up. It also:
 - prepares the `root_dir` that holds them, and moves their directories into a
   new root,
 - resolves the config layers of repositories and their spaces,
-- keeps each checkout's default branch in sync,
+- keeps each checkout's default branch in sync, and cancels the CI its new
+  tip superseded,
 - builds the seeds and starts new workspaces from their snapshots,
 - empties the shared caches,
 - removes repositories and sweeps finished contributions.

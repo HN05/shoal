@@ -168,6 +168,16 @@ The daemon of the workspace assigned the PR, or that opened it, cancels as the
 user and records the runs it cancelled in the space's log as
 `CI cancelled on conflict`. A PR that no workspace owns keeps its runs.
 
+With [`[ci] cancel_superseded`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
+on, each sync of the default branch cancels its waiting and running runs on
+older commits of each workflow that has a run on its new tip. Only the newest
+head's result says whether the default branch is broken. A run on a commit the
+checkout has not fetched may be newer, so it stays. Every daemon of the
+repository may cancel, since a repeated cancel changes nothing. Without the
+option, those runs queue like any other. A space that follows its merge's runs
+then follows a later run that contains the merge, as
+[merge runs](links.md#merge-runs) says.
+
 A forge that cannot cancel runs, such as Bitbucket, keeps them, and the daemon
 logs the skipped cancel.
 

@@ -2,6 +2,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use shoal_refs::CommitId;
 use tokio::process::Command;
 
 use super::{
@@ -24,6 +25,24 @@ pub async fn is_ancestor(
     let mut command = command(repo);
     command.args(["merge-base", "--is-ancestor", ancestor, descendant]);
     predicate(command, 1, None).await
+}
+
+/// Whether the history of `descendant` holds `ancestor`, the commit itself
+/// included; false while the repository lacks either, as it does before a
+/// fetch brings a commit another machine pushed.
+pub async fn contains(repo: &Path, descendant: &CommitId, ancestor: &CommitId) -> Result<bool> {
+    for commit in [descendant, ancestor] {
+        if !has_commit(repo, commit.as_str()).await? {
+            return Ok(false);
+        }
+    }
+    is_ancestor(
+        repo,
+        ancestor.as_str(),
+        descendant.as_str(),
+        super::isolated_command,
+    )
+    .await
 }
 
 /// Whether `one` and `other` share any history, so a merge of them has a

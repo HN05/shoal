@@ -23,7 +23,7 @@ pub mod merge_into;
 mod merge_methods;
 mod merge_tree;
 pub(crate) mod predicates;
-pub use predicates::{has_commit, is_ancestor, ref_exists};
+pub use predicates::{contains, has_commit, is_ancestor, ref_exists};
 pub mod push_gate;
 pub(crate) mod queries;
 pub(crate) use queries::{HeadState, config_value, git_path, head_state, is_bare_with_work_tree};

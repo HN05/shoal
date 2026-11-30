@@ -31,6 +31,7 @@ use shoal_protocol::{
 use crate::{Repositories, daemon::Daemon};
 
 mod health;
+mod superseded;
 #[cfg(test)]
 mod tests;
 
@@ -267,11 +268,17 @@ impl Repositories {
     }
 
     /// A scheduled or requested sync: logged when it fails, and told to the
-    /// user once it has failed long enough.
+    /// user once it has failed long enough. One that succeeds cancels the
+    /// CI its default branch's tip superseded.
     async fn sync_in_background(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) {
         let _operation = self.gates.background_pass().await;
-        if let Some(error) = self.sync(daemon, repository_id).await.error() {
-            log!("sync of repository {repository_id}: {error:#}");
+        match self.sync(daemon, repository_id).await {
+            Synced::Fetched(Ok(synced)) => self.cancel_superseded_runs(&synced).await,
+            failed => {
+                if let Some(error) = failed.error() {
+                    log!("sync of repository {repository_id}: {error:#}");
+                }
+            }
         }
         self.notify_failing_syncs(daemon).await;
     }
