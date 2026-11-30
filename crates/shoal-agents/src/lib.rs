@@ -33,6 +33,7 @@ pub mod idle_wakes;
 pub mod keep_awake;
 pub mod lease_holders;
 pub mod lost_reports;
+pub mod machine_sleep;
 pub mod messages;
 pub mod oom_kills;
 #[cfg(target_os = "linux")]
@@ -108,6 +109,8 @@ pub struct Agents {
     caffeine: caffeine::Caffeinated,
     /// The caffeine the keep-awake loop last applied.
     applied: keep_awake::Applied,
+    /// Whether the machine goes to sleep.
+    machine_sleep: machine_sleep::MachineSleep,
     /// When agents protection stopped may start again.
     overload_recovery: overload_recovery::OverloadRecovery,
     /// Held while an agent is admitted to a workspace, until it is tracked,
@@ -163,6 +166,7 @@ impl Agents {
             presences: Default::default(),
             caffeine: Default::default(),
             applied: Default::default(),
+            machine_sleep: Default::default(),
             overload_recovery: Default::default(),
             agent_admissions: Default::default(),
             proxy_retries: Default::default(),

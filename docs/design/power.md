@@ -50,6 +50,13 @@ The daemon holds the platform's sleep inhibitor as a child process. That
 process lasts only as long as a pipe that only the daemon holds open. So the
 inhibitor never outlives a daemon that crashes or is killed.
 
+### No lock starts during a sleep
+
+Once logind announces a sleep, it refuses a new blocking lock, and its
+refusal would only raise an alert. So from the announcement until the wake,
+the daemon starts no inhibitor. One it already holds stays, as under `on`.
+A hand-over before the sleep relies on the sleep delay lock alone.
+
 ### A failed inhibitor waits
 
 A failed inhibitor raises an alert and waits instead of retrying in a loop.

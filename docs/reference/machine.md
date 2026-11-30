@@ -79,6 +79,9 @@ The inhibitor ends with the daemon. When it cannot start or ends on its own,
 such as when polkit refuses the lock, the daemon records a `keep_awake_failed`
 alert. It tries again only once no agent has work or the config reloads.
 
+Once the platform announces a sleep, the daemon starts no inhibitor until the
+machine wakes. An inhibitor it already holds stays.
+
 ## Finishing turns
 
 Once the user walks away under `finish`, the machine admits no new work. The

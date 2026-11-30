@@ -27,13 +27,14 @@ const SETTLE: Duration = Duration::from_millis(500);
 mod hold;
 mod inhibitor;
 
-use hold::{Hold, failed, update};
+use hold::{Hold, lost, update};
 use inhibitor::INHIBITOR;
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     let mut changed = agents.store.watch_changes();
     let mut reloaded = agents.config.watch();
     let mut presence = agents.presence();
+    let mut machine_sleep = agents.machine_sleep();
     let mut caffeine = caffeine::Following::new(&agents);
     let mut hold = Hold::Released;
     // From here a caffeinate request waits for a pass to apply it.
@@ -44,19 +45,22 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         let level = caffeine::in_effect(config.machine.keep_awake, caffeinated);
         let held_for = held_for(level, *presence.borrow_and_update());
         if let Some(wanted) = wanted(&agents, held_for).await {
-            hold = update(&*daemon, hold, wanted, &config, INHIBITOR).await;
+            let asleep = *machine_sleep.borrow_and_update();
+            hold = update(&*daemon, hold, (wanted, asleep), &config, INHIBITOR).await;
             agents.applied(caffeinated);
         }
         let ended = tokio::select! {
             _ = changed.changed() => None,
             _ = reloaded.changed() => None,
             _ = presence.changed() => None,
+            _ = machine_sleep.changed() => None,
             () = caffeine.changed(caffeinated) => None,
             error = hold.ended() => Some(error),
             () = tokio::time::sleep(SWEEP_INTERVAL) => None,
         };
         if let Some(error) = ended {
-            hold = failed(&*daemon, error, config).await;
+            let asleep = *machine_sleep.borrow();
+            hold = lost(&*daemon, error, config, asleep).await;
         }
         tokio::time::sleep(SETTLE).await;
         changed.borrow_and_update();

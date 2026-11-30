@@ -27,14 +27,17 @@ impl Hold {
     }
 }
 
+/// Change `hold` to what is `wanted`, starting nothing while the machine goes
+/// to sleep, since the platform refuses a blocking lock then.
 pub(super) async fn update(
     daemon: &dyn Daemon,
     hold: Hold,
-    wanted: bool,
+    (wanted, asleep): (bool, bool),
     config: &Arc<Config>,
     inhibitor: &[&str],
 ) -> Hold {
     match (hold, wanted) {
+        (hold @ (Hold::Released | Hold::Failed(_)), true) if asleep => hold,
         (Hold::Failed(failed), true) if Arc::ptr_eq(&failed, config) => Hold::Failed(failed),
         (Hold::Released | Hold::Failed(_), true) => match Inhibitor::start(inhibitor) {
             Ok(inhibitor) => Hold::Held(Box::new(inhibitor)),
@@ -49,7 +52,23 @@ pub(super) async fn update(
     }
 }
 
-pub(super) async fn failed(daemon: &dyn Daemon, error: anyhow::Error, config: Arc<Config>) -> Hold {
+/// The hold once its inhibitor ended on its own with `error`: failed under
+/// `config`, or released while the machine goes to sleep, which may have
+/// ended it, so that it starts again once the machine woke.
+pub(super) async fn lost(
+    daemon: &dyn Daemon,
+    error: anyhow::Error,
+    config: Arc<Config>,
+    asleep: bool,
+) -> Hold {
+    if asleep {
+        log!("keep awake: as the machine goes to sleep: {error:#}");
+        return Hold::Released;
+    }
+    failed(daemon, error, config).await
+}
+
+async fn failed(daemon: &dyn Daemon, error: anyhow::Error, config: Arc<Config>) -> Hold {
     let message = format!("Shoal could not keep this machine awake: {error:#}");
     log!("keep awake: {error:#}");
     daemon
