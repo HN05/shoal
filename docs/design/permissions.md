@@ -324,10 +324,10 @@ the same approval. A remote given by a path covers only that path.
 
 Git takes the longest matching prefix, and of equally long ones the first
 configured, which is the user's own. A push rewrite the user configured on such
-a host would thus win over the host's rewrite. Shoal restates it through the
-helper with every printable character appended, which makes each restatement
-longer, so those pushes reach the helper too and then go where the user's
-rewrite sends them.
+a host would thus win over the host's rewrite. Shoal gates that rewrite's
+prefix with every printable character appended, which is longer, so those
+pushes reach the helper with their URL unchanged. The user's rewrite applies
+once, when the helper pushes, so the push goes where it would without Shoal.
 
 Two pushes to a remote added later stay out of the rewrite's reach. Git
 rewrites a remote with its own push URL only through `insteadOf`, which would

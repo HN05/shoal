@@ -38,36 +38,30 @@ fn rewrites_send_pushes_to_the_remotes_and_their_hosts_through_the_helper() {
 }
 
 #[test]
-fn a_push_rewrite_on_a_gated_host_is_restated_through_the_helper_one_character_longer() {
+fn a_push_rewrite_on_a_gated_host_is_outdone_one_character_longer() {
     let urls = crate::git::RemoteUrls {
         fetch: vec!["https://forge/o/r".into()],
         push: Vec::new(),
         push_rewrites: vec![
-            ("git@forge:".into(), "https://forge/".into()),
+            ("git@forge:".into(), "https://forge/team/".into()),
             ("git@other:".into(), "https://other/".into()),
         ],
     };
     let rewrites = rewrites_of(&urls).unwrap();
-    let restated = |host: &str| {
-        let (base, prefix) = (
-            format!("url.shoal::git@{host}:"),
-            format!("https://{host}/"),
-        );
+    let outdone = |prefix: &str| {
         (rewrites.iter())
-            .filter(|(key, value)| key.starts_with(&base) && value.starts_with(&prefix))
+            .filter(|(_, value)| value.len() == prefix.len() + 1 && value.starts_with(prefix))
             .count()
     };
     // One for each printable ASCII character after the prefix.
-    assert_eq!((restated("forge"), restated("other")), (94, 0));
-    let slash = (
-        "url.shoal::git@forge:/.pushInsteadOf".to_owned(),
-        "https://forge//".to_owned(),
+    assert_eq!(
+        (outdone("https://forge/team/"), outdone("https://other/")),
+        (94, 0)
     );
     let letter = (
-        "url.shoal::git@forge:o.pushInsteadOf".to_owned(),
-        "https://forge/o".to_owned(),
+        "url.shoal::https://forge/team/x.pushInsteadOf".to_owned(),
+        "https://forge/team/x".to_owned(),
     );
-    assert!(rewrites.contains(&slash), "{rewrites:?}");
     assert!(rewrites.contains(&letter), "{rewrites:?}");
 }
 
@@ -132,85 +126,38 @@ fn strip_drops_the_rewrites_and_renumbers_the_other_settings() {
     assert_eq!(get("GIT_CONFIG_KEY_2"), None);
 }
 
-#[tokio::test]
-async fn a_remote_added_after_the_rewrites_pushes_through_the_helper() {
-    let root = tempfile::tempdir().unwrap();
-    let repo = crate::test_support::repository(root.path(), "repo");
-    let git = |args: &[&str]| crate::test_support::git(&repo, args);
-    git(&["remote", "add", "origin", "https://forge.test/team/app.git"]);
-    let rewrites = rewrites(&repo).await.unwrap();
-    for (key, value) in &rewrites {
-        git(&["config", "--add", key, value]);
+/// Where a push to `remote` of `repo` goes: with `rewrites` in its Git
+/// environment, as the agent pushes, or without, as the helper pushes.
+fn push_urls(repo: &std::path::Path, rewrites: &[(String, String)], remote: &str) -> Vec<String> {
+    let mut command = std::process::Command::new(crate::git::PROGRAM);
+    command
+        .current_dir(repo)
+        .args(["remote", "get-url", "--push", "--all", remote])
+        .env("GIT_CONFIG_COUNT", rewrites.len().to_string());
+    for (index, (key, value)) in rewrites.iter().enumerate() {
+        command
+            .env(format!("GIT_CONFIG_KEY_{index}"), key)
+            .env(format!("GIT_CONFIG_VALUE_{index}"), value);
     }
-    git(&["remote", "add", "fork", "git@forge.test:someone/app.git"]);
-    git(&[
-        "remote",
-        "add",
-        "elsewhere",
-        "https://other.test/team/app.git",
-    ]);
-
-    let pushed = |remote: &'static str| {
-        let repo = repo.clone();
-        async move { crate::git::remote_push_urls(&repo, remote).await.unwrap() }
-    };
-    assert_eq!(
-        pushed("fork").await,
-        ["shoal::git@forge.test:someone/app.git"]
-    );
-    assert_eq!(
-        pushed("elsewhere").await,
-        ["https://other.test/team/app.git"]
-    );
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
 }
 
-#[tokio::test]
-async fn a_push_rewrite_of_the_users_own_still_pushes_through_the_helper() {
-    let root = tempfile::tempdir().unwrap();
-    let repo = crate::test_support::repository(root.path(), "repo");
+/// A repository with `origin` at `https://forge.test/team/app.git` and the
+/// push rewrites `user` configures, and the agent's rewrites for it.
+async fn gated(
+    root: &std::path::Path,
+    user: &[(&str, &str)],
+) -> (std::path::PathBuf, Vec<(String, String)>) {
+    let repo = crate::test_support::repository(root, "repo");
     let git = |args: &[&str]| crate::test_support::git(&repo, args);
     git(&["remote", "add", "origin", "https://forge.test/team/app.git"]);
-    git(&[
-        "config",
-        "url.git@forge.test:.pushInsteadOf",
-        "https://forge.test/",
-    ]);
-    let rewrites = rewrites(&repo).await.unwrap();
-    for (key, value) in &rewrites {
-        git(&["config", "--add", key, value]);
-    }
-    git(&[
-        "remote",
-        "add",
-        "fork",
-        "https://forge.test/someone/app.git",
-    ]);
-
-    let pushed = |remote: &'static str| {
-        let repo = repo.clone();
-        async move { crate::git::remote_push_urls(&repo, remote).await.unwrap() }
-    };
-    assert_eq!(
-        pushed("origin").await,
-        ["shoal::https://forge.test/team/app.git"]
-    );
-    assert_eq!(
-        pushed("fork").await,
-        ["shoal::git@forge.test:someone/app.git"]
-    );
-}
-
-#[tokio::test]
-async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
-    let root = tempfile::tempdir().unwrap();
-    let repo = crate::test_support::repository(root.path(), "repo");
-    let git = |args: &[&str]| crate::test_support::git(&repo, args);
-    git(&["remote", "add", "origin", "https://forge.test/team/app.git"]);
-    for (base, prefix) in [
-        ("git@forge.test:", "https://forge.test/unused/"),
-        ("ssh://git@forge.test/", "https://forge.test/"),
-        ("git@forge.test:", "https://forge.test/"),
-    ] {
+    for (base, prefix) in user {
         git(&[
             "config",
             "--add",
@@ -219,9 +166,41 @@ async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
         ]);
     }
     let rewrites = rewrites(&repo).await.unwrap();
-    for (key, value) in &rewrites {
-        git(&["config", "--add", key, value]);
-    }
+    (repo, rewrites)
+}
+
+#[tokio::test]
+async fn a_remote_added_after_the_rewrites_pushes_through_the_helper() {
+    let root = tempfile::tempdir().unwrap();
+    let (repo, rewrites) = gated(root.path(), &[]).await;
+    let git = |args: &[&str]| crate::test_support::git(&repo, args);
+    git(&["remote", "add", "fork", "git@forge.test:someone/app.git"]);
+    git(&[
+        "remote",
+        "add",
+        "elsewhere",
+        "https://other.test/team/app.git",
+    ]);
+
+    assert_eq!(
+        push_urls(&repo, &rewrites, "fork"),
+        ["shoal::git@forge.test:someone/app.git"]
+    );
+    assert_eq!(
+        push_urls(&repo, &rewrites, "elsewhere"),
+        ["https://other.test/team/app.git"]
+    );
+}
+
+#[tokio::test]
+async fn a_push_rewrite_of_the_users_own_applies_once_after_the_helper() {
+    let root = tempfile::tempdir().unwrap();
+    let user = [
+        ("git@forge.test:", "https://forge.test/"),
+        ("mirror.test:", "git@forge.test:"),
+    ];
+    let (repo, rewrites) = gated(root.path(), &user).await;
+    let git = |args: &[&str]| crate::test_support::git(&repo, args);
     git(&[
         "remote",
         "add",
@@ -229,6 +208,44 @@ async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
         "https://forge.test/someone/app.git",
     ]);
 
-    let pushed = crate::git::remote_push_urls(&repo, "fork").await.unwrap();
-    assert_eq!(pushed, ["shoal::git@forge.test:someone/app.git"]);
+    for remote in ["origin", "fork"] {
+        let original = git(&["config", &format!("remote.{remote}.url")]);
+        let original = original.trim();
+        assert_eq!(
+            push_urls(&repo, &rewrites, remote),
+            [format!("shoal::{original}")]
+        );
+    }
+    // The helper pushes to the URL it was given, which Git rewrites once.
+    assert_eq!(
+        push_urls(&repo, &[], "fork"),
+        ["git@forge.test:someone/app.git"]
+    );
+}
+
+#[tokio::test]
+async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
+    let root = tempfile::tempdir().unwrap();
+    let user = [
+        ("git@forge.test:", "https://forge.test/unused/"),
+        ("ssh://git@forge.test/", "https://forge.test/"),
+        ("git@forge.test:", "https://forge.test/"),
+    ];
+    let (repo, rewrites) = gated(root.path(), &user).await;
+    let git = |args: &[&str]| crate::test_support::git(&repo, args);
+    git(&[
+        "remote",
+        "add",
+        "fork",
+        "https://forge.test/someone/app.git",
+    ]);
+
+    assert_eq!(
+        push_urls(&repo, &rewrites, "fork"),
+        ["shoal::https://forge.test/someone/app.git"]
+    );
+    assert_eq!(
+        push_urls(&repo, &[], "fork"),
+        ["git@forge.test:someone/app.git"]
+    );
 }
