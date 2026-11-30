@@ -6,6 +6,7 @@ import sys
 import time
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 import profile_load
 
@@ -92,6 +93,25 @@ class PauseTests(unittest.TestCase):
 
     def test_a_call_that_took_its_whole_period_waits_not_at_all(self):
         self.assertEqual(profile_load.pause(1.0, 10.0, 12.0, 100.0), 0.0)
+
+
+class MeasureCommandsTests(unittest.TestCase):
+    def test_starts_no_call_once_the_measurement_has_ended(self):
+        clock = {"now": 0.0}
+        ran = []
+
+        def build(name):
+            def timed(args, until):
+                ran.append(name)
+                clock["now"] = until
+                return 1.0, True
+            return SimpleNamespace(name=name, timed=timed)
+
+        daemons = [build("base"), build("head")]
+        with mock.patch.object(profile_load.time, "monotonic", lambda: clock["now"]):
+            profile_load.measure_commands(daemons, ["log --follow"], 1.0,
+                                          profile_load.Timings())
+        self.assertEqual(ran, ["base"])
 
 
 class ReportSlowTests(unittest.TestCase):

@@ -231,6 +231,8 @@ def simulate_agent(daemon, workspace, rate, until, timings):
     while (now := time.monotonic()) < until:
         calls += 1
         for name, args, event in HOOK_CALLS:
+            if time.monotonic() >= until:
+                return
             stdin = hook_event(event, workspace, f"call-{calls}") if event else None
             millis, succeeded = daemon.timed(args, until, env=env, stdin=stdin,
                                              cwd=workspace["path"])
@@ -249,6 +251,8 @@ def measure_commands(daemons, commands, until, timings):
     while time.monotonic() < until:
         for command in commands:
             for daemon in daemons:
+                if time.monotonic() >= until:
+                    return
                 millis, succeeded = daemon.timed(shlex.split(command), until)
                 timings.add(daemon, command, millis, succeeded)
 
