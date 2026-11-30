@@ -15,7 +15,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use super::ensure_branch_head;
+use crate::pull_head::ensure_branch_head;
 use crate::{
     Links,
     daemon::Daemon,
@@ -25,14 +25,14 @@ use crate::{
 
 impl Links {
     /// Link `item`, an open PR the workspace did not create, after checking
-    /// that its head is the workspace branch.
+    /// that its head is the branch the workspace's branch pushes to.
     pub async fn link_open_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         workspace: &Workspace,
         item: &Item,
     ) -> Result<()> {
-        ensure_branch_head(workspace, item)?;
+        ensure_branch_head(workspace, item).await?;
         let watch = Action::Watch {
             url: item.url.clone().into(),
             title: Some(item.title.clone()),

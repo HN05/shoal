@@ -2,6 +2,7 @@
 //! continues, and the action its denials count against.
 use shoal_refs::BranchName;
 
+use crate::{git, model::Space};
 use shoal_protocol::approvals::{ApprovalRequest, Specification};
 
 /// What one of a space's gate sessions covers.
@@ -18,7 +19,24 @@ pub enum Subject {
 }
 
 impl Subject {
-    /// The subject of `request` from a space on `branch`.
+    /// The subject of `request` from `space`, whose change pushes where its
+    /// branch pushes; a branch Git cannot read that of pushes under its own
+    /// name.
+    pub async fn in_space(request: &ApprovalRequest, space: &Space) -> Self {
+        let branch = space
+            .worktree()
+            .and_then(|workspace| Some((workspace, workspace.branch()?)));
+        let pushed = match branch {
+            Some((workspace, branch)) => Some(
+                (git::push_target(&workspace.path, branch).await)
+                    .map_or_else(|_| branch.clone(), |target| target.branch),
+            ),
+            None => None,
+        };
+        Self::of(request, pushed.as_ref())
+    }
+
+    /// The subject of `request` from a space whose branch pushes to `branch`.
     pub fn of(request: &ApprovalRequest, branch: Option<&BranchName>) -> Self {
         match &request.specification {
             Specification::Issue(issue) => Self::Issues(issue.repository.clone()),

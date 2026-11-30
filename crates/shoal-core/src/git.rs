@@ -36,8 +36,11 @@ mod reader;
 pub use reader::{hand_down_system_config, system_config_variable};
 pub(crate) mod refs;
 mod remotes;
+pub use remotes::{
+    PushTarget, configured_remote_url, push_remote, push_target, remote_names, remote_push_urls,
+    remote_url,
+};
 pub(crate) use remotes::{RemoteUrls, remote_urls, upstream};
-pub use remotes::{configured_remote_url, push_remote, remote_names, remote_push_urls, remote_url};
 pub mod remote_deletion;
 pub mod repo;
 pub mod revert;
@@ -376,15 +379,16 @@ pub fn diff_command(rev: &str) -> Vec<OsString> {
         .collect()
 }
 
-pub fn push_command(remote: &str, branch: &BranchName) -> Vec<OsString> {
-    let branch = local_ref(branch);
+/// Push the local `branch` to `target`, where plain `git push` sends it.
+pub fn push_command(target: &PushTarget, branch: &BranchName) -> Vec<OsString> {
+    let (source, destination) = (local_ref(branch), local_ref(&target.branch));
     [
         PROGRAM,
         "push",
         "--set-upstream",
         "--",
-        remote,
-        &format!("{branch}:{branch}"),
+        &target.remote,
+        &format!("{source}:{destination}"),
     ]
     .into_iter()
     .map(OsString::from)
@@ -445,10 +449,16 @@ pub(crate) fn porcelain_push_args(
     args
 }
 
-/// Make `remote`'s `branch` the upstream of the local `branch` once a push
-/// created it there, as `git push --set-upstream` does, unless the branch
-/// has one or the push went to a URL rather than a configured remote.
-pub async fn track_pushed_branch(repo: &Path, branch: &BranchName, remote: &str) -> Result<()> {
+/// Make the ref `destination` of `remote` the upstream of the local
+/// `branch` once a push created it there, as `git push --set-upstream`
+/// does, unless the branch has one or the push went to a URL rather than a
+/// configured remote.
+pub async fn track_pushed_branch(
+    repo: &Path,
+    branch: &BranchName,
+    remote: &str,
+    destination: &str,
+) -> Result<()> {
     if !remote_names(repo).await?.iter().any(|name| name == remote) {
         return Ok(());
     }
@@ -458,7 +468,7 @@ pub async fn track_pushed_branch(repo: &Path, branch: &BranchName, remote: &str)
     }
     run_isolated(repo, &["config", &key, remote]).await?;
     let merge = format!("branch.{branch}.merge");
-    run_isolated(repo, &["config", &merge, &local_ref(branch)]).await?;
+    run_isolated(repo, &["config", &merge, destination]).await?;
     Ok(())
 }
 

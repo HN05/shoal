@@ -36,19 +36,22 @@ pub(super) async fn push_and_open(
         .await
 }
 
-/// Push to the branch's push remote as a tracked command under the agent
-/// account, with the user's Git configuration and hooks.
+/// Push where plain `git push` sends the branch, as a tracked command
+/// under the agent account, with the user's Git configuration and hooks.
 async fn push(paths: &CommandPaths, workspace: &Workspace) -> Result<()> {
     let branch = workspace.require_branch("shoal pr open")?;
-    let remote = git::push_remote(&workspace.path, branch).await?;
+    let target = git::push_target(&workspace.path, branch).await?;
     let code = crate::execution::publish(
         paths,
         SpaceSelector::Id(workspace.id.clone()),
-        git::push_command(&remote, branch),
+        git::push_command(&target, branch),
     )
     .await?;
     if code != 0 {
-        let message = format!("git push of {branch} to {remote} failed (exit {code})");
+        let message = format!(
+            "git push of {branch} to {} on {} failed (exit {code})",
+            target.branch, target.remote
+        );
         return Err(Failed(Failure::PushFailed { message }).into());
     }
     Ok(())

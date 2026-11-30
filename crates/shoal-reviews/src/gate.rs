@@ -219,8 +219,7 @@ impl Reviews {
         let Ok(space) = daemon.spaces().space(&request.space_id).await else {
             return self.pass_on_unjudged(daemon, &request).await;
         };
-        let branch = space.worktree().and_then(|workspace| workspace.branch());
-        let subject = subject::Subject::of(&request, branch).key();
+        let subject = subject::Subject::in_space(&request, &space).await.key();
         // Taken before anything slow, so a session's requests keep their order.
         let session = (self.gate.session(&request.space_id, &subject).lock_owned()).await;
         if self.gate_still_decides(&request).await {

@@ -146,6 +146,57 @@ async fn upstreams_read_in_a_reftable_repository() {
     upstream_reads(reftable_repository).await;
 }
 
+/// Push targets of branches in a repository `create` makes.
+async fn push_target_reads(create: Create) {
+    let root = tempfile::tempdir().unwrap();
+    let repo = create(root.path(), "repo");
+    let target = |remote: &str, branch: &str| PushTarget {
+        remote: remote.into(),
+        branch: branch.into(),
+    };
+    let at = repo.as_path();
+    let read =
+        move |name: &'static str| async move { push_target(at, &name.into()).await.unwrap() };
+    assert_eq!(read("topic").await, target("origin", "topic"));
+    git(&repo, &["config", "branch.pr-7.pushRemote", "pr-7"]);
+    let push = "remote.pr-7.push";
+    git(
+        &repo,
+        &["config", "--add", push, "refs/heads/other:refs/heads/x"],
+    );
+    git(
+        &repo,
+        &["config", "--add", push, "refs/heads/pr-7:refs/heads/main"],
+    );
+    assert_eq!(read("pr-7").await, target("pr-7", "main"));
+    // A glob maps what its `*` matched; a ref outside `refs/heads/` keeps
+    // the branch's own name.
+    git(
+        &repo,
+        &[
+            "config",
+            "remote.origin.push",
+            "refs/heads/*:refs/heads/mine/*",
+        ],
+    );
+    assert_eq!(read("topic").await, target("origin", "mine/topic"));
+    git(
+        &repo,
+        &["config", "remote.origin.push", "refs/heads/*:refs/for/*"],
+    );
+    assert_eq!(read("topic").await, target("origin", "topic"));
+}
+
+#[tokio::test]
+async fn push_targets_read_in_a_repository_with_its_refs_in_files() {
+    push_target_reads(repository).await;
+}
+
+#[tokio::test]
+async fn push_targets_read_in_a_reftable_repository() {
+    push_target_reads(reftable_repository).await;
+}
+
 #[tokio::test]
 async fn a_remote_named_in_a_remotes_file_is_read_as_git_reads_it() {
     let root = tempfile::tempdir().unwrap();

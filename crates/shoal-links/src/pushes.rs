@@ -24,13 +24,14 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     time::UnixTime,
 };
-use shoal_refs::{BranchName, CommitId};
+use shoal_refs::CommitId;
 
 use crate::{
     Links,
     actions::{Proposer, proposer},
     daemon::{Daemon, ProposalKind},
     proposals::proposal,
+    pull_head::pushed_branch,
     space::LinkSpace,
 };
 
@@ -59,12 +60,8 @@ impl Links {
             return Ok(false);
         }
         let push = branch_push(&workspace, None).await?;
-        let pushed = git::pushed_commit(
-            &workspace.path,
-            &push.remote,
-            workspace.require_branch("pushing")?,
-        )
-        .await?;
+        let destination = push.short_destination().into();
+        let pushed = git::pushed_commit(&workspace.path, &push.remote, &destination).await?;
         if pushed.as_ref().map(CommitId::as_str) == push.commit.as_ref().map(CommitId::as_str) {
             return Ok(false);
         }
@@ -363,36 +360,39 @@ impl Links {
     }
 }
 
-/// The push of the workspace branch's current commit to where it pushes,
-/// as `shoal pr open` runs it.
+/// The push of the workspace branch's current commit to where plain `git
+/// push` sends it, as `shoal pr open` runs it.
 pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<PushSpecification> {
-    let branch = workspace.require_branch("pushing")?.clone();
+    let branch = workspace.require_branch("pushing")?;
+    let target = git::push_target(&workspace.path, branch).await?;
     Ok(PushSpecification {
-        remote: git::push_remote(&workspace.path, &branch).await?,
+        remote: target.remote,
         url: None,
-        destination: git::local_ref(&branch),
+        destination: git::local_ref(&target.branch),
         commit: Some(shoal_daemon_base::workspace_heads::current_head(workspace).await?),
         replaces: None,
         agent,
     })
 }
 
-/// Whether the request still pushes what the workspace has: a push of its
-/// branch, or a PR from it, needs the branch at the requested commit.
+/// Whether the request still pushes what the workspace has: a push to
+/// where its branch pushes, or a PR from it, needs the branch at the
+/// requested commit.
 async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Result<bool> {
     let Some(push) = request.pending_push() else {
         return Ok(false);
     };
-    let Some(branch) = workspace.branch().map(BranchName::as_str) else {
+    if workspace.branch().is_none() {
         return Ok(false);
-    };
+    }
+    let pushed = pushed_branch(workspace).await?;
     if let Some(pull) = request.proposed_pull()
-        && pull.pull.head != branch
+        && pull.pull.head != pushed
     {
         return Ok(false);
     }
     match &push.commit {
-        Some(commit) if push.destination == git::local_ref(&branch.into()) => {
+        Some(commit) if push.destination == git::local_ref(&pushed) => {
             Ok(shoal_daemon_base::workspace_heads::current_head(workspace).await? == *commit)
         }
         _ => Ok(true),
@@ -406,10 +406,15 @@ async fn track_pushed_branch(workspace: &Workspace, push: &PushSpecification) {
     let Some(branch) = workspace.branch() else {
         return;
     };
-    if push.commit.is_none() || push.destination != git::local_ref(branch) {
-        return;
-    }
-    if let Err(error) = git::track_pushed_branch(&workspace.path, branch, &push.remote).await {
+    let tracked = async {
+        if push.commit.is_none()
+            || push.destination != git::local_ref(&pushed_branch(workspace).await?)
+        {
+            return Ok(());
+        }
+        git::track_pushed_branch(&workspace.path, branch, &push.remote, &push.destination).await
+    };
+    if let Err(error) = tracked.await {
         log!("upstream of {branch} not set: {error:#}");
     }
 }

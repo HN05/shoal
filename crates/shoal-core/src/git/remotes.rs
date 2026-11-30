@@ -257,6 +257,57 @@ pub async fn push_remote(repo: &Path, branch: &BranchName) -> Result<String> {
     Ok("origin".into())
 }
 
+/// Where plain `git push` sends a local branch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PushTarget {
+    /// The remote [`push_remote`] names.
+    pub remote: String,
+    /// The branch there: the one the remote's push refspecs map the local
+    /// branch to, else one of the same name.
+    pub branch: BranchName,
+}
+
+/// Where a push of `branch` goes, as plain `git push` sends it. A push
+/// refspec that maps the branch outside `refs/heads/` is left out.
+pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget> {
+    let remote = push_remote(repo, branch).await?;
+    let source = super::local_ref(branch);
+    let refspecs = config_values(repo, &format!("remote.{remote}.push")).await?;
+    let mapped = (refspecs.iter())
+        .filter_map(|refspec| mapped(refspec, &source))
+        .find_map(|destination| super::strip_local(&destination).map(BranchName::from));
+    Ok(PushTarget {
+        remote,
+        branch: mapped.unwrap_or_else(|| branch.clone()),
+    })
+}
+
+/// Git's exit status for a key `git config --get-all` finds unset.
+const UNSET: i32 = 1;
+
+/// Every value of `key` in the repository's configuration, in the order
+/// Git reads them.
+async fn config_values(repo: &Path, key: &str) -> Result<Vec<String>> {
+    let owned = key.to_owned();
+    let in_process = move |repo: &gix::Repository| {
+        let config = repo.config_snapshot();
+        let values = config
+            .plumbing()
+            .strings(owned.as_str())
+            .unwrap_or_default();
+        Ok(values.iter().map(|value| value.to_string()).collect())
+    };
+    let git = async |repo: &Path| {
+        let mut command = super::command(repo);
+        command.args(["config", "--get-all", key]);
+        let values = super::output_unless(command, UNSET).await?;
+        Ok(values.map_or_else(Vec::new, |values| {
+            values.lines().map(str::to_owned).collect()
+        }))
+    };
+    reader::read(repo, in_process, git).await
+}
+
 /// What a local branch's configuration says it tracks.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Upstream {

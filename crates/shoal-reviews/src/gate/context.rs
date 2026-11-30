@@ -77,7 +77,7 @@ pub(super) async fn case(
     let rules = settings.gate.rules(&request.governing());
     let workspace = space.worktree();
     let branch = workspace.and_then(|workspace| workspace.branch());
-    let subject = Subject::of(request, branch);
+    let subject = Subject::in_space(request, &space).await;
     let items = items(daemon, &space).await;
     let opening = prompt::opening(
         &rules,

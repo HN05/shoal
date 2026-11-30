@@ -1,4 +1,4 @@
-use shoal_links::actions::head_repository;
+use shoal_links::pull_head::{PullHead, pull_head};
 use shoal_protocol::{model::Actor, space_names::SpaceSelector};
 
 use crate::forge::items::item::{Item, ItemState};
@@ -14,7 +14,11 @@ async fn a_branch_pushed_to_a_fork_on_the_same_forge_names_the_fork_as_its_head(
     let path = repository(root.path(), "repo");
     let forge = ForgeRepo::parse("https://github.com/team/repo").unwrap();
     let topic = "topic".into();
-    let head = || head_repository(&path, &topic, &forge);
+    let head = || async {
+        pull_head(&path, &topic, &forge)
+            .await
+            .map(|head| head.repository)
+    };
     git(
         &path,
         &["remote", "add", "origin", "git@github.com:team/repo.git"],
@@ -42,6 +46,38 @@ async fn a_branch_pushed_to_a_fork_on_the_same_forge_names_the_fork_as_its_head(
         ],
     );
     assert!(head().await.is_err());
+}
+
+#[tokio::test]
+async fn a_branch_whose_remote_maps_it_to_another_name_has_that_name_as_its_head() {
+    use crate::daemon::test_support::{git, repository};
+    let root = tempfile::tempdir().unwrap();
+    let path = repository(root.path(), "repo");
+    let forge = ForgeRepo::parse("https://github.com/team/repo").unwrap();
+    git(
+        &path,
+        &[
+            "remote",
+            "add",
+            "pr-7",
+            "https://github.com/someone/repo.git",
+        ],
+    );
+    git(&path, &["config", "branch.pr-7.pushRemote", "pr-7"]);
+    git(
+        &path,
+        &[
+            "config",
+            "remote.pr-7.push",
+            "refs/heads/pr-7:refs/heads/main",
+        ],
+    );
+    let head = pull_head(&path, &"pr-7".into(), &forge).await.unwrap();
+    let expected = PullHead {
+        branch: "main".into(),
+        repository: Some("someone/repo".into()),
+    };
+    assert_eq!(head, expected);
 }
 
 #[tokio::test]

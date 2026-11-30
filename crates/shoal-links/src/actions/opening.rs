@@ -21,7 +21,8 @@ use shoal_protocol::{
     config::permissions::Opening, links::OpenOutcome, model::Workspace, space_names::SpaceSelector,
 };
 
-use super::{OpenOutcomeExt, ensure_branch_head, head_repository, proposer};
+use super::{OpenOutcomeExt, proposer};
+use crate::pull_head::{PullHead, ensure_branch_head, pull_head};
 use crate::{Links, daemon::Daemon};
 
 impl Links {
@@ -61,9 +62,9 @@ impl Links {
         let settings = daemon.settings().workspace_settings(&workspace).await?;
         let required = &settings.pr.required_labels;
         let (forge, account) = self.workspace_forge_account(&workspace).await?;
-        let head_repository = head_repository(&workspace.path, &branch, &forge).await?;
+        let pushed = pull_head(&workspace.path, &branch, &forge).await?;
         let existing = forge
-            .open_pull_for(&account, &branch, head_repository.as_deref())
+            .open_pull_for(&account, &pushed.branch, pushed.repository.as_deref())
             .await?;
         let (item, body, unfinished) = match existing {
             Some(number) => {
@@ -84,10 +85,8 @@ impl Links {
                     .await?;
                 conventions::require(&forge, &account, ItemKind::Pr, required, &options.labels)
                     .await?;
-                let pull = NewPull {
-                    head_repository,
-                    ..new_pull(&workspace, &forge, &account, options, settings.pr.draft).await?
-                };
+                let draft = settings.pr.draft;
+                let pull = new_pull(&workspace, pushed, &forge, &account, options, draft).await?;
                 // A PR whose branch is not pushed cannot open before the
                 // push is approved, which then opens it too.
                 let proposes =
@@ -106,7 +105,7 @@ impl Links {
         };
         let created = body.is_some();
         let (linked, warning) = if created {
-            ensure_branch_head(&workspace, &item)?;
+            ensure_branch_head(&workspace, &item).await?;
             (self.keep_created(
                 daemon,
                 &workspace.id,
@@ -158,9 +157,9 @@ impl Links {
             return Ok(());
         }
         let (forge, account) = self.workspace_forge_account(&workspace).await?;
-        let head_repository = head_repository(&workspace.path, &branch, &forge).await?;
+        let pushed = pull_head(&workspace.path, &branch, &forge).await?;
         let existing = forge
-            .open_pull_for(&account, &branch, head_repository.as_deref())
+            .open_pull_for(&account, &pushed.branch, pushed.repository.as_deref())
             .await?;
         match existing {
             Some(_) => Ok(()),
@@ -175,13 +174,14 @@ impl Links {
     }
 }
 
-/// Fill what the caller left unset: the title from the first linked issue,
-/// then the last commit; a reference to the PR the branch builds on and a
+/// A PR from `head` with what the caller left unset filled in: the title
+/// from the first linked issue, then the last commit; a reference to the PR the branch builds on and a
 /// closing reference to each linked issue; the base
 /// workspace's branch, then the default branch; draft state from
 /// `default_draft`.
 async fn new_pull(
     workspace: &Workspace,
+    head: PullHead,
     forge: &ForgeRepo,
     account: &Account,
     options: PullOptions,
@@ -227,8 +227,8 @@ async fn new_pull(
     Ok(NewPull {
         title,
         body: conventions::pull_description(options.body, workspace.builds_on, &issues),
-        head: workspace.require_branch("shoal pr open")?.clone(),
-        head_repository: None,
+        head: head.branch,
+        head_repository: head.repository,
         base,
         draft: options.draft.unwrap_or(default_draft),
         labels: options.labels,

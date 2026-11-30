@@ -35,10 +35,9 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     agent::Agent,
     links::OpenOutcome,
-    model::{Actor, ReviewMark, Workspace},
+    model::{Actor, ReviewMark},
     protocol::RepoTarget,
 };
-use shoal_refs::BranchName;
 
 use crate::{
     Links,
@@ -457,42 +456,6 @@ fn own_edits(action: &Action, edited: Edited) -> Edited {
     } else {
         Edited::default()
     }
-}
-
-/// Refuse a PR whose head is not the workspace branch.
-pub fn ensure_branch_head(workspace: &Workspace, item: &Item) -> Result<()> {
-    anyhow::ensure!(
-        item.pr
-            .as_ref()
-            .is_some_and(|pr| workspace.branch().map(BranchName::as_str) == Some(pr.head.as_str())),
-        "{} does not have the workspace branch as its head",
-        item.url
-    );
-    Ok(())
-}
-
-/// `owner/repository` of the fork the branch's push remote names, or `None`
-/// when it pushes to the PR's own repository. A remote is named by where it
-/// fetches from, as `origin` is, whatever its push URL.
-pub async fn head_repository(
-    worktree: &std::path::Path,
-    branch: &BranchName,
-    forge: &ForgeRepo,
-) -> Result<Option<String>> {
-    let remote = shoal_core::git::push_remote(worktree, branch).await?;
-    let url = shoal_core::git::remote_url(worktree, &remote).await?;
-    let pushed = ForgeRepo::parse(url.trim())
-        .with_context(|| format!("the branch's push remote {remote} is not a forge repository"))?;
-    if pushed == *forge {
-        return Ok(None);
-    }
-    anyhow::ensure!(
-        pushed.host == forge.host,
-        "the branch's push remote {remote} is on {}, so a PR on {} cannot have it as its head",
-        pushed.host,
-        forge.host
-    );
-    Ok(Some(pushed.path))
 }
 
 /// The item a mark names as the forge reports it; none for a workspace mark

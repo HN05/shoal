@@ -1,8 +1,8 @@
 # Git
 
 This file covers how Shoal uses Git: how it runs Git and reads repositories,
-worktrees and their ownership, branch names, the default branch, Git profiles,
-diffs, conflicts and local merges. The
+worktrees and their ownership, branch names, where pushes go, the default
+branch, Git profiles, diffs, conflicts and local merges. The
 [branches and merges reference](../reference/branches.md) says what the
 commands do.
 
@@ -162,6 +162,19 @@ their heads are not the new branch and their merges cannot complete its work.
 A branch switched outside Shoal, such as with `git switch` in the worktree,
 shows in the daemon's sweeps as a `branch_changed` event. It changes no
 recorded ownership.
+
+## Pushes
+
+Shoal pushes a branch where plain `git push` sends it: to its push remote,
+under the name that remote's push refspecs map it to, else under its own.
+`pr open`'s push, an approved push and the PR that `pr open` finds or opens
+all follow that branch. A local branch named apart from the branch it
+updates, such as a fork PR's head, thus pushes and opens a PR as Git pushes
+it.
+
+Shoal reads no upstream to decide where a push goes. An upstream set by hand
+to another branch, such as the default branch, would otherwise send a
+workspace's commits there.
 
 ## The default branch
 

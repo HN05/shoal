@@ -40,7 +40,8 @@ async fn a_clone_with_a_fork_pushes_there_and_counts_the_push() {
             .unwrap(),
         1
     );
-    let push = push_command(FORK_REMOTE, &"topic".into());
+    let target = push_target(&clone_path, &"topic".into()).await.unwrap();
+    let push = push_command(&target, &"topic".into());
     let args: Vec<&str> = push[1..].iter().map(|arg| arg.to_str().unwrap()).collect();
     git(&clone_path, &args);
     assert_eq!(

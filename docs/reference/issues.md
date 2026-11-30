@@ -172,11 +172,13 @@ Each change records an `item_changed` [space event](log.md#space-events).
 `shoal pr open` first checks the workspace's worktree identity, and that the
 worktree is on its recorded branch. It then pushes the branch, without forcing,
 to its push remote: `branch.<name>.pushRemote`, else `remote.pushDefault`, else
-`origin`. The push sets the branch's upstream. It runs as a tracked command
-with your Git configuration and hooks, and prints its output on stderr.
+`origin`. It pushes it under the name that remote's `push` refspecs map it to,
+else under its own, as plain `git push` does. The push sets the branch's
+upstream. It runs as a tracked command with your Git configuration and hooks,
+and prints its output on stderr.
 
-The daemon then links the open PR whose head is that branch, in the repository
-the push remote names. Without one, it opens a PR in the `origin` repository and
+The daemon then links the open PR whose head is the branch the push updated, in
+the repository the push remote names. Without one, it opens a PR in the `origin` repository and
 links it.
 
 A push remote on the same forge host other than `origin` is a fork, and the PR

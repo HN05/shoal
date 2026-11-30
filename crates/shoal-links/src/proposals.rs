@@ -49,6 +49,7 @@ use crate::{
     Links,
     actions::Proposer,
     daemon::{Daemon, ProposalKind},
+    pull_head::{PullHead, ensure_branch_head, pull_head},
     space::LinkSpace,
 };
 
@@ -556,11 +557,7 @@ impl Links {
             }
             let head_repository = proposed.pull.head_repository.as_deref();
             if let Some(number) = forge
-                .open_pull_for(
-                    &account,
-                    workspace.require_branch("opening a PR")?,
-                    head_repository,
-                )
+                .open_pull_for(&account, &proposed.pull.head, head_repository)
                 .await?
             {
                 return self
@@ -823,12 +820,7 @@ async fn ensure_pull_head(
     url.belongs_to(forge)?;
     let number = url.pull()?;
     let item = forge.read(account, ItemKind::Pr, number.get()).await?.item;
-    let branch = workspace.require_branch("opening a PR")?;
-    ensure!(
-        item.pr.as_ref().is_some_and(|pr| pr.head == *branch),
-        "{url} does not have the workspace branch {branch} as its head"
-    );
-    Ok(())
+    ensure_branch_head(workspace, &item).await
 }
 
 /// Whether the workspace still has the proposed branch at the proposed
@@ -844,36 +836,34 @@ async fn pull_current(
     let Some(branch) = workspace.branch().cloned() else {
         return Ok(false);
     };
-    if proposed.pull.head != branch
-        || shoal_daemon_base::workspace_heads::current_head(workspace).await? != proposed.commit
-    {
+    if shoal_daemon_base::workspace_heads::current_head(workspace).await? != proposed.commit {
         return Ok(false);
     }
-    let head_repository = crate::actions::head_repository(&workspace.path, &branch, forge).await?;
-    if head_repository != proposed.pull.head_repository {
+    let head = pull_head(&workspace.path, &branch, forge).await?;
+    if head.branch != proposed.pull.head || head.repository != proposed.pull.head_repository {
         return Ok(false);
     }
-    let head = head_commit(workspace, forge, account, head_repository.as_deref()).await?;
-    Ok(head.as_ref().map(CommitId::as_str) == Some(proposed.commit.as_str()))
+    let commit = head_commit(workspace, forge, account, &head).await?;
+    Ok(commit.as_ref().map(CommitId::as_str) == Some(proposed.commit.as_str()))
 }
 
-/// The commit the branch has in the repository a PR from it comes from: the
+/// The commit `head` has in the repository a PR from it comes from: the
 /// fork as its forge reports it, else where the branch pushes.
 async fn head_commit(
     workspace: &Workspace,
     forge: &ForgeRepo,
     account: &Account,
-    head_repository: Option<&str>,
+    head: &PullHead,
 ) -> Result<Option<CommitId>> {
-    let branch = workspace.require_branch("opening a PR")?.clone();
-    match head_repository {
+    match &head.repository {
         Some(fork) => {
             let fork = forge.sibling(fork);
-            fork.branch_commit(account, &branch).await.map(Some)
+            fork.branch_commit(account, &head.branch).await.map(Some)
         }
         None => {
-            let remote = shoal_core::git::push_remote(&workspace.path, &branch).await?;
-            shoal_core::git::pushed_commit(&workspace.path, &remote, &branch).await
+            let branch = workspace.require_branch("opening a PR")?;
+            let remote = shoal_core::git::push_remote(&workspace.path, branch).await?;
+            shoal_core::git::pushed_commit(&workspace.path, &remote, &head.branch).await
         }
     }
 }
