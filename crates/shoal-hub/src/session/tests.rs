@@ -1,4 +1,8 @@
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::link::{Call, Reply};
+use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
+use shoal_schedule::priority::Priority;
 use tokio::io::BufReader;
 
 use super::{Calls, End, serve};
@@ -46,4 +50,47 @@ async fn a_call_its_caller_gives_up_on_waits_for_no_reply() {
     assert!(given_up.is_err());
     let pending = calls.pending.lock().unwrap();
     assert_eq!(pending.as_ref().map(|pending| pending.len()), Some(0));
+}
+
+/// A request that `caller` forwards, for the space `space` when given.
+fn forwarded(caller: Vouched, space: Option<&str>) -> Call {
+    let request = Forwarded {
+        caller,
+        method: serde_json::json!("list_spaces"),
+        summary: "list".into(),
+        space: space.map(SpaceId::from),
+        unheard: false,
+    };
+    Call::Serve { request }
+}
+
+/// The process of the space `space`, as its machine vouches for it.
+fn vouched(space: &str) -> Vouched {
+    Vouched::Space(VouchedSpace {
+        space: SpaceId::from(space),
+        everywhere: false,
+        permissions: Permissions::of_mode(PermissionsConfig::KEY_DEFAULTS),
+        granted: None,
+        read_only: false,
+        priority: Priority::NORMAL,
+        chat_modes: Vec::new(),
+    })
+}
+
+#[test]
+fn an_answer_acts_for_the_space_its_forwarded_request_names() {
+    let call = forwarded(vouched("caller"), Some("named"));
+
+    let (unit, _) = super::answer_unit(&call);
+
+    assert_eq!(unit.space, Some(SpaceId::from("named")));
+}
+
+#[test]
+fn an_answer_to_a_request_that_names_no_space_acts_for_its_caller() {
+    let (scoped, _) = super::answer_unit(&forwarded(vouched("caller"), None));
+    let (user, _) = super::answer_unit(&forwarded(Vouched::User, None));
+
+    assert_eq!(scoped.space, Some(SpaceId::from("caller")));
+    assert_eq!(user.space, None);
 }

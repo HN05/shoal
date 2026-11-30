@@ -83,6 +83,18 @@ pub struct Forwarded {
     pub unheard: bool,
 }
 
+impl Forwarded {
+    /// The space it acts for: the space its machine was chosen by, else its
+    /// caller's, none for the user's.
+    pub fn acts_for(&self) -> Option<&SpaceId> {
+        let caller = match &self.caller {
+            Vouched::Space(vouched) => Some(&vouched.space),
+            Vouched::User => None,
+        };
+        self.space.as_ref().or(caller)
+    }
+}
+
 /// How the hub delivers a forwarded request whose machine is offline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

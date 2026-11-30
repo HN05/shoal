@@ -618,6 +618,21 @@ pub enum Call {
 }
 
 impl Call {
+    /// The space the call acts for: that of the request it forwards, or the
+    /// space an event is told above.
+    pub fn acts_for(&self) -> Option<&SpaceId> {
+        match self {
+            Self::Forward { request, .. }
+            | Self::Route { request, .. }
+            | Self::RouteStream { request, .. }
+            | Self::Serve { request }
+            | Self::Stream { request, .. }
+            | Self::ServeStream { request, .. } => request.acts_for(),
+            Self::Tell { told } => Some(&told.above),
+            _ => None,
+        }
+    }
+
     /// The call's protocol name, for timing lines, followed by that of the
     /// request it forwards.
     pub fn name(&self) -> String {

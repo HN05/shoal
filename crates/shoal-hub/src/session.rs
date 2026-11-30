@@ -296,11 +296,13 @@ where
     }
 }
 
-/// The unit of work that answering `call` is, with its profile span.
+/// The unit of work that answering `call` is, acting for the space the call
+/// acts for, with its profile span.
 fn answer_unit(call: &Call) -> (Unit, Option<profile::Span>) {
     let name = call.name();
     let span = profile::span("answer", || name.clone());
-    (Unit::new(UnitKind::Answer, name), span)
+    let unit = Unit::new(UnitKind::Answer, name).acting_for(call.acts_for().cloned());
+    (unit, span)
 }
 
 /// A call on the link, timed until its reply as a step of the unit of
