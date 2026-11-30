@@ -1428,6 +1428,25 @@ relative to the repository root. See
 workspaces against each other and tells their agents when two conflict. See
 [conflicts between spaces](../../../../../../docs/reference/branches.md#conflicts-between-spaces).
 
+### CI
+
+```toml
+[ci]
+cancel_on_conflict = false  # Cancel a PR's CI once its head conflicts with its base
+cancel_superseded = false   # Cancel default-branch CI once a newer default-branch head exists
+```
+
+- `cancel_on_conflict` cancels a PR's waiting and running CI runs at its head
+  once Shoal reports that head's merge conflict with the PR's base. Only the
+  daemon of the workspace that owns the PR cancels.
+- `cancel_superseded` cancels, once the default branch moves, the waiting and
+  running runs on its older commits of each workflow that has a run on the
+  new head. A space following its merge's runs then takes the first later run
+  that contains its merge.
+
+On a forge that cannot cancel runs, Shoal logs the skipped cancel. See
+[cancelled runs](../../../../../../docs/reference/ci.md#cancelled-runs).
+
 ### Runner
 
 ```toml

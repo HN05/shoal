@@ -10,6 +10,7 @@ mod agent;
 mod alerts;
 mod app;
 mod caches;
+mod ci;
 mod cleanup;
 mod conflicts;
 mod containers;
@@ -31,6 +32,7 @@ pub(crate) use agent::*;
 pub(crate) use alerts::*;
 pub use app::*;
 pub use caches::*;
+pub(crate) use ci::*;
 pub(crate) use cleanup::*;
 pub(crate) use conflicts::*;
 pub(crate) use containers::*;
@@ -118,6 +120,8 @@ pub struct RepoConfig {
     pub alerts: AlertsConfig,
     #[option(section)]
     pub merge: MergeConfig,
+    #[option(section)]
+    pub ci: CiConfig,
     #[option(section)]
     pub conflicts: ConflictsConfig,
     #[option(section)]
