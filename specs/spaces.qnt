@@ -412,7 +412,7 @@ module spaces {
   def mayCascade(m: str, c: str): bool = and {
     attached(c),
     isRemoving(at(m, PARENT.get(c))),
-    isDown(agentOf(PARENT.get(c))),
+    stoppedForRemoval(agentOf(PARENT.get(c))),
     removalStillHolds(m, PARENT.get(c)),
     at(m, c) == Ready or at(m, c) == Failed,
   }
@@ -422,12 +422,24 @@ module spaces {
     st' = startRemoval(m, c, ByParent),
   }
 
-  // The removal path stops the space's executions, saving their sessions,
-  // and cancels its queued launches and restores.
+  // The removal path stops the space's executions (`stop_executions`, with
+  // `Protected::Stop`), saving their sessions: running and starting agents,
+  // asleep agents' waiting wrappers and the restores those wrappers queued.
+  // Queued launches and the daemon's queued restores stay in the queue
+  // until the space's record goes (`executions.rs`, deleting by space), so
+  // a failed removal leaves them queued.
+  pure def keptUntilRecordGoes(a: Agent): bool = or {
+    a == LaunchQueued,
+    a == LaunchFailed,
+    a == RestoreQueued(ByDaemon),
+    a == RestoreQueued(LastSession),
+  }
+  pure def stoppedForRemoval(a: Agent): bool = isDown(a) or keptUntilRecordGoes(a)
+
   action removalStopsAgent(m: str, s: str): bool = all {
     isRemoving(at(m, s)),
     st.agentAt.get(s) == m,
-    not(isDown(agentOf(s))),
+    not(stoppedForRemoval(agentOf(s))),
     val a = agentOf(s)
     st' = { ...st,
       agent: setAgent(s, if (isLaunch(a)) NoAgent else Stopped(SpaceRemoved)),
@@ -439,7 +451,7 @@ module spaces {
   // completion or blockers, and closes the threads that wait.
   def mayEndRemoval(m: str, s: str): bool = and {
     isRemoving(at(m, s)),
-    st.agentAt.get(s) != m or isDown(agentOf(s)),
+    st.agentAt.get(s) != m or stoppedForRemoval(agentOf(s)),
     below(s).forall(c => gone(c)),
     removalStillHolds(m, s),
   }
@@ -456,9 +468,15 @@ module spaces {
     closedByDone: st.closedByDone.set(s, false),
   }
 
+  // The record's deletion drops the queued launches; the removal record
+  // keeps the agents' records.
+  pure def afterRecordGoes(a: Agent): Agent =
+    if (isLaunch(a)) NoAgent else if (keptUntilRecordGoes(a)) Stopped(SpaceRemoved) else a
+
   action removalEnds(m: str, s: str): bool = all {
     mayEndRemoval(m, s),
-    val dropped = if (isHome(m, s)) removedHome(s) else st
+    val dropped = if (isHome(m, s))
+      { ...removedHome(s), agent: setAgent(s, afterRecordGoes(agentOf(s))) } else st
     st' = { ...dropped,
       presence: setPresence(m, s, Removed),
       removal: st.removal.setBy(m, here => here.set(s, NotRemoving)),
@@ -1570,4 +1588,23 @@ module spaces {
       .then(moveStopsAgent("m1", "solo"))
       .then(moveAborts("solo", "m1"))
       .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // A failed removal leaves a queued launch queued, since only the deletion
+  // of the space's record drops it; a removal that ends drops it.
+  run failedRemovalKeepsAQueuedLaunchTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(remove("m1", "solo"))
+      .expect(agentOf("solo") == LaunchQueued and mayEndRemoval("m1", "solo"))
+      .then(removalFails("m1", "solo", false))
+      .expect(agentOf("solo") == LaunchQueued and at("m1", "solo") == Ready)
+
+  run removalDropsAQueuedLaunchTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(remove("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .expect(agentOf("solo") == NoAgent and gone("solo"))
 }
