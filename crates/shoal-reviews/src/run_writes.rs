@@ -178,11 +178,10 @@ impl Reviews {
 
 /// Refuse review `id` unless its `state` is running.
 fn ensure_running(state: Option<ReviewState>, id: ReviewId) -> Result<()> {
-    ensure!(
-        state == Some(ReviewState::Running),
-        "review {id} is no longer running"
-    );
-    Ok(())
+    match state {
+        Some(ReviewState::Running) => Ok(()),
+        state => Err(store::refusal(id, state)),
+    }
 }
 
 #[cfg(test)]

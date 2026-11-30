@@ -1,5 +1,5 @@
 //! Review rows, each operation in the caller's connection or transaction.
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, anyhow, ensure};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -37,8 +37,17 @@ shoal_store::lifecycle! {
 pub(crate) fn ensure_moved(id: ReviewId, moved: Transition<ReviewState>) -> Result<()> {
     match moved {
         Transition::Moved => Ok(()),
-        Transition::Stale(state) => bail!("review {id} is {state}"),
-        Transition::Gone => bail!("review {id} is gone"),
+        Transition::Stale(state) => Err(refusal(id, Some(state))),
+        Transition::Gone => Err(refusal(id, None)),
+    }
+}
+
+/// The refusal of a request that review `id` no longer takes, as it holds
+/// `state`, or none once it is gone.
+pub(crate) fn refusal(id: ReviewId, state: Option<ReviewState>) -> anyhow::Error {
+    match state {
+        Some(state) => anyhow!("review {id} is {state}"),
+        None => anyhow!("review {id} is gone"),
     }
 }
 

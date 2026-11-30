@@ -160,3 +160,17 @@ async fn a_run_that_exits_without_submitting_drops_its_findings_and_says_so() {
     assert!(failed.threads.is_empty(), "{:?}", failed.threads);
     assert!(fixture.recorded.threads_changed.load(Ordering::SeqCst) > changed);
 }
+
+#[tokio::test]
+async fn submitting_a_run_whose_review_was_cancelled_is_refused_by_its_state() {
+    let fixture = fixture(&[("slow", &waits())], "agent = 'slow'").await;
+    let review = fixture.running("slow").await;
+    let (reviews, daemon) = (&fixture.reviews, &*fixture.daemon);
+    let cancelled = reviews.cancel(daemon, None, Some(review.id), None).await;
+    assert_eq!(cancelled.unwrap().state, ReviewState::Cancelled);
+    let submitted = reviews
+        .submit_run(daemon, review.id, None, false, None)
+        .await;
+    let refused = submitted.unwrap_err().to_string();
+    assert!(refused.contains("is cancelled"), "{refused}");
+}
