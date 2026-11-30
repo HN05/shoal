@@ -1,7 +1,7 @@
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::alerts::{Alert, AlertKind};
+use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::{RegisteredRepository, RepositoryOrigin};
 use shoal_protocol::protocol::Body;
@@ -167,14 +167,13 @@ impl Relay for Silent {
         Absent.mark_alerts_elsewhere(machine, marks)
     }
 
-    fn withdraw_elsewhere<'a>(
+    fn ask_member<'a>(
         &'a self,
         machine: &'a MemberId,
-        id: i64,
-        seq: Option<i64>,
+        operation: Operation,
         caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Alert>> {
-        Absent.withdraw_elsewhere(machine, id, seq, caller)
+    ) -> BoxFuture<'a, Result<Body>> {
+        Absent.ask_member(machine, operation, caller)
     }
 }
 
