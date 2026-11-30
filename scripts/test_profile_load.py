@@ -2,6 +2,8 @@ import argparse
 import contextlib
 import io
 import json
+import sys
+import time
 import unittest
 from types import SimpleNamespace
 
@@ -61,6 +63,24 @@ class ReportComparedTests(unittest.TestCase):
         self.assertEqual(rows[0], ["list", "--json", "failed", "0", "1", "+1"])
         self.assertEqual(rows[1:], [[column, "30.0", "28.5", "-1.5"]
                                     for column in ("p50", "p95", "p99", "max")])
+
+
+def python_daemon():
+    """A daemon whose `shoal` is this Python, so a timed call runs a script."""
+    daemon = profile_load.Daemon.__new__(profile_load.Daemon)
+    daemon.machine = SimpleNamespace(shoal=sys.executable, env=None, home="/")
+    return daemon
+
+
+class TimedTests(unittest.TestCase):
+    def test_a_run_past_the_deadline_is_killed_and_fails(self):
+        sleeping = ["-c", "import time; time.sleep(600)"]
+        _, succeeded = python_daemon().timed(sleeping, time.monotonic())
+        self.assertFalse(succeeded)
+
+    def test_a_run_within_the_deadline_reports_its_outcome(self):
+        _, succeeded = python_daemon().timed(["-c", "pass"], time.monotonic() + 600)
+        self.assertTrue(succeeded)
 
 
 class ReportSlowTests(unittest.TestCase):

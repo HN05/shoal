@@ -156,13 +156,20 @@ class Daemon:
         exported = self.machine.json(["internal", "env", str(workspace["number"])])
         return {**self.machine.env, **exported}
 
-    def timed(self, args, env=None, stdin=None, cwd=None):
-        """Milliseconds a `shoal args` run took, and whether it succeeded."""
+    def timed(self, args, until, env=None, stdin=None, cwd=None):
+        """Milliseconds a `shoal args` run took, and whether it succeeded. A
+        run still going at `until`, the monotonic deadline of the
+        measurement, is killed and fails."""
         began = time.perf_counter()
-        result = subprocess.run([str(self.machine.shoal), *args], env=env or self.machine.env,
-                                cwd=cwd or self.machine.home, input=stdin,
-                                capture_output=True, text=True)
-        return (time.perf_counter() - began) * 1000, result.returncode == 0
+        try:
+            result = subprocess.run([str(self.machine.shoal), *args],
+                                    env=env or self.machine.env, cwd=cwd or self.machine.home,
+                                    input=stdin, capture_output=True, text=True,
+                                    timeout=max(0.0, until - time.monotonic()))
+            succeeded = result.returncode == 0
+        except subprocess.TimeoutExpired:
+            succeeded = False
+        return (time.perf_counter() - began) * 1000, succeeded
 
     def slow_record(self):
         """The daemon's slow record, none from a build without one."""
@@ -225,7 +232,8 @@ def simulate_agent(daemon, workspace, rate, until, timings):
         calls += 1
         for name, args, event in HOOK_CALLS:
             stdin = hook_event(event, workspace, f"call-{calls}") if event else None
-            millis, succeeded = daemon.timed(args, env=env, stdin=stdin, cwd=workspace["path"])
+            millis, succeeded = daemon.timed(args, until, env=env, stdin=stdin,
+                                             cwd=workspace["path"])
             timings.add(daemon, f"hook {name}", millis, succeeded)
         time.sleep(max(0.0, period - (time.monotonic() - now)))
 
@@ -235,7 +243,7 @@ def measure_commands(daemons, commands, until, timings):
     while time.monotonic() < until:
         for command in commands:
             for daemon in daemons:
-                millis, succeeded = daemon.timed(shlex.split(command))
+                millis, succeeded = daemon.timed(shlex.split(command), until)
                 timings.add(daemon, command, millis, succeeded)
 
 
