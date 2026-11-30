@@ -29,11 +29,27 @@ pub use sending::{recipient, send_with_files};
 /// The refusal names no absent space, so the request goes to no other
 /// machine.
 async fn listed_here(daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-    anyhow::ensure!(
-        daemon.spaces().find_space(id).await?.is_some(),
-        "space {id} left the machine that listed its alerts; list them again"
-    );
-    Ok(())
+    match daemon.spaces().find_space(id).await? {
+        Some(_) => Ok(()),
+        None => Err(left_listing(id)),
+    }
+}
+
+/// `acted`, what a request did with what a list showed of the space `id`'s
+/// alerts once [`listed_here`] let it go on, refused as that check refuses
+/// when the space left meanwhile: a refusal that names the absent space
+/// would send the request on to the machine the space moved to.
+fn still_listed_here<T>(acted: Result<T>, id: &SpaceId) -> Result<T> {
+    acted.map_err(
+        |error| match crate::refusal::Refusal::absent_space(&error) {
+            Some(_) => left_listing(id),
+            None => error,
+        },
+    )
+}
+
+fn left_listing(id: &SpaceId) -> anyhow::Error {
+    anyhow::anyhow!("space {id} left the machine that listed its alerts; list them again")
 }
 
 impl Coordination {

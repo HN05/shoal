@@ -219,3 +219,63 @@ async fn a_space_s_log_names_each_alert_it_sent_up_or_down() {
     assert_eq!(logged_alerts(&fixture, &parent.id).await, [down]);
     assert_eq!(logged_alerts(&fixture, &child.id).await, [up]);
 }
+
+/// The agents' messages of a machine that each space leaves after a
+/// request checked it was there, before its alerts are marked delivered.
+struct LeftMeanwhile(Box<dyn crate::daemon::Messages>);
+
+impl crate::daemon::Messages for LeftMeanwhile {
+    fn queue_alert<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> futures_util::future::BoxFuture<'a, Result<i64>> {
+        self.0.queue_alert(id, alert, for_user)
+    }
+
+    fn mark_messages_delivered<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+        _: Vec<MarkedAlert>,
+    ) -> futures_util::future::BoxFuture<'a, Result<()>> {
+        let refused = crate::refusal::Refusal::absent(selector, format!("no space {selector}"));
+        Box::pin(async { Err(refused.into()) })
+    }
+}
+
+#[tokio::test]
+async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
+    use shoal_protocol::{
+        alerts::{ListedOn, MarkedOn},
+        protocol::{AlertTarget, AlertsFor},
+    };
+    let fixture = Fixture::supplying(|daemon| {
+        let messages = std::mem::replace(&mut daemon.messages, Box::new(shoal_daemon_base::Absent));
+        daemon.messages = Box::new(LeftMeanwhile(messages));
+    })
+    .await;
+    let (coordination, daemon) = (&fixture.coordination, &*fixture.daemon);
+    let work = fixture.workspace("work", None).await;
+    let space = SpaceSelector::id(&work.id);
+    let to = AlertTarget::Space {
+        space: space.clone(),
+    };
+    let sent = coordination.send_alert(daemon, None, to, "listed".into(), Vec::new());
+    sent.await.unwrap();
+    let to = AlertsFor::Space { space };
+    let listed = coordination.alerts_for(daemon, None, to, false, 10).await;
+    let on = MarkedOn::Listed(ListedOn {
+        space: work.id.clone(),
+        machine: None,
+    });
+
+    let marks = listed.unwrap().iter().map(MarkedAlert::of).collect();
+    let marked = coordination.mark_alerts_read(daemon, None, marks, Default::default(), Some(on));
+    let refused = marked.await.unwrap_err();
+
+    // A refusal that named it would send the mark on to the machine it
+    // moved to, whose alerts are not those listed.
+    assert_eq!(crate::refusal::Refusal::absent_space(&refused), None);
+    assert!(format!("{refused:#}").contains("left the machine that listed"));
+}
