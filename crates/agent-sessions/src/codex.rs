@@ -60,6 +60,25 @@ const QUIET_REPORTS: &[&str] = &[
     "web_search_end",
 ];
 
+/// Completed items that repeat a response item, such as a command the
+/// model ran through a tool call.
+const REPEATED_ITEMS: &[&str] = &[
+    "AgentMessage",
+    "CollabAgentToolCall",
+    "CommandExecution",
+    "ContextCompaction",
+    "DynamicToolCall",
+    "EnteredReviewMode",
+    "ExitedReviewMode",
+    "Extension",
+    "FileChange",
+    "ImageGeneration",
+    "ImageView",
+    "McpToolCall",
+    "Reasoning",
+    "WebSearch",
+];
+
 /// Codex's format.
 #[derive(Debug, Default)]
 pub struct Codex {
@@ -105,7 +124,7 @@ impl Codex {
             "user_message" => vec![EventKind::UserMessage {
                 text: owned(report, "message").unwrap_or_default(),
             }],
-            "item_completed" => completed(report.get("item").unwrap_or(&Value::Null)),
+            "item_completed" => completed(report.get("item").unwrap_or(&Value::Null))?,
             // Rollouts of Codex's legacy history report a subagent this way.
             "sub_agent_activity" => started(report, None).into_iter().collect(),
             "token_count" => self.usage(file, report).into_iter().collect(),
@@ -233,15 +252,17 @@ fn tool_result(item: &Value) -> EventKind {
 }
 
 /// The events of an item Codex completed: the user's message and the
-/// subagents it started. The other items repeat response items.
-fn completed(item: &Value) -> Vec<EventKind> {
-    match string(item, "type") {
-        Some("UserMessage") => vec![EventKind::UserMessage {
+/// subagents it started; none when it does not recognise the item.
+fn completed(item: &Value) -> Option<Vec<EventKind>> {
+    let events = match string(item, "type").unwrap_or_default() {
+        "UserMessage" => vec![EventKind::UserMessage {
             text: item.get("content").map(text).unwrap_or_default(),
         }],
-        Some("SubAgentActivity") => started(item, owned(item, "id")).into_iter().collect(),
-        _ => Vec::new(),
-    }
+        "SubAgentActivity" => started(item, owned(item, "id")).into_iter().collect(),
+        kind if REPEATED_ITEMS.contains(&kind) => Vec::new(),
+        _ => return None,
+    };
+    Some(events)
 }
 
 /// The subagent `activity` started, by the tool call `tool_call`; none for

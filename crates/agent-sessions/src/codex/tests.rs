@@ -117,3 +117,17 @@ fn tool_searches_and_image_generations_are_tool_calls() {
     .map(|event| format!("r.jsonl: {event}"));
     assert_eq!(events, expected);
 }
+
+#[test]
+fn an_unrecognised_completed_item_is_other() {
+    let lines = concat!(
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"Plan","text":"Steps"}}}"#,
+        "\n",
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution"}}}"#,
+        "\n",
+    );
+
+    let events = read_whole(Codex::default(), &[("r.jsonl", lines.as_bytes())]);
+
+    assert_eq!(events, ["r.jsonl: other: \"event_msg\""]);
+}
