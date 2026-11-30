@@ -327,13 +327,26 @@ pub fn submit_run(
         return Ok(moved);
     }
     let comments = records.threads().review_threads(tx, id)?.len();
-    tx.execute(
-        "UPDATE reviews SET summary=?2,verdict=?3,ended_at=?4 WHERE id=?1",
-        params![id, summary, verdict(approve, comments), now],
-    )?;
+    record_submit(tx, id, summary, verdict(approve, comments), now)?;
     post_held_reopens(tx, records, id, workspace)?;
     records.threads().release_review_threads(tx, id)?;
     Ok(moved)
+}
+
+/// Record the `summary` and `verdict` of review `id`, which its submit
+/// finished at `now`.
+fn record_submit(
+    tx: &Write<'_>,
+    id: ReviewId,
+    summary: Option<&str>,
+    verdict: Verdict,
+    now: UnixTime,
+) -> Result<()> {
+    tx.execute(
+        "UPDATE reviews SET summary=?2,verdict=?3,ended_at=?4 WHERE id=?1",
+        params![id, summary, verdict, now],
+    )?;
+    Ok(())
 }
 
 /// Post the reopens review `id` held in the threads of the workspace
