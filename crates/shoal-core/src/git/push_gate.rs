@@ -12,17 +12,18 @@ use tokio::process::Command;
 /// a URL that starts with `shoal::`.
 const PREFIX: &str = "url.shoal::";
 
-/// The Git settings that send pushes to the remotes of the repository at
-/// `worktree` through `git-remote-shoal`, as `(key, value)`.
+/// The Git settings that send pushes to the hosts of the remotes of the
+/// repository at `worktree` through `git-remote-shoal`, as `(key, value)`.
 pub async fn rewrites(worktree: &Path) -> Result<Vec<(String, String)>> {
     rewrites_of(&super::remote_urls(worktree).await?)
 }
 
 /// Settings that send pushes to `urls` through the helper. A remote's URL
-/// is rewritten for pushes only. An explicit push URL ignores push
-/// rewrites, so it is rewritten for every use, which Git applies to every
-/// URL that starts with it. That fails for a fetch URL: the helper only
-/// pushes, so the agent does not start.
+/// is rewritten for pushes only, by its host, so a push to another
+/// repository there, such as a remote added later, reaches the helper too.
+/// An explicit push URL ignores push rewrites, so it is rewritten for every
+/// use, which Git applies to every URL that starts with it. That fails for
+/// a fetch URL: the helper only pushes, so the agent does not start.
 fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<(String, String)>> {
     for url in &urls.push {
         if let Some(fetch) = urls
@@ -35,15 +36,54 @@ fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<(String, String)>> {
             );
         }
     }
-    let fetched = urls
-        .fetch
-        .iter()
-        .map(|url| (format!("{PREFIX}{url}.pushInsteadOf"), url.clone()));
+    let mut hosts: Vec<String> = Vec::new();
+    for prefix in urls.fetch.iter().flat_map(|url| host_prefixes(url)) {
+        if !hosts.contains(&prefix) {
+            hosts.push(prefix);
+        }
+    }
+    let fetched = hosts
+        .into_iter()
+        .map(|prefix| (format!("{PREFIX}{prefix}.pushInsteadOf"), prefix));
     let pushed = urls
         .push
         .iter()
         .map(|url| (format!("{PREFIX}{url}.insteadOf"), url.clone()));
     Ok(fetched.chain(pushed).collect())
+}
+
+/// What the URL of every repository on the host of `url` starts with: its
+/// own scheme and authority, or its `user@host:`, and the host's HTTPS and
+/// SSH forms that forges serve, which may repeat it. A URL that names no
+/// host, such as a path, stands for itself alone.
+fn host_prefixes(url: &str) -> Vec<String> {
+    let (own, authority) = match url.split_once("://") {
+        Some(("file", _)) => return vec![url.to_owned()],
+        Some((scheme, rest)) => {
+            let authority = rest.split('/').next().unwrap_or_default();
+            (format!("{scheme}://{authority}/"), authority)
+        }
+        None => match url.split_once(':') {
+            Some((authority, _)) if !authority.contains('/') => {
+                (format!("{authority}:"), authority)
+            }
+            _ => return vec![url.to_owned()],
+        },
+    };
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let name = match host.strip_prefix('[') {
+        Some(_) => host.split_inclusive(']').next().unwrap_or(host),
+        None => host.split(':').next().unwrap_or(host),
+    };
+    if name.is_empty() {
+        return vec![url.to_owned()];
+    }
+    vec![
+        own,
+        format!("https://{name}/"),
+        format!("ssh://git@{name}/"),
+        format!("git@{name}:"),
+    ]
 }
 
 /// Remove the rewrites from the Git settings `command` passes on, for a

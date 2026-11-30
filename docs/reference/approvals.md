@@ -258,9 +258,15 @@ the remote lacks the branch's commit:
 ### Held pushes from `git push`
 
 With `"propose"`, Shoal also holds an agent's own `git push`. It adds Git
-settings to the agent's environment that rewrite the push URLs of the
-repository's remotes to Shoal's remote helper, `git-remote-shoal`, which it
-puts first on the agent's `PATH`. Fetches keep their URLs.
+settings to the agent's environment that rewrite push URLs to Shoal's remote
+helper, `git-remote-shoal`, which it puts first on the agent's `PATH`. Fetches
+keep their URLs.
+
+The rewrite covers every repository on the hosts of the repository's remotes
+at the agent's launch. For a remote at `https://git.example.com/team/app`, a
+push to any `https://git.example.com/`, `ssh://git@git.example.com/` or
+`git@git.example.com:` URL goes to the helper, including one to a remote the
+agent added later. A remote given by a path covers only that path.
 
 Git runs its usual checks and pre-push hook, then hands the push to the helper.
 The helper asks the daemon about each ref. A push that may go ahead goes to the

@@ -3,22 +3,29 @@ use std::ffi::OsStr;
 use super::*;
 
 #[test]
-fn rewrites_send_pushes_through_the_helper() {
+fn rewrites_send_pushes_to_the_hosts_of_the_remotes_through_the_helper() {
     let urls = crate::git::RemoteUrls {
-        fetch: vec!["git@forge:o/r.git".into(), "https://forge/o/fork".into()],
+        fetch: vec![
+            "git@forge:o/r.git".into(),
+            "https://user@forge:3000/o/fork".into(),
+            "/srv/mirror.git".into(),
+        ],
         push: vec!["ssh://forge/o/r".into()],
+    };
+    let pushes = |value: &str| {
+        (
+            format!("url.shoal::{value}.pushInsteadOf"),
+            value.to_owned(),
+        )
     };
     assert_eq!(
         rewrites_of(&urls).unwrap(),
         [
-            (
-                "url.shoal::git@forge:o/r.git.pushInsteadOf".to_owned(),
-                "git@forge:o/r.git".to_owned()
-            ),
-            (
-                "url.shoal::https://forge/o/fork.pushInsteadOf".to_owned(),
-                "https://forge/o/fork".to_owned()
-            ),
+            pushes("git@forge:"),
+            pushes("https://forge/"),
+            pushes("ssh://git@forge/"),
+            pushes("https://user@forge:3000/"),
+            pushes("/srv/mirror.git"),
             (
                 "url.shoal::ssh://forge/o/r.insteadOf".to_owned(),
                 "ssh://forge/o/r".to_owned()
@@ -85,4 +92,36 @@ fn strip_drops_the_rewrites_and_renumbers_the_other_settings() {
     assert_eq!(get("GIT_CONFIG_KEY_1").as_deref(), Some("commit.gpgsign"));
     assert_eq!(get("GIT_CONFIG_VALUE_1").as_deref(), Some("true"));
     assert_eq!(get("GIT_CONFIG_KEY_2"), None);
+}
+
+#[tokio::test]
+async fn a_remote_added_after_the_rewrites_pushes_through_the_helper() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = crate::test_support::repository(root.path(), "repo");
+    let git = |args: &[&str]| crate::test_support::git(&repo, args);
+    git(&["remote", "add", "origin", "https://forge.test/team/app.git"]);
+    let rewrites = rewrites(&repo).await.unwrap();
+    for (key, value) in &rewrites {
+        git(&["config", "--add", key, value]);
+    }
+    git(&["remote", "add", "fork", "git@forge.test:someone/app.git"]);
+    git(&[
+        "remote",
+        "add",
+        "elsewhere",
+        "https://other.test/team/app.git",
+    ]);
+
+    let pushed = |remote: &'static str| {
+        let repo = repo.clone();
+        async move { crate::git::remote_push_urls(&repo, remote).await.unwrap() }
+    };
+    assert_eq!(
+        pushed("fork").await,
+        ["shoal::git@forge.test:someone/app.git"]
+    );
+    assert_eq!(
+        pushed("elsewhere").await,
+        ["https://other.test/team/app.git"]
+    );
 }

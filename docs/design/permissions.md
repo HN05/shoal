@@ -295,7 +295,7 @@ proposal. Shoal checks this at approval and when the agent proposes again.
 
 A proposed PR still publishes its branch, and agents also push with plain Git.
 A `push` permission of `"propose"` thus holds a scoped caller's pushes to the
-workspace repository's remotes. `"deny"` refuses them, for repositories that
+hosts of the workspace repository's remotes. `"deny"` refuses them, for repositories that
 should get no agent push, and records nothing. Unscoped callers always push.
 
 ### What a push request binds
@@ -315,6 +315,12 @@ opens.
 Shoal holds plain `git push` by rewriting the agent's push URLs, through its
 Git environment, to a Shoal remote helper. The helper asks the daemon about
 each ref.
+
+The rewrite covers every repository on the host of each remote's URL, in that
+URL's own form and in the HTTPS and SSH forms forges serve. The rewrites are
+fixed at launch, so they cannot follow remotes. A remote added later, by Shoal
+for a fork or by hand, thus reaches the helper too, and a push to it waits for
+the same approval. A remote given by a path covers only that path.
 
 Shoal chose the rewrite over a pre-push hook for two reasons. `--no-verify`
 skips hooks, and a Shoal hook would replace the repository's own. Like scope,
