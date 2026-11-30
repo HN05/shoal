@@ -20,9 +20,17 @@ fn listed_as(hub: &Base, name: &str) -> Option<Value> {
         .map(|member| member["id"].clone())
 }
 
+/// A hub whose own machine, number 1, has a name of the test's, whatever
+/// the host's.
+fn hub() -> Base {
+    let hub = machine(true, "app");
+    hub.ok(&["hub", "rename", "1", "shoal-test-hub"]);
+    hub
+}
+
 #[test]
 fn a_connected_machine_renamed_from_itself_or_the_hub_learns_its_name() {
-    let hub = machine(true, "app");
+    let hub = hub();
     let laptop = machine(false, "app");
     let id = join(&laptop, &hub, "laptop");
 
@@ -40,7 +48,7 @@ fn a_connected_machine_renamed_from_itself_or_the_hub_learns_its_name() {
 
 #[test]
 fn an_offline_machine_learns_its_new_name_when_it_connects() {
-    let hub = machine(true, "app");
+    let hub = hub();
     let laptop = machine(false, "app");
     let id = join(&laptop, &hub, "laptop");
     reroute(&laptop, Some("false"));

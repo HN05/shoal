@@ -10,12 +10,17 @@ use crate::{
     test_support::{answering, linked},
 };
 
-/// The hub, with the machine `laptop` and the device `phone` joined.
+/// The hub, named `shoal-test-hub` whatever the host's name, with the
+/// machine `laptop` and the device `phone` joined.
 async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
     let root = tempfile::tempdir().unwrap();
     let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
     let hub = stand_in::hub(&root, Config::from_toml(config).unwrap()).await;
-    hub.own_member().await.unwrap();
+    let own = hub.own_member().await.unwrap();
+    (hub.store)
+        .write(move |tx| members::rename(tx, &own, "shoal-test-hub"))
+        .await
+        .unwrap();
     for (kind, name) in [
         (MemberKind::Machine, "laptop"),
         (MemberKind::Device, "phone"),
