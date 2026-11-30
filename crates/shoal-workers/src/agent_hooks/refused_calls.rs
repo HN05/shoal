@@ -50,17 +50,18 @@ impl Records {
         };
         let mut attempts = 0;
         loop {
-            std::fs::create_dir_all(&self.0)?;
-            match std::fs::write(&path, "") {
-                Err(error)
-                    if error.kind() == std::io::ErrorKind::NotFound
-                        && attempts < WRITE_ATTEMPTS =>
-                {
-                    attempts += 1;
-                }
+            match self.write(&path) {
+                Err(error) if vanished(&error) && attempts < WRITE_ATTEMPTS => attempts += 1,
                 written => return Ok(written?),
             }
         }
+    }
+
+    /// Write the record at `path`, in the directory created again if it
+    /// is gone.
+    fn write(&self, path: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.0)?;
+        std::fs::write(path, "")
     }
 
     /// Remove the records of `calls`, and the directory once it is empty, so
@@ -79,6 +80,15 @@ impl Records {
             && (call.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
         plain.then(|| self.0.join(call))
     }
+}
+
+/// Whether `error` is how a write fails when another hook removes the
+/// directory under it: `NotFound`, and on macOS also `Invalid argument`.
+fn vanished(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput
+    )
 }
 
 #[cfg(test)]

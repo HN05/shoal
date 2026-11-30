@@ -20,17 +20,19 @@ fn a_record_survives_another_hooks_removal_of_the_empty_directory() {
     let records = Records(temp.path().join(refused_calls::RECORDS));
     let calls: Vec<String> = (0..300).map(|n| format!("toolu_{n}")).collect();
     let done = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|scope| {
+    let added = std::thread::scope(|scope| {
         scope.spawn(|| {
             while !done.load(std::sync::atomic::Ordering::Relaxed) {
                 records.take(&[]);
             }
         });
-        for call in &calls {
-            records.add(call).unwrap();
-        }
+        // Stop the removing thread whether or not every add succeeds, so a
+        // failure ends the test rather than leaving the scope waiting.
+        let added = calls.iter().try_for_each(|call| records.add(call));
         done.store(true, std::sync::atomic::Ordering::Relaxed);
+        added
     });
+    added.unwrap();
     let recorded = std::fs::read_dir(&records.0).unwrap().count();
     assert_eq!(recorded, calls.len());
 }
