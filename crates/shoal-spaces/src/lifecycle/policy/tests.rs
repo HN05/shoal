@@ -375,6 +375,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     confirmed: None,
                     cause: EventCause::Repository,
                 }),
+                child_cause: EventCause::Repository,
                 ..manual.clone()
             },
         ),
