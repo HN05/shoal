@@ -16,6 +16,5 @@ observations = [
 # The sub-issue of #3945 for each subsystem removes its own.
 unconverted = [
     "access_requests.status",
-    "reviews.state",
     "simulators.state",
 ]

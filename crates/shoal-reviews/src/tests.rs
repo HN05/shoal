@@ -14,6 +14,7 @@ use crate::{
 };
 use shoal_protocol::code::{Lines, NewCodeRef};
 use shoal_protocol::threads::{Outcome, Thread, ThreadOpening};
+use shoal_store::transitions::Transition;
 
 /// A workspace whose reviewers are `[agents.<name>]` scripts, in which
 /// `{review}` names a file in the directory they write to, and `{write}`
@@ -194,13 +195,14 @@ impl Fixture {
             .store
             .write(move |db| {
                 let review = queue_absent(db, &id)?;
-                store::start(
+                let started = store::start(
                     db,
                     review,
                     &"head".into(),
                     &"base".into(),
                     UnixTime::from_seconds(2),
                 )?;
+                assert_eq!(started, Transition::Moved);
                 Ok(review)
             })
             .await

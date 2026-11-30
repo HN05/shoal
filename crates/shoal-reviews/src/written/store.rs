@@ -5,12 +5,13 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{threads::Sender, time::UnixTime};
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
 use shoal_refs::CommitId;
 
 use super::Writer;
 use crate::reviews::{ReviewId, ReviewState, ReviewTarget, Verdict};
-use crate::store::Opener;
+use crate::store::{Opener, ReviewLifecycle};
 
 /// The columns that name a writer: who writes, and the space that does.
 fn columns(writer: &Writer) -> (Sender, Option<&SpaceId>) {
@@ -102,34 +103,40 @@ pub struct Submitted<'a> {
     pub verdict: Verdict,
 }
 
-/// End pending review `id` as `submitted`, finished; false when it is no
-/// longer pending.
+/// End pending review `id` as `submitted`, finished.
 pub fn submit(
     db: &Write<'_>,
     id: ReviewId,
     submitted: &Submitted<'_>,
     now: UnixTime,
-) -> Result<bool> {
-    Ok(db.execute(
-        "UPDATE reviews SET state=?2,head=?3,base=?4,summary=?5,verdict=?6,ended_at=?7
-            WHERE id=?1 AND state=?8",
-        params![
-            id,
-            ReviewState::Finished,
-            submitted.head,
-            submitted.base,
-            submitted.summary,
-            submitted.verdict,
-            now,
-            ReviewState::Pending
-        ],
-    )? == 1)
+) -> Result<Transition<ReviewState>> {
+    let moved =
+        ReviewLifecycle::transition(db, &id, &[ReviewState::Pending], ReviewState::Finished)?;
+    if moved == Transition::Moved {
+        db.execute(
+            "UPDATE reviews SET head=?2,base=?3,summary=?4,verdict=?5,ended_at=?6 WHERE id=?1",
+            params![
+                id,
+                submitted.head,
+                submitted.base,
+                submitted.summary,
+                submitted.verdict,
+                now
+            ],
+        )?;
+    }
+    Ok(moved)
 }
 
-/// End pending review `id` as cancelled; false when it is no longer pending.
-pub fn cancel(db: &Write<'_>, id: ReviewId, now: UnixTime) -> Result<bool> {
-    Ok(db.execute(
-        "UPDATE reviews SET state=?2,ended_at=?3 WHERE id=?1 AND state=?4",
-        params![id, ReviewState::Cancelled, now, ReviewState::Pending],
-    )? == 1)
+/// End pending review `id` as cancelled.
+pub fn cancel(db: &Write<'_>, id: ReviewId, now: UnixTime) -> Result<Transition<ReviewState>> {
+    let moved =
+        ReviewLifecycle::transition(db, &id, &[ReviewState::Pending], ReviewState::Cancelled)?;
+    if moved == Transition::Moved {
+        db.execute(
+            "UPDATE reviews SET ended_at=?2 WHERE id=?1",
+            params![id, now],
+        )?;
+    }
+    Ok(moved)
 }

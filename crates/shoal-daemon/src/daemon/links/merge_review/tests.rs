@@ -21,6 +21,7 @@ use crate::{
 };
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use shoal_reviews::store;
+use shoal_store::transitions::Transition;
 
 /// A workspace on `topic`, whose forge serves PR 1 from `head_branch` of
 /// `head_repository` at the workspace's HEAD, in a repository whose
@@ -172,9 +173,11 @@ impl Fixture {
             let target = ReviewTarget::Workspace;
             let review = store::queue(tx, &id, &target, &"fake".into(), &Default::default(), at(1));
             let review = review?.id();
-            store::start(tx, review, &head, &"base".into(), at(2))?;
+            let started = store::start(tx, review, &head, &"base".into(), at(2))?;
             let records = crate::daemon::review_service::ReviewRecords;
-            store::submit_run(tx, &records, review, &id, Some("Fine."), true, at(3))?;
+            let submitted =
+                store::submit_run(tx, &records, review, &id, Some("Fine."), true, at(3))?;
+            assert_eq!((started, submitted), (Transition::Moved, Transition::Moved));
             Ok(())
         };
         self.manager.store.write(write).await.unwrap();

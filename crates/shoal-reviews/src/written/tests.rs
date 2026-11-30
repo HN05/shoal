@@ -190,3 +190,19 @@ async fn a_workspaces_latest_review_is_never_a_pending_one() {
     let latest = fixture.reviews.latest(&*fixture.daemon, &selector);
     assert_eq!(latest.await.unwrap().id, submitted);
 }
+
+#[tokio::test]
+async fn cancelling_a_written_review_that_ended_is_refused_by_its_state() {
+    let fixture = fixture().await;
+    let review = fixture.start(Writer::User).await.unwrap();
+    fixture.records.comment(review.id, "Unclear name");
+    fixture.submit(Writer::User, false).await.unwrap();
+    let refused = (fixture.reviews)
+        .cancel(&*fixture.daemon, None, Some(review.id), None)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("is finished"), "{refused}");
+    // Its comments stay with the review that submitted them.
+    assert!(!fixture.records.threads.lock().unwrap().is_empty());
+}

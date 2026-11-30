@@ -1,10 +1,11 @@
 //! Review rows, each operation in the caller's connection or transaction.
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 use shoal_store::Write;
+use shoal_store::transitions::{Tied, Transition};
 
 use crate::{
     agent::{Agent, ModelChoice},
@@ -20,6 +21,26 @@ use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
 mod records;
 mod target;
+
+shoal_store::lifecycle! {
+    /// Where a review stands: Shoal's from queued to its end, which a stop
+    /// may queue again, or a written one from pending to its end.
+    pub ReviewLifecycle(ReviewState) in reviews.state by id: ReviewId {
+        Queued => Running, Failed, Cancelled;
+        Running => Queued, Finished, Failed, Cancelled;
+        Pending => Finished, Cancelled;
+    }
+}
+
+/// Refuse the request whose move of review `id` found it `moved`
+/// elsewhere, naming the state it holds.
+pub(crate) fn ensure_moved(id: ReviewId, moved: Transition<ReviewState>) -> Result<()> {
+    match moved {
+        Transition::Moved => Ok(()),
+        Transition::Stale(state) => bail!("review {id} is {state}"),
+        Transition::Gone => bail!("review {id} is gone"),
+    }
+}
 
 /// What queueing a review found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,15 +177,13 @@ pub fn queued(db: &Connection) -> Result<Vec<ReviewId>> {
 /// Queue again the reviews a daemon stop interrupted, which start over,
 /// except those in `kept`, whose runs could not be cleaned up.
 pub fn requeue_running(db: &Write<'_>, kept: &[ReviewId]) -> Result<usize> {
-    Ok(db.execute(
-        "UPDATE reviews SET state=?2,head=NULL,base=NULL,started_at=NULL,reviewer=NULL
-            WHERE state=?3 AND id NOT IN (SELECT value FROM json_each(?1))",
-        params![
-            serde_json::to_string(kept)?,
-            ReviewState::Queued,
-            ReviewState::Running
-        ],
-    )?)
+    let mut requeued = 0;
+    for id in running(db)? {
+        if !kept.contains(&id) && requeue(db, id, false)? == Transition::Moved {
+            requeued += 1;
+        }
+    }
+    Ok(requeued)
 }
 
 /// Fail the active reviews among `kept`, whose runs a restart could not
@@ -181,8 +200,11 @@ pub fn settle_interrupted(
         drop_run_writes(tx, records, id)?;
     }
     let mut failed = Vec::new();
+    let active = [ReviewState::Queued, ReviewState::Running];
     for id in kept {
-        if fail(tx, *id, None, FailureReason::ExecutionFailed, now)? {
+        let reason = FailureReason::ExecutionFailed;
+        // One that ended was delivered then.
+        if fail(tx, *id, &active, None, reason, now)? == Transition::Moved {
             failed.push(*id);
         }
     }
@@ -191,19 +213,21 @@ pub fn settle_interrupted(
 
 /// Queue running review `id` again after its run was stopped, by
 /// protection to wait for healthy readings when `waits_for_recovery`, else
-/// by the machine's sleep; false when it is no longer running.
-pub fn requeue(db: &Write<'_>, id: ReviewId, waits_for_recovery: bool) -> Result<bool> {
-    Ok(db.execute(
-        "UPDATE reviews SET state=?2,head=NULL,base=NULL,started_at=NULL,reviewer=NULL,
-            waits_for_recovery=?4
-            WHERE id=?1 AND state=?3",
-        params![
-            id,
-            ReviewState::Queued,
-            ReviewState::Running,
-            waits_for_recovery
-        ],
-    )? == 1)
+/// by the machine's sleep.
+pub fn requeue(
+    db: &Write<'_>,
+    id: ReviewId,
+    waits_for_recovery: bool,
+) -> Result<Transition<ReviewState>> {
+    let moved = ReviewLifecycle::transition(db, &id, &[ReviewState::Running], ReviewState::Queued)?;
+    if moved == Transition::Moved {
+        db.execute(
+            "UPDATE reviews SET head=NULL,base=NULL,started_at=NULL,reviewer=NULL,
+                waits_for_recovery=?2 WHERE id=?1",
+            params![id, waits_for_recovery],
+        )?;
+    }
+    Ok(moved)
 }
 
 /// Whether queued review `id` waits for healthy readings, as one protection
@@ -236,27 +260,22 @@ pub fn running(db: &Connection) -> Result<Vec<ReviewId>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Move a queued review to running at `head`; false when it is no longer
-/// queued, as after a cancel.
+/// Move a queued review to running at `head`.
 pub fn start(
     db: &Write<'_>,
     id: ReviewId,
     head: &CommitId,
     base: &CommitId,
     now: UnixTime,
-) -> Result<bool> {
-    Ok(db.execute(
-        "UPDATE reviews SET state=?5,head=?2,base=?3,started_at=?4,waits_for_recovery=0
-            WHERE id=?1 AND state=?6",
-        params![
-            id,
-            head,
-            base,
-            now,
-            ReviewState::Running,
-            ReviewState::Queued
-        ],
-    )? == 1)
+) -> Result<Transition<ReviewState>> {
+    let moved = ReviewLifecycle::transition(db, &id, &[ReviewState::Queued], ReviewState::Running)?;
+    if moved == Transition::Moved {
+        db.execute(
+            "UPDATE reviews SET head=?2,base=?3,started_at=?4,waits_for_recovery=0 WHERE id=?1",
+            params![id, head, base, now],
+        )?;
+    }
+    Ok(moved)
 }
 
 /// Record that `agent` reviews running review `id` now.
@@ -293,7 +312,6 @@ pub(crate) fn verdict(approve: bool, comments: usize) -> Verdict {
 /// Finish running review `id` as its reviewer submitted it, with `summary`
 /// and the verdict its threads give, at the commits its run recorded:
 /// post the reopens it held and let its threads post as any thread does.
-/// False when it is no longer running.
 pub fn submit_run(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -302,26 +320,20 @@ pub fn submit_run(
     summary: Option<&str>,
     approve: bool,
     now: UnixTime,
-) -> Result<bool> {
-    let comments = records.threads().review_threads(tx, id)?.len();
-    let verdict = verdict(approve, comments);
-    let submitted = tx.execute(
-        "UPDATE reviews SET state=?2,summary=?3,verdict=?4,ended_at=?5 WHERE id=?1 AND state=?6",
-        params![
-            id,
-            ReviewState::Finished,
-            summary,
-            verdict,
-            now,
-            ReviewState::Running
-        ],
-    )? == 1;
-    if !submitted {
-        return Ok(false);
+) -> Result<Transition<ReviewState>> {
+    let moved =
+        ReviewLifecycle::transition(tx, &id, &[ReviewState::Running], ReviewState::Finished)?;
+    if moved != Transition::Moved {
+        return Ok(moved);
     }
+    let comments = records.threads().review_threads(tx, id)?.len();
+    tx.execute(
+        "UPDATE reviews SET summary=?2,verdict=?3,ended_at=?4 WHERE id=?1",
+        params![id, summary, verdict(approve, comments), now],
+    )?;
     post_held_reopens(tx, records, id, workspace)?;
     records.threads().release_review_threads(tx, id)?;
-    Ok(true)
+    Ok(moved)
 }
 
 /// Post the reopens review `id` held in the threads of the workspace
@@ -420,44 +432,43 @@ pub fn continue_session(db: &Write<'_>, id: ReviewId, session: &AgentSessionId) 
     Ok(())
 }
 
-/// End an active review as failed for `reason`; false when it already ended.
+/// End review `id`, while it is in one of `from`, as failed for `reason`.
 pub fn fail(
     db: &Write<'_>,
     id: ReviewId,
+    from: &[ReviewState],
     reviewer: Option<&Agent>,
     reason: FailureReason,
     now: UnixTime,
-) -> Result<bool> {
-    Ok(db.execute(
-        "UPDATE reviews SET state=?5,failure=?2,reviewer=?3,ended_at=?4
-            WHERE id=?1 AND state IN (?6,?7)",
-        params![
-            id,
-            reason,
-            reviewer,
-            now,
-            ReviewState::Failed,
-            ReviewState::Queued,
-            ReviewState::Running
-        ],
-    )? == 1)
+) -> Result<Transition<ReviewState>> {
+    let failure: Tied<'_> = ("failure", &reason);
+    let moved = ReviewLifecycle::transition_with(db, &id, from, ReviewState::Failed, &[failure])?;
+    if moved == Transition::Moved {
+        db.execute(
+            "UPDATE reviews SET reviewer=?2,ended_at=?3 WHERE id=?1",
+            params![id, reviewer, now],
+        )?;
+    }
+    Ok(moved)
 }
 
-/// Cancel an active review for a process of workspace `by`, if one asked;
-/// false when it already ended.
-pub fn cancel(db: &Write<'_>, id: ReviewId, by: Option<&SpaceId>, now: UnixTime) -> Result<bool> {
-    Ok(db.execute(
-        "UPDATE reviews SET state=?4,cancelled_by=?2,ended_at=?3
-            WHERE id=?1 AND state IN (?5,?6)",
-        params![
-            id,
-            by,
-            now,
-            ReviewState::Cancelled,
-            ReviewState::Queued,
-            ReviewState::Running
-        ],
-    )? == 1)
+/// Cancel Shoal's queued or running review `id` for a process of workspace
+/// `by`, if one asked.
+pub fn cancel(
+    db: &Write<'_>,
+    id: ReviewId,
+    by: Option<&SpaceId>,
+    now: UnixTime,
+) -> Result<Transition<ReviewState>> {
+    let from = [ReviewState::Queued, ReviewState::Running];
+    let moved = ReviewLifecycle::transition(db, &id, &from, ReviewState::Cancelled)?;
+    if moved == Transition::Moved {
+        db.execute(
+            "UPDATE reviews SET cancelled_by=?2,ended_at=?3 WHERE id=?1",
+            params![id, by, now],
+        )?;
+    }
+    Ok(moved)
 }
 
 /// The workspace whose process cancelled the review.

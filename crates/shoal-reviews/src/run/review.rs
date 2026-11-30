@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_protocol::time::UnixTime;
+use shoal_store::transitions::Transition;
 use tokio::sync::watch;
 
 use super::{
@@ -70,13 +71,15 @@ impl Reviews {
         };
         let _operation = self.gates.operation().await;
         let now = UnixTime::now();
+        let from = [ReviewState::Queued, ReviewState::Running];
         let failed = self
             .store
-            .write(move |db| store::fail(db, id, None, reason, now))
+            .write(move |db| store::fail(db, id, &from, None, reason, now))
             .await;
         match failed {
-            Ok(true) => self.deliver(daemon, id).await,
-            Ok(false) => {}
+            Ok(Transition::Moved) => self.deliver(daemon, id).await,
+            // One that ended was delivered then.
+            Ok(Transition::Stale(_) | Transition::Gone) => {}
             Err(error) => log!("review {id}: {error:#}"),
         }
     }
@@ -180,9 +183,10 @@ impl Reviews {
     /// longer queued.
     async fn start_review(&self, id: ReviewId, commits: &Commits) -> Result<bool> {
         let (head, base, now) = (commits.head.clone(), commits.base.clone(), UnixTime::now());
-        self.store
+        let moved = (self.store)
             .write(move |db| store::start(db, id, &head, &base, now))
-            .await
+            .await?;
+        Ok(moved == Transition::Moved)
     }
 
     /// Record how the run ended under an operation guard: the session of a
@@ -215,11 +219,13 @@ impl Reviews {
             Ended::LeftRunning => FailureReason::ExecutionFailed,
         };
         let (reviewer, now) = (reviewer.to_owned(), UnixTime::now());
+        let from = [ReviewState::Running];
         let failed = self
             .store
-            .write(move |db| store::fail(db, id, Some(&reviewer), reason, now))
+            .write(move |db| store::fail(db, id, &from, Some(&reviewer), reason, now))
             .await?;
-        if failed {
+        // A cancel already delivered the review it ended.
+        if failed == Transition::Moved {
             self.deliver(daemon, id).await;
         }
         Ok(Pass::Ended)
@@ -233,9 +239,10 @@ impl Reviews {
             .write(move |db| store::requeue(db, id, !slept))
             .await?;
         Ok(match (requeued, slept) {
-            (false, _) => Pass::Ended,
-            (true, false) => Pass::Stopped,
-            (true, true) => Pass::Slept,
+            // A cancel or a failure ended it meanwhile.
+            (Transition::Stale(_) | Transition::Gone, _) => Pass::Ended,
+            (Transition::Moved, false) => Pass::Stopped,
+            (Transition::Moved, true) => Pass::Slept,
         })
     }
 }

@@ -3,6 +3,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
 use crate::{
     Reviews,
@@ -104,8 +105,7 @@ impl Reviews {
         let head = daemon.worktrees().head(&workspace).await?;
         let base = daemon.worktrees().diff_base(&workspace.id).await?;
         let (records, now) = (self.records.clone(), UnixTime::now());
-        let submitted = self
-            .store
+        (self.store)
             .write(move |tx| {
                 let comments = records.threads().review_threads(tx, id)?.len();
                 let submitted = store::Submitted {
@@ -114,14 +114,11 @@ impl Reviews {
                     summary: summary.as_deref(),
                     verdict: crate::store::verdict(approve, comments),
                 };
-                let submitted = store::submit(tx, id, &submitted, now)?;
-                if submitted {
-                    records.threads().release_review_threads(tx, id)?;
-                }
-                Ok(submitted)
+                let moved = store::submit(tx, id, &submitted, now)?;
+                crate::store::ensure_moved(id, moved)?;
+                records.threads().release_review_threads(tx, id)
             })
             .await?;
-        ensure!(submitted, "review {id} is no longer pending");
         daemon.threads().review_threads_changed(&workspace).await;
         self.deliver(daemon, id).await;
         self.review(daemon, id).await
@@ -157,17 +154,12 @@ impl Reviews {
         let review = self.stored(id).await?;
         ensure_writes(&review, writer)?;
         let (records, now) = (self.records.clone(), UnixTime::now());
-        let cancelled = self
-            .store
+        self.store
             .write(move |tx| {
-                let cancelled = store::cancel(tx, id, now)?;
-                if cancelled {
-                    records.threads().drop_review_threads(tx, id)?;
-                }
-                Ok(cancelled)
+                crate::store::ensure_moved(id, store::cancel(tx, id, now)?)?;
+                records.threads().drop_review_threads(tx, id)
             })
             .await?;
-        ensure!(cancelled, "review {id} is no longer pending");
         let workspace = daemon
             .spaces()
             .workspace_by_id(&review.workspace_id)
@@ -201,8 +193,10 @@ pub fn drop_pending_of_removed(
     pending.extend(store::pending_of_workspace(tx, space)?);
     let now = UnixTime::now();
     for id in pending {
-        store::cancel(tx, id, now)?;
-        records.threads().drop_review_threads(tx, id)?;
+        // One that ended keeps what its end left of its threads.
+        if store::cancel(tx, id, now)? == Transition::Moved {
+            records.threads().drop_review_threads(tx, id)?;
+        }
     }
     Ok(())
 }

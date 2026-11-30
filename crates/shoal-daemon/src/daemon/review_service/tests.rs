@@ -13,6 +13,7 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_reviews::store;
+use shoal_store::transitions::Transition;
 
 /// What `{write}` runs: it says the reviewer started, once its run's
 /// checkout exists, then waits until the test wrote its review and says
@@ -801,13 +802,14 @@ async fn finished_reviews(
                     UnixTime::from_seconds(1),
                 )?
                 .id();
-                store::start(
+                let started = store::start(
                     tx,
                     review,
                     &"head".into(),
                     &"base".into(),
                     UnixTime::from_seconds(2),
                 )?;
+                assert_eq!(started, Transition::Moved);
                 let code = shoal_reviews::daemon::FindingCode {
                     commit: "head".into(),
                     at: shoal_protocol::code::CodeAt {
@@ -830,7 +832,9 @@ async fn finished_reviews(
                     records.open_finding(tx, &finding)?;
                 }
                 let now = UnixTime::from_seconds(3);
-                store::submit_run(tx, &records, review, &id, Some("Long."), false, now)?;
+                let submitted =
+                    store::submit_run(tx, &records, review, &id, Some("Long."), false, now)?;
+                assert_eq!(submitted, Transition::Moved);
                 ids.push(review);
             }
             Ok(ids)

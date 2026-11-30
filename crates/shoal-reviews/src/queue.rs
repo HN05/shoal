@@ -104,11 +104,11 @@ impl Reviews {
         by: Option<SpaceId>,
     ) -> Result<Review> {
         let now = UnixTime::now();
-        let cancelled = self
+        let moved = self
             .store
             .write(move |db| store::cancel(db, id, by.as_ref(), now))
             .await?;
-        ensure!(cancelled, "review {id} has already ended");
+        store::ensure_moved(id, moved)?;
         if let Some(cancel) = self.cancels.lock().unwrap().get(&id) {
             cancel.send_replace(true);
         }

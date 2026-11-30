@@ -125,14 +125,14 @@ impl Reviews {
         let _operation = self.gates.operation().await;
         let (records, workspace_id, now) =
             (self.records.clone(), workspace.id.clone(), UnixTime::now());
-        let submitted = self
+        let moved = self
             .store
             .write(move |tx| {
                 let summary = summary.as_deref();
                 store::submit_run(tx, &*records, id, &workspace_id, summary, approve, now)
             })
             .await?;
-        ensure!(submitted, "review {id} is no longer running");
+        store::ensure_moved(id, moved)?;
         daemon.threads().review_threads_changed(&workspace).await;
         let review = self.stored(id).await?;
         self.post(daemon, &review, &workspace).await;

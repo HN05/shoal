@@ -51,6 +51,16 @@ A run that exits without submitting fails the review. Shoal drops what that
 run wrote before the review fails, before its fallback runs and before it runs
 again.
 
+### A review's state moves from the state its change expects
+
+Shoal's review moves from queued to running and on to its end, and back to
+queued when its run is stopped. A written review moves from pending to its
+end. Each [transition](daemon.md#transactions) checks, inside its write, the
+state its change was decided on. A cancel or a submit that finds the review in
+another state is refused, naming that state. A run's start, failure or return
+to the queue that finds the review ended does nothing, since what ended it
+delivered it.
+
 ### Outcomes are typed
 
 The holder resolves a thread Shoal opened with a typed outcome, which carries

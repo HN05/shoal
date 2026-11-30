@@ -8,6 +8,7 @@ use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::threads::Outcome;
 use shoal_store::Store;
 use shoal_store::Write;
+use shoal_store::transitions::Transition;
 
 /// A migrated store with one workspace, `work`, in the stand-in's records.
 async fn store(directory: &tempfile::TempDir) -> Store {
@@ -39,7 +40,7 @@ fn submit_with(
     reviewer: &str,
     (findings, reopened): (u32, Vec<Reopened>),
     session: Option<&AgentSessionId>,
-) -> Result<bool> {
+) -> Result<Transition<ReviewState>> {
     let workspace = SpaceId::from("work");
     attempt(tx, id, &reviewer.into())?;
     for line in 1..=findings {
@@ -71,7 +72,7 @@ fn submit_with(
         }
     }
     let now = UnixTime::from_seconds(3);
-    let submitted = submit_run(
+    let moved = submit_run(
         tx,
         records,
         id,
@@ -83,7 +84,7 @@ fn submit_with(
     if let Some(session) = session {
         continue_session(tx, id, session)?;
     }
-    Ok(submitted)
+    Ok(moved)
 }
 
 /// Queue a review of `work` and start it at `head`.
@@ -97,13 +98,14 @@ fn started(tx: &Write<'_>, target: &ReviewTarget, head: &str) -> Result<ReviewId
         UnixTime::from_seconds(1),
     )?
     .id();
-    start(
+    let moved = start(
         tx,
         id,
         &head.into(),
         &"base".into(),
         UnixTime::from_seconds(2),
     )?;
+    assert_eq!(moved, Transition::Moved);
     Ok(id)
 }
 
@@ -129,12 +131,12 @@ async fn one_review_is_queued_or_running_per_workspace() {
                 UnixTime::from_seconds(2),
             )?;
             assert_eq!(again, Queued::Existing(first.id()));
-            assert!(start(db, first.id(), &"head".into(), &"base".into(), UnixTime::from_seconds(3))?);
+            assert_eq!(start(db, first.id(), &"head".into(), &"base".into(), UnixTime::from_seconds(3))?, Transition::Moved);
             // A run protection stopped waits for healthy readings until the
             // review starts again.
-            assert!(requeue(db, first.id(), true)?);
+            assert_eq!(requeue(db, first.id(), true)?, Transition::Moved);
             assert!(waits_for_recovery(db, first.id())?);
-            assert!(start(db, first.id(), &"head".into(), &"base".into(), UnixTime::from_seconds(3))?);
+            assert_eq!(start(db, first.id(), &"head".into(), &"base".into(), UnixTime::from_seconds(3))?, Transition::Moved);
             assert!(!waits_for_recovery(db, first.id())?);
             let refused = queue(
                 db,
@@ -145,9 +147,12 @@ async fn one_review_is_queued_or_running_per_workspace() {
                 UnixTime::from_seconds(4),
             );
             assert!(refused.is_err());
-            assert!(cancel(db, first.id(), Some(&SpaceId::from("work")), UnixTime::from_seconds(5))?);
+            assert_eq!(cancel(db, first.id(), Some(&SpaceId::from("work")), UnixTime::from_seconds(5))?, Transition::Moved);
             assert_eq!(cancelled_by(db, first.id())?.as_deref(), Some("work"));
-            assert!(!cancel(db, first.id(), None, UnixTime::from_seconds(6))?);
+            let again = cancel(db, first.id(), None, UnixTime::from_seconds(6))?;
+            assert_eq!(again, Transition::Stale(ReviewState::Cancelled));
+            // The first cancel's mark stays.
+            assert_eq!(cancelled_by(db, first.id())?.as_deref(), Some("work"));
             assert!(matches!(
                 queue(db, &SpaceId::from("work"), &ReviewTarget::Workspace, &"claude".into(), &Default::default(), UnixTime::from_seconds(7))?,
                 Queued::New(id) if id > first.id()
@@ -166,23 +171,11 @@ async fn findings_open_threads_and_a_later_review_reopens_a_fix_still_present() 
         .write(|tx| {
             let records = records();
             let first = started(tx, &ReviewTarget::Workspace, "one")?;
-            assert!(submit_with(
-                tx,
-                &records,
-                first,
-                "claude",
-                (2, Vec::new()),
-                None
-            )?);
+            let submitted = submit_with(tx, &records, first, "claude", (2, Vec::new()), None)?;
+            assert_eq!(submitted, Transition::Moved);
             // A second submit finds it finished.
-            assert!(!submit_with(
-                tx,
-                &records,
-                first,
-                "claude",
-                (0, Vec::new()),
-                None
-            )?);
+            let again = submit_with(tx, &records, first, "claude", (0, Vec::new()), None)?;
+            assert_eq!(again, Transition::Stale(ReviewState::Finished));
             let review = load(tx, &records, first)?.unwrap();
             assert_eq!(review.workspace, "fix-login");
             assert_eq!(review.state, ReviewState::Finished);
@@ -210,7 +203,8 @@ async fn findings_open_threads_and_a_later_review_reopens_a_fix_still_present() 
             };
             // Only a thread resolved fixed reopens.
             let checked = (0, vec![still(fixed), still(wrong)]);
-            assert!(submit_with(tx, &records, second, "claude", checked, None)?);
+            let submitted = submit_with(tx, &records, second, "claude", checked, None)?;
+            assert_eq!(submitted, Transition::Moved);
             let review = load(tx, &records, second)?.unwrap();
             let reopened: Vec<_> = review.reopened.iter().map(|thread| thread.number).collect();
             assert_eq!(reopened, [fixed]);
@@ -248,24 +242,27 @@ async fn failures_are_typed_and_interrupted_runs_start_over() {
                 UnixTime::from_seconds(1),
             )?
             .id();
-            start(
+            let started = start(
                 db,
                 id,
                 &"head".into(),
                 &"base".into(),
                 UnixTime::from_seconds(2),
             )?;
+            assert_eq!(started, Transition::Moved);
             assert_eq!(requeue_running(db, &[])?, 1);
             let review = load(db, &records(), id)?.unwrap();
             assert_eq!((review.state, review.head), (ReviewState::Queued, None));
             assert_eq!(queued(db)?, [id]);
-            assert!(fail(
+            let failed = fail(
                 db,
                 id,
+                &[ReviewState::Queued],
                 Some(&"codex".into()),
                 FailureReason::RateLimit,
-                UnixTime::from_seconds(3)
-            )?);
+                UnixTime::from_seconds(3),
+            )?;
+            assert_eq!(failed, Transition::Moved);
             let review = load(db, &records(), id)?.unwrap();
             assert_eq!(review.failure, Some(FailureReason::RateLimit));
             Ok(())
@@ -282,7 +279,8 @@ async fn removing_the_workspace_deletes_its_reviews() {
         .write(|tx| {
             let records = records();
             let first = started(tx, &ReviewTarget::Workspace, "one")?;
-            submit_with(tx, &records, first, "claude", (1, Vec::new()), None)?;
+            let submitted = submit_with(tx, &records, first, "claude", (1, Vec::new()), None)?;
+            assert_eq!(submitted, Transition::Moved);
             let fixed = records.threads.lock().unwrap()[0].number;
             records.resolve(fixed, Some(Outcome::Fixed));
             let second = started(tx, &ReviewTarget::Workspace, "two")?;
@@ -290,7 +288,8 @@ async fn removing_the_workspace_deletes_its_reviews() {
                 thread: fixed,
                 reason: "Still.".into(),
             };
-            submit_with(tx, &records, second, "claude", (0, vec![reopened]), None)?;
+            let submitted = submit_with(tx, &records, second, "claude", (0, vec![reopened]), None)?;
+            assert_eq!(submitted, Transition::Moved);
             tx.execute("DELETE FROM spaces WHERE id='work'", [])?;
             let left: i64 = tx.query_row(
                 "SELECT (SELECT COUNT(*) FROM reviews)+(SELECT COUNT(*) FROM review_reopens)",
@@ -324,7 +323,9 @@ async fn a_review_resumes_the_latest_session_of_its_workspace_or_pr() {
                 let id = started(tx, target, "head")?;
                 let session = session.map(|session| AgentSessionId::from(session.to_owned()));
                 let written = (0, Vec::new());
-                submit_with(tx, &records(), id, reviewer, written, session.as_ref())?;
+                let submitted =
+                    submit_with(tx, &records(), id, reviewer, written, session.as_ref())?;
+                assert_eq!(submitted, Transition::Moved);
                 Ok::<_, anyhow::Error>(id)
             };
             let saved = |id| -> Result<Option<(String, String)>> {
@@ -363,4 +364,129 @@ async fn a_review_resumes_the_latest_session_of_its_workspace_or_pr() {
         })
         .await
         .unwrap();
+}
+
+/// Queue a review of `work`, as Shoal's reviewer runs it.
+fn queued_review(tx: &Write<'_>) -> Result<ReviewId> {
+    let workspace = SpaceId::from("work");
+    let now = UnixTime::from_seconds(1);
+    let queued = queue(
+        tx,
+        &workspace,
+        &ReviewTarget::Workspace,
+        &"claude".into(),
+        &Default::default(),
+        now,
+    )?;
+    Ok(queued.id())
+}
+
+#[tokio::test]
+async fn a_cancelled_review_neither_starts_nor_queues_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let now = UnixTime::from_seconds(2);
+            let queued = queued_review(tx)?;
+            assert_eq!(cancel(tx, queued, None, now)?, Transition::Moved);
+            let moved = start(tx, queued, &"head".into(), &"base".into(), now)?;
+            assert_eq!(moved, Transition::Stale(ReviewState::Cancelled));
+            assert_eq!(load(tx, &records(), queued)?.unwrap().head, None);
+
+            let running = started(tx, &ReviewTarget::Workspace, "head")?;
+            assert_eq!(cancel(tx, running, None, now)?, Transition::Moved);
+            let requeued = requeue(tx, running, true)?;
+            assert_eq!(requeued, Transition::Stale(ReviewState::Cancelled));
+            let review = load(tx, &records(), running)?.unwrap();
+            assert_eq!(
+                (review.state, review.head),
+                (ReviewState::Cancelled, Some("head".into()))
+            );
+            assert!(!waits_for_recovery(tx, running)?);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn failing_a_run_that_was_queued_again_leaves_the_review_queued() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let id = started(tx, &ReviewTarget::Workspace, "head")?;
+            assert_eq!(requeue(tx, id, true)?, Transition::Moved);
+            let reason = FailureReason::ExecutionFailed;
+            let now = UnixTime::from_seconds(3);
+            let failed = fail(tx, id, &[ReviewState::Running], None, reason, now)?;
+            assert_eq!(failed, Transition::Stale(ReviewState::Queued));
+            let review = load(tx, &records(), id)?.unwrap();
+            assert_eq!((review.state, review.failure), (ReviewState::Queued, None));
+            let gone = ReviewId(id.0 + 1);
+            let failed = fail(tx, gone, &[ReviewState::Running], None, reason, now)?;
+            assert_eq!(failed, Transition::Gone);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn settling_an_interrupted_run_leaves_a_review_that_ended() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let records = records();
+            let ended = started(tx, &ReviewTarget::Workspace, "head")?;
+            let submitted = submit_with(tx, &records, ended, "claude", (0, Vec::new()), None)?;
+            assert_eq!(submitted, Transition::Moved);
+            let now = UnixTime::from_seconds(4);
+            let settled = settle_interrupted(tx, &records, &[ended], now)?;
+            assert_eq!(settled, (Vec::new(), 0));
+            let review = load(tx, &records, ended)?.unwrap();
+            assert_eq!(
+                (review.state, review.failure),
+                (ReviewState::Finished, None)
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn submitting_a_cancelled_run_records_nothing_and_is_refused_by_its_state() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let records = records();
+            let id = started(tx, &ReviewTarget::Workspace, "head")?;
+            assert_eq!(
+                cancel(tx, id, None, UnixTime::from_seconds(3))?,
+                Transition::Moved
+            );
+            let submitted = submit_with(tx, &records, id, "claude", (1, Vec::new()), None)?;
+            assert_eq!(submitted, Transition::Stale(ReviewState::Cancelled));
+            let review = load(tx, &records, id)?.unwrap();
+            assert_eq!((review.summary, review.verdict), (None, None));
+            assert!(review.threads.iter().all(|thread| thread.held));
+            let refused = ensure_moved(id, submitted).unwrap_err().to_string();
+            assert!(refused.contains("is cancelled"), "{refused}");
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[test]
+fn a_request_whose_review_is_gone_is_refused_as_gone() {
+    let refused = ensure_moved(ReviewId(3), Transition::Gone)
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("gone"), "{refused}");
+    assert!(ensure_moved(ReviewId(3), Transition::Moved).is_ok());
 }
