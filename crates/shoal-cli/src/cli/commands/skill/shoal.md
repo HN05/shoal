@@ -458,6 +458,11 @@ methods go only to the space's own repository, as its `api_writes` permission
 allows. `direct` sends them, `propose` asks for an approval bound to the
 method, path and body, and `deny` refuses them.
 
+Read a CI run with `shoal view ci <run-url>`, and list runs with `shoal ci ls`,
+rather than through `shoal forge api`. On Forgejo, the number in a run's URL
+is not the ID that the API's `actions/runs/{id}` takes, so that path with the
+URL's number reads another run.
+
 `shoal forge download <url> --output <file>` saves an image or attached file
 from the forge, with the same login.
 
