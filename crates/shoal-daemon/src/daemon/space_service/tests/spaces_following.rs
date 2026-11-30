@@ -91,3 +91,48 @@ async fn an_empty_file_a_follow_reads_first_comes_as_an_empty_chunk() {
     let chunk = chunk_of_empty_file(None).await;
     assert!(chunk["reset"].is_null(), "{chunk}");
 }
+
+#[tokio::test]
+async fn a_range_read_reaches_only_the_files_of_a_session_the_space_s_agents_reported() {
+    let (temp, manager) = crate::daemon::test_support::manager().await;
+    let checkout = crate::daemon::test_support::repository(temp.path(), "repo");
+    let repo = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "work".into(), None, None, None)
+        .await
+        .unwrap();
+    for session in ["written", "unwritten"] {
+        super::spaces_sessions::agent(&manager, &workspace, "claude", session)
+            .await
+            .unwrap();
+    }
+    let project = manager.paths.home.join(".claude/projects/-work");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("written.jsonl"), "first\n").unwrap();
+    fs::write(project.join("other.jsonl"), "other\n").unwrap();
+    let space = manager.named("work").await;
+    let read = async |session: &str, file: &str| {
+        let (session, file) = (session.into(), file.into());
+        let read = manager
+            .spaces
+            .read_session_file(&*manager, &space, session, file, 1..5);
+        read.await.map_err(|error| format!("{error:#}"))
+    };
+    let bytes = read("written", "-work/written.jsonl").await.unwrap();
+    assert_eq!(
+        (bytes.offset, bytes.size, bytes.bytes().unwrap()),
+        (1, 6, b"irst".to_vec())
+    );
+    for (session, file, refusal) in [
+        ("written", "-work/other.jsonl", "has no file"),
+        ("written", "-work/../-work/written.jsonl", "has no file"),
+        ("unwritten", "-work/written.jsonl", "has no file"),
+        ("unreported", "-work/written.jsonl", "reported a session"),
+    ] {
+        let refused = read(session, file).await.unwrap_err();
+        assert!(refused.contains(refusal), "{session} {file}: {refused}");
+    }
+}

@@ -17,7 +17,7 @@ use crate::{
 use shoal_protocol::transcripts::ReportedSession;
 
 /// An execution of agent `name` in `workspace` that reported `session`.
-async fn agent(
+pub(super) async fn agent(
     manager: &Manager,
     workspace: &Workspace,
     name: &str,
