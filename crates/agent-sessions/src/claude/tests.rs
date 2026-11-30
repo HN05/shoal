@@ -66,17 +66,58 @@ fn a_description_tells_its_subagent_and_the_file_of_its_transcript() {
 }
 
 #[test]
-fn a_subagent_is_told_once() {
+fn a_described_subagent_is_told_once() {
     let events = read_whole(
         ClaudeCode::default(),
         &[
-            (TRANSCRIPT_FILE, TRANSCRIPT),
             (DESCRIPTION_FILE, DESCRIPTION),
+            (TRANSCRIPT_FILE, TRANSCRIPT),
         ],
     );
 
-    let told = events.iter().filter(|event| event.contains(": subagent "));
-    assert_eq!(told.count(), 1, "{events:#?}");
+    let told: Vec<_> = subagents(&events).collect();
+    assert_eq!(told.len(), 1, "{told:#?}");
+    assert!(told[0].starts_with(DESCRIPTION_FILE), "{told:#?}");
+}
+
+#[test]
+fn a_description_corrects_the_transcript_a_result_implied() {
+    let result = concat!(
+        r#"{"type":"user","toolUseResult":{"agentId":"a1","description":"Review"},"#,
+        r#""message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}}"#,
+        "\n",
+    );
+    let description = "p/session/subagents/workflows/w/agent-a1.meta.json";
+
+    let events = read_whole(
+        ClaudeCode::default(),
+        &[
+            (TRANSCRIPT_FILE, result.as_bytes()),
+            (
+                description,
+                br#"{"toolUseId":"toolu_1","description":"Review"}"#,
+            ),
+        ],
+    );
+
+    let told: Vec<_> = subagents(&events).collect();
+    assert_eq!(
+        told,
+        [
+            "p/session.jsonl: subagent a1 by Some(\"toolu_1\") named Some(\"Review\") \
+             in Some(\"p/session/subagents/agent-a1.jsonl\")",
+            "p/session/subagents/workflows/w/agent-a1.meta.json: subagent a1 by \
+             Some(\"toolu_1\") named Some(\"Review\") \
+             in Some(\"p/session/subagents/workflows/w/agent-a1.jsonl\")",
+        ]
+    );
+}
+
+fn subagents(events: &[String]) -> impl Iterator<Item = &str> {
+    events
+        .iter()
+        .map(String::as_str)
+        .filter(|event| event.contains(": subagent "))
 }
 
 #[test]

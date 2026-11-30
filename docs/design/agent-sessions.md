@@ -39,7 +39,9 @@ becomes an `other` event with its JSON. A line that holds no JSON becomes an
 
 Each event names the file its record came from. A subagent's event names the
 file of the subagent's own records, where the session holds it, so an app
-shows them under the call that started it.
+shows them under the call that started it. Claude Code's description of a
+subagent states where its transcript is, which the call's result only implies,
+so a description that differs replaces what the result told.
 
 ## Reading as bytes arrive
 

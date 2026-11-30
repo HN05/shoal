@@ -47,7 +47,8 @@ pub enum EventKind {
         /// the output; Codex does not.
         is_error: bool,
     },
-    /// A session of a subagent the agent started.
+    /// A session of a subagent the agent started. A later event of the
+    /// same subagent replaces the earlier.
     Subagent {
         /// The subagent's own ID, as its tool names it.
         id: String,

@@ -18,11 +18,26 @@ const DIRECTORY: &str = "subagents";
 const PREFIX: &str = "agent-";
 const DESCRIPTION: &str = ".meta.json";
 
-/// The subagents it told of, each with the file that told it, so that
-/// each is told once until that file starts over.
+/// The subagents it told of, by ID, so that each is told once until the
+/// file that told it starts over, or its description corrects it.
 #[derive(Debug, Default)]
 pub(super) struct Subagents {
-    told: HashMap<String, PathBuf>,
+    told: HashMap<String, Told>,
+}
+
+#[derive(Debug)]
+struct Told {
+    teller: PathBuf,
+    source: Source,
+    subagent: EventKind,
+}
+
+/// What tells of a subagent, least sure first: the result of the call that
+/// started it implies where its transcript is, its description states it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Source {
+    Result,
+    Description,
 }
 
 /// Whether `file` describes a subagent.
@@ -42,7 +57,9 @@ impl Subagents {
             name: owned(description, "description"),
             file: Some(file.with_file_name(format!("{PREFIX}{id}.jsonl"))),
         };
-        self.tell(file, subagent).into_iter().collect()
+        self.tell(file, Source::Description, subagent)
+            .into_iter()
+            .collect()
     }
 
     /// The subagent whose start `result`, a tool result of `record` in the
@@ -61,22 +78,33 @@ impl Subagents {
             name: owned(started, "description"),
             file: Some(transcript(file, id)),
         };
-        self.tell(file, subagent)
+        self.tell(file, Source::Result, subagent)
     }
 
     /// Forget the subagents `file` told of.
     pub(super) fn reset(&mut self, file: &Path) {
-        self.told.retain(|_, teller| teller != file);
+        self.told.retain(|_, told| told.teller != file);
     }
 
-    fn tell(&mut self, file: &Path, subagent: EventKind) -> Option<EventKind> {
+    /// `subagent`, which `file` tells as `source` does, unless it was told
+    /// so already or by a surer source.
+    fn tell(&mut self, file: &Path, source: Source, subagent: EventKind) -> Option<EventKind> {
         let EventKind::Subagent { id, .. } = &subagent else {
             return None;
         };
-        if self.told.contains_key(id) {
+        let news = self
+            .told
+            .get(id)
+            .is_none_or(|told| source > told.source && told.subagent != subagent);
+        if !news {
             return None;
         }
-        self.told.insert(id.clone(), file.to_owned());
+        let told = Told {
+            teller: file.to_owned(),
+            source,
+            subagent: subagent.clone(),
+        };
+        self.told.insert(id.clone(), told);
         Some(subagent)
     }
 }
