@@ -11,7 +11,7 @@ use shoal_protocol::{
 use crate::{Spaces, daemon::Daemon, model::Space, threads};
 use anyhow::Result;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Followed {
     /// It finished or went: its threads there close.
     Closed(CloseCause),

@@ -52,7 +52,7 @@ impl Party {
 
 /// What a change of a thread delivered in its transaction, which the
 /// daemon announces once it commits.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Delivered {
     /// The alerts recorded for the user.
     user: Vec<i64>,
@@ -64,7 +64,7 @@ pub struct Delivered {
 
 /// An alert for a space on another machine, which goes up there from the
 /// space a thread is numbered in.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 struct Elsewhere {
     to: SpaceId,
     from: SpaceId,

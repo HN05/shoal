@@ -31,6 +31,7 @@ pub mod conversions;
 pub mod coordinated;
 pub mod daemon;
 mod executions;
+pub mod follow_ups;
 pub mod holds;
 pub mod hook_settings;
 pub mod hub_moves;
