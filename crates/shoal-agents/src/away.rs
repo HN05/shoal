@@ -1,7 +1,11 @@
 //! The user walking away from this machine and coming back, which the daemon
 //! reads from the platform. `docs/design/hub.md` says what `keep_awake` does
 //! then.
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::HashSet,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 use anyhow::Result;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -39,6 +43,9 @@ pub struct Presences {
     presence: watch::Sender<Presence>,
     /// Held through a hand-over, so one runs at a time.
     handing: tokio::sync::Mutex<()>,
+    /// The user came back, or the machine woke, and no hand-over has acted
+    /// on it yet: one under way then acts on it once it ends.
+    returned: AtomicBool,
     /// The spaces a hand-over sent to other machines, which a later one
     /// leaves out until this machine retires its copies.
     gone: std::sync::Mutex<HashSet<SpaceId>>,
@@ -49,6 +56,7 @@ impl Default for Presences {
         Self {
             presence: watch::Sender::new(Presence::default()),
             handing: Default::default(),
+            returned: Default::default(),
             gone: Default::default(),
         }
     }
@@ -148,12 +156,25 @@ impl Agents {
         (self.hand_over_holding(daemon, handing, why, window)).await;
     }
 
-    /// [`Self::hand_over_once`] while `_handing` keeps any other from
-    /// starting.
+    /// [`Self::hand_over_once`] while `handing` keeps any other from
+    /// starting, then act on a return that came meanwhile.
     async fn hand_over_holding(
         &self,
         daemon: &dyn Daemon,
-        _handing: tokio::sync::MutexGuard<'_, ()>,
+        handing: tokio::sync::MutexGuard<'_, ()>,
+        why: Shutdown,
+        window: HandoverWindow,
+    ) {
+        self.hand_over_unless_handed(daemon, why, window).await;
+        self.act_on_return(daemon, handing).await;
+    }
+
+    /// Stop the spaces with something to do and hand them over within
+    /// `window`, unless a hand-over finished since the user was last here or
+    /// this machine hands nothing over.
+    async fn hand_over_unless_handed(
+        &self,
+        daemon: &dyn Daemon,
         why: Shutdown,
         window: HandoverWindow,
     ) {
@@ -173,13 +194,23 @@ impl Agents {
     /// Admit work again once the user is back after a hand-over, or the
     /// machine woke from a sleep that handed spaces over, retiring the
     /// copies of the spaces that went, unless a shutdown stopped work since.
-    /// While a hand-over is under way, a later reading of the user's
-    /// presence comes back once it ends, so the wake does not wait for it.
+    /// A hand-over under way, such as one a sleep froze, comes back once it
+    /// ends, so the wake does not wait for it.
     pub async fn come_back(&self, daemon: &dyn Daemon) {
-        let Ok(_handing) = self.presences.handing.try_lock() else {
+        self.presences.returned.store(true, Ordering::SeqCst);
+        // Recorded first, so a hand-over that ends meanwhile acts on it.
+        let Ok(handing) = self.presences.handing.try_lock() else {
             return;
         };
-        if self.presences.take_handed_over() {
+        self.act_on_return(daemon, handing).await;
+    }
+
+    /// Admit work again after a hand-over, once the user came back or the
+    /// machine woke, while `_handing` keeps any hand-over from starting.
+    async fn act_on_return(&self, daemon: &dyn Daemon, _handing: tokio::sync::MutexGuard<'_, ()>) {
+        if self.presences.returned.swap(false, Ordering::SeqCst)
+            && self.presences.take_handed_over()
+        {
             self.stay_unless_shut_down(daemon).await;
         }
     }

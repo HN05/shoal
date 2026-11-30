@@ -164,6 +164,59 @@ async fn a_sleep_does_not_wait_for_a_hand_over_under_way() {
     assert!(handings(&fixture).is_empty());
 }
 
+/// Where the hub says `workspace` stays.
+fn stayed(workspace: &Workspace) -> (Space, Handed) {
+    let why = "its package did not reach the hub in time";
+    (Space::from(workspace.clone()), Handed::Stayed(why.into()))
+}
+
+/// The machine sleeps and wakes, as the sleep lock acts on it.
+async fn sleep_and_wake(fixture: &Fixture) {
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
+    agents.machine_asleep(true);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    agents.hand_over_before_sleep(daemon, deadline).await;
+    agents.machine_asleep(false);
+    agents.come_back(daemon).await;
+}
+
+#[tokio::test]
+async fn a_space_a_sleep_stopped_that_stayed_resumes_on_wake() {
+    let (fixture, working, _) = handing_over().await;
+    fixture
+        .recorded
+        .handed
+        .lock()
+        .unwrap()
+        .push(stayed(&working));
+    sleep_and_wake(&fixture).await;
+    assert_eq!(handings(&fixture), [Handing([working.id.clone()].into())]);
+    assert!(!fixture.agents.agent_queue.holds_admission());
+}
+
+#[tokio::test]
+async fn a_wake_during_a_hand_over_the_sleep_froze_admits_work_once_it_ends() {
+    let (fixture, working, _) = handing_over().await;
+    fixture
+        .recorded
+        .handed
+        .lock()
+        .unwrap()
+        .push(stayed(&working));
+    let sending = fixture.recorded.handing_gate.write().await;
+    let walking_away = tokio::spawn({
+        let (agents, daemon) = (fixture.agents.clone(), fixture.daemon.clone());
+        async move { agents.user_away(&*daemon, true).await }
+    });
+    fixture.recorded.handing_started.notified().await;
+    sleep_and_wake(&fixture).await;
+    drop(sending);
+    walking_away.await.unwrap();
+    // The user stays away, so only their absence holds the queue.
+    assert!(!fixture.agents.agent_queue.suspended());
+    assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
+}
+
 #[tokio::test]
 async fn a_shutdown_during_a_walk_away_hand_over_leaves_it_the_spaces_under_way() {
     let (fixture, working, _) = handing_over().await;
