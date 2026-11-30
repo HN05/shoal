@@ -4337,6 +4337,16 @@
           ],
           "default": null
         },
+        "builds_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "checkout": {
           "$ref": "#/$defs/Checkout"
         },

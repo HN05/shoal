@@ -986,6 +986,7 @@
       },
       "base_workspace": null,
       "branch": "fix-login",
+      "builds_on": 7,
       "checkout": {
         "git_dir": "/home/user/src/repo-6/git_dir",
         "state": "pending"

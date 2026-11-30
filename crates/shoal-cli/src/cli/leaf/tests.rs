@@ -76,6 +76,7 @@ pins! {
     branch_base: changes::BranchBaseArgs,
     branch_base_clear: changes::BaseClearArgs,
     branch_base_set: changes::BaseSetArgs,
+    branch_create: changes::BranchCreateArgs,
     branch_delete: changes::BranchDeleteArgs,
     branch_ls: changes::BranchLsArgs,
     branch_rename: changes::BranchRenameArgs,

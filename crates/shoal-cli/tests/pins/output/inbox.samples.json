@@ -612,6 +612,7 @@
       "workspace": {
         "base_workspace": null,
         "branch": "main",
+        "builds_on": 7,
         "checkout": {
           "base": {
             "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",

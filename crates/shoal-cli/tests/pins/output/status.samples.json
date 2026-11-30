@@ -226,6 +226,7 @@
         "agent": "agent 1",
         "base_workspace": null,
         "branch": "fix-login",
+        "builds_on": 7,
         "checkout": {
           "base": {
             "commit": "4083579493ce993013b9bfcee66789b25d020efb",

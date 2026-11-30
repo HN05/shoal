@@ -984,6 +984,16 @@
             }
           ]
         },
+        "builds_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "checkpoint": {
           "$ref": "#/$defs/Checkpoint"
         },
@@ -3151,6 +3161,16 @@
             }
           ],
           "default": null
+        },
+        "builds_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "checkout": {
           "$ref": "#/$defs/Checkout"

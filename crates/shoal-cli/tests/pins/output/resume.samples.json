@@ -422,6 +422,7 @@
           "agent": "agent 1",
           "base_workspace": null,
           "branch": "fix-login",
+          "builds_on": 7,
           "checkout": {
             "state": "pending"
           },
@@ -2595,6 +2596,7 @@
       {
         "removed": {
           "branch": "main",
+          "builds_on": 7,
           "cause": "pr",
           "checkpoint": {
             "branch": null,
