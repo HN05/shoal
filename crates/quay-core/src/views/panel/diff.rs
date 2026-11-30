@@ -86,6 +86,9 @@ pub(crate) fn parse(text: &str) -> DiffView {
 /// The new path of `diff --git a/<old> b/<new>`, either of which Git
 /// quotes when it holds special characters.
 fn new_path(paths: &str) -> String {
+    if let Some(same) = same_path(paths) {
+        return same;
+    }
     let new = if paths.starts_with('"') {
         read_quoted(paths).and_then(|(_, rest)| rest.strip_prefix(' '))
     } else {
@@ -93,6 +96,16 @@ fn new_path(paths: &str) -> String {
     };
     let new = path(new.unwrap_or(paths));
     new.strip_prefix("b/").map(str::to_owned).unwrap_or(new)
+}
+
+/// The path of `a/<path> b/<path>`, which names one path twice: Git leaves
+/// spaces unquoted, so a path such as `a b/x` holds the separator itself.
+fn same_path(paths: &str) -> Option<String> {
+    let both = paths.strip_prefix("a/")?;
+    let length = both.len().checked_sub(" b/".len())?;
+    let half = length / 2;
+    let (old, rest) = (both.get(..half)?, both.get(half..)?);
+    (length % 2 == 0 && rest.strip_prefix(" b/")? == old).then(|| old.to_owned())
 }
 
 /// A path as a diff writes it: as it is, or quoted with C escapes and its
@@ -151,6 +164,10 @@ fn read_file_header(file: &mut DiffFile, line: &str) {
         file.old_path = Some(path(old));
     } else if let Some(new) = line.strip_prefix("rename to ") {
         file.path = path(new);
+    } else if let Some(new) = line.strip_prefix("+++ ").filter(|new| *new != "/dev/null") {
+        // Unlike the `diff --git` line, it names one path alone.
+        let new = path(new);
+        file.path = new.strip_prefix("b/").map(str::to_owned).unwrap_or(new);
     } else if line.starts_with("Binary files ") {
         file.binary = true;
     }

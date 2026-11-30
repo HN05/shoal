@@ -82,3 +82,25 @@ rename to new name
         ]
     );
 }
+
+#[test]
+fn a_path_that_holds_the_separator_is_read_whole() {
+    let diff = "\
+diff --git a/a b/x b/a b/x
+index 1111111..2222222 100644
+--- a/a b/x
++++ b/a b/x
+@@ -1 +1 @@
+-a
++b
+diff --git a/c b/y b/c b/y
+old mode 100644
+new mode 100755
+";
+    let paths: Vec<_> = parse(diff)
+        .files
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    assert_eq!(paths, ["a b/x", "c b/y"]);
+}
