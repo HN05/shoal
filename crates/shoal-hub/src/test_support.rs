@@ -35,7 +35,7 @@ pub fn linked() -> Linked {
 
 /// Two sides of a link, each serving it, whose writer answers each call
 /// with `answer` and whose opener answers with [`Reply::Left`].
-fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Linked {
+pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Linked {
     let (ours, theirs) = tokio::io::duplex(1 << 20);
     let side = |stream: tokio::io::DuplexStream, peer: &str, answer: Answer| {
         let (read, write) = tokio::io::split(stream);

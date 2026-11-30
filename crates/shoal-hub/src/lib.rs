@@ -56,6 +56,7 @@ pub mod presence;
 mod queue;
 
 pub mod removal;
+mod renaming;
 mod reports;
 mod risk;
 mod role;

@@ -91,12 +91,22 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
     Ok(())
 }
 
-/// Record the `number` the hub welcomed the membership of `member` with,
-/// which a later join may have replaced.
-pub fn numbered(tx: &Write<'_>, member: &MemberId, number: MemberNumber) -> Result<()> {
+/// Record the `number` and `name` the hub welcomed the membership of
+/// `member` with, which a later join may have replaced.
+pub fn welcomed(tx: &Write<'_>, member: &MemberId, number: MemberNumber, name: &str) -> Result<()> {
     tx.execute(
-        "UPDATE hub_membership SET number=?2 WHERE id=1 AND member_id=?1",
-        params![member, number],
+        "UPDATE hub_membership SET number=?2, name=?3 WHERE id=1 AND member_id=?1",
+        params![member, number, name],
+    )?;
+    Ok(())
+}
+
+/// Record the `name` the hub renamed the membership of `member` to, which
+/// a later join may have replaced.
+pub fn named(tx: &Write<'_>, member: &MemberId, name: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_membership SET name=?2 WHERE id=1 AND member_id=?1",
+        params![member, name],
     )?;
     Ok(())
 }
@@ -115,3 +125,6 @@ pub fn forget(tx: &Write<'_>) -> Result<()> {
     tx.execute("DELETE FROM hub_membership", [])?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

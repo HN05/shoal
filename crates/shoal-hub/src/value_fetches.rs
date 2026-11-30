@@ -4,7 +4,10 @@ use anyhow::Result;
 use rusqlite::Connection;
 use rusqlite::params;
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::{hub::Fetched, time::UnixTime};
+use shoal_protocol::{
+    hub::{Fetched, FetchedFrom},
+    time::UnixTime,
+};
 use shoal_store::Write;
 
 /// A machine's fetch of a setting's value from the machine `machine`.
@@ -39,6 +42,26 @@ pub fn of(tx: &Connection, requester: &MemberId) -> Result<Vec<Fetched>> {
         Ok(Fetched {
             setting: row.get(0)?,
             machine: row.get(1)?,
+            last_at: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The settings the machines the hub has not revoked fetched from
+/// `machine`'s commands, each with the machine that asked, by setting.
+pub fn from(tx: &Connection, machine: &MemberId) -> Result<Vec<FetchedFrom>> {
+    let mut fetched = tx.prepare(
+        "SELECT fetches.setting, requesters.name, fetches.last_at
+            FROM hub_value_fetches fetches
+                JOIN hub_members requesters ON requesters.id=fetches.requester
+            WHERE fetches.machine=?1 AND requesters.revoked_at IS NULL
+            ORDER BY fetches.setting, requesters.name",
+    )?;
+    let rows = fetched.query_map([machine], |row| {
+        Ok(FetchedFrom {
+            setting: row.get(0)?,
+            requester: row.get(1)?,
             last_at: row.get(2)?,
         })
     })?;

@@ -1,0 +1,56 @@
+use shoal_protocol::time::UnixTime;
+
+use super::*;
+use crate::identity::Identity;
+
+/// A database whose membership is of the member `laptop`, named `laptop`.
+fn joined() -> rusqlite::Connection {
+    let mut db = shoal_store::test_support::migrated().unwrap();
+    let key = KeyPair::generate().unwrap();
+    let joined = Joined {
+        membership: Membership {
+            member: MemberId::from("laptop".to_owned()),
+            number: MemberNumber::default(),
+            name: "laptop".into(),
+            through: Route::Command(vec!["true".into()]),
+            joined_at: UnixTime::from_seconds(0),
+        },
+        hub_key: Identity::new(&key).unwrap().public,
+        key,
+        revoked: false,
+    };
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    save(&tx, &joined).unwrap();
+    tx.commit().unwrap();
+    db
+}
+
+/// What `change` leaves of the membership's number and name.
+fn after(db: &mut rusqlite::Connection, change: impl FnOnce(&Write<'_>)) -> (u32, String) {
+    let tx = shoal_store::test_support::write(db).unwrap();
+    change(&tx);
+    let membership = load(&tx).unwrap().unwrap().membership;
+    (membership.number.get(), membership.name)
+}
+
+#[test]
+fn a_welcome_gives_the_membership_the_hub_s_number_and_name() {
+    let mut db = joined();
+    let laptop = MemberId::from("laptop".to_owned());
+    let welcomed = after(&mut db, |tx| {
+        welcomed(tx, &laptop, MemberNumber::new(2), "desk").unwrap();
+    });
+    assert_eq!(welcomed, (2, "desk".into()));
+}
+
+#[test]
+fn a_rename_changes_only_the_membership_it_names() {
+    let mut db = joined();
+    let laptop = MemberId::from("laptop".to_owned());
+    let other = MemberId::from("other".to_owned());
+    let renamed = after(&mut db, |tx| {
+        named(tx, &laptop, "desk").unwrap();
+        named(tx, &other, "phone").unwrap();
+    });
+    assert_eq!(renamed, (0, "desk".into()));
+}

@@ -76,7 +76,18 @@ it buys nothing.
 
 A name made only of digits would read as a number, so the hub refuses one at
 a join, and a selector made only of digits is always a number. A joined
-machine learns its own number from the hub's welcome on each link.
+machine learns its own number and name from the hub's welcome on each link.
+
+### Member names
+
+The hub's record of a member holds its name, which lists show and selectors
+match. A member joins under the name it asks for, and joins allow a name
+another member has. A rename refuses a name another member that is not
+revoked has, or a member's ID, so that the new name selects one member. The
+hub tells a connected machine its new name at once. A machine that was
+offline learns it from its next welcome. Config that names a machine by name
+follows the rename only once the user edits it, so the rename lists the
+settings other machines fetched from the machine.
 
 ## Versions
 

@@ -223,6 +223,10 @@ impl Hub {
                 self.member.told(availability);
                 Ok(Reply::Delivered)
             }
+            Call::Named { member, name } => {
+                self.take_name(member, name).await?;
+                Ok(Reply::Delivered)
+            }
             Call::Retire { spaces } => Ok(Reply::Retired(self.retire(daemon, spaces).await)),
             Call::RunValue {
                 requester,

@@ -216,6 +216,35 @@ pub fn revoke(tx: &Write<'_>, id: &MemberId) -> Result<()> {
     Ok(())
 }
 
+/// Name `id` `name`.
+pub fn rename(tx: &Write<'_>, id: &MemberId, name: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_members SET name=?2 WHERE id=?1",
+        params![id, name],
+    )?;
+    Ok(())
+}
+
+/// Whether a member other than `except` that the hub has not revoked is
+/// named `name`.
+pub fn name_held(tx: &Connection, name: &str, except: &MemberId) -> Result<bool> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM hub_members
+            WHERE name=?1 AND id<>?2 AND revoked_at IS NULL)",
+        params![name, except],
+        |row| row.get(0),
+    )?)
+}
+
+/// Whether `text` is the ID of a member, revoked or not.
+pub fn is_id(tx: &Connection, text: &str) -> Result<bool> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM hub_members WHERE id=?1)",
+        [text],
+        |row| row.get(0),
+    )?)
+}
+
 /// Record that `id` connected now, or its link ended now, with `version`.
 pub fn seen(tx: &Write<'_>, id: &MemberId, version: &str) -> Result<()> {
     tx.execute(

@@ -1,0 +1,193 @@
+use std::sync::{Arc, Mutex};
+
+use shoal_core::config::Config;
+use shoal_protocol::hub::FetchedFrom;
+
+use super::*;
+use crate::{
+    identity::{Identity, KeyPair},
+    stand_in::{self, StandIn},
+    test_support::{answering, linked},
+};
+
+/// The hub, with the machine `laptop` and the device `phone` joined.
+async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
+    let root = tempfile::tempdir().unwrap();
+    let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
+    let hub = stand_in::hub(&root, Config::from_toml(config).unwrap()).await;
+    hub.own_member().await.unwrap();
+    for (kind, name) in [
+        (MemberKind::Machine, "laptop"),
+        (MemberKind::Device, "phone"),
+    ] {
+        let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
+        (hub.store)
+            .write(move |tx| members::join(tx, kind, name, &key).map(drop))
+            .await
+            .unwrap();
+    }
+    (root, hub)
+}
+
+/// The hub's members, as the hub lists them.
+async fn listed(hub: &Hub) -> Vec<Member> {
+    let own = hub.hub_identity().await.unwrap().public.clone();
+    (hub.store)
+        .read(move |tx| members::list(tx, &own))
+        .await
+        .unwrap()
+}
+
+async fn named(hub: &Hub, name: &str) -> Member {
+    let members = listed(hub).await;
+    (members.into_iter())
+        .find(|member| member.name == name)
+        .unwrap()
+}
+
+/// Why the hub refuses to rename `selector` to `name`.
+async fn refused(hub: &Hub, selector: &str, name: &str) -> String {
+    let error = hub.rename_member(selector, name).await.unwrap_err();
+    format!("{error:#}")
+}
+
+#[test]
+fn a_name_is_one_short_line_that_reads_as_no_number() {
+    assert_eq!(checked_name("  desk  ").unwrap(), "desk");
+    let longest = "é".repeat(MAX_NAME_CHARS);
+    assert_eq!(checked_name(&longest).unwrap(), longest);
+    for (name, refusal) in [
+        ("", "empty"),
+        ("   ", "empty"),
+        ("desk\nlaptop", "control"),
+        (&*"é".repeat(MAX_NAME_CHARS + 1), "at most"),
+        ("42", "digits"),
+    ] {
+        let error = checked_name(name).unwrap_err().to_string();
+        assert!(error.contains(refusal), "{name:?}: {error}");
+    }
+}
+
+#[tokio::test]
+async fn renaming_changes_the_name_the_hub_lists_and_selects() {
+    let (_root, hub) = hub().await;
+    let laptop = named(&hub, "laptop").await;
+
+    let renamed = hub.rename_member("laptop", "desk").await.unwrap();
+
+    assert_eq!(renamed.previous, "laptop");
+    assert_eq!(
+        (renamed.member.id.clone(), renamed.member.name),
+        (laptop.id.clone(), "desk".into())
+    );
+    assert_eq!(named(&hub, "desk").await.id, laptop.id);
+    let own = hub.hub_identity().await.unwrap().public.clone();
+    let selected = (hub.store).read(move |tx| members::select(tx, "desk", &own));
+    assert_eq!(selected.await.unwrap().id, laptop.id);
+}
+
+#[tokio::test]
+async fn the_hub_renames_its_own_machine_and_devices() {
+    let (_root, hub) = hub().await;
+    let own = hub.own_member().await.unwrap();
+
+    hub.rename_member(own.as_str(), "hub").await.unwrap();
+    hub.rename_member("phone", "tablet").await.unwrap();
+
+    let members = listed(&hub).await;
+    let names: Vec<_> = members.iter().map(|member| member.name.as_str()).collect();
+    assert_eq!(names, ["hub", "laptop", "tablet"]);
+    assert!(members[0].hub);
+}
+
+#[tokio::test]
+async fn renaming_refuses_a_name_that_would_select_another_member() {
+    let (_root, hub) = hub().await;
+    let phone = named(&hub, "phone").await;
+
+    for (name, refusal) in [
+        ("phone", "another machine or device"),
+        (phone.id.as_str(), "a member's ID"),
+        ("7", "digits"),
+    ] {
+        let error = refused(&hub, "laptop", name).await;
+        assert!(error.contains(refusal), "{name}: {error}");
+    }
+    // Its own name is no other member's.
+    hub.rename_member("laptop", "laptop").await.unwrap();
+    assert_eq!(named(&hub, "laptop").await.name, "laptop");
+}
+
+#[tokio::test]
+async fn renaming_a_machine_names_the_settings_others_fetched_from_it() {
+    let (_root, hub) = hub().await;
+    let laptop = named(&hub, "laptop").await;
+    let own = hub.own_member().await.unwrap();
+    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
+    let call = Call::Value {
+        machine: own.to_string(),
+        setting: "machine.proxies.gateway.key".into(),
+        command: vec!["printf".into(), "sk-hub".into()],
+    };
+    let link = linked();
+    hub.answer_member(&daemon, &laptop, call, &link.opener)
+        .await;
+
+    let renamed = hub.rename_member(own.as_str(), "hub").await.unwrap();
+
+    let fetched: Vec<_> = (renamed.fetched_from.iter())
+        .map(
+            |FetchedFrom {
+                 setting, requester, ..
+             }| (setting.as_str(), requester.as_str()),
+        )
+        .collect();
+    assert_eq!(fetched, [("machine.proxies.gateway.key", "laptop")]);
+    let renamed = hub.rename_member("laptop", "desk").await.unwrap();
+    assert!(renamed.fetched_from.is_empty());
+}
+
+#[tokio::test]
+async fn the_hub_tells_a_connected_machine_its_new_name() {
+    let (_root, hub) = hub().await;
+    let laptop = named(&hub, "laptop").await;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let link = answering({
+        let heard = heard.clone();
+        move |call| {
+            heard.lock().unwrap().push(call);
+            Reply::Delivered
+        }
+    });
+    let registration = hub.links.register(&laptop.id, "laptop").unwrap();
+    registration.serve_calls(link.opener.clone());
+
+    hub.rename_member("laptop", "desk").await.unwrap();
+
+    let heard = heard.lock().unwrap();
+    let [Call::Named { member, name }] = heard.as_slice() else {
+        panic!("expected one name, not {heard:?}");
+    };
+    assert_eq!((member, name.as_str()), (&laptop.id, "desk"));
+}
+
+#[tokio::test]
+async fn a_joined_machine_keeps_the_name_the_hub_tells_it() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = stand_in::hub(&root, Config::default()).await;
+    let _link = crate::test_support::join_stand_in(&machine, "laptop", |_| Reply::Delivered).await;
+    let daemon = StandIn::default();
+    let call = |name: &str| Call::Named {
+        member: MemberId::from("laptop".to_owned()),
+        name: name.into(),
+    };
+
+    let reply = machine
+        .answer_hub_call(&daemon, call("desk"))
+        .await
+        .unwrap();
+
+    assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+    let joined = machine.store.read(membership::load).await.unwrap().unwrap();
+    assert_eq!(joined.membership.name, "desk");
+}

@@ -314,9 +314,14 @@ impl Hub {
             Opened::Refused(refused) => return Ok(Err(*refused)),
         };
         log!("hub: connected to {route} as {}", welcomed.member);
-        let Welcomed { member, number, .. } = welcomed;
+        let Welcomed {
+            member,
+            number,
+            name,
+            ..
+        } = welcomed;
         (self.store)
-            .write(move |tx| membership::numbered(tx, &member, number))
+            .write(move |tx| membership::welcomed(tx, &member, number, &name))
             .await?;
         Ok(Ok(transport))
     }

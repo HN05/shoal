@@ -427,6 +427,28 @@ pub struct Fetched {
     pub last_at: UnixTime,
 }
 
+/// A member the hub renamed, with the settings other machines fetched from
+/// its commands, whose `on` may name it by the name it had.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Renamed {
+    /// The name it had.
+    pub previous: String,
+    pub member: Member,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fetched_from: Vec<FetchedFrom>,
+}
+
+/// A setting whose value a machine fetched from the renamed machine's
+/// command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FetchedFrom {
+    pub setting: String,
+    /// The name of the machine that fetched it.
+    pub requester: String,
+    /// When that machine last fetched it.
+    pub last_at: UnixTime,
+}
+
 /// What `shoal hub leave` did.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Left {

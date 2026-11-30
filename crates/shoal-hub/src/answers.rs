@@ -84,13 +84,18 @@ impl Hub {
         calls: &Calls,
     ) -> Result<Reply> {
         self.ensure_hub(&**daemon)?;
-        self.ensure_not_revoked(&member.id).await?;
+        // As the hub records it now, under a name a rename may have changed.
+        let member = &self.admitted_member(&member.id).await?;
         Ok(match call {
             Call::Pair => Reply::Pairing(self.issue_pairing(&**daemon).await?),
             Call::Members => Reply::Members(self.local_hub_overview(&**daemon).await?),
             Call::Revoke { member: selector } => {
                 Reply::Revoked(self.revoke_member(&selector, Some(&member.id)).await?)
             }
+            Call::Rename {
+                member: selector,
+                name,
+            } => Reply::Renamed(self.rename_member(&selector, &name).await?),
             Call::Leave => {
                 self.release_member(&member.id).await?;
                 Reply::Left
@@ -332,13 +337,14 @@ impl Hub {
             | Call::ServeStream { .. }
             | Call::Expired { .. }
             | Call::Availability { .. }
+            | Call::Named { .. }
             | Call::Retire { .. }
             | Call::Continue { .. }
             | Call::RerunCutOff { .. }
             | Call::AlertsMarked { .. }
             | Call::Shared { .. } => {
                 anyhow::bail!(
-                    "only the hub passes requests, expiries, availability, retirements, hand-overs, reruns, shared items and value commands to machines"
+                    "only the hub passes requests, expiries, availability, names, retirements, hand-overs, reruns, shared items and value commands to machines"
                 )
             }
         })
@@ -354,13 +360,13 @@ impl Hub {
         Ok(())
     }
 
-    /// Refuse a call of the member `id` once the hub revoked it.
-    async fn ensure_not_revoked(&self, id: &MemberId) -> Result<()> {
+    /// The member `id`, refused once the hub revoked it.
+    async fn admitted_member(&self, id: &MemberId) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
         let id = id.clone();
         let recorded = self.store.read(move |tx| members::find(tx, &id, &own));
         match recorded.await? {
-            Some(recorded) if recorded.revoked_at.is_none() => Ok(()),
+            Some(recorded) if recorded.revoked_at.is_none() => Ok(recorded.member),
             _ => Err(anyhow!("the hub revoked this machine's credential")),
         }
     }
