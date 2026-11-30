@@ -53,6 +53,16 @@ pub fn retain(command: &mut tokio::process::Command, keep: impl Fn(&(OsString, O
     command.env("GIT_CONFIG_COUNT", kept.len().to_string());
 }
 
+/// Pass the setting `key` = `value` to `command`'s Git after those it passes
+/// on already, so it takes precedence over every Git config file.
+pub fn add(command: &mut tokio::process::Command, key: &str, value: &str) {
+    let index = passed_on(command).len();
+    command
+        .env(format!("GIT_CONFIG_KEY_{index}"), key)
+        .env(format!("GIT_CONFIG_VALUE_{index}"), value)
+        .env("GIT_CONFIG_COUNT", (index + 1).to_string());
+}
+
 /// The Git settings `command` passes on, as `(key, value)`: those it sets,
 /// else those this process inherited.
 pub fn passed_on(command: &tokio::process::Command) -> Vec<(OsString, OsString)> {

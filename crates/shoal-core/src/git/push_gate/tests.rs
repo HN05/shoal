@@ -258,12 +258,15 @@ fn a_push_lists_the_refs_where_the_users_push_rewrite_sends_it() {
             .collect()
     };
     let url = "https://forge/team/app.git";
-    assert_eq!(push_destination(&[], url), url);
+    assert_eq!(push_destination(&[], url), None);
     let longest = rewrites(&[
         ("git@forge:", "https://forge/"),
         ("git@writer:", "https://forge/team/"),
     ]);
-    assert_eq!(push_destination(&longest, url), "git@writer:app.git");
+    assert_eq!(
+        push_destination(&longest, url).as_deref(),
+        Some("git@writer:app.git")
+    );
     // Of equally long prefixes, the base Git meets first wins, wherever its
     // prefix appears.
     let tied = rewrites(&[
@@ -271,5 +274,28 @@ fn a_push_lists_the_refs_where_the_users_push_rewrite_sends_it() {
         ("git@second:", "https://forge/"),
         ("git@first:", "https://forge/"),
     ]);
-    assert_eq!(push_destination(&tied, url), "git@first:team/app.git");
+    assert_eq!(
+        push_destination(&tied, url).as_deref(),
+        Some("git@first:team/app.git")
+    );
+}
+
+#[tokio::test]
+async fn a_push_rewrites_destination_is_listed_past_the_fetch_rewrites() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join("mirror")).unwrap();
+    crate::test_support::repository(&root.join("mirror"), "app.git");
+    crate::test_support::git(&root, &["init", "--quiet", "--bare", "writer/app.git"]);
+    let writer = root.join("writer/app.git").display().to_string();
+    let repo = crate::test_support::repository(&root, "repo");
+    let fetch_rewrite = format!("url.{}/mirror/.insteadOf", root.display());
+    let writer_prefix = format!("{}/writer/", root.display());
+    crate::test_support::git(&repo, &["config", &fetch_rewrite, &writer_prefix]);
+    let plain = crate::test_support::git(&repo, &["ls-remote", "--", &writer]);
+    assert!(!plain.is_empty(), "ls-remote reads the mirror: {plain}");
+    let mut listing = listing_unrewritten(&writer);
+    let output = listing.current_dir(&repo).output().await.unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
 }

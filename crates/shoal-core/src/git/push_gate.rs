@@ -137,22 +137,31 @@ pub fn is_rewrite(key: &OsStr) -> bool {
 }
 
 /// The refs where a push to `url` goes, as `git ls-remote` prints them.
-/// `ls-remote` applies fetch rewrites only, so the configuration's push
-/// rewrites apply first, as the push to `url` will.
+/// `ls-remote` applies fetch rewrites only. A push applies a matching push
+/// rewrite instead, and no fetch rewrite after it, so the listing does too.
 pub async fn list_remote(url: &str) -> Result<String> {
     let config = output(&["config", "--null", "--list"]).await?;
     let rewrites = super::RemoteUrls::listed(&config).push_rewrites;
-    let destination = push_destination(&rewrites, url);
-    output(&["ls-remote", "--", &destination])
-        .await
-        .context("list the remote's refs")
+    let listing = match push_destination(&rewrites, url) {
+        Some(destination) => listing_unrewritten(&destination),
+        None => git(&["ls-remote", "--", url]),
+    };
+    (super::bounded(listing).output().await).context("list the remote's refs")
+}
+
+/// `ls-remote` at `url` past the fetch rewrites: a rule that maps all of
+/// `url` to itself is longer than any other prefix it starts with.
+fn listing_unrewritten(url: &str) -> Command {
+    let mut listing = git(&["ls-remote", "--", url]);
+    super::config_env::add(&mut listing, &format!("url.{url}.insteadOf"), url);
+    listing
 }
 
 /// `url` as the push rewrites `rewrites`, `(base, prefix)` in configuration
 /// order, rewrite it: by the longest prefix it starts with, and of equally
 /// long ones by the base Git meets first, since Git gathers each base's
-/// prefixes at the place it first appears.
-fn push_destination(rewrites: &[(String, String)], url: &str) -> String {
+/// prefixes at the place it first appears. `None` when no prefix matches.
+fn push_destination(rewrites: &[(String, String)], url: &str) -> Option<String> {
     let mut bases: Vec<&str> = Vec::new();
     for (base, _) in rewrites {
         if !bases.contains(&base.as_str()) {
@@ -168,10 +177,7 @@ fn push_destination(rewrites: &[(String, String)], url: &str) -> String {
             }
         }
     }
-    match best {
-        Some((base, prefix)) => format!("{base}{}", &url[prefix.len()..]),
-        None => url.to_owned(),
-    }
+    best.map(|(base, prefix)| format!("{base}{}", &url[prefix.len()..]))
 }
 
 /// The object `rev` names.
