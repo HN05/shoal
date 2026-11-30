@@ -5,22 +5,31 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{protocol::Target, slow_units::UnitKind};
 
 use super::scope::Caller;
-use crate::protocol::{Method, Operation, Request};
+use crate::protocol::{ExecutionMethod, Method, Operation, Request};
 
 /// The unit of work `request` is, named `name`, none for a connection that
 /// carries other work, as an execution's or a hub member's does. A request
 /// that keeps its connection, such as a wait, counts only its steps.
 pub(super) fn of(request: &Request, name: &str) -> Option<Unit> {
-    match &request.method {
-        Method::Reattach(_) | Method::HubLink(_) => None,
-        Method::Exit(_) | Method::Operation(_) => {
-            let counted = match request.method.holds_connection() {
-                true => Counted::OwnSteps,
-                false => Counted::Elapsed,
-            };
-            Some(Unit::new(UnitKind::Request, name).counting(counted))
-        }
+    if carries_other_work(&request.method) {
+        return None;
     }
+    let counted = match request.method.holds_connection() {
+        true => Counted::OwnSteps,
+        false => Counted::Elapsed,
+    };
+    Some(Unit::new(UnitKind::Request, name).counting(counted))
+}
+
+/// Whether `method` opens a connection that carries work of its own for as
+/// long as it lasts: an execution's, new or reattached, or a hub member's.
+fn carries_other_work(method: &Method) -> bool {
+    matches!(
+        method,
+        Method::Reattach(_)
+            | Method::HubLink(_)
+            | Method::Operation(Operation::Execution(ExecutionMethod::Execute { .. }))
+    )
 }
 
 /// The space `operation` acts for: the space it names by ID, else its

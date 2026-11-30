@@ -92,16 +92,19 @@ unit, so each background loop's pass is a unit of its own.
 
 A unit is slow when it takes longer than 100ms, a constant in
 `shoal-protocol`'s `slow_units`. A request that keeps its connection open, such
-as a wait or a stream, counts only its steps, never its open time. An
-execution's connection and a hub member's link are no units; the requests they
-carry are.
+as a wait or a stream, counts only its steps, never its open time.
+
+An execution's connection and a hub member's link last as long as their work,
+so neither is a unit. An execution's registration is a unit, and so is each
+call a link carries. A unit acts for the space its request names by ID, or else
+for its caller's space. A forwarded request acts for the same space on each
+machine it crosses.
 
 The daemon keeps its last 1000 slow units in memory, never in the store, and
 logs a line for each. At most ten lines a minute go to the log; the next line
 says how many were left out. `shoal daemon slow` reads the record. The user
 reads every unit. A space's process reads the units for the spaces it sees and
-those for no space. A unit acts for the space its request names by ID, or else
-for its caller's space.
+those for no space.
 
 A daemon process runs one daemon, so the record belongs to the process.
 

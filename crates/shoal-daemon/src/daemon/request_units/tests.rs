@@ -47,3 +47,13 @@ fn a_request_that_keeps_its_connection_counts_only_its_steps() {
         Some(Counted::Elapsed)
     );
 }
+
+#[test]
+fn an_executions_connection_is_no_unit_of_its_own() {
+    let execute = r#"{"execute":{"space":"fix","wrapper":{"pid":2,"birth":"b"},"kind":"command"}}"#;
+    let execute = Request::new(serde_json::from_str::<Method>(execute).unwrap());
+    let check = Request::new(Operation::Execution(ExecutionMethod::CheckMerge));
+
+    assert!(of(&execute, "execute").is_none());
+    assert!(of(&check, "check_merge").is_some());
+}

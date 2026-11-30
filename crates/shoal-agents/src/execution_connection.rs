@@ -3,11 +3,13 @@
 //! child and completion; the daemon relays stop and recovery controls and
 //! records the outcome.
 use crate::control::ProtectionExt;
+use shoal_daemon_base::slow_record::{self, Unit};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::{SessionEnd, StopCause};
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::launches::LaunchSource;
+use shoal_protocol::slow_units::UnitKind;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
@@ -154,12 +156,15 @@ pub async fn execute(
     context: ExecutionContext,
     operation: OwnedRwLockReadGuard<()>,
 ) -> Result<()> {
+    let unit =
+        Unit::new(UnitKind::Request, "execute").acting_for(context.space.given_id().cloned());
     let registration = registration::register(&agents, &*daemon, context);
     let replying = keepalive::Replying {
         stream: &mut stream,
         request_id,
     };
-    let (registered, listening) = keeping_alive(registration, replying).await;
+    let registering = keeping_alive(registration, replying);
+    let (registered, listening) = slow_record::timed(unit, &None, registering).await;
     let Registered {
         execution,
         plan,
