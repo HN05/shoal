@@ -58,15 +58,13 @@ fn usage_reported_again_with_the_same_total_is_told_once() {
 }
 
 #[test]
-fn unrecognised_records_are_other_and_errors_are_told() {
+fn unrecognised_records_are_other() {
     let lines = concat!(
         r#"{"type":"new_record","payload":{}}"#,
         "\n",
         r#"{"type":"response_item","payload":{"type":"new_item"}}"#,
         "\n",
         r#"{"type":"event_msg","payload":{"type":"new_report"}}"#,
-        "\n",
-        r#"{"type":"event_msg","payload":{"type":"error","message":"stream disconnected"}}"#,
         "\n",
     );
 
@@ -76,20 +74,46 @@ fn unrecognised_records_are_other_and_errors_are_told() {
         "other: \"new_record\"",
         "other: \"response_item\"",
         "other: \"event_msg\"",
-        "error: stream disconnected",
     ]
     .map(|event| format!("r.jsonl: {event}"));
     assert_eq!(events, expected);
 }
 
 #[test]
-fn a_failed_call_reports_its_output_as_an_error() {
-    let line = r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":{"content":"denied","success":false}}}"#;
-
-    let events = read_whole(
-        Codex::default(),
-        &[("r.jsonl", format!("{line}\n").as_bytes())],
+fn a_legacy_rollout_reports_the_subagents_it_starts() {
+    let lines = concat!(
+        r#"{"type":"event_msg","payload":{"type":"sub_agent_activity","event_id":"e","agent_thread_id":"t","agent_path":"/root/docs","kind":"started"}}"#,
+        "\n",
+        r#"{"type":"event_msg","payload":{"type":"sub_agent_activity","event_id":"f","agent_thread_id":"t","agent_path":"/root/docs","kind":"interacted"}}"#,
+        "\n",
     );
 
-    assert_eq!(events, ["r.jsonl: result c failed: denied"]);
+    let events = read_whole(Codex::default(), &[("r.jsonl", lines.as_bytes())]);
+
+    assert_eq!(
+        events,
+        ["r.jsonl: subagent t by None named Some(\"/root/docs\") in None"]
+    );
+}
+
+#[test]
+fn tool_searches_and_image_generations_are_tool_calls() {
+    let lines = concat!(
+        r#"{"type":"response_item","payload":{"type":"tool_search_call","call_id":"s","execution":"client","arguments":{"query":"files"}}}"#,
+        "\n",
+        r#"{"type":"response_item","payload":{"type":"tool_search_output","call_id":"s","status":"completed","execution":"client","tools":["read"]}}"#,
+        "\n",
+        r#"{"type":"response_item","payload":{"type":"image_generation_call","id":"ig","status":"completed","revised_prompt":"a cat","result":"aGk="}}"#,
+        "\n",
+    );
+
+    let events = read_whole(Codex::default(), &[("r.jsonl", lines.as_bytes())]);
+
+    let expected = [
+        "call s tool_search: {\"query\":\"files\"}",
+        "result s: [\"read\"]",
+        "call ig image_generation: \"a cat\"",
+    ]
+    .map(|event| format!("r.jsonl: {event}"));
+    assert_eq!(events, expected);
 }

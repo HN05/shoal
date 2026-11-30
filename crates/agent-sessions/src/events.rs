@@ -43,6 +43,8 @@ pub enum EventKind {
     ToolResult {
         id: String,
         output: String,
+        /// Whether the call failed, where the tool marks that apart from
+        /// the output; Codex does not.
         is_error: bool,
     },
     /// A session of a subagent the agent started.

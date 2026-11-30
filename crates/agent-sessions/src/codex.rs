@@ -25,8 +25,15 @@ const QUIET_RECORDS: &[&str] = &[
 ];
 
 /// Response items that carry nothing the events tell. A message between
-/// agents carries its payload encrypted.
-const QUIET_ITEMS: &[&str] = &["additional_tools", "agent_message"];
+/// agents, and a compaction, carry their payload encrypted.
+const QUIET_ITEMS: &[&str] = &[
+    "additional_tools",
+    "agent_message",
+    "compaction",
+    "compaction_summary",
+    "configuration_update",
+    "context_compaction",
+];
 
 /// Reports that carry nothing the events tell, or that repeat a response
 /// item, as an agent's message does.
@@ -35,11 +42,20 @@ const QUIET_REPORTS: &[&str] = &[
     "agent_reasoning",
     "agent_reasoning_raw_content",
     "context_compacted",
+    "entered_review_mode",
+    "exited_review_mode",
+    "image_generation_end",
     "item_started",
+    "mcp_tool_call_end",
+    "patch_apply_end",
     "task_complete",
     "task_started",
+    "thread_goal_updated",
     "thread_settings_applied",
     "turn_aborted",
+    "turn_complete",
+    "turn_started",
+    "web_search_end",
 ];
 
 /// Codex's format.
@@ -88,10 +104,9 @@ impl Codex {
                 text: owned(report, "message").unwrap_or_default(),
             }],
             "item_completed" => completed(report.get("item").unwrap_or(&Value::Null)),
+            // Rollouts of Codex's legacy history report a subagent this way.
+            "sub_agent_activity" => started(report, None).into_iter().collect(),
             "token_count" => self.usage(file, report).into_iter().collect(),
-            "error" | "stream_error" => vec![EventKind::Error {
-                message: owned(report, "message").unwrap_or_default(),
-            }],
             kind if QUIET_REPORTS.contains(&kind) => Vec::new(),
             _ => return None,
         };
@@ -137,12 +152,27 @@ fn response_item(item: &Value) -> Option<Vec<EventKind>> {
             Some("local_shell".to_owned()),
             item.get("action").cloned(),
         )],
-        "web_search_call" => vec![EventKind::ToolCall {
-            id: owned(item, "id").unwrap_or_default(),
-            name: "web_search".to_owned(),
-            input: item.get("action").cloned().unwrap_or(Value::Null),
-        }],
+        "tool_search_call" => vec![tool_call(
+            item,
+            Some("tool_search".to_owned()),
+            item.get("arguments").cloned(),
+        )],
+        "web_search_call" => vec![tool_call(
+            item,
+            Some("web_search".to_owned()),
+            item.get("action").cloned(),
+        )],
+        "image_generation_call" => vec![tool_call(
+            item,
+            Some("image_generation".to_owned()),
+            item.get("revised_prompt").cloned(),
+        )],
         "function_call_output" | "custom_tool_call_output" => vec![tool_result(item)],
+        "tool_search_output" => vec![EventKind::ToolResult {
+            id: owned(item, "call_id").unwrap_or_default(),
+            output: item.get("tools").map(Value::to_string).unwrap_or_default(),
+            is_error: false,
+        }],
         kind if QUIET_ITEMS.contains(&kind) => Vec::new(),
         _ => return None,
     };
@@ -190,18 +220,13 @@ fn tool_call(item: &Value, name: Option<String>, input: Option<Value>) -> EventK
     }
 }
 
-/// A tool's output: text, a list of blocks, or the text with whether the
-/// call succeeded.
+/// A tool's output, text or a list of blocks. Codex keeps no mark of a
+/// failed call beyond its text.
 fn tool_result(item: &Value) -> EventKind {
-    let output = item.get("output").unwrap_or(&Value::Null);
-    let (output, success) = match output.get("content") {
-        Some(content) => (content, output.get("success")),
-        None => (output, item.get("success")),
-    };
     EventKind::ToolResult {
         id: owned(item, "call_id").unwrap_or_default(),
-        output: text(output),
-        is_error: success.and_then(Value::as_bool) == Some(false),
+        output: item.get("output").map(text).unwrap_or_default(),
+        is_error: false,
     }
 }
 
@@ -212,16 +237,20 @@ fn completed(item: &Value) -> Vec<EventKind> {
         Some("UserMessage") => vec![EventKind::UserMessage {
             text: item.get("content").map(text).unwrap_or_default(),
         }],
-        Some("SubAgentActivity") if string(item, "kind") == Some("started") => {
-            vec![EventKind::Subagent {
-                id: owned(item, "agent_thread_id").unwrap_or_default(),
-                tool_call: owned(item, "id"),
-                name: owned(item, "agent_path"),
-                file: None,
-            }]
-        }
+        Some("SubAgentActivity") => started(item, owned(item, "id")).into_iter().collect(),
         _ => Vec::new(),
     }
+}
+
+/// The subagent `activity` started, by the tool call `tool_call`; none for
+/// its other activity, such as its completion.
+fn started(activity: &Value, tool_call: Option<String>) -> Option<EventKind> {
+    (string(activity, "kind") == Some("started")).then(|| EventKind::Subagent {
+        id: owned(activity, "agent_thread_id").unwrap_or_default(),
+        tool_call,
+        name: owned(activity, "agent_path"),
+        file: None,
+    })
 }
 
 #[cfg(test)]
