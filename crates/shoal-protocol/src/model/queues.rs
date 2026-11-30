@@ -74,13 +74,6 @@ impl Queues {
         entries.chain(unreachable).chain(hub).collect()
     }
 
-    /// This machine's entries.
-    pub fn here(&self) -> impl Iterator<Item = &QueueEntry> {
-        (self.entries.iter())
-            .filter(|listed| listed.here)
-            .map(|listed| &listed.entry)
-    }
-
     /// The listed entry whose ID is `id`.
     pub fn find(&self, id: &str) -> Option<&MachineEntry> {
         self.entries.iter().find(|listed| listed.entry.id == id)
