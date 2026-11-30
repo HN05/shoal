@@ -35,7 +35,7 @@ pub use cancellation::{cancel, cancellation};
 pub use completion::SetupVerificationFailure;
 use launch::{run_taken_over, run_tracked};
 use mode::Mode;
-pub use restore::{Restored, resolve};
+pub use restore::{Restored, resolve_trusted};
 use shoal_core::execution::{clear_terminal, recovery};
 use shoal_protocol::runs::AdmitAs;
 

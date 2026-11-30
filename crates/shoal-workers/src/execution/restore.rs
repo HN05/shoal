@@ -11,7 +11,7 @@ use anyhow::Result;
 
 use crate::{
     agent::{Agent, ModelChoice},
-    agents::AgentHome,
+    agents::{AgentHome, HomeRecords},
     client::connection::CommandPaths,
     model::ExecutionSpace,
     protocol::ConfigTarget,
@@ -155,17 +155,29 @@ async fn resolve_in(
     resolve(paths, records.home()?, restored, None, ending).await
 }
 
-/// [`resolve_in`] for a restore that runs now, after trusting the
-/// directories the agent gets as [`crate::launch::trust_restored`] does.
-pub(super) async fn restore_in(
+/// [`resolve_in`] for a restore that runs now, as [`resolve_trusted`]
+/// resolves it.
+async fn restore_in(
     paths: &CommandPaths,
     space: &SpaceSelector,
     restored: Restored<'_>,
     ending: Ending<'_>,
 ) -> Result<Recovery> {
     let records = crate::homes::records(paths, space).await?;
-    crate::launch::trust_restored(paths, &records, &restored.agent.normalized()).await;
-    resolve(paths, records.home()?, restored, None, ending).await
+    resolve_trusted(paths, &records, restored, None, ending).await
+}
+
+/// [`resolve`] for a restore that runs now in `space`, after trusting the
+/// directories its agent gets, as [`crate::launch::trust_restored`] does.
+pub async fn resolve_trusted(
+    paths: &CommandPaths,
+    space: &HomeRecords,
+    restored: Restored<'_>,
+    handoff: Option<&str>,
+    ending: Ending<'_>,
+) -> Result<Recovery> {
+    crate::launch::trust_restored(paths, space, &restored.agent.normalized()).await;
+    resolve(paths, space.home()?, restored, handoff, ending).await
 }
 
 /// Restore the `restored` session, which ended as `ending` says. A session

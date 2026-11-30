@@ -116,9 +116,9 @@ async fn restore<C: Prints<Started>>(
         narrowing: session.narrowing,
         session: session.session.as_ref(),
     };
-    let recovery = shoal_workers::execution::resolve(
+    let recovery = shoal_workers::execution::resolve_trusted(
         &ctx.paths,
-        home.home()?,
+        &home,
         restored,
         handoff.as_deref(),
         session.ending(),
