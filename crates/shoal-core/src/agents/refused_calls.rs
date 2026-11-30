@@ -90,7 +90,7 @@ fn program(words: &[String]) -> Program<'_> {
 }
 
 /// Redirection operators, longest first.
-const REDIRECTIONS: [&str; 9] = ["&>>", "&>", ">>", ">&", "<&", "<>", ">|", ">", "<"];
+const REDIRECTIONS: [&str; 10] = ["<<<", "&>>", "&>", ">>", ">&", "<&", "<>", ">|", ">", "<"];
 
 /// The target of `word` when it redirects, such as `2>/dev/null`, which is
 /// empty when the next word names it.

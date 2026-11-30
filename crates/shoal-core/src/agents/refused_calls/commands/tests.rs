@@ -32,7 +32,7 @@ fn redirections_stay_with_their_command() {
 fn a_heredoc_body_runs_nothing_and_a_herestring_is_a_word() {
     assert_eq!(
         commands("a <<-'END' | b\n\tc | d\n\tEND\ne <<< 'f; g'"),
-        [vec!["a"], vec!["b"], vec!["e", "f; g"]]
+        [vec!["a"], vec!["b"], vec!["e", "<<<", "f; g"]]
     );
 }
 

@@ -216,10 +216,11 @@ impl<'a> Reader<'a> {
     }
 
     /// `<<` or `<<-`, whose next word names where the body ends; `<<<`
-    /// passes that word instead.
+    /// stays in the word as the operator that passes its operand instead.
     fn heredoc_operator(&mut self) {
         self.chars.next();
         if self.chars.next_if_eq(&'<').is_some() {
+            self.push_str("<<<");
             return;
         }
         self.end_word();

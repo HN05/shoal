@@ -18,6 +18,8 @@ fn a_shoal_command_in_a_pipe_a_list_or_a_loop_combines_shoal() {
         "shoal ready &\nwait",
         "2>/dev/null shoal list | jq .",
         "2> /dev/null >out.json shoal list && cat out.json",
+        "<<<\"$body\" shoal issue open --title T --body-file - | jq .",
+        "<<< \"$body\" shoal issue open --title T --body-file - | jq .",
     ] {
         assert!(combines_shoal(command), "{command}");
     }
@@ -31,6 +33,7 @@ fn a_lone_shoal_command_or_one_without_shoal_does_not() {
         "shoal list --json 2>&1 >listed.json",
         "SHOAL_OUTPUT=json shoal list # | grep",
         "2> /dev/null shoal list",
+        "shoal issue open --title T --body-file - <<< \"a | b\"",
         "shoal issue open --title T --body-file - <<'EOF'\nRead it | then act; done\nEOF",
         "cargo build | tail -5 && git push",
         "rg shoal crates | head",
