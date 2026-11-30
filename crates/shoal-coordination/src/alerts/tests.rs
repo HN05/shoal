@@ -277,5 +277,9 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
     // A refusal that named it would send the mark on to the machine it
     // moved to, whose alerts are not those listed.
     assert_eq!(crate::refusal::Refusal::absent_space(&refused), None);
-    assert!(format!("{refused:#}").contains("left the machine that listed"));
+    let message = format!("{refused:#}");
+    assert!(
+        message.contains("left the machine that listed"),
+        "{message}"
+    );
 }
