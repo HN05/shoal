@@ -825,3 +825,6 @@ impl fmt::Display for Undecided {
 }
 
 impl std::error::Error for Undecided {}
+
+#[cfg(test)]
+mod tests;

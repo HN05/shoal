@@ -1,0 +1,234 @@
+use shoal_ids::space_ids::SpaceId;
+
+use super::*;
+use crate::agent::Agent;
+
+/// One target of each kind, with whether it is a proposal. The match makes a
+/// new kind fail to compile until it is listed here.
+fn every_kind() -> Vec<(Target, bool)> {
+    let kinds = vec![
+        (
+            Target::Resource {
+                scope: Scope::Global,
+                pool: "devices".into(),
+            },
+            false,
+        ),
+        (Target::Port("web".into()), false),
+        (Target::Simulator, false),
+        (Target::Secret("token".into()), false),
+        (Target::Merge, false),
+        (Target::Unmerge, false),
+        (Target::IssueOpen, true),
+        (Target::PrOpen, true),
+        (Target::Push, true),
+        (Target::Hold("review".into()), false),
+        (Target::Action(PermissionKey::Admin), false),
+    ];
+    for (target, _) in &kinds {
+        match target {
+            Target::Resource { .. }
+            | Target::Port(_)
+            | Target::Simulator
+            | Target::Secret(_)
+            | Target::Merge
+            | Target::Unmerge
+            | Target::IssueOpen
+            | Target::PrOpen
+            | Target::Push
+            | Target::Hold(_)
+            | Target::Action(_) => {}
+        }
+    }
+    kinds
+}
+
+#[test]
+fn only_issue_pr_and_push_requests_are_proposals() {
+    for (target, proposal) in every_kind() {
+        assert_eq!(target.is_proposal(), proposal, "{target}");
+    }
+}
+
+#[test]
+fn every_request_but_a_hold_needs_a_grant() {
+    for (target, _) in every_kind() {
+        let hold = matches!(target, Target::Hold(_));
+        assert_eq!(target.needs_grant(), !hold, "{target}");
+    }
+}
+
+fn push() -> PushSpecification {
+    PushSpecification {
+        remote: "origin".into(),
+        url: None,
+        destination: "refs/heads/topic".into(),
+        commit: Some("abc".into()),
+        replaces: None,
+        agent: Some(Agent::unchecked("claude".into())),
+    }
+}
+
+fn pull(push: Option<PushSpecification>) -> PullSpecification {
+    PullSpecification {
+        pull: NewPull {
+            title: "Fix login".into(),
+            body: String::new(),
+            head: "topic".into(),
+            head_repository: None,
+            base: "main".into(),
+            draft: false,
+            labels: Vec::new(),
+            reviewers: Vec::new(),
+            assignees: Vec::new(),
+            milestone: None,
+            attachments: Vec::new(),
+        },
+        commit: "abc".into(),
+        agent: None,
+        follow_up: None,
+        push,
+    }
+}
+
+fn request(target: Target, specification: Specification) -> ApprovalRequest {
+    ApprovalRequest {
+        number: ItemNumber::default(),
+        key: String::new(),
+        space_id: SpaceId::from("owner"),
+        space: None,
+        space_removed: false,
+        repository_id: None,
+        target,
+        name: "topic".into(),
+        specification,
+        lifetime: Lifetime::Workspace,
+        reason: String::new(),
+        status: DecisionStatus::Pending,
+        created_at: crate::time::UnixTime::now(),
+        decided_at: None,
+        active: true,
+        routed: false,
+        decider: None,
+        url: None,
+        warnings: Vec::new(),
+        operation: None,
+        gate: None,
+    }
+}
+
+#[test]
+fn a_push_request_runs_its_push() {
+    let request = request(Target::Push, Specification::Push(push()));
+    assert_eq!(request.pending_push(), Some(&push()));
+}
+
+#[test]
+fn a_pr_proposal_runs_the_push_it_waits_for() {
+    let request = request(Target::PrOpen, Specification::Pull(pull(Some(push()))));
+    assert_eq!(request.pending_push(), Some(&push()));
+}
+
+#[test]
+fn a_pr_proposal_of_a_pushed_branch_runs_no_push() {
+    let request = request(Target::PrOpen, Specification::Pull(pull(None)));
+    assert_eq!(request.pending_push(), None);
+}
+
+#[test]
+fn other_requests_run_no_push() {
+    let issue = request(
+        Target::IssueOpen,
+        Specification::Issue(IssueSpecification {
+            issue: NewIssue::default(),
+            repository: None,
+            link: false,
+            workspace: None,
+            agent: None,
+            duplicates: Vec::new(),
+            follow_up: None,
+        }),
+    );
+    let hold = request(
+        Target::Hold("review".into()),
+        Specification::Hold(HoldSpecification {
+            hold: "review".into(),
+        }),
+    );
+    for request in [issue, hold] {
+        assert_eq!(request.pending_push(), None, "{}", request.target);
+    }
+}
+
+#[test]
+fn a_push_by_another_agent_is_the_same_push() {
+    let other = PushSpecification {
+        agent: Some(Agent::unchecked("codex".into())),
+        ..push()
+    };
+    assert!(push().is_same_push(&other));
+}
+
+#[test]
+fn a_push_to_another_remote_is_another_push() {
+    let other = PushSpecification {
+        remote: "fork".into(),
+        ..push()
+    };
+    assert!(!push().is_same_push(&other));
+}
+
+#[test]
+fn a_push_to_one_url_of_the_remote_is_another_push() {
+    let other = PushSpecification {
+        url: Some("https://mirror.example/repo.git".into()),
+        ..push()
+    };
+    assert!(!push().is_same_push(&other));
+}
+
+#[test]
+fn a_push_to_another_ref_is_another_push() {
+    let other = PushSpecification {
+        destination: "refs/heads/other".into(),
+        ..push()
+    };
+    assert!(!push().is_same_push(&other));
+}
+
+#[test]
+fn a_push_of_another_commit_is_another_push() {
+    let other = PushSpecification {
+        commit: Some("def".into()),
+        ..push()
+    };
+    assert!(!push().is_same_push(&other));
+}
+
+#[test]
+fn a_deletion_of_the_ref_is_another_push() {
+    let other = PushSpecification {
+        commit: None,
+        ..push()
+    };
+    assert!(!push().is_same_push(&other));
+}
+
+#[test]
+fn a_forced_push_is_another_push_than_a_fast_forward() {
+    let forced = PushSpecification {
+        replaces: Some("old".into()),
+        ..push()
+    };
+    assert!(!push().is_same_push(&forced));
+}
+
+#[test]
+fn forced_pushes_over_different_commits_are_different_pushes() {
+    let forced = |replaces: &str| PushSpecification {
+        replaces: Some(replaces.into()),
+        ..push()
+    };
+    assert!(forced("old").is_same_push(&forced("old")));
+    assert!(!forced("old").is_same_push(&forced("")));
+}
