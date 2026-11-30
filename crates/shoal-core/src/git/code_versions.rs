@@ -59,9 +59,48 @@ pub async fn hash(worktree: &Path, paths: &[&str]) -> Result<Vec<String>> {
     Ok(blobs.lines().map(str::to_owned).collect())
 }
 
-/// Keep `blobs` reachable under `reference` with a commit whose tree holds
-/// each, replacing what it kept; without any, delete the ref.
-pub async fn keep(repo: &Path, reference: &str, blobs: &[String]) -> Result<()> {
+/// Keep those of `blobs` the repository has reachable under `reference`,
+/// in place of what it kept, deleting the ref once none is left; whether
+/// the ref changed.
+pub async fn keep(repo: &Path, reference: &str, blobs: &[String]) -> Result<bool> {
+    let mut wanted = blobs.to_vec();
+    wanted.sort();
+    wanted.dedup();
+    let kept = kept(repo, reference).await?;
+    if kept == wanted {
+        return Ok(false);
+    }
+    // A version the repository lost stays lost. Keeping it would fail the
+    // ref's tree, and with it every later keep of the space's versions.
+    let present = present(repo, &wanted).await?;
+    if kept == present {
+        return Ok(false);
+    }
+    point(repo, reference, &present).await?;
+    Ok(true)
+}
+
+/// Those of `blobs` the repository has, in order.
+async fn present(repo: &Path, blobs: &[String]) -> Result<Vec<String>> {
+    if blobs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut command = super::isolated_command(repo);
+    command.args(["cat-file", "--batch-check=%(objectname)"]);
+    let listed = super::bounded(command)
+        .input(blobs.join("\n") + "\n")
+        .output()
+        .await?;
+    // A missing object's line is its name followed by ` missing`.
+    Ok((listed.lines())
+        .filter(|line| !line.contains(' '))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Point `reference` at a commit whose tree holds each of `blobs`, which
+/// the repository has; without any, delete the ref.
+async fn point(repo: &Path, reference: &str, blobs: &[String]) -> Result<()> {
     if blobs.is_empty() {
         run_isolated(repo, &["update-ref", "-d", reference]).await?;
         return Ok(());

@@ -44,11 +44,7 @@ impl Coordination {
         let reference = git::code_versions::reference(space.as_str());
         let id = space.clone();
         let blobs = self.store.read(move |db| records::kept(db, &id)).await?;
-        if git::code_versions::kept(&repo.path, &reference).await? == blobs {
-            return Ok(false);
-        }
-        git::code_versions::keep(&repo.path, &reference, &blobs).await?;
-        Ok(true)
+        git::code_versions::keep(&repo.path, &reference, &blobs).await
     }
 
     /// Write the ref of every space with versions in `repo` again, after

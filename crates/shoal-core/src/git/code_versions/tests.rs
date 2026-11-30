@@ -46,6 +46,21 @@ async fn a_space_s_ref_keeps_exactly_the_versions_its_records_keep() {
 }
 
 #[tokio::test]
+async fn a_lost_version_is_left_out_and_the_rest_kept() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository_with(root.path(), "repo", &[("parse.rs", PARSER)]);
+    let reference = reference("w1");
+    let written = write(&repo, "written\n").await.unwrap();
+    let lost = "c7ee1ca3387485c0d9ae95cbdd17478cbc1013b6".to_owned();
+    let blobs = [written.clone(), lost];
+
+    assert!(keep(&repo, &reference, &blobs).await.unwrap());
+    assert_eq!(kept(&repo, &reference).await.unwrap(), [written]);
+    // The ref already keeps every version left, so it stays as it is.
+    assert!(!keep(&repo, &reference, &blobs).await.unwrap());
+}
+
+#[tokio::test]
 async fn a_file_renamed_whole_is_found_where_it_went_unsaved() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository_with(root.path(), "repo", &[("parse.rs", PARSER)]);

@@ -426,6 +426,10 @@ The repository keeps the versions under one ref per space. The ref's commit
 holds in its tree each blob the space's references keep. A ref per blob would
 slow every Git command that lists refs.
 
+The ref leaves out a version the repository no longer has. Git refuses a tree
+that names a missing object, so one lost version would otherwise stop the space
+from keeping any other, and fail every expiry pass.
+
 As references go with their threads, the expiry pass rewrites the ref. It
 prunes the objects as checkpoint expiry does.
 
