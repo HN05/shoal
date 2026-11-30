@@ -1,0 +1,89 @@
+from pathlib import Path
+import tempfile
+import unittest
+
+import check_transitions as check
+
+SCHEMA = """CREATE TABLE jobs (id TEXT PRIMARY KEY, state TEXT NOT NULL, seen INTEGER);
+CREATE TABLE notes (id TEXT PRIMARY KEY, status TEXT NOT NULL);
+CREATE TABLE moves (id TEXT PRIMARY KEY, phase TEXT NOT NULL);
+"""
+DECLARATION = """shoal_store::lifecycle! {
+    /// Where a job stands.
+    pub JobLifecycle(JobState) in jobs.state by id: JobId {
+        Queued => Running;
+    }
+}
+"""
+LISTING = {"observations": ["notes.status"], "unconverted": ["moves.phase"]}
+
+
+class CheckTransitionsTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.write(check.SCHEMA, SCHEMA)
+        self.write("crates/jobs/src/lifecycle.rs", DECLARATION)
+
+    def write(self, path, text):
+        path = self.root / path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def found(self, listing=LISTING):
+        directories = ("crates/shoal-store/", "crates/jobs/")
+        return [(problem.path, problem.line, problem.column)
+                for problem in check.problems(self.root, directories, listing)]
+
+    def test_a_set_of_a_declared_column_is_refused_with_its_file_and_line(self):
+        self.write("crates/jobs/src/store.rs",
+                   'fn f() {\n    db.execute(\n        "UPDATE jobs SET seen=?2,\n'
+                   '            state=?3 WHERE id=?1",\n    );\n}\n')
+        self.assertEqual(self.found(), [("crates/jobs/src/store.rs", 4, "jobs.state")])
+
+    def test_an_upsert_a_replace_and_a_row_value_set_are_refused(self):
+        self.write("crates/jobs/tests/rows.sql",
+                   "INSERT INTO jobs(id,state) VALUES (?1,?2)\n"
+                   "    ON CONFLICT(id) DO UPDATE SET state=excluded.state;\n"
+                   "REPLACE INTO jobs(id,state) VALUES (?1,?2);\n"
+                   "UPDATE \"jobs\" AS j SET (seen, state) = (1, ?1);\n")
+        self.assertEqual(self.found(), [("crates/jobs/tests/rows.sql", 2, "jobs.state"),
+                                        ("crates/jobs/tests/rows.sql", 3, "jobs.state"),
+                                        ("crates/jobs/tests/rows.sql", 4, "jobs.state")])
+
+    def test_inserts_reads_and_sets_of_other_columns_are_accepted(self):
+        self.write("crates/jobs/src/store.rs",
+                   'const A: &str = "INSERT INTO jobs(id,state) VALUES (?1,?2)";\n'
+                   'const B: &str = "UPDATE jobs SET seen=CASE WHEN state=?2 THEN 1 END '
+                   'WHERE state=?2";\n'
+                   'const C: &str = "INSERT OR REPLACE INTO jobs(id,seen) VALUES (?1,?2)";\n'
+                   'const D: &str = "UPDATE {table} SET {column}=?1 WHERE {key}=?2";\n'
+                   '// db.execute("UPDATE jobs SET state=?1")\n')
+        self.assertEqual(self.found(), [])
+
+    def test_the_writes_of_an_unconverted_lifecycle_and_an_observation_are_skipped(self):
+        self.write("crates/jobs/src/store.rs",
+                   'const A: &str = "UPDATE moves SET phase=?1";\n'
+                   'const B: &str = "UPDATE notes SET status=?1";\n')
+        self.assertEqual(self.found(), [])
+
+    def test_a_state_column_declared_neither_way_is_refused(self):
+        listing = {"unconverted": ["moves.phase"]}
+        self.assertEqual(self.found(listing), [(check.SCHEMA, 0, "notes.status")])
+
+    def test_a_declaration_in_a_comment_declares_nothing(self):
+        self.write("crates/jobs/src/lifecycle.rs", "// " + DECLARATION.replace("\n", "\n// "))
+        self.write("crates/jobs/src/store.rs", 'const A: &str = "UPDATE jobs SET state=?1";\n')
+        self.assertEqual(self.found(), [(check.SCHEMA, 0, "jobs.state")])
+
+    def test_an_entry_for_a_missing_or_declared_column_is_refused(self):
+        listing = {"observations": ["notes.status", "gone.state"],
+                   "unconverted": ["moves.phase", "jobs.state"]}
+        listed = f"scripts/{check.COLUMNS.name}"
+        self.assertEqual(self.found(listing), [(listed, 0, "gone.state"),
+                                               (listed, 0, "jobs.state")])
+
+
+if __name__ == "__main__":
+    unittest.main()

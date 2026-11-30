@@ -21,6 +21,12 @@ affects. It refuses the SQL that [stored JSON](design/daemon.md#stored-json)
 rules out, in the SQL files and Rust string literals of every package's `src/`
 and `tests/`, and names each one's file, line and function.
 
+It also runs `scripts/check_transitions.py`, whatever the change affects. It
+refuses a write to a lifecycle column outside its declared transition, and a
+`state`, `status` or `phase` column of the schema declared neither as a
+lifecycle nor as an observation, as [transactions](design/daemon.md#transactions)
+say. It skips the columns `scripts/state_columns.toml` lists.
+
 It also runs `scripts/check_assert_messages.py`, whatever the change affects.
 It refuses an `assert!` over `.contains(` that passes no message, in every
 package's `src/` and `tests/`, and names each one's file and line.

@@ -191,6 +191,28 @@ each space's turn retry, runs one transaction for each.
 An atomic claim takes a short transaction. Slow operations stay outside
 transactions. Failures and migrations keep ownership as it was.
 
+A write decides from what it reads in its own transaction. A decision read in
+one store call and written in a later one, after an `await`, acts on state
+that may have changed in between. A writer therefore takes IDs and inputs,
+and reads the rows its decision rests on itself. It never takes a record, or
+a boolean, that a caller checked in an earlier store call.
+
+A lifecycle column, such as `agent_queue.state`, changes only through the
+transition `shoal_store::lifecycle!` declares for it with its legal moves.
+The transition sets the column to its new state only while the row holds one
+of the states it moves from, and refuses a move the declaration lacks. It
+reports whether the row moved, holds another state or is gone, and the
+caller handles each outcome. Columns written along with the state, such as an
+error, are written after the move in the same transaction. A new row's insert
+picks its first state.
+
+Every `state`, `status` or `phase` column is declared either as a lifecycle
+or as an observation, which code recomputes rather than moves, such as
+`thread_code.state`, and writes freely. `scripts/state_columns.toml` lists
+the observations, and the lifecycle columns whose writers have not moved to a
+transition yet. CI's `scripts/check_transitions.py` refuses any other write
+to a lifecycle column, and any column declared neither way.
+
 ### Closed sets
 
 The `states!` macro gives a closed set of Shoal names one spelling across

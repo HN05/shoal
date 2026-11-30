@@ -1,0 +1,26 @@
+# How each `state`, `status` or `phase` column of the store's schema changes,
+# which `scripts/check_transitions.py` checks. A lifecycle column is declared
+# with `shoal_store::lifecycle!` instead, beside the code that writes it.
+
+# Columns that hold an observation, which code recomputes rather than moves,
+# and writes freely.
+observations = [
+    "pr_activity.state",
+    "space_agent_state.state",
+    "space_changes.state",
+    "space_item_activity.state",
+    "thread_code.state",
+]
+
+# Lifecycle columns whose writers have not moved to a declared transition.
+# The sub-issue of #3945 for each subsystem removes its own.
+unconverted = [
+    "access_requests.status",
+    "container_projects.state",
+    "executions.state",
+    "reviews.state",
+    "simulator_clean_requests.status",
+    "simulators.state",
+    "space_moves.phase",
+    "workspaces.state",
+]
