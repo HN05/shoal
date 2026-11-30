@@ -13,9 +13,10 @@ use shoal_forge_types::{
         reference::{ItemInput, ItemRef},
     },
 };
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::SelectedItem,
-    protocol::RepoTarget,
+    protocol::{ItemContext, RepoTarget},
     views::{IssueWorkers, Viewed},
 };
 
@@ -37,9 +38,10 @@ impl Links {
         caller: Option<&Caller>,
     ) -> Result<Viewed> {
         let account = self.forges.read_account(caller);
+        let viewer = viewing_space(daemon, target).await?;
         let target = (self.selection_target(daemon, target, selection, true, caller)).await?;
         let items = (self.view_selection(daemon, &target, selection, &account)).await?;
-        let workers = (self.viewed_workers(daemon, &target, &items)).await?;
+        let workers = (self.viewed_workers(daemon, viewer.as_ref(), &items)).await?;
         // Nothing to read, so no forge is needed, as for a local repository.
         if !items.iter().any(|item| item.kind().item().is_some()) {
             return Ok(Viewed {
@@ -66,14 +68,14 @@ impl Links {
     }
 
     /// The other spaces that work each issue among `items`, besides those on
-    /// the ancestor line of the space `target` comes from.
-    async fn viewed_workers(
+    /// the ancestor line of `viewer`, the space the view comes from.
+    pub(crate) async fn viewed_workers(
         &self,
         daemon: &dyn Daemon,
-        target: &ForgeTarget,
+        viewer: Option<&SpaceId>,
         items: &[SelectedItem],
     ) -> Result<Vec<IssueWorkers>> {
-        let claimant = match target.origin.as_ref().and_then(Place::space_id) {
+        let claimant = match viewer {
             Some(id) => Claimant::Space(id),
             None => Claimant::Below(None),
         };
@@ -126,6 +128,15 @@ impl Links {
     }
 }
 
+/// The space a view from `target` comes from, whatever repository it reads
+/// in: a chat without a repository of its own reads in another's checkout.
+async fn viewing_space(daemon: &dyn Daemon, target: &RepoTarget) -> Result<Option<SpaceId>> {
+    match &target.context {
+        Some(ItemContext::Space { space, .. }) => Ok(Some(daemon.spaces().space(space).await?.id)),
+        _ => Ok(None),
+    }
+}
+
 /// Each issue and PR among `items` as the forge reports it now, in
 /// selection order; one that cannot be read records why.
 async fn read_views(
@@ -165,3 +176,6 @@ async fn viewed_item_forge(
     }
     forges.item_forge(item).await
 }
+
+#[cfg(test)]
+mod tests;
