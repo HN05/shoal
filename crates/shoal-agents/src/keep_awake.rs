@@ -1,18 +1,15 @@
-//! Holding the operating system's sleep inhibitor while agents have work that
-//! the `keep_awake` in effect holds the machine for. `docs/design/power.md`
+//! Holding the operating system's sleep inhibitor, or a lock of its lid
+//! switch alone, as the `keep_awake` in effect asks. `docs/design/power.md`
 //! says why the inhibitor lasts only as long as a pipe the daemon holds open.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
 use rusqlite::Connection;
-use shoal_protocol::keep_awake::KeepAwake;
 use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
 use crate::{
-    Agents,
-    away::Presence,
-    caffeine,
+    Agents, caffeine,
     daemon::{Daemon, Records},
     log,
     state::AgentState,
@@ -26,9 +23,10 @@ const SETTLE: Duration = Duration::from_millis(500);
 
 mod hold;
 mod inhibitor;
+mod lock;
 
 use hold::{Hold, lost, update};
-use inhibitor::INHIBITOR;
+use lock::{Lock, Wants, wants};
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     let mut changed = agents.store.watch_changes();
@@ -43,10 +41,11 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         let config = agents.config.current();
         let caffeinated = caffeine.current(&agents).await;
         let level = caffeine::in_effect(config.machine.keep_awake, caffeinated);
-        let held_for = held_for(level, *presence.borrow_and_update());
-        if let Some(wanted) = wanted(&agents, held_for).await {
+        let wants = wants(level, *presence.borrow_and_update());
+        if let Some(wanted) = wanted(&agents, &*daemon, wants).await {
             let asleep = *machine_sleep.borrow_and_update();
-            hold = update(&*daemon, hold, (wanted, asleep), &config, INHIBITOR).await;
+            let inhibitor = inhibitor::platform;
+            hold = update(&*daemon, hold, (wanted, asleep), &config, inhibitor).await;
             agents.applied(caffeinated);
         }
         let ended = tokio::select! {
@@ -60,7 +59,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         };
         if let Some(error) = ended {
             let asleep = *machine_sleep.borrow();
-            hold = lost(&*daemon, error, config, asleep).await;
+            hold = lost(&*daemon, (hold, error), config, asleep).await;
         }
         tokio::time::sleep(SETTLE).await;
         changed.borrow_and_update();
@@ -68,13 +67,9 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// The work that holds the machine awake.
+/// The work of agents that holds the machine awake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Work {
-    /// None does.
-    None,
-    /// Handing spaces over to other machines, whatever agents do.
-    HandingOver,
     /// An agent working on a turn.
     Turns,
     /// An agent working on a turn, or idle while an open PR whose activity
@@ -82,28 +77,19 @@ pub enum Work {
     TurnsAndWatches,
 }
 
-/// The work that holds the machine awake under `level` while the user is
-/// where `presence` says.
-fn held_for(level: KeepAwake, presence: Presence) -> Work {
-    match level {
-        KeepAwake::Off => Work::None,
-        KeepAwake::Handover if presence.handing_over => Work::HandingOver,
-        KeepAwake::Handover => Work::None,
-        KeepAwake::Finish if presence.away => Work::Turns,
-        KeepAwake::Finish | KeepAwake::On => Work::TurnsAndWatches,
-    }
-}
-
-/// Whether agents have the work that holds the inhibitor, `held_for`, or
-/// `None` when the lookup failed and the current hold should stay.
-async fn wanted(agents: &Agents, held_for: Work) -> Option<bool> {
-    match held_for {
-        Work::None => return Some(false),
-        Work::HandingOver => return Some(true),
-        Work::Turns | Work::TurnsAndWatches => {}
-    }
-    match agents.agents_have_work(held_for).await {
-        Ok(work) => Some(work),
+/// The lock that `wants` asks for, or `None` when what it depends on is
+/// unreadable and the current hold should stay.
+async fn wanted(agents: &Agents, daemon: &dyn Daemon, wants: Wants) -> Option<Lock> {
+    let wanted = match wants {
+        Wants::Lock(lock) => return Some(lock),
+        Wants::Work(work) => (agents.agents_have_work(work).await).map(|has| (has, Lock::Full)),
+        Wants::LidUntilHandedOver => {
+            (agents.hands_work_over(daemon).await).map(|has| (has, Lock::Lid))
+        }
+    };
+    match wanted {
+        Ok((true, lock)) => Some(lock),
+        Ok((false, _)) => Some(Lock::None),
         Err(error) => {
             log!("keep awake: {error:#}");
             None

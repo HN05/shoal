@@ -184,6 +184,15 @@ impl Agents {
         }
     }
 
+    /// Whether a walk-away would hand work over now: this machine hands its
+    /// spaces over, and a space has something to do.
+    pub(crate) async fn hands_work_over(&self, daemon: &dyn Daemon) -> Result<bool> {
+        if !daemon.handovers().hands_over(Leaving::Away).await {
+            return Ok(false);
+        }
+        Ok(!self.spaces_to_hand_over(daemon).await?.is_empty())
+    }
+
     /// The spaces a hand-over once the user walked away takes: those with
     /// something to do, and the workspace whose worktree each such chat
     /// runs in, which the chat can only go with.

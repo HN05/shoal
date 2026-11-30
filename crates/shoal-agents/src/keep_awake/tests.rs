@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -51,4 +53,19 @@ async fn an_idle_agent_has_work_while_it_receives_an_open_prs_activity() {
     // An agent waiting for the user cannot take the PR's activity.
     report(&fixture, &workspace.id, AgentState::Waiting).await;
     assert!(!has_work(&fixture).await);
+}
+
+#[tokio::test]
+async fn the_lid_lock_holds_while_this_machine_would_hand_work_over() {
+    let fixture = Fixture::new().await;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
+    let lid = Wants::LidUntilHandedOver;
+    let workspace = fixture.workspace("agent").await;
+    report(&fixture, &workspace.id, AgentState::Working).await;
+    // A machine in no hub, or the hub's own, keeps its work.
+    assert_eq!(wanted(agents, daemon, lid).await, Some(Lock::None));
+    fixture.recorded.hands_over.store(true, Ordering::SeqCst);
+    assert_eq!(wanted(agents, daemon, lid).await, Some(Lock::Lid));
+    report(&fixture, &workspace.id, AgentState::Idle).await;
+    assert_eq!(wanted(agents, daemon, lid).await, Some(Lock::None));
 }

@@ -7,23 +7,37 @@ use tokio::{
     process::{Child, ChildStderr, ChildStdin, Command},
 };
 
+use super::Lock;
 use crate::log;
 
 /// How long an ended inhibitor's remaining stderr may take to arrive.
 const REMAINDER_GUARD: Duration = Duration::from_secs(1);
 
-/// The platform's inhibitor, which holds sleep off while the command it is
-/// given, `cat` reading the daemon's pipe, runs.
+/// The platform's command that holds `lock` while the command it is given,
+/// `cat` reading the daemon's pipe, runs. macOS holds no lid lock.
 #[cfg(target_os = "macos")]
-pub(super) const INHIBITOR: &[&str] = &["caffeinate", "-i", "-s"];
+pub(super) fn platform(_: Lock) -> &'static [&'static str] {
+    &["caffeinate", "-i", "-s"]
+}
 #[cfg(not(target_os = "macos"))]
-pub(super) const INHIBITOR: &[&str] = &[
-    "systemd-inhibit",
-    "--what=sleep:idle:handle-lid-switch",
-    "--who=Shoal",
-    "--why=Agents have work",
-    "--mode=block",
-];
+pub(super) fn platform(lock: Lock) -> &'static [&'static str] {
+    match lock {
+        Lock::Lid => &[
+            "systemd-inhibit",
+            "--what=handle-lid-switch",
+            "--who=Shoal",
+            "--why=Agents' work goes to another machine first",
+            "--mode=block",
+        ],
+        Lock::Full | Lock::None => &[
+            "systemd-inhibit",
+            "--what=sleep:idle:handle-lid-switch",
+            "--who=Shoal",
+            "--why=Agents have work",
+            "--mode=block",
+        ],
+    }
+}
 
 /// A running inhibitor, which ends once dropped: its input closes and its
 /// process is killed.

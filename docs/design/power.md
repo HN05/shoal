@@ -20,8 +20,36 @@ says when each value holds the machine.
 
 `keep_awake` defaults to `handover`. Work on a machine its user walks away
 from then continues on another machine of the hub, instead of stopping until
-the machine wakes. The machine itself still sleeps as usual. On a machine in
-no hub, the default only stops new work once the user walks away.
+the machine wakes. The machine sleeps once its work has been handed over. On
+a machine in no hub, the default only stops new work once the user walks
+away.
+
+### A closed lid waits for the hand-over
+
+Logind suspends a laptop as its lid closes, and gives a program only its
+sleep delay, `InhibitDelayMaxSec`, which is 5 seconds by default. That is too
+short to hand work over. So under `handover` the daemon holds a blocking lock
+of the lid switch alone while a walk-away would hand work over: the machine
+is in a hub and is not the hub's own, a space has something to do, and no
+hand-over has finished since the user was last here. Logind honours that
+lock whatever `LidSwitchIgnoreInhibited` says.
+
+A closed lid then reads as the user walking away. The hand-over holds the
+full inhibitor until the hub confirms its packages, for at most 10 minutes.
+Once it ends, every lock drops, and logind's own lid action sleeps the
+machine.
+
+The lock ends once a hand-over finished, so a space no machine could take
+never holds a laptop awake in a bag. It holds neither sleep nor idle.
+Logind ignores a user's own locks when that user asks for a suspend, so a
+sleep lock would change little. An idle lock would stop the desktop's idle
+suspend of an open laptop, which never counts as walked away, so the machine
+would never sleep.
+
+A suspend the lock does not hold off still gives a hand-over only the sleep
+delay. macOS has no lock of the lid alone: a closed lid sleeps a Mac that is
+not in closed-display mode. [Handing work over](../reference/machine.md#handing-work-over)
+says when each applies.
 
 ### A caffeine ends on its own
 

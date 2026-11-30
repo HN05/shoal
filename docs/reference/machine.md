@@ -31,7 +31,8 @@ working turn keeps the machine awake. Once no agent has work, the machine may
 sleep again.
 
 Under `handover`, only a [hand-over](#handing-work-over) keeps the machine
-awake. Under `off`, nothing does.
+awake, and [a closed lid](#a-closed-lid) waits for one. Under `off`, nothing
+does.
 
 An agent has work while its [turn](agents.md#agent-state) is working. An idle
 agent also has work while it receives the activity of a [watched](links.md#watch-items) PR
@@ -69,7 +70,9 @@ another machine of the hub through the hub.
 ## Sleep inhibitor
 
 On Linux, the daemon holds a `systemd-inhibit` lock on sleep, idle and the lid
-switch. Logind obeys it, as do idle daemons that honour its inhibitors.
+switch. Logind obeys it, as do idle daemons that honour its inhibitors. Under
+`handover`, until a hand-over starts, it holds a lock on the lid switch
+alone, as [A closed lid](#a-closed-lid) says.
 
 On macOS, the daemon runs `caffeinate -i -s`. It prevents idle sleep, and on
 AC power system sleep too. A closed lid still sleeps a Mac that is not in
@@ -77,7 +80,8 @@ closed-display mode.
 
 The inhibitor ends with the daemon. When it cannot start or ends on its own,
 such as when polkit refuses the lock, the daemon records a `keep_awake_failed`
-alert. It tries again only once no agent has work or the config reloads.
+alert. It tries again only once it wants another lock or none, or the config
+reloads.
 
 Once the platform announces a sleep, the daemon starts no inhibitor until the
 machine wakes. An inhibitor it already holds stays.
@@ -115,6 +119,32 @@ of the spaces still here.
 
 Once the user is back, or the machine wakes from such a sleep, it admits work
 again. It retires its copies of the spaces that went, as after any takeover.
+
+### A closed lid
+
+What closing the lid does depends on the level in effect:
+
+- `off`: the machine sleeps as the system is set to.
+- `handover`: on Linux, the daemon holds the lid switch while the machine
+  would hand work over: it is in a hub and is not the hub's own, a space has
+  something to do, and no hand-over has finished since the user was last
+  here. Closing the lid then hands that work over, and the machine sleeps
+  once the hub confirms every package, or after 10 minutes. Otherwise the
+  machine sleeps at once.
+- `finish`: the inhibitor holds the lid switch while agents have work. Once
+  the lid closes, only working turns hold it, and the machine sleeps once
+  they end.
+- `on`: the inhibitor holds the lid switch while agents have work.
+
+A suspend the daemon does not hold off gives a hand-over only logind's
+`InhibitDelayMaxSec`, 5 seconds by default. Such a suspend comes from
+`systemctl suspend`, from an idle suspend, or from a desktop that holds its
+own lid-switch lock and suspends the machine itself. Raising
+`InhibitDelayMaxSec` in `logind.conf` gives the hand-over more time.
+
+On macOS, a closed lid sleeps a Mac that is not in closed-display mode,
+whatever the level. The hand-over then gets the time IOKit's will-sleep
+notification allows.
 
 ## Pausing a machine
 
