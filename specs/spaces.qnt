@@ -8,6 +8,10 @@ module spaces {
   // nothing started, or running setup.
   type PrepStage = AwaitingBlockers | SettingUp
 
+  // The state a removal replaced, which a failed removal returns to
+  // (`release_space`).
+  type Prior = WasReady | WasFailed | WasAwaitingBlockers
+
   // Whether the space exists on a machine, and what its worktree does. A
   // chat is only ever Ready, Removing, Removed, Moving or Restoring.
   type Presence =
@@ -18,8 +22,8 @@ module spaces {
     // A lifecycle operation holds the worktree. It carries whether the
     // workspace was failed, the state the operation returns it to.
     | Busy(bool)
-    // A removal holds the space; it carries the same.
-    | Removing(bool)
+    // A removal holds the space; it carries the state it replaced.
+    | Removing(Prior)
     | Removed
     // A move to the named machine is recorded here.
     | Moving(str)
@@ -69,8 +73,10 @@ module spaces {
   // An import saves each agent's record here without the waiting wrapper,
   // which stays on the source (`Record::elsewhere`). Nothing restores an
   // asleep agent until the reopen queues its restore, so it arrives as a
-  // stopped record, whatever the resume choice.
-  pure def imported(a: Agent): Agent = if (isAsleep(a)) Stopped(MovedAway) else a
+  // stopped record, whatever the resume choice. A launch queued at the
+  // source stays with the source copy, which the model leaves out.
+  pure def imported(a: Agent): Agent =
+    if (isAsleep(a)) Stopped(MovedAway) else if (isLaunch(a)) NoAgent else a
 
   // Who carries out a restore, and of what: the agent's waiting wrapper,
   // the daemon from a recovery record (`env IS NOT NULL` in the queue), or
@@ -344,8 +350,16 @@ module spaces {
 
   // ---- Removal
 
+  pure def priorOf(p: Presence): Prior =
+    if (p == Failed) WasFailed else if (p == Preparing(AwaitingBlockers)) WasAwaitingBlockers else WasReady
+  pure def restoredFrom(r: Prior): Presence = match r {
+    | WasReady => Ready
+    | WasFailed => Failed
+    | WasAwaitingBlockers => Preparing(AwaitingBlockers)
+  }
+
   def startRemoval(m: str, s: str, why: Removal): State = { ...st,
-    presence: setPresence(m, s, Removing(at(m, s) == Failed)),
+    presence: setPresence(m, s, Removing(priorOf(at(m, s)))),
     removal: st.removal.setBy(m, here => here.set(s, why)),
     resumeOnReady: if (isHome(m, s)) st.resumeOnReady.set(s, false) else st.resumeOnReady,
   }
@@ -453,12 +467,18 @@ module spaces {
 
   // A failed removal returns the worktree to the state it replaced, or to
   // Failed when it can no longer be ready. The agent it stopped stays so.
+  pure def releasedTo(p: Presence, toFailed: bool): Presence =
+    if (toFailed) Failed
+    else match p {
+      | Removing(r) => restoredFrom(r)
+      | _ => p
+    }
+
   action removalFails(m: str, s: str, toFailed: bool): bool = all {
     isRemoving(at(m, s)),
     not(isChat(s)) or not(toFailed),
     st' = { ...st,
-      presence: setPresence(m, s,
-        if (at(m, s) == Removing(true) or toFailed) Failed else Ready),
+      presence: setPresence(m, s, releasedTo(at(m, s), toFailed)),
       removal: st.removal.setBy(m, here => here.set(s, NotRemoving)),
     },
   }
@@ -522,18 +542,21 @@ module spaces {
 
   // A move stops the space's running agent before its package leaves, and
   // cancels what waits in the queue. An asleep agent's saved work stays.
+  // A move stops with `Keep::Records`, which cancels no queued launch
+  // (`cancel_launches`): a launch stays with the source until it ends.
   def mayStopForMove(src: str, s: str): bool = and {
     isMoving(at(src, s)),
     not(st.delivered.get(s)),
     not(isDown(agentOf(s))),
     not(isAsleep(agentOf(s))),
+    not(isLaunch(agentOf(s))),
   }
 
   action moveStopsAgent(src: str, s: str): bool = all {
     mayStopForMove(src, s),
     st' = { ...st,
-      agent: setAgent(s, if (isLaunch(agentOf(s))) NoAgent else Stopped(MovedAway)),
-      stoppedByMove: st.stoppedByMove.set(s, not(isLaunch(agentOf(s)))),
+      agent: setAgent(s, Stopped(MovedAway)),
+      stoppedByMove: st.stoppedByMove.set(s, true),
     },
   }
 
@@ -543,7 +566,7 @@ module spaces {
   def mayImport(s: str, src: str, dst: str): bool = and {
     at(src, s) == Moving(dst),
     not(st.delivered.get(s)),
-    isDown(agentOf(s)) or isAsleep(agentOf(s)),
+    isDown(agentOf(s)) or isAsleep(agentOf(s)) or isLaunch(agentOf(s)),
     canOpen(at(dst, s)),
   }
 
@@ -1487,4 +1510,24 @@ module spaces {
       .then(done("solo", true))
       .then(cleanupDue("m1", "solo"))
       .expect(isRemoving(at("m1", "solo")))
+
+  // A failed removal of a preparation that waits for blockers leaves it
+  // waiting, so no agent registers without setup.
+  run failedRemovalKeepsAWaitingPreparationTest =
+    init
+      .then(create("m1", "solo", true, true))
+      .then(remove("m1", "solo"))
+      .then(removalFails("m1", "solo", false))
+      .expect(at("m1", "solo") == Preparing(AwaitingBlockers) and not(takesRegistration("solo")))
+
+  // A move keeps a queued launch, so a move that took nothing leaves it
+  // queued here.
+  run abortedMoveKeepsAQueuedLaunchTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .expect(not(mayStopForMove("m1", "solo")))
+      .then(moveAborts("solo", "m1"))
+      .expect(agentOf("solo") == LaunchQueued and at("m1", "solo") == Ready)
 }
