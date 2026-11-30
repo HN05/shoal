@@ -1,6 +1,6 @@
 //! The rows of `simulators`: a simulator's state and owners in columns,
 //! which the owner index covers, and its other fields in its record.
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -10,9 +10,11 @@ use shoal_store::Write;
 use shoal_store::records::Json;
 use shoal_store::transitions::{Tied, Transition};
 
-use super::{Simulator, SimulatorState};
+use super::{SimRelease, Simulator, SimulatorExt, SimulatorState};
 use crate::time::UnixTime;
 
+const ONE: &str =
+    "SELECT id,state,workspace_id,last_workspace_id,record FROM simulators WHERE id=?1";
 const ALL: &str =
     "SELECT id,state,workspace_id,last_workspace_id,record FROM simulators ORDER BY id";
 // Keep the expression identical to the schema index. An optional-parameter OR
@@ -106,63 +108,137 @@ pub(crate) fn insert(db: &Write<'_>, sim: &Simulator) -> Result<()> {
     Ok(())
 }
 
-/// Record the claim `sim` of an idle device it reuses.
-pub(crate) fn record_claimed(db: &Write<'_>, sim: &Simulator) -> Result<()> {
-    match move_to(db, sim, &[SimulatorState::Idle], SimulatorState::Booting)? {
-        Transition::Moved => Ok(()),
-        Transition::Stale(state) => bail!("simulator {} is {state} now; acquire again", sim.id),
-        Transition::Gone => bail!("simulator {} was deleted; acquire again", sim.id),
+/// Claim the idle device `id` with `claim`, as the store holds it. The
+/// simulator as claimed.
+pub(crate) fn record_claimed(
+    db: &Write<'_>,
+    id: &str,
+    claim: impl FnOnce(&mut Simulator),
+) -> Result<Simulator> {
+    let Some(mut sim) = find(db, id)? else {
+        bail!("simulator {id} was deleted; acquire again");
+    };
+    if sim.state != SimulatorState::Idle {
+        bail!("simulator {id} is {} now; acquire again", sim.state);
     }
+    claim(&mut sim);
+    write(db, &sim, SimulatorState::Idle)?;
+    Ok(sim)
 }
 
-/// Record what the boot of the claimed `sim` reached: the device simctl
-/// created for it, then the state its boot ended in.
-pub(crate) fn record_boot(db: &Write<'_>, sim: &Simulator) -> Result<()> {
-    match move_to(db, sim, &[SimulatorState::Booting], sim.state)? {
-        Transition::Moved => Ok(()),
-        Transition::Stale(state) => bail!("simulator {} became {state} while it booted", sim.id),
-        Transition::Gone => bail!("simulator {} was deleted while it booted", sim.id),
+/// Record with `boot` what the boot of the device `id` for the lease `name`
+/// of `owner` reached: the device simctl created for it, then the state
+/// its boot ended in. The simulator as recorded.
+pub(crate) fn record_boot(
+    db: &Write<'_>,
+    id: &str,
+    (owner, name): (&SpaceId, &str),
+    boot: impl FnOnce(&mut Simulator),
+) -> Result<Simulator> {
+    let Some(mut sim) = find(db, id)? else {
+        bail!("simulator {id} was deleted while it booted");
+    };
+    if sim.state != SimulatorState::Booting {
+        bail!("simulator {id} became {} while it booted", sim.state);
     }
+    if !sim.is_leased_by(owner, name) {
+        bail!("simulator {id} went to another lease while it booted");
+    }
+    boot(&mut sim);
+    write(db, &sim, SimulatorState::Booting)?;
+    Ok(sim)
 }
 
-/// Record the device simctl has for `sim`, which its record lacked, unless
-/// another path deleted it.
-pub(crate) fn record_found_device(db: &Write<'_>, sim: &Simulator) -> Result<()> {
-    match move_to(db, sim, &[sim.state], sim.state)? {
-        Transition::Moved | Transition::Gone => Ok(()),
-        Transition::Stale(state) => {
-            bail!(
-                "simulator {} became {state} while its device was found",
-                sim.id
-            )
-        }
+/// Record `udid`, the device simctl has for the simulator `id`, unless
+/// another path deleted it or found its device first.
+pub(crate) fn record_found_device(db: &Write<'_>, id: &str, udid: &str) -> Result<()> {
+    let Some(mut sim) = find(db, id)? else {
+        return Ok(());
+    };
+    if sim.udid.is_some() {
+        return Ok(());
     }
+    sim.udid = Some(udid.into());
+    write(db, &sim, sim.state)
 }
 
-/// Record who holds the lease of `sim` now. Whether its lease was still
-/// there to record: a release that went first already made the device the
-/// user's.
-pub(crate) fn record_holder(db: &Write<'_>, sim: &Simulator) -> Result<bool> {
-    match move_to(db, sim, &[sim.state], sim.state)? {
-        Transition::Moved => Ok(true),
-        Transition::Gone | Transition::Stale(SimulatorState::Idle) => Ok(false),
-        Transition::Stale(state) => bail!("simulator lease {} became {state}", sim.id),
+/// Every state of a device that a lease holds.
+pub(crate) const HELD: [SimulatorState; 3] = [
+    SimulatorState::Booting,
+    SimulatorState::Leased,
+    SimulatorState::Failed,
+];
+
+/// Give the lease `name` of `owner` on the device `id`, while it holds one
+/// of `from`, the holder `holder` picks for its current one. The simulator
+/// as recorded, or none when the lease ended.
+pub(crate) fn record_holder(
+    db: &Write<'_>,
+    id: &str,
+    (owner, name): (&SpaceId, &str),
+    from: &[SimulatorState],
+    holder: impl FnOnce(&Acquirer) -> Acquirer,
+) -> Result<Option<Simulator>> {
+    let Some(mut sim) = find(db, id)?.filter(|sim| sim.is_leased_by(owner, name)) else {
+        return Ok(None);
+    };
+    if !from.contains(&sim.state) {
+        bail!("simulator lease {name} is {} now", sim.state);
     }
+    sim.acquirer = holder(&sim.acquirer);
+    write(db, &sim, sim.state)?;
+    Ok(Some(sim))
 }
 
-/// Record the release of the leased `sim`, which left it idle. Whether it
-/// released it: none when another release went first.
-pub(crate) fn record_released(db: &Write<'_>, sim: &Simulator) -> Result<bool> {
-    match move_to(db, sim, &[SimulatorState::Leased], SimulatorState::Idle)? {
-        Transition::Moved => Ok(true),
-        Transition::Gone | Transition::Stale(SimulatorState::Idle) => Ok(false),
-        Transition::Stale(state) => {
-            bail!(
-                "simulator lease {} became {state} while it was released",
-                sim.id
-            )
-        }
+/// Release the lease `name` of `owner` on the device `id`, leaving the
+/// device idle with `installed_apps`, unless `holder` names an acquirer the
+/// lease no longer has.
+pub(crate) fn record_released(
+    db: &Write<'_>,
+    id: &str,
+    (owner, name): (&SpaceId, &str),
+    holder: Option<&Acquirer>,
+    installed_apps: Option<usize>,
+) -> Result<SimRelease> {
+    let Some(mut sim) = find(db, id)?.filter(|sim| sim.is_leased_by(owner, name)) else {
+        // Another release went first.
+        return Ok(SimRelease::Released(None));
+    };
+    if holder.is_some_and(|holder| sim.acquirer != *holder) {
+        return Ok(SimRelease::Kept);
     }
+    if sim.state != SimulatorState::Leased {
+        bail!(
+            "simulator lease {name} became {} while it was released",
+            sim.state
+        );
+    }
+    sim.release(installed_apps);
+    write(db, &sim, SimulatorState::Leased)?;
+    Ok(SimRelease::Released(Some(Box::new(sim))))
+}
+
+/// The simulator `id`.
+fn find(db: &Connection, id: &str) -> Result<Option<Simulator>> {
+    let mut statement = db.prepare(ONE)?;
+    let mut rows = statement.query([id])?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
+    let sim = simulator(id.into(), row).with_context(|| format!("decode simulator {id}"))?;
+    Ok(Some(sim))
+}
+
+/// Write `sim`, which this transaction read in the state `read`, moving it
+/// to the state it holds now.
+fn write(db: &Write<'_>, sim: &Simulator, read: SimulatorState) -> Result<()> {
+    let moved = move_to(db, sim, &[read], sim.state)?;
+    ensure!(
+        moved == Transition::Moved,
+        "simulator {} is {moved:?} in the transaction that read it",
+        sim.id
+    );
+    Ok(())
 }
 
 /// Move `sim` to `to` while it holds one of `from`, writing its other
