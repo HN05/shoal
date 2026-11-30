@@ -129,6 +129,10 @@ module spaces {
     savedBeforeMove: str -> bool,
     // A space restored at the top level because its parent was gone.
     detached: str -> bool,
+    // Whether the space's queued restore is an automatic one, which a
+    // daemon crash sends back to the queue while it starts
+    // (`return_recovery_starts`); a resume's stays starting.
+    automaticRestore: str -> bool,
     // Whether a restore or an import that reopened the space resumes its
     // saved agents once the space is ready, the one choice it took.
     resumeOnReady: str -> bool,
@@ -209,8 +213,15 @@ module spaces {
   pure def isDown(a: Agent): bool = a == NoAgent or isStopped(a)
   // A saved agent a resume or an import brings back.
   pure def isSaved(a: Agent): bool = isStopped(a) or isAsleep(a)
+  // Whether a sleep's restore survives `done`: an idle stop's does, and
+  // every other ends with the assignment (`ends_with_assignment`,
+  // control.rs). The model names the first `ByWrapper` and the second
+  // `ByDaemon`; it is not who holds the restore.
   pure def carrierOf(r: SleepReason): Carrier =
     if (r == SleptIdle or r == MakingRoom or r == TurnRetry) ByWrapper else ByDaemon
+  // Every stop that puts an agent to sleep keeps its wrapper waiting
+  // (`pause_agent_execution`); only an agent of an earlier boot has none.
+  pure def hasWrapper(r: SleepReason): bool = r != Shutdown
   pure def isDone(w: Work): bool = w != Open
   pure def unattended(r: Removal): bool = r == Completed or r == UnderCompleted
 
@@ -285,6 +296,7 @@ module spaces {
     delivered: SPACES.mapBy(s => false),
     savedBeforeMove: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
+    automaticRestore: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
   }
 
@@ -333,7 +345,7 @@ module spaces {
     a == RestoreQueued(ByWrapper),
     a == RestoreStarting(ByWrapper),
     match a {
-      | Asleep(r) => carrierOf(r) == ByWrapper
+      | Asleep(r) => hasWrapper(r)
       | _ => false
     },
   }
@@ -442,7 +454,7 @@ module spaces {
   // Queued launches and the daemon's queued restores stay in the queue
   // until the space's record goes (`executions.rs`, deleting by space), so
   // a failed removal leaves them queued.
-  // An agent the daemon stopped, whose execution has ended, keeps its
+  // An asleep agent with no wrapper left, of an earlier boot, keeps its
   // restore request too (`remove.rs`: the others go with the space).
   pure def keptUntilRecordGoes(a: Agent): bool = or {
     a == LaunchQueued,
@@ -450,7 +462,7 @@ module spaces {
     a == RestoreQueued(ByDaemon),
     a == RestoreQueued(LastSession),
     match a {
-      | Asleep(r) => carrierOf(r) == ByDaemon
+      | Asleep(r) => not(hasWrapper(r))
       | _ => false
     },
   }
@@ -751,7 +763,10 @@ module spaces {
 
   action wakes(s: str): bool = all {
     mayWake(s),
-    st' = { ...st, agent: setAgent(s, woken(agentOf(s))) },
+    st' = { ...st,
+      agent: setAgent(s, woken(agentOf(s))),
+      automaticRestore: st.automaticRestore.set(s, true),
+    },
   }
 
   // `shoal stop` stops one space per request, refused while another
@@ -820,7 +835,10 @@ module spaces {
   // asks: a resume, a reopen's resume or a move that stays here.
   def queueSaved(s: str, restore: Agent): State = {
     val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
-    { ...withdrawn, agent: setAgent(s, restore) }
+    { ...withdrawn,
+      agent: setAgent(s, restore),
+      automaticRestore: st.automaticRestore.set(s, false),
+    }
   }
 
   action userResumes(s: str): bool = all {
@@ -870,7 +888,8 @@ module spaces {
       agent: st.agent.keys().mapBy(s =>
         if (st.agentAt.get(s) != m) agentOf(s)
         else if (runs(agentOf(s))) Unknown
-        else if (agentOf(s) == RestoreStarting(ByDaemon)) RestoreQueued(ByDaemon)
+        else if (agentOf(s) == RestoreStarting(ByDaemon) and st.automaticRestore.get(s))
+          RestoreQueued(ByDaemon)
         else agentOf(s)),
     },
   }
@@ -1716,4 +1735,37 @@ module spaces {
       .expect(not(mayResume("solo")))
       .then(operationEnds("m1", "solo"))
       .expect(mayResume("solo"))
+
+  // A protection stop keeps the agent's wrapper waiting, an execution that
+  // refuses setup; an agent of an earlier boot has none.
+  run protectionStopKeepsTheWrapperTest =
+    init.then(soloRuns)
+      .then(stopsFromOutside("solo", Protection))
+      .expect(hasExecution(agentOf("solo")))
+      .then(daemonCrashes("m1"))
+      .expect(hasExecution(agentOf("solo")))
+
+  run earlierBootLeavesNoWrapperTest =
+    init.then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .then(earlierBoot("solo", true))
+      .expect(not(hasExecution(agentOf("solo"))))
+
+  // A daemon crash sends an automatic restore that was starting back to
+  // the queue, and leaves a resume's starting.
+  run crashRequeuesOnlyAnAutomaticRestoreTest =
+    init.then(soloRuns)
+      .then(stopsFromOutside("solo", Protection))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(daemonCrashes("m1"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+
+  run crashLeavesAResumesRestoreStartingTest =
+    init.then(soloRuns)
+      .then(stopsFromOutside("solo", OutsideSignal))
+      .then(userResumes("solo"))
+      .then(admit("solo"))
+      .then(daemonCrashes("m1"))
+      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
 }
