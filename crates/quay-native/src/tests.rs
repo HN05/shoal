@@ -1,10 +1,13 @@
 use std::time::Duration;
 
-use quay_core::{Config, Msg};
+use quay_core::{
+    Config, Model, Msg,
+    effects::{DaemonEffect, Effect},
+};
 use shoal_client::connection::Connector;
-use shoal_protocol::paths::Paths;
+use shoal_protocol::{paths::Paths, time::UnixTime};
 
-use crate::App;
+use crate::{App, Runtime};
 
 /// A generous bound on a wait that should end at once, so a regression
 /// fails instead of hanging.
@@ -62,4 +65,34 @@ async fn a_write_the_daemon_cannot_take_rolls_back_with_its_reason() {
             .any(|(title, detail)| title == "Rename refused" && detail.contains("connect to")),
         "{notices:?}"
     );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn writes_are_answered_in_the_order_they_were_made() {
+    let state = tempfile::tempdir().unwrap();
+    let (mut runtime, mut messages) = Runtime::new(absent_daemon(&state));
+    let (mut model, _) = Model::new(Config::default(), UnixTime::EPOCH, None);
+    let mut sent = Vec::new();
+    for (space, name) in [("w1", "One"), ("w2", "Two"), ("w3", "Three")] {
+        let rename = Msg::Rename {
+            space: space.into(),
+            name: name.to_owned(),
+        };
+        for effect in model.update(rename) {
+            if let Effect::Daemon(DaemonEffect::Write { id, .. }) = &effect {
+                sent.push(*id);
+            }
+            runtime.run(effect);
+        }
+    }
+    let mut answered = Vec::new();
+    while answered.len() < sent.len() {
+        let msg = tokio::time::timeout(HANG_GUARD, messages.recv())
+            .await
+            .unwrap();
+        if let Some(Msg::WriteRefused { id, .. }) = msg {
+            answered.push(id);
+        }
+    }
+    assert_eq!(answered, sent);
 }

@@ -10,6 +10,7 @@ mod writing;
 use quay_core::{
     Msg,
     effects::{DaemonEffect, Effect, ShellEffect},
+    writes::{Write, WriteId},
 };
 use shoal_client::connection::Connector;
 use tokio::{sync::mpsc, task::AbortHandle};
@@ -22,6 +23,10 @@ pub struct Runtime {
     messages: mpsc::UnboundedSender<Msg>,
     /// The running subscription, which a new one replaces.
     subscription: Option<AbortHandle>,
+    /// The writes to send, which one task sends in order, so a later write
+    /// never lands before an earlier one, such as two renames of a space.
+    writes: mpsc::UnboundedSender<(WriteId, Write)>,
+    writer: AbortHandle,
 }
 
 impl Runtime {
@@ -30,10 +35,18 @@ impl Runtime {
     /// runtime.
     pub fn new(connector: Connector) -> (Self, mpsc::UnboundedReceiver<Msg>) {
         let (messages, received) = mpsc::unbounded_channel();
+        let (writes, queued) = mpsc::unbounded_channel();
+        let writer = tokio::spawn(writing::send_in_order(
+            connector.clone(),
+            queued,
+            messages.clone(),
+        ));
         let runtime = Self {
             connector,
             messages,
             subscription: None,
+            writes,
+            writer: writer.abort_handle(),
         };
         (runtime, received)
     }
@@ -60,9 +73,8 @@ impl Runtime {
                 }
             }
             DaemonEffect::Write { id, write } => {
-                tokio::spawn(async move {
-                    let _ = messages.send(writing::send(&connector, id, write).await);
-                });
+                // The writer runs as long as the runtime does.
+                let _ = self.writes.send((id, write));
             }
             DaemonEffect::LoadDiff { space } => {
                 tokio::spawn(async move {
@@ -91,6 +103,7 @@ impl Drop for Runtime {
         if let Some(subscription) = self.subscription.take() {
             subscription.abort();
         }
+        self.writer.abort();
     }
 }
 

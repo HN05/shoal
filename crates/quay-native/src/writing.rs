@@ -15,10 +15,26 @@ use shoal_protocol::{
     threads::{NewPost, ThreadNumber},
 };
 
+use tokio::sync::mpsc;
+
 use crate::reason;
 
+/// Send each write `queued` receives, one after another in the order the
+/// user made them, reporting each answer to `messages`.
+pub(crate) async fn send_in_order(
+    connector: Connector,
+    mut queued: mpsc::UnboundedReceiver<(WriteId, Write)>,
+    messages: mpsc::UnboundedSender<Msg>,
+) {
+    while let Some((id, write)) = queued.recv().await {
+        if messages.send(send(&connector, id, write).await).is_err() {
+            return;
+        }
+    }
+}
+
 /// Send `write`, answering with whether the daemon accepted it.
-pub(crate) async fn send(connector: &Connector, id: WriteId, write: Write) -> Msg {
+async fn send(connector: &Connector, id: WriteId, write: Write) -> Msg {
     match accepted(connector, write).await {
         Ok(accepted) => Msg::WriteAccepted { id, accepted },
         Err(error) => Msg::WriteRefused {
