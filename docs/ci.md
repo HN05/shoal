@@ -11,7 +11,7 @@ three jobs:
 - `rust` runs `cargo fmt --check`, Clippy, `cargo nextest run` with the `ci`
   profile, `cargo test --doc` and the Python release-script tests.
 - `musl` checks the build for the host's musl target with cargo-zigbuild. It
-  runs the identity module's tests there when a PR changes them, the
+  runs the ownership module's tests there when a PR changes them, the
   dependencies or the workflow, and the binary's tests when it changes the
   binary, the dependencies or the workflow.
 - `crates` checks that each crate builds alone, and that `agent-sessions`
