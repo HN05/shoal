@@ -90,7 +90,9 @@ under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
 The timeline and work log take the agent's session events once the session
-parser crate exists.
+parser crate exists. A preview of a demo on another machine has no link
+until the client forwards it through the demo's stream, since its URL names
+that machine's ports.
 
 ## Toolkits
 

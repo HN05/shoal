@@ -62,7 +62,11 @@ pub struct FileRow {
 pub struct PreviewRow {
     pub name: String,
     pub kind: &'static str,
+    /// Where it opens; none for a demo on another machine, whose URL names
+    /// that machine's own ports.
     pub url: Option<String>,
+    /// The other machine that runs it.
+    pub machine: Option<String>,
     /// Opens the preview; none for a demo without a page.
     pub open: Option<Action>,
 }
@@ -150,12 +154,13 @@ fn preview_row(demo: &Running) -> Option<PreviewRow> {
         Kind::Web => "Web page",
         Kind::Simulator => "Simulator",
     };
-    let open =
-        (demo.url.clone()).map(|url| Action::with_role("Open", Msg::OpenUrl(url), Role::Primary));
+    let url = demo.url.clone().filter(|_| demo.machine.is_none());
+    let open = (url.clone()).map(|url| Action::with_role("Open", Msg::OpenUrl(url), Role::Primary));
     Some(PreviewRow {
         name: demo.launch.name.clone(),
         kind,
-        url: demo.url.clone(),
+        url,
+        machine: demo.machine.as_ref().map(|machine| machine.name.clone()),
         open,
     })
 }

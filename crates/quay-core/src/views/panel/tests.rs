@@ -102,4 +102,12 @@ fn a_terminal_demo_is_no_preview() {
         ("Web page", Some("http://localhost:8080"))
     );
     assert!(web.open.is_some());
+    let mut elsewhere = demo("web", Some("http://localhost:8080"));
+    elsewhere.machine = Some(serde_json::from_value(json!({"id": "m2", "name": "mini"})).unwrap());
+    let remote = preview_row(&elsewhere).unwrap();
+    assert_eq!(
+        (remote.url, remote.machine.as_deref()),
+        (None, Some("mini"))
+    );
+    assert!(remote.open.is_none());
 }
