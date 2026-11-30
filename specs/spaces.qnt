@@ -129,10 +129,16 @@ module spaces {
     savedBeforeMove: str -> bool,
     // A space restored at the top level because its parent was gone.
     detached: str -> bool,
-    // Whether the space's queued restore is an automatic one, which a
-    // daemon crash sends back to the queue while it starts
-    // (`return_recovery_starts`); a resume's stays starting.
-    automaticRestore: str -> bool,
+    // Whether the space's queued restore follows a load stop's recovery
+    // readings, which a daemon crash sends back to the queue while it
+    // starts (`return_recovery_starts`, `restores_on_recovery`); any other
+    // stays starting.
+    recoveryRestore: str -> bool,
+    // Whether the agent's wrapper waits, recorded as an execution: every
+    // stop that puts an agent to sleep keeps it (`pause_agent_execution`),
+    // through the restore it carries out, until the agent runs again or
+    // stops.
+    wrapperWaits: str -> bool,
     // Whether a restore or an import that reopened the space resumes its
     // saved agents once the space is ready, the one choice it took.
     resumeOnReady: str -> bool,
@@ -296,7 +302,8 @@ module spaces {
     delivered: SPACES.mapBy(s => false),
     savedBeforeMove: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
-    automaticRestore: SPACES.mapBy(s => false),
+    recoveryRestore: SPACES.mapBy(s => false),
+    wrapperWaits: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
   }
 
@@ -338,16 +345,12 @@ module spaces {
   }
 
   // An agent with an execution recorded in its space: a running agent, or
-  // a waiting wrapper, which an agent asleep between turns keeps and whose
-  // restore it carries out.
-  pure def hasExecution(a: Agent): bool = or {
-    runs(a),
-    a == RestoreQueued(ByWrapper),
-    a == RestoreStarting(ByWrapper),
-    match a {
-      | Asleep(r) => hasWrapper(r)
-      | _ => false
-    },
+  // a waiting wrapper, while the agent sleeps or its restore waits or
+  // starts.
+  def hasExecution(s: str): bool = or {
+    runs(agentOf(s)),
+    st.wrapperWaits.get(s) and (isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s))
+      or agentOf(s) == RestoreStarting(ByDaemon) or agentOf(s) == RestoreStarting(ByWrapper)),
   }
 
   // `shoal setup` runs again from ready or failed, with no other execution
@@ -355,7 +358,7 @@ module spaces {
   action runSetup(m: str, s: str): bool = all {
     not(isChat(s)),
     at(m, s) == Ready or at(m, s) == Failed,
-    not(hasExecution(agentOf(s))),
+    not(hasExecution(s)),
     st' = { ...st, presence: setPresence(m, s, Preparing(SettingUp)) },
   }
 
@@ -438,7 +441,7 @@ module spaces {
   def mayCascade(m: str, c: str): bool = and {
     attached(c),
     isRemoving(at(m, PARENT.get(c))),
-    stoppedForRemoval(agentOf(PARENT.get(c))),
+    stoppedForRemoval(PARENT.get(c)),
     removalStillHolds(m, PARENT.get(c)),
     at(m, c) == Ready or at(m, c) == Failed,
   }
@@ -466,12 +469,13 @@ module spaces {
       | _ => false
     },
   }
-  pure def stoppedForRemoval(a: Agent): bool = isDown(a) or keptUntilRecordGoes(a)
+  def stoppedForRemoval(s: str): bool =
+    isDown(agentOf(s)) or keptUntilRecordGoes(agentOf(s)) and not(hasExecution(s))
 
   action removalStopsAgent(m: str, s: str): bool = all {
     isRemoving(at(m, s)),
     st.agentAt.get(s) == m,
-    not(stoppedForRemoval(agentOf(s))),
+    not(stoppedForRemoval(s)),
     val a = agentOf(s)
     st' = { ...st,
       agent: setAgent(s,
@@ -486,7 +490,7 @@ module spaces {
   // completion or blockers, and closes the threads that wait.
   def mayEndRemoval(m: str, s: str): bool = and {
     isRemoving(at(m, s)),
-    st.agentAt.get(s) != m or stoppedForRemoval(agentOf(s)),
+    st.agentAt.get(s) != m or stoppedForRemoval(s),
     below(s).forall(c => gone(c)),
     removalStillHolds(m, s),
   }
@@ -731,14 +735,20 @@ module spaces {
       agentOf(s) == Idle and reason == SleptBlocked and st.blocked.get(s),
       agentOf(s) == Working and reason == TurnRetry,
     },
-    st' = { ...st, agent: setAgent(s, Asleep(reason)) },
+    st' = { ...st,
+      agent: setAgent(s, Asleep(reason)),
+      wrapperWaits: st.wrapperWaits.set(s, true),
+    },
   }
 
   // Protection and signals from outside end an agent mid-turn too.
   action stopsFromOutside(s: str, reason: SleepReason): bool = all {
     Set(Working, Waiting, Idle).contains(agentOf(s)),
     reason == Protection or reason == OutsideSignal,
-    st' = { ...st, agent: setAgent(s, Asleep(reason)) },
+    st' = { ...st,
+      agent: setAgent(s, Asleep(reason)),
+      wrapperWaits: st.wrapperWaits.set(s, true),
+    },
   }
 
   // What wakes an asleep agent arrives. The daemon queues its automatic
@@ -765,7 +775,7 @@ module spaces {
     mayWake(s),
     st' = { ...st,
       agent: setAgent(s, woken(agentOf(s))),
-      automaticRestore: st.automaticRestore.set(s, true),
+      recoveryRestore: st.recoveryRestore.set(s, agentOf(s) == Asleep(Protection)),
     },
   }
 
@@ -837,7 +847,8 @@ module spaces {
     val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
     { ...withdrawn,
       agent: setAgent(s, restore),
-      automaticRestore: st.automaticRestore.set(s, false),
+      recoveryRestore: st.recoveryRestore.set(s, false),
+      wrapperWaits: st.wrapperWaits.set(s, isAsleep(agentOf(s)) and st.wrapperWaits.get(s)),
     }
   }
 
@@ -888,7 +899,7 @@ module spaces {
       agent: st.agent.keys().mapBy(s =>
         if (st.agentAt.get(s) != m) agentOf(s)
         else if (runs(agentOf(s))) Unknown
-        else if (agentOf(s) == RestoreStarting(ByDaemon) and st.automaticRestore.get(s))
+        else if (agentOf(s) == RestoreStarting(ByDaemon) and st.recoveryRestore.get(s))
           RestoreQueued(ByDaemon)
         else agentOf(s)),
     },
@@ -907,6 +918,7 @@ module spaces {
     agentOf(s) == Unknown,
     st' = { ...st,
       agent: setAgent(s, if (hasSession) Asleep(Shutdown) else Stopped(Lost)),
+      wrapperWaits: st.wrapperWaits.set(s, false),
     },
   }
 
@@ -1719,10 +1731,10 @@ module spaces {
   run waitingWrapperRefusesSetupTest =
     init.then(soloRuns)
       .then(sleeps("solo", SleptIdle))
-      .expect(hasExecution(agentOf("solo")))
+      .expect(hasExecution("solo"))
       .then(reserve("m1", "solo"))
       .then(operationEnds("m1", "solo"))
-      .expect(at("m1", "solo") == Ready and hasExecution(agentOf("solo")))
+      .expect(at("m1", "solo") == Ready and hasExecution("solo"))
 
   // Retrying a failed launch needs a ready workspace.
   run failedLaunchRetryWaitsOutAnOperationTest =
@@ -1741,15 +1753,15 @@ module spaces {
   run protectionStopKeepsTheWrapperTest =
     init.then(soloRuns)
       .then(stopsFromOutside("solo", Protection))
-      .expect(hasExecution(agentOf("solo")))
+      .expect(hasExecution("solo"))
       .then(daemonCrashes("m1"))
-      .expect(hasExecution(agentOf("solo")))
+      .expect(hasExecution("solo"))
 
   run earlierBootLeavesNoWrapperTest =
     init.then(soloRuns)
       .then(daemonCrashes("m1"))
       .then(earlierBoot("solo", true))
-      .expect(not(hasExecution(agentOf("solo"))))
+      .expect(not(hasExecution("solo")))
 
   // A daemon crash sends an automatic restore that was starting back to
   // the queue, and leaves a resume's starting.
@@ -1765,6 +1777,25 @@ module spaces {
     init.then(soloRuns)
       .then(stopsFromOutside("solo", OutsideSignal))
       .then(userResumes("solo"))
+      .then(admit("solo"))
+      .then(daemonCrashes("m1"))
+      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
+
+  // A protection stop's woken restore keeps the waiting wrapper, an
+  // execution that still refuses setup.
+  run wokenRestoreKeepsTheWrapperTest =
+    init.then(soloRuns)
+      .then(stopsFromOutside("solo", Protection))
+      .then(wakes("solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon) and hasExecution("solo"))
+
+  // A daemon crash leaves an automatic restore starting when it follows no
+  // recovery readings, such as one after a shutdown.
+  run crashLeavesAShutdownRestoreStartingTest =
+    init.then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .then(earlierBoot("solo", true))
+      .then(wakes("solo"))
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
       .expect(agentOf("solo") == RestoreStarting(ByDaemon))
