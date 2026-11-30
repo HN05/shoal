@@ -2,7 +2,7 @@
 //! waiting over the wrapper's link for its admission, and keeping, returning
 //! or removing its entry.
 use anyhow::{Context, Result, bail};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::OptionalExtension;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -76,13 +76,7 @@ impl Agents {
         self.agent_queue.revoke_restore(execution);
         let execution = execution.to_owned();
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE agent_queue SET state=?2 WHERE execution_id=?1",
-                    params![execution, QueueState::Queued],
-                )?;
-                Ok(())
-            })
+            .write(move |db| super::store::return_restore(db, &execution))
             .await
     }
 

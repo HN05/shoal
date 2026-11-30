@@ -30,12 +30,17 @@ fn queue_jobs(db: &shoal_store::Write<'_>, repository: &str, handles: &[&str]) {
 }
 
 /// Admit the job entry of `handle`, as the queue does once it starts.
-fn admit(db: &Connection, handle: &str) {
-    db.execute(
-        "UPDATE agent_queue SET state=?2 WHERE handle=?1",
-        params![handle, QueueState::Starting],
-    )
-    .unwrap();
+fn admit(db: &shoal_store::Write<'_>, handle: &str) {
+    let waiting = in_state(db, QueueState::Queued, None).unwrap();
+    let entry = (waiting.iter()).find(|entry| entry.job.job.handle == handle);
+    let id = &entry.unwrap().id;
+    let moved = crate::queue::store::QueueLifecycle::transition(
+        db,
+        id,
+        &[QueueState::Queued],
+        QueueState::Starting,
+    );
+    assert_eq!(moved.unwrap(), shoal_store::transitions::Transition::Moved);
 }
 
 fn handles(entries: &[JobEntry]) -> Vec<&str> {

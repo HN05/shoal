@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Context, Result};
 use rusqlite::params;
 
-use super::store::LaunchEnv;
+use super::store::{LaunchEnv, QueueLifecycle};
 use super::{
     Grant, blockers,
     carrier::Carrier,
@@ -28,7 +28,9 @@ use crate::state::QueueState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::time::UnixTime;
+use shoal_store::Write;
 use shoal_store::records::Json;
+use shoal_store::transitions::Transition;
 
 /// How long a starting entry keeps its slot without a holder: long enough for
 /// a launch to hand over to the place a host opens or reconnect after a
@@ -475,22 +477,8 @@ impl Agents {
                 let now = UnixTime::now();
                 let mut starts = Vec::new();
                 for id in admitted {
-                    tx.execute(
-                        "UPDATE agent_queue SET state=?2,seen_at=?3,base_branch=?4 WHERE id=?1",
-                        params![id, QueueState::Starting, now, bases.remove(&id)],
-                    )?;
-                    let (name, env): (SpaceName, Option<Json<LaunchEnv>>) = tx.query_row(
-                        "SELECT name,env FROM agent_queue WHERE id=?1",
-                        [&id],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )?;
-                    if let Some(env) = env {
-                        starts.push(Start {
-                            id,
-                            name,
-                            env: env.into_inner(),
-                        });
-                    }
+                    let base = bases.remove(&id);
+                    starts.extend(mark_entry_starting(tx, id, now, base)?);
                 }
                 Ok(starts)
             })
@@ -607,5 +595,34 @@ async fn job_work(
     }
     Ok(Ok(Work::Job {
         cost: daemon.job_admission().job_cost(repository, &job).await?,
+    }))
+}
+
+/// Mark the waiting entry `id` starting on `base`, returning its start when
+/// the daemon starts it. An entry that left the queue, or that another pass
+/// started, is not this pass's to start.
+fn mark_entry_starting(
+    tx: &Write<'_>,
+    id: QueueEntryId,
+    now: UnixTime,
+    base: Option<String>,
+) -> Result<Option<Start>> {
+    match QueueLifecycle::transition(tx, &id, &[QueueState::Queued], QueueState::Starting)? {
+        Transition::Moved => {}
+        Transition::Stale(_) | Transition::Gone => return Ok(None),
+    }
+    tx.execute(
+        "UPDATE agent_queue SET seen_at=?2,base_branch=?3 WHERE id=?1",
+        params![id, now, base],
+    )?;
+    let (name, env): (SpaceName, Option<Json<LaunchEnv>>) = tx.query_row(
+        "SELECT name,env FROM agent_queue WHERE id=?1",
+        [&id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    Ok(env.map(|env| Start {
+        id,
+        name,
+        env: env.into_inner(),
     }))
 }

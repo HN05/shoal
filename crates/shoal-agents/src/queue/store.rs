@@ -8,6 +8,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::Write;
 use shoal_store::records::Json;
+use shoal_store::transitions::Transition;
 
 mod plans;
 
@@ -23,6 +24,16 @@ use crate::state::QueueKind;
 use crate::state::QueueState;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
+
+shoal_store::lifecycle! {
+    /// Where an entry of the queue stands. A launch whose start failed
+    /// leaves the queue for its space's failed launch, so the column never
+    /// holds `failed`.
+    pub QueueLifecycle(QueueState) in agent_queue.state by id: QueueEntryId {
+        Queued => Starting;
+        Starting => Queued;
+    }
+}
 
 /// A waiting row of the queue.
 pub struct QueuedRow {
@@ -472,7 +483,7 @@ pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Resul
     db.execute(
         "INSERT INTO agent_queue(id,kind,repository_id,name,agent,state,created_at,seen_at,space_id,execution_id,automatic)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?7,?8,?9,1)
-         ON CONFLICT(execution_id) DO UPDATE SET state=excluded.state,seen_at=excluded.seen_at",
+         ON CONFLICT(execution_id) DO UPDATE SET seen_at=excluded.seen_at",
         params![
             QueueEntryId::generate(),
             QueueKind::Restore,
@@ -485,21 +496,52 @@ pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Resul
             restore.execution,
         ],
     )?;
-    Ok(db.query_row(
-        "SELECT id FROM agent_queue WHERE execution_id=?1",
-        [&restore.execution],
-        |row| row.get(0),
-    )?)
+    let id = (restore_of(db, &restore.execution)?)
+        .context("the restore left the queue as it was recorded")?;
+    ensure!(
+        wait_again(db, &id)?,
+        "the restore left the queue as it was recorded"
+    );
+    Ok(id)
+}
+
+/// Return the entry `id` to wait for admission, whether it waits or starts,
+/// returning whether it is still in the queue.
+pub fn wait_again(db: &Write<'_>, id: &QueueEntryId) -> Result<bool> {
+    let from = [QueueState::Queued, QueueState::Starting];
+    match QueueLifecycle::transition(db, id, &from, QueueState::Queued)? {
+        Transition::Moved => Ok(true),
+        // The column holds no state but those it moves from.
+        Transition::Stale(_) | Transition::Gone => Ok(false),
+    }
+}
+
+/// The entry of `execution`'s restore, while it is in the queue.
+pub fn restore_of(db: &Connection, execution: &ExecutionId) -> Result<Option<QueueEntryId>> {
+    Ok(db
+        .query_row(
+            "SELECT id FROM agent_queue WHERE execution_id=?1",
+            [execution],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// Return the entry `id` to the queue while it still starts, to be admitted
 /// again.
 pub fn return_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
-    db.execute(
-        "UPDATE agent_queue SET state=?2 WHERE id=?1 AND state=?3",
-        params![id, QueueState::Queued, QueueState::Starting],
-    )?;
-    Ok(())
+    match QueueLifecycle::transition(db, id, &[QueueState::Starting], QueueState::Queued)? {
+        // One that waits again, or has left, has no start to give back.
+        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+    }
+}
+
+/// Return `execution`'s restore to the queue while it still starts.
+pub fn return_restore(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
+    match restore_of(db, execution)? {
+        Some(id) => return_start(db, &id),
+        None => Ok(()),
+    }
 }
 
 /// The sequence number of the newest queue entry, even one that has left:

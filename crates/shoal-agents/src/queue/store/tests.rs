@@ -79,7 +79,12 @@ async fn a_waiting_job_queues_in_its_repository_without_holding_work_there() {
             Ok::<_, anyhow::Error>((queues_in(db, repository)?, queues_work_in(db, repository)?))
         };
         let waiting = [read(&repo)?, read(&other)?];
-        db.execute("UPDATE agent_queue SET state=?1", [QueueState::Starting])?;
+        let [entry] = &crate::queue::jobs::in_state(db, QueueState::Queued, None)?[..] else {
+            panic!("the job is not the one waiting entry");
+        };
+        let moved =
+            QueueLifecycle::transition(db, &entry.id, &[QueueState::Queued], QueueState::Starting)?;
+        assert_eq!(moved, shoal_store::transitions::Transition::Moved);
         Ok((waiting, read(&repo)?))
     });
     let (waiting, admitted) = read.await.unwrap();

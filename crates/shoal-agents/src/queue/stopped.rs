@@ -13,7 +13,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::Start;
 use super::store::LaunchEnv;
@@ -262,20 +262,36 @@ fn adopt(
     env: &BTreeMap<String, String>,
     asleep: &Asleep,
 ) -> Result<()> {
+    let Some(id) = wrapper_restore(db, execution)? else {
+        return Ok(());
+    };
+    if !super::store::wait_again(db, &id)? {
+        return Ok(());
+    }
     db.execute(
-        "UPDATE agent_queue SET env=?2,state=?3,
-            stop_reason=CASE WHEN automatic THEN ?4 END,
-            wakes_when=CASE WHEN automatic THEN ?5 END
-         WHERE execution_id=?1 AND env IS NULL",
+        "UPDATE agent_queue SET env=?2,
+            stop_reason=CASE WHEN automatic THEN ?3 END,
+            wakes_when=CASE WHEN automatic THEN ?4 END
+         WHERE id=?1",
         params![
-            execution,
+            id,
             Json::<LaunchEnv>::new(env.clone()),
-            QueueState::Queued,
             asleep.reason,
             asleep.wakes_when,
         ],
     )?;
     Ok(())
+}
+
+/// The entry of the restore a waiting wrapper carries out for `execution`.
+fn wrapper_restore(db: &Connection, execution: &ExecutionId) -> Result<Option<QueueEntryId>> {
+    Ok(db
+        .query_row(
+            "SELECT id FROM agent_queue WHERE execution_id=?1 AND env IS NULL",
+            [execution],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// A restore the daemon starts that Shoal queued on its own.
