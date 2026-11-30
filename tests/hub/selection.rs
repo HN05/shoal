@@ -14,7 +14,8 @@ use super::{
 /// `ready` holds of it.
 fn reported(hub: &Base, id: &str, ready: impl Fn(&Value) -> bool) -> Value {
     let root = hub.root.path();
-    let method = json!({"select_spaces": {"spaces": [], "machines": ["laptop"], "below": false}});
+    let method =
+        json!({"select_spaces": {"spaces": [], "machines": [{"named": "laptop"}], "below": false}});
     let request = json!({"protocol": daemon_client::protocol(root), "id": 1, "method": method});
     wait_for("the laptop's report of the space", || {
         let selected = daemon_client::exchange(root, &request);

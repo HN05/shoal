@@ -319,6 +319,10 @@ take it, so `--machine` selects there what `--all` selects here, by that
 machine's last report. A stop of an offline machine's space waits at the hub.
 A resume never waits.
 
+Every `--machine` without a value names this machine, so each command that
+acts on a machine can name the caller's own without knowing its name, and
+does so on a machine in no hub too.
+
 ## Streams
 
 A request whose answer goes on, such as following an agent's session, comes

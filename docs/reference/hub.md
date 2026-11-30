@@ -149,7 +149,9 @@ after that, so a number you saw lately never names another machine.
 
 Every option that names a machine or device takes its number, as well as its
 name or ID, such as `--machine 2`. A selector made only of digits is always a
-number. Lists name each machine by its number and name. `shoal status` on a
+number. `--machine` without a value names this machine, on a machine in no
+hub too. Since the flag may then take the next word as its value, write it
+last or before another flag. Lists name each machine by its number and name. `shoal status` on a
 joined machine shows its own.
 
 ## Refused links

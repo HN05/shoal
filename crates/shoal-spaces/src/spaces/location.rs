@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
-        Member,
+        MachineSelector, Member,
         directory::{HubView, Listed},
     },
     model::{Everywhere, Located, Space, Spaces as Listing},
@@ -95,7 +95,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
         selectors: &[SpaceSelector],
-        machines: &[String],
+        machines: &[MachineSelector],
         below: bool,
     ) -> Result<Vec<Located>> {
         let roots = match machines.is_empty() {
@@ -132,23 +132,28 @@ impl Spaces {
         Ok(located)
     }
 
-    /// `machines` names them by name or ID. This machine's leave out the
-    /// caller's own; another's are as the hub lists them.
+    /// This machine's leave out the caller's own; another's are as the hub
+    /// lists them. Only a machine named by number, name or ID needs the hub.
     async fn spaces_on(
         &self,
         daemon: &dyn Daemon,
         caller: Option<&Caller>,
-        machines: &[String],
+        machines: &[MachineSelector],
     ) -> Result<Vec<Located>> {
-        let view = (daemon.hub().hub_view(caller).await?).context(
-            "this machine joined no hub, so it runs every space it has; leave out --machine",
-        )?;
+        let view = match machines
+            .iter()
+            .all(|machine| *machine == MachineSelector::This)
+        {
+            true => None,
+            false => Some((daemon.hub().hub_view(caller).await?).context(
+                "this machine joined no hub, so it runs every space it has; name no machine",
+            )?),
+        };
         let mut found = Vec::new();
-        for named in machines {
-            let machine = (view.directory.named_machine(named)).map_err(anyhow::Error::msg)?;
-            match machine.id == view.machine {
-                true => found.extend(self.reached_here(daemon, caller).await?),
-                false => found.extend(listed_on(&view, &machine.id)),
+        for machine in machines {
+            match other_machine(view.as_ref(), machine)? {
+                None => found.extend(self.reached_here(daemon, caller).await?),
+                Some((view, id)) => found.extend(listed_on(view, id)),
             }
         }
         Ok(found)
@@ -246,6 +251,19 @@ impl Tree {
             .find(|(below, _)| below == &space.id)
             .map(|(_, parent)| parent)
     }
+}
+
+/// The machine `machine` names in `view` and its ID, where that is another
+/// than this one; none for this machine.
+fn other_machine<'a>(
+    view: Option<&'a HubView>,
+    machine: &MachineSelector,
+) -> Result<Option<(&'a HubView, &'a MemberId)>> {
+    let (Some(view), MachineSelector::Named(named)) = (view, machine) else {
+        return Ok(None);
+    };
+    let member = (view.directory.named_machine(named)).map_err(anyhow::Error::msg)?;
+    Ok((member.id != view.machine).then_some((view, &member.id)))
 }
 
 fn listed_on<'a>(view: &'a HubView, machine: &'a MemberId) -> impl Iterator<Item = Located> + 'a {

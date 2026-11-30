@@ -1,7 +1,7 @@
 //! The spaces a command that acts on several selects, on this machine and the
 //! other joined machines. Each command selects for `--all` its own way.
 use anyhow::Result;
-use shoal_protocol::hub::{Member, directory::Listed};
+use shoal_protocol::hub::{MachineSelector, Member, directory::Listed};
 use shoal_protocol::model::Located;
 
 use crate::{
@@ -36,7 +36,10 @@ pub(super) async fn located(
 
 /// Every space of the joined machines `machines` names that the caller's
 /// scope reaches, this machine's but the caller's own.
-pub(super) async fn on_machines(ctx: &Context, machines: Vec<String>) -> Result<Vec<Located>> {
+pub(super) async fn on_machines(
+    ctx: &Context,
+    machines: Vec<MachineSelector>,
+) -> Result<Vec<Located>> {
     crate::client::spaces::select(&ctx.paths, Vec::new(), machines, false).await
 }
 

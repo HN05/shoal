@@ -50,7 +50,7 @@ const REQUESTS: &[&str] = &[
     r#"{"list_spaces_everywhere":{"here":true}}"#,
     r#"{"find_spaces":{"target":{"item":{"kind":"pr","input":"7"}}}}"#,
     r#"{"locate_space":{"space":"3"}}"#,
-    r#"{"select_spaces":{"spaces":["3"],"machines":["laptop"],"below":true}}"#,
+    r#"{"select_spaces":{"spaces":["3"],"machines":[{"named":"laptop"}],"below":true}}"#,
     r#"{"rename_space":{"space":"3","name":"Login retries"}}"#,
     r#"{"space_places":{"space":"fix"}}"#,
     r#"{"set_base_workspace":{"workspace":"part","base":"fix"}}"#,

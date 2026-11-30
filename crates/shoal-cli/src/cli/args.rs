@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use clap::Args;
 
 use crate::agent::Agent;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{hub::MachineSelector, space_names::SpaceSelector};
 
 #[derive(Debug, Default, Args)]
 pub struct ConfirmationArgs {
@@ -48,9 +48,15 @@ pub struct SpaceTargets {
     #[arg(short = 'A', long, conflicts_with = "space")]
     pub all: bool,
     /// The spaces of this joined machine instead, as --all selects them here, by the number or
-    /// name shoal hub ls shows, or its ID. Repeatable.
-    #[arg(long = "machine", value_name = "MACHINE", conflicts_with_all = ["space", "all"])]
-    pub machines: Vec<String>,
+    /// name shoal hub ls shows, or its ID; without a value, this machine. Repeatable.
+    #[arg(
+        long = "machine",
+        value_name = "MACHINE",
+        num_args = 0..=1,
+        default_missing_value = "",
+        conflicts_with_all = ["space", "all"]
+    )]
+    pub machines: Vec<MachineSelector>,
 }
 
 #[derive(Debug, Default, Args)]

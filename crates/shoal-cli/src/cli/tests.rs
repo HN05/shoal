@@ -459,3 +459,20 @@ fn each_short_flag_stands_for_one_long_flag_everywhere() {
         "flags without their letter in some commands: {partial:?}"
     );
 }
+
+#[test]
+fn machine_without_a_value_names_this_machine() {
+    use shoal_protocol::hub::MachineSelector;
+    let machines = |args: &[&str]| {
+        let parsed = Cli::try_parse_from(["shoal", "stop"].iter().chain(args)).unwrap();
+        let Some(Command::Lifecycle(LifecycleCommand::Stop(stop))) = parsed.command else {
+            panic!("expected stop");
+        };
+        stop.targets.machines
+    };
+    assert_eq!(machines(&["--machine"]), [MachineSelector::This]);
+    assert_eq!(
+        machines(&["--machine", "desk", "--machine"]),
+        [MachineSelector::Named("desk".into()), MachineSelector::This]
+    );
+}

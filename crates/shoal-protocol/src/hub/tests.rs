@@ -1,5 +1,5 @@
 use super::{
-    ExchangeKey, HubUrl, MemberKind, Nonce, PublicKey,
+    ExchangeKey, HubUrl, MachineSelector, MemberKind, Nonce, PublicKey,
     link::{Hello, Intent, Joining, Signer, Transcript, Updates},
     pairing::PairingCode,
 };
@@ -250,4 +250,21 @@ fn a_forwarded_path_prefix_starts_and_ends_with_a_slash() {
     for refused in ["quay/", "/quay", "/a b/", "/a?b/"] {
         assert!(refused.parse::<PathPrefix>().is_err(), "{refused}");
     }
+}
+
+#[test]
+fn an_empty_machine_selector_names_this_machine() {
+    let parsed = |text: &str| text.parse::<MachineSelector>().expect("a selector");
+    assert_eq!(parsed(""), MachineSelector::This);
+    assert_eq!(parsed("desk"), MachineSelector::Named("desk".into()));
+}
+
+#[test]
+fn a_machine_selector_travels_as_this_or_a_name() {
+    let json = |selector| serde_json::to_value(selector).expect("JSON");
+    assert_eq!(json(MachineSelector::This), serde_json::json!("this"));
+    assert_eq!(
+        json(MachineSelector::Named("2".into())),
+        serde_json::json!({"named": "2"})
+    );
 }

@@ -102,3 +102,19 @@ async fn a_chat_in_a_worktree_reaches_neither_its_workspace_nor_itself_on_its_ma
         "{ids:?}"
     );
 }
+
+#[tokio::test]
+async fn this_machine_s_spaces_need_no_hub() {
+    let manager = &Fixture::new().await;
+    let [space] = workspaces(manager, ["space"]).await;
+    let this = [shoal_protocol::hub::MachineSelector::This];
+    let selected = manager
+        .spaces
+        .select_spaces(&**manager, None, &[], &this, false)
+        .await
+        .unwrap();
+    assert!(
+        matches!(selected.as_slice(), [Located::Here(here)] if here.id == space.id),
+        "{selected:?}"
+    );
+}

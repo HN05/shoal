@@ -10,7 +10,7 @@ use crate::{
     sessions::HostName,
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{hub::MachineSelector, space_names::SpaceSelector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -163,14 +163,17 @@ pub struct RestoreArgs {
     )]
     pub all: bool,
     /// Discard the agents of the spaces of this joined machine instead, as --all does here,
-    /// with --discard-agent, by the number or name shoal hub ls shows, or its ID. Repeatable.
+    /// with --discard-agent, by the number or name shoal hub ls shows, or its ID; without a
+    /// value, this machine. Repeatable.
     #[arg(
         long = "machine",
         value_name = "MACHINE",
+        num_args = 0..=1,
+        default_missing_value = "",
         conflicts_with_all = ["space", "all"],
         requires = "discard_agent"
     )]
-    pub machines: Vec<String>,
+    pub machines: Vec<MachineSelector>,
     #[command(flatten)]
     pub import: ImportArgs,
     /// Return the workspace to this checkpoint after keeping its current state in a new

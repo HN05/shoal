@@ -133,7 +133,11 @@ async fn located(ctx: &Context, spaces: &Spaces, selectors: Vec<SpaceSelector>) 
 
 /// Another machine's spaces as it last reported them, skipped while it is
 /// offline.
-async fn on_machines(ctx: &Context, machines: Vec<String>, taking: Taking) -> Result<Selected> {
+async fn on_machines(
+    ctx: &Context,
+    machines: Vec<shoal_protocol::hub::MachineSelector>,
+    taking: Taking,
+) -> Result<Selected> {
     let located = space_selection::on_machines(ctx, machines).await?;
     let here: HashSet<SpaceId> = match located
         .iter()

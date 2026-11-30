@@ -40,6 +40,39 @@ states! {
     }
 }
 
+/// The machine a `--machine` names: this one, which the flag without a
+/// value names, or a joined machine by the number, name or ID `shoal hub ls`
+/// shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MachineSelector {
+    This,
+    Named(String),
+}
+
+impl MachineSelector {
+    /// The name a request carries where it names this machine by naming
+    /// none.
+    pub fn named(self) -> Option<String> {
+        match self {
+            Self::This => None,
+            Self::Named(named) => Some(named),
+        }
+    }
+}
+
+/// An empty value names this machine, as `--machine` without one does.
+impl FromStr for MachineSelector {
+    type Err = std::convert::Infallible;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Ok(match text {
+            "" => Self::This,
+            named => Self::Named(named.to_owned()),
+        })
+    }
+}
+
 /// The address the hub advertises, `[machine.hub] url`: the `http` or
 /// `https` URL its members reach its listener at, through whatever proxy or
 /// tunnel is in front of it, without a query or fragment.

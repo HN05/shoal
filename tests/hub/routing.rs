@@ -197,8 +197,7 @@ fn a_restart_and_its_cancel_go_to_the_machine_of_the_space() {
 fn a_selection_by_machine_takes_another_machine_s_spaces_once_through_the_daemon() {
     let (hub, _laptop, there) = laptop_space();
     // Named twice, the laptop's space is selected once.
-    let method =
-        json!({"select_spaces": {"spaces": [], "machines": ["laptop", "laptop"], "below": false}});
+    let method = json!({"select_spaces": {"spaces": [], "machines": [{"named": "laptop"}, {"named": "laptop"}], "below": false}});
     let selected = request(&hub, method);
     let spaces = selected["data"]
         .as_array()

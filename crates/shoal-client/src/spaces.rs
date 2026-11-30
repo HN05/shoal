@@ -3,6 +3,7 @@ use anyhow::Result;
 
 use crate::connection::{Daemon, Prepared, pages, request};
 use shoal_protocol::{
+    hub::MachineSelector,
     model::{Everywhere, Located, RenamedSpace, Space, SpaceOffer, SpaceTarget, Spaces},
     protocol::{Operation, SpaceMethod},
     scope_tokens::ScopeToken,
@@ -65,7 +66,7 @@ pub fn picking() -> SpaceSelector {
 pub async fn select(
     daemon: &impl Daemon,
     spaces: Vec<SpaceSelector>,
-    machines: Vec<String>,
+    machines: Vec<MachineSelector>,
     below: bool,
 ) -> Result<Vec<Located>> {
     let method = SpaceMethod::SelectSpaces {

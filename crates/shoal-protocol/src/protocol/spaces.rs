@@ -39,7 +39,7 @@ pub enum SpaceMethod {
     SelectSpaces {
         spaces: Vec<SpaceSelector>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        machines: Vec<String>,
+        machines: Vec<crate::hub::MachineSelector>,
         below: bool,
     },
     /// Rename `space`; the reply also gives its name before.
