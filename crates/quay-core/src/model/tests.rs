@@ -370,7 +370,8 @@ fn an_accepted_start_shows_the_new_space_in_the_open_drawer_and_panel() {
         "{effects:?}"
     );
     // Its diff waits for its record, which tells whether it has a worktree.
-    assert!(!daemon(&effects).contains(&DaemonEffect::LoadDiff { space: "w9".into() }));
+    let load = DaemonEffect::LoadDiff { space: "w9".into() };
+    assert!(!daemon(&effects).contains(&load), "{effects:?}");
     let effects = model.update(changed(space(workspace("w9", 9, "fix-login", NOW))));
     assert_eq!(
         daemon(&effects),
