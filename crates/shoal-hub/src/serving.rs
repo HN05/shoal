@@ -83,24 +83,7 @@ impl Hub {
         let Forwarded { caller, method, .. } = request;
         let method: Method =
             serde_json::from_value(method).context("unreadable forwarded request")?;
-        // One whose answer goes on comes on a stream; collected here, it
-        // would never end.
-        match &method {
-            Method::Operation(operation)
-                if matches!(
-                    operation.forwarding(),
-                    Forwarding::Online | Forwarding::Reported | Forwarding::Queued
-                ) => {}
-            Method::Operation(operation)
-                if matches!(
-                    operation.forwarding(),
-                    Forwarding::Streamed | Forwarding::Duplex
-                ) =>
-            {
-                bail!("this request's answer goes on, so it comes only on a stream")
-            }
-            _ => bail!("this request runs only on the machine of the space it acts on"),
-        }
+        answers_forwarded(&method)?;
         let held = self.vouches.hold(caller);
         let request = Request {
             scope: Some(held.token.clone()),
@@ -203,3 +186,22 @@ fn duplex_method(method: &Method) -> Result<bool> {
         _ => bail!("only a request whose answer goes on is answered on a stream"),
     }
 }
+
+/// Refuse a forwarded `method` this machine answers only for its own
+/// callers, or only on a stream: one whose answer goes on, collected here,
+/// would never end.
+fn answers_forwarded(method: &Method) -> Result<()> {
+    let Method::Operation(operation) = method else {
+        bail!("this request runs only on the machine of the space it acts on");
+    };
+    match operation.forwarding() {
+        Forwarding::Online | Forwarding::Reported | Forwarding::Queued => Ok(()),
+        Forwarding::Streamed | Forwarding::Duplex => {
+            bail!("this request's answer goes on, so it comes only on a stream")
+        }
+        Forwarding::Never => bail!("this request runs only on the machine of the space it acts on"),
+    }
+}
+
+#[cfg(test)]
+mod tests;

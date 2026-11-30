@@ -181,10 +181,13 @@ impl DaemonMethod {
 }
 
 impl DaemonMethod {
-    /// Each is about the caller's machine's daemon.
+    /// Administration is about the caller's machine's daemon. The slow
+    /// record of the machine `--machine` names is read there, through the
+    /// hub, while it is online.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } => Forwarding::Never,
+            Self::Status | Self::ReloadConfig => Forwarding::Never,
+            Self::SlowUnits { .. } => Forwarding::Online,
         }
     }
 
