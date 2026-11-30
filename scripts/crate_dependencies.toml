@@ -4,6 +4,9 @@
 # package's tests may add. AGENTS.md, under Implementation, gives the
 # principles an entry follows.
 
+[agent-sessions]
+dependencies = []
+
 [shoal]
 dependencies = ["shoal-cli", "shoal-daemon"]
 dev-dependencies = [
