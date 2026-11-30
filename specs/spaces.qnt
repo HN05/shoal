@@ -872,11 +872,15 @@ module spaces {
       isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
       // It also keeps a saved recovery record as a last session.
       isRecoveryRecord(agentOf(s)),
+      // A waiting preparation is stopped even with no launch to cancel
+      // (`cancel_launches_while_preparation_waits`).
+      home(s) == Preparing(AwaitingBlockers),
     },
     st' = { ...st,
       // A manual stop keeps the agent's record as a last session whether or
       // not the work is done (`keep_stopped_as_last_sessions`).
-      agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else Stopped(UserStop)),
+      agent: setAgent(s,
+        if (agentOf(s) == LaunchQueued or agentOf(s) == NoAgent) NoAgent else Stopped(UserStop)),
       prepStopped: if (home(s) == Preparing(AwaitingBlockers)) st.prepStopped.set(s, true)
         else st.prepStopped,
     },
@@ -998,6 +1002,21 @@ module spaces {
           RestoreQueued(ByDaemon)
         else agentOf(s)),
     },
+  }
+
+  // A waiting wrapper that reattaches after a daemon restart, to a restore
+  // whose resume never arrived, queues it again for a fresh admission
+  // (`Waiting::admit`, `record_waiting_restore`), keeping the wrapper.
+  action waitingWrapperReattaches(s: str): bool = all {
+    st.wrapperWaits.get(s),
+    match agentOf(s) {
+      | RestoreStarting(_) => true
+      | _ => false
+    },
+    st' = { ...st, agent: setAgent(s, match agentOf(s) {
+      | RestoreStarting(c) => RestoreQueued(c)
+      | _ => agentOf(s)
+    }) },
   }
 
   // A reattaching wrapper keeps the turn its agent is in.
@@ -1184,6 +1203,7 @@ module spaces {
       wrapperReattaches(s, turn),
       earlierBoot(s, flag),
       rebootEndsAWaitingWrapper(s),
+      waitingWrapperReattaches(s),
       blockerAdded(s),
       blockersClear(s),
       done(s, flag),
@@ -2119,4 +2139,23 @@ module spaces {
       .expect(agentOf("solo") == NoAgent and not(mayClaimPreparation("m1", "solo")))
       .then(runSetup("m1", "solo"))
       .expect(at("m1", "solo") == Preparing(SettingUp))
+
+  // A stop marks a waiting preparation without an agent stopped too.
+  run stopMarksAnAgentlessPreparationStoppedTest =
+    init
+      .then(create("m1", "solo", false, true))
+      .then(userStops("solo"))
+      .expect(agentOf("solo") == NoAgent and not(mayClaimPreparation("m1", "solo"))
+        and maySetUp("m1", "solo"))
+
+  // A waiting wrapper reattaching to an admitted restore queues it again,
+  // keeping the wrapper.
+  run reattachingWrapperRequeuesItsRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(daemonCrashes("m1"))
+      .then(waitingWrapperReattaches("solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByWrapper) and hasExecution("solo"))
 }
