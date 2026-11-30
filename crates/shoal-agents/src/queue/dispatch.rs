@@ -67,9 +67,10 @@ struct WaitingWork {
     entries: Vec<Waiting>,
     /// Each restore that something can carry out, by entry ID.
     restores: HashMap<QueueEntryId, QueuedRestore>,
-    /// The jobs left out of `entries`, which wait before admission weighs
-    /// them, with what holds each back.
-    held_jobs: Vec<(QueueEntryId, HeldBy)>,
+    /// The entries left out of `entries`, which wait before admission
+    /// weighs them, with what holds each back: jobs, and the entries of a
+    /// space that moves.
+    held_out: Vec<(QueueEntryId, HeldBy)>,
     /// The entries of `entries` whose tool's upstream is under a limit,
     /// which wait it out.
     upstream_limited: HashMap<QueueEntryId, HeldBy>,
@@ -244,7 +245,7 @@ impl Agents {
             true => Admission::default(),
             false => self.admission(daemon, work, recovered).await?,
         };
-        admission.held.extend(work.held_jobs.iter().cloned());
+        admission.held.extend(work.held_out.iter().cloned());
         admission.held.extend(work.upstream_holds());
         Ok(admission)
     }
@@ -330,7 +331,7 @@ impl Agents {
         let upstream_limited = self.upstream_limited(&queued).await?;
         let carriers = self.carriers();
         let mut restores = HashMap::new();
-        let mut held_jobs = Vec::new();
+        let mut held_out = Vec::new();
         let mut waiting = Vec::new();
         for QueuedRow {
             id,
@@ -343,15 +344,20 @@ impl Agents {
             job,
             mode,
             agent: _,
+            moving,
         } in queued
         {
+            if moving {
+                held_out.push((id, HeldBy::Moving));
+                continue;
+            }
             let is_light = kind != QueueKind::Job
                 && light.entry(execution.as_ref(), repository.as_ref(), mode.as_ref());
             let work = match (kind, execution, workspace) {
                 (QueueKind::Job, ..) => match job_work(daemon, repository.as_ref(), job).await? {
                     Ok(work) => work,
                     Err(held) => {
-                        held_jobs.push((id, held));
+                        held_out.push((id, held));
                         continue;
                     }
                 },
@@ -394,7 +400,7 @@ impl Agents {
         Ok(WaitingWork {
             entries: waiting,
             restores,
-            held_jobs,
+            held_out,
             upstream_limited,
             light,
         })

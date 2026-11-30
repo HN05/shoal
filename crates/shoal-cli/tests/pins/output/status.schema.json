@@ -2360,6 +2360,18 @@
         },
         {
           "properties": {
+            "reason": {
+              "const": "moving",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "limit": {
               "$ref": "#/$defs/ServiceLimit"
             },

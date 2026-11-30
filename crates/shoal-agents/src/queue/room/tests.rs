@@ -14,7 +14,24 @@ fn entry(id: &str, kind: QueueKind) -> QueuedRow {
         job: None,
         mode: None,
         agent: "claude".into(),
+        moving: false,
     }
+}
+
+#[test]
+fn a_launch_in_a_moving_space_waits_for_no_room() {
+    let queued = [
+        entry("launch", QueueKind::Launch),
+        QueuedRow {
+            moving: true,
+            ..entry("moving", QueueKind::Launch)
+        },
+    ];
+    let light = Light::default();
+    let heavy: Vec<String> = (heavy_entries(&queued, &light))
+        .map(|row| row.id.to_string())
+        .collect();
+    assert_eq!(heavy, ["launch"]);
 }
 
 #[test]

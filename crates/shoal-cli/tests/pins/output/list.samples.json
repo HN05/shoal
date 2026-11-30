@@ -3402,8 +3402,7 @@
     {
       "asleep": {
         "held_by": {
-          "ahead": 10,
-          "reason": "ranked_behind"
+          "reason": "moving"
         },
         "reason": "reason 7",
         "wakes_when": "wakes_when 7"

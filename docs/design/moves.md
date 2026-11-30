@@ -144,7 +144,8 @@ command that asked. The daemon records the waiting move, so a restart keeps it.
 
 The record names every space the move takes: its own and those it carries.
 While it stands, no agent of those spaces starts here. The agent queue keeps
-their waiting entries, and an agent's registration is refused. The move's stop
+their waiting entries, held back by the move, and an agent's registration is
+refused. The move's stop
 leaves their queued launches in the queue, so a move that fails starts them
 here as before.
 

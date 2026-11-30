@@ -482,7 +482,8 @@ What holds an entry back is one of:
 - `machine.max_heavy_agents`, `machine.max_jobs` or `agent.max_heavy_running`,
 - a full `runner.permit` pool,
 - a critical or missing reading,
-- a busy CPU, with its percentage and the level a job waits at.
+- a busy CPU, with its percentage and the level a job waits at,
+- a move of its space, whose agents start where the move ends.
 
 The stagger between starts is too brief to show. A restore shows its agent,
 and a command its `shoal run` command.

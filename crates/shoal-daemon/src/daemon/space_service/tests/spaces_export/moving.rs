@@ -6,6 +6,7 @@ use super::transfer::{exporter, import, importer, packaged_workspace};
 use crate::daemon::agent_service::tests::queue::{launch_in, limit_globally};
 use crate::daemon::restore::SpaceImport;
 use crate::daemon::spaces::MovePacking;
+use crate::model::HeldBy;
 use crate::protocol::operations::OperationKind;
 use crate::refusal::Reason;
 use crate::state::QueueState;
@@ -518,11 +519,16 @@ async fn a_child_that_changed_after_its_export_keeps_both_here() {
     }
 }
 
-/// The state of each queue entry of `manager` in `ids`, in their order.
-async fn queue_states(manager: &Manager, ids: &[&QueueEntryId]) -> Vec<QueueState> {
+/// The state of each queue entry of `manager` in `ids`, in their order,
+/// with what holds it back.
+async fn queue_states(
+    manager: &Manager,
+    ids: &[&QueueEntryId],
+) -> Vec<(QueueState, Option<HeldBy>)> {
     let entries = manager.agents.queue_entries(manager).await.unwrap();
     (ids.iter())
-        .map(|id| entries.iter().find(|entry| &entry.id == *id).unwrap().state)
+        .map(|id| entries.iter().find(|entry| &entry.id == *id).unwrap())
+        .map(|entry| (entry.state, entry.held_by.clone()))
         .collect()
 }
 
@@ -557,9 +563,10 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
     export_moving(&exporting, &selector, source.path()).await;
     limit_globally(&exporting, 1000);
     exporting.agents.dispatch_queue(&*exporting).await.unwrap();
+    let held = (QueueState::Queued, Some(HeldBy::Moving));
     assert_eq!(
         queue_states(&exporting, &queued).await,
-        [QueueState::Queued, QueueState::Queued]
+        [held.clone(), held]
     );
     let started = exporting
         .agents
@@ -586,7 +593,7 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
     exporting.agents.dispatch_queue(&*exporting).await.unwrap();
     assert_eq!(
         queue_states(&exporting, &queued).await,
-        [QueueState::Starting, QueueState::Starting]
+        [(QueueState::Starting, None), (QueueState::Starting, None)]
     );
 }
 

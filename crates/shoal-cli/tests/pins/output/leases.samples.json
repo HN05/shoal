@@ -679,9 +679,7 @@
         },
         "asleep": {
           "held_by": {
-            "limit": "rate_limited",
-            "reason": "upstream_limit",
-            "until": 1795900000
+            "reason": "moving"
           },
           "keeps": [
             {

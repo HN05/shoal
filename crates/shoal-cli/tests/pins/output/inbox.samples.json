@@ -4251,7 +4251,7 @@
       "chat": {
         "asleep": {
           "held_by": {
-            "reason": "reading"
+            "reason": "moving"
           },
           "reason": "reason 5",
           "wakes_when": "wakes_when 5"

@@ -33,7 +33,8 @@ pub fn queued_in(name: &str, entry: &QueueEntry) -> String {
 
 /// What holds a waiting entry back: `memory: needs 4.0 GiB, 1.2 GiB left`,
 /// `memory kept for api-tests`, a limit's setting, low disk space, a failed
-/// reading, `CPU: 97% busy, 95% level` or its tool's upstream limit.
+/// reading, `CPU: 97% busy, 95% level`, its space's move or its tool's
+/// upstream limit.
 pub fn held_by_label(held: &HeldBy) -> String {
     match *held {
         HeldBy::Memory { needed, left } => format!(
@@ -51,6 +52,7 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::RankedBehind { ahead } => format!("{ahead} machines rank ahead"),
         HeldBy::Reading => "critical or missing reading".into(),
         HeldBy::Cpu { busy, level } => format!("CPU: {busy}% busy, {level}% level"),
+        HeldBy::Moving => "its space is moving".into(),
         HeldBy::UpstreamLimit { limit, until } => {
             let limit = match limit {
                 ServiceLimit::RateLimited => "rate limited",

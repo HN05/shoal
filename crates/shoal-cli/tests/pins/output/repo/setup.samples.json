@@ -3546,9 +3546,7 @@
       },
       "asleep": {
         "held_by": {
-          "left": 3,
-          "needed": 3,
-          "reason": "memory"
+          "reason": "moving"
         },
         "keeps": [
           {

@@ -109,6 +109,9 @@ pub enum HeldBy {
     /// The machine's CPU, niced time included, was `busy` percent busy, at
     /// or above the `level` percent a job beside running ones waits at.
     Cpu { busy: u8, level: u8 },
+    /// A recorded move takes its space, whose agents start where the move
+    /// ends.
+    Moving,
     /// The proxy of a running agent of the same tool found its upstream
     /// under `limit`, which stands until `until`.
     UpstreamLimit {
