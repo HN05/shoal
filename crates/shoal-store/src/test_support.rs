@@ -6,6 +6,7 @@ use rusqlite::Connection;
 
 use crate::{Store, Write};
 
+pub mod lifecycles;
 pub mod queries;
 pub mod queue;
 pub mod records;

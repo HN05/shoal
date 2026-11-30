@@ -18,6 +18,7 @@ mod sql;
 mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+pub mod transitions;
 pub mod tree;
 mod write;
 
