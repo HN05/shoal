@@ -255,6 +255,11 @@ the remote lacks the branch's commit:
 - With the branch's PR open, it links that PR and records a push request for
   the branch at its current commit.
 
+A branch that [pushes to a fork PR's head](workspaces.md#push-to-a-fork-prs-head)
+pushes there under the same rules, and the PR it updates is open. Its request
+names the fork's remote and the head branch, and its reason gives the fork's
+URL.
+
 ### Held pushes from `git push`
 
 With `"propose"`, Shoal also holds an agent's own `git push`. It gives the

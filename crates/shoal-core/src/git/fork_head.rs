@@ -62,5 +62,13 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
     Ok(())
 }
 
+/// What a failed push of a branch that pushes to PR `pull`'s head in a fork
+/// adds to Git's own reason, which the forge's refusal gives.
+pub fn refused_push_hint(pull: crate::forge::numbers::PullNumber) -> String {
+    format!(
+        "if the fork no longer lets maintainers push to PR #{pull}'s head, shoal branch create <name> gives the workspace a branch of its own, for a new PR"
+    )
+}
+
 #[cfg(test)]
 mod tests;

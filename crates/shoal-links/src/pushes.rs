@@ -181,12 +181,16 @@ impl Links {
         push: PushSpecification,
     ) -> Result<Proposed> {
         let name = push.request_name();
-        let request = proposal(
-            &workspace.id,
-            Target::Push,
-            &name,
-            Specification::Push(push),
-        );
+        let reason = fork_head_reason(workspace, &push).await;
+        let request = ApprovalRequest {
+            reason,
+            ..proposal(
+                &workspace.id,
+                Target::Push,
+                &name,
+                Specification::Push(push),
+            )
+        };
         let files = self.gates.lock_proposal_files().await;
         self.record_proposal(daemon, request, ProposalKind::Push, files)
             .await
@@ -279,7 +283,10 @@ impl Links {
             .filter(|request| request.status == DecisionStatus::Pending)
             .context("the approval request was decided meanwhile")?;
         let finished = match failure {
-            Some(failure) => Err(anyhow!("the push failed: {failure}")),
+            Some(failure) => Err(anyhow!(
+                "the push failed: {failure}{}",
+                refused_hint(daemon, &request).await
+            )),
             None => self.decide_pushed(daemon, request.clone()).await,
         };
         if let Err(error) = &finished {
@@ -373,6 +380,41 @@ pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<
         replaces: None,
         agent,
     })
+}
+
+/// Where a push to the head of the fork's PR that the workspace's branch
+/// pushes to goes, which its request names besides the remote and ref; empty
+/// for any other push.
+async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> String {
+    let Some(pull) = workspace.pushes_to_pull() else {
+        return String::new();
+    };
+    let Some(branch) = workspace.branch() else {
+        return String::new();
+    };
+    let target = git::push_target(&workspace.path, branch).await;
+    if target
+        .ok()
+        .is_none_or(|target| target.remote != push.remote)
+    {
+        return String::new();
+    }
+    let urls = git::remote_push_urls(&workspace.path, &push.remote).await;
+    match urls.ok().and_then(|urls| urls.into_iter().next()) {
+        Some(url) => format!("updates fork PR #{pull}'s head at {url}"),
+        None => String::new(),
+    }
+}
+
+/// What a failed push of `request` adds to its reason when its workspace's
+/// branch pushes to a fork PR's head: how its agent goes on.
+async fn refused_hint(daemon: &dyn Daemon, request: &ApprovalRequest) -> String {
+    let selector = SpaceSelector::id(&request.space_id);
+    let workspace = daemon.spaces().workspace(&selector).await.ok();
+    match workspace.and_then(|workspace| workspace.pushes_to_pull()) {
+        Some(pull) => format!("; {}", git::fork_head::refused_push_hint(pull)),
+        None => String::new(),
+    }
 }
 
 /// Whether the request still pushes what the workspace has: a push to

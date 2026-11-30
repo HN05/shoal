@@ -48,10 +48,13 @@ async fn push(paths: &CommandPaths, workspace: &Workspace) -> Result<()> {
     )
     .await?;
     if code != 0 {
-        let message = format!(
+        let mut message = format!(
             "git push of {branch} to {} on {} failed (exit {code})",
             target.branch, target.remote
         );
+        if let Some(pull) = workspace.pushes_to_pull() {
+            message = format!("{message}; {}", git::fork_head::refused_push_hint(pull));
+        }
         return Err(Failed(Failure::PushFailed { message }).into());
     }
     Ok(())
