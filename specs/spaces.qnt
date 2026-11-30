@@ -57,9 +57,18 @@ module spaces {
   pure def leavesLastSession(c: StopCause): bool =
     c == UserStop or c == OwnExit or c == CrashSignal
 
-  // Who carries out a restore: the agent's waiting wrapper, or the daemon
-  // (`env IS NOT NULL` in the queue). `done` cancels the daemon's.
-  type Carrier = ByWrapper | ByDaemon
+  // The restore that brings back a saved agent, which keeps whether it
+  // restores a last session.
+  pure def resumed(a: Agent): Agent = match a {
+    | Stopped(c) => RestoreQueued(if (leavesLastSession(c)) LastSession else ByDaemon)
+    | _ => RestoreQueued(ByDaemon)
+  }
+
+  // Who carries out a restore, and of what: the agent's waiting wrapper,
+  // the daemon from a recovery record (`env IS NOT NULL` in the queue), or
+  // a resume of a last session. `done` cancels the daemon's; a cancelled
+  // last session's restore leaves nothing, since `done` forgets the session.
+  type Carrier = ByWrapper | ByDaemon | LastSession
 
   type Agent =
     | NoAgent
@@ -434,7 +443,7 @@ module spaces {
     at(m, s) == Restoring,
     st' = { ...st,
       presence: setPresence(m, s, if (isChat(s)) Ready else Preparing(SettingUp)),
-      agent: if (resume and isSaved(agentOf(s))) setAgent(s, RestoreQueued(ByDaemon))
+      agent: if (resume and isSaved(agentOf(s))) setAgent(s, resumed(agentOf(s)))
         else st.agent,
       waitingThread: st.waitingThread.set(s,
         st.waitingThread.get(s) or st.closedByRemoval.get(s)),
@@ -488,7 +497,7 @@ module spaces {
     mayImport(s, src, dst),
     st' = { ...st,
       presence: setPresence(dst, s, Restoring),
-      agent: if (resume and isSaved(agentOf(s))) setAgent(s, RestoreQueued(ByDaemon))
+      agent: if (resume and isSaved(agentOf(s))) setAgent(s, resumed(agentOf(s)))
         else st.agent,
       agentAt: st.agentAt.set(s, dst),
       work: st.work.set(s, Open),
@@ -670,7 +679,7 @@ module spaces {
     else {
       val withdrawn = if (isDone(st.work.get(s)) and takesCompletionAnywhere(s))
         withdrawCompletion(s) else st
-      st' = { ...withdrawn, agent: setAgent(s, RestoreQueued(ByDaemon)) }
+      st' = { ...withdrawn, agent: setAgent(s, resumed(agentOf(s))) }
     },
   }
 
@@ -772,12 +781,12 @@ module spaces {
     | _ => false
   }
 
-  pure def afterDone(a: Agent): Agent =
-    if (cancelledByDone(a)) Stopped(WorkDone)
-    else match a {
-      | Stopped(c) => if (leavesLastSession(c)) NoAgent else a
-      | _ => a
-    }
+  pure def afterDone(a: Agent): Agent = match a {
+    | RestoreQueued(c) => if (c == LastSession) NoAgent else if (c == ByDaemon) Stopped(WorkDone) else a
+    | RestoreStarting(c) => if (c == LastSession) NoAgent else if (c == ByDaemon) Stopped(WorkDone) else a
+    | Stopped(c) => if (leavesLastSession(c)) NoAgent else a
+    | _ => if (cancelledByDone(a)) Stopped(WorkDone) else a
+  }
 
   action done(s: str, cleanup: bool): bool = all {
     mayMarkDone(s, cleanup),
@@ -1178,7 +1187,7 @@ module spaces {
       .then(userStops("solo"))
       .then(moveStarts("solo", "m1", "m2"))
       .then(importArrives("solo", "m1", "m2", true))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(LastSession))
 
   // A move whose import took nothing restores the agents it stopped where
   // they were, and leaves an asleep agent asleep.
@@ -1254,4 +1263,13 @@ module spaces {
         and mayEndRemoval("m1", "lead"))
       .then(removalEnds("m1", "lead"))
       .expect(at("m1", "work") == Ready and gone("lead") and invariants)
+
+  // `done` cancels the queued restore of a resumed last session and forgets
+  // the session, so nothing is left to resume.
+  run doneDropsAResumedLastSessionTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(userResumes("solo"))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == NoAgent and not(mayResume("solo")))
 }
