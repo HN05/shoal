@@ -45,6 +45,13 @@ class CheckTableOwnersTests(unittest.TestCase):
                                         ("crates/jobs/src/rows.sql", 3, "notes"),
                                         ("crates/jobs/src/store.rs", 6, "notes")])
 
+    def test_a_lifecycle_declared_on_another_owners_table_is_refused(self):
+        self.write("crates/jobs/src/lifecycle.rs",
+                   "shoal_store::lifecycle! {\n"
+                   "    pub NoteLifecycle(NoteState) in notes.state by id: NoteId {\n"
+                   "        Open => Closed;\n    }\n}\n")
+        self.assertEqual(self.found(), [("crates/jobs/src/lifecycle.rs", 2, "notes")])
+
     def test_a_trigger_that_writes_another_owners_table_is_refused(self):
         listing = {"owners": LISTING["owners"]}
         self.assertEqual(self.found(listing), [(check.SCHEMA, 4, "notes")])

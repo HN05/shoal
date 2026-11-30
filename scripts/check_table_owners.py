@@ -5,8 +5,9 @@ once, as `docs/design/daemon.md`, under Table owners, says.
 It reads the sources `check_stored_json.py` reads, but only production code:
 it skips test files and directories, and the modules a `#[cfg]` compiles only
 for tests or test support. An `INSERT`, `REPLACE`, upsert, `UPDATE` or
-`DELETE` writes the table it names, and counts against the crate whose
-directory holds the file. A trigger of the schema counts as code of the
+`DELETE` writes the table it names, and a `shoal_store::lifecycle!`
+declaration the table its transition moves. Each counts against the crate
+whose directory holds the file. A trigger of the schema counts as code of the
 crate that owns the table it fires on. The listing's exceptions accept a
 crate's writes to a table, or a trigger's writes, that break the rule today,
 and each must still match one."""
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
 from check_stored_json import SCHEMA, executable, rust_literals, sources
+from check_transitions import declarations
 
 OWNERS = Path(__file__).with_name("table_owners.toml")
 LISTING = f"scripts/{OWNERS.name}"
@@ -85,8 +87,9 @@ def file_writes(path, text):
         return text.count("\n", 0, offset) + 1
     if path.endswith(".sql"):
         return [(table, line_at(at)) for table, at in writes(text)]
-    return [(table, line_at(offsets[at])) for body, offsets in rust_literals(text)
-            for table, at in writes(body)]
+    literals = [(table, line_at(offsets[at])) for body, offsets in rust_literals(text)
+                for table, at in writes(body)]
+    return literals + [(column.split(".")[0], line) for column, line in declarations(path, text)]
 
 
 def schema_objects(schema):
