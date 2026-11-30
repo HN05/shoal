@@ -36,7 +36,8 @@ fn reconcile_moving(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         .query_map([id], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<SpaceId>>>()?;
     for workspace in workspaces {
-        match lifecycle::move_to(tx, &workspace, &[Ready, Failed], Reconciling, None)? {
+        // A failed workspace keeps its error, which the restore returns it with.
+        match WorkspaceLifecycle::transition(tx, &workspace, &[Ready, Failed], Reconciling)? {
             Transition::Moved | Transition::Gone => {}
             Transition::Stale(state) => {
                 bail!("a workspace of the repository is {state}; wait for it to finish")

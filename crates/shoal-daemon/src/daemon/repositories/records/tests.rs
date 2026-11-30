@@ -50,3 +50,15 @@ fn a_repository_moves_none_of_its_workspaces_while_one_is_held() {
     assert!(error.to_string().contains("stopping"), "{error:#}");
     assert_eq!(recorded(&tx, &id).0, WorkspaceState::Stopping);
 }
+
+#[test]
+fn a_failed_workspace_keeps_its_error_through_its_repository_s_move() {
+    let mut db = migrated().unwrap();
+    let id = workspace(&mut db, Failed, "setup failed (exit 1)");
+    let tx = write(&mut db).unwrap();
+    reconcile_moving(&tx, &"repo".into()).unwrap();
+    let failure = Some("setup failed (exit 1)".to_owned());
+    assert_eq!(recorded(&tx, &id), (Reconciling, failure.clone()));
+    restore_moved(&tx, &id, Failed).unwrap();
+    assert_eq!(recorded(&tx, &id), (Failed, failure));
+}
