@@ -806,8 +806,8 @@ module spaces {
   // lifecycle operation holds the workspace. It cancels waiting launches,
   // and restores waiting or admitted (`cancel_stopped_restores`); a
   // starting launch belongs to its agent.
-  // An agent that ends with a last session keeps nothing to resume once
-  // its assignment is done.
+  // An agent that exits on its own, or crashes, keeps nothing to resume
+  // once its assignment is done (`keep_agent_session`).
   def ended(s: str, cause: StopCause): Agent =
     if (leavesLastSession(cause) and isDone(st.work.get(s))) NoAgent else Stopped(cause)
 
@@ -825,7 +825,9 @@ module spaces {
     runs(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchQueued
       or isQueuedRestore(agentOf(s)) or isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
     st' = { ...st,
-      agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else ended(s, UserStop)),
+      // A manual stop keeps the agent's record as a last session whether or
+      // not the work is done (`keep_stopped_as_last_sessions`).
+      agent: setAgent(s, if (agentOf(s) == LaunchQueued) NoAgent else Stopped(UserStop)),
     },
   }
 
@@ -865,9 +867,9 @@ module spaces {
       agentOf(s) == LaunchFailed,
       isSaved(agentOf(s)),
       isQueuedRestore(agentOf(s)),
-      // `keep_wrapper_restore` reuses a waiting wrapper's entry whatever
-      // its state, an admitted one included.
-      st.wrapperWaits.get(s) and isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
+      // Queueing a restore again keeps its entry whatever its state, an
+      // admitted one included (`insert`, `keep_wrapper_restore`).
+      isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
     },
   }
 
@@ -2005,4 +2007,30 @@ module spaces {
       .then(userResumes("solo"))
       .expect(agentOf("solo") == RestoreStarting(ByWrapper) and st.work.get("solo") == Open
         and hasExecution("solo"))
+
+  // A manual stop after `done` keeps a last session to resume.
+  run stopAfterDoneKeepsALastSessionTest =
+    init.then(soloRuns)
+      .then(done("solo", false))
+      .then(userStops("solo"))
+      .expect(agentOf("solo") == Stopped(UserStop) and mayResume("solo"))
+
+  // A resume reuses an admitted restore without a waiting wrapper, of a
+  // daemon record or of a last session.
+  run resumeReusesAnAdmittedDaemonRestoreTest =
+    init.then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .then(earlierBoot("solo", true))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(userResumes("solo"))
+      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
+
+  run resumeReusesAnAdmittedLastSessionTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(userResumes("solo"))
+      .then(admit("solo"))
+      .then(userResumes("solo"))
+      .expect(agentOf("solo") == RestoreStarting(LastSession))
 }
