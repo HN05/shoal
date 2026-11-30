@@ -124,8 +124,8 @@ impl Cap {
 /// Cap the slice's memory at `cap`, or lift its cap without one, unless it
 /// has that cap already, until the next boot or change: the user's service
 /// manager keeps it for the slice while nothing runs there, so work started
-/// later takes it too.
-pub async fn cap_memory(cap: Option<Cap>) -> anyhow::Result<()> {
+/// later takes it too. Whether the slice had another cap, which it changed.
+pub async fn cap_memory(cap: Option<Cap>) -> anyhow::Result<bool> {
     use super::control::{command, query};
     use crate::tools::Tool;
     let properties = properties(cap);
@@ -138,12 +138,12 @@ pub async fn cap_memory(cap: Option<Cap>) -> anyhow::Result<()> {
         .iter()
         .all(|property| current.lines().any(|line| line == property))
     {
-        return Ok(());
+        return Ok(false);
     }
     let mut args = vec!["--user", "set-property", "--runtime", SLICE];
     args.extend(properties.iter().map(String::as_str));
     command(Tool::Systemctl, &args, true).await?;
-    Ok(())
+    Ok(true)
 }
 
 /// The slice's properties that give it `cap`, as `systemctl show` prints

@@ -210,6 +210,10 @@ work:
 The daemon sets both at runtime rather than in a unit file. The cap thus
 follows `shoal config reload`, and nothing of it outlives the boot.
 
+The daemon also checks the slice's cap every minute and corrects one that
+differs from the limit. A cap another Shoal left, or one a failed call never
+replaced, thus lasts at most a minute.
+
 ### The default limit
 
 On Linux a machine is protected only under a limit. `load` therefore sets one

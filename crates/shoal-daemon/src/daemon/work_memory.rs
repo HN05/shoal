@@ -1,6 +1,6 @@
 //! The memory of Shoal's work: the limit `[machine] memory_limit` comes to
-//! on this machine, and on Linux the cap of the work slice, as
-//! `docs/design/protection.md` describes.
+//! on this machine, as `docs/design/protection.md` describes, which caps the
+//! work slice on Linux.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::protocol::{ScopeMemory, WorkMemoryLimit};
 
@@ -107,47 +107,10 @@ fn in_bytes(limit: MemoryLimit) -> Option<u64> {
     Some(limit.bytes(ram))
 }
 
-/// Keep the work slice's cap at the configured limit, lifting it once the
-/// limit is removed. A development build leaves the slice to the installed
-/// Shoal, as its wrappers do.
 #[cfg(target_os = "linux")]
-pub(super) async fn run(manager: std::sync::Arc<Manager>) {
-    use crate::service::work::{self, Cap};
-    if !shoal_core::build::changes_user_files() {
-        return;
-    }
-    let mut config = manager.config_state.watch();
-    // The cap the slice has from this daemon; a failure leaves it as it was
-    // and is tried again on the next reload.
-    let mut applied = None;
-    loop {
-        let cap = limit(&config.borrow_and_update()).map(Cap::of);
-        if applied != Some(cap) {
-            match (work::cap_memory(cap).await, cap) {
-                (Ok(()), _) => {
-                    if let Some(cap) = cap {
-                        log!(
-                            "work memory capped: throttled above {} bytes, killed above {}",
-                            cap.high,
-                            cap.max
-                        );
-                    }
-                    applied = Some(cap);
-                }
-                (Err(error), Some(_)) => log!("work memory not capped: {error:#}"),
-                (Err(error), None) if matches!(applied, Some(Some(_))) => {
-                    log!("work memory cap not lifted: {error:#}");
-                }
-                // Without a limit, a slice this daemon never capped that
-                // cannot be read, as without systemd, has no cap to lift.
-                (Err(_), None) => {}
-            }
-        }
-        if config.changed().await.is_err() {
-            return;
-        }
-    }
-}
+mod cap;
+#[cfg(target_os = "linux")]
+pub(super) use cap::run;
 
 #[cfg(test)]
 mod tests;
