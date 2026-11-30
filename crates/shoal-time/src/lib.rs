@@ -1,5 +1,8 @@
 //! The wall-clock timestamp type the Shoal crates share, distinct from
 //! monotonic durations and deadlines.
+mod calendar;
+
+use calendar::Calendar;
 use std::{
     fmt,
     ops::{Add, Sub},
@@ -87,62 +90,38 @@ impl UnixTime {
     /// otherwise the whole days, weeks, months or years since that day, such
     /// as `1 day ago` or `3 weeks ago`. A time after `now` shows its time.
     pub fn local_ago(self, now: Self) -> String {
-        let (Some(then), Some(today)) = (self.local_tm(), now.local_tm()) else {
+        let (Some(then), Some(today)) = (Calendar::local(self), Calendar::local(now)) else {
             return self.to_string();
         };
-        match civil_day(&today) - civil_day(&then) {
-            ..=0 => format!("{:02}:{:02}", then.tm_hour, then.tm_min),
+        match today.civil_day() - then.civil_day() {
+            ..=0 => format!("{:02}:{:02}", then.hour, then.minute),
             days => days_ago(days),
         }
     }
 
     /// `YYYY-MM-DDTHH:MM:SSZ`, RFC 3339 in UTC, as protocols that read a
-    /// timestamp as text take it, or `None` when libc cannot convert it.
+    /// timestamp as text take it, or `None` where the platform cannot
+    /// convert it.
     pub fn utc_rfc3339(self) -> Option<String> {
-        let time = self.0 as _;
-        // SAFETY: gmtime_r writes only into the zeroed `tm` passed to it.
-        let tm = unsafe {
-            let mut tm: libc::tm = std::mem::zeroed();
-            (!libc::gmtime_r(&time, &mut tm).is_null()).then_some(tm)
-        }?;
+        let utc = Calendar::utc(self)?;
         Some(format!(
             "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-            tm.tm_year + 1900,
-            tm.tm_mon + 1,
-            tm.tm_mday,
-            tm.tm_hour,
-            tm.tm_min,
-            tm.tm_sec
+            utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second
         ))
     }
 
     fn local(self, with_seconds: bool) -> String {
-        let Some(tm) = self.local_tm() else {
+        let Some(local) = Calendar::local(self) else {
             return self.to_string();
         };
         let minutes = format!(
             "{:04}-{:02}-{:02} {:02}:{:02}",
-            tm.tm_year + 1900,
-            tm.tm_mon + 1,
-            tm.tm_mday,
-            tm.tm_hour,
-            tm.tm_min
+            local.year, local.month, local.day, local.hour, local.minute
         );
         if with_seconds {
-            format!("{minutes}:{:02}", tm.tm_sec)
+            format!("{minutes}:{:02}", local.second)
         } else {
             minutes
-        }
-    }
-
-    /// The broken-down local time, or `None` when libc cannot convert it.
-    fn local_tm(self) -> Option<libc::tm> {
-        // Infer the ABI type from localtime_r; libc deprecates its musl time_t alias.
-        let time = self.0 as _;
-        // SAFETY: localtime_r writes only into the zeroed `tm` passed to it.
-        unsafe {
-            let mut tm: libc::tm = std::mem::zeroed();
-            (!libc::localtime_r(&time, &mut tm).is_null()).then_some(tm)
         }
     }
 }
@@ -209,20 +188,6 @@ fn days_ago(days: i64) -> String {
         _ => (days / 365, "year"),
     };
     format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
-}
-
-/// Days from 1970-01-01 to the calendar date of `tm`, so two dates subtract
-/// to the number of midnights between them whatever the UTC offset.
-fn civil_day(tm: &libc::tm) -> i64 {
-    // Howard Hinnant's days_from_civil, with years starting in March.
-    let month = i64::from(tm.tm_mon) + 1;
-    let year = i64::from(tm.tm_year) + 1900 - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let day_of_year =
-        (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(tm.tm_mday) - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
 }
 
 #[cfg(test)]

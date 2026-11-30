@@ -54,7 +54,10 @@ pub struct ExecutionPlan {
     /// Copy the main checkout's ignored files before the setup command.
     pub copy_ignored: Option<CopyIgnored>,
     pub ports: Vec<PortReservation>,
+    /// Serde reads an `OsString` only on Unix and Windows. A wasm32 client
+    /// never reads an execution's plan, so it skips the field.
     #[serde(default)]
+    #[cfg_attr(not(unix), serde(skip), schemars(skip))]
     pub environment: std::collections::BTreeMap<String, std::ffi::OsString>,
     pub merge: Option<Box<MergePlan>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

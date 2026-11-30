@@ -1,5 +1,7 @@
 //! Locations of Shoal's per-user state, where apps find the daemon's socket.
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+#[cfg(unix)]
+use std::fs;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
 
@@ -65,7 +67,9 @@ impl Paths {
         self.state.join("moves")
     }
 
+    #[cfg(unix)]
     pub fn prepare(&self) -> Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
         fs::create_dir_all(&self.state).context("create state directory")?;
         fs::set_permissions(&self.state, fs::Permissions::from_mode(0o700))?;
         Ok(())

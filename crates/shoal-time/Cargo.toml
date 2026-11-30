@@ -15,10 +15,12 @@ workspace = true
 rusqlite = ["dep:rusqlite"]
 
 [dependencies]
-libc.workspace = true
 rusqlite = { workspace = true, optional = true }
 schemars.workspace = true
 serde.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

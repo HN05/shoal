@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::UnixTime;
+use super::{Calendar, UnixTime};
 
 #[test]
 fn local_times_use_a_fixed_width_date_and_time() {
@@ -26,14 +26,20 @@ fn utc_times_are_rfc_3339() {
 
 #[test]
 fn calendar_days_count_from_the_epoch() {
-    // SAFETY: libc::tm holds integers and a pointer, all valid when zeroed.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    (tm.tm_year, tm.tm_mon, tm.tm_mday) = (70, 0, 1);
-    assert_eq!(super::civil_day(&tm), 0);
-    (tm.tm_year, tm.tm_mon, tm.tm_mday) = (100, 2, 1);
-    assert_eq!(super::civil_day(&tm), 11_017);
-    (tm.tm_year, tm.tm_mon, tm.tm_mday) = (126, 9, 26);
-    assert_eq!(super::civil_day(&tm), 20_752);
+    let day = |year, month, day| {
+        Calendar {
+            year,
+            month,
+            day,
+            hour: 0,
+            minute: 0,
+            second: 0,
+        }
+        .civil_day()
+    };
+    assert_eq!(day(1970, 1, 1), 0);
+    assert_eq!(day(2000, 3, 1), 11_017);
+    assert_eq!(day(2026, 10, 26), 20_752);
 }
 
 #[test]
@@ -102,10 +108,10 @@ fn times_are_json_numbers_and_sqlite_integers() -> anyhow::Result<()> {
 /// About noon today in the local time zone.
 fn noon_today() -> UnixTime {
     let now = UnixTime::now();
-    let Some(tm) = now.local_tm() else {
+    let Some(local) = Calendar::local(now) else {
         return now;
     };
-    let since_midnight = tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec;
+    let since_midnight = local.hour * 3600 + local.minute * 60 + local.second;
     now - Duration::from_secs(since_midnight.try_into().unwrap_or(0))
         + Duration::from_secs(12 * 3600)
 }

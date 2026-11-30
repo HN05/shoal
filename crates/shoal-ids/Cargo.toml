@@ -21,3 +21,7 @@ rusqlite = { workspace = true, optional = true }
 schemars.workspace = true
 serde.workspace = true
 uuid = { workspace = true, features = ["v4"] }
+
+# Browsers give wasm32 its randomness, for the Quay core's web build.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+uuid = { workspace = true, features = ["js"] }

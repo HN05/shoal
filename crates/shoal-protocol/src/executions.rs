@@ -1,7 +1,9 @@
 //! Tracked executions, and what Shoal keeps of their agents to resume.
 use crate::space_names::SpaceName;
 use shoal_ids::execution_ids::ExecutionId;
-use std::{fs, io, path::Path, time::Duration};
+use std::time::Duration;
+#[cfg(unix)]
+use std::{fs, io, path::Path};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -73,6 +75,7 @@ pub struct FileIdentity {
     modified: std::time::SystemTime,
 }
 
+#[cfg(unix)]
 impl FileIdentity {
     pub fn of(path: &Path) -> io::Result<Self> {
         use std::os::unix::fs::MetadataExt as _;
