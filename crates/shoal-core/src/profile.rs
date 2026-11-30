@@ -1,10 +1,16 @@
-//! Timing lines for profiling Shoal itself, which a `shoal` process also
-//! prints for each subprocess it runs.
+//! Timing Shoal's own work, which a `shoal` process also does for each
+//! subprocess it runs.
 pub use shoal_protocol::profile::*;
 
-/// Time every subprocess run from now on, when profiling.
+/// Time every subprocess run from now on: as a step of the unit of work
+/// that runs it, and with a timing line when profiling.
 pub fn start() {
-    if enabled() {
-        crate::subprocess::observe(|command, elapsed| line("run", elapsed, command));
-    }
+    crate::subprocess::observe(|command, elapsed| {
+        step(Kind::Subprocess, elapsed, || {
+            Source::Text(command.to_owned())
+        });
+        if enabled() {
+            line("run", elapsed, command);
+        }
+    });
 }

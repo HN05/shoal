@@ -610,7 +610,8 @@ async fn serve_request(
 ) -> Result<()> {
     let span = request_span(&request);
     let answered = answer_request(stream, server, request, operation_guard);
-    crate::profile::within(&span, answered).await
+    let (answered, _tally) = crate::profile::within(&span, answered).await;
+    answered
 }
 
 /// Admit a connection's request, resume an execution or accept it, then

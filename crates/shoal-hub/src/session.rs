@@ -10,6 +10,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use shoal_protocol::hub::link::{Call, Frame, Reply, SILENCE};
+use shoal_protocol::profile::{self, Kind, Source};
 use tokio::{sync::oneshot, time::Instant};
 
 use crate::{
@@ -57,7 +58,7 @@ impl Calls {
     /// The other side's reply to `call` within `limit`, failing as
     /// [`Reply::Failed`] does.
     pub async fn call_within(&self, call: Call, limit: Duration) -> Result<Reply> {
-        let _span = shoal_protocol::profile::span("link", || call.name());
+        let _timed = LinkCall::start(call.name());
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (replied, reply) = oneshot::channel();
         match self.pending.lock().unwrap().as_mut() {
@@ -272,13 +273,12 @@ where
                     Frame::Pong => {}
                     Frame::Reply { id, reply } => calls.replied(id, reply),
                     Frame::Call { id, call } => {
-                        let span = shoal_protocol::profile::span("answer", || call.name());
+                        let span = profile::span("answer", || call.name());
                         let (answer, sender) = (answer(call), sender.clone());
                         // Detached: an answer that changes something finishes,
                         // and drops what it holds, even once the link ends.
                         tokio::spawn(async move {
-                            let (reply, held) =
-                                shoal_protocol::profile::within(&span, answer).await;
+                            let ((reply, held), _tally) = profile::within(&span, answer).await;
                             let reply = Frame::Reply { id, reply };
                             let _ = crate::pieces::send(&sender, &reply, true).await;
                             drop((held, span));
@@ -291,6 +291,31 @@ where
                 }
             }
         }
+    }
+}
+
+/// A call on the link, timed until its reply as a step of the unit of
+/// work that makes it, and with a timing line when profiling.
+struct LinkCall {
+    name: String,
+    started: Instant,
+    _span: Option<profile::Span>,
+}
+
+impl LinkCall {
+    fn start(name: String) -> Self {
+        Self {
+            _span: profile::span("link", || name.clone()),
+            started: Instant::now(),
+            name,
+        }
+    }
+}
+
+impl Drop for LinkCall {
+    fn drop(&mut self) {
+        let name = std::mem::take(&mut self.name);
+        profile::step(Kind::HubCall, self.started.elapsed(), || Source::Text(name));
     }
 }
 
