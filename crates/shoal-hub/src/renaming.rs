@@ -1,6 +1,9 @@
 //! Renaming a member of the hub, and a joined machine's copy of its own
 //! name.
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Weak, atomic::Ordering},
+    time::Duration,
+};
 
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
@@ -15,7 +18,7 @@ use crate::{
     daemon::Daemon,
     log, members, membership,
     refusal::{Reason, Refusal},
-    session::unexpected,
+    session::{Calls, unexpected},
     value_fetches,
 };
 
@@ -130,9 +133,11 @@ impl Hub {
         let Some(calls) = self.links.calls(&member.id) else {
             return true;
         };
+        let revision = (self.name_revisions).fetch_add(1, Ordering::Relaxed) + 1;
         let call = Call::Named {
             member: member.id.clone(),
             name: member.name.clone(),
+            revision,
         };
         match calls.call(call).await {
             Ok(Reply::Delivered) => true,
@@ -166,12 +171,44 @@ impl Hub {
         }
     }
 
-    /// As a joined machine: keep the name the hub renamed this machine, as
-    /// `member`, to.
-    pub(super) async fn take_name(&self, member: MemberId, name: String) -> Result<()> {
+    /// As a joined machine: keep the name `told` brought on the link
+    /// `calls`, unless another link replaced it or a newer name came first.
+    pub(super) async fn take_name(&self, calls: &Arc<Calls>, told: Named) -> Result<()> {
+        let mut names = self.member.names.lock().await;
+        let current = (self.member.calls()).is_some_and(|current| Arc::ptr_eq(&current, calls));
+        if !current || !names.older_than(calls, told.revision) {
+            return Ok(());
+        }
+        let Named { member, name, .. } = told;
         (self.store)
             .write(move |tx| membership::named(tx, &member, &name))
-            .await
+            .await?;
+        *names = Told {
+            link: Arc::downgrade(calls),
+            revision: told.revision,
+        };
+        Ok(())
+    }
+}
+
+/// A name the hub told this machine, with its revision.
+pub(super) struct Named {
+    pub(super) member: MemberId,
+    pub(super) name: String,
+    pub(super) revision: u64,
+}
+
+/// The newest name a link brought this machine, by its revision.
+#[derive(Default)]
+pub(crate) struct Told {
+    link: Weak<Calls>,
+    revision: u64,
+}
+
+impl Told {
+    /// Whether a name of `revision` on the link `calls` is newer than this.
+    fn older_than(&self, calls: &Arc<Calls>, revision: u64) -> bool {
+        !Weak::ptr_eq(&self.link, &Arc::downgrade(calls)) || revision > self.revision
     }
 }
 

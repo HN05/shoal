@@ -170,31 +170,61 @@ async fn the_hub_tells_a_connected_machine_its_new_name() {
     hub.rename_member("laptop", "desk").await.unwrap();
 
     let heard = heard.lock().unwrap();
-    let [Call::Named { member, name }] = heard.as_slice() else {
+    let [Call::Named { member, name, .. }] = heard.as_slice() else {
         panic!("expected one name, not {heard:?}");
     };
     assert_eq!((member, name.as_str()), (&laptop.id, "desk"));
 }
 
-#[tokio::test]
-async fn a_joined_machine_keeps_the_name_the_hub_tells_it() {
+/// A machine joined to a stand-in hub as `laptop`, with its link.
+async fn joined_machine() -> (tempfile::TempDir, Arc<Hub>, crate::test_support::Linked) {
     let root = tempfile::tempdir().unwrap();
     let machine = stand_in::hub(&root, Config::default()).await;
-    let _link = crate::test_support::join_stand_in(&machine, "laptop", |_| Reply::Delivered).await;
-    let daemon = StandIn::default();
-    let call = |name: &str| Call::Named {
+    let link = crate::test_support::join_stand_in(&machine, "laptop", |_| Reply::Delivered).await;
+    (root, machine, link)
+}
+
+/// Have `machine` answer the hub's name `name` of `revision` on `calls`.
+async fn told(machine: &Arc<Hub>, calls: &Arc<Calls>, name: &str, revision: u64) {
+    let call = Call::Named {
         member: MemberId::from("laptop".to_owned()),
         name: name.into(),
+        revision,
     };
-
-    let reply = machine
-        .answer_hub_call(&daemon, call("desk"))
-        .await
-        .unwrap();
-
+    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
+    let (reply, _) = (machine.clone())
+        .answer_from_hub(daemon, call, calls.clone())
+        .await;
     assert!(matches!(reply, Reply::Delivered), "{reply:?}");
-    let joined = machine.store.read(membership::load).await.unwrap().unwrap();
-    assert_eq!(joined.membership.name, "desk");
+}
+
+async fn own_name(machine: &Hub) -> String {
+    let joined = machine.store.read(membership::load).await.unwrap();
+    joined.unwrap().membership.name
+}
+
+#[tokio::test]
+async fn a_joined_machine_keeps_the_newest_name_its_link_brings() {
+    let (_root, machine, link) = joined_machine().await;
+
+    told(&machine, &link.opener, "desk", 2).await;
+    assert_eq!(own_name(&machine).await, "desk");
+    // An older call that finishes late changes nothing.
+    told(&machine, &link.opener, "laptop", 1).await;
+    assert_eq!(own_name(&machine).await, "desk");
+}
+
+#[tokio::test]
+async fn a_joined_machine_ignores_a_name_from_a_link_another_replaced() {
+    let (_root, machine, old) = joined_machine().await;
+    // A reconnect: the welcome of the new link gave the newest name.
+    let new = linked();
+    machine.member.set(Some(new.opener.clone()), None);
+
+    told(&machine, &old.opener, "desk", 9).await;
+    assert_eq!(own_name(&machine).await, "laptop");
+    told(&machine, &new.opener, "studio", 1).await;
+    assert_eq!(own_name(&machine).await, "studio");
 }
 
 #[tokio::test]
@@ -220,7 +250,7 @@ async fn a_machine_renamed_while_it_connects_hears_its_name_once_served() {
     hub.clone().tell_name_since_welcome(current).await;
 
     let heard = heard.lock().unwrap();
-    let [Call::Named { member, name }] = heard.as_slice() else {
+    let [Call::Named { member, name, .. }] = heard.as_slice() else {
         panic!("expected one name, not {heard:?}");
     };
     assert_eq!((member, name.as_str()), (&welcomed.id, "desk"));

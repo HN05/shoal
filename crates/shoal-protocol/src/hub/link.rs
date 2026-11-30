@@ -312,8 +312,14 @@ pub enum Call {
     /// with [`Reply::Renamed`].
     Rename { member: String, name: String },
     /// The hub's call to the machine it renamed, as `member`, to `name`.
+    /// `revision` grows with each name the hub sends, so the machine keeps
+    /// the newest its link brought, however late an older call finishes.
     /// Answered with [`Reply::Delivered`].
-    Named { member: MemberId, name: String },
+    Named {
+        member: MemberId,
+        name: String,
+        revision: u64,
+    },
     /// Revoke the caller's own credential. Answered with [`Reply::Left`].
     Leave,
     /// Install the latest release on the hub. Answered with

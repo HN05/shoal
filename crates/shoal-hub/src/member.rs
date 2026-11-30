@@ -63,6 +63,9 @@ pub(super) struct Link {
     /// Whether the daemon restarts on a replaced binary, as a managed one
     /// does.
     restarts_on_update: std::sync::atomic::AtomicBool,
+    /// The newest name the hub told this machine on its link. Held while
+    /// the machine writes a name, from a welcome or a rename.
+    pub(crate) names: tokio::sync::Mutex<crate::renaming::Told>,
     /// Whether the machine sleeps, from its announcement until it fully
     /// wakes, while the link stays closed.
     asleep: std::sync::atomic::AtomicBool,
@@ -320,6 +323,9 @@ impl Hub {
             name,
             ..
         } = welcomed;
+        // A rename a call of the link before told this machine never lands
+        // after its welcome's name.
+        let _names = self.member.names.lock().await;
         (self.store)
             .write(move |tx| membership::welcomed(tx, &member, number, &name))
             .await?;

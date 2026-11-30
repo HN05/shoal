@@ -102,6 +102,8 @@ pub struct Hub {
     /// the machine answers, so a machine applies its names in the order
     /// the hub recorded them.
     renames: tokio::sync::Mutex<()>,
+    /// As the hub: the revision of the last name it told a machine.
+    name_revisions: std::sync::atomic::AtomicU64,
     /// As the hub: when it last alerted the user to each refused member.
     refusal_alerts: accept::RefusalAlerts,
     /// As the hub: where its listener is bound, or why it is not.
@@ -183,6 +185,7 @@ impl Hub {
             links: Default::default(),
             admissions: Default::default(),
             renames: Default::default(),
+            name_revisions: Default::default(),
             refusal_alerts: Default::default(),
             listener: Default::default(),
             member: Default::default(),

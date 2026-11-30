@@ -223,10 +223,6 @@ impl Hub {
                 self.member.told(availability);
                 Ok(Reply::Delivered)
             }
-            Call::Named { member, name } => {
-                self.take_name(member, name).await?;
-                Ok(Reply::Delivered)
-            }
             Call::Retire { spaces } => Ok(Reply::Retired(self.retire(daemon, spaces).await)),
             Call::RunValue {
                 requester,
@@ -279,6 +275,18 @@ impl Hub {
             }
             Call::Shared { copies } => {
                 (self.take_sent(&daemon, false, copies).await).map(|()| Reply::Delivered)
+            }
+            Call::Named {
+                member,
+                name,
+                revision,
+            } => {
+                let told = super::renaming::Named {
+                    member,
+                    name,
+                    revision,
+                };
+                (self.take_name(&calls, told).await).map(|()| Reply::Delivered)
             }
             call => self.answer_hub_call(&*daemon, call).await,
         };
