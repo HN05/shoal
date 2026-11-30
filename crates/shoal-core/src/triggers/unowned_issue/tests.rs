@@ -104,9 +104,11 @@ fn a_global_trigger_needs_the_repository_whose_issues_it_matches() {
     let paths = Paths::for_test("/home/test");
     let trigger = "[triggers.fix]\non = 'unowned_issue'\nlabel = 'main-broken'\n";
     let refused = |text: &str| format!("{:#}", Config::parse(text, &paths).unwrap_err());
-    assert!(refused(trigger).contains("needs repository"));
+    let refusal = refused(trigger);
+    assert!(refusal.contains("needs repository"), "{refusal}");
     let templated = format!("{trigger}repository = '{{{{ issue.url }}}}'\n");
-    assert!(refused(&templated).contains("needs repository"));
+    let refusal = refused(&templated);
+    assert!(refusal.contains("needs repository"), "{refusal}");
 
     let config = Config::parse(&format!("{trigger}repository = 'shoal'\n"), &paths).unwrap();
     let launch = &config.triggers()["fix"].launch;

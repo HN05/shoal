@@ -132,7 +132,11 @@ async fn conflicting_workspaces_each_hear_once_of_the_other_and_the_paths() {
         younger.number, younger.name
     );
     assert!(to_older[0].contains(&named), "{}", to_older[0]);
-    assert!(to_older[0].contains("its agent stacks it on this workspace"));
+    assert!(
+        to_older[0].contains("its agent stacks it on this workspace"),
+        "{}",
+        to_older[0]
+    );
     let stack = format!("`shoal branch base set {}`", older.number);
     assert!(to_younger[0].contains(&stack), "{}", to_younger[0]);
 
