@@ -652,6 +652,9 @@ fn clean_simulator_requires_reason_minimizes_erasure_and_keeps_audit_after_remov
     );
     let clean: Value = serde_json::from_slice(&clean.stdout).unwrap();
     assert_eq!(clean["udid"], second["udid"]);
+    assert_eq!(clean["installed_apps"], 0, "{clean:#}");
+    let leases = fixture.ok(&["leases", "sim", "--space", &fixture.id("third")]);
+    assert_eq!(leases["simulators"][0]["installed_apps"], 0, "{leases:#}");
     let history = fixture.ok(&["history", "sim", "--all"]);
     assert_eq!(history.as_array().unwrap().len(), 1);
     assert_eq!(history[0]["apps_removed"], 1);

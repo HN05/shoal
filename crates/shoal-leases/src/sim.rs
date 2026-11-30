@@ -688,7 +688,8 @@ impl Leases {
         if needs_reset {
             self.shutdown_sim(sim).await?;
             simctl::erase(&udid).await?;
-            sim.installed_apps = Some(0);
+            let erased = |sim: &mut Simulator| sim.installed_apps = Some(0);
+            self.record_boot(sim, erased).await?;
             if let Some(audit) = audit.as_mut() {
                 audit.erase_completed = true;
                 self.record_clean_progress(audit).await?;
