@@ -12,6 +12,7 @@ pub mod hook_reports;
 pub mod hooks;
 mod installed;
 mod proxy;
+pub mod refused_calls;
 pub mod trust;
 
 use shoal_refs::BranchName;
@@ -214,6 +215,13 @@ pub trait Integration: Sync {
         &self,
         _event: &serde_json::Value,
     ) -> Option<shoal_protocol::changes::ToolChange> {
+        None
+    }
+
+    /// What `event`, from its hook after its permission check refuses a
+    /// call or after a batch of calls, says about refused calls; `None` for
+    /// an agent without such hooks or another event.
+    fn refusal_event(&self, _event: &serde_json::Value) -> Option<refused_calls::RefusalEvent> {
         None
     }
 
