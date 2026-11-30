@@ -112,8 +112,8 @@ impl Spaces {
         let mut record = self.held_move(selector).await?;
         // After a read of it that broke off ends here.
         let lock = MoveLock::take(&self.paths, &record.space).await?;
+        self.record_unread_move(&record.space).await?;
         record.phase = MovePhase::Packing;
-        self.advance_move(&record).await?;
         lock.release();
         let space = record.space.clone();
         let spec = OperationSpec::FinishMove {

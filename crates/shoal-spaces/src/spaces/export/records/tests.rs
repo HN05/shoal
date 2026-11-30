@@ -6,15 +6,101 @@ use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 use std::path::Path;
 
+/// A move of the chat `chat` over SSH, recorded in `phase`.
+fn recorded(tx: &Write<'_>, phase: MovePhase) -> Result<MoveRecord> {
+    seeds::chat(
+        tx,
+        &test_support::chat("chat", None, "chat", Path::new("/root")),
+    )?;
+    let record = MoveRecord {
+        phase,
+        ..ssh_move()
+    };
+    insert(tx, &record)?;
+    Ok(record)
+}
+
+fn phase(tx: &Write<'_>) -> Result<Option<MovePhase>> {
+    Ok(read(tx, &"chat".into())?.map(|record| record.phase))
+}
+
 #[test]
 fn a_move_round_trips_through_its_columns_and_json() -> Result<()> {
     let mut db = shoal_store::test_support::migrated()?;
     let tx = shoal_store::test_support::write(&mut db)?;
-    seeds::chat(
-        &tx,
-        &test_support::chat("chat", None, "chat", Path::new("/root")),
+    let record = recorded(&tx, MovePhase::Packing)?;
+    let (destination, kind): (String, String) = tx.query_row(
+        "SELECT destination,destination_kind FROM space_moves",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let record = MoveRecord {
+    assert_eq!(
+        (destination.as_str(), kind.as_str()),
+        (r#"{"host":"far","resume":true}"#, "ssh")
+    );
+    assert_eq!(read(&tx, &record.space)?, Some(record));
+    Ok(())
+}
+
+#[test]
+fn packing_refuses_a_move_its_destination_took_meanwhile() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    let mut record = recorded(&tx, MovePhase::Packing)?;
+    delivered(&tx, &record.space)?;
+    record.phase = MovePhase::Delivering;
+    let error = packed(&tx, &record).unwrap_err();
+    assert!(error.to_string().contains("delivered"), "{error:#}");
+    assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
+    Ok(())
+}
+
+#[test]
+fn a_delivered_move_is_not_returned_to_packing() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    let record = recorded(&tx, MovePhase::Delivered)?;
+    let error = unread(&tx, &record.space).unwrap_err();
+    assert!(error.to_string().contains("delivered"), "{error:#}");
+    assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
+    Ok(())
+}
+
+#[test]
+fn delivering_again_accepts_a_move_already_delivered() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    let record = recorded(&tx, MovePhase::Delivered)?;
+    delivered(&tx, &record.space)?;
+    assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
+    Ok(())
+}
+
+#[test]
+fn a_whole_read_of_a_delivered_move_keeps_it_delivered() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    let record = recorded(&tx, MovePhase::Delivered)?;
+    read_whole(&tx, &record.space, UnixTime::now())?;
+    assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
+    Ok(())
+}
+
+#[test]
+fn a_move_that_ended_is_not_recorded_again() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    let record = recorded(&tx, MovePhase::Delivering)?;
+    forget(&tx, &record.space)?;
+    read_whole(&tx, &record.space, UnixTime::now())?;
+    let error = delivered(&tx, &record.space).unwrap_err();
+    assert!(error.to_string().contains("ended"), "{error:#}");
+    assert_eq!(phase(&tx)?, None);
+    Ok(())
+}
+
+fn ssh_move() -> MoveRecord {
+    MoveRecord {
         space: "chat".into(),
         destination: MoveDestination::Ssh(SshDestination {
             host: "far".into(),
@@ -27,17 +113,5 @@ fn a_move_round_trips_through_its_columns_and_json() -> Result<()> {
         phase: MovePhase::Packing,
         checkpoints: Default::default(),
         saved_before: Default::default(),
-    };
-    insert(&tx, &record)?;
-    let (destination, kind): (String, String) = tx.query_row(
-        "SELECT destination,destination_kind FROM space_moves",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    assert_eq!(
-        (destination.as_str(), kind.as_str()),
-        (r#"{"host":"far","resume":true}"#, "ssh")
-    );
-    assert_eq!(read(&tx, &record.space)?, Some(record));
-    Ok(())
+    }
 }

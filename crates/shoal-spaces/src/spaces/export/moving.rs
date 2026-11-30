@@ -79,7 +79,7 @@ impl Spaces {
             | MoveDestination::Client { .. } => MovePhase::Delivering,
             MoveDestination::Held => MovePhase::Packing,
         };
-        self.advance_move(&record).await?;
+        self.record_packed(&record).await?;
         if *destination == MoveDestination::Held {
             self.hold_for_reader(&record.space).await?;
         }
@@ -98,8 +98,8 @@ impl Spaces {
     ) -> Result<RemovalResult> {
         let space = self.space(selector).await?;
         let mut record = self.recorded_move(&space.id).await?;
+        self.record_delivered(&space.id).await?;
         record.phase = MovePhase::Delivered;
-        self.advance_move(&record).await?;
         let ended = self.end_delivered(daemon, &space, &record).await;
         self.forget_move(&record).await;
         ended
@@ -153,10 +153,25 @@ impl Spaces {
         self.store.read(records::all).await
     }
 
-    pub async fn advance_move(&self, record: &MoveRecord) -> Result<()> {
-        let advanced = record.clone();
+    async fn record_packed(&self, record: &MoveRecord) -> Result<()> {
+        let packed = record.clone();
         (self.store)
-            .write(move |tx| records::advance(tx, &advanced))
+            .write(move |tx| records::packed(tx, &packed))
+            .await
+    }
+
+    async fn record_delivered(&self, space: &SpaceId) -> Result<()> {
+        let space = space.clone();
+        (self.store)
+            .write(move |tx| records::delivered(tx, &space))
+            .await
+    }
+
+    /// Nothing of the package of the move of `space` left this machine.
+    pub async fn record_unread_move(&self, space: &SpaceId) -> Result<()> {
+        let space = space.clone();
+        (self.store)
+            .write(move |tx| records::unread(tx, &space))
             .await
     }
 

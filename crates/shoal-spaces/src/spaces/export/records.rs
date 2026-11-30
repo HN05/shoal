@@ -3,7 +3,7 @@
 use shoal_store::Write;
 use std::collections::HashSet;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::refusal::{Reason, Refusal};
@@ -11,6 +11,7 @@ use crate::time::UnixTime;
 use crate::transfer::{MovePhase, MoveRecord};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::records::Json;
+use shoal_store::transitions::Transition;
 
 mod stored;
 
@@ -18,6 +19,14 @@ use stored::{
     CarryingRecord, CheckpointsRecord, DestinationKind, DestinationRecord, SavedBeforeRecord,
     StoredDestination, UnsavedRecord,
 };
+
+shoal_store::lifecycle! {
+    /// How far a recorded move got.
+    pub(super) MoveLifecycle(MovePhase) in space_moves.phase by space_id: SpaceId {
+        Packing => Delivering, Delivered;
+        Delivering => Packing, Delivered;
+    }
+}
 
 const COLUMNS: &str =
     "space_id,destination,destination_kind,ticket,carrying,unsaved,phase,checkpoints,saved_before";
@@ -48,14 +57,44 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
     Ok(())
 }
 
-/// Records the checkpoints its package holds too.
-pub(super) fn advance(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
-    let changed = tx.execute(
-        "UPDATE space_moves SET phase=?2,checkpoints=?3 WHERE space_id=?1",
-        params![record.space, record.phase, checkpoints(record)],
+/// Record that the move of `record`'s space wrote its package, moving on
+/// from packing to `record`'s phase with the checkpoints the package holds.
+pub(super) fn packed(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
+    let from = [MovePhase::Packing];
+    let moved = MoveLifecycle::transition(tx, &record.space, &from, record.phase)?;
+    advanced(moved)?;
+    tx.execute(
+        "UPDATE space_moves SET checkpoints=?2 WHERE space_id=?1",
+        params![record.space, checkpoints(record)],
     )?;
-    anyhow::ensure!(changed == 1, "the move of this space ended meanwhile");
     Ok(())
+}
+
+/// Record that the destination of the move of `space` has its package.
+pub(super) fn delivered(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    let from = [MovePhase::Packing, MovePhase::Delivering];
+    match MoveLifecycle::transition(tx, space, &from, MovePhase::Delivered)? {
+        // A delivery that ended part way recorded it already.
+        Transition::Stale(MovePhase::Delivered) => Ok(()),
+        other => advanced(other),
+    }
+}
+
+/// Record that nothing of the package of the move of `space` left this
+/// machine, so the move ends as one that packed only.
+pub(super) fn unread(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    let from = [MovePhase::Packing, MovePhase::Delivering];
+    let moved = MoveLifecycle::transition(tx, space, &from, MovePhase::Packing)?;
+    advanced(moved)
+}
+
+/// Refuse a move that another path moved on, or that ended.
+fn advanced(transition: Transition<MovePhase>) -> Result<()> {
+    match transition {
+        Transition::Moved => Ok(()),
+        Transition::Stale(phase) => bail!("the move of this space is {phase} already"),
+        Transition::Gone => bail!("the move of this space ended meanwhile"),
+    }
 }
 
 pub fn read(db: &Connection, space: &SpaceId) -> Result<Option<MoveRecord>> {
@@ -87,12 +126,12 @@ pub(super) fn held_after(db: &Connection, now: UnixTime) -> Result<HashSet<Space
 /// Does nothing when that machine ended the space already. The move then
 /// waits for the machine until `until`.
 pub(super) fn read_whole(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
-    tx.execute(
-        "UPDATE space_moves SET phase=iif(phase='packing','delivering',phase),held_until=?2
-            WHERE space_id=?1",
-        params![space, until],
-    )?;
-    Ok(())
+    let from = [MovePhase::Packing];
+    match MoveLifecycle::transition(tx, space, &from, MovePhase::Delivering)? {
+        // An earlier read, or the end it led to, moved it on already.
+        Transition::Moved | Transition::Stale(_) => hold_until(tx, space, until),
+        Transition::Gone => Ok(()),
+    }
 }
 
 pub(super) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
