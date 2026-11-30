@@ -861,7 +861,14 @@ module spaces {
   def mayResume(s: str): bool = and {
     resumable(home(s)),
     home(s) == Ready,
-    agentOf(s) == LaunchFailed or isSaved(agentOf(s)) or isQueuedRestore(agentOf(s)),
+    or {
+      agentOf(s) == LaunchFailed,
+      isSaved(agentOf(s)),
+      isQueuedRestore(agentOf(s)),
+      // `keep_wrapper_restore` reuses a waiting wrapper's entry whatever
+      // its state, an admitted one included.
+      st.wrapperWaits.get(s) and isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
+    },
   }
 
   // Queueing a saved agent's restore (`add_stopped_restore`) says the work
@@ -871,6 +878,7 @@ module spaces {
   // asleep agent's waiting wrapper (`keep_wrapper_restore`).
   def resumedIn(s: str): Agent = match agentOf(s) {
     | Asleep(r) => RestoreQueued(sleepCarrier(r, st.wrapperWaits.get(s)))
+    | RestoreStarting(_) => agentOf(s)
     | _ => resumed(agentOf(s))
   }
 
@@ -880,7 +888,8 @@ module spaces {
       agent: setAgent(s, restore),
       recoveryRestore: st.recoveryRestore.set(s, false),
       wrapperWaits: st.wrapperWaits.set(s,
-        (isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s))) and st.wrapperWaits.get(s)),
+        (isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s))
+          or isStarting(agentOf(s)) and not(isLaunch(agentOf(s)))) and st.wrapperWaits.get(s)),
     }
   }
 
@@ -956,8 +965,8 @@ module spaces {
   // The daemon adopts a dead wrapper's restore and queues it again, so a
   // restore that was starting waits for a fresh admission (`adopt`).
   pure def adopted(a: Agent): Agent = match a {
-    | RestoreQueued(c) => if (c == ByWrapper) RestoreQueued(ByDaemon) else a
-    | RestoreStarting(c) => if (c == ByWrapper) RestoreQueued(ByDaemon) else a
+    | RestoreQueued(_) => RestoreQueued(ByDaemon)
+    | RestoreStarting(_) => RestoreQueued(ByDaemon)
     | _ => a
   }
 
@@ -1974,4 +1983,26 @@ module spaces {
       .then(daemonCrashes("m1"))
       .then(rebootEndsAWaitingWrapper("solo"))
       .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // The daemon requeues every adopted wrapper restore, whatever its sleep.
+  run adoptionRequeuesEveryWrapperRestoreTest =
+    init.then(soloRuns)
+      .then(stopsFromOutside("solo", OutsideSignal))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(daemonCrashes("m1"))
+      .then(rebootEndsAWaitingWrapper("solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+
+  // A named resume of an admitted wrapper restore reuses it, keeping its
+  // admission and wrapper, and withdraws the completion.
+  run resumeReusesAnAdmittedWrapperRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(wakes("solo"))
+      .then(admit("solo"))
+      .then(done("solo", false))
+      .then(userResumes("solo"))
+      .expect(agentOf("solo") == RestoreStarting(ByWrapper) and st.work.get("solo") == Open
+        and hasExecution("solo"))
 }
