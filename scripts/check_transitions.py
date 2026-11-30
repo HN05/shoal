@@ -128,8 +128,8 @@ def writes(sql):
             for name in names if insert.group(3) else STATE_NAMES:
                 yield f"{table}.{name.strip()}", insert.start()
         end = STATEMENT_END.search(code, insert.end())
-        upsert = UPSERT_SET.search(code, insert.end(), end.start() if end else len(code))
-        if upsert:
+        # An upsert may hold a handler for each of several conflicts.
+        for upsert in UPSERT_SET.finditer(code, insert.end(), end.start() if end else len(code)):
             for column, at in assigned(code, upsert.end()):
                 yield f"{table}.{column}", at
 

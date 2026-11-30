@@ -61,6 +61,13 @@ class CheckTransitionsTests(unittest.TestCase):
         self.assertEqual(self.found(), [("crates/jobs/src/store.rs", 1, "jobs.state"),
                                         ("crates/jobs/src/store.rs", 2, "jobs.state")])
 
+    def test_a_set_in_any_conflict_handler_of_an_upsert_is_refused(self):
+        self.write("crates/jobs/tests/rows.sql",
+                   "INSERT INTO jobs(id,seen,state) VALUES (?1,?2,?3)\n"
+                   "    ON CONFLICT(id) DO UPDATE SET seen=excluded.seen\n"
+                   "    ON CONFLICT(seen) DO UPDATE SET state=excluded.state;\n")
+        self.assertEqual(self.found(), [("crates/jobs/tests/rows.sql", 3, "jobs.state")])
+
     def test_inserts_reads_and_sets_of_other_columns_are_accepted(self):
         self.write("crates/jobs/src/store.rs",
                    'const A: &str = "INSERT INTO jobs(id,state) VALUES (?1,?2)";\n'
