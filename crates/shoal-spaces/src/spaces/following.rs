@@ -1,12 +1,13 @@
 //! Following a space's agent session: the bytes of its files where its tool
 //! keeps them, copied unread, from where the client asks and then as the
-//! tool appends them.
+//! tool appends them, and the earlier ranges of a file a client reads.
 mod reading;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{
     collections::{BTreeMap, HashMap},
+    ops::Range,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -29,7 +30,7 @@ use crate::{
     frames::{self, OperationGuard},
     refusal::{Reason, Refusal},
 };
-use reading::read_on;
+use reading::{read_on, read_range};
 
 const POLL: Duration = Duration::from_millis(500);
 
@@ -82,6 +83,25 @@ impl Spaces {
             source,
             reads: Reads::new(start),
         })
+    }
+
+    /// The bytes of `file`, a file of `session` of the space, in `range`,
+    /// at most a frame's worth.
+    pub async fn read_session_file(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        session: AgentSessionId,
+        file: PathBuf,
+        range: Range<u64>,
+    ) -> Result<SessionBytes> {
+        let source = self.session_source(daemon, selector, Some(session)).await?;
+        let path = file_path(&source, &file).await?;
+        let offset = range.start;
+        let reading = tokio::task::spawn_blocking(move || read_range(&path, range));
+        let read = reading.await.context("read a session file")?;
+        let (size, bytes) = read.with_context(|| format!("read {}", file.display()))?;
+        Ok(SessionBytes::new(file, offset, size, &bytes))
     }
 
     /// Without `session`, the space's current one. Refuses a session the
@@ -299,6 +319,20 @@ async fn send_gained(client: &mut Client<'_>, following: &mut Following) -> Resu
         send_file_gained(client, &path, file, &mut following.reads).await?;
     }
     Ok(())
+}
+
+/// Where `file` of the session is. Refuses a file the session does not
+/// have, so a read reaches no other file.
+async fn file_path(source: &SessionSource, file: &Path) -> Result<PathBuf> {
+    let found = locate(source).await?;
+    match found.filter(|found| found.files.files.iter().any(|known| known == file)) {
+        Some(found) => Ok(found.directory.join(file)),
+        None => {
+            let session = &source.session.session.session;
+            let message = format!("session {session} has no file {}", file.display());
+            Err(Refusal::new(Reason::NotFound, message).into())
+        }
+    }
 }
 
 /// None while the tool has written none.

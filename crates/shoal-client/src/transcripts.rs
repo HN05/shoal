@@ -8,6 +8,7 @@ use shoal_protocol::transcripts::{
 
 use std::{
     collections::{BTreeMap, HashMap},
+    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -63,7 +64,7 @@ pub enum Followed {
     /// directory, as its tool wrote them from `offset` on; offset 0 again
     /// for a file its tool wrote anew. Under a tail, a file's first bytes,
     /// and those after following again, may start past what came of it
-    /// before.
+    /// before: [`read_session_file`] reads what lies between.
     Bytes {
         file: PathBuf,
         offset: u64,
@@ -207,6 +208,40 @@ impl<D: Daemon> SessionFollow<D> {
         self.session = followed.clone();
         Some(followed)
     }
+}
+
+/// Bytes of a session's file and its length when they were read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileBytes {
+    pub offset: u64,
+    pub size: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// The bytes of `file`, a file of `session` of `space`, in `range`,
+/// wherever the space runs: as many as fit in a frame, and none past the
+/// file's end. An app loads a session's earlier parts this way as its user
+/// scrolls back.
+pub async fn read_session_file(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    session: AgentSessionId,
+    file: PathBuf,
+    range: Range<u64>,
+) -> Result<FileBytes> {
+    let method = SpaceMethod::ReadSessionFile {
+        space,
+        session,
+        file,
+        offset: range.start,
+        length: range.end.saturating_sub(range.start),
+    };
+    let read: shoal_protocol::transcripts::SessionBytes = request(daemon, method).await?;
+    Ok(FileBytes {
+        offset: read.offset,
+        size: read.size,
+        bytes: read.bytes()?,
+    })
 }
 
 /// Where a chunk of a session file starts, how long the file was then, and

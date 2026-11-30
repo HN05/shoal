@@ -87,6 +87,16 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
     },
+    /// Up to `length` bytes of `file`, a file of `session` of an agent of
+    /// the space, from `offset`, answered with
+    /// [`super::Body::SessionBytes`].
+    ReadSessionFile {
+        space: SpaceSelector,
+        session: shoal_ids::agent_session_ids::AgentSessionId,
+        file: std::path::PathBuf,
+        offset: u64,
+        length: u64,
+    },
     /// Attach the terminal `viewer` describes to an agent's session of the
     /// space, as `shoal attach` does on the space's machine. Answered with
     /// [`super::Body::Ok`], after which the connection carries
@@ -124,6 +134,7 @@ impl SpaceMethod {
             | Self::EnterSpace { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. } => true,
             Self::RenameSpace { .. }
             | Self::IssueScope { .. }
@@ -154,6 +165,7 @@ impl SpaceMethod {
             | Self::SpaceStatus { .. }
             | Self::EnterSpace { .. }
             | Self::SpaceSessions { .. }
+            | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. } => Lifetime::Reply,
         }
     }
@@ -162,7 +174,9 @@ impl SpaceMethod {
     /// what the caller's execution or terminal reads, stay with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::RenameSpace { .. } | Self::SpaceLog { .. } => Forwarding::Online,
+            Self::RenameSpace { .. } | Self::SpaceLog { .. } | Self::ReadSessionFile { .. } => {
+                Forwarding::Online
+            }
             Self::SpaceStatus { .. } => Forwarding::Reported,
             Self::FollowSession { .. } => Forwarding::Streamed,
             Self::AttachSession { .. } => Forwarding::Duplex,
@@ -193,6 +207,7 @@ impl SpaceMethod {
             | Self::EnterSpace { space }
             | Self::SpaceSessions { space }
             | Self::FollowSession { space, .. }
+            | Self::ReadSessionFile { space, .. }
             | Self::AttachSession { space, .. } => Some(Target::Space(space)),
             Self::SpaceLog { space, .. } => space.as_ref().map(Target::Space),
             // A location is this machine's view of where a space runs.

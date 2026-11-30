@@ -84,11 +84,20 @@ marked as a reset. Shoal tells that a file was written anew only by its getting
 shorter, never by its content. A file that is shorter than the offset in `from`
 comes the same way.
 
+`transcripts::read_session_file` reads an earlier range of a session's file:
+the bytes from an offset up to a length, as many as fit in a frame, and none
+past the file's end. An app loads older parts of a session this way as its
+user scrolls back. It names the session and the file as the follow gave them,
+and the read runs on whichever machine of the hub the space runs, as the
+follow does.
+
 A daemon restart does not end a follow, nor does a restart of the space's
 machine or the hub, which the daemon reports as `machine_unreachable`. The
 follow then follows again from where it read each file to. Under a `tail`, a
-file the follow then has to start again may skip bytes it did not read. A
-follow under a scope token ends once the token is revoked.
+file the follow then has to start again may skip bytes it did not read, and
+the app reads them with `read_session_file`. A follow and a read under a
+scope token need a scope that reaches the space, and a follow ends once its
+token is revoked.
 
 Following an agent's session and messaging it count as your
 [interaction](sleep.md#interaction) with the agent. An agent you watch and talk to from an

@@ -2,7 +2,7 @@ use std::fs;
 
 use shoal_protocol::transcripts::ReadTo;
 
-use super::{BLOCK, CHUNK, read_from, read_on, tail_start};
+use super::{BLOCK, CHUNK, read_from, read_on, read_range, tail_start};
 
 /// Where a read of `path` from `offset`, where it was read to then, starts
 /// and the bytes it gains.
@@ -130,4 +130,23 @@ fn a_tail_starts_only_a_file_the_follow_has_not_read() {
     assert_eq!(read.offset, 2);
     let whole = read_on(&path, None, None).unwrap();
     assert_eq!(whole.offset, 0);
+}
+
+#[test]
+fn a_range_read_returns_the_bytes_asked_for_up_to_the_file_s_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session.jsonl");
+    fs::write(&path, "first\nsecond\n").unwrap();
+    assert_eq!(read_range(&path, 6..12).unwrap(), (13, b"second".to_vec()));
+    assert_eq!(read_range(&path, 10..40).unwrap(), (13, b"nd\n".to_vec()));
+    assert_eq!(read_range(&path, 40..50).unwrap(), (13, Vec::new()));
+}
+
+#[test]
+fn a_range_read_returns_at_most_a_chunk() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session.jsonl");
+    fs::write(&path, vec![b'x'; CHUNK + 10]).unwrap();
+    let (_, bytes) = read_range(&path, 0..u64::MAX).unwrap();
+    assert_eq!(bytes.len(), CHUNK);
 }

@@ -5,7 +5,7 @@ use std::{fs, io::Write as _, path::PathBuf, process::Stdio};
 
 use shoal_client::{
     connection::{Connector, Daemon},
-    transcripts::{Followed, SessionFollow, follow_session},
+    transcripts::{Followed, SessionFollow, follow_session, read_session_file},
 };
 use shoal_protocol::{space_names::SpaceSelector, transcripts::FollowStart};
 
@@ -173,6 +173,49 @@ fn a_machine_follows_a_session_on_a_third_machine_as_its_tool_writes_it() {
         let second = second_turn(&session);
         bytes_until(&mut follow, &mut followed, second).await;
         assert_eq!(followed, [first_turn(), second.to_vec()].concat());
+    });
+}
+
+#[test]
+fn a_machine_follows_a_session_on_a_third_machine_from_its_end_and_reads_what_came_before() {
+    let hub = machine(true, "app");
+    let session = laptop_session(&hub);
+    let second = second_turn(&session);
+    let desk = machine(false, "app");
+    join(&desk, &hub, "desk");
+    listed(&desk, &session.space, &session.laptop_id);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        // The last line and the newline before it, which starts no line.
+        let start = FollowStart {
+            tail: Some(second.len() as u64 + 1),
+            ..FollowStart::default()
+        };
+        let mut follow = follow_session(app(&desk), selected(&session), None, start)
+            .await
+            .unwrap();
+        followed_session(&mut follow).await;
+        let next = follow.next().await.unwrap();
+        let Followed::Bytes {
+            file,
+            offset,
+            bytes,
+        } = next
+        else {
+            panic!("expected the transcript's end, got {next:?}");
+        };
+        assert_eq!(
+            (offset, bytes.as_slice()),
+            (first_turn().len() as u64, second)
+        );
+        let (desk, space) = (app(&desk), selected(&session));
+        let earlier = read_session_file(&desk, space, "followed".into(), file, 0..10)
+            .await
+            .unwrap();
+        assert_eq!(
+            (earlier.offset, earlier.bytes.as_slice()),
+            (0, &first_turn()[..10])
+        );
     });
 }
 

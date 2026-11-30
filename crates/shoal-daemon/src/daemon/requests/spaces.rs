@@ -135,6 +135,19 @@ pub(super) async fn handle(
                 },
             ));
         }
+        SpaceMethod::ReadSessionFile {
+            space,
+            session,
+            file,
+            offset,
+            length,
+        } => {
+            let range = offset..offset.saturating_add(length);
+            let read = manager
+                .spaces
+                .read_session_file(&**manager, &space, session, file, range);
+            Body::SessionBytes(read.await?)
+        }
         SpaceMethod::AttachSession { space, viewer } => {
             let terminal = manager.open_viewer_terminal(&space, &viewer).await?;
             let manager = manager.clone();
@@ -157,6 +170,7 @@ impl Checked for SpaceMethod {
             | Self::SpaceStatus { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
+            | Self::ReadSessionFile { .. }
             | Self::SpaceLog { .. } => Some(TargetCheck::Space),
             Self::AttachSession { .. } => Some(TargetCheck::SessionSpace),
             Self::EnterSpace { .. } => Some(TargetCheck::DirectorySpace),
@@ -194,7 +208,8 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::SpaceStatus { space }
             | SpaceMethod::EnterSpace { space }
             | SpaceMethod::SpaceSessions { space }
-            | SpaceMethod::FollowSession { space, .. } => Some(space),
+            | SpaceMethod::FollowSession { space, .. }
+            | SpaceMethod::ReadSessionFile { space, .. } => Some(space),
             // A token for a space its scope reaches acts for no more than
             // the caller's own.
             SpaceMethod::IssueScope { space }

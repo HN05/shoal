@@ -3,6 +3,7 @@
 use std::{
     fs::File,
     io::{Read as _, Seek as _, SeekFrom},
+    ops::Range,
     path::Path,
 };
 
@@ -110,6 +111,17 @@ fn last_newline(file: &mut File, end: u64) -> std::io::Result<Option<u64>> {
         end = start;
     }
     Ok(None)
+}
+
+/// The bytes of `path` in `range`, at most [`CHUNK`] of them, and the
+/// file's length.
+pub fn read_range(path: &Path, range: Range<u64>) -> std::io::Result<(u64, Vec<u8>)> {
+    let mut file = File::open(path)?;
+    let size = file.metadata()?.len();
+    let length = (range.end.saturating_sub(range.start)).min(CHUNK as u64);
+    let mut bytes = Vec::new();
+    read_block(&mut file, range.start, length, &mut bytes)?;
+    Ok((size, bytes))
 }
 
 /// Up to `length` bytes from `at` into `block`; fewer where the file now
