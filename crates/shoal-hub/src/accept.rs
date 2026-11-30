@@ -425,6 +425,7 @@ impl Hub {
         log!("hub: {} {} connected", member.kind, member.name);
         let calls = Calls::new(channel.sender(), format!("{} {}", member.kind, member.name));
         registration.serve_calls(calls.clone());
+        tokio::spawn((self.clone()).tell_name_since_welcome(member.clone()));
         tokio::spawn((self.clone()).keep_delivering(
             daemon.clone(),
             member.id.clone(),

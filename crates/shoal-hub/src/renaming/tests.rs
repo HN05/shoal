@@ -191,3 +191,32 @@ async fn a_joined_machine_keeps_the_name_the_hub_tells_it() {
     let joined = machine.store.read(membership::load).await.unwrap().unwrap();
     assert_eq!(joined.membership.name, "desk");
 }
+
+#[tokio::test]
+async fn a_machine_renamed_while_it_connects_hears_its_name_once_served() {
+    let (_root, hub) = hub().await;
+    let welcomed = named(&hub, "laptop").await;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let link = answering({
+        let heard = heard.clone();
+        move |call| {
+            heard.lock().unwrap().push(call);
+            Reply::Delivered
+        }
+    });
+    // Renamed after its welcome, before its link served the hub's calls.
+    hub.rename_member("laptop", "desk").await.unwrap();
+    let registration = hub.links.register(&welcomed.id, "laptop").unwrap();
+    registration.serve_calls(link.opener.clone());
+
+    hub.clone().tell_name_since_welcome(welcomed.clone()).await;
+    let mut current = welcomed.clone();
+    current.name = "desk".into();
+    hub.clone().tell_name_since_welcome(current).await;
+
+    let heard = heard.lock().unwrap();
+    let [Call::Named { member, name }] = heard.as_slice() else {
+        panic!("expected one name, not {heard:?}");
+    };
+    assert_eq!((member, name.as_str()), (&welcomed.id, "desk"));
+}

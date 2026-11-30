@@ -1,5 +1,7 @@
 //! Renaming a member of the hub, and a joined machine's copy of its own
 //! name.
+use std::sync::Arc;
+
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
 use shoal_ids::member_ids::{MemberId, MemberNumber};
@@ -85,6 +87,25 @@ impl Hub {
             Ok(Reply::Delivered) => {}
             Ok(reply) => log!("hub: {} answered its new name with {reply:?}", member.id),
             Err(error) => log!("hub: could not tell {} its new name: {error:#}", member.id),
+        }
+    }
+
+    /// As the hub: tell the machine `welcomed`, whose link now serves the
+    /// hub's calls, the name it has when a rename changed it after its
+    /// welcome. A rename either finds those calls or wrote before this reads.
+    pub(super) async fn tell_name_since_welcome(self: Arc<Self>, welcomed: Member) {
+        let own = match self.hub_identity().await {
+            Ok(identity) => identity.public.clone(),
+            Err(error) => return log!("hub: could not read the hub's key: {error:#}"),
+        };
+        let id = welcomed.id.clone();
+        let recorded = self.store.read(move |tx| members::find(tx, &id, &own));
+        match recorded.await {
+            Ok(Some(recorded)) if recorded.member.name != welcomed.name => {
+                self.tell_renamed(&recorded.member).await
+            }
+            Ok(_) => {}
+            Err(error) => log!("hub: could not read {}'s name: {error:#}", welcomed.id),
         }
     }
 
