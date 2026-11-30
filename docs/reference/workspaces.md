@@ -555,8 +555,10 @@ workspace and its child workspaces.
 `shoal branch rename [WORKSPACE] BRANCH` renames the branch a ready workspace
 has checked out. The workspace keeps its name, worktree path, `{workspace}`,
 and the resources and settings it owns. Its uncommitted files stay. Git keeps
-the branch's upstream and reflog. Remotes and the head branches of open PRs
-stay as they are, as do PR watches and acknowledgements.
+the branch's upstream and reflog. A remote's push refspec that maps the branch,
+as one that [pushes to a fork PR's head](#push-to-a-fork-prs-head) does, maps
+the new name. Remotes and the head branches of open PRs stay as they are, as do
+PR watches and acknowledgements.
 
 The new branch must be free locally and in every other workspace of the
 repository; the rename picks no suffix. It refuses the default branch, a

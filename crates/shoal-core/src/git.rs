@@ -41,7 +41,7 @@ pub use remotes::{
     PushTarget, configured_remote_url, push_remote, push_target, remote_names, remote_push_urls,
     remote_url,
 };
-pub(crate) use remotes::{RemoteUrls, remote_urls, upstream};
+pub(crate) use remotes::{RemoteUrls, push_refspecs_of, remote_urls, upstream};
 pub mod remote_deletion;
 pub mod repo;
 pub mod revert;

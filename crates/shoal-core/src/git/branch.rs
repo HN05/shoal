@@ -202,8 +202,23 @@ pub async fn create_at_head(worktree: &Path, name: &BranchName) -> Result<String
     .await
 }
 
+/// Git moves the branch's own settings; the push refspecs that map it, as
+/// one that pushes to a fork PR's head does, move too. Each new refspec is
+/// added before the rename and each old one removed after, so the branch
+/// pushes where it did whenever the rename stops.
 pub async fn rename(repo: &Path, from: &BranchName, to: &BranchName) -> Result<String> {
-    git::run_isolated(repo, &["branch", "-m", "--", from.as_str(), to.as_str()]).await
+    let mapping = git::push_refspecs_of(repo, from).await?;
+    for (key, refspec) in &mapping {
+        let moved = refspec.replacen(&git::local_ref(from), &git::local_ref(to), 1);
+        git::run_isolated(repo, &["config", "--add", key, &moved]).await?;
+    }
+    let rename = ["branch", "-m", "--", from.as_str(), to.as_str()];
+    let renamed = git::run_isolated(repo, &rename).await?;
+    for (key, refspec) in &mapping {
+        let args = ["config", "--fixed-value", "--unset", key, refspec];
+        git::run_isolated(repo, &args).await?;
+    }
+    Ok(renamed)
 }
 
 /// Fast-forward a checkout without recursive submodule updates.

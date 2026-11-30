@@ -282,6 +282,31 @@ pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget>
     })
 }
 
+/// Each remote's push refspec whose source is the local `branch` exactly,
+/// as its key and value.
+pub(crate) async fn push_refspecs_of(
+    repo: &Path,
+    branch: &BranchName,
+) -> Result<Vec<(String, String)>> {
+    let mut command = super::command(repo);
+    command.args(["config", "--null", "--get-regexp", r"^remote\..*\.push$"]);
+    let listed = super::output_unless(command, UNSET)
+        .await?
+        .unwrap_or_default();
+    let source = super::local_ref(branch);
+    Ok((listed.split('\0'))
+        .filter_map(|entry| entry.split_once('\n'))
+        .filter(|(_, refspec)| {
+            refspec
+                .trim_start_matches('+')
+                .split_once(':')
+                .map(|(from, _)| from)
+                == Some(&source)
+        })
+        .map(|(key, refspec)| (key.to_owned(), refspec.to_owned()))
+        .collect())
+}
+
 /// Git's exit status for a key `git config --get-all` finds unset.
 const UNSET: i32 = 1;
 

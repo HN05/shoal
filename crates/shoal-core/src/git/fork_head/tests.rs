@@ -67,3 +67,21 @@ async fn a_remote_of_the_name_that_fetches_elsewhere_is_refused() -> Result<()> 
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_renamed_branch_still_pushes_to_the_fork_head() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let branch = "pr-7".into();
+    track_fork_head(&repo, &branch, &head).await?;
+    git::branch::create_at_head(&repo, &branch).await?;
+    git::branch::rename(&repo, &branch, &"fix-7".into()).await?;
+    let target = git::push_target(&repo, &"fix-7".into()).await?;
+    assert_eq!(
+        (target.remote.as_str(), target.branch.as_str()),
+        ("pr-7", "main")
+    );
+    let refspecs = git(&repo, &["config", "--get-all", "remote.pr-7.push"]);
+    assert_eq!(refspecs.trim(), "refs/heads/fix-7:refs/heads/main");
+    Ok(())
+}
