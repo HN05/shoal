@@ -104,11 +104,14 @@ impl Hub {
     }
 
     /// The ID and name of this machine as its hub knows it: the hub's own,
-    /// or the one it joined as.
+    /// under the name a rename may have given it, or the one it joined as.
     async fn own_identity(&self, daemon: &dyn Daemon) -> Result<(MemberId, String)> {
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            return Ok((own, crate::process::machine::hostname()));
+            let id = own.clone();
+            let name = self.store.read(move |tx| members::name(tx, &id)).await?;
+            let name = name.ok_or_else(|| anyhow!("the hub's own machine is not recorded"))?;
+            return Ok((own, name));
         }
         let joined = self.store.read(crate::membership::load).await?;
         let joined = joined.ok_or_else(|| anyhow!("this machine is joined to no hub"))?;

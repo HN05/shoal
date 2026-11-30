@@ -232,3 +232,38 @@ impl Remote for Desk {
         Box::pin(async { Ok("sk-desk".into()) })
     }
 }
+
+#[tokio::test]
+async fn the_hub_runs_a_command_on_it_only_by_its_current_name() {
+    let (_root, hub, _, _) = hub().await;
+    let own = hub.own_member().await.unwrap();
+    hub.rename_member(own.as_str(), "studio").await.unwrap();
+    hub.rename_member("laptop", &crate::process::machine::hostname())
+        .await
+        .unwrap();
+    let daemon = StandIn::default();
+    let fetch = |machine: String| {
+        let hub = hub.clone();
+        let daemon = &daemon;
+        async move {
+            let command = ["printf".to_owned(), "sk-hub".to_owned()];
+            let asked = Asked {
+                machine: &machine,
+                setting: "machine.proxies.gateway.key",
+                command: &command,
+            };
+            hub.fetch_value(daemon, asked).await
+        }
+    };
+
+    let Ok(value) = fetch("studio".into()).await else {
+        panic!("the hub did not run the command under its new name");
+    };
+    assert_eq!(value, "sk-hub");
+    // Its host name now names the laptop, which is offline.
+    match fetch(crate::process::machine::hostname()).await {
+        Err(Unanswered::Unreachable(_)) => {}
+        Ok(value) => panic!("the hub ran the command under its old name: {value}"),
+        Err(Unanswered::Failed(error)) => panic!("{error:#}"),
+    }
+}
