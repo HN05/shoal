@@ -14,6 +14,7 @@ use crate::{
     settings::Settings,
     writes::Writes,
 };
+pub(crate) use composing::start_of;
 pub(crate) use ui::{Draft, Selection, Ui};
 
 /// How a client runs the core.

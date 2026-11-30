@@ -1,0 +1,125 @@
+//! What waits for the user in a space: its approval requests the user
+//! decides, and the questions its threads ask the user.
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{
+    alerts::Sender, approvals::ApprovalRequest, item_numbers::ItemNumber, threads::Thread,
+};
+
+use super::super::{
+    Action, Role,
+    status::{asks_user, user_decides},
+};
+use crate::{Model, Msg};
+
+#[derive(Debug, Clone)]
+pub enum Request {
+    Approval(ApprovalCard),
+    Question(QuestionCard),
+}
+
+#[derive(Debug, Clone)]
+pub struct ApprovalCard {
+    /// Such as `3.2`.
+    pub number: String,
+    pub title: String,
+    /// Why the space asks.
+    pub reason: String,
+    /// The decision the daemon has yet to confirm: approve or deny.
+    pub deciding: Option<bool>,
+    /// Approve and deny, while no decision is pending.
+    pub actions: Vec<Action>,
+}
+
+#[derive(Debug, Clone)]
+pub struct QuestionCard {
+    pub thread: ItemNumber,
+    /// Such as `3.1`.
+    pub number: String,
+    pub title: String,
+    /// The space's latest post.
+    pub prompt: String,
+    /// The answer the user is writing.
+    pub answer: String,
+    /// The answers the daemon has yet to confirm.
+    pub sending: Vec<String>,
+    /// Sends the answer; none while it is empty.
+    pub submit: Option<Action>,
+}
+
+/// The requests of `space` that wait for the user, approvals first, each
+/// oldest first.
+pub(crate) fn requests(model: &Model, space: &SpaceId) -> Vec<Request> {
+    let mut approvals: Vec<_> = (model.replica.approvals())
+        .filter(|request| user_decides(request, space))
+        .collect();
+    approvals.sort_by_key(|request| request.created_at);
+    let mut questions: Vec<_> = (model.replica.threads())
+        .filter(|thread| asks_user(thread, space))
+        .collect();
+    questions.sort_by_key(|thread| thread.created_at);
+    let approvals = approvals
+        .into_iter()
+        .map(|request| Request::Approval(approval(model, request)));
+    let questions = questions
+        .into_iter()
+        .map(|thread| Request::Question(question(model, thread)));
+    approvals.chain(questions).collect()
+}
+
+fn approval(model: &Model, request: &ApprovalRequest) -> ApprovalCard {
+    let deciding = model.writes.decision_on(request.number);
+    let actions = match deciding {
+        Some(_) => Vec::new(),
+        None => vec![
+            Action::with_role(
+                "Approve",
+                Msg::Decide {
+                    approval: request.number,
+                    approve: true,
+                },
+                Role::Primary,
+            ),
+            Action::with_role(
+                "Deny",
+                Msg::Decide {
+                    approval: request.number,
+                    approve: false,
+                },
+                Role::Destructive,
+            ),
+        ],
+    };
+    ApprovalCard {
+        number: request.number.to_string(),
+        title: request.name.clone(),
+        reason: request.reason.clone(),
+        deciding,
+        actions,
+    }
+}
+
+fn question(model: &Model, thread: &Thread) -> QuestionCard {
+    let prompt = (thread.posts.iter().rev())
+        .find(|post| post.sender != Sender::User)
+        .map(|post| post.post.text.clone())
+        .unwrap_or_else(|| thread.name.clone());
+    let answer = model
+        .ui
+        .answers
+        .get(&thread.number)
+        .cloned()
+        .unwrap_or_default();
+    let submit = (!answer.trim().is_empty())
+        .then(|| Action::with_role("Answer", Msg::SubmitAnswer(thread.number), Role::Primary));
+    QuestionCard {
+        thread: thread.number,
+        number: thread.number.to_string(),
+        title: thread.name.clone(),
+        prompt,
+        answer,
+        sending: (model.writes.answers_in(thread.number))
+            .map(|(_, text)| text.to_owned())
+            .collect(),
+        submit,
+    }
+}

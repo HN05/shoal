@@ -84,7 +84,7 @@ impl Model {
 
 /// The start `draft` asks for, once it has a task, and a branch for a
 /// workspace.
-fn start_of(draft: &Draft) -> Option<Start> {
+pub(crate) fn start_of(draft: &Draft) -> Option<Start> {
     let task = draft.task.trim();
     let branch = draft.branch.trim();
     let branch = match draft.environment {

@@ -4,10 +4,11 @@
 //! back.
 pub mod sidebar;
 pub mod status;
+pub mod thread;
 
 use shoal_protocol::time::UnixTime;
 
-use crate::{Model, Msg, replica::Stale, time::ago_phrase};
+use crate::{Model, Msg, model::Selection, replica::Stale, time::ago_phrase};
 
 /// Something the user can do, with the message that does it.
 #[derive(Debug, Clone)]
@@ -45,7 +46,17 @@ impl Action {
 #[derive(Debug, Clone)]
 pub struct Screen {
     pub sidebar: sidebar::Sidebar,
+    pub main: Main,
     pub notices: Vec<NoticeView>,
+}
+
+/// What the middle of the screen shows.
+#[derive(Debug, Clone)]
+pub enum Main {
+    /// Nothing is selected.
+    Empty,
+    Thread(Box<thread::ThreadView>),
+    Draft(Box<thread::DraftView>),
 }
 
 #[derive(Debug, Clone)]
@@ -59,8 +70,22 @@ impl Model {
     pub fn screen(&self) -> Screen {
         Screen {
             sidebar: sidebar::sidebar(self),
+            main: main(self),
             notices: notices(self),
         }
+    }
+}
+
+fn main(model: &Model) -> Main {
+    match &model.ui.selection {
+        Selection::None => Main::Empty,
+        Selection::Space(space) => thread::thread(model, space)
+            .map(|view| Main::Thread(Box::new(view)))
+            .unwrap_or(Main::Empty),
+        Selection::Draft(draft) => Main::Draft(Box::new(thread::draft(model, draft))),
+        Selection::Starting(id) => thread::starting(model, *id)
+            .map(|view| Main::Draft(Box::new(view)))
+            .unwrap_or(Main::Empty),
     }
 }
 

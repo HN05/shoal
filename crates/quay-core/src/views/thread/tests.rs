@@ -1,0 +1,184 @@
+use serde_json::json;
+use shoal_protocol::{model::SpaceKind, progress::Progress, subscriptions::records::Record};
+
+use super::{Author, PlanStep, Request, StepState, ThreadView, plan};
+use crate::{
+    Msg,
+    fixtures::{NOW, REPOSITORY, approval, message, model_with, post, space, thread, workspace},
+    model::Model,
+    views::Main,
+};
+
+fn thread_view(model: &Model) -> ThreadView {
+    match model.screen().main {
+        Main::Thread(view) => *view,
+        main => panic!("expected a thread: {main:?}"),
+    }
+}
+
+fn selected(records: Vec<Record>) -> Model {
+    let mut model = model_with(records);
+    model.update(Msg::SelectSpace("w1".into()));
+    model
+}
+
+#[test]
+fn the_timeline_orders_what_was_said_with_pending_writes_last() {
+    let target = workspace("w1", 1, "fix", 0);
+    let asked = thread("w1", 1, 1, true, vec![post(1, "space", "Which?", NOW - 50)]);
+    let mut model = selected(vec![
+        space(target.clone()),
+        Record::Thread(Box::new(asked)),
+        Record::Alert(message(7, &target, "Start", NOW - 100)),
+    ]);
+    model.update(Msg::EditComposer("Later".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let timeline = thread_view(&model).timeline;
+    let said: Vec<_> = (timeline.iter())
+        .map(|item| (item.author.clone(), item.text.as_str(), item.pending))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (Author::User, "Start", false),
+            (Author::Space("cache".to_owned()), "Which?", false),
+            (Author::User, "Later", true),
+        ]
+    );
+    assert_eq!(timeline[1].context.as_deref(), Some("1.1 Which layout?"));
+}
+
+#[test]
+fn an_approval_offers_its_decisions_until_one_is_pending() {
+    let mut model = selected(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Approval(Box::new(approval("w1", 1, 2))),
+    ]);
+    let [Request::Approval(card)] = &thread_view(&model).requests[..] else {
+        panic!("expected one approval");
+    };
+    let labels: Vec<_> = card
+        .actions
+        .iter()
+        .map(|action| action.label.as_str())
+        .collect();
+    assert_eq!(labels, ["Approve", "Deny"]);
+    model.update(card.actions[1].msg.clone());
+    let [Request::Approval(card)] = &thread_view(&model).requests[..] else {
+        panic!("expected one approval");
+    };
+    assert_eq!(card.deciding, Some(false));
+    assert!(card.actions.is_empty());
+}
+
+#[test]
+fn a_question_shows_the_spaces_latest_post_and_the_answer_being_written() {
+    let asked = thread(
+        "w1",
+        1,
+        1,
+        true,
+        vec![
+            post(1, "space", "First?", 0),
+            post(2, "user", "Hm", 1),
+            post(3, "space", "Second?", 2),
+        ],
+    );
+    let mut model = selected(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Thread(Box::new(asked)),
+    ]);
+    let thread_number = "1.1".parse().unwrap();
+    model.update(Msg::EditAnswer {
+        thread: thread_number,
+        text: "Yes".to_owned(),
+    });
+    let [Request::Question(card)] = &thread_view(&model).requests[..] else {
+        panic!("expected one question");
+    };
+    assert_eq!(
+        (card.prompt.as_str(), card.answer.as_str()),
+        ("Second?", "Yes")
+    );
+    model.update(card.submit.clone().unwrap().msg);
+    let [Request::Question(card)] = &thread_view(&model).requests[..] else {
+        panic!("expected one question");
+    };
+    assert_eq!(card.sending, ["Yes"]);
+    assert!(card.submit.is_none());
+}
+
+#[test]
+fn the_composer_sends_only_text() {
+    let mut model = selected(vec![space(workspace("w1", 1, "fix", 0))]);
+    assert!(thread_view(&model).composer.send.is_none());
+    model.update(Msg::EditComposer("Go".to_owned()));
+    assert!(thread_view(&model).composer.send.is_some());
+}
+
+#[test]
+fn a_draft_asks_for_a_branch_only_for_a_workspace() {
+    let mut model = model_with(Vec::new());
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditComposer("Fix it".to_owned()));
+    let draft = |model: &Model| match model.screen().main {
+        Main::Draft(view) => *view,
+        main => panic!("expected a draft: {main:?}"),
+    };
+    let workspace = draft(&model);
+    assert!(workspace.takes_branch && workspace.composer.send.is_none());
+    assert!(workspace.composer.hint.is_some());
+    model.update(Msg::SetEnvironment(SpaceKind::Chat));
+    let chat = draft(&model);
+    assert!(!chat.takes_branch && chat.composer.send.is_some());
+    model.update(Msg::SubmitComposer);
+    let starting = draft(&model);
+    assert!(starting.starting && starting.environments.is_empty());
+}
+
+#[test]
+fn a_plan_card_marks_each_step() {
+    let progress: Progress = serde_json::from_value(json!({
+        "status": "Testing",
+        "steps": [
+            {"name": "Read", "done": true},
+            {"name": "Write", "done": false},
+            {"name": "Ship", "done": false, "blockers": [
+                {"kind": "issue", "target": "https://x/1", "name": "#1", "reason": "CI is down"},
+            ]},
+            {"name": "Rest", "done": false},
+        ],
+        "current": 1,
+        "updated_at": 0,
+    }))
+    .unwrap();
+    let card = plan::card(&progress).unwrap();
+    assert_eq!(card.summary, "1 of 4 done");
+    let states: Vec<_> = card.steps.iter().map(|step| step.state).collect();
+    assert_eq!(
+        states,
+        [
+            StepState::Done,
+            StepState::Current,
+            StepState::Blocked,
+            StepState::Pending
+        ]
+    );
+    assert_eq!(
+        card.steps[2],
+        PlanStep {
+            name: "Ship".to_owned(),
+            state: StepState::Blocked,
+            blockers: vec!["#1: CI is down".to_owned()],
+        }
+    );
+}
+
+#[test]
+fn progress_without_steps_shows_no_plan() {
+    let progress: Progress = serde_json::from_value(
+        json!({"status": "Reading", "steps": [], "current": null, "updated_at": 0}),
+    )
+    .unwrap();
+    assert!(plan::card(&progress).is_none());
+}
