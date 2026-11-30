@@ -442,7 +442,10 @@ module spaces {
     not(stoppedForRemoval(agentOf(s))),
     val a = agentOf(s)
     st' = { ...st,
-      agent: setAgent(s, if (isLaunch(a)) NoAgent else Stopped(SpaceRemoved)),
+      agent: setAgent(s,
+        if (isLaunch(a)) NoAgent
+        else if (a == RestoreStarting(LastSession)) Stopped(UserStop)
+        else Stopped(SpaceRemoved)),
     },
   }
 
@@ -469,9 +472,13 @@ module spaces {
   }
 
   // The record's deletion drops the queued launches; the removal record
-  // keeps the agents' records.
+  // keeps the agents' records, a last session as a last session
+  // (`saved_agents`).
   pure def afterRecordGoes(a: Agent): Agent =
-    if (isLaunch(a)) NoAgent else if (keptUntilRecordGoes(a)) Stopped(SpaceRemoved) else a
+    if (isLaunch(a)) NoAgent
+    else if (a == RestoreQueued(LastSession)) Stopped(UserStop)
+    else if (keptUntilRecordGoes(a)) Stopped(SpaceRemoved)
+    else a
 
   action removalEnds(m: str, s: str): bool = all {
     mayEndRemoval(m, s),
@@ -735,8 +742,17 @@ module spaces {
   def ended(s: str, cause: StopCause): Agent =
     if (leavesLastSession(cause) and isDone(st.work.get(s))) NoAgent else Stopped(cause)
 
+  // A workspace's stop takes a lifecycle reservation, which another
+  // operation, a removal or a reopen holding the workspace refuses
+  // (`check_stop`, `reserve_lifecycle_inner`); a waiting preparation only
+  // has its agent cancelled. A chat takes no reservation.
+  def takesStop(s: str): bool =
+    if (isChat(s)) isLive(home(s))
+    else home(s) == Ready or home(s) == Failed or home(s) == Preparing(AwaitingBlockers)
+      or isMoving(home(s))
+
   action userStops(s: str): bool = all {
-    not(isBusy(home(s))),
+    takesStop(s),
     runs(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchQueued
       or isQueuedRestore(agentOf(s)),
     st' = { ...st,
@@ -1607,4 +1623,30 @@ module spaces {
       .then(remove("m1", "solo"))
       .then(removalEnds("m1", "solo"))
       .expect(agentOf("solo") == NoAgent and gone("solo"))
+
+  // A workspace's stop is refused while a removal holds it, so a failed
+  // removal leaves its queued launch.
+  run stopDuringRemovalIsRefusedTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(remove("m1", "solo"))
+      .expect(not(takesStop("solo")))
+      .then(removalFails("m1", "solo", false))
+      .expect(agentOf("solo") == LaunchQueued)
+
+  // A removal keeps a queued last session's restore as a last session, so
+  // a completion after the reopen forgets it.
+  run removalKeepsALastSessionTest =
+    init.then(soloRuns)
+      .then(userStops("solo"))
+      .then(userResumes("solo"))
+      .then(remove("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .then(restore("m1", "solo", false))
+      .then(restoreEnds("m1", "solo"))
+      .then(setupEnds("m1", "solo"))
+      .expect(agentOf("solo") == Stopped(UserStop))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == NoAgent)
 }
