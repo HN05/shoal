@@ -242,10 +242,11 @@ module spaces {
   // An agent registers only into a ready workspace or a chat: a lifecycle
   // operation refuses registration too (`ExecutionKindExt::reserve`).
   def takesRegistration(s: str): bool = home(s) == Ready
-  // Where a parent takes a new or restored child: it exists and no removal
-  // or move holds it.
+  // Where a parent takes a new or restored child (`ensure_parent`,
+  // `ready_parent`): a ready workspace, or a chat no removal or move holds.
   def takesChildren(m: str, p: str): bool =
-    isLive(at(m, p)) and not(isRemoving(at(m, p))) and not(isMoving(at(m, p)))
+    if (isChat(p)) isLive(at(m, p)) and not(isRemoving(at(m, p))) and not(isMoving(at(m, p)))
+    else at(m, p) == Ready
 
   // What keeps a space from unattended removal (`keep_reason`), as far as
   // the model goes: holds, threads that wait, and launches in the queue.
@@ -428,11 +429,17 @@ module spaces {
   // Queued launches and the daemon's queued restores stay in the queue
   // until the space's record goes (`executions.rs`, deleting by space), so
   // a failed removal leaves them queued.
+  // An agent the daemon stopped, whose execution has ended, keeps its
+  // restore request too (`remove.rs`: the others go with the space).
   pure def keptUntilRecordGoes(a: Agent): bool = or {
     a == LaunchQueued,
     a == LaunchFailed,
     a == RestoreQueued(ByDaemon),
     a == RestoreQueued(LastSession),
+    match a {
+      | Asleep(r) => carrierOf(r) == ByDaemon
+      | _ => false
+    },
   }
   pure def stoppedForRemoval(a: Agent): bool = isDown(a) or keptUntilRecordGoes(a)
 
@@ -1649,4 +1656,28 @@ module spaces {
       .expect(agentOf("solo") == Stopped(UserStop))
       .then(done("solo", false))
       .expect(agentOf("solo") == NoAgent)
+
+  // A workspace that isn't ready takes no child, new or restored; a child
+  // restored meanwhile opens at the top level.
+  run unreadyParentTakesNoChildTest =
+    init.then(leadAndWork)
+      .then(create("m1", "sub", false, false))
+      .then(setupEnds("m1", "sub"))
+      .then(remove("m1", "sub"))
+      .then(removalEnds("m1", "sub"))
+      .then(reserve("m1", "work"))
+      .expect(not(takesChildren("m1", "work")))
+      .then(restore("m1", "sub", false))
+      .expect(st.detached.get("sub") and not(attached("sub")))
+
+  // A failed removal leaves an agent the daemon stopped asleep, with its
+  // restore request.
+  run failedRemovalKeepsADaemonRestoreRequestTest =
+    init.then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .then(earlierBoot("solo", true))
+      .then(remove("m1", "solo"))
+      .expect(mayEndRemoval("m1", "solo"))
+      .then(removalFails("m1", "solo", false))
+      .expect(agentOf("solo") == Asleep(Shutdown) and at("m1", "solo") == Ready)
 }
