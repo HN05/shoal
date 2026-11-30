@@ -105,12 +105,10 @@ impl Model {
     }
 
     /// Run the palette's selected item, closing the palette.
+    /// Run the item the palette shows as selected, which stays in its list
+    /// when the list shrinks below the selection.
     pub(super) fn run_palette(&mut self) -> Vec<Effect> {
-        let Some(state) = &self.ui.palette else {
-            return Vec::new();
-        };
-        let selected = state.selected;
-        let item = palette::items(self).into_iter().nth(selected);
+        let item = palette::items(self).into_iter().find(|item| item.selected);
         self.ui.close_palette();
         match item {
             Some(item) => self.update(item.action.msg),

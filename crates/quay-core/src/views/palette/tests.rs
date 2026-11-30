@@ -44,3 +44,35 @@ fn the_palette_lists_matching_commands_then_threads_with_one_selected() {
     model.update(Msg::MovePalette(100));
     assert!(items(&model).last().unwrap().selected);
 }
+
+#[test]
+fn the_palette_runs_its_shown_selection_after_its_list_shrinks() {
+    let mut model = model_with(vec![
+        space(named(workspace("w1", 1, "cache", 0), "Fix the cache")),
+        space(named(workspace("w2", 2, "docs", 0), "Write docs")),
+    ]);
+    model.update(Msg::OpenPalette);
+    model.update(Msg::FilterPalette("#".to_owned()));
+    model.update(Msg::MovePalette(1));
+    let removed =
+        shoal_protocol::subscriptions::Update::Removed(space(workspace("w2", 2, "docs", 0)).key());
+    model.update(Msg::Records {
+        source: crate::replica::Source::local(),
+        update: removed,
+        at: crate::fixtures::at(crate::fixtures::NOW),
+    });
+    let shown: Vec<_> = items(&model)
+        .into_iter()
+        .filter(|item| item.selected)
+        .collect();
+    assert!(matches!(&shown[..], [item] if matches!(&item.action.msg, Msg::SelectSpace(_))));
+    model.update(Msg::RunPalette);
+    assert_eq!(
+        model
+            .ui
+            .selected_space()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("w1")
+    );
+}
