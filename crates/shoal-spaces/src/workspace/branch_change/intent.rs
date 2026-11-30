@@ -11,17 +11,31 @@ use crate::{
     model::{MadeFor, StartingCommit, Workspace},
 };
 
+shoal_states::states!(
+    /// What a branch intent changes.
+    ChangeKind {
+        /// The workspace's branch takes another name.
+        Rename => "rename",
+        /// The workspace takes a new branch of its own.
+        Create => "create",
+        /// The workspace takes a new branch that pushes to the head of the
+        /// fork PR it is at, which stays its work.
+        PullHead => "pull_head",
+    }
+);
+
 /// The workspace's name stays.
 pub(super) struct BranchIntent {
     pub branch: BranchName,
+    pub kind: ChangeKind,
 }
 
 impl BranchIntent {
     /// Runs in the caller's transaction.
     pub(super) fn record(&self, db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
         db.execute(
-            "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,?2)",
-            params![workspace_id, self.branch],
+            "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,?2,?3)",
+            params![workspace_id, self.branch, self.kind],
         )?;
         Ok(())
     }
@@ -37,11 +51,12 @@ impl Spaces {
             .read(move |db| {
                 Ok(db
                     .query_row(
-                        "SELECT branch FROM workspace_renames WHERE workspace_id=?1",
+                        "SELECT branch,kind FROM workspace_renames WHERE workspace_id=?1",
                         [id],
                         |row| {
                             Ok(BranchIntent {
                                 branch: row.get(0)?,
+                                kind: row.get(1)?,
                             })
                         },
                     )
@@ -77,21 +92,26 @@ impl Spaces {
             .await
     }
 
-    /// Records the workspace at `at` as on the new branch, building on the
-    /// PR it was made for. Its assigned PRs, whose heads are not that
-    /// branch, become related, and the reservation goes, in the same
-    /// transaction. The diff still compares with the starting commit.
+    /// Records the workspace as on the new branch, building on the fork PR
+    /// it was made for or pushes to. Unless the branch pushes to that PR's
+    /// head, its assigned PRs, whose heads are not the branch, become
+    /// related. The reservation goes in the same transaction. The diff
+    /// still compares with the starting commit.
     pub(super) async fn commit_creation(
         &self,
         workspace: &Workspace,
-        at: &StartingCommit,
         intent: BranchIntent,
     ) -> Result<()> {
         let id = workspace.id.clone();
-        let builds_on = match at.made_for {
-            Some(MadeFor::Pr(number)) => Some(number),
-            Some(MadeFor::Ref(_)) | None => None,
+        let builds_on = match workspace.at() {
+            Some(StartingCommit {
+                made_for: Some(MadeFor::Pr(number)),
+                ..
+            }) => Some(*number),
+            Some(_) => None,
+            None => workspace.builds_on,
         };
+        let relates = intent.kind != ChangeKind::PullHead;
         let records = self.records.clone();
         self.store
             .write(move |tx| {
@@ -100,7 +120,9 @@ impl Spaces {
                      WHERE id=?1",
                     params![id, intent.branch, builds_on],
                 )?;
-                records.links().relate_assigned_prs(tx, &id)?;
+                if relates {
+                    records.links().relate_assigned_prs(tx, &id)?;
+                }
                 release(tx, &id)?;
                 Ok(())
             })

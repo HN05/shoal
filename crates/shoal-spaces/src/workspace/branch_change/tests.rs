@@ -131,7 +131,7 @@ async fn a_creation_cut_off_after_git_finishes_on_retry() {
         .store
         .write(move |db| {
             db.execute(
-                "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'fix-9')",
+                "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,'fix-9','create')",
                 [&id],
             )?;
             Ok(())

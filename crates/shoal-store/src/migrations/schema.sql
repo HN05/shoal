@@ -94,7 +94,8 @@ CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 CREATE TABLE "workspace_renames" (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     branch TEXT NOT NULL
-);
+, kind TEXT NOT NULL DEFAULT 'rename'
+    CHECK(kind IN ('rename','create','pull_head')));
 
 CREATE TABLE started_launches (
     entry_id TEXT PRIMARY KEY,

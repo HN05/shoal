@@ -1,5 +1,6 @@
 //! Giving a workspace at a commit a new branch of the repository at its
 //! HEAD, which makes it a branch workspace. See `docs/design/git.md`.
+use super::intent::{BranchIntent, ChangeKind};
 use super::{super::super::target_checks, branch_name};
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -38,8 +39,15 @@ impl Spaces {
         }
         self.verify_creation_source(daemon, &workspace).await?;
         ensure_branch_unused(&repo, &name).await?;
-        let create = git::branch::create_at_head(&workspace.path, &name);
-        self.change_branch(daemon, &workspace, &name, caller_execution, create)
+        let create = async {
+            git::branch::create_at_head(&workspace.path, &name).await?;
+            Ok(())
+        };
+        let intent = BranchIntent {
+            branch: name.clone(),
+            kind: ChangeKind::Create,
+        };
+        self.change_branch(daemon, &workspace, intent, caller_execution, create)
             .await
     }
 

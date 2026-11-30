@@ -16,7 +16,7 @@ use crate::{
     store,
 };
 use anyhow::{Result, bail, ensure};
-use intent::BranchIntent;
+use intent::{BranchIntent, ChangeKind};
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::gates::Gate;
 use shoal_ids::execution_ids::ExecutionId;
@@ -64,19 +64,19 @@ impl Spaces {
         Ok((workspace, repo, held))
     }
 
-    /// Move `workspace` to `branch` by `change`, the Git command that does
-    /// it, under a stored intent. A change whose end cannot be told fails
-    /// the workspace until its command runs again.
+    /// Move `workspace` to the intent's branch by `change`, the Git
+    /// commands that do it, under the stored intent. A change whose end
+    /// cannot be told fails the workspace until its command runs again.
     async fn change_branch(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        branch: &BranchName,
+        intent: BranchIntent,
         caller_execution: Option<&ExecutionId>,
-        change: impl Future<Output = Result<String>>,
+        change: impl Future<Output = Result<()>>,
     ) -> Result<Workspace> {
         let reserved = self
-            .reserve_branch_change(workspace, branch, caller_execution)
+            .reserve_branch_change(workspace, intent, caller_execution)
             .await?;
         let result = change.await;
         // Git may have completed even if capturing its output failed, so
@@ -98,13 +98,10 @@ impl Spaces {
     async fn reserve_branch_change(
         &self,
         workspace: &Workspace,
-        branch: &BranchName,
+        intent: BranchIntent,
         caller_execution: Option<&ExecutionId>,
     ) -> Result<Reservation> {
         let workspace = workspace.clone();
-        let intent = BranchIntent {
-            branch: branch.clone(),
-        };
         let (caller_execution, records) = (caller_execution.cloned(), self.records.clone());
         self.store
             .write(move |tx| {
@@ -235,9 +232,11 @@ impl Spaces {
             }
             self.reclaim_worktree(daemon, &candidate).await?;
         }
-        match (moved, &workspace.head) {
-            (true, Head::Branch(_)) => self.commit_rename(workspace, intent).await?,
-            (true, Head::Commit(at)) => self.commit_creation(workspace, at, intent).await?,
+        match (moved, intent.kind) {
+            (true, ChangeKind::Rename) => self.commit_rename(workspace, intent).await?,
+            (true, ChangeKind::Create | ChangeKind::PullHead) => {
+                self.commit_creation(workspace, intent).await?
+            }
             (false, _) => self.cancel_branch_change(&workspace.id).await?,
         }
         Ok(true)

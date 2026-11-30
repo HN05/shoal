@@ -1,4 +1,5 @@
 //! Renaming a workspace's branch.
+use super::intent::{BranchIntent, ChangeKind};
 use super::{super::super::target_checks, branch_name};
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -33,8 +34,15 @@ impl Spaces {
                 format!("local branch already exists: {branch}")
             )
         );
-        let rename = git::branch::rename(&workspace.path, &current, &new_name);
-        self.change_branch(daemon, &workspace, &new_name, caller_execution, rename)
+        let rename = async {
+            git::branch::rename(&workspace.path, &current, &new_name).await?;
+            Ok(())
+        };
+        let intent = BranchIntent {
+            branch: new_name.clone(),
+            kind: ChangeKind::Rename,
+        };
+        self.change_branch(daemon, &workspace, intent, caller_execution, rename)
             .await
     }
 
