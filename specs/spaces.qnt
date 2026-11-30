@@ -70,13 +70,11 @@ module spaces {
     | _ => RestoreQueued(ByDaemon)
   }
 
-  // An import saves each agent's record here without the waiting wrapper,
-  // which stays on the source (`Record::elsewhere`). Nothing restores an
-  // asleep agent until the reopen queues its restore, so it arrives as a
-  // stopped record, whatever the resume choice. A launch queued at the
-  // source stays with the source copy, which the model leaves out.
-  pure def imported(a: Agent): Agent =
-    if (isAsleep(a)) Stopped(MovedAway) else if (isLaunch(a)) NoAgent else a
+  // An import saves each agent's record here, stopped: the move stopped
+  // them all, and their waiting wrappers stay on the source
+  // (`Record::elsewhere`). A launch queued at the source stays with the
+  // source copy, which the model leaves out.
+  pure def imported(a: Agent): Agent = if (isLaunch(a)) NoAgent else a
 
   // Who carries out a restore, and of what: the agent's waiting wrapper,
   // the daemon from a recovery record (`env IS NOT NULL` in the queue), or
@@ -540,30 +538,26 @@ module spaces {
     },
   }
 
-  // A move stops the space's running agent before its package leaves, and
-  // cancels what waits in the queue. An asleep agent's saved work stays.
-  // A move stops with `Keep::Records`, which cancels no queued launch
-  // (`cancel_launches`): a launch stays with the source until it ends.
+  // A move stops the space before its package leaves (`stop_space`, with
+  // `Protected::Stop` and `Keep::Records`): it ends every execution, the
+  // waiting wrappers of asleep agents included, cancels their restores and
+  // keeps their records. It cancels no queued launch (`cancel_launches`),
+  // which stays with the source until it ends.
   def mayStopForMove(src: str, s: str): bool = and {
     isMoving(at(src, s)),
     not(st.delivered.get(s)),
     not(isDown(agentOf(s))),
-    not(isAsleep(agentOf(s))),
     not(isLaunch(agentOf(s))),
   }
 
-  // It stops a running agent, which only this move saved, and cancels a
-  // queued or starting restore, whose record was saved before the move and
-  // which `stopped_since` therefore leaves out.
+  // Only a running agent's record is saved by this move. An asleep agent,
+  // or one whose restore waits or starts, keeps the record saved before
+  // the move, which `stopped_since` leaves out, so it stays stopped.
   pure def cancelledRestore(a: Agent): Agent = match a {
-    | RestoreQueued(c) => savedBefore(c)
-    | RestoreStarting(c) => savedBefore(c)
+    | RestoreQueued(c) => if (c == LastSession) Stopped(UserStop) else Stopped(MovedAway)
+    | RestoreStarting(c) => if (c == LastSession) Stopped(UserStop) else Stopped(MovedAway)
+    | Asleep(_) => Stopped(MovedAway)
     | _ => a
-  }
-  pure def savedBefore(c: Carrier): Agent = match c {
-    | LastSession => Stopped(UserStop)
-    | ByWrapper => Asleep(SleptIdle)
-    | ByDaemon => Stopped(MovedAway)
   }
 
   action moveStopsAgent(src: str, s: str): bool = all {
@@ -580,7 +574,7 @@ module spaces {
   def mayImport(s: str, src: str, dst: str): bool = and {
     at(src, s) == Moving(dst),
     not(st.delivered.get(s)),
-    isDown(agentOf(s)) or isAsleep(agentOf(s)) or isLaunch(agentOf(s)),
+    isDown(agentOf(s)) or isLaunch(agentOf(s)),
     canOpen(at(dst, s)),
   }
 
@@ -1314,13 +1308,23 @@ module spaces {
       .then(moveAborts("solo", "m1"))
       .expect(at("m1", "solo") == Ready and agentOf("solo") == RestoreQueued(ByDaemon))
 
-  run abortedMoveLeavesAnAsleepAgentTest =
+  run abortedMoveStopsAnAsleepAgentTest =
     init.then(soloRuns)
       .then(sleeps("solo", SleptIdle))
       .then(moveStarts("solo", "m1", "m2"))
-      .expect(not(mayStopForMove("m1", "solo")))
+      .then(moveStopsAgent("m1", "solo"))
       .then(moveAborts("solo", "m1"))
-      .expect(agentOf("solo") == Asleep(SleptIdle))
+      .expect(agentOf("solo") == Stopped(MovedAway) and not(mayWake("solo")))
+
+  // The same holds for a restore the agent's waiting wrapper had queued.
+  run abortedMoveStopsAQueuedWrapperRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(wakes("solo"))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(moveAborts("solo", "m1"))
+      .expect(agentOf("solo") == Stopped(MovedAway) and not(mayWake("solo")))
 
   // A delivered move ends the source even after the destination removed the
   // space.
@@ -1404,6 +1408,7 @@ module spaces {
     init.then(soloRuns)
       .then(sleeps("solo", SleptIdle))
       .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
       .then(importArrives("solo", "m1", "m2", false))
       .then(restoreEnds("m2", "solo"))
       .then(setupEnds("m2", "solo"))
@@ -1477,6 +1482,7 @@ module spaces {
     init.then(soloRuns)
       .then(sleeps("solo", SleptIdle))
       .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
       .then(importArrives("solo", "m1", "m2", true))
       .then(restoreEnds("m2", "solo"))
       .then(setupEnds("m2", "solo"))
