@@ -67,8 +67,15 @@ module spaces {
   pure def resumed(a: Agent): Agent = match a {
     | Stopped(c) => RestoreQueued(if (leavesLastSession(c)) LastSession else ByDaemon)
     | Asleep(r) => RestoreQueued(carrierOf(r))
+    | RestoreQueued(c) => a
     | _ => RestoreQueued(ByDaemon)
   }
+
+  // A sleep's restore survives `done` only while it is an idle stop's and
+  // its wrapper still waits to carry it out; once the daemon has adopted it
+  // (`adopt_orphaned_restores`), `done` cancels it as any daemon restore.
+  pure def sleepCarrier(r: SleepReason, wrapper: bool): Carrier =
+    if (wrapper) carrierOf(r) else ByDaemon
 
   // An import saves each agent's record here, stopped: the move stopped
   // them all, and their waiting wrappers stay on the source
@@ -776,21 +783,21 @@ module spaces {
     match agentOf(s) {
       | Asleep(r) => and {
           r != SleptBlocked or not(st.blocked.get(s)),
-          carrierOf(r) == ByWrapper or not(isDone(st.work.get(s))),
+          sleepCarrier(r, st.wrapperWaits.get(s)) == ByWrapper or not(isDone(st.work.get(s))),
         }
       | _ => false
     },
   }
 
-  pure def woken(a: Agent): Agent = match a {
-    | Asleep(r) => RestoreQueued(carrierOf(r))
+  pure def woken(a: Agent, wrapper: bool): Agent = match a {
+    | Asleep(r) => RestoreQueued(sleepCarrier(r, wrapper))
     | _ => a
   }
 
   action wakes(s: str): bool = all {
     mayWake(s),
     st' = { ...st,
-      agent: setAgent(s, woken(agentOf(s))),
+      agent: setAgent(s, woken(agentOf(s), st.wrapperWaits.get(s))),
       recoveryRestore: st.recoveryRestore.set(s, agentOf(s) == Asleep(Protection)),
     },
   }
@@ -854,25 +861,33 @@ module spaces {
   def mayResume(s: str): bool = and {
     resumable(home(s)),
     home(s) == Ready,
-    agentOf(s) == LaunchFailed or isSaved(agentOf(s)),
+    agentOf(s) == LaunchFailed or isSaved(agentOf(s)) or isQueuedRestore(agentOf(s)),
   }
 
   // Queueing a saved agent's restore (`add_stopped_restore`) says the work
   // is not finished, so it withdraws a done space's completion, whoever
   // asks: a resume, a reopen's resume or a move that stays here.
+  // `queue_stopped_restore` reuses an entry already queued, and keeps an
+  // asleep agent's waiting wrapper (`keep_wrapper_restore`).
+  def resumedIn(s: str): Agent = match agentOf(s) {
+    | Asleep(r) => RestoreQueued(sleepCarrier(r, st.wrapperWaits.get(s)))
+    | _ => resumed(agentOf(s))
+  }
+
   def queueSaved(s: str, restore: Agent): State = {
     val withdrawn = if (isDone(st.work.get(s))) withdrawCompletion(s) else st
     { ...withdrawn,
       agent: setAgent(s, restore),
       recoveryRestore: st.recoveryRestore.set(s, false),
-      wrapperWaits: st.wrapperWaits.set(s, isAsleep(agentOf(s)) and st.wrapperWaits.get(s)),
+      wrapperWaits: st.wrapperWaits.set(s,
+        (isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s))) and st.wrapperWaits.get(s)),
     }
   }
 
   action userResumes(s: str): bool = all {
     mayResume(s),
     if (agentOf(s) == LaunchFailed) st' = { ...st, agent: setAgent(s, LaunchQueued) }
-    else st' = queueSaved(s, resumed(agentOf(s))),
+    else st' = queueSaved(s, resumedIn(s)),
   }
 
   action restartBegins(s: str): bool = all {
@@ -938,9 +953,18 @@ module spaces {
       or agentOf(s) == RestoreStarting(ByDaemon),
   }
 
+  pure def adopted(a: Agent): Agent = match a {
+    | RestoreQueued(c) => if (c == ByWrapper) RestoreQueued(ByDaemon) else a
+    | RestoreStarting(c) => if (c == ByWrapper) RestoreStarting(ByDaemon) else a
+    | _ => a
+  }
+
   action rebootEndsAWaitingWrapper(s: str): bool = all {
     wrapperOutlivedByBoot(s),
-    st' = { ...st, wrapperWaits: st.wrapperWaits.set(s, false) },
+    st' = { ...st,
+      agent: setAgent(s, adopted(agentOf(s))),
+      wrapperWaits: st.wrapperWaits.set(s, false),
+    },
   }
 
   // An agent whose processes ended with an earlier boot comes back as after
@@ -981,19 +1005,19 @@ module spaces {
     },
   }
 
-  pure def cancelledByDone(a: Agent): bool = match a {
+  pure def cancelledByDone(a: Agent, wrapper: bool): bool = match a {
     | RestoreQueued(c) => c == ByDaemon
     | RestoreStarting(c) => c == ByDaemon
     | Restarting => true
-    | Asleep(r) => carrierOf(r) == ByDaemon
+    | Asleep(r) => sleepCarrier(r, wrapper) == ByDaemon
     | _ => false
   }
 
-  pure def afterDone(a: Agent): Agent = match a {
+  pure def afterDone(a: Agent, wrapper: bool): Agent = match a {
     | RestoreQueued(c) => if (c == LastSession) NoAgent else if (c == ByDaemon) Stopped(WorkDone) else a
     | RestoreStarting(c) => if (c == LastSession) NoAgent else if (c == ByDaemon) Stopped(WorkDone) else a
     | Stopped(c) => if (leavesLastSession(c)) NoAgent else a
-    | _ => if (cancelledByDone(a)) Stopped(WorkDone) else a
+    | _ => if (cancelledByDone(a, wrapper)) Stopped(WorkDone) else a
   }
 
   action done(s: str, cleanup: bool): bool = all {
@@ -1001,7 +1025,7 @@ module spaces {
     st' = { ...st,
       work: st.work.set(s, Done(cleanup)),
       blocked: st.blocked.set(s, false),
-      agent: setAgent(s, afterDone(agentOf(s))),
+      agent: setAgent(s, afterDone(agentOf(s), st.wrapperWaits.get(s))),
       waitingThread: st.waitingThread.set(s, false),
       closedByDone: st.closedByDone.set(s,
         st.closedByDone.get(s) or st.waitingThread.get(s)),
@@ -1904,4 +1928,38 @@ module spaces {
       .then(admit("solo"))
       .then(userStops("solo"))
       .expect(agentOf("solo") == Stopped(UserStop))
+
+  // A named resume of a restore already queued reuses its entry and
+  // withdraws the completion.
+  run resumeReusesAQueuedRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(wakes("solo"))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == RestoreQueued(ByWrapper))
+      .then(userResumes("solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByWrapper) and st.work.get("solo") == Open
+        and hasExecution("solo"))
+
+  // After a reboot the daemon adopts a dead wrapper's restore, which a
+  // completion then cancels, and a failed removal leaves.
+  run doneCancelsAnAdoptedRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(wakes("solo"))
+      .then(daemonCrashes("m1"))
+      .then(rebootEndsAWaitingWrapper("solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == Stopped(WorkDone))
+
+  run failedRemovalKeepsAnAdoptedRestoreTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(wakes("solo"))
+      .then(daemonCrashes("m1"))
+      .then(rebootEndsAWaitingWrapper("solo"))
+      .then(remove("m1", "solo"))
+      .then(removalFails("m1", "solo", false))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
 }
