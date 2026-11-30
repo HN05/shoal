@@ -25,10 +25,10 @@ use crate::{
     protocol::{CopyOrigin, CopySource},
     state::WorkspaceState,
 };
+use shoal_daemon_base::gates;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
-use tokio::sync::OwnedMutexGuard;
 
 #[derive(Debug)]
 pub enum CopyPlace {
@@ -232,7 +232,7 @@ impl Spaces {
         workspace: &Workspace,
         copied: &CopySource,
         git_profile: Option<&str>,
-        git: OwnedMutexGuard<()>,
+        git: gates::Gate,
     ) -> Result<Workspace> {
         let source = match self.copy_source(daemon, copied, FilesCheck::Now).await {
             Ok(source) => source,
@@ -261,7 +261,7 @@ impl Spaces {
         workspace: &Workspace,
         source: &Source,
         materialized: Result<Configured>,
-        git: OwnedMutexGuard<()>,
+        git: gates::Gate,
     ) -> Result<Workspace> {
         let _creation = self.hold_creation(workspace, git).await;
         let seeded = self

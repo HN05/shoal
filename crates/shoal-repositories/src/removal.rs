@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail, ensure};
 use futures_util::FutureExt;
 use rusqlite::{OptionalExtension, params};
 use shoal_core::{config, git, repository::Selector};
+use shoal_daemon_base::gates::{self, Gate};
 use shoal_daemon_base::ownership::{
     has_directory_identity,
     paths::{contains_protected_directory, is_real_directory, matches_recorded_worktree_path},
@@ -16,7 +17,7 @@ use shoal_protocol::{
 };
 use shoal_store as store;
 use shoal_store::records::Json;
-use tokio::sync::{MutexGuard, OwnedMutexGuard};
+use tokio::sync::MutexGuard;
 
 use crate::{
     Repositories,
@@ -48,9 +49,9 @@ struct Progress {
 /// also serialize it with workspace creation, branch refresh and
 /// reconciliation, and its stopped seed.
 struct Held<'a> {
-    _registry: MutexGuard<'a, ()>,
-    _fetch: OwnedMutexGuard<()>,
-    _git: OwnedMutexGuard<()>,
+    _registry: gates::Held<MutexGuard<'a, ()>>,
+    _fetch: Gate,
+    _git: Gate,
     _seed: SeedStop,
 }
 

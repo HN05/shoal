@@ -15,6 +15,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
+use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
 };
@@ -23,7 +24,6 @@ use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 use std::path::PathBuf;
-use tokio::sync::OwnedMutexGuard;
 
 /// The record's `pending_plan` keeps it until the worktree exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,7 +201,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        git: OwnedMutexGuard<()>,
+        git: gates::Gate,
     ) -> Result<Workspace> {
         let PendingWorktree {
             source,

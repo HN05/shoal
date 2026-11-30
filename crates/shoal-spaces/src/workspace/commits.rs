@@ -24,9 +24,9 @@ use crate::{
     scope::Caller,
     state::WorkspaceState,
 };
+use shoal_daemon_base::gates;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
-use tokio::sync::OwnedMutexGuard;
 
 pub(super) struct Start {
     pub(super) at: StartingCommit,
@@ -40,7 +40,7 @@ pub(super) struct Start {
 pub struct RecordedJobWorkspace {
     repo: Repository,
     workspace: Workspace,
-    git: OwnedMutexGuard<()>,
+    git: gates::Gate,
 }
 
 impl RecordedJobWorkspace {
@@ -160,7 +160,7 @@ impl Spaces {
             pending,
             ..
         }: NewWorkspace<'_>,
-        git: OwnedMutexGuard<()>,
+        git: gates::Gate,
     ) -> Result<Workspace> {
         // Recorded with its parent, so one whose creation fails is still
         // there.

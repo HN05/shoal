@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::gates::Gate;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::cleanup::Emptying;
 use shoal_protocol::model::{CheckoutSync, Repository, Space, SyncedRepository, Workspace};
 use shoal_protocol::protocol::ConfigTarget;
-use tokio::sync::OwnedMutexGuard;
 
 use crate::config::repo::ConfigLayers;
 use crate::config::{Config, Effective};
@@ -29,10 +29,7 @@ impl shoal_spaces::daemon::Repositories for Manager {
         Box::pin(self.repositories.empty_caches(repo, dry_run))
     }
 
-    fn lock_repository(
-        &self,
-        selector: Selector,
-    ) -> BoxFuture<'_, Result<(Repository, OwnedMutexGuard<()>)>> {
+    fn lock_repository(&self, selector: Selector) -> BoxFuture<'_, Result<(Repository, Gate)>> {
         Box::pin(self.repositories.lock(selector))
     }
 

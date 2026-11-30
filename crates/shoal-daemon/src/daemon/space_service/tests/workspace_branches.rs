@@ -652,7 +652,7 @@ async fn merge_execution_holds_git_gate_through_completion_and_releases_on_failu
     let f = Fixture::new().await;
     let workspace = f.add("worker").await;
     let guard = f.manager.gates.lock_git(workspace.repository()).await;
-    let gate = tokio::sync::OwnedMutexGuard::mutex(&guard).clone();
+    let gate = f.manager.gates.git_gate(workspace.repository());
     drop(guard);
     for exit in [Some(0), None] {
         let started = f

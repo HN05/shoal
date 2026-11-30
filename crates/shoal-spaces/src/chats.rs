@@ -419,7 +419,7 @@ pub struct NewChat {
 struct ChatHome<'a> {
     repository: Option<Repository>,
     root_dir: Option<std::path::PathBuf>,
-    _registry: Option<tokio::sync::MutexGuard<'a, ()>>,
+    _registry: Option<shoal_daemon_base::gates::Held<tokio::sync::MutexGuard<'a, ()>>>,
 }
 
 impl ChatHome<'_> {

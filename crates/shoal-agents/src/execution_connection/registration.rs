@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use tokio::sync::{OwnedMutexGuard, watch};
+use tokio::sync::watch;
 
 use super::RecordChange;
 use super::{Connected, ExecutionContext};
@@ -17,6 +17,7 @@ use crate::model::ExecutionPlan;
 use crate::places::ExecutionPlace;
 use crate::protocol::Body;
 use crate::protocol::ErrorCode;
+use shoal_daemon_base::gates::Gate;
 use shoal_protocol::approvals::Undecided;
 
 /// An execution the daemon registered, with the plan its wrapper runs.
@@ -24,7 +25,7 @@ pub struct Registered {
     pub execution: Connected,
     pub plan: ExecutionPlan,
     /// Kept until the execution ends.
-    pub git_guard: Option<OwnedMutexGuard<()>>,
+    pub git_guard: Option<Gate>,
 }
 
 /// Register the execution `context` asks for, or the body that refuses it.

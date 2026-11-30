@@ -11,10 +11,10 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Context, Result, ensure};
+use shoal_daemon_base::gates;
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::BranchName;
 use std::path::{Path, PathBuf};
-use tokio::sync::OwnedMutexGuard;
 
 impl Spaces {
     /// With `copy`, creates a new worktree with its files on a branch of its
@@ -114,7 +114,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &crate::model::Repository,
         (source, source_branch): (&Path, &str),
-        git: OwnedMutexGuard<()>,
+        git: gates::Gate,
     ) -> Result<Workspace> {
         let branch = self.available_branch(repo, source_branch).await?;
         // A branch's suffix leaves the name and directory, which take the

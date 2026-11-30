@@ -105,7 +105,7 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
     let (_root, manager, workspace) =
         fixture(": > hook-started\nwhile [ ! -f hook-release ]; do sleep 0.01; done").await;
     let guard = manager.gates.lock_git(workspace.repository()).await;
-    let git_gate = tokio::sync::OwnedMutexGuard::mutex(&guard).clone();
+    let git_gate = manager.gates.git_gate(workspace.repository());
     drop(guard);
     // Pause publication after persistence, with registration still in flight.
     let scopes = manager.agents.executions().scopes().await;

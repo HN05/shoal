@@ -6,9 +6,9 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
+use shoal_daemon_base::gates;
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::{model::RemovedSpace, space_names::SpaceSelector};
-use tokio::sync::OwnedMutexGuard;
 
 use crate::{
     refusal::{Reason, Refusal},
@@ -85,7 +85,7 @@ impl Spaces {
     }
 
     /// Only those still here. None is restored while they move.
-    async fn lock_carried_records(&self, manifest: &Manifest) -> Result<Vec<OwnedMutexGuard<()>>> {
+    async fn lock_carried_records(&self, manifest: &Manifest) -> Result<Vec<gates::Gate>> {
         let mut gates = Vec::new();
         for record in carried_records(manifest) {
             let id = &record.space_id;

@@ -11,6 +11,7 @@ use rusqlite::Connection;
 use shoal_coordination::Coordination;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::blockers::Readiness;
+use shoal_daemon_base::gates;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};
 use shoal_forge::transport::account::Account;
 use shoal_forge_types::activity::status::PrStatus;
@@ -62,7 +63,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 use shoal_schedule::placement::snapshot::Request;
 use shoal_store::tree::OwnAgents;
-use tokio::sync::{MutexGuard, OwnedMutexGuard};
+use tokio::sync::MutexGuard;
 
 use crate::Spaces;
 use crate::alerts::NewAlert;
@@ -654,7 +655,7 @@ pub trait Repositories: Send + Sync {
     fn lock_repository(
         &self,
         selector: Selector,
-    ) -> BoxFuture<'_, Result<(Repository, OwnedMutexGuard<()>)>>;
+    ) -> BoxFuture<'_, Result<(Repository, gates::Gate)>>;
 
     /// Prepares `root_dir`, where a chat without a repository runs, as
     /// registering a repository prepares it.

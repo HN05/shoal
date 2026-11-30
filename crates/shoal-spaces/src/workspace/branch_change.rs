@@ -17,18 +17,17 @@ use crate::{
 };
 use anyhow::{Result, bail, ensure};
 use intent::BranchIntent;
-use shoal_daemon_base::gates::{GuardMode, PrGuard, ResourceGuard};
+use shoal_daemon_base::gates::{Gate, GuardMode, PrGuard, ResourceGuard};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
-use tokio::sync::OwnedMutexGuard;
 
 /// What a branch change holds while it runs: the workspace's PR gate, its
 /// repository's Git gate and its resource guard.
 struct Held {
     _pr: PrGuard,
-    _git: OwnedMutexGuard<()>,
+    _git: Gate,
     _resources: ResourceGuard,
 }
 

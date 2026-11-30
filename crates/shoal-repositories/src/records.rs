@@ -2,6 +2,7 @@
 use anyhow::{Context as _, Result, ensure};
 use rusqlite::params;
 use shoal_core::repository::{self, Selector};
+use shoal_daemon_base::gates::Gate;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     model::{Repository, Workspace},
@@ -9,7 +10,6 @@ use shoal_protocol::{
 };
 use shoal_store as store;
 use shoal_store::Write;
-use tokio::sync::OwnedMutexGuard;
 
 use crate::Repositories;
 
@@ -121,10 +121,7 @@ impl Repositories {
 
     /// The repository `selector` names with its Git gate held, once it is
     /// available.
-    pub async fn lock(
-        &self,
-        selector: impl Into<Selector>,
-    ) -> Result<(Repository, OwnedMutexGuard<()>)> {
+    pub async fn lock(&self, selector: impl Into<Selector>) -> Result<(Repository, Gate)> {
         let repo = self.repository(selector).await?;
         let guard = self.gates.lock_git(&repo.id).await;
         // Removal may have completed or failed while this request waited.

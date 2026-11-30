@@ -10,7 +10,8 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail, ensure};
 use shoal_core::config::Effective;
 use shoal_daemon_base::{
-    alerts::AlertKind, approval_requests::ApprovalRequestExt, item_numbers::ItemNumber, log,
+    alerts::AlertKind, approval_requests::ApprovalRequestExt, gates::Held,
+    item_numbers::ItemNumber, log,
 };
 use shoal_forge::{
     conventions,
@@ -142,7 +143,7 @@ impl Links {
         daemon: &dyn Daemon,
         request: ApprovalRequest,
         kind: ProposalKind,
-        files: tokio::sync::MutexGuard<'_, ()>,
+        files: Held<tokio::sync::MutexGuard<'_, ()>>,
     ) -> Result<Proposed> {
         daemon.gate().ensure_gate_hears(&request).await?;
         let (request, new) = self.store_proposal(request, kind).await?;

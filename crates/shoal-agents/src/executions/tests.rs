@@ -173,9 +173,7 @@ async fn setup_releases_git_gate_after_registration_and_on_preparation_failure()
     let fixture = Fixture::new().await;
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("worker").await;
-    let guard = fixture.agents.gates.lock_git(workspace.repository()).await;
-    let gate = tokio::sync::OwnedMutexGuard::mutex(&guard).clone();
-    drop(guard);
+    let gate = fixture.agents.gates.git_gate(workspace.repository());
     let begin = || {
         (fixture.agents).begin_execution(
             daemon,

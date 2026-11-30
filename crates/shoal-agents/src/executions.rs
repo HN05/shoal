@@ -32,6 +32,7 @@ use crate::state::ExecutionState;
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{OptionalExtension as _, params};
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::gates::GuardMode;
 use shoal_daemon_base::gates::ResourceGuard;
 use shoal_ids::execution_ids::ExecutionId;
@@ -49,7 +50,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tokio::sync::{OwnedMutexGuard, watch};
+use tokio::sync::watch;
 
 pub mod reservation;
 pub mod state;
@@ -75,7 +76,7 @@ pub struct StartedExecution {
     /// The space it runs in, as the registration read it.
     pub space: Space,
     pub stop: watch::Receiver<bool>,
-    pub _git_guard: Option<OwnedMutexGuard<()>>,
+    pub _git_guard: Option<Gate>,
 }
 
 /// What a wrapper asks of its execution besides its kind.
@@ -96,8 +97,8 @@ struct PreparedExecution {
     setup_cmd: Option<PathBuf>,
     copy_ignored: Option<CopyIgnored>,
     pre_setup: Option<PathBuf>,
-    registration_guard: Option<OwnedMutexGuard<()>>,
-    lifetime_guard: Option<OwnedMutexGuard<()>>,
+    registration_guard: Option<Gate>,
+    lifetime_guard: Option<Gate>,
     merge: Option<Box<MergePlan>>,
     unmerge: Option<Box<UnmergePlan>>,
     _resources: Option<ResourceGuard>,

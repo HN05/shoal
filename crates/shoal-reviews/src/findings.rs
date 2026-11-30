@@ -1,6 +1,7 @@
 //! Keeping a repository's false positives in step with the resolutions of
 //! its findings' threads.
 use anyhow::{Context, Result};
+use shoal_daemon_base::gates::Held;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::threads::{Outcome, Sender, Thread, ThreadKind};
 use tokio::sync::MutexGuard;
@@ -17,7 +18,7 @@ use crate::{
 /// their threads in one order, until it is dropped once the resolution is
 /// recorded, or [`Self::undo`] puts the file back when it could not be.
 pub struct KeptFalsePositive<'a> {
-    _registry: MutexGuard<'a, ()>,
+    _registry: Held<MutexGuard<'a, ()>>,
     previous: Option<false_positives::Previous>,
 }
 

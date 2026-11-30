@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, ensure};
 use futures_util::future::BoxFuture;
 use shoal_coordination::daemon::{Attaching, Unsent};
-use tokio::sync::OwnedMutexGuard;
+use shoal_daemon_base::gates;
 
 use crate::{
     model::{HandedBack, Repository},
@@ -495,7 +495,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         key: &HomeKey,
-    ) -> Result<(FilesHome, OwnedMutexGuard<()>)> {
+    ) -> Result<(FilesHome, gates::Gate)> {
         let guard = match key {
             HomeKey::Repository(repo) => self.gates.lock_message_files(&repo.id).await,
             HomeKey::Root(_) => self.gates.lock_outside_message_files().await,
@@ -518,7 +518,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         space: &Space,
-    ) -> Result<(Layout, OwnedMutexGuard<()>)> {
+    ) -> Result<(Layout, gates::Gate)> {
         let (home, guard) = self
             .lock_files_home(daemon, &self.space_home(daemon, space).await?)
             .await?;
@@ -546,7 +546,7 @@ struct UnsentCopies {
     store: crate::store::Store,
     kept: Kept,
     records: Vec<AttachedFile>,
-    _files: OwnedMutexGuard<()>,
+    _files: gates::Gate,
 }
 
 impl Unsent for UnsentCopies {

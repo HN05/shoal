@@ -22,12 +22,12 @@ use anyhow::{Context, Result, bail, ensure};
 pub(super) use pending::PendingWorktree;
 pub use pending::{build_pending_in, pending_revisions};
 use rusqlite::params;
+use shoal_daemon_base::gates;
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
-use tokio::sync::OwnedMutexGuard;
 
 #[derive(Debug, Default)]
 pub struct NewWorkspace<'a> {
@@ -188,7 +188,7 @@ impl Spaces {
         branch: BranchName,
         source: WorkspaceSource,
         new: NewWorkspace<'_>,
-        git: OwnedMutexGuard<()>,
+        git: gates::Gate,
     ) -> Result<Workspace> {
         let NewWorkspace {
             git_profile,
@@ -270,7 +270,7 @@ impl Spaces {
         repo: &Repository,
         workspace: &Workspace,
         materialized: Result<Configured>,
-        git: OwnedMutexGuard<()>,
+        git: gates::Gate,
     ) -> Result<Workspace> {
         let _creation = self.hold_creation(workspace, git).await;
         let materialized = self
@@ -287,8 +287,8 @@ impl Spaces {
     pub(super) async fn hold_creation(
         &self,
         workspace: &Workspace,
-        git: OwnedMutexGuard<()>,
-    ) -> OwnedMutexGuard<()> {
+        git: gates::Gate,
+    ) -> gates::Gate {
         let creation = self.gates.lock_creation(&workspace.id).await;
         drop(git);
         creation

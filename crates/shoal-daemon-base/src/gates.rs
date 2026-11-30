@@ -12,8 +12,10 @@ use tokio::sync::{
     RwLockReadGuard, watch,
 };
 
+pub use held::Held;
 use keyed::Keyed;
 
+mod held;
 mod keyed;
 #[cfg(test)]
 mod tests;
@@ -56,8 +58,11 @@ pub enum GuardMode {
 
 /// The held PR gates of one or more workspaces.
 pub struct PrGuard {
-    _guards: Vec<OwnedMutexGuard<()>>,
+    _guards: Held<Vec<OwnedMutexGuard<()>>>,
 }
+
+/// A held gate of one key, such as a repository's Git gate.
+pub type Gate = Held<OwnedMutexGuard<()>>;
 
 pub enum ResourceGuard {
     Operation { _guard: OwnedRwLockReadGuard<()> },
@@ -244,71 +249,77 @@ impl Gates {
     }
 
     /// Serialize repository registration, removal, and local config changes.
-    pub async fn lock_registry(&self) -> MutexGuard<'_, ()> {
-        self.registry.lock().await
+    pub async fn lock_registry(&self) -> Held<MutexGuard<'_, ()>> {
+        held::wait("registry", self.registry.lock()).await
     }
 
     /// Order checkpoint records and refs against expiry, so a ref is never
     /// deleted between its record and its write. Hold it only for those
     /// steps, since removal takes checkpoints under the repository's Git gate.
-    pub async fn lock_checkpoints(&self) -> MutexGuard<'_, ()> {
-        self.checkpoints.lock().await
+    pub async fn lock_checkpoints(&self) -> Held<MutexGuard<'_, ()>> {
+        held::wait("checkpoints", self.checkpoints.lock()).await
     }
 
     /// Serialize every simctl transition.
-    pub async fn lock_simulators(&self) -> MutexGuard<'_, ()> {
-        self.simulators.lock().await
+    pub async fn lock_simulators(&self) -> Held<MutexGuard<'_, ()>> {
+        held::wait("simulators", self.simulators.lock()).await
     }
 
     /// Serialize the `compose` calls on the project of the workspace `id`,
     /// with the record each one changes.
-    pub async fn lock_containers(&self, id: &SpaceId) -> OwnedMutexGuard<()> {
-        self.containers.gate(id.as_str()).lock_owned().await
+    pub async fn lock_containers(&self, id: &SpaceId) -> Gate {
+        let gate = self.containers.gate(id.as_str());
+        held::wait("containers", gate.lock_owned()).await
     }
 
     /// Serialize recording the changes of the space `id`'s agent, each of
     /// which diffs against the snapshot its worktree's last one left.
-    pub async fn lock_changes(&self, id: &SpaceId) -> OwnedMutexGuard<()> {
-        self.changes.gate(id.as_str()).lock_owned().await
+    pub async fn lock_changes(&self, id: &SpaceId) -> Gate {
+        let gate = self.changes.gate(id.as_str());
+        held::wait("changes", gate.lock_owned()).await
     }
 
     /// [`Self::lock_simulators`] when no transition is in progress.
-    pub fn try_lock_simulators(&self) -> Option<MutexGuard<'_, ()>> {
-        self.simulators.try_lock().ok()
+    pub fn try_lock_simulators(&self) -> Option<Held<MutexGuard<'_, ()>>> {
+        let guard = self.simulators.try_lock().ok()?;
+        Some(held::hold("simulators", guard))
     }
 
     /// Order copying a proposal's files and storing it against pruning, so
     /// pruning never deletes the copies of a proposal not yet stored.
-    pub async fn lock_proposal_files(&self) -> MutexGuard<'_, ()> {
-        self.proposal_files.lock().await
+    pub async fn lock_proposal_files(&self) -> Held<MutexGuard<'_, ()>> {
+        held::wait("proposal_files", self.proposal_files.lock()).await
     }
 
     /// Order announcing a thread or approval request against withdrawing
     /// it, so a withdrawn one is never announced afterwards.
-    pub async fn lock_announcements(&self) -> MutexGuard<'_, ()> {
-        self.announcements.lock().await
+    pub async fn lock_announcements(&self) -> Held<MutexGuard<'_, ()>> {
+        held::wait("announcements", self.announcements.lock()).await
     }
 
     /// Hold the repository's gate for ref updates and worktree creation and
     /// removal, without checking that the repository is available. Callers
     /// must not already hold it.
-    pub async fn lock_git(&self, repository_id: &RepositoryId) -> OwnedMutexGuard<()> {
-        self.git.gate(repository_id.as_str()).lock_owned().await
+    pub async fn lock_git(&self, repository_id: &RepositoryId) -> Gate {
+        let gate = self.git.gate(repository_id.as_str());
+        held::wait("git", gate.lock_owned()).await
     }
 
     /// Hold the creation gate of the new workspace `id` until creation
     /// settles it, so that creation can release the repository's Git gate
     /// before it clones the seed. Creation takes it while it still holds the
     /// Git gate under which it recorded the workspace.
-    pub async fn lock_creation(&self, id: &SpaceId) -> OwnedMutexGuard<()> {
-        self.creations.gate(id.as_str()).lock_owned().await
+    pub async fn lock_creation(&self, id: &SpaceId) -> Gate {
+        let gate = self.creations.gate(id.as_str());
+        held::wait("creation", gate.lock_owned()).await
     }
 
     /// Serialize reopening the removal record of the space `id` here
     /// against moving it to another machine, so one never runs while the
     /// other takes the record.
-    pub async fn lock_removal_record(&self, id: &SpaceId) -> OwnedMutexGuard<()> {
-        self.removal_records.gate(id.as_str()).lock_owned().await
+    pub async fn lock_removal_record(&self, id: &SpaceId) -> Gate {
+        let gate = self.removal_records.gate(id.as_str());
+        held::wait("removal_record", gate.lock_owned()).await
     }
 
     /// Wait until the creation of the workspace `id`, recorded in
@@ -320,7 +331,7 @@ impl Gates {
         let git = self.lock_git(repository_id).await;
         let creation = self.creations.gate(id.as_str());
         drop(git);
-        drop(creation.lock().await);
+        drop(held::wait("creation", creation.lock()).await);
     }
 
     /// [`Self::wait_for_creation`] for a caller that holds the repository's
@@ -334,13 +345,19 @@ impl Gates {
     /// syncs of one repository never overlap and moving or removing its
     /// directory waits for the fetch, while commands that take only the Git
     /// gate do not. Callers take it before the Git gate.
-    pub async fn lock_fetch(&self, repository_id: &RepositoryId) -> OwnedMutexGuard<()> {
-        self.fetches.gate(repository_id.as_str()).lock_owned().await
+    pub async fn lock_fetch(&self, repository_id: &RepositoryId) -> Gate {
+        let gate = self.fetches.gate(repository_id.as_str());
+        held::wait("fetch", gate.lock_owned()).await
     }
 
     /// [`Self::lock_git`] when nothing holds the gate.
-    pub fn try_lock_git(&self, repository_id: &RepositoryId) -> Option<OwnedMutexGuard<()>> {
-        self.git.gate(repository_id.as_str()).try_lock_owned().ok()
+    pub fn try_lock_git(&self, repository_id: &RepositoryId) -> Option<Gate> {
+        let guard = self
+            .git
+            .gate(repository_id.as_str())
+            .try_lock_owned()
+            .ok()?;
+        Some(held::hold("git", guard))
     }
 
     /// The Git gate of `repository_id`, for tests that count who waits on it.
@@ -354,17 +371,16 @@ impl Gates {
     /// other sends, workspace removal and moving the repository's directory,
     /// so a queued message names copies that exist where it says. Callers
     /// holding the repository's Git gate take it after that one.
-    pub async fn lock_message_files(&self, repository_id: &RepositoryId) -> OwnedMutexGuard<()> {
-        self.message_files
-            .gate(repository_id.as_str())
-            .lock_owned()
-            .await
+    pub async fn lock_message_files(&self, repository_id: &RepositoryId) -> Gate {
+        let gate = self.message_files.gate(repository_id.as_str());
+        held::wait("message_files", gate.lock_owned()).await
     }
 
     /// [`Self::lock_message_files`] for the files of the chats without a
     /// repository, whose key no repository ID takes.
-    pub async fn lock_outside_message_files(&self) -> OwnedMutexGuard<()> {
-        self.message_files.gate("").lock_owned().await
+    pub async fn lock_outside_message_files(&self) -> Gate {
+        let gate = self.message_files.gate("");
+        held::wait("message_files", gate.lock_owned()).await
     }
 
     /// The attached-files gate of `repository_id`, for tests that count who
@@ -375,14 +391,16 @@ impl Gates {
     }
 
     /// Hold `host`'s gate, so concurrent first lookups ask a forge host once.
-    pub async fn lock_forge_host(&self, host: &str) -> OwnedMutexGuard<()> {
-        self.forge_hosts.gate(host).lock_owned().await
+    pub async fn lock_forge_host(&self, host: &str) -> Gate {
+        let gate = self.forge_hosts.gate(host);
+        held::wait("forge_host", gate.lock_owned()).await
     }
 
     /// Hold the gate of the issue `url`'s assignees, so assigning it for one
     /// space and taking back the assignment another dropped do not overlap.
-    pub async fn lock_issue_assignees(&self, url: &str) -> OwnedMutexGuard<()> {
-        self.issue_assignees.gate(url).lock_owned().await
+    pub async fn lock_issue_assignees(&self, url: &str) -> Gate {
+        let gate = self.issue_assignees.gate(url);
+        held::wait("issue_assignees", gate.lock_owned()).await
     }
 
     /// Whether Shoal changes the issue `url`'s assignees, or waits to, so a
@@ -418,11 +436,17 @@ impl Gates {
     /// together, in ID order, and never take another while they hold one, so
     /// callers with overlapping sets cannot deadlock.
     pub async fn lock_prs<S: AsRef<str>>(&self, ids: impl IntoIterator<Item = S>) -> PrGuard {
-        let mut guards = Vec::new();
-        for gate in self.prs.gates(ids) {
-            guards.push(gate.lock_owned().await);
+        let gates = self.prs.gates(ids);
+        let locked = async {
+            let mut guards = Vec::new();
+            for gate in gates {
+                guards.push(gate.lock_owned().await);
+            }
+            guards
+        };
+        PrGuard {
+            _guards: held::wait("prs", locked).await,
         }
-        PrGuard { _guards: guards }
     }
 
     /// [`Self::lock_prs`] when nothing holds any of the gates.
@@ -437,7 +461,9 @@ impl Gates {
         if guards.is_none() {
             self.pr_contention.notify_one();
         }
-        Some(PrGuard { _guards: guards? })
+        Some(PrGuard {
+            _guards: held::hold("prs", guards?),
+        })
     }
 
     /// How many PR gates someone holds or awaits.

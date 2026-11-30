@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::gates;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::cleanup::Emptying;
 use shoal_protocol::model::Repository;
-use tokio::sync::OwnedMutexGuard;
 
 use crate::daemon::Repositories;
 use crate::repository::Selector;
@@ -30,7 +30,7 @@ impl Repositories for Recorded {
     fn lock_repository(
         &self,
         selector: Selector,
-    ) -> BoxFuture<'_, Result<(Repository, OwnedMutexGuard<()>)>> {
+    ) -> BoxFuture<'_, Result<(Repository, gates::Gate)>> {
         Box::pin(async move {
             let repository = self.find_repository(selector).await?;
             let guard = self.gates.lock_git(&repository.id).await;
