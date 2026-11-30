@@ -131,3 +131,19 @@ fn an_unrecognised_completed_item_is_other() {
 
     assert_eq!(events, ["r.jsonl: other: \"event_msg\""]);
 }
+
+#[test]
+fn a_message_keeps_the_blocks_it_does_not_recognise() {
+    let line = concat!(
+        r#"{"type":"response_item","payload":{"type":"message","role":"assistant","#,
+        r#""content":[{"type":"output_text","text":"hi"},{"type":"refusal","refusal":"no"}]}}"#,
+        "\n",
+    );
+
+    let events = read_whole(Codex::default(), &[("r.jsonl", line.as_bytes())]);
+
+    assert_eq!(
+        events,
+        ["r.jsonl: assistant: hi", "r.jsonl: other: \"refusal\""]
+    );
+}

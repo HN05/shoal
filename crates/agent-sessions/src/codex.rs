@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::{
     EventKind, Framing, Record, TokenUsage, Tool,
-    json::{count, owned, string, text},
+    json::{Content, content, count, owned, string},
 };
 
 /// Records that carry nothing the events tell, such as the settings of a
@@ -159,9 +159,7 @@ impl Codex {
 fn response_item(item: &Value) -> Option<Vec<EventKind>> {
     let events = match string(item, "type").unwrap_or_default() {
         "message" => message(item),
-        "reasoning" => vec![EventKind::Thinking {
-            text: reasoning(item),
-        }],
+        "reasoning" => reasoning(item),
         "function_call" => vec![tool_call(item, owned(item, "name"), function_input(item))],
         "custom_tool_call" => vec![tool_call(
             item,
@@ -188,7 +186,7 @@ fn response_item(item: &Value) -> Option<Vec<EventKind>> {
             Some("image_generation".to_owned()),
             item.get("revised_prompt").cloned(),
         )],
-        "function_call_output" | "custom_tool_call_output" => vec![tool_result(item)],
+        "function_call_output" | "custom_tool_call_output" => tool_result(item),
         "tool_search_output" => vec![EventKind::ToolResult {
             id: owned(item, "call_id").unwrap_or_default(),
             output: item.get("tools").map(Value::to_string).unwrap_or_default(),
@@ -206,19 +204,24 @@ fn message(item: &Value) -> Vec<EventKind> {
     if string(item, "role") != Some("assistant") {
         return Vec::new();
     }
-    vec![EventKind::AssistantText {
-        text: item.get("content").map(text).unwrap_or_default(),
-    }]
+    content(item.get("content")).told(|text| EventKind::AssistantText { text })
 }
 
-/// The reasoning's summary and its text, where Codex keeps them.
-fn reasoning(item: &Value) -> String {
-    ["summary", "content"]
-        .iter()
-        .filter_map(|key| item.get(key).map(text))
+/// The reasoning's summary and its text, where Codex keeps them, a blank
+/// line apart.
+fn reasoning(item: &Value) -> Vec<EventKind> {
+    let [summary, text] = ["summary", "content"].map(|key| content(item.get(key)));
+    let joined = [&summary.text, &text.text]
+        .into_iter()
         .filter(|text| !text.is_empty())
+        .map(String::as_str)
         .collect::<Vec<_>>()
-        .join("\n\n")
+        .join("\n\n");
+    let reasoning = Content {
+        text: joined,
+        unrecognised: [summary.unrecognised, text.unrecognised].concat(),
+    };
+    reasoning.told(|text| EventKind::Thinking { text })
 }
 
 /// A call's arguments, which Codex writes as JSON in a string.
@@ -243,21 +246,19 @@ fn tool_call(item: &Value, name: Option<String>, input: Option<Value>) -> EventK
 
 /// A tool's output, text or a list of blocks. Codex keeps no mark of a
 /// failed call beyond its text.
-fn tool_result(item: &Value) -> EventKind {
-    EventKind::ToolResult {
+fn tool_result(item: &Value) -> Vec<EventKind> {
+    content(item.get("output")).told(|output| EventKind::ToolResult {
         id: owned(item, "call_id").unwrap_or_default(),
-        output: item.get("output").map(text).unwrap_or_default(),
+        output,
         is_error: false,
-    }
+    })
 }
 
 /// The events of an item Codex completed: the user's message and the
 /// subagents it started; none when it does not recognise the item.
 fn completed(item: &Value) -> Option<Vec<EventKind>> {
     let events = match string(item, "type").unwrap_or_default() {
-        "UserMessage" => vec![EventKind::UserMessage {
-            text: item.get("content").map(text).unwrap_or_default(),
-        }],
+        "UserMessage" => content(item.get("content")).told(|text| EventKind::UserMessage { text }),
         "SubAgentActivity" => started(item, owned(item, "id")).into_iter().collect(),
         kind if REPEATED_ITEMS.contains(&kind) => Vec::new(),
         _ => return None,

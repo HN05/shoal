@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::{
     EventKind, Framing, Record, TokenUsage, Tool,
-    json::{count, owned, string, text},
+    json::{content, count, is_untold, owned, string},
 };
 use subagents::Subagents;
 
@@ -145,13 +145,12 @@ impl ClaudeCode {
     fn user_block(&mut self, file: &Path, record: &Value, block: &Value) -> Vec<EventKind> {
         match string(block, "type") {
             Some("tool_result") => {
-                let started = self.subagents.started(file, record, block);
-                [Some(tool_result(block)), started]
-                    .into_iter()
-                    .flatten()
-                    .collect()
+                let mut events = tool_result(block);
+                events.extend(self.subagents.started(file, record, block));
+                events
             }
-            Some("text" | "image") => Vec::new(),
+            Some("text") => Vec::new(),
+            _ if is_untold(block) => Vec::new(),
             _ if block.is_object() => vec![EventKind::Other {
                 record: block.clone(),
             }],
@@ -166,17 +165,19 @@ impl ClaudeCode {
         let Some(message) = record.get("message") else {
             return Vec::new();
         };
-        let content = message.get("content").unwrap_or(&Value::Null);
+        let blocks = message.get("content");
         if is_set(record, "isApiErrorMessage") {
-            return vec![EventKind::Error {
-                message: text(content),
-            }];
+            return content(blocks).told(|message| EventKind::Error { message });
         }
         if string(message, "model") == Some(SYNTHETIC_MODEL) {
             return Vec::new();
         }
-        let blocks = content.as_array().map(Vec::as_slice).unwrap_or_default();
-        let mut events: Vec<_> = blocks.iter().map(assistant_block).collect();
+        let blocks = blocks.and_then(Value::as_array).map(Vec::as_slice);
+        let mut events: Vec<_> = blocks
+            .unwrap_or_default()
+            .iter()
+            .map(assistant_block)
+            .collect();
         events.extend(self.usage(file, message));
         events
     }
@@ -216,12 +217,13 @@ fn user_message(blocks: &[Value]) -> Vec<EventKind> {
     }]
 }
 
-fn tool_result(block: &Value) -> EventKind {
-    EventKind::ToolResult {
+/// A tool's result, then the blocks of its output it does not recognise.
+fn tool_result(block: &Value) -> Vec<EventKind> {
+    content(block.get("content")).told(|output| EventKind::ToolResult {
         id: owned(block, "tool_use_id").unwrap_or_default(),
-        output: block.get("content").map(text).unwrap_or_default(),
+        output,
         is_error: is_set(block, "is_error"),
-    }
+    })
 }
 
 fn assistant_block(block: &Value) -> EventKind {

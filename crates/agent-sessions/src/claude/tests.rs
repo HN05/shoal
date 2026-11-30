@@ -189,3 +189,19 @@ fn a_workflow_subagent_is_described_beside_its_transcript() {
         )]
     );
 }
+
+#[test]
+fn a_result_keeps_the_blocks_it_does_not_recognise() {
+    let line = concat!(
+        r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","#,
+        r#""content":[{"type":"text","text":"done"},{"type":"image"},{"type":"new_block"}]}]}}"#,
+        "\n",
+    );
+
+    let events = read_whole(ClaudeCode::default(), &[("t.jsonl", line.as_bytes())]);
+
+    assert_eq!(
+        events,
+        ["t.jsonl: result t: done", "t.jsonl: other: \"new_block\""]
+    );
+}
