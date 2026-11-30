@@ -1,7 +1,8 @@
-//! The test of each [`lifecycle!`](crate::lifecycle) declaration, and the
-//! moves tests make to put a row in the state they start from.
+//! The test of each [`lifecycle!`](crate::lifecycle) declaration, the
+//! moves tests make to put a row in the state they start from, and writing
+//! a column no transition would.
 use anyhow::{Context, Result, ensure};
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 
@@ -44,4 +45,21 @@ pub fn put_workspace_in(db: &mut Connection, id: &str, state: WorkspaceState) ->
     let tx = super::write(db)?;
     put_workspace(&tx, &id.into(), state)?;
     tx.commit()
+}
+
+/// Store `text` in `L`'s column of the row `id`, whatever it holds and
+/// whether or not `text` names a state, as a test that damages a row, or
+/// repairs it, does.
+pub fn overwrite<L: LifecycleColumn>(db: &Write<'_>, id: &L::Id, text: &str) -> Result<()> {
+    let written = db.execute(
+        &format!(
+            "UPDATE {} SET {}=?1 WHERE {}=?2",
+            L::TABLE,
+            L::COLUMN,
+            L::KEY
+        ),
+        params![text, id],
+    )?;
+    ensure!(written == 1, "{} has no row {} names", L::TABLE, L::KEY);
+    Ok(())
 }
