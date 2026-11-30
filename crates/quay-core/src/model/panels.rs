@@ -40,6 +40,26 @@ impl Model {
         vec![Effect::Daemon(effect)]
     }
 
+    /// Read what the open panel shows of the selected space once its record
+    /// is known, when nothing has read it yet, as for a space a start just
+    /// created.
+    pub(super) fn load_unread_panel(&mut self) -> Vec<Effect> {
+        let (Some(tab), Some(space)) = (self.ui.panel, self.ui.selected_space()) else {
+            return Vec::new();
+        };
+        let loads = &self.ui.loads;
+        let unread = match tab {
+            PanelTab::Diff => loads.diffs.get(space).is_none(),
+            PanelTab::Files => loads.files.get(space).is_none(),
+            PanelTab::Preview => loads.demos.get(space).is_none(),
+            PanelTab::Pr => false,
+        };
+        match unread && self.replica.space(space).is_some() {
+            true => self.load_panel(),
+            false => Vec::new(),
+        }
+    }
+
     pub(super) fn toggle_drawer(&mut self) -> Vec<Effect> {
         self.ui.drawer.open = !self.ui.drawer.open;
         self.show_drawer()

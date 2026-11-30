@@ -341,3 +341,37 @@ fn a_changed_setting_is_saved() {
         "{effects:?}"
     );
 }
+
+#[test]
+fn an_accepted_start_shows_the_new_space_in_the_open_drawer_and_panel() {
+    let first = workspace("w1", 1, "a", 0);
+    let mut model = model_with(vec![space(first.clone())]);
+    model.update(Msg::SelectSpace(first.space.id.clone()));
+    model.update(Msg::ToggleDrawer);
+    model.update(Msg::OpenPanel(PanelTab::Diff));
+    model.update(Msg::NewThread(REPOSITORY.into()));
+    model.update(Msg::EditComposer("Fix the login".to_owned()));
+    model.update(Msg::SubmitComposer);
+    let id = model.writes.pending().next().unwrap().id;
+    let accepted = Accepted {
+        created: Some("w9".into()),
+    };
+    let effects = model.update(Msg::WriteAccepted { id, accepted });
+    let new_agent = TerminalTarget::Agent { space: "w9".into() };
+    assert!(
+        (effects.iter()).any(|effect| matches!(effect, Effect::Shell(ShellEffect::OpenTerminal(target)) if *target == new_agent)),
+        "{effects:?}"
+    );
+    // Its diff waits for its record, which tells whether it has a worktree.
+    assert!(!daemon(&effects).contains(&DaemonEffect::LoadDiff { space: "w9".into() }));
+    let effects = model.update(changed(space(workspace("w9", 9, "fix-login", NOW))));
+    assert_eq!(
+        daemon(&effects),
+        [DaemonEffect::LoadDiff { space: "w9".into() }]
+    );
+    assert!(
+        model
+            .update(changed(space(workspace("w9", 9, "fix-login", NOW))))
+            .is_empty()
+    );
+}

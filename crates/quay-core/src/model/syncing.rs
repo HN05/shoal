@@ -18,7 +18,9 @@ impl Model {
         at: UnixTime,
     ) -> Vec<Effect> {
         self.now = self.now.max(at);
-        self.apply_batch(ReplicaBatch::of_update(source, update, at))
+        let mut effects = self.apply_batch(ReplicaBatch::of_update(source, update, at));
+        effects.extend(self.load_unread_panel());
+        effects
     }
 
     pub(super) fn lose_source(&mut self, source: Source, reason: String) -> Vec<Effect> {
@@ -42,14 +44,17 @@ impl Model {
         }
     }
 
+    /// Record the daemon's acceptance of `id`, and select the space a start
+    /// created while the user waits for it.
     pub(super) fn accept_write(&mut self, id: WriteId, accepted: Accepted) -> Vec<Effect> {
-        if self.ui.selection == Selection::Starting(id)
-            && let Some(created) = &accepted.created
-        {
-            self.ui.selection = Selection::Space(created.clone());
-        }
+        let created = (self.ui.selection == Selection::Starting(id))
+            .then(|| accepted.created.clone())
+            .flatten();
         self.writes.accept(id, accepted, &self.replica);
-        Vec::new()
+        match created {
+            Some(space) => self.select_space(space),
+            None => Vec::new(),
+        }
     }
 
     pub(super) fn refuse_write(&mut self, id: WriteId, reason: String) -> Vec<Effect> {
