@@ -37,7 +37,8 @@ async fn branch(ctx: Context, command: BranchCommand) -> Result<i32> {
             branch_rename::rename_branch(&ctx.typed(&args), args.workspace, args.branch).await
         }
         BranchCommand::Create(args) => {
-            branch_create::create_branch(&ctx.typed(&args), args.workspace, args.branch).await
+            let (workspace, branch) = args.new_branch()?;
+            branch_create::create_branch(&ctx.typed(&args), workspace, branch).await
         }
         BranchCommand::Base(args) => base::run(ctx, args).await,
         BranchCommand::Ls(args) => {

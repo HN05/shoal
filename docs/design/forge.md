@@ -52,6 +52,21 @@ for it. Git asks the helper before its first request, ahead of a login of the
 user's `.netrc` for the host.
 [Git over HTTPS](../reference/agents.md#git-over-https) says what it covers.
 
+### Pushes to a fork's PR
+
+A fork PR's head takes pushes from the base repository's maintainers only
+where the PR allows them. Each backend reads that setting with the PR, and the
+repository its head is in. Bitbucket has no such setting, so its PRs report
+none, and Shoal pushes to no Bitbucket fork. GitLab names a merge request's
+source project only by its ID, so reading one from a fork reads that project
+too.
+
+Shoal reaches a fork over HTTPS, at the URL it derives from the fork's path on
+the PR's host, so the agent account pushes there through its credential
+helper. The forge, not Shoal, decides whether that account may push. Shoal
+reads the setting only when the agent asks to push there, and a refused push
+reports the forge's reason.
+
 ## Which forge a host serves
 
 Shoal selects the forge from the remote's host without configuration. It knows

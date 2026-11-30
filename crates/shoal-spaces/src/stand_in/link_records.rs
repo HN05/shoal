@@ -46,3 +46,68 @@ impl LinkRecords for NothingLinked {
         Ok(Default::default())
     }
 }
+
+/// Spaces that each have one PR assigned, until a branch change relates
+/// their assigned PRs.
+pub(crate) struct AssignedPull {
+    pub(crate) pull: ItemRef,
+    pub(crate) related: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl AssignedPull {
+    fn linked(&self) -> LinkedItem {
+        LinkedItem {
+            url: self.pull.clone(),
+            title: None,
+        }
+    }
+
+    fn is_related(&self) -> bool {
+        self.related.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl LinkRecords for AssignedPull {
+    fn space_links(&self, _: &Connection, _: &SpaceId) -> Result<SpaceLinks> {
+        let mut links = SpaceLinks::default();
+        match self.is_related() {
+            true => links.related.push(self.linked()),
+            false => links.prs.push(self.linked()),
+        }
+        Ok(links)
+    }
+
+    fn assigned_items(
+        &self,
+        _: &Connection,
+        _: &SpaceId,
+        _: Option<shoal_forge_types::items::link::ItemKind>,
+    ) -> Result<Vec<ItemRef>> {
+        Ok((!self.is_related())
+            .then(|| self.pull.clone())
+            .into_iter()
+            .collect())
+    }
+
+    fn recorded_items(
+        &self,
+        db: &Connection,
+        id: &SpaceId,
+        relation: Relation,
+    ) -> Result<Vec<LinkedItem>> {
+        LinkRecords::recorded_items(&Absent, db, id, relation)
+    }
+
+    fn relate_assigned_prs(&self, _: &shoal_store::Write<'_>, _: &SpaceId) -> Result<()> {
+        (self.related).store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn remove_issue_links(
+        &self,
+        _: &Connection,
+        _: &SpaceId,
+    ) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
+        Ok(Default::default())
+    }
+}

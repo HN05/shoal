@@ -594,11 +594,19 @@ A fork PR's head opens in one, placed as `create --no-branch` places one. Shoal
 reuses that workspace for the PR, and moves it to the PR's new head while it
 holds nothing of its own.
 
-An agent delivers a change to a fork's PR from a new PR that builds on it. Its
+An agent delivers a change to a fork's PR in one of two ways, and its opening
+names both. Where the PR lets maintainers push to its head, the agent pushes
+its commits there, so the PR keeps one discussion and the contributor's
+credit. The agent adds commits rather than rewrite the contributor's. The
+workspace then is a branch workspace whose upstream is on the fork, and the
+PR stays assigned. `ready`, `refresh`, cleanup and the review gates treat it as
+any branch workspace, reading that upstream.
+
+Otherwise the agent delivers from a new PR that builds on the fork's. Its
 branch starts at the fork's head, so it keeps the contributor's commits, and
 the fork's PR stays linked as related. Shoal never closes the fork's PR, which
-stays the contributor's. Chats have no worktree, so this does not apply to
-them.
+stays the contributor's. [Branch changes](git.md#branch-changes) says how each
+branch is made. Chats have no worktree, so this does not apply to them.
 
 Its starting commit counts as kept on removal, since a fork's head or a local
 commit is on no remote. Commits made on top count as unsaved work. A restore

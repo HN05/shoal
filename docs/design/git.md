@@ -159,6 +159,19 @@ PR's head records that its branch builds on that PR, which a new PR's default
 body names. Its assigned PRs become related in the same transaction, since
 their heads are not the new branch and their merges cannot complete its work.
 
+`shoal branch create --head` instead gives a fork PR's workspace a branch that
+pushes to the PR's head, where the PR lets maintainers push there. Shoal
+writes the fork's remote and the branch's upstream and push settings before
+it creates the branch, so a branch Git created never pushes elsewhere. The
+remote records the commit the workspace started at as the fork's, rather than
+fetching, since a daemon fetch from a private fork has no login. The PR stays
+assigned, since its merge completes the branch's work. Such a branch takes a
+new branch of its own, as a workspace at a commit does, once the fork stops
+taking its pushes.
+
+The stored intent names which change it is, since a creation from such a
+branch moves a workspace that has a branch already, as a rename does.
+
 A branch switched outside Shoal, such as with `git switch` in the worktree,
 shows in the daemon's sweeps as a `branch_changed` event. It changes no
 recorded ownership.

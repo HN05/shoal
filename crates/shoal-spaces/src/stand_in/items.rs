@@ -255,3 +255,118 @@ impl Items for Offline {
         Items::selected_items(&Absent, space, selection)
     }
 }
+
+/// Where the fixture's spaces read their forge, which answers every PR read
+/// with the one PR it holds.
+pub(crate) struct OnePull(pub(crate) Recorded, pub(crate) PullRequest);
+
+impl Items for OnePull {
+    fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>> {
+        Items::acting_repository(&self.0, space)
+    }
+
+    fn origin_path<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
+        Items::origin_path(&self.0, space)
+    }
+
+    fn read_pull_title<'a>(
+        &'a self,
+        checkout: &'a Path,
+        input: &'a ItemInput,
+    ) -> BoxFuture<'a, Result<String>> {
+        Items::read_pull_title(&self.0, checkout, input)
+    }
+
+    fn space_forge<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<ForgeRepo>> {
+        Items::space_forge(&self.0, space)
+    }
+
+    fn linked_states<'a>(
+        &'a self,
+        remote: &'a Result<Option<String>>,
+        pr_cleanup: Option<&'a pr::Registration>,
+        issues: &'a [issue::Registration],
+    ) -> BoxFuture<'a, (Vec<PrStatus>, Vec<IssueStatus>)> {
+        Items::linked_states(&self.0, remote, pr_cleanup, issues)
+    }
+
+    fn explicit_item<'a>(
+        &'a self,
+        checkout: &'a Path,
+        selection: &'a Selection,
+    ) -> BoxFuture<'a, Result<Option<ItemRef>>> {
+        Items::explicit_item(&self.0, checkout, selection)
+    }
+
+    fn issue_blockers<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        item: &'a ItemInput,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
+        Items::issue_blockers(&self.0, context, item, caller)
+    }
+
+    fn issue_details<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        item: &'a ItemInput,
+        closed: bool,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<IssueDetails>> {
+        Items::issue_details(&self.0, context, item, closed, caller)
+    }
+
+    fn issue_forge<'a>(
+        &'a self,
+        checkout: &'a Path,
+        input: &'a ItemInput,
+    ) -> BoxFuture<'a, Result<(ForgeRepo, ItemRef)>> {
+        Items::issue_forge(&self.0, checkout, input)
+    }
+
+    fn pull_request<'a>(
+        &'a self,
+        _: &'a ItemContext,
+        _: &'a ItemInput,
+        _: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<PullRequest>> {
+        let pull = self.1.clone();
+        Box::pin(async { Ok(pull) })
+    }
+
+    fn launch_run<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        run: &'a ItemInput,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Run>> {
+        Items::launch_run(&self.0, context, run, caller)
+    }
+
+    fn read_open_issue<'a>(
+        &'a self,
+        checkout: &'a Path,
+        input: &'a ItemInput,
+    ) -> BoxFuture<'a, Result<OpenIssue>> {
+        Items::read_open_issue(&self.0, checkout, input)
+    }
+
+    fn select_context_items<'a>(
+        &'a self,
+        target: &'a RepoTarget,
+        selection: &'a Selection,
+        elsewhere: bool,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Selected>> {
+        Items::select_context_items(&self.0, target, selection, elsewhere, caller)
+    }
+
+    fn selected_items<'a>(
+        &'a self,
+        space: &'a Space,
+        selection: &'a Selection,
+    ) -> BoxFuture<'a, Result<Vec<ItemRef>>> {
+        Items::selected_items(&self.0, space, selection)
+    }
+}

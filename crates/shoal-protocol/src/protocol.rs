@@ -104,7 +104,7 @@ pub use threads::ThreadMethod;
 pub use triggers::TriggerMethod;
 pub use version::VERSION;
 pub use workspaces::{
-    CommitStart, CopyOrigin, CopySource, CreationOptions, PullHead, WorkspaceMethod,
+    CommitStart, CopyOrigin, CopySource, CreationOptions, NewBranch, PullHead, WorkspaceMethod,
 };
 pub use wrapper::{
     Control, ExecutionEvent, RESTORE_WAITS, RESUME_NARROWING, Reattach, ScopeMemory,

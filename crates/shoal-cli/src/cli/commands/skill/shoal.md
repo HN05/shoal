@@ -988,6 +988,7 @@ shoal repo sync
 shoal conflicts [<branch>]
 shoal branch base [set <workspace>]
 shoal branch create <name>
+shoal branch create --head
 shoal branch ls [--merged | --unmerged] [-r REPO]
 shoal branch delete <branch>... [--force] [-r REPO]
 shoal refresh [<workspace>]
@@ -1026,6 +1027,12 @@ is done.
 branch at its HEAD that no local or remote branch has, so it can push and open
 a PR. A fork PR's branch keeps the fork's commits, the new PR's default body
 says `Builds on #<number>`, and the fork's PR stays linked as related.
+`branch create --head` instead gives a fork PR's workspace the branch
+`pr-<number>`, whose `git push` and `pr open` update that PR's head in the
+fork, as the `push` permission allows; it refuses a PR that does not let
+maintainers push. Add commits there rather than rewrite the contributor's.
+Should the fork refuse a push later, `branch create <name>` gives the workspace
+a branch of its own.
 
 `branch ls` lists the forge's branches of the space's repository, or of the
 one `--repo` names. Each row says whether the default branch has the branch's

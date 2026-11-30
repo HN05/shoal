@@ -8,6 +8,17 @@ use crate::forge::numbers::PullNumber;
 use crate::space_names::SpaceSelector;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 
+/// The branch `shoal branch create` gives a workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NewBranch {
+    /// A branch of its own, of this name.
+    Named(String),
+    /// `pr-<number>`, which pushes to the head branch of the fork PR the
+    /// workspace is at.
+    PullHead,
+}
+
 /// Requests that create, inspect and change workspaces.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -83,7 +94,7 @@ pub enum WorkspaceMethod {
     /// Give a workspace at a commit a new branch at its HEAD.
     CreateBranch {
         workspace: SpaceSelector,
-        branch: String,
+        branch: NewBranch,
     },
     /// Git worktrees under repositories' Shoal directories that no
     /// workspace owns; in pages.

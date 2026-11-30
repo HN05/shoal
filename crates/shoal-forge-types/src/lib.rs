@@ -197,7 +197,7 @@ impl ForgeRepo {
 }
 
 /// A PR's branches, for checking it out locally, and its labels.
-#[derive(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PullRequest {
     pub number: PullNumber,
     pub title: String,

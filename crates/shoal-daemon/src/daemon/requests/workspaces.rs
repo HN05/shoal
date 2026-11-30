@@ -168,6 +168,7 @@ pub(super) async fn handle(
                     &workspace,
                     &branch,
                     caller.and_then(|c| c.execution_id()),
+                    caller,
                 )
                 .await?,
         ),

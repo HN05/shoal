@@ -63,7 +63,10 @@ pub fn rename_branch(workspace: SpaceSelector, branch: String) -> Prepared<Works
 }
 
 /// Give `workspace`, at a commit, the new branch `branch` at its HEAD.
-pub fn create_branch(workspace: SpaceSelector, branch: String) -> Prepared<Workspace> {
+pub fn create_branch(
+    workspace: SpaceSelector,
+    branch: shoal_protocol::protocol::NewBranch,
+) -> Prepared<Workspace> {
     Prepared::new(WorkspaceMethod::CreateBranch { workspace, branch })
 }
 

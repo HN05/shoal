@@ -18,6 +18,7 @@ shoal rename 3 "Login retries"           # Name the space in lists and tabs
 shoal rename --request 3                 # Ask its agent to choose the name
 shoal branch rename 3 fix/login          # Rename its branch; its name stays
 shoal branch create 7 fix/pr-12          # Give a workspace at a commit a branch
+shoal branch create --head 7             # Push to its fork PR's head instead
 shoal adopt ../existing-worktree         # Take ownership of a linked worktree
 shoal branch base set feature-a          # Record the workspace this one builds on
 ```
@@ -580,8 +581,9 @@ path, `{workspace}`, links, agent, resources and uncommitted files. Its diff
 still compares with where it started.
 
 The branch must be a name no local branch, remote's branch or other workspace
-of the repository has; the creation picks no suffix. It refuses a workspace
-that has a branch and a reserved name. A scoped caller gives its own workspace
+of the repository has; the creation picks no suffix. It refuses a reserved
+name, and a workspace that has a branch, unless that branch pushes to a fork
+PR's head as `--head` leaves it. A scoped caller gives its own workspace
 a branch while no other execution is recorded there, as a rename does.
 
 For a fork PR's workspace, the branch starts at the fork's head with any
@@ -594,6 +596,34 @@ Shoal never closes it.
 An interrupted creation leaves the workspace failed until `shoal branch create`
 runs again with the same branch. That run finishes the creation when Git
 completed it, or cancels it while the worktree is still at a detached HEAD.
+
+### Push to a fork PR's head
+
+`shoal branch create --head [WORKSPACE]` gives a fork PR's workspace the
+branch `pr-<number>` instead, which pushes to the PR's head branch in the fork.
+The PR keeps one discussion and the contributor's credit. The remote's URL is
+the fork's over HTTPS, so the agent account pushes there through the
+[credential helper](agents.md#git-over-https) Shoal scopes to the host.
+
+Shoal reads the PR when the command runs. It refuses, naming
+`shoal branch create <name>`, when the PR does not let maintainers push to its
+head, when the fork is deleted, and on Bitbucket, which has no such setting.
+GitHub calls the setting "Allow edits by maintainers", Forgejo "Allow edits from
+maintainers" and GitLab "Allow commits from members who can merge to the target
+branch". The PR must be assigned to the workspace.
+
+The branch starts at the workspace's HEAD. Shoal adds the remote
+`pr-<number>`, which fetches only the PR's head branch and records the commit
+the workspace started at as that branch's, so it fetches nothing. The remote's
+push refspec maps `pr-<number>` to the head branch, and the head branch is the
+local branch's upstream, so plain `git push` updates the PR. `shoal pr open`
+pushes there too, and links the PR instead of opening one. Under
+`push = "propose"`, the push waits for approval as any other push does.
+
+The PR stays assigned, so its merge or closing decides the workspace's
+cleanup. When the forge refuses a push there, `shoal branch create <name>`
+gives the workspace a branch of its own instead, for a new PR that builds on
+the fork's. The fork's PR then becomes `related`, as above.
 
 ## Adopting a worktree
 

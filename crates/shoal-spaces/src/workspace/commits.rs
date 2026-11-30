@@ -103,7 +103,8 @@ impl Spaces {
     }
 
     /// Reuses the workspace made for or linked to the PR, moved to `head`
-    /// when the PR's head moved, so there is at most one per PR. A scoped
+    /// when the PR's head moved unless it is a branch workspace, so there is
+    /// at most one per PR. A scoped
     /// `caller` takes over no workspace outside its scope.
     pub async fn open_pull_head(
         &self,
@@ -119,10 +120,13 @@ impl Spaces {
         let (repo, git) = daemon.repositories().lock_repository(repository).await?;
         if let Some(workspace) = self.pull_workspace(&repo.id, &url, head.number).await? {
             (self.ensure_takes_over(daemon, &workspace, caller)).await?;
-            self.move_to_pull_head(daemon, &repo, &workspace, &head)
-                .await?;
-            if let Some(base) = head.base {
-                self.record_diff_ref(&workspace.id, base).await?;
+            // A branch workspace pushes to the PR's head, which it keeps.
+            if workspace.at().is_some() {
+                self.move_to_pull_head(daemon, &repo, &workspace, &head)
+                    .await?;
+                if let Some(base) = head.base {
+                    self.record_diff_ref(&workspace.id, base).await?;
+                }
             }
             // Its last opener owns it, as a reopened branch's does. A
             // workspace's child stays its parent's.
@@ -250,6 +254,9 @@ impl Spaces {
             .await
     }
 
+    /// The repository's workspace for a fork's PR: the one at a commit
+    /// made for or linked to it, or a branch workspace it is assigned to,
+    /// as `shoal branch create --head` leaves one.
     pub async fn pull_workspace(
         &self,
         repository_id: &RepositoryId,
@@ -258,10 +265,12 @@ impl Spaces {
     ) -> Result<Option<Workspace>> {
         let made_for = Some(MadeFor::Pr(number));
         Ok(self.list_workspaces().await?.into_iter().find(|workspace| {
+            let linked = workspace.links.prs.iter().any(|pr| pr.url == *url);
             workspace.repository() == repository_id
-                && workspace.at().is_some_and(|at| {
-                    at.made_for == made_for || workspace.links.prs.iter().any(|pr| pr.url == *url)
-                })
+                && match workspace.at() {
+                    Some(at) => at.made_for == made_for || linked,
+                    None => linked && workspace.branch().is_some(),
+                }
         }))
     }
 

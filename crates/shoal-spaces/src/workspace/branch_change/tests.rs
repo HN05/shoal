@@ -6,7 +6,7 @@ use shoal_refs::BranchName;
 
 use crate::{
     model::{Head, Workspace},
-    protocol::{CommitStart, PullHead},
+    protocol::{CommitStart, NewBranch, PullHead},
     state::WorkspaceState,
 };
 
@@ -54,7 +54,13 @@ async fn create(
     let selector = SpaceSelector::id(&workspace.id);
     manager
         .spaces
-        .create_branch(&**manager, &selector, branch, None)
+        .create_branch(
+            &**manager,
+            &selector,
+            &NewBranch::Named(branch.into()),
+            None,
+            None,
+        )
         .await
 }
 
@@ -175,4 +181,118 @@ async fn a_restored_branch_still_builds_on_the_pr() {
     assert_eq!(reopened.builds_on, Some(PullNumber::new(9)));
     let reread = manager.spaces.workspace_by_id(&branched.id).await.unwrap();
     assert_eq!(reread.builds_on, Some(PullNumber::new(9)));
+}
+
+/// PR #9 as the forge reports it: from the fork `someone/repo`'s `main`,
+/// letting maintainers push there as `maintainer_edits` says.
+fn fork_pull(maintainer_edits: Option<bool>) -> crate::forge::PullRequest {
+    crate::forge::PullRequest {
+        number: PullNumber::new(9),
+        title: "Fix".into(),
+        url: "https://forge.example/team/repo/pulls/9".parse().unwrap(),
+        labels: Vec::new(),
+        head: "main".into(),
+        base: "main".into(),
+        head_commit: None,
+        fork: true,
+        head_ref: Some("refs/pull/9/head".into()),
+        head_repository: Some("someone/repo".into()),
+        maintainer_edits,
+    }
+}
+
+/// A fixture whose forge reports `pull`, which each workspace has
+/// assigned until a branch change relates it.
+async fn assigned_fork_pull(
+    pull: crate::forge::PullRequest,
+) -> (Fixture, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    let related = std::sync::Arc::<std::sync::atomic::AtomicBool>::default();
+    let flag = related.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        let recorded = daemon.recorded.clone();
+        daemon.items = Box::new(crate::stand_in::items::OnePull(recorded, pull.clone()));
+        daemon.link_records = Box::new(crate::stand_in::link_records::AssignedPull {
+            pull: pull.url.clone(),
+            related: flag.clone(),
+        });
+    })
+    .await;
+    (manager, related)
+}
+
+async fn create_at_head(manager: &Fixture, workspace: &Workspace) -> anyhow::Result<Workspace> {
+    let selector = SpaceSelector::id(&workspace.id);
+    manager
+        .spaces
+        .create_branch(&**manager, &selector, &NewBranch::PullHead, None, None)
+        .await
+}
+
+#[tokio::test]
+async fn a_fork_prs_workspace_takes_a_branch_that_pushes_to_the_prs_head() {
+    let (manager, related) = assigned_fork_pull(fork_pull(Some(true))).await;
+    let at_pr = pr_workspace(&manager).await.unwrap();
+
+    let branched = create_at_head(&manager, &at_pr).await.unwrap();
+
+    assert_eq!(branched.head, Head::Branch(BranchName::from("pr-9")));
+    assert_eq!(branched.pushes_to_pull(), Some(PullNumber::new(9)));
+    assert!(!related.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(checked_out(&branched), "pr-9");
+    let target = crate::git::push_target(&branched.path, &"pr-9".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        (target.remote.as_str(), target.branch.as_str()),
+        ("pr-9", "main")
+    );
+    let url = git(&branched.path, &["remote", "get-url", "pr-9"]);
+    assert_eq!(url.trim(), "https://forge.example/someone/repo.git");
+    let upstream = git(
+        &branched.path,
+        &["rev-parse", "--abbrev-ref", "pr-9@{upstream}"],
+    );
+    assert_eq!(upstream.trim(), "pr-9/main");
+    // Asking again, as a retry does, leaves it as it is.
+    let again = create_at_head(&manager, &branched).await.unwrap();
+    assert_eq!(again.head, branched.head);
+}
+
+#[tokio::test]
+async fn a_pr_that_lets_no_maintainer_push_refuses_its_head() {
+    for edits in [Some(false), None] {
+        let (manager, _) = assigned_fork_pull(fork_pull(edits)).await;
+        let at_pr = pr_workspace(&manager).await.unwrap();
+        let refused = create_at_head(&manager, &at_pr).await.unwrap_err();
+        assert!(
+            format!("{refused:#}").contains("shoal branch create <name>"),
+            "{refused:#}"
+        );
+        let unchanged = manager.spaces.workspace_by_id(&at_pr.id).await.unwrap();
+        assert_eq!(unchanged.head, at_pr.head);
+        let remotes = git(&at_pr.path, &["remote"]);
+        assert!(!remotes.contains("pr-9"), "{remotes}");
+    }
+}
+
+#[tokio::test]
+async fn a_branch_that_pushes_to_a_prs_head_gives_way_to_one_of_its_own() {
+    let (manager, related) = assigned_fork_pull(fork_pull(Some(true))).await;
+    let at_pr = pr_workspace(&manager).await.unwrap();
+    let at_head = create_at_head(&manager, &at_pr).await.unwrap();
+
+    let own = create(&manager, &at_head, "fix-9").await.unwrap();
+
+    assert_eq!(own.head, Head::Branch(BranchName::from("fix-9")));
+    assert_eq!(own.builds_on, Some(PullNumber::new(9)));
+    assert_eq!(own.pushes_to_pull(), None);
+    assert!(related.load(std::sync::atomic::Ordering::SeqCst));
+    let target = crate::git::push_target(&own.path, &"fix-9".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        (target.remote.as_str(), target.branch.as_str()),
+        ("origin", "fix-9")
+    );
 }

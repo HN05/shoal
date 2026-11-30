@@ -44,7 +44,7 @@ const REQUESTS: &[&str] = &[
     r#"{"create_child":{"parent":"fix","name":"part","base":null}}"#,
     r#"{"adopt_workspace":{"repository":"app","path":"/work/fix","copy":false}}"#,
     r#"{"rename_branch":{"workspace":"fix","branch":"fix-2"}}"#,
-    r#"{"create_branch":{"workspace":"pr-8","branch":"fix-8"}}"#,
+    r#"{"create_branch":{"workspace":"pr-8","branch":{"named":"fix-8"}}}"#,
     r#""untracked_worktrees""#,
     r#""list_spaces""#,
     r#"{"judge_spaces":{"acting":{"inspect_workspace":{"workspace":"0"}}}}"#,
@@ -349,6 +349,18 @@ fn every_request_keeps_its_json() {
         })
         .collect();
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+/// A branch creation names its branch, or asks for the PR's head.
+#[test]
+fn a_branch_creation_keeps_its_json() {
+    for wire in [
+        r#"{"create_branch":{"workspace":"pr-8","branch":{"named":"fix-8"}}}"#,
+        r#"{"create_branch":{"workspace":"pr-8","branch":"pull_head"}}"#,
+    ] {
+        let method: Method = serde_json::from_str(wire).unwrap();
+        assert_eq!(serde_json::to_string(&method).unwrap(), wire);
+    }
 }
 
 /// Where a started workspace starts sits beside the request's other fields,

@@ -10,7 +10,7 @@ use crate::{
     cli::args::{AgentParser, BodyArgs, ConfirmationArgs, ModelArgs, item_input, pull_input},
     reviews::ReviewId,
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{protocol::NewBranch, space_names::SpaceSelector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -50,7 +50,30 @@ pub struct BranchRenameArgs {
 pub struct BranchCreateArgs {
     pub workspace: Option<SpaceSelector>,
     /// Literal Git branch name, which no local or remote branch has.
-    pub branch: String,
+    #[arg(required_unless_present = "head")]
+    pub branch: Option<String>,
+    /// Give a fork PR's workspace the branch `pr-<number>`, which pushes to
+    /// the PR's head branch in the fork, where the PR lets maintainers push.
+    #[arg(long)]
+    pub head: bool,
+}
+
+impl BranchCreateArgs {
+    /// The workspace and the branch it takes. With `--head`, a lone
+    /// argument names the workspace.
+    pub fn new_branch(&self) -> anyhow::Result<(Option<SpaceSelector>, NewBranch)> {
+        match (self.head, &self.workspace, &self.branch) {
+            (false, workspace, Some(branch)) => {
+                Ok((workspace.clone(), NewBranch::Named(branch.clone())))
+            }
+            (true, workspace, None) => Ok((workspace.clone(), NewBranch::PullHead)),
+            (true, None, Some(workspace)) => Ok((Some(workspace.parse()?), NewBranch::PullHead)),
+            (true, Some(_), Some(_)) => {
+                anyhow::bail!("--head names its branch itself; give the workspace alone")
+            }
+            (false, _, None) => anyhow::bail!("name the branch, or give --head"),
+        }
+    }
 }
 
 #[derive(Debug, Args)]
@@ -766,3 +789,6 @@ pub struct IssueLsArgs {
     #[command(flatten)]
     pub list: ListArgs,
 }
+
+#[cfg(test)]
+mod tests;
