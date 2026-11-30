@@ -47,3 +47,12 @@ fn a_call_id_that_is_no_file_name_is_not_recorded() {
     assert!(!records.0.exists());
     assert!(!temp.path().join("escape").exists());
 }
+
+#[test]
+fn only_the_errors_of_a_removed_directory_write_a_record_again() {
+    use std::io::{Error, ErrorKind};
+    // macOS fails the write with `Invalid argument` (EINVAL) as well.
+    let kinds = [ErrorKind::NotFound, ErrorKind::InvalidInput];
+    assert!(kinds.into_iter().all(|kind| vanished(&Error::from(kind))));
+    assert!(!vanished(&Error::from(ErrorKind::PermissionDenied)));
+}
