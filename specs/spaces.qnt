@@ -66,10 +66,11 @@ module spaces {
     | _ => RestoreQueued(ByDaemon)
   }
 
-  // An import saves each agent's record here, and `--no-resume` leaves
-  // them stopped; otherwise they resume once the space is ready.
-  pure def imported(a: Agent, resume: bool): Agent =
-    if (not(resume) and isAsleep(a)) Stopped(MovedAway) else a
+  // An import saves each agent's record here without the waiting wrapper,
+  // which stays on the source (`Record::elsewhere`). Nothing restores an
+  // asleep agent until the reopen queues its restore, so it arrives as a
+  // stopped record, whatever the resume choice.
+  pure def imported(a: Agent): Agent = if (isAsleep(a)) Stopped(MovedAway) else a
 
   // Who carries out a restore, and of what: the agent's waiting wrapper,
   // the daemon from a recovery record (`env IS NOT NULL` in the queue), or
@@ -307,7 +308,7 @@ module spaces {
     at(m, s) == Preparing(SettingUp),
     st' = { ...st,
       presence: setPresence(m, s, Failed),
-      resumeOnReady: st.resumeOnReady.set(s, false),
+      resumeOnReady: if (isHome(m, s)) st.resumeOnReady.set(s, false) else st.resumeOnReady,
     },
   }
 
@@ -340,7 +341,7 @@ module spaces {
   def startRemoval(m: str, s: str, why: Removal): State = { ...st,
     presence: setPresence(m, s, Removing(at(m, s) == Failed)),
     removal: st.removal.setBy(m, here => here.set(s, why)),
-    resumeOnReady: st.resumeOnReady.set(s, false),
+    resumeOnReady: if (isHome(m, s)) st.resumeOnReady.set(s, false) else st.resumeOnReady,
   }
 
   // `shoal rm` takes a ready or failed space, or a workspace whose setup
@@ -486,16 +487,13 @@ module spaces {
 
   // Once the reopened space is ready, the restore or import resumes its
   // saved agents as it chose: a restore of a saved agent needs a ready
-  // workspace (`insert` in queue/stopped.rs). An agent that slept before an
-  // import restores through the daemon, since its wrapper stayed behind.
-  pure def reopenResumed(a: Agent): Agent =
-    if (isAsleep(a)) RestoreQueued(ByDaemon) else if (isSaved(a)) resumed(a) else a
+  // workspace (`insert` in queue/stopped.rs).
 
   action reopenedResumes(m: str, s: str): bool = all {
     st.resumeOnReady.get(s),
     st.agentAt.get(s) == m,
     at(m, s) == Ready,
-    val resumedHere = if (isSaved(agentOf(s))) queueSaved(s, reopenResumed(agentOf(s))) else st
+    val resumedHere = if (isSaved(agentOf(s))) queueSaved(s, resumed(agentOf(s))) else st
     st' = { ...resumedHere, resumeOnReady: st.resumeOnReady.set(s, false) },
   }
 
@@ -545,7 +543,7 @@ module spaces {
     mayImport(s, src, dst),
     st' = { ...st,
       presence: setPresence(dst, s, Restoring),
-      agent: setAgent(s, imported(agentOf(s), resume)),
+      agent: setAgent(s, imported(agentOf(s))),
       resumeOnReady: st.resumeOnReady.set(s, resume),
       agentAt: st.agentAt.set(s, dst),
       work: st.work.set(s, Open),
@@ -1423,4 +1421,34 @@ module spaces {
         at("m2", "solo") == Ready,
         at("m1", "solo") == Removed,
       })
+
+  // An agent that slept before an import arrives without its wrapper:
+  // nothing wakes it before the reopen queues a daemon restore, which a
+  // completion recorded meanwhile does not stop.
+  run importedSleeperWaitsForTheReopenTest =
+    init.then(soloRuns)
+      .then(sleeps("solo", SleptIdle))
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(importArrives("solo", "m1", "m2", true))
+      .then(restoreEnds("m2", "solo"))
+      .then(setupEnds("m2", "solo"))
+      .expect(not(mayWake("solo")) and agentOf("solo") == Stopped(MovedAway))
+      .then(done("solo", false))
+      .then(reopenedResumes("m2", "solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon) and st.work.get("solo") == Open)
+
+  // Removing the copy a move left behind leaves the import's pending
+  // resume at the destination.
+  run removingTheSourceKeepsTheImportsResumeTest =
+    init.then(soloRuns)
+      .then(moveStarts("solo", "m1", "m2"))
+      .then(moveStopsAgent("m1", "solo"))
+      .then(importArrives("solo", "m1", "m2", true))
+      .then(restoreEnds("m2", "solo"))
+      .then(setupEnds("m2", "solo"))
+      .then(sourceStays("solo", "m1"))
+      .then(remove("m1", "solo"))
+      .expect(st.resumeOnReady.get("solo"))
+      .then(reopenedResumes("m2", "solo"))
+      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
 }
