@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
+use shoal_daemon_base::slow_record;
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -18,7 +19,8 @@ pub async fn finish_interrupted(daemon: Arc<dyn Daemon>) {
     loop {
         {
             let _pass = daemon.spaces().gates.background_pass().await;
-            if let Err(error) = daemon.spaces().finish_interrupted_moves(&*daemon).await {
+            let finished = daemon.spaces().finish_interrupted_moves(&*daemon);
+            if let Err(error) = slow_record::pass("interrupted moves", finished).await {
                 log!("finishing interrupted moves: {error:#}");
             }
         }

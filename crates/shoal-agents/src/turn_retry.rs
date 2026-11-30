@@ -11,6 +11,7 @@ use shoal_store::{
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
+use shoal_daemon_base::slow_record;
 
 use rusqlite::{Connection, OptionalExtension, params};
 pub use shoal_protocol::executions::{FailedTurn, TurnRetry};
@@ -517,7 +518,8 @@ pub async fn run(agents: Arc<Agents>) {
     loop {
         let next = {
             let _operation = agents.gates.operation().await;
-            agents.deliver_turn_retries(UnixTime::now()).await
+            let delivered = agents.deliver_turn_retries(UnixTime::now());
+            slow_record::pass("turn retries", delivered).await
         };
         let wait = match next {
             Ok(Some(due)) => due

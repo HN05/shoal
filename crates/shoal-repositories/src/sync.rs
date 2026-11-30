@@ -10,6 +10,7 @@ use std::{
 };
 
 use anyhow::{Error, Result};
+use shoal_daemon_base::slow_record;
 use tokio::{
     sync::Notify,
     task::{self, JoinError, JoinSet},
@@ -272,15 +273,18 @@ impl Repositories {
     /// CI its default branch's tip superseded.
     async fn sync_in_background(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) {
         let _operation = self.gates.background_pass().await;
-        match self.sync(daemon, repository_id).await {
-            Synced::Fetched(Ok(synced)) => self.cancel_superseded_runs(&synced).await,
-            failed => {
-                if let Some(error) = failed.error() {
-                    log!("sync of repository {repository_id}: {error:#}");
+        let synced = async {
+            match self.sync(daemon, repository_id).await {
+                Synced::Fetched(Ok(synced)) => self.cancel_superseded_runs(&synced).await,
+                failed => {
+                    if let Some(error) = failed.error() {
+                        log!("sync of repository {repository_id}: {error:#}");
+                    }
                 }
             }
-        }
-        self.notify_failing_syncs(daemon).await;
+            self.notify_failing_syncs(daemon).await;
+        };
+        slow_record::pass("checkout sync", synced).await;
     }
 
     /// Tell the user about each sync that has failed long enough, once.

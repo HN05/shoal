@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_daemon_base::slow_record;
 use tokio::time::sleep;
 
 pub use shoal_spaces::cleanup::*;
@@ -85,6 +86,17 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
     failed.into_result()
 }
 
+/// Sweep once, logging and recording how it went.
+async fn sweep_and_record(manager: &Manager, timers: &mut Timers, logged: &mut LoggedFailures) {
+    let result = sweep(manager, timers).await;
+    let failed = logged.new_failures(&result);
+    if let Some(failed) = &failed {
+        log!("auto cleanup: {failed}");
+    }
+    manager.spaces.record_sweep(manager, result).await;
+    manager.spaces.record_cleanup_run(failed).await;
+}
+
 /// Sweep every [`SWEEP_INTERVAL`], or at once when something wakes the
 /// sweep, logging each failure once while it repeats.
 pub async fn run(manager: Arc<Manager>) {
@@ -93,13 +105,8 @@ pub async fn run(manager: Arc<Manager>) {
     loop {
         {
             let _operation = manager.gates.background_pass().await;
-            let result = sweep(&manager, &mut timers).await;
-            let failed = logged.new_failures(&result);
-            if let Some(failed) = &failed {
-                log!("auto cleanup: {failed}");
-            }
-            manager.spaces.record_sweep(&*manager, result).await;
-            manager.spaces.record_cleanup_run(failed).await;
+            let swept = sweep_and_record(&manager, &mut timers, &mut logged);
+            slow_record::pass("cleanup", swept).await;
         }
         tokio::select! {
             _ = sleep(SWEEP_INTERVAL) => {},

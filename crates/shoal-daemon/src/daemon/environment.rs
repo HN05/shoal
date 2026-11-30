@@ -3,6 +3,7 @@
 use std::{ffi::OsStr, path::PathBuf};
 
 use anyhow::Result;
+use shoal_daemon_base::slow_record;
 
 use crate::{
     daemon::{Manager, events::ShoalEventKind, log, notifications::AlertKind},
@@ -160,7 +161,7 @@ pub async fn watch_environment(manager: std::sync::Arc<Manager>) {
     loop {
         {
             let _operation = manager.gates.operation().await;
-            manager.report_environment().await;
+            slow_record::pass("environment", manager.report_environment()).await;
         }
         manager.signals.environment_recheck().await;
     }

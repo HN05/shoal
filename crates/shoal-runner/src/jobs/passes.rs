@@ -2,6 +2,7 @@
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
+use shoal_daemon_base::slow_record;
 use tokio::time::Instant;
 
 use super::INTERVAL;
@@ -18,20 +19,8 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
             // A daemon update waits for the pass, as for any background
             // operation, and an exit that waits holds it back.
             let _operation = runner.gates.background_pass().await;
-            let changed = runner.jobs.take_changed();
-            if changed {
-                // A changed setting deserves a try at once.
-                runner.jobs.forget_failures();
-            }
-            if changed || reconciled.is_none_or(|at| at.elapsed() >= INTERVAL) {
-                if let Err(error) = runner.reconcile_runners(&*daemon).await {
-                    log!("runner: {error:#}");
-                }
-                reconciled = Some(Instant::now());
-            }
-            if let Err(error) = pass(&runner, &daemon).await {
-                log!("runner: {error:#}");
-            }
+            let passed = reconcile_and_pass(&runner, &daemon, &mut reconciled);
+            slow_record::pass("runner", passed).await;
         }
         tokio::select! {
             _ = config.changed() => {
@@ -41,6 +30,29 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
             () = runner.jobs.woken() => {}
             _ = tokio::time::sleep(POLL_INTERVAL) => {}
         }
+    }
+}
+
+/// Reconcile the runners when a setting changed or they are due, then run
+/// one pass.
+async fn reconcile_and_pass(
+    runner: &Arc<Runner>,
+    daemon: &Arc<dyn Daemon>,
+    reconciled: &mut Option<Instant>,
+) {
+    let changed = runner.jobs.take_changed();
+    if changed {
+        // A changed setting deserves a try at once.
+        runner.jobs.forget_failures();
+    }
+    if changed || reconciled.is_none_or(|at| at.elapsed() >= INTERVAL) {
+        if let Err(error) = runner.reconcile_runners(&**daemon).await {
+            log!("runner: {error:#}");
+        }
+        *reconciled = Some(Instant::now());
+    }
+    if let Err(error) = pass(runner, daemon).await {
+        log!("runner: {error:#}");
     }
 }
 

@@ -6,6 +6,7 @@ use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use shoal_daemon_base::slow_record;
 
 use crate::time::UnixTime;
 use crate::{Agents, daemon::Records, log, messages};
@@ -149,7 +150,7 @@ pub async fn run(agents: Arc<Agents>) {
     loop {
         let next = {
             let _operation = agents.gates.operation().await;
-            agents.fire_wake_timers(UnixTime::now()).await
+            slow_record::pass("wake timers", agents.fire_wake_timers(UnixTime::now())).await
         };
         let wait = match next {
             Ok(Some(due)) => due

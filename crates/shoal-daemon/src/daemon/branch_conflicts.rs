@@ -1,5 +1,6 @@
 //! Check the branches of unfinished workspaces against each other as their
 //! heads move. See `docs/design/git.md` (Conflicts between spaces).
+use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use super::log;
@@ -14,11 +15,8 @@ pub(super) async fn run(manager: Arc<Manager>) {
     loop {
         interval.tick().await;
         let _operation = manager.gates.background_pass().await;
-        if let Err(error) = manager
-            .spaces
-            .check_conflicts_between_spaces(&*manager)
-            .await
-        {
+        let checked = manager.spaces.check_conflicts_between_spaces(&*manager);
+        if let Err(error) = slow_record::pass("branch conflicts", checked).await {
             log!("conflicts between spaces: {error:#}");
         }
     }

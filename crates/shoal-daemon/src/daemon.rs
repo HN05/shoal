@@ -542,7 +542,8 @@ async fn expire_simulators(manager: Arc<Manager>) {
             () = tokio::time::sleep(SIMULATOR_SWEEP_INTERVAL) => {}
         }
         let _operation = manager.gates.background_pass().await;
-        if let Err(error) = manager.leases.expire_simulators().await {
+        let expired = manager.leases.expire_simulators();
+        if let Err(error) = slow_record::pass("simulator expiry", expired).await {
             log!("simulator cleanup: {error:#}");
         }
     }
@@ -553,20 +554,25 @@ async fn poll_item_activity(manager: Arc<Manager>) {
     loop {
         interval.tick().await;
         let _operation = manager.gates.operation().await;
-        // Blockers are unrelated items; a slow item sweep must not delay them.
-        let (items, blockers) = tokio::join!(
-            manager.links.poll_linked_item_activity(&*manager),
-            manager.poll_blockers(),
-        );
-        if let Err(error) = items {
-            log!("item activity: {error:#}");
-        }
-        if let Err(error) = blockers {
-            log!("blockers: {error:#}");
-        }
-        if let Err(error) = manager.links.pass_up_delegated_activity(&*manager).await {
-            log!("item activity for coordinators elsewhere: {error:#}");
-        }
+        slow_record::pass("item activity", poll_items_once(&manager)).await;
+    }
+}
+
+/// Poll the linked items' activity and the blockers once.
+async fn poll_items_once(manager: &Manager) {
+    // Blockers are unrelated items; a slow item sweep must not delay them.
+    let (items, blockers) = tokio::join!(
+        manager.links.poll_linked_item_activity(manager),
+        manager.poll_blockers(),
+    );
+    if let Err(error) = items {
+        log!("item activity: {error:#}");
+    }
+    if let Err(error) = blockers {
+        log!("blockers: {error:#}");
+    }
+    if let Err(error) = manager.links.pass_up_delegated_activity(manager).await {
+        log!("item activity for coordinators elsewhere: {error:#}");
     }
 }
 

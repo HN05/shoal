@@ -2,6 +2,7 @@
 //! preparations of new workspaces as what they wait for allows, and keeps
 //! starting entries' slots while their launch runs.
 use shoal_daemon_base::operations::Operations;
+use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -39,19 +40,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     loop {
         {
             let _operation = agents.gates.operation().await;
-            if let Err(error) = agents.dispatch_queue(&*daemon).await {
-                log!("agent queue: {error:#}");
-            }
-            // Under the guard, so an update cannot quiesce between a
-            // preparation's release and its operation's start.
-            if let Err(error) = daemon
-                .clone()
-                .preparations()
-                .start_waiting_preparations()
-                .await
-            {
-                log!("waiting preparations: {error:#}");
-            }
+            slow_record::pass("agent queue", dispatch(&agents, &daemon)).await;
         }
         tokio::select! {
             _ = changed.changed() => {}
@@ -64,6 +53,23 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         changed.borrow_and_update();
         config.borrow_and_update();
         recovered.borrow_and_update();
+    }
+}
+
+/// Start the queued agents and preparations that may start now.
+async fn dispatch(agents: &Agents, daemon: &Arc<dyn Daemon>) {
+    if let Err(error) = agents.dispatch_queue(&**daemon).await {
+        log!("agent queue: {error:#}");
+    }
+    // Under the caller's operation, so an update cannot quiesce between a
+    // preparation's release and its operation's start.
+    if let Err(error) = daemon
+        .clone()
+        .preparations()
+        .start_waiting_preparations()
+        .await
+    {
+        log!("waiting preparations: {error:#}");
     }
 }
 
