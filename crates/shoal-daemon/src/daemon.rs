@@ -56,6 +56,7 @@ mod relayed;
 mod releases;
 mod repositories;
 mod repository_removals;
+mod request_units;
 mod requests;
 pub(crate) mod review_service;
 pub(crate) mod runner_service;
@@ -111,6 +112,7 @@ use daemon_exit::Ending;
 use events::{ShoalEventDetails, ShoalEventKind};
 use notifications::AlertKind;
 use ownership::Ownership;
+use shoal_daemon_base::slow_record;
 
 use crate::{
     paths::Paths,
@@ -601,31 +603,37 @@ async fn serve(
     }
 }
 
-/// Answer a connection's request within its profile span.
+/// Answer a connection's request within its profile span, as a unit of
+/// work for the slow record.
 async fn serve_request(
     stream: UnixStream,
     server: Server,
     request: Request,
     operation_guard: OperationGuard,
 ) -> Result<()> {
-    let span = request_span(&request);
-    let answered = answer_request(stream, server, request, operation_guard);
-    let (answered, _tally) = crate::profile::within(&span, answered).await;
-    answered
+    let name = request.method.name();
+    let span = request_span(&request, &name);
+    let unit = request_units::of(&request, &name);
+    let answered = answer_request(stream, server, request, &name, operation_guard);
+    match unit {
+        Some(unit) => slow_record::timed(unit, &span, answered).await,
+        None => answered.await,
+    }
 }
 
-/// Admit a connection's request, resume an execution or accept it, then
-/// answer it.
+/// Admit a connection's request `name`, resume an execution or accept it,
+/// then answer it.
 async fn answer_request(
     mut stream: UnixStream,
     server: Server,
     request: Request,
+    name: &str,
     operation_guard: OperationGuard,
 ) -> Result<()> {
     let Some(_slot) = admit(&mut stream, &server, &request).await? else {
         return Ok(());
     };
-    let name = format!("request {}", request.method.name());
+    let name = format!("request {name}");
     let mut operation = match request.method {
         // Wrappers from any release reattach, and their launch scope does not
         // survive the restart; the record and token they present prove ownership.
@@ -709,6 +717,9 @@ async fn answer_request(
         }
     };
     let reads_only = operation.reads_only();
+    if let Some(space) = request_units::acted_for(&operation, caller.as_ref()) {
+        slow_record::acts_for(space);
+    }
     // Its scope narrowed what it names to IDs, which every machine reads.
     let routing = match routes {
         true => elsewhere::Routing::of(&server, &operation, scope)?,
@@ -768,12 +779,13 @@ async fn read_request(stream: &mut UnixStream) -> Result<Option<Request>> {
     }
 }
 
-/// A profile span over the request, except one that keeps its connection.
-fn request_span(request: &Request) -> Option<crate::profile::Span> {
+/// A profile span over the request `name`, except one that keeps its
+/// connection.
+fn request_span(request: &Request, name: &str) -> Option<crate::profile::Span> {
     if request.method.holds_connection() {
         None
     } else {
-        crate::profile::span("request", || request.method.name())
+        crate::profile::span("request", || name.to_owned())
     }
 }
 

@@ -36,6 +36,7 @@ pub mod retention;
 pub mod root_moves;
 pub mod run_usage;
 pub mod signals;
+pub mod slow_record;
 pub mod stops;
 pub mod workspace_heads;
 pub mod writable;

@@ -9,8 +9,10 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, bail};
+use shoal_daemon_base::slow_record::{self, Unit};
 use shoal_protocol::hub::link::{Call, Frame, Reply, SILENCE};
 use shoal_protocol::profile::{self, Kind, Source};
+use shoal_protocol::slow_units::UnitKind;
 use tokio::{sync::oneshot, time::Instant};
 
 use crate::{
@@ -273,12 +275,12 @@ where
                     Frame::Pong => {}
                     Frame::Reply { id, reply } => calls.replied(id, reply),
                     Frame::Call { id, call } => {
-                        let span = profile::span("answer", || call.name());
+                        let (unit, span) = answer_unit(&call);
                         let (answer, sender) = (answer(call), sender.clone());
                         // Detached: an answer that changes something finishes,
                         // and drops what it holds, even once the link ends.
                         tokio::spawn(async move {
-                            let ((reply, held), _tally) = profile::within(&span, answer).await;
+                            let (reply, held) = slow_record::timed(unit, &span, answer).await;
                             let reply = Frame::Reply { id, reply };
                             let _ = crate::pieces::send(&sender, &reply, true).await;
                             drop((held, span));
@@ -292,6 +294,13 @@ where
             }
         }
     }
+}
+
+/// The unit of work that answering `call` is, with its profile span.
+fn answer_unit(call: &Call) -> (Unit, Option<profile::Span>) {
+    let name = call.name();
+    let span = profile::span("answer", || name.clone());
+    (Unit::new(UnitKind::Answer, name), span)
 }
 
 /// A call on the link, timed until its reply as a step of the unit of

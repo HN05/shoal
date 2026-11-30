@@ -18,7 +18,8 @@ use super::{
     scope::Caller,
 };
 use crate::protocol::{Body, ErrorCode, Response};
-use shoal_protocol::{log::LogTopic, subscriptions::records::Topic};
+use shoal_daemon_base::slow_record::{self, Unit};
+use shoal_protocol::{log::LogTopic, slow_units::UnitKind, subscriptions::records::Topic};
 use snapshot::{Records, Topics};
 
 /// Lets a burst of state changes settle into one comparison.
@@ -84,7 +85,8 @@ impl Subscriber {
                     Body::error(ErrorCode::ScopeDenied, "expired or unknown workspace scope");
                 return self.refuse(&mut writer, id, body).await;
             }
-            let current = match snapshot::take(manager, self.caller.as_ref(), &topics).await {
+            let taken = snapshot::take(manager, self.caller.as_ref(), &topics);
+            let current = match slow_record::timed(self.refresh_unit(), &None, taken).await {
                 Ok(records) => records,
                 // The next change compares again.
                 Err(error) => {
@@ -102,6 +104,12 @@ impl Subscriber {
             }
             sent = current;
         }
+    }
+
+    /// A refresh of the subscription, as a unit of work of its caller.
+    fn refresh_unit(&self) -> Unit {
+        let space = self.caller.as_ref().map(|caller| caller.space_id.clone());
+        Unit::new(UnitKind::Refresh, "subscribe").acting_for(space)
     }
 
     /// End the subscription with `body`, unless a daemon update quiesces

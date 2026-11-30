@@ -56,6 +56,7 @@ pub mod service;
 pub mod sessions;
 pub mod sim;
 pub mod sleep;
+pub mod slow_units;
 pub mod space_names;
 pub mod state;
 pub mod status;
