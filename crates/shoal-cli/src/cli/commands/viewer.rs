@@ -413,3 +413,6 @@ impl Drop for RawTerminal {
         unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.previous) };
     }
 }
+
+#[cfg(test)]
+mod tests;
