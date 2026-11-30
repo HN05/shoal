@@ -48,19 +48,27 @@ class HookEventTests(unittest.TestCase):
 
 
 class ReportComparedTests(unittest.TestCase):
-    def test_shows_each_percentile_of_both_builds_with_the_difference(self):
+    def test_shows_both_builds_failures_and_percentiles_with_the_difference(self):
         base = SimpleNamespace(name="base", label="main")
         head = SimpleNamespace(name="head", label="HEAD")
         timings = profile_load.Timings()
         timings.add(base, "list --json", 30.0, True)
-        timings.add(head, "list --json", 28.5, True)
+        timings.add(head, "list --json", 28.5, False)
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             profile_load.report_compared(timings, base, head)
         rows = [row.split() for row in printed.getvalue().splitlines()[1:]]
-        self.assertEqual(rows[0], ["list", "--json", "p50", "30.0", "28.5", "-1.5"])
-        self.assertEqual([row[-4:] for row in rows[1:]],
-                         [[column, "30.0", "28.5", "-1.5"] for column in ("p95", "p99", "max")])
+        self.assertEqual(rows[0], ["list", "--json", "failed", "0", "1", "+1"])
+        self.assertEqual(rows[1:], [[column, "30.0", "28.5", "-1.5"]
+                                    for column in ("p50", "p95", "p99", "max")])
+
+
+class ReportSlowTests(unittest.TestCase):
+    def test_reports_a_build_without_a_slow_record_instead_of_failing(self):
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            profile_load.report_slow(SimpleNamespace(label="main"), None)
+        self.assertIn("main keeps no slow record", printed.getvalue())
 
 
 if __name__ == "__main__":

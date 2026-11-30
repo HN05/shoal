@@ -165,7 +165,9 @@ class Daemon:
         return (time.perf_counter() - began) * 1000, result.returncode == 0
 
     def slow_record(self):
-        return self.machine.json(["daemon", "slow"])
+        """The daemon's slow record, none from a build without one."""
+        result = self.machine.run(["--json", "daemon", "slow"])
+        return json.loads(result.stdout) if result.returncode == 0 else None
 
 
 class Timings:
@@ -274,20 +276,26 @@ def report(timings, build):
 
 def report_compared(timings, base, head):
     """Each percentile of each call of the builds `base` and `head`, with
-    the difference."""
-    print(f"{'call':<32} {'':<4} {base.label:>10} {head.label:>10} {'diff':>9}")
+    the difference, after how many of each build's calls failed, which a
+    fast failure would otherwise hide."""
+    print(f"{'call':<32} {'':<6} {base.label:>10} {head.label:>10} {'diff':>9}")
     for call in timings.names():
         before, after = timings.calls.get((base.name, call)), timings.calls.get((head.name, call))
         if not before or not after:
             continue
+        failed = [timings.failed[(build.name, call)] for build in (base, head)]
+        print(f"{call:<32} {'failed':<6} {failed[0]:>10} {failed[1]:>10} "
+              f"{failed[1] - failed[0]:>+9}")
         before, after = summary(before), summary(after)
-        for number, column in enumerate(COLUMNS):
-            shown = call if number == 0 else ""
-            print(f"{shown:<32} {column:<4} {before[column]:>10.1f} {after[column]:>10.1f} "
+        for column in COLUMNS:
+            print(f"{'':<32} {column:<6} {before[column]:>10.1f} {after[column]:>10.1f} "
                   f"{after[column] - before[column]:>+9.1f}")
 
 
 def report_slow(daemon, record):
+    if record is None:
+        print(f"\n{daemon.label} keeps no slow record")
+        return
     kinds, count = where_time_went(record)
     print(f"\nslow units of {daemon.label}: {count}")
     for kind, millis in kinds.most_common():
