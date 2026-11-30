@@ -13,8 +13,9 @@ use shoal_protocol::protocol::{Operation, QueueMethod};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller, time::UnixTime};
 
-/// How long another machine has to answer for its queue before the listing
-/// names it unreachable, so one slow machine holds up no listing.
+/// How long the hub has to name the other machines, and each of them to
+/// answer for its queue, before the listing goes on without them, so one
+/// slow machine holds up no listing.
 const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 
 /// What another machine answered for its queue, or why it did not.
@@ -30,9 +31,9 @@ impl Coordination {
         caller: Option<&Caller>,
     ) -> Result<Queues> {
         let here = self.visible_queue(daemon).await?;
-        let view = match daemon.hub().repositories_view().await {
+        let view = match hub_view(daemon).await {
             Ok(view) => view,
-            Err(error) => return Ok(without_hub(here, format!("{error:#}"))),
+            Err(error) => return Ok(without_hub(here, error)),
         };
         let Some(view) = view else {
             return Ok(listing(here, None, Vec::new(), &[]));
@@ -47,6 +48,19 @@ impl Coordination {
         let answers = answers.await;
         let repositories = &view.directory.repositories;
         Ok(listing(here, own, answers, repositories))
+    }
+}
+
+/// The hub's machines with the repositories each registers, none on a
+/// machine in no hub, or why the hub does not name them within
+/// [`ANSWER_WITHIN`].
+async fn hub_view(daemon: &dyn Daemon) -> Result<Option<HubView>, String> {
+    match tokio::time::timeout(ANSWER_WITHIN, daemon.hub().repositories_view()).await {
+        Ok(view) => view.map_err(|error| format!("{error:#}")),
+        Err(_) => Err(format!(
+            "the hub did not answer within {} seconds",
+            ANSWER_WITHIN.as_secs()
+        )),
     }
 }
 

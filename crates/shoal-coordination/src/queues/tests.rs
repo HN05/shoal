@@ -7,8 +7,10 @@ use shoal_protocol::hub::directory::{RegisteredRepository, RepositoryOrigin};
 use shoal_protocol::protocol::Body;
 
 use super::*;
+use shoal_ids::space_ids::SpaceId;
+
 use crate::daemon::{PassedUp, Relay};
-use crate::stand_in::Fixture;
+use crate::stand_in::{Fixture, hub::Alone};
 
 fn member(id: &str, connected: bool) -> Member {
     serde_json::from_value(serde_json::json!({
@@ -183,4 +185,78 @@ async fn a_machine_that_does_not_answer_in_time_is_unreachable() {
     let answer = other_queue(&*fixture.daemon, &member("fedora", true), None).await;
     let error = answer.unwrap_err();
     assert!(error.contains("fedora did not answer within 5"), "{error}");
+}
+
+/// A hub that never names its machines.
+struct SilentHub;
+
+impl crate::daemon::Hub for SilentHub {
+    fn vouched_caller(
+        &self,
+        token: &shoal_protocol::scope_tokens::ScopeToken,
+    ) -> Option<Option<Caller>> {
+        Alone.vouched_caller(token)
+    }
+
+    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Alone.runs_elsewhere(id)
+    }
+
+    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.ancestors_elsewhere(id)
+    }
+
+    fn reached_through_elsewhere<'a>(&'a self, root: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.reached_through_elsewhere(root)
+    }
+
+    fn reaches_elsewhere<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Alone.reaches_elsewhere(caller, id)
+    }
+
+    fn deciders_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        online: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.deciders_elsewhere(id, online)
+    }
+
+    fn permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        repository: Option<&'a shoal_ids::repository_ids::RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<shoal_protocol::config::permissions::Permissions>>> {
+        Alone.permissions_elsewhere(id, repository)
+    }
+
+    fn reported_above<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<crate::daemon::Reported>>> {
+        Alone.reported_above(id)
+    }
+
+    fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+#[tokio::test]
+async fn a_hub_that_does_not_name_its_machines_in_time_is_unreachable() {
+    let fixture = Fixture::supplying(|daemon| daemon.hub = Box::new(SilentHub)).await;
+    tokio::time::pause();
+    let error = hub_view(&*fixture.daemon).await.unwrap_err();
+    assert!(error.contains("hub did not answer within 5"), "{error}");
+}
+
+#[test]
+fn without_the_hub_the_listing_keeps_this_machine_s_entries() {
+    let queues = without_hub(vec![entry("near", "repo")], "the hub is down".into());
+    assert!(queues.entries[0].here);
+    assert_eq!(queues.hub_unreachable.as_deref(), Some("the hub is down"));
 }
