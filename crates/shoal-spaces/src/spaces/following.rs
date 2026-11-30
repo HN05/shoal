@@ -324,15 +324,22 @@ async fn send_gained(client: &mut Client<'_>, following: &mut Following) -> Resu
 /// Where `file` of the session is. Refuses a file the session does not
 /// have, so a read reaches no other file.
 async fn file_path(source: &SessionSource, file: &Path) -> Result<PathBuf> {
-    let found = locate(source).await?;
-    match found.filter(|found| found.files.files.iter().any(|known| known == file)) {
-        Some(found) => Ok(found.directory.join(file)),
+    match listed(locate(source).await?, file) {
+        Some(path) => Ok(path),
         None => {
             let session = &source.session.session.session;
             let message = format!("session {session} has no file {}", file.display());
             Err(Refusal::new(Reason::NotFound, message).into())
         }
     }
+}
+
+/// Where `file` is, when it is one of `found`, the session's files, by
+/// the name they are listed under.
+fn listed(found: Option<transcripts::Found>, file: &Path) -> Option<PathBuf> {
+    let found = found?;
+    let known = found.files.files.iter().any(|known| known == file);
+    known.then(|| found.directory.join(file))
 }
 
 /// None while the tool has written none.
@@ -394,3 +401,6 @@ pub async fn send_file_gained(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
