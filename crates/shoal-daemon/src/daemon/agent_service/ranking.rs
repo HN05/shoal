@@ -9,6 +9,7 @@ use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_agents::daemon::Ranking;
 use shoal_agents::queue::state::WaitingOneShot;
+use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::snapshot::Snapshot;
@@ -76,14 +77,24 @@ fn snapshot(
     oneshots: &[WaitingOneShot],
     leases: &[(Target, SpaceId)],
 ) -> Result<Snapshot> {
+    let conflicting = |run: &JobRun| conflicting(tx, run);
     Ok(Snapshot {
-        entries: shoal_agents::queue::ranking::entries::waiting(tx, jobs, oneshots)?,
+        entries: shoal_agents::queue::ranking::entries::waiting(tx, jobs, &conflicting, oneshots)?,
         spaces: spaces::ranked(tx)?,
         edges: edges::waits(tx, leases)?,
         now: UnixTime::now(),
         occupied: HashMap::new(),
         running: Default::default(),
     })
+}
+
+/// Whether `run` is on a PR head that a space's poll reported conflicting
+/// with its base.
+fn conflicting(tx: &Connection, run: &JobRun) -> Result<bool> {
+    let Some(pull) = run.pull_item()? else {
+        return Ok(false);
+    };
+    shoal_links::wait::followed::conflict_reported(tx, pull.url(), &run.commit)
 }
 
 impl Ranking for Manager {

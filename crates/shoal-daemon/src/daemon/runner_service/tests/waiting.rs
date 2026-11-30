@@ -4,6 +4,7 @@ use crate::forge::{
     numbers::PullNumber,
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_schedule::rank::Tier;
 use std::sync::{Arc, Mutex};
 
 use rusqlite::params;
@@ -258,6 +259,77 @@ async fn a_job_ranks_with_its_workspace_ahead_of_that_workspaces_restore() {
     let place = |name: &str| order.iter().position(|entry| entry == name).unwrap();
     assert!(place("ci-linked-1") < place("restore"));
     assert_eq!(order.last().map(String::as_str), Some("ci-unlinked-1"));
+}
+
+#[tokio::test]
+async fn a_job_on_a_pr_head_reported_conflicting_ranks_conflicting_after_other_work() {
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let pull = manager
+        .create_workspace(&repo.id, "pull".into(), None, None, None)
+        .await
+        .unwrap();
+    configure(
+        &manager,
+        "[machine.forges.\"forge.example\"]\ntype = \"forgejo\"\n",
+    )
+    .await;
+    let queued = |handle: &str, number: u64, commit: &str| QueuedJob {
+        job: serde_json::from_value(json!({
+            "handle": handle, "id": 1, "run": 2, "name": handle, "labels": ["shoal"],
+        }))
+        .unwrap(),
+        run: JobRun {
+            url: "https://forge.example/team/repo/actions/runs/2"
+                .parse()
+                .unwrap(),
+            workflow: None,
+            commit: commit.into(),
+            trigger: Trigger::Pull {
+                number: PullNumber::new(number),
+            },
+            reference: None,
+        },
+        space_ids: Vec::new(),
+        default_branch: false,
+    };
+    // The PR's poll reported its head `abc` conflicting; an earlier head's
+    // job, and another PR's, ran on heads it did not report.
+    let reported: shoal_forge::updates::Snapshot = serde_json::from_value(json!({
+        "kind": "pr", "comments": {}, "checks": {}, "errors": {}, "head": "abc",
+        "conflict": true, "conflict_at": {"head": "abc", "base": "def"},
+        "reported_conflict": {"head": "abc", "base": "def"},
+    }))
+    .unwrap();
+    let (id, space) = (repo.id.clone(), pull.id.clone());
+    manager
+        .store
+        .write(move |tx| {
+            let url = "https://forge.example/team/repo/pulls/4";
+            shoal_links::wait::background::save_observation(tx, &space, url, &reported)?;
+            RunnerRecords.queue_job(tx, &id, &queued("conflicting", 4, "abc"))?;
+            RunnerRecords.queue_job(tx, &id, &queued("earlier-head", 4, "aaa"))?;
+            RunnerRecords.queue_job(tx, &id, &queued("other-pr", 5, "abc"))
+        })
+        .await
+        .unwrap();
+    let ranked: Vec<(String, Tier)> = (manager.agents.queue_entries(&*manager).await.unwrap())
+        .into_iter()
+        .map(|entry| (entry.name.into(), entry.rank.unwrap().tier))
+        .collect();
+    assert_eq!(
+        ranked,
+        [
+            ("ci-earlier-head-1".into(), Tier::Finishing),
+            ("ci-other-pr-1".into(), Tier::Finishing),
+            ("ci-conflicting-1".into(), Tier::Conflicting),
+        ]
+    );
 }
 
 #[tokio::test]

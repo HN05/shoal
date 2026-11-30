@@ -274,6 +274,38 @@ fn a_job_on_an_open_pr_keeps_its_own_tier_above_its_spaces() {
 }
 
 #[test]
+fn a_conflicting_job_starts_after_the_rest_of_its_priority_however_long_it_waited() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "rebasing", Tier::Finishing, 1);
+    space(&mut snapshot, "urgent", Tier::Finishing, 2);
+    prioritize(&mut snapshot, "urgent", Priority::URGENT);
+    let conflicting = |space: &str| Work::Job {
+        tier: Tier::Conflicting,
+        spaces: vec![space.into()],
+    };
+    entry(&mut snapshot, "conflicting", conflicting("rebasing"));
+    entry(&mut snapshot, "urgent-conflicting", conflicting("urgent"));
+    entry(&mut snapshot, "launch", launch(None));
+    snapshot.entries[0].queued_at = at(NOW - 3 * 3600);
+    snapshot.edges.push(Edge {
+        waiting: Node::Space("rebasing".into()),
+        on: Node::Entry("conflicting".into()),
+        dependency: Dependency::Blocked,
+        carries: Carries::Rank,
+    });
+    for scheduler in [&BALANCED as &dyn Scheduler, &SPEED, &CACHE] {
+        assert_eq!(
+            order_by(scheduler, &snapshot),
+            ["urgent-conflicting", "launch", "conflicting"]
+        );
+    }
+    assert_eq!(
+        rank_of(&snapshot, "conflicting"),
+        tiered(Tier::Conflicting, None)
+    );
+}
+
+#[test]
 fn a_review_ranks_with_its_workspace_and_what_that_inherits() {
     let mut snapshot = snapshot();
     space(&mut snapshot, "parent", Tier::Finishing, 1);

@@ -62,6 +62,13 @@ impl JobRun {
         }
     }
 
+    /// The PR a PR event started it for, in the run's repository.
+    pub fn pull_item(&self) -> Result<Option<ItemRef>> {
+        (self.pull())
+            .map(|number| ItemRef::numbered(self.url.repository(), LinkKind::Pr, number.get()))
+            .transpose()
+    }
+
     /// Whether its PR, whose head is `head` now, moved past its commit.
     pub fn superseded_by(&self, head: &CommitId) -> bool {
         self.commit != *head

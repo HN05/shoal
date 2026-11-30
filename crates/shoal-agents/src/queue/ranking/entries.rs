@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 
 use crate::{
-    forge::ci::runner::Trigger,
+    forge::ci::runner::{JobRun, Trigger},
     model::QueuedJob,
     queue::state::{MeasuredKind, OneShotWork, WaitingOneShot},
     state::{QueueKind, QueueState},
@@ -19,14 +19,19 @@ use shoal_schedule::{
     snapshot::{Entry, Work},
 };
 
+/// Whether a waiting job's run is on a PR head that Shoal recorded
+/// conflicting with its base.
+pub type Conflicting<'a> = &'a dyn Fn(&JobRun) -> Result<bool>;
+
 /// The waiting entries, the queue's and `oneshots`, numbered in the order
 /// they arrived; `jobs` holds the spaces each waiting job serves now.
 pub fn waiting(
     db: &Connection,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
+    conflicting: Conflicting<'_>,
     oneshots: &[WaitingOneShot],
 ) -> Result<Vec<Entry>> {
-    let mut arrived = queued(db, jobs)?;
+    let mut arrived = queued(db, jobs, conflicting)?;
     arrived.extend(oneshots.iter().map(oneshot));
     // A one-shot run arrived after the entry it was queued after; the stable
     // sort keeps the order within each kind.
@@ -46,6 +51,7 @@ type Arrived = (i64, bool);
 fn queued(
     db: &Connection,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
+    conflicting: Conflicting<'_>,
 ) -> Result<Vec<(Arrived, Entry)>> {
     let rows = db
         .prepare(
@@ -73,7 +79,7 @@ fn queued(
     for (seq, id, kind, name, queued_at, space, job, priority, prompt_cache_until, repository) in
         rows
     {
-        let work = work(kind, space, job, jobs.get(&id))?;
+        let work = work(kind, space, job, jobs.get(&id), conflicting)?;
         let entry = Entry {
             id,
             name,
@@ -132,12 +138,13 @@ fn work(
     space: Option<SpaceId>,
     job: Option<QueuedJob>,
     linked: Option<&Vec<SpaceId>>,
+    conflicting: Conflicting<'_>,
 ) -> Result<Work> {
     Ok(match (kind, space) {
         (QueueKind::Job, _) => {
             let job = job.context("a job's entry names no job")?;
             Work::Job {
-                tier: job_tier(&job),
+                tier: job_tier(&job, conflicting)?,
                 spaces: linked.cloned().unwrap_or(job.space_ids),
             }
         }
@@ -146,14 +153,16 @@ fn work(
     })
 }
 
-/// A job's own tier: finishing on a PR or the default branch, which work
+/// A job's own tier: conflicting on a PR head that must be rebased before
+/// it merges, finishing on another PR head or the default branch, which work
 /// close to done waits for, else new.
-fn job_tier(job: &QueuedJob) -> Tier {
-    match job.run.trigger {
+fn job_tier(job: &QueuedJob, conflicting: Conflicting<'_>) -> Result<Tier> {
+    Ok(match job.run.trigger {
+        Trigger::Pull { .. } if conflicting(&job.run)? => Tier::Conflicting,
         Trigger::Pull { .. } => Tier::Finishing,
         _ if job.default_branch => Tier::Finishing,
         _ => Tier::New,
-    }
+    })
 }
 
 #[cfg(test)]

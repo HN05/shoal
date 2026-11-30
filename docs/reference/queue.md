@@ -598,9 +598,14 @@ Tiers start highest first:
    branch.
 2. `started`: restores of agents that have worked in their space.
 3. `new`: other launches and CI jobs.
+4. `conflicting`: CI jobs on a PR head whose merge conflict with its base
+   Shoal reported, since the PR must be rebased before it merges.
 
 An entry rises one tier for each full hour it waits, but never to a higher
-priority.
+priority. A `conflicting` job never rises, and the spaces it serves give it
+only their priority. It starts after every other entry of its priority,
+whatever the schedule puts first. Shoal ranks only the jobs its own
+[runner](ci.md#runner) takes.
 
 ### Within a tier
 

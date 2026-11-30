@@ -472,6 +472,14 @@ Within a priority, [tiers](../reference/queue.md#tiers) rank work by how close
 it is to finished. An hour's wait raises an entry one tier, so nothing starves
 within its priority. It never raises a priority.
 
+A CI job on a PR head that conflicts with its base goes to the lowest tier,
+`conflicting`, and stays there. Its result goes unused, since the PR must be
+rebased before it merges, so it runs only on capacity no other work of its
+priority wants. Its tier goes ahead of a schedule's lead, and neither waiting
+nor the spaces it serves raise it. The conflict is the one Shoal reports as a
+`merge_conflict` update, so a forge's guess about a head it has not finished
+checking moves no job.
+
 ### Rank taken from other work
 
 Priority and tier each flow along one dependency graph, from waiting work to

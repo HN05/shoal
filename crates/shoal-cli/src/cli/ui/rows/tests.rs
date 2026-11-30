@@ -106,6 +106,15 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         queue_status_cell(&entry).0,
         "queued, position 2, priority urgent (from 7, its parent), finishing (from 12, blocked on this)"
     );
+    let mut conflicting = entry.clone();
+    let rank = conflicting.rank.as_mut().unwrap();
+    rank.tier = Tier::Conflicting;
+    rank.tier_from = None;
+    assert!(
+        queue_status_cell(&conflicting)
+            .0
+            .ends_with("priority urgent (from 7, its parent), conflicting"),
+    );
     let rank = entry.rank.as_mut().unwrap();
     rank.shared_areas = vec![
         SharedArea {

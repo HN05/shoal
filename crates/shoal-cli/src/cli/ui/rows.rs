@@ -370,6 +370,7 @@ fn waiting_reasons(entry: &QueueEntry) -> String {
 /// `, sharing area/daemon: 12, 15; area/cli: 3`.
 fn rank_label(rank: &QueueRank) -> String {
     let tier = match rank.tier {
+        Tier::Conflicting => "conflicting",
         Tier::New => "new",
         Tier::Started => "started",
         Tier::Finishing => "finishing",

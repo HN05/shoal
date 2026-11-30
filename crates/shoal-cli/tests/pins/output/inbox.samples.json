@@ -3665,7 +3665,7 @@
             "dependency": "thread",
             "from": "from 4"
           },
-          "tier": "started",
+          "tier": "conflicting",
           "tier_from": {
             "dependency": "stacked",
             "from": "from 4"

@@ -1811,7 +1811,7 @@
         "dependency": "serves",
         "from": "from 25"
       },
-      "tier": "started",
+      "tier": "conflicting",
       "tier_from": {
         "dependency": "blocked",
         "from": "from 25"

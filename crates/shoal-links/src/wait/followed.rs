@@ -11,6 +11,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Relation;
+use shoal_refs::CommitId;
 
 use super::{cursor::cursor_record, records::ObservedItem};
 use shoal_store::records::Json;
@@ -133,6 +134,20 @@ pub fn observed_items(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, String,
     Ok(observed.collect())
 }
 
+/// Whether a space's background poll reported the PR at `url` conflicting
+/// with its base at the head `head`. A poll that saw the PR merge or close
+/// reads it no more, so its last report no longer counts.
+pub fn conflict_reported(db: &rusqlite::Connection, url: &str, head: &CommitId) -> Result<bool> {
+    let records = db
+        .prepare("SELECT state,record FROM space_item_activity WHERE url=?1")?
+        .query_map([url], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(Option<SnapshotState>, Json<ObservedItem>)>>>()?;
+    let observed =
+        (records.into_iter()).map(|(state, record)| record.into_inner().with_state(state));
+    Ok((observed.filter(|snapshot| !snapshot.concluded()))
+        .any(|snapshot| snapshot.conflict_reported_at(head)))
+}
+
 /// The item's state as the space `id` last saw it: the background poll's
 /// observation, which is current, else its watch cursor's, which waits for
 /// its deliveries to be read; `None` before either read it.
@@ -178,3 +193,6 @@ pub fn follows(db: &rusqlite::Connection, id: &SpaceId, url: &str) -> Result<boo
         .iter()
         .any(|followed| followed.url() == url))
 }
+
+#[cfg(test)]
+mod tests;

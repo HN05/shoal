@@ -2883,7 +2883,7 @@
             "dependency": "serves",
             "from": "from 4"
           },
-          "tier": "started",
+          "tier": "conflicting",
           "tier_from": {
             "dependency": "thread",
             "from": "from 4"

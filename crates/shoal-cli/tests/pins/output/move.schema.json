@@ -2879,6 +2879,7 @@
     },
     "Tier": {
       "enum": [
+        "conflicting",
         "new",
         "started",
         "finishing"

@@ -9,15 +9,21 @@ use super::Recorded;
 use crate::daemon::Ranking;
 
 impl Ranking for Recorded {
-    /// The queue's waiting entries, with no space ranked of its own and
-    /// nothing waiting on anything, which the stand-in records none of.
+    /// The queue's waiting entries, with no space ranked of its own,
+    /// nothing waiting on anything and no PR conflicting, which the stand-in
+    /// records none of.
     fn ranking_snapshot(&self) -> BoxFuture<'_, Result<Snapshot>> {
         let agents = self.service();
         Box::pin(async move {
             let oneshots = agents.agent_queue.waiting_oneshots();
             let entries = (agents.store)
                 .read(move |tx| {
-                    crate::queue::ranking::entries::waiting(tx, &HashMap::new(), &oneshots)
+                    crate::queue::ranking::entries::waiting(
+                        tx,
+                        &HashMap::new(),
+                        &|_| Ok(false),
+                        &oneshots,
+                    )
                 })
                 .await?;
             Ok(Snapshot {

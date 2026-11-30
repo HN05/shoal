@@ -29,11 +29,14 @@ pub struct SharedArea {
 
 /// How close an entry's work is to finished. `docs/reference/queue.md` defines
 /// each tier. The variants keep their order: a later tier starts first.
+/// `Conflicting` holds a CI job whose result goes unused until its PR is
+/// rebased, which neither waiting nor the work it serves raises.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
+    Conflicting,
     New,
     Started,
     Finishing,

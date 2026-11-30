@@ -40,7 +40,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         after_stop: false,
     };
     let entries = (fixture.agents.store)
-        .read(move |tx| waiting(tx, &HashMap::new(), &[review]))
+        .read(move |tx| waiting(tx, &HashMap::new(), &|_| Ok(false), &[review]))
         .await
         .unwrap();
     let arrived: Vec<_> = (entries.iter())
@@ -77,7 +77,7 @@ async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
                  VALUES ('restore','restore','repo','stopped','claude',?1,1,?2,'agent')",
                 params![QueueState::Queued, id],
             )?;
-            waiting(tx, &Default::default(), &[])
+            waiting(tx, &Default::default(), &|_| Ok(false), &[])
         })
         .await
         .unwrap();
@@ -86,4 +86,60 @@ async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
         .map(|entry| entry.prompt_cache_until)
         .collect();
     assert_eq!(caches, [Some(UnixTime::from_seconds(500))]);
+}
+
+/// A waiting job whose run `trigger` started, on the default branch or not.
+fn job(trigger: Trigger, default_branch: bool) -> QueuedJob {
+    QueuedJob {
+        job: serde_json::from_value(serde_json::json!({
+            "handle": "h", "id": 1, "run": 2, "name": "rust", "labels": ["shoal"],
+        }))
+        .unwrap(),
+        run: JobRun {
+            url: "https://forge.example/team/repo/actions/runs/2"
+                .parse()
+                .unwrap(),
+            workflow: None,
+            commit: "abc".into(),
+            trigger,
+            reference: None,
+        },
+        space_ids: Vec::new(),
+        default_branch,
+    }
+}
+
+fn pull() -> Trigger {
+    Trigger::Pull {
+        number: crate::forge::numbers::PullNumber::new(4),
+    }
+}
+
+#[test]
+fn a_pr_job_on_a_conflicting_head_is_conflicting_and_on_another_finishing() {
+    assert_eq!(
+        job_tier(&job(pull(), false), &|_| Ok(true)).unwrap(),
+        Tier::Conflicting
+    );
+    assert_eq!(
+        job_tier(&job(pull(), false), &|_| Ok(false)).unwrap(),
+        Tier::Finishing
+    );
+}
+
+#[test]
+fn a_failed_conflict_check_fails_the_ranking() {
+    let failed = job_tier(&job(pull(), false), &|_| anyhow::bail!("unreadable"));
+    assert!(failed.is_err());
+}
+
+#[test]
+fn a_branch_job_never_asks_about_conflicts() {
+    let asked = |_: &JobRun| -> Result<bool> { panic!("a branch job has no PR to conflict") };
+    let branch = Trigger::Branch("topic".into());
+    assert_eq!(
+        job_tier(&job(branch.clone(), true), &asked).unwrap(),
+        Tier::Finishing
+    );
+    assert_eq!(job_tier(&job(branch, false), &asked).unwrap(), Tier::New);
 }

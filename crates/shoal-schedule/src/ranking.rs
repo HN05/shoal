@@ -273,6 +273,7 @@ fn base_tier(entry: &Entry, snapshot: &Snapshot) -> Tier {
 fn aged(tier: Tier, entry: &Entry, now: UnixTime) -> Tier {
     let hours = now.duration_since(entry.queued_at).as_secs() / RISE_AFTER.as_secs();
     (0..hours).fold(tier, |tier, _| match tier {
+        Tier::Conflicting => Tier::Conflicting,
         Tier::New => Tier::Started,
         Tier::Started | Tier::Finishing => Tier::Finishing,
     })
@@ -296,6 +297,7 @@ struct Placed<K> {
 impl<K: Ord> Placed<K> {
     fn order(&self, other: &Self) -> Ordering {
         (other.rank.priority.cmp(&self.rank.priority))
+            .then_with(|| self.conflicting().cmp(&other.conflicting()))
             .then_with(|| other.lead.cmp(&self.lead))
             .then_with(|| other.rank.tier.cmp(&self.rank.tier))
             .then_with(|| self.shared.cmp(&other.shared))
@@ -303,6 +305,12 @@ impl<K: Ord> Placed<K> {
             .then_with(|| self.started.cmp(&other.started))
             .then_with(|| other.serves.cmp(&self.serves))
             .then_with(|| self.arrival.cmp(&other.arrival))
+    }
+
+    /// Whether it is a conflicting job, which no lead puts ahead of other
+    /// work of its priority.
+    fn conflicting(&self) -> bool {
+        self.rank.tier == Tier::Conflicting
     }
 }
 
@@ -324,6 +332,10 @@ fn place<K>(entry: &Entry, lead: K, standing: &Standing, snapshot: &Snapshot) ->
     // Work may wait on the entry itself, such as on a CI run's job.
     if let Some(held) = standing.get(&Node::Entry(entry.id.clone())) {
         raise(&mut rank, held.clone());
+    }
+    if own_tier(&entry.work) == Tier::Conflicting {
+        rank.tier = Tier::Conflicting;
+        rank.tier_from = None;
     }
     rank.shared_areas = shared_areas(entry, snapshot);
     Placed {

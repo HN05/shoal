@@ -300,7 +300,7 @@
         "dependency": "stacked",
         "from": "from 6"
       },
-      "tier": "new",
+      "tier": "conflicting",
       "tier_from": {
         "dependency": "lease",
         "from": "from 6"

@@ -491,6 +491,13 @@ impl Snapshot {
         })
     }
 
+    /// Whether Shoal reported the PR's head `head` conflicting with its
+    /// base, as a `merge_conflict` update does.
+    pub fn conflict_reported_at(&self, head: &CommitId) -> bool {
+        (self.reported_conflict.as_ref())
+            .is_some_and(|reported| reported.head.as_ref() == Some(head))
+    }
+
     /// Whether a check on the head commit has not finished.
     pub(crate) fn checks_pending(&self) -> bool {
         self.checks.values().any(|check| !check.state.complete())
