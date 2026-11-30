@@ -64,6 +64,14 @@ module spaces {
   // The restore a resume queues for a saved agent: it keeps whether it
   // restores a last session, and an asleep agent's resume keeps the restore
   // its waiting wrapper holds (`keep_wrapper_restore`).
+  // A stopped agent's saved recovery record, which a manual stop keeps as
+  // a last session instead; a last session, or an agent with no session,
+  // is none.
+  pure def isRecoveryRecord(a: Agent): bool = match a {
+    | Stopped(c) => not(leavesLastSession(c)) and c != Lost
+    | _ => false
+  }
+
   pure def resumed(a: Agent): Agent = match a {
     | Stopped(c) => RestoreQueued(if (leavesLastSession(c)) LastSession else ByDaemon)
     | Asleep(r) => RestoreQueued(carrierOf(r))
@@ -146,6 +154,10 @@ module spaces {
     // starts (`return_recovery_starts`, `restores_on_recovery`); any other
     // stays starting.
     recoveryRestore: str -> bool,
+    // Whether the space's queued restore is a blocked stop's, which
+    // admission holds back while blockers stand (`restore_wake`,
+    // `restore_due`).
+    blockedRestore: str -> bool,
     // Whether the agent's wrapper waits, recorded as an execution: every
     // stop that puts an agent to sleep keeps it (`pause_agent_execution`),
     // through the restore it carries out, until the agent runs again or
@@ -312,6 +324,7 @@ module spaces {
     savedBeforeMove: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
     recoveryRestore: SPACES.mapBy(s => false),
+    blockedRestore: SPACES.mapBy(s => false),
     wrapperWaits: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
   }
@@ -708,9 +721,14 @@ module spaces {
     | _ => LaunchStarting
   }
 
-  action admit(s: str): bool = all {
+  def mayAdmit(s: str): bool = and {
     takesAgents(s),
     agentOf(s) == LaunchQueued or isQueuedRestore(agentOf(s)),
+    not(isQueuedRestore(agentOf(s)) and st.blockedRestore.get(s) and st.blocked.get(s)),
+  }
+
+  action admit(s: str): bool = all {
+    mayAdmit(s),
     st' = { ...st, agent: setAgent(s, admitted(agentOf(s))) },
   }
 
@@ -799,6 +817,7 @@ module spaces {
     st' = { ...st,
       agent: setAgent(s, woken(agentOf(s), st.wrapperWaits.get(s))),
       recoveryRestore: st.recoveryRestore.set(s, agentOf(s) == Asleep(Protection)),
+      blockedRestore: st.blockedRestore.set(s, agentOf(s) == Asleep(SleptBlocked)),
     },
   }
 
@@ -822,8 +841,15 @@ module spaces {
 
   action userStops(s: str): bool = all {
     takesStop(s),
-    runs(agentOf(s)) or isAsleep(agentOf(s)) or agentOf(s) == LaunchQueued
-      or isQueuedRestore(agentOf(s)) or isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
+    or {
+      runs(agentOf(s)),
+      isAsleep(agentOf(s)),
+      agentOf(s) == LaunchQueued,
+      isQueuedRestore(agentOf(s)),
+      isStarting(agentOf(s)) and not(isLaunch(agentOf(s))),
+      // It also keeps a saved recovery record as a last session.
+      isRecoveryRecord(agentOf(s)),
+    },
     st' = { ...st,
       // A manual stop keeps the agent's record as a last session whether or
       // not the work is done (`keep_stopped_as_last_sessions`).
@@ -889,6 +915,7 @@ module spaces {
     { ...withdrawn,
       agent: setAgent(s, restore),
       recoveryRestore: st.recoveryRestore.set(s, false),
+      blockedRestore: st.blockedRestore.set(s, false),
       wrapperWaits: st.wrapperWaits.set(s,
         (isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s))
           or isStarting(agentOf(s)) and not(isLaunch(agentOf(s)))) and st.wrapperWaits.get(s)),
@@ -2033,4 +2060,28 @@ module spaces {
       .then(admit("solo"))
       .then(userResumes("solo"))
       .expect(agentOf("solo") == RestoreStarting(LastSession))
+
+  // Admission holds back a blocked stop's restore while new blockers stand.
+  run admissionRechecksBlockersTest =
+    init.then(soloRuns)
+      .then(blockerAdded("solo"))
+      .then(sleeps("solo", SleptBlocked))
+      .then(blockersClear("solo"))
+      .then(wakes("solo"))
+      .then(blockerAdded("solo"))
+      .expect(not(mayAdmit("solo")))
+      .then(blockersClear("solo"))
+      .expect(mayAdmit("solo"))
+
+  // A manual stop keeps a failed removal's saved record as a last session,
+  // which a completion then forgets.
+  run stopKeepsASavedRecordAsALastSessionTest =
+    init.then(soloRuns)
+      .then(remove("m1", "solo"))
+      .then(removalStopsAgent("m1", "solo"))
+      .then(removalFails("m1", "solo", false))
+      .then(userStops("solo"))
+      .expect(agentOf("solo") == Stopped(UserStop))
+      .then(done("solo", false))
+      .expect(agentOf("solo") == NoAgent)
 }
