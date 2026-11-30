@@ -34,17 +34,33 @@ pub fn handle(integration: IntegrationKind) -> Result<i32> {
     Ok(0)
 }
 
+/// How often a record is written again after the directory vanished
+/// under it: each time, another hook removed it in the moment between.
+const WRITE_ATTEMPTS: u32 = 100;
+
 /// The refused calls that await their note, in a directory of their own.
 struct Records(PathBuf);
 
 impl Records {
+    /// Record `call`, creating the directory again when another hook's
+    /// [`Self::take`] removed it before the record was written.
     fn add(&self, call: &str) -> Result<()> {
         let Some(path) = self.path(call) else {
             return Ok(());
         };
-        std::fs::create_dir_all(&self.0)?;
-        std::fs::write(path, "")?;
-        Ok(())
+        let mut attempts = 0;
+        loop {
+            std::fs::create_dir_all(&self.0)?;
+            match std::fs::write(&path, "") {
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::NotFound
+                        && attempts < WRITE_ATTEMPTS =>
+                {
+                    attempts += 1;
+                }
+                written => return Ok(written?),
+            }
+        }
     }
 
     /// Remove the records of `calls`, and the directory once it is empty, so

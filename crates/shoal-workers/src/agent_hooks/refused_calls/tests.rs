@@ -15,6 +15,27 @@ fn a_batch_takes_the_records_of_its_own_calls_and_then_the_directory() {
 }
 
 #[test]
+fn a_record_survives_another_hooks_removal_of_the_empty_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let records = Records(temp.path().join(refused_calls::RECORDS));
+    let calls: Vec<String> = (0..300).map(|n| format!("toolu_{n}")).collect();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                records.take(&[]);
+            }
+        });
+        for call in &calls {
+            records.add(call).unwrap();
+        }
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    let recorded = std::fs::read_dir(&records.0).unwrap().count();
+    assert_eq!(recorded, calls.len());
+}
+
+#[test]
 fn a_call_id_that_is_no_file_name_is_not_recorded() {
     let temp = tempfile::tempdir().unwrap();
     let records = Records(temp.path().join(refused_calls::RECORDS));
