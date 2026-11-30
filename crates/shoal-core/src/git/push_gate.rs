@@ -74,7 +74,7 @@ fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<(String, String)>> {
 /// character, is longer than the configured one, so every URL longer than
 /// it pushes through the helper to where the configured rewrite sends it.
 fn competing_rewrites(rewrites: &[(String, String)], hosts: &[String]) -> Vec<(String, String)> {
-    let competing = (rewrites.iter()).filter(|(base, prefix)| {
+    let competing = (in_gits_order(rewrites).into_iter()).filter(|(base, prefix)| {
         !base.starts_with(TRANSPORT) && hosts.iter().any(|host| prefix.starts_with(host.as_str()))
     });
     competing
@@ -84,6 +84,20 @@ fn competing_rewrites(rewrites: &[(String, String)], hosts: &[String]) -> Vec<(S
                 (format!("{base}{next}"), format!("{prefix}{next}"))
             })
         })
+        .collect()
+}
+
+/// `rewrites` in the order Git weighs equally long prefixes: Git gathers
+/// each base's prefixes together, at the place its base first appears.
+fn in_gits_order(rewrites: &[(String, String)]) -> Vec<&(String, String)> {
+    let mut bases: Vec<&str> = Vec::new();
+    for (base, _) in rewrites {
+        if !bases.contains(&base.as_str()) {
+            bases.push(base);
+        }
+    }
+    (bases.into_iter())
+        .flat_map(|base| rewrites.iter().filter(move |(known, _)| known == base))
         .collect()
 }
 

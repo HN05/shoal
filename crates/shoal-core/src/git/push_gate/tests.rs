@@ -199,3 +199,36 @@ async fn a_push_rewrite_of_the_users_own_still_pushes_through_the_helper() {
         ["shoal::git@forge.test:someone/app.git"]
     );
 }
+
+#[tokio::test]
+async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = crate::test_support::repository(root.path(), "repo");
+    let git = |args: &[&str]| crate::test_support::git(&repo, args);
+    git(&["remote", "add", "origin", "https://forge.test/team/app.git"]);
+    for (base, prefix) in [
+        ("git@forge.test:", "https://forge.test/unused/"),
+        ("ssh://git@forge.test/", "https://forge.test/"),
+        ("git@forge.test:", "https://forge.test/"),
+    ] {
+        git(&[
+            "config",
+            "--add",
+            &format!("url.{base}.pushInsteadOf"),
+            prefix,
+        ]);
+    }
+    let rewrites = rewrites(&repo).await.unwrap();
+    for (key, value) in &rewrites {
+        git(&["config", "--add", key, value]);
+    }
+    git(&[
+        "remote",
+        "add",
+        "fork",
+        "https://forge.test/someone/app.git",
+    ]);
+
+    let pushed = crate::git::remote_push_urls(&repo, "fork").await.unwrap();
+    assert_eq!(pushed, ["shoal::git@forge.test:someone/app.git"]);
+}
