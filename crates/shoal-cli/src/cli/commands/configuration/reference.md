@@ -71,8 +71,9 @@ values:
   value;
 - `{ cmd = [...], on = "<machine>" }`, run on the machine of the
   [hub](../../../../../../docs/reference/hub.md#settings-from-another-machine)
-  that `on` names, by name or ID. A secret set up there then serves every
-  machine.
+  that `on` names, by its current name or its ID. A secret set up there then
+  serves every machine. After `shoal hub rename`, an `on` that gives the old
+  name no longer resolves.
 
 A secret written in `shared.toml` reaches every machine too, and sits in that
 file on each.

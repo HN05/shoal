@@ -132,6 +132,7 @@ pins! {
     hub_leave: hub::HubLeaveArgs,
     hub_ls: hub::HubLsArgs,
     hub_pair: hub::HubPairArgs,
+    hub_rename: hub::HubRenameArgs,
     hub_revoke: hub::HubRevokeArgs,
     hub_update: hub::HubUpdateArgs,
     inbox: space::InboxArgs,

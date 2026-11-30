@@ -1,0 +1,147 @@
+[
+  {
+    "fetched_from": [
+      {
+        "last_at": 1795900000,
+        "requester": "fix-login",
+        "setting": "setting 0"
+      }
+    ],
+    "member": {
+      "availability": {
+        "availability": "always_on",
+        "reason": "set"
+      },
+      "capacity": {
+        "agents": [
+          "agents 0"
+        ],
+        "at_risk": true,
+        "away": true,
+        "heavy_free": 3,
+        "heavy_waiting": 3,
+        "light_free": true,
+        "max_heavy_agents": 3,
+        "memory_free": 3,
+        "paused": 3,
+        "repositories": [
+          {
+            "agents": [
+              "agents 0"
+            ],
+            "demand": {
+              "busy_seconds": 3,
+              "heavy_waiting": 3
+            },
+            "origin": "git.example.com/owner/repo"
+          },
+          {
+            "origin": "git.example.com/owner/repo"
+          }
+        ]
+      },
+      "connected": true,
+      "exclusive": {
+        "busy_seconds": 3,
+        "heavy_waiting": 3,
+        "repositories": [
+          "repositories 0"
+        ]
+      },
+      "hub": true,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "joined_at": 1795900000,
+      "kind": "machine",
+      "last_seen": 1795900000,
+      "name": "fix-login",
+      "number": 10,
+      "speeds": {
+        "key0": 3
+      },
+      "version": "0.22.0"
+    },
+    "previous": "studio"
+  },
+  {
+    "member": {
+      "connected": false,
+      "hub": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "joined_at": 1795900060,
+      "kind": "device",
+      "last_seen": 1795900060,
+      "name": "laptop",
+      "number": 11,
+      "version": "0.22.1"
+    },
+    "previous": "iphone"
+  },
+  {
+    "fetched_from": [
+      {
+        "last_at": 1795900120,
+        "requester": "Plan",
+        "setting": "setting 2"
+      }
+    ],
+    "member": {
+      "availability": {
+        "availability": "intermittent",
+        "percent": 5,
+        "reason": "connected"
+      },
+      "capacity": {
+        "heavy_free": 5,
+        "heavy_waiting": 5,
+        "light_free": true
+      },
+      "connected": true,
+      "exclusive": {
+        "busy_seconds": 5,
+        "heavy_waiting": 5,
+        "repositories": [
+          "repositories 2"
+        ]
+      },
+      "hub": true,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "joined_at": 1795900120,
+      "kind": "machine",
+      "last_seen": 1795900120,
+      "name": "Plan",
+      "number": 12,
+      "speeds": {
+        "key2": 5
+      },
+      "unreported": {
+        "error": "cannot read memory: no such file",
+        "failed": "measure"
+      },
+      "version": "0.22.2"
+    },
+    "previous": "desk"
+  },
+  {
+    "member": {
+      "availability": {
+        "availability": "intermittent",
+        "battery": false,
+        "reason": "new"
+      },
+      "connected": false,
+      "hub": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "joined_at": 1795900180,
+      "kind": "device",
+      "last_seen": 1795900180,
+      "name": "fix-login",
+      "number": 13,
+      "unreported": {
+        "error": "cannot read memory: no such file",
+        "failed": "report"
+      },
+      "version": "0.22.3"
+    },
+    "previous": "tablet"
+  }
+]

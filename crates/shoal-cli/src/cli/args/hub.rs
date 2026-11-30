@@ -28,6 +28,12 @@ pub enum HubCommand {
     Update(HubUpdateArgs),
     /// Revoke the credential of a machine or device, named by its number, ID or name.
     Revoke(HubRevokeArgs),
+    /// Rename a machine or device, named by its number, ID or name.
+    ///
+    /// It renames the hub's own machine, joined machines and devices alike, from the hub or any
+    /// joined machine. A setting whose on names the machine by its old name stops resolving, so
+    /// it lists the settings the hub saw other machines fetch from it.
+    Rename(HubRenameArgs),
 }
 
 #[derive(Debug, Args)]
@@ -45,6 +51,13 @@ pub struct HubUpdateArgs {}
 #[derive(Debug, Args)]
 pub struct HubRevokeArgs {
     pub member: String,
+}
+
+#[derive(Debug, Args)]
+pub struct HubRenameArgs {
+    pub member: String,
+    /// The new name: at most 40 characters, not made only of digits, and no other member's.
+    pub name: String,
 }
 
 #[derive(Debug, Args)]

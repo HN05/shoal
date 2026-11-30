@@ -2,7 +2,9 @@
 //! this machine's daemon.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
-    hub::{HubUpdate, Left, Membership, Overview, Revoked, pairing::Pairing, placement::Asked},
+    hub::{
+        HubUpdate, Left, Membership, Overview, Renamed, Revoked, pairing::Pairing, placement::Asked,
+    },
     paths::Paths,
     protocol::{self, HubMethod, JoinVia, Response},
 };
@@ -42,6 +44,11 @@ pub async fn members(daemon: &impl Daemon) -> Result<Overview> {
 /// name.
 pub async fn revoke(daemon: &impl Daemon, member: String) -> Result<Revoked> {
     request(daemon, HubMethod::RevokeHubMember { member }).await
+}
+
+/// Rename the machine or device `member` names by ID or name to `name`.
+pub async fn rename(daemon: &impl Daemon, member: String, name: String) -> Result<Renamed> {
+    request(daemon, HubMethod::RenameHubMember { member, name }).await
 }
 
 /// A registration as the placer, which the hub asks to place each start

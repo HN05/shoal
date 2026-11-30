@@ -262,7 +262,8 @@ impl Command {
                     command: HubCommand::Pair(_)
                         | HubCommand::Join(_)
                         | HubCommand::Leave(_)
-                        | HubCommand::Revoke(_),
+                        | HubCommand::Revoke(_)
+                        | HubCommand::Rename(_),
                 } | ServiceCommand::Daemon {
                     command: DaemonCommand::Connect(_),
                 }

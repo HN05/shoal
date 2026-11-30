@@ -10,6 +10,7 @@ mod following;
 mod link_calls;
 mod merges;
 mod moves;
+mod names;
 mod numbers;
 mod placement;
 mod repositories;

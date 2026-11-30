@@ -50,3 +50,20 @@ async fn a_space_updates_the_hub_as_its_daemon_permission_allows() {
     let allowed = update(&direct.id).await;
     assert!(allowed.contains("joined none"), "{allowed}");
 }
+
+#[tokio::test]
+async fn only_the_user_renames_the_hub_s_machines() {
+    let (_temp, manager) = manager().await;
+    let space = chat(&manager, "renamer", "chat", None, None).await;
+    let rename = HubMethod::RenameHubMember {
+        member: "laptop".into(),
+        name: "desk".into(),
+    };
+    let Err(refused) = handle(&manager, rename, Some(&caller(&space.id))).await else {
+        panic!("a scoped caller renamed a machine");
+    };
+    assert!(
+        format!("{refused:#}").contains("own terminal"),
+        "{refused:#}"
+    );
+}

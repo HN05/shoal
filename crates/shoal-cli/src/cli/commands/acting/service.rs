@@ -40,7 +40,8 @@ pub(super) fn acting(command: &Service) -> Option<Acting> {
                 | HubCommand::Leave(_)
                 | HubCommand::Ls(_)
                 | HubCommand::Update(_)
-                | HubCommand::Revoke(_),
+                | HubCommand::Revoke(_)
+                | HubCommand::Rename(_),
         } => None,
     }
 }

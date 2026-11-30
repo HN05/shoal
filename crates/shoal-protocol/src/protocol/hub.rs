@@ -31,6 +31,9 @@ pub enum HubMethod {
     /// Revoke the credential of the member `member` names by ID or name.
     /// Answers with [`super::Body::HubRevoked`].
     RevokeHubMember { member: String },
+    /// Rename the member `member` names by ID or name to `name`. Answers
+    /// with [`super::Body::HubRenamed`].
+    RenameHubMember { member: String, name: String },
     /// Long-lived, on the hub's machine: register the caller as the placer
     /// an `external` placement policy asks, in place of the one before,
     /// until it hangs up. Answers with [`super::Body::Ok`], then each
@@ -64,6 +67,7 @@ impl HubMethod {
             | Self::LeaveHub
             | Self::UpdateHub
             | Self::RevokeHubMember { .. }
+            | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => false,
         }
@@ -80,6 +84,7 @@ impl HubMethod {
             | Self::HubMembers
             | Self::UpdateHub
             | Self::RevokeHubMember { .. }
+            | Self::RenameHubMember { .. }
             | Self::AnswerPlacement { .. } => Lifetime::Reply,
         }
     }
@@ -93,6 +98,7 @@ impl HubMethod {
             | Self::HubMembers
             | Self::UpdateHub
             | Self::RevokeHubMember { .. }
+            | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => Forwarding::Never,
         }
@@ -106,6 +112,7 @@ impl HubMethod {
             | Self::HubMembers
             | Self::UpdateHub
             | Self::RevokeHubMember { .. }
+            | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => None,
         }

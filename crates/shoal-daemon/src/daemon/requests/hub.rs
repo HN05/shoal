@@ -35,6 +35,12 @@ pub(super) async fn handle(
         HubMethod::RevokeHubMember { member } => {
             Body::HubRevoked(manager.hub.revoke_hub_member(&**manager, member).await?)
         }
+        HubMethod::RenameHubMember { member, name } => Body::HubRenamed(
+            manager
+                .hub
+                .rename_hub_member(&**manager, member, name)
+                .await?,
+        ),
         HubMethod::ServePlacement => {
             let registration = manager.hub.serve_placement(&**manager)?;
             let manager = manager.clone();
@@ -97,9 +103,13 @@ async fn authorize(manager: &Manager, method: &HubMethod, caller: Option<&Caller
             let action = Action::new(PermissionKey::Daemon, "shoal hub update");
             manager.coordination.authorize_action(manager, Some(caller), action).await
         }
-        HubMethod::PairHub | HubMethod::JoinHub { .. } | HubMethod::LeaveHub | HubMethod::RevokeHubMember { .. } => Err(Refusal::new(
+        HubMethod::PairHub
+        | HubMethod::JoinHub { .. }
+        | HubMethod::LeaveHub
+        | HubMethod::RevokeHubMember { .. }
+        | HubMethod::RenameHubMember { .. } => Err(Refusal::new(
             Reason::NotReady,
-            "only the user's own terminal pairs, joins, leaves and revokes the hub's machines",
+            "only the user's own terminal pairs, joins, leaves, revokes and renames the hub's machines",
         )
         .into()),
     }
@@ -114,6 +124,7 @@ impl Checked for HubMethod {
             | Self::HubMembers
             | Self::UpdateHub
             | Self::RevokeHubMember { .. }
+            | Self::RenameHubMember { .. }
             | Self::ServePlacement
             | Self::AnswerPlacement { .. } => None,
         }

@@ -9,6 +9,7 @@ shoal hub join <code> [--name N]   # Join this machine with that code
 shoal hub join --connect "ssh desk shoal daemon connect"   # Or through a command, without a code
 shoal hub ls                       # The listener, and every machine and device
 shoal hub revoke <machine or device>   # By the number or name hub ls shows
+shoal hub rename <machine or device> <name>   # Selected as revoke selects it
 shoal hub update                   # The latest release on the hub, from any machine
 shoal hub leave
 ```
@@ -66,7 +67,7 @@ member by its number. An app joins as a device with the same code.
 Each join gives the machine a key pair of its own. A machine that left or was
 revoked joins again as a new member.
 
-Only your own terminal pairs, joins, leaves and revokes.
+Only your own terminal pairs, joins, leaves, revokes and renames.
 
 ## Install Shoal from the hub
 
@@ -108,7 +109,7 @@ command as its route to the hub.
 [`[machine.hub] connect`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
 overrides the route a machine joined by.
 
-## List, revoke and leave
+## List, rename, revoke and leave
 
 The hub gives each machine and device an ID and a number at pairing. The
 number is the smallest one free, as a space's is. `shoal hub ls` lists them
@@ -128,6 +129,17 @@ record`, until a report with its capacity gets through. `--json` gives it as
 
 `shoal hub revoke` revokes a member by the number or name `hub ls` shows,
 or by the ID `--json` gives.
+`shoal hub rename <machine or device> <name>` renames a member, selected the
+same way: the hub's own machine, a joined machine or a device. It runs on the
+hub or any joined machine. A name is at most 40 characters, not made only of
+digits, and neither a member's ID nor another member's name. `hub ls` and
+every selector take the new name at once. A joined machine learns it at once
+while connected, and otherwise when it next connects.
+
+A setting whose `on` names the renamed machine by its old name no longer
+resolves, and one that names it by ID still does. `hub rename` leaves config
+as it is. It lists the settings the hub saw other machines fetch from the
+renamed one, with the machine that asked, so you can update their `on`.
 `shoal hub leave` revokes this machine's own credential. When it cannot reach
 the hub, it names what to revoke on the hub instead.
 

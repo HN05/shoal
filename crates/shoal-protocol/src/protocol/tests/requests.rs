@@ -197,6 +197,7 @@ const REQUESTS: &[&str] = &[
     r#""update_hub""#,
     r#""hub_members""#,
     r#"{"revoke_hub_member":{"member":"laptop"}}"#,
+    r#"{"rename_hub_member":{"member":"2","name":"desk"}}"#,
     r#""serve_placement""#,
     r#"{"answer_placement":{"number":3,"placement":{"ranked":[{"machine":"m1","reason":"heavy_slot","memory_free":1024}]}}}"#,
     // Issues and PRs.

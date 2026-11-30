@@ -273,6 +273,7 @@ response_bodies! {
     HubUpdate(crate::hub::HubUpdate),
     HubOverview(crate::hub::Overview),
     HubRevoked(crate::hub::Revoked),
+    HubRenamed(crate::hub::Renamed),
     MachinePaused(crate::pause::Paused),
     MachineUnpaused(crate::pause::Unpaused),
     MachineCaffeinated(crate::caffeine::Caffeine),
