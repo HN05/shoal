@@ -2,6 +2,7 @@ use std::{fs, path::Path};
 
 use shoal_core::config::repo::local_config_path;
 use shoal_core::test_support::{commit, git, git_with_identity};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
 
 use super::{Checked, Outcome};
@@ -514,4 +515,19 @@ async fn a_renamed_branch_hears_of_its_conflict_again_under_its_new_name() {
     check(&fixture).await;
     assert_eq!(reported(&queued, &younger).len(), 1);
     assert!(reported(&queued, &older).is_empty());
+}
+
+#[test]
+fn a_hub_that_cannot_be_read_keeps_the_other_machines_pairs() {
+    let here = SpaceId::generate();
+    let elsewhere = SpaceId::generate();
+    let pass = |listed: Option<Vec<super::Listed>>| super::Pass {
+        covered: Default::default(),
+        here: [here.clone()].into(),
+        elsewhere: tokio::sync::OnceCell::new_with(Some(listed)),
+    };
+    let unread = pass(None);
+    assert!(unread.keeps_unread(&elsewhere));
+    assert!(!unread.keeps_unread(&here));
+    assert!(!pass(Some(Vec::new())).keeps_unread(&elsewhere));
 }

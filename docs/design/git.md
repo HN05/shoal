@@ -272,7 +272,9 @@ once per pair of heads. It is reported again when the repository lists other
 sensitive files, or when the branch is renamed, since its update waits under
 the branch's name.
 
-A pass forgets the pairs whose side is done, removed or merged.
+A pass forgets the pairs whose side is done, removed or merged. While the hub
+cannot be read, it keeps the pairs with other machines' workspaces, so
+reconnecting reports none of them again.
 
 A conflict goes to each side's agent as [links](links.md#merge-conflicts)
 says. The workspace started later stacks on the other, or stops until the

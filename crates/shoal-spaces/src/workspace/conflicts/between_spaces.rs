@@ -97,12 +97,14 @@ impl Sensitive {
     }
 }
 
-/// What a pass reads besides the pairs: the heads of each pair's last
-/// check, and the other machines' unfinished workspaces once a repository
-/// that turns the check on needs them.
+/// What a pass reads besides the pairs: the last check of each pair, the
+/// workspaces of this machine it checks, and the other machines'
+/// unfinished workspaces once a repository that turns the check on needs
+/// them, none while the hub cannot be reached.
 struct Pass {
     covered: Covered,
-    elsewhere: tokio::sync::OnceCell<Vec<Listed>>,
+    here: HashSet<SpaceId>,
+    elsewhere: tokio::sync::OnceCell<Option<Vec<Listed>>>,
 }
 
 impl Pass {
@@ -119,15 +121,23 @@ impl Pass {
     /// The other machines' unfinished workspaces, as the hub's directory
     /// lists them; none without a hub or while it cannot be reached.
     async fn elsewhere(&self, daemon: &dyn Daemon) -> &[Listed] {
-        self.elsewhere
+        let listed = self
+            .elsewhere
             .get_or_init(async || match daemon.hub().hub_view(None).await {
-                Ok(view) => sides::listed(view),
+                Ok(view) => Some(sides::listed(view)),
                 Err(error) => {
                     log!("conflicts between spaces check this machine's alone: {error:#}");
-                    Vec::new()
+                    None
                 }
-            })
-            .await
+            });
+        listed.await.as_deref().unwrap_or_default()
+    }
+
+    /// Whether the pass keeps the last check of a pair with `other` though
+    /// it checked none: `other` runs on another machine, which the hub
+    /// could not list this pass.
+    fn keeps_unread(&self, other: &SpaceId) -> bool {
+        matches!(self.elsewhere.get(), Some(None)) && !self.here.contains(other)
     }
 }
 
@@ -141,11 +151,13 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<Vec<Checked>> {
-        let repositories = by_repository(self.unfinished_workspaces().await?);
+        let own = self.unfinished_workspaces().await?;
         let pass = Pass {
             covered: self.store.read(reported::covered).await?,
+            here: own.iter().map(|own| own.workspace.id.clone()).collect(),
             elsewhere: Default::default(),
         };
+        let repositories = by_repository(own);
         let (mut checked, mut untouched, mut failure) = (Vec::new(), HashSet::new(), None);
         for (id, own) in repositories {
             let receivers: Vec<SpaceId> = own.iter().map(|own| own.workspace.id.clone()).collect();
@@ -286,7 +298,8 @@ impl Spaces {
     /// Forget the pairs the last passes recorded that `checked` leaves out,
     /// of done, removed or merged work or of a repository that turned the
     /// check off, except those of the workspaces `untouched`, whose check
-    /// failed. The changed files of heads no pair covers go too.
+    /// failed, and those with another machine's workspace while the hub
+    /// could not be read. The changed files of heads no pair covers go too.
     async fn forget_other_pairs(
         &self,
         pass: &Pass,
@@ -297,7 +310,9 @@ impl Spaces {
             .map(|checked| (&checked.workspace, &checked.other))
             .collect();
         let stale: Vec<(SpaceId, SpaceId)> = (pass.covered.keys())
-            .filter(|(id, other)| !untouched.contains(id) && !kept.contains(&(id, other)))
+            .filter(|(id, other)| {
+                !untouched.contains(id) && !kept.contains(&(id, other)) && !pass.keeps_unread(other)
+            })
             .cloned()
             .collect();
         if !stale.is_empty() {
