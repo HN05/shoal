@@ -48,8 +48,8 @@ Check the diff in this order, which is also the order of weight.
    communicates needs the chat case, as `AGENTS.md` and
    `docs/design/chats.md` state, or a PR that says why it cannot apply.
 7. **Tests.** Check them against `AGENTS.md`'s Validation section: isolation,
-   time, test size and what a test asserts. A test that cannot catch a
-   behavior regression is a finding.
+   time, test size, where a test goes and what a test asserts. A test that
+   cannot catch a behavior regression is a finding.
 8. **Documentation.** Check changed documents and comments against
    `AGENTS.md`'s Documentation section, including where each fact belongs.
 9. **Delivery.** Check the PR description against `AGENTS.md`'s Pull

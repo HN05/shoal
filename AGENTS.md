@@ -346,6 +346,21 @@ unless `SHOAL_DEV_USER_FILES=1`.
   `build::changes_user_files`, so debug builds leave those files to the
   installed Shoal.
 
+### Where a test goes
+
+Test each behavior at the lowest level that shows it. A unit test over a
+function's inputs runs in milliseconds. A test that starts a daemon, a hub or
+the binary takes far longer, and fails for more reasons than the code it
+covers.
+
+- Test a decision where it is made. A function that decides an outcome, such
+  as a policy over a closed set, a validation or a refusal, gets tests over its
+  inputs in its own crate. So does a function that renders output for people.
+- A test through the daemon or the binary does not replace those tests. Keep
+  such a test for what crosses subsystems, processes or machines.
+- A change that adds a case to a decision or a rendering, such as a variant, a
+  branch or a field it prints, adds a test for that case.
+
 ### What a test asserts
 
 A test exists to catch a behavior regression. Assert what the code computes or

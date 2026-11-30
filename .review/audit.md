@@ -72,8 +72,9 @@ speculative safeguards are not findings.
 
 Check the tests against `AGENTS.md`'s Validation section, and report each test
 that breaks it, such as one that depends on runner speed or cannot catch a
-behavior regression. Check that the workflows do what `docs/ci.md` says they
-do.
+behavior regression. Report a decision or rendering that only a test through
+the daemon or the binary reaches. Check that the workflows do what
+`docs/ci.md` says they do.
 
 ## Performance
 
