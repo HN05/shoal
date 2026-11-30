@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     config::{Settings, modes},
-    model::{ChatHome, Head, ModeSpace, SpaceKind, Workspace},
+    model::{ChatHome, Head, MadeFor, ModeSpace, SpaceKind, Workspace},
     subject::{IssueFields, Subject},
 };
 
@@ -13,6 +13,7 @@ use crate::placeholders::render;
 
 const WORKSPACE_FACTS: &str = include_str!("templates/facts/workspace.md");
 const COMMIT_WORKSPACE_FACTS: &str = include_str!("templates/facts/commit_workspace.md");
+const FORK_PULL_WORKSPACE_FACTS: &str = include_str!("templates/facts/fork_pull_workspace.md");
 const CHECKOUT_CHAT_FACTS: &str = include_str!("templates/facts/checkout_chat.md");
 /// What the agent of a chat in a workspace's worktree is told about its
 /// space, which [`CHECKOUT_CHAT_FACTS`] would describe as the registered
@@ -42,6 +43,7 @@ pub(crate) fn repeats_guidance(template: &str) -> bool {
     let openings = [
         WORKSPACE_FACTS,
         COMMIT_WORKSPACE_FACTS,
+        FORK_PULL_WORKSPACE_FACTS,
         CHECKOUT_CHAT_FACTS,
         WORKSPACE_CHAT_FACTS,
         ROOT_CHAT_FACTS,
@@ -272,9 +274,10 @@ fn converts_to_workspace(place: Place<'_>, mode: &modes::Mode) -> bool {
 
 fn facts(place: Place<'_>) -> &'static str {
     match place {
-        Place::Workspace { workspace, .. } => match workspace.head {
-            Head::Branch(_) => WORKSPACE_FACTS,
-            Head::Commit(_) => COMMIT_WORKSPACE_FACTS,
+        Place::Workspace { workspace, .. } => match fork_pull(workspace) {
+            Some(_) => FORK_PULL_WORKSPACE_FACTS,
+            None if workspace.branch().is_some() => WORKSPACE_FACTS,
+            None => COMMIT_WORKSPACE_FACTS,
         },
         Place::Chat { home, .. } => match home {
             ChatHome::Checkout(_) => CHECKOUT_CHAT_FACTS,
@@ -318,6 +321,12 @@ impl Fields {
                 ("{head}", head_label(workspace)),
                 ("{path}", workspace.path.to_string_lossy().into_owned()),
                 ("{updates}", delivery.description().to_owned()),
+                (
+                    "{pull}",
+                    fork_pull(workspace)
+                        .map(|pull| pull.to_string())
+                        .unwrap_or_default(),
+                ),
             ],
             Place::Chat {
                 repo,
@@ -364,6 +373,14 @@ impl Fields {
             .map(|(key, value)| (*key, value.as_str()))
             .collect();
         render(text, &fields)
+    }
+}
+
+/// The fork PR whose head a workspace at a commit was made at.
+fn fork_pull(workspace: &Workspace) -> Option<crate::forge::numbers::PullNumber> {
+    match workspace.at()?.made_for {
+        Some(MadeFor::Pr(number)) => Some(number),
+        _ => None,
     }
 }
 

@@ -181,7 +181,10 @@ fn the_agent_of_a_workspace_at_a_commit_is_told_how_to_give_it_a_branch() {
         .system;
     let opening = "workspace topic at commit 3f2a9c1 (PR #8) at /work/topic.";
     assert!(system.contains(opening), "{system}");
-    assert!(system.contains("shoal branch create"), "{system}");
+    // A fork's PR offers both its head and a PR of the workspace's own.
+    for path in ["`pr-8`", "shoal branch create <name>", "builds on #8"] {
+        assert!(system.contains(path), "{system}");
+    }
     assert!(
         system.contains("Check out at commit 3f2a9c1 (PR #8)."),
         "{system}"
