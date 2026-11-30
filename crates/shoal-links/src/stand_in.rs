@@ -92,7 +92,8 @@ pub async fn record(store: &Store, workspace: &Workspace) {
 
 /// The daemon as the links' tests see it: what a test records of its
 /// workspaces, repositories, config and agents stands in for the spaces,
-/// the repositories, the settings and the agents.
+/// the repositories, the settings and the agents, and it records the syncs
+/// requested.
 #[derive(Default)]
 pub struct StandIn {
     /// The workspaces requests come from.
@@ -105,6 +106,8 @@ pub struct StandIn {
     pub repository_files: HashMap<RepositoryId, String>,
     /// The spaces whose agent runs.
     pub agents: Mutex<HashSet<SpaceId>>,
+    /// The repositories a sync was requested of, in order.
+    pub sync_requests: Mutex<Vec<RepositoryId>>,
     /// The hub's directory of the other machines' spaces; none for a
     /// machine that joined no hub, an error for a hub it cannot reach.
     pub hub: Option<Result<Directory, String>>,

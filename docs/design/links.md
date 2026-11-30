@@ -399,6 +399,23 @@ done space thus stays to hear them, however long a run waits for a runner.
 
 Lookups are keyed by their commit, which a PR or a push names.
 
+### Superseded merge runs
+
+Under `[ci] cancel_superseded`, a newer default-branch head cancels the
+older heads' runs, so a merge commit's runs may never finish. Decision: such a
+lookup lists the default branch's runs and takes, of each workflow, the first
+run on a commit that contains the merge, which a later merge's run does. A
+cancelled run that a later one follows was superseded, so it neither fails nor
+ends the wait. The checkout's history tells which commits contain the merge,
+since no forge lists runs by ancestry. The lookup goes on listing past its
+window while a run it linked has not finished, since a cancel can come at any
+time before then.
+
+A listed run on a commit the checkout lacks, such as one another machine's
+merge pushed, has unknown ancestry. The lookup asks for a sync and keeps listing
+for up to an hour after the merge, so it neither misses that run nor holds the
+space for a commit that never arrives, such as one force-pushed away.
+
 ### Local merges
 
 A repository that merges locally hears of a broken default branch through the

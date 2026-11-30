@@ -186,6 +186,15 @@ For ten minutes, the background poll lists the default branch's runs for the
 merge commit the forge reports, or the commit pushed. It links each new run as
 related, so the space hears how the run ends, as for any linked run.
 
+Where [`[ci] cancel_superseded`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
+is on, a newer head of the default branch may cancel the merge commit's runs.
+The background poll then links, of each workflow, the first run on a default
+branch commit that contains the merge, passing over a cancelled run that a
+later one follows. It goes on listing past the ten minutes until the runs it
+linked finish. A cancelled run without a later one ends its workflow's wait.
+While a listed run's commit has not been fetched, the poll asks for a sync and
+keeps listing for up to an hour after the merge.
+
 Where the forge reports no merge commit, an assigned PR's merge update says
 its runs cannot be followed. A lookup that finds no run records that in the
 space's log.

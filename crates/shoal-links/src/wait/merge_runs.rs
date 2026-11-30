@@ -2,9 +2,14 @@
 //! `[pr] watch_merge_runs`. Each background poll runs a lookup for
 //! [`LOOKUP_WINDOW`] and links the runs it finds as related.
 use shoal_daemon_base::forge_access::ForgeAccess;
-use std::sync::Arc;
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use anyhow::{Context, Result};
+use shoal_core::git;
 use shoal_daemon_base::log;
 use shoal_forge::{
     capability::CapabilityRequests,
@@ -14,17 +19,18 @@ use shoal_forge::{
 use shoal_forge_types::{
     ForgeRepo,
     capability::Capability,
-    ci::{run_action::Run, run_view::RunFilter},
+    ci::{JobState, run_action::Run, run_view::RunFilter},
     items::{link::Selection, reference::ItemRef},
     updates::SnapshotState,
 };
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::time::UnixTime;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
+use shoal_refs::CommitId;
 
 use super::{
     followed::opened_open_prs,
     merge_lookups::{
-        LOOKUP_WINDOW, MergeLookup, Merged, PushedMerge, UnseenPrs, awaits_merge_runs,
+        LOOKUP_WINDOW, Listed, MergeLookup, Merged, PushedMerge, UnseenPrs, awaits_merge_runs,
         merge_lookups, record_merge_runs, start_lookup, unseen_prs,
     },
     reads::Lookup,
@@ -62,54 +68,91 @@ impl Links {
     /// a merge commit while its window is open, link the new ones, and end
     /// the lookup once the window and the runs it linked are over. A lookup
     /// that fails is tried again by the next poll; the others go on.
-    pub async fn follow_merge_runs(self: &Arc<Self>, space: &LinkSpace) -> Result<()> {
+    pub async fn follow_merge_runs(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        space: &LinkSpace,
+    ) -> Result<()> {
         let id = space.id.to_owned();
         let lookups = self.store.read(move |db| merge_lookups(db, &id)).await?;
+        if lookups.is_empty() {
+            return Ok(());
+        }
+        let superseding = superseding(daemon, &space.id).await?;
         let mut failure = None;
+        let mut unfetched = false;
         for lookup in lookups {
-            if let Err(error) = self.follow_merge_lookup(&space.id, lookup).await {
-                failure.get_or_insert(error);
+            match (self.follow_merge_lookup(&space.id, lookup, superseding.as_ref())).await {
+                Ok(listed) => unfetched |= listed,
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
             }
+        }
+        // The sync fetches the commits whose ancestry the next poll needs.
+        if let Some(superseding) = superseding.filter(|_| unfetched) {
+            daemon.repositories().request_sync(&superseding.repository);
         }
         failure.map_or(Ok(()), Err)
     }
 
+    /// Run the lookup, returning whether its listing named a commit the
+    /// checkout lacks.
     async fn follow_merge_lookup(
         self: &Arc<Self>,
         id: &SpaceId,
         lookup: MergeLookup,
-    ) -> Result<()> {
+        superseding: Option<&Superseding>,
+    ) -> Result<bool> {
         let now = UnixTime::now();
-        let runs = match lookup.looking {
-            true => self.merge_runs(&lookup, now).await?,
-            false => Vec::new(),
+        let listed = match lookup.looking {
+            true => self.merge_runs(&lookup, now, superseding).await?,
+            false => Listed::default(),
         };
-        let (id, links) = (id.to_owned(), self.clone());
-        self.store
-            .write(move |tx| record_merge_runs(&links, tx, &id, lookup, &runs, now))
-            .await
+        let unfetched = listed.unfetched;
+        let (id, links, superseded) = (id.to_owned(), self.clone(), superseding.is_some());
+        (self.store)
+            .write(move |tx| record_merge_runs(&links, tx, &id, lookup, &listed, now, superseded))
+            .await?;
+        Ok(unfetched)
     }
 
-    /// The default branch's runs for the lookup's merge commit, read as the
-    /// user at `now`; none where the forge reads no runs.
-    async fn merge_runs(&self, lookup: &MergeLookup, now: UnixTime) -> Result<Vec<Run>> {
+    /// The default branch's runs for the lookup's merge, read as the user at
+    /// `now`; none where the forge reads no runs. Those are the runs of the
+    /// merge commit, or under `superseding` each workflow's first run that
+    /// counts on a commit that contains it.
+    async fn merge_runs(
+        &self,
+        lookup: &MergeLookup,
+        now: UnixTime,
+        superseding: Option<&Superseding>,
+    ) -> Result<Listed> {
         let Some(forge) = lookup_forge(&self.forges, lookup, now).await? else {
-            return Ok(Vec::new());
+            return Ok(Listed::default());
         };
         if !forge.supports(Capability::ReadRuns) {
-            return Ok(Vec::new());
+            return Ok(Listed::default());
         }
         let filter = RunFilter {
             branch: Some(lookup.branch.to_string()),
             workflow: None,
-            commit: Some(lookup.commit.clone()),
+            commit: superseding.is_none().then(|| lookup.commit.clone()),
             // A lookup keeps the runs earlier listings linked, and the newest
             // come first, so one listing misses a run only when more than
             // it holds start between two polls.
             limit: MAX_RUNS,
         };
-        (forge.list_runs(&self.forges.user_account(), &filter).await)
-            .with_context(|| format!("could not list the CI runs of {}", lookup.commit))
+        let runs = (forge.list_runs(&self.forges.user_account(), &filter).await)
+            .with_context(|| format!("could not list the CI runs of {}", lookup.commit))?;
+        match superseding {
+            Some(superseding) => {
+                first_containing(&superseding.checkout, &lookup.commit, runs).await
+            }
+            None => Ok(Listed {
+                runs,
+                unfetched: false,
+            }),
+        }
     }
 
     /// The PRs the space `id` links as opened, and does not watch, that the
@@ -185,6 +228,81 @@ impl Links {
         let id = id.to_owned();
         self.store.read(move |db| awaits_merge_runs(db, &id)).await
     }
+}
+
+/// How a space follows its merges where `[ci] cancel_superseded` cancels
+/// the default branch's runs that a newer head superseded: the registered
+/// checkout of `repository`, whose history tells the commits that contain a
+/// merge.
+struct Superseding {
+    repository: RepositoryId,
+    checkout: PathBuf,
+}
+
+/// How the space `id` follows its merges past superseded runs, where its
+/// repository cancels them. The sync that cancels reads the registered
+/// checkout's settings, never the space's, so this reads them too.
+async fn superseding(daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Superseding>> {
+    let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
+    let Some(repository) = space.repository_id.clone() else {
+        return Ok(None);
+    };
+    let settings = daemon.settings().repository_settings(&repository).await?;
+    if !settings.ci.cancel_superseded {
+        return Ok(None);
+    }
+    let checkout = daemon.repositories().repository(&repository).await?.path;
+    Ok(Some(Superseding {
+        repository,
+        checkout,
+    }))
+}
+
+/// Each workflow's first run among `runs`, listed newest first, on a
+/// commit whose history in `checkout` holds `merge`. A cancelled run that a
+/// later one follows is passed over, since a newer head superseded it; the
+/// last one stands, as how its workflow's runs ended. A run on a commit the
+/// checkout lacks is left for a later listing, once a sync fetched it.
+async fn first_containing(checkout: &Path, merge: &CommitId, runs: Vec<Run>) -> Result<Listed> {
+    let mut contains: HashMap<CommitId, Option<bool>> = HashMap::new();
+    let mut by_workflow: BTreeMap<Option<String>, Vec<Run>> = BTreeMap::new();
+    for run in runs.into_iter().rev() {
+        let Some(commit) = run.commit.clone() else {
+            continue;
+        };
+        let contained = match contains.get(&commit) {
+            Some(contained) => *contained,
+            None => {
+                let contained = ancestry(checkout, &commit, merge).await?;
+                *contains.entry(commit).or_insert(contained)
+            }
+        };
+        if contained == Some(true) {
+            by_workflow
+                .entry(run.workflow.clone())
+                .or_default()
+                .push(run);
+        }
+    }
+    let first = |runs: Vec<Run>| {
+        let last = runs.len().saturating_sub(1);
+        (runs.into_iter().enumerate())
+            .find(|(index, run)| *index == last || run.state != JobState::Cancelled)
+            .map(|(_, run)| run)
+    };
+    Ok(Listed {
+        runs: by_workflow.into_values().filter_map(first).collect(),
+        unfetched: contains.values().any(Option::is_none),
+    })
+}
+
+/// Whether the history of `commit` in `checkout` holds `merge`; `None`
+/// while the checkout lacks `commit`.
+async fn ancestry(checkout: &Path, commit: &CommitId, merge: &CommitId) -> Result<Option<bool>> {
+    if !git::has_commit(checkout, commit.as_str()).await? {
+        return Ok(None);
+    }
+    Ok(Some(git::contains(checkout, commit, merge).await?))
 }
 
 /// The forge that lists the lookup's runs at `now`. Finding a pushed

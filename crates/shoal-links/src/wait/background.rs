@@ -77,7 +77,7 @@ impl Links {
         daemon: &dyn Daemon,
         space: &LinkSpace,
     ) -> Result<()> {
-        let followed = self.follow_merge_runs(space).await;
+        let followed = self.follow_merge_runs(daemon, space).await;
         let polled = self.poll_space_items(daemon, space).await;
         polled.and(followed)
     }

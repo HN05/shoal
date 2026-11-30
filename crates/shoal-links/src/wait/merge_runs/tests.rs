@@ -1,8 +1,11 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use rusqlite::params;
 use serde_json::{Value, json};
-use shoal_core::test_support::{git, global_config, repository};
+use shoal_core::test_support::{commit, git, global_config, repository};
 use shoal_forge::test_support::Server;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
@@ -50,9 +53,6 @@ struct Following {
 
 async fn following(watch: bool, runs: Value) -> Following {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
     let path = repository(root.path(), "repo");
     let server = Server::start(move |request| {
         if (request.line).starts_with("GET /api/v1/repos/team/repo/actions/runs?") {
@@ -68,13 +68,27 @@ async fn following(watch: bool, runs: Value) -> Following {
         }
         (404, Vec::new(), Vec::new())
     });
+    let options = format!("[pr]\nwatch_merge_runs = {watch}\n");
+    following_in(root, &path, server, &options).await
+}
+
+/// A workspace of the checkout at `path` under `root` that watches a PR on
+/// the Forgejo `server`, under the repository `options`.
+async fn following_in(
+    root: tempfile::TempDir,
+    path: &std::path::Path,
+    server: Server,
+    options: &str,
+) -> Following {
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
     let host = &server.host;
     shoal_forge_types::hosts::learn(host, ForgeKind::Forgejo);
     let config = format!(
-        "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\n\
-         [pr]\nwatch_merge_runs = {watch}\n"
+        "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\n{options}"
     );
-    let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "merging", &path);
+    let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "merging", path);
     record(&store, &workspace).await;
     // Acknowledging a delivery reaches the spaces that received it.
     let records = StandInRecords {
@@ -84,7 +98,7 @@ async fn following(watch: bool, runs: Value) -> Following {
     let links = service_over(root.path(), store.clone(), &config, records);
     let daemon = StandIn {
         workspaces: vec![workspace.clone()],
-        repositories: vec![test_support::repository("repo", &path)],
+        repositories: vec![test_support::repository("repo", path)],
         config: Some(global_config(&config)),
         ..StandIn::default()
     };
@@ -135,7 +149,7 @@ impl Following {
         let watched = self.store.write(move |db| {
             db.execute(
                 "INSERT OR REPLACE INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
-                params![id, serde_json::to_string(&registration)?],
+                params![id, crate::pr::record::column(&registration)],
             )?;
             Ok(())
         });
@@ -195,7 +209,10 @@ impl Following {
 
     async fn follow(&self) {
         let space = LinkSpace::from(self.workspace.clone());
-        self.links.follow_merge_runs(&space).await.unwrap();
+        self.links
+            .follow_merge_runs(&self.daemon, &space)
+            .await
+            .unwrap();
     }
 
     async fn awaits(&self) -> bool {
@@ -489,7 +506,13 @@ async fn a_pushed_merge_whose_forge_cannot_be_found_ends_with_its_window() {
     let remote = format!("http://{}/team/repo.git", host.host);
     following.push(MERGED, remote).await;
     let space = LinkSpace::from(following.workspace.clone());
-    assert!(following.links.follow_merge_runs(&space).await.is_err());
+    assert!(
+        following
+            .links
+            .follow_merge_runs(&following.daemon, &space)
+            .await
+            .is_err()
+    );
     assert!(following.awaits().await);
 
     following.end_window().await;
@@ -640,4 +663,183 @@ async fn a_pushed_merge_is_not_followed_where_the_option_is_off() {
     let following = following(false, json!([listed_run("running")])).await;
     following.push(MERGED, following.forge_remote()).await;
     assert!(!following.awaits().await);
+}
+
+/// A workspace following its merge where its repository's checkout turns
+/// `[ci] cancel_superseded` on, in a checkout whose `main` holds a commit
+/// before the merge, the merge and a later commit, on a forge that lists
+/// the runs `listed` holds and reads every run's jobs as cancelled.
+async fn superseding() -> (Following, [String; 3], Arc<Mutex<Value>>) {
+    let root = tempfile::tempdir().unwrap();
+    let path = repository(root.path(), "repo");
+    let head = || git(&path, &["rev-parse", "HEAD"]).trim().to_owned();
+    let before = head();
+    let mut commits = Vec::new();
+    for contents in ["merged", "later"] {
+        std::fs::write(path.join("tracked"), contents).unwrap();
+        commit(&path, "tracked");
+        commits.push(head());
+    }
+    let listed = Arc::new(Mutex::new(json!([])));
+    let runs = listed.clone();
+    let server = Server::start(move |request| {
+        let line = &request.line;
+        if line.starts_with("GET /api/v1/repos/team/repo/actions/runs?") {
+            let listed = json!({"workflow_runs": *runs.lock().unwrap()});
+            return (200, Vec::new(), listed.to_string().into());
+        }
+        if line.starts_with("GET /api/v1/repos/team/repo/actions/runs/") && line.ends_with("/jobs")
+        {
+            let jobs = json!([{"id": 1, "name": "rust", "status": "cancelled"}]);
+            return (200, Vec::new(), jobs.to_string().into());
+        }
+        (404, Vec::new(), Vec::new())
+    });
+    let options = "[pr]\nwatch_merge_runs = true\n";
+    let mut following = following_in(root, &path, server, options).await;
+    // The checkout's tracked file turns the cancel on, which the
+    // workspace's own settings, of the global config alone, leave off.
+    let repository = following.daemon.repositories[0].id.clone();
+    let tracked = "[ci]\ncancel_superseded = true\n".to_owned();
+    following
+        .daemon
+        .repository_files
+        .insert(repository, tracked);
+    let [merge, later] = <[String; 2]>::try_from(commits).unwrap();
+    (following, [before, merge, later], listed)
+}
+
+/// A run of `workflow` on `commit` of `main` in `status`, as Forgejo lists
+/// it.
+fn main_run(number: u64, workflow: &str, commit: &str, status: &str) -> Value {
+    json!({"id": number, "index_in_repo": number, "prettyref": "main",
+        "workflow_id": workflow, "commit_sha": commit, "status": status})
+}
+
+/// A read of a run in `state`.
+fn run_read(state: SnapshotState) -> Snapshot {
+    let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
+    serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(state))
+}
+
+#[tokio::test]
+async fn a_merge_follows_the_later_run_that_superseded_its_cancelled_one() {
+    let (following, [before, merge, later], listed) = superseding().await;
+    let run = |number| {
+        format!(
+            "http://{}/team/repo/actions/runs/{number}",
+            following.server.host
+        )
+    };
+    *listed.lock().unwrap() = json!([
+        main_run(8, "ci.yml", &merge, "running"),
+        main_run(7, "ci.yml", &before, "running"),
+    ]);
+    following.merge(Some(&merge)).await;
+    following.follow().await;
+    assert_eq!(following.related().await, [run(8)]);
+
+    // A newer head's run superseded the merge's after the window ended, and
+    // the poll saw the merge's run end cancelled.
+    *listed.lock().unwrap() = json!([
+        main_run(10, "docs.yml", &later, "running"),
+        main_run(9, "ci.yml", &later, "running"),
+        main_run(8, "ci.yml", &merge, "cancelled"),
+        main_run(7, "ci.yml", &before, "running"),
+    ]);
+    following.end_window().await;
+    for state in [SnapshotState::Running, SnapshotState::Cancelled] {
+        following
+            .record_background(&run(8), run_read(state))
+            .await
+            .unwrap();
+    }
+    following.follow().await;
+    assert_eq!(following.related().await, [run(8), run(9), run(10)]);
+    assert!(following.awaits().await);
+
+    for number in [9, 10] {
+        for state in [SnapshotState::Running, SnapshotState::Finished] {
+            let read = run_read(state);
+            following
+                .record_background(&run(number), read)
+                .await
+                .unwrap();
+        }
+    }
+    following.follow().await;
+    assert!(!following.awaits().await);
+}
+
+#[tokio::test]
+async fn a_merge_whose_run_was_cancelled_without_a_later_one_ends_its_wait() {
+    let (following, [_, merge, _], listed) = superseding().await;
+    let run = format!("http://{}/team/repo/actions/runs/8", following.server.host);
+    *listed.lock().unwrap() = json!([main_run(8, "ci.yml", &merge, "running")]);
+    following.merge(Some(&merge)).await;
+    following.follow().await;
+    *listed.lock().unwrap() = json!([main_run(8, "ci.yml", &merge, "cancelled")]);
+    following.end_window().await;
+    for state in [SnapshotState::Running, SnapshotState::Cancelled] {
+        following
+            .record_background(&run, run_read(state))
+            .await
+            .unwrap();
+    }
+    following.follow().await;
+    assert_eq!(following.related().await, [run]);
+    assert!(!following.awaits().await);
+}
+
+#[tokio::test]
+async fn a_merge_waits_for_the_fetch_of_the_commit_its_later_run_ran_on() {
+    let (following, [_, merge, _], listed) = superseding().await;
+    let checkout = following.daemon.repositories[0].path.clone();
+    // A newer head another machine pushed, which this checkout has not
+    // fetched.
+    let ahead = following.root.path().join("ahead");
+    git(
+        following.root.path(),
+        &[
+            "clone",
+            "-q",
+            checkout.to_str().unwrap(),
+            ahead.to_str().unwrap(),
+        ],
+    );
+    std::fs::write(ahead.join("tracked"), "newer").unwrap();
+    commit(&ahead, "tracked");
+    let newer = git(&ahead, &["rev-parse", "HEAD"]).trim().to_owned();
+    let run = |number| {
+        format!(
+            "http://{}/team/repo/actions/runs/{number}",
+            following.server.host
+        )
+    };
+    *listed.lock().unwrap() = json!([main_run(8, "ci.yml", &merge, "running")]);
+    following.merge(Some(&merge)).await;
+    following.follow().await;
+
+    *listed.lock().unwrap() = json!([
+        main_run(9, "ci.yml", &newer, "running"),
+        main_run(8, "ci.yml", &merge, "cancelled"),
+    ]);
+    following.end_window().await;
+    for state in [SnapshotState::Running, SnapshotState::Cancelled] {
+        following
+            .record_background(&run(8), run_read(state))
+            .await
+            .unwrap();
+    }
+    following.follow().await;
+    assert_eq!(following.related().await, [run(8)]);
+    assert!(following.awaits().await);
+    let requested = following.daemon.sync_requests.lock().unwrap().clone();
+    assert_eq!(requested, [following.daemon.repositories[0].id.clone()]);
+
+    git(&checkout, &["fetch", "-q", ahead.to_str().unwrap(), "main"]);
+    following.follow().await;
+    assert_eq!(following.related().await, [run(8), run(9)]);
 }

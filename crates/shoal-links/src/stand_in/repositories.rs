@@ -1,4 +1,4 @@
-//! The repositories the test records.
+//! The repositories the test records, and the syncs requested of them.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -28,6 +28,7 @@ impl Repositories for StandIn {
     }
 
     fn request_sync(&self, id: &RepositoryId) {
-        Absent.request_sync(id)
+        let mut requests = self.sync_requests.lock().unwrap();
+        requests.push(id.clone());
     }
 }

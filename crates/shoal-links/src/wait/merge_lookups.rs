@@ -39,6 +39,21 @@ shoal_store::stored_record! {
 /// commit. A run that has not started by then is not coming.
 pub const LOOKUP_WINDOW: Duration = Duration::from_secs(10 * 60);
 
+/// How long after a merge a lookup under `[ci] cancel_superseded` keeps
+/// listing while the checkout lacks a listed run's commit, so that a sync
+/// fetches it and the run's ancestry is known. A commit that never comes,
+/// such as one force-pushed away, holds the space no longer.
+pub const UNFETCHED_WAIT: Duration = Duration::from_secs(60 * 60);
+
+/// What a lookup's listing found: the runs to link, and whether a listed
+/// run's commit is missing from the checkout, so whether it contains the
+/// merge is unknown until a sync fetches it.
+#[derive(Default)]
+pub struct Listed {
+    pub runs: Vec<Run>,
+    pub unfetched: bool,
+}
+
 /// What the merge update of a PR whose merge commit the forge did not
 /// report adds.
 pub const UNFOLLOWED_MERGE: &str = "Shoal cannot follow the default branch's CI runs \
@@ -255,23 +270,30 @@ pub fn unseen_prs(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ItemRef
     Ok(unseen)
 }
 
-/// Link the `runs` of `lookup` the space `id` has not linked, and end the
-/// lookup at `now` once its window and the runs it linked are over.
+/// Link the `listed` runs of `lookup` the space `id` has not linked, and
+/// end the lookup at `now` once its window and the runs it linked are
+/// over. Where a newer head may have `superseded` a linked run, the lookup
+/// goes on listing until the runs it linked are over, to link the run that
+/// follows a cancelled one, and for [`UNFETCHED_WAIT`] while a listed run's
+/// commit is unfetched.
 pub fn record_merge_runs(
     links: &Links,
     tx: &Write<'_>,
     id: &SpaceId,
     mut lookup: MergeLookup,
-    runs: &[Run],
+    listed: &Listed,
     now: UnixTime,
+    superseded: bool,
 ) -> Result<()> {
     // A space being removed takes no links; its lookup goes with it.
     if !links.records.spaces().accepts_links(tx, id)? {
         return Ok(());
     }
-    link_new_runs(links, tx, id, &mut lookup, runs)?;
+    link_new_runs(links, tx, id, &mut lookup, &listed.runs)?;
     let looked = lookup.looking;
-    lookup.looking &= now < lookup.merged_at + LOOKUP_WINDOW;
+    let open = now < lookup.merged_at + LOOKUP_WINDOW;
+    let fetching = listed.unfetched && now < lookup.merged_at + UNFETCHED_WAIT;
+    lookup.looking &= open || (superseded && (fetching || any_running(tx, id, &lookup.runs)?));
     if lookup.looking || any_running(tx, id, &lookup.runs)? {
         return save_lookup(tx, id, &lookup);
     }
