@@ -11,6 +11,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use futures_util::{StreamExt, stream};
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::Write;
 
 use compose::Compose;
 use records::Recorded;
@@ -212,7 +213,7 @@ impl Leases {
         mut recorded: Recorded,
     ) -> Result<ContainerProject> {
         // The record comes first, so whatever `up` leaves has one.
-        self.save_containers(&recorded).await?;
+        (self.record_containers(&recorded, records::record_starting)).await?;
         let worktree = Some(workspace.path.as_path());
         let up = self.compose(&recorded.project, worktree).await?.up().await;
         recorded.project.state = match &up {
@@ -220,7 +221,7 @@ impl Leases {
             Err(_) => ContainerState::Failed,
         };
         recorded.project.error = up.as_ref().err().map(|error| format!("{error:#}"));
-        self.save_containers(&recorded).await?;
+        (self.record_containers(&recorded, records::record_started)).await?;
         up.with_context(|| format!("the containers of {} did not start", workspace.name))?;
         self.containers_started.notify_one();
         Ok(recorded.project)
@@ -264,16 +265,10 @@ impl Leases {
         starter: Starter,
     ) -> Result<ContainerProject> {
         let (acquirer, for_agent) = holder_after(&recorded, &starter);
-        let reason = starter.reason.or(recorded.project.reason.clone());
-        if (acquirer != recorded.project.acquirer)
-            || (for_agent != recorded.for_agent)
-            || (reason != recorded.project.reason)
-        {
-            recorded.project.acquirer = acquirer;
-            recorded.for_agent = for_agent;
-            recorded.project.reason = reason;
-            self.save_containers(&recorded).await?;
-        }
+        recorded.project.reason = starter.reason.or(recorded.project.reason);
+        recorded.project.acquirer = acquirer;
+        recorded.for_agent = for_agent;
+        (self.record_containers(&recorded, records::record_renewed)).await?;
         Ok(recorded.project)
     }
 
@@ -323,7 +318,7 @@ impl Leases {
         recorded.project.state = ContainerState::Stopped;
         recorded.project.acquirer = Acquirer::User;
         recorded.for_agent = false;
-        self.save_containers(&recorded).await?;
+        (self.record_containers(&recorded, records::record_released)).await?;
         Ok(true)
     }
 
@@ -354,7 +349,7 @@ impl Leases {
     async fn stop_failed_containers(&self, daemon: &dyn Daemon, workspace: &SpaceId) {
         let _gate = self.gates.lock_containers(workspace).await;
         let stopped = async {
-            let Some(mut recorded) = self.container_project(workspace).await? else {
+            let Some(recorded) = self.container_project(workspace).await? else {
                 return Ok(());
             };
             if recorded.project.state != ContainerState::Failed {
@@ -370,8 +365,9 @@ impl Leases {
                 .await?
                 .stop()
                 .await?;
-            recorded.project.state = ContainerState::Stopped;
-            self.save_containers(&recorded).await
+            let id = workspace.clone();
+            let record = move |tx: &Write<'_>| records::record_failed_stopped(tx, &id);
+            self.store.write(record).await
         };
         if let Err(error) = stopped.await {
             log!("the failed containers of {workspace} were not stopped: {error:#}");
@@ -384,7 +380,7 @@ impl Leases {
         if let Some(mut recorded) = self.container_project(workspace).await? {
             recorded.project.acquirer = Acquirer::User;
             recorded.for_agent = false;
-            self.save_containers(&recorded).await?;
+            (self.record_containers(&recorded, records::update)).await?;
         }
         Ok(())
     }
@@ -400,11 +396,14 @@ impl Leases {
         Ok(Compose::at(project, worktree, ports).await)
     }
 
-    async fn save_containers(&self, recorded: &Recorded) -> Result<()> {
+    /// Record `recorded` with the store writer `record`.
+    async fn record_containers(
+        &self,
+        recorded: &Recorded,
+        record: fn(&Write<'_>, &Recorded) -> Result<()>,
+    ) -> Result<()> {
         let recorded = recorded.clone();
-        self.store
-            .write(move |tx| records::save(tx, &recorded))
-            .await
+        self.store.write(move |tx| record(tx, &recorded)).await
     }
 
     /// `project` with its services as the runtime lists them.
