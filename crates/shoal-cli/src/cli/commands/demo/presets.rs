@@ -164,7 +164,7 @@ pub(super) async fn open(paths: &CommandPaths, preset: Preset, demo: &Running) -
     let ssh = std::env::var("SSH_CONNECTION").ok();
     let viewer = match preset {
         Preset::Simulator if ssh.is_some() && demo.launch.viewer_command.is_some() => {
-            Some(start_viewer(paths, demo).await?.1)
+            Some(crate::demos::start_viewer(paths, demo).await?.1)
         }
         _ => None,
     };
@@ -175,18 +175,6 @@ pub(super) async fn open(paths: &CommandPaths, preset: Preset, demo: &Running) -
         show_simulator(&demo.launch)?;
     }
     Ok(())
-}
-
-/// Start the viewer of the simulator demo `demo`, wherever it runs, by
-/// opening a stream to it: the demo as it is then, and the port the viewer
-/// serves on there.
-pub(super) async fn start_viewer(paths: &CommandPaths, demo: &Running) -> Result<(Running, u16)> {
-    let name = demo.launch.name.clone();
-    let space = SpaceSelector::id(&demo.workspace_id);
-    let opened = crate::demos::open_stream(paths, space, name.clone()).await?;
-    let port = opened.demo.viewer.as_ref().and_then(|viewer| viewer.port);
-    let port = port.with_context(|| format!("demo {name} has no viewer"))?;
-    Ok((opened.demo, port))
 }
 
 fn show_simulator(launch: &Launch) -> Result<()> {

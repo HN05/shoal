@@ -1,4 +1,7 @@
 //! Requests about a workspace's demos, and the streams to a running one.
+mod forwarding;
+
+pub use forwarding::{Forward, forward, start_viewer};
 use shoal_protocol::attaching::Terminal;
 use shoal_protocol::demos::{Kind, Progress, Running};
 

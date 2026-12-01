@@ -11,11 +11,12 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
-use super::{Manager, Server, connections::Capacity};
+use super::{Manager, Server, connections::Capacity, executions::ExecutionKind};
 use crate::{
     daemon::test_support::{git, manager, repository},
     model::{Repository, Workspace},
 };
+use shoal_protocol::demos::Launch;
 use shoal_protocol::protocol::operations::Report;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -96,6 +97,24 @@ impl TestDaemon {
     /// the user does.
     pub async fn report_operation(&self, id: &str, report: Report) {
         super::requests::operations::entries::report(&self.manager, id, report, None)
+            .await
+            .unwrap();
+    }
+
+    /// Record `launch` as a demo running in `workspace`, as its wrapper
+    /// does when it starts the demo's command.
+    pub async fn run_demo(&self, workspace: &Workspace, launch: Launch) {
+        let kind = ExecutionKind::Command;
+        self.manager
+            .agents
+            .begin_execution_running(
+                &*self.manager,
+                workspace.id.as_str(),
+                None,
+                kind,
+                None,
+                Some(launch),
+            )
             .await
             .unwrap();
     }

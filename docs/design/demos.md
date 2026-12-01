@@ -69,8 +69,11 @@ relays it both ways. Shoal never reads HTTP, so WebSockets and hot reload
 work.
 
 An app listens on a local port for the stream and points its web view there.
-The demo listing still shows the demo's own URL. `shoal demo` does the same from the command line for a
-demo another machine runs.
+The demo listing still shows the demo's own URL. `shoal-client` forwards a demo
+another machine runs, for an app or for `shoal demo` on the command line. It
+listens on the demo's own port when that is free here, and relays each
+connection through its own stream. The caller owns the forward: it ends when
+the caller stops serving it.
 
 ### Simulator demos
 
