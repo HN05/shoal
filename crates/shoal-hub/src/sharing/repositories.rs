@@ -281,12 +281,14 @@ impl Hub {
             .registrations()
             .register_clone(url.clone(), name.clone())
             .await;
-        let _round = self.shared_repositories.sharing.hold_rounds().await;
+        let round = self.hold_rounds::<SharedRepositories>().await;
         let copy = cloning.end(&origin);
-        let shared = match (cloned, copy) {
-            (Ok(repository), Some(copy)) => self.share_clone(daemon, key, &repository, copy).await,
-            (Ok(_), None) => Ok(()),
-            (Err(error), _) => Err(error),
+        let shared = match (round, cloned, copy) {
+            (Ok(_round), Ok(repository), Some(copy)) => {
+                self.share_clone(daemon, key, &repository, copy).await
+            }
+            (Ok(_), Ok(_), None) => Ok(()),
+            (Err(error), ..) | (_, Err(error), _) => Err(error),
         };
         if let Err(error) = shared {
             self.tell_clone_failed(&**daemon, &name, &url, error).await;

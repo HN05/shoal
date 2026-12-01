@@ -218,3 +218,23 @@ async fn an_invalid_edit_made_again_after_a_revert_alerts_again() {
         2
     );
 }
+
+#[tokio::test]
+async fn a_copy_the_hub_sends_waits_for_the_round_under_way() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, daemon) = hub(&root).await;
+    let round = hub.hold_rounds::<SharedFiles>().await.unwrap();
+
+    let copies = vec![copy(FileName::Config, Some("hub\n"), 1)];
+    let mut taking = std::pin::pin!(hub.take_sent_copies::<SharedFiles>(&daemon, true, copies));
+    tokio::select! {
+        taken = &mut taking => panic!("took a copy during a round: {taken:?}"),
+        () = hub.claims.refused.notified() => {}
+    }
+    assert_eq!(read(&hub, "shared.toml"), None);
+    round.release().await.unwrap();
+    let taken = tokio::time::timeout(stand_in::HANG, taking).await.unwrap();
+
+    taken.unwrap();
+    assert_eq!(read(&hub, "shared.toml").as_deref(), Some("hub\n"));
+}

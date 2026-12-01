@@ -87,6 +87,9 @@ shoal_states::states! {
         /// Delivering what the hub holds for a member, so a call a delivery
         /// finds sent was sent by an earlier daemon run, by member ID.
         HubDelivery => "hub_delivery",
+        /// A machine's round of a kind of shared item, which compares its
+        /// items with the hub's copies and takes them, by the kind's name.
+        SharedRound => "shared_round",
     }
 }
 

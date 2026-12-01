@@ -1,5 +1,8 @@
 //! What a hub's machines share, item by item, of each [`Kind`].
-use shoal_daemon_base::slow_record;
+use shoal_daemon_base::{
+    claims::{Claim, ClaimKind},
+    slow_record,
+};
 use std::{
     collections::BTreeMap,
     convert::Infallible,
@@ -109,10 +112,6 @@ pub(crate) type Agreed<S> = BTreeMap<<S as Kind>::Key, Copy<S>>;
 /// A machine's side of a kind of shared item.
 #[derive(Default)]
 pub(crate) struct Sharing {
-    /// Held while the machine compares its items with the hub's copies and
-    /// takes them. A copy the hub sends then waits for a round that sent an
-    /// edit of its item.
-    round: tokio::sync::Mutex<()>,
     /// Whether a copy the hub sent was not taken, so the next round reads
     /// the hub's copies again.
     missed: std::sync::atomic::AtomicBool,
@@ -136,12 +135,6 @@ impl Sharing {
     pub(crate) fn reread(&self) {
         self.missed();
         self.changed();
-    }
-
-    /// Hold off every round, which compares the items with the hub's
-    /// copies and takes them, while the guard lives.
-    pub(crate) async fn hold_rounds(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.round.lock().await
     }
 }
 
@@ -249,6 +242,14 @@ impl Hub {
         }
     }
 
+    /// Hold off every round of `S` until the claim drops. A round claims
+    /// its kind while the machine compares its items with the hub's copies
+    /// and takes them, so a copy the hub sends waits for a round that sent
+    /// an edit of its item.
+    pub(crate) async fn hold_rounds<S: Kind>(&self) -> Result<Claim> {
+        self.claim(ClaimKind::SharedRound, S::NAME).await
+    }
+
     /// Send `hub` this machine's edits of `S`, once they may go, and take
     /// the copies it answers with; until the machine `knows` the hub's
     /// copies, or after it missed one, it reads them, sending only edits of
@@ -260,7 +261,7 @@ impl Hub {
         knows: bool,
     ) -> Result<()> {
         let sharing = S::sharing(self);
-        let _round = sharing.round.lock().await;
+        let _round = self.hold_rounds::<S>().await?;
         let key = self.shared_hub_key(hub.own()).await?;
         let agreed = self.agreed_copies::<S>(&key).await?;
         let items = S::items(self, &**daemon, &agreed).await?;
@@ -374,8 +375,8 @@ impl Hub {
         copies: Vec<Copy<S>>,
     ) -> Result<()> {
         let sharing = S::sharing(self);
-        let _round = sharing.round.lock().await;
         let taken = async {
+            let _round = self.hold_rounds::<S>().await?;
             let key = self.shared_hub_key(own).await?;
             let agreed = self.agreed_copies::<S>(&key).await?;
             self.take_copies::<S>(daemon, &key, copies, agreed, Vec::new())

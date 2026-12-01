@@ -218,7 +218,7 @@ impl Hub {
         let Some(key) = self.sharing_hub_key(daemon).await? else {
             return Ok(());
         };
-        let _round = self.shared_local_configs.sharing.hold_rounds().await;
+        let _round = self.hold_rounds::<SharedLocalConfigs>().await?;
         let agreed = self.agreed_copies::<SharedLocalConfigs>(&key).await?;
         let Some(copy) = agreed.get(origin) else {
             self.shared_local_configs.wait_for_copies(origin);

@@ -973,6 +973,9 @@ another machine records its claim first:
 - A delivery of what the hub holds for a machine claims that machine's
   delivery. So a call a delivery finds sent was sent by an earlier daemon
   run, and the machine may have run it.
+- A round of a kind of shared item claims the kind while the machine
+  compares its items with the hub's copies and takes them. A copy the hub
+  sends waits for the round.
 
 ## The crate's boundary
 
