@@ -169,12 +169,13 @@ fn fixture() -> Result<Connection> {
 }
 
 const THREAD: &str =
-    "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener)
-    VALUES (1,'work',3,1,'question','Which database?',1,'space');";
+    "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,holder_id)
+    VALUES (1,'work',3,1,'question','Which database?',1,'space','00000000-0000-0000-0000-000000000000');";
 
 const HELD_THREAD: &str =
-    "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,held)
-    VALUES (1,'work',3,1,'question','Which database?',1,'space',1);
+    "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,held,
+        holder_id)
+    VALUES (1,'work',3,1,'question','Which database?',1,'space',1,'00000000-0000-0000-0000-000000000000');
     INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_name,text)
         VALUES (1,1,'opener','space','fix','Postgres?');";
 
@@ -422,9 +423,9 @@ fn cases() -> Vec<Case> {
         case(
             "thread_resolved",
             "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,
-                    outcome,outcome_details,resolved_by,resolved_at)
+                    outcome,outcome_details,resolved_by,resolved_at,holder_id)
                 VALUES (1,'work',3,1,'review','Which database?',1,'shoal','deferred','{\"issue\":\"#1\"}',
-                    'space',2);",
+                    'space',2,'00000000-0000-0000-0000-000000000000');",
             "UPDATE threads SET outcome_details='{\"issue\":\"#2\"}',resolved_at=3",
             vec![json!({"space_id": "work", "kind": "thread_resolved",
                 "thread": with(json!({"outcome": "deferred"}))})],

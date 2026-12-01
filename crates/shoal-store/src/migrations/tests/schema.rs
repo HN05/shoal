@@ -237,8 +237,8 @@ fn renames_threads_and_children_reach_their_spaces_logs() -> Result<()> {
              VALUES ('chat','repo','helper','chat');
          UPDATE spaces SET name='Fix login' WHERE id='child';
          UPDATE workspaces SET branch='fix/login' WHERE id='child';
-         INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener)
-             VALUES (1,'child',2,1,'question','Which database?',1,'space');
+         INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,holder_id)
+             VALUES (1,'child',2,1,'question','Which database?',1,'space','00000000-0000-0000-0000-000000000000');
          INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_name,text)
              VALUES (1,1,'opener','space','fix','Postgres or SQLite?');
          INSERT INTO thread_posts(thread_id,created_at,side,sender,text,forwards,forwarded_to)

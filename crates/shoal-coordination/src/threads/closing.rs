@@ -174,7 +174,7 @@ impl Coordination {
 /// neither here.
 fn removed(column: &str) -> String {
     format!(
-        "({column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM spaces WHERE id={column})
+        "(NOT EXISTS (SELECT 1 FROM spaces WHERE id={column})
             AND EXISTS (SELECT 1 FROM removed_spaces WHERE space_id={column}))"
     )
 }

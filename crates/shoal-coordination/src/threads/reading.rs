@@ -221,10 +221,10 @@ pub fn waiting_on_spaces(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, Spac
     let opened = records::query(
         db,
         &format!(
-            "WHERE t.opener='space' AND t.holder_id IS NOT NULL AND {}",
+            "WHERE t.opener='space' AND t.holder_id<>?1 AND {}",
             records::OPEN
         ),
-        [],
+        [SpaceId::ROOT],
     )?;
     Ok((opened.into_iter())
         .filter(Thread::is_waiting)

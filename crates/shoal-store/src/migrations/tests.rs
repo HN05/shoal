@@ -290,6 +290,7 @@ mod space_blockers;
 mod space_cascades;
 mod space_disposable;
 mod thread_outcomes;
+mod thread_parties;
 
 /// A thread at the floor where the holder offered choices twice, the user
 /// picked the second of the first offer, a post on the holder's own side

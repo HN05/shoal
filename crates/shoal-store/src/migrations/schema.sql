@@ -878,24 +878,6 @@ CREATE TABLE "thread_posts" (
     alert_id INTEGER
 , sender_number INTEGER, forwarded_name TEXT, forwarded_number INTEGER, ui TEXT CHECK (json_valid(ui)), answer TEXT CHECK (json_valid(answer)), alert_seq INTEGER);
 
-CREATE TABLE "threads" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    space_number INTEGER,
-    number INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    name TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    opener TEXT NOT NULL CHECK(opener IN ('user','space','shoal')),
-    holder_id TEXT,
-    outcome TEXT,
-    resolved_by TEXT CHECK(resolved_by IN ('user','space','shoal')),
-    resolver_id TEXT,
-    resolved_at INTEGER, severity TEXT CHECK(severity IN ('blocker','should-fix','nit')), review_id INTEGER, holder_name TEXT, holder_number INTEGER, held INTEGER NOT NULL DEFAULT 0 CHECK(held IN (0,1)), opener_id TEXT, opener_name TEXT, opener_number INTEGER, cause TEXT, outcome_details TEXT CHECK (json_valid(outcome_details)),
-    CHECK((outcome IS NULL) = (resolved_by IS NULL)
-        AND (outcome IS NULL) = (resolved_at IS NULL))
-);
-
 CREATE TABLE "trigger_runs" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     scope TEXT NOT NULL,
@@ -1408,6 +1390,34 @@ CREATE TABLE "alerts" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE "threads" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    space_number INTEGER,
+    number INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    opener TEXT NOT NULL CHECK(opener IN ('user','space','shoal')),
+    holder_id TEXT NOT NULL,
+    outcome TEXT,
+    resolved_by TEXT CHECK(resolved_by IN ('user','space','shoal')),
+    resolver_id TEXT,
+    resolved_at INTEGER,
+    severity TEXT CHECK(severity IN ('blocker','should-fix','nit')),
+    review_id INTEGER,
+    holder_name TEXT,
+    holder_number INTEGER,
+    held INTEGER NOT NULL DEFAULT 0 CHECK(held IN (0,1)),
+    opener_id TEXT,
+    opener_name TEXT,
+    opener_number INTEGER,
+    cause TEXT,
+    outcome_details TEXT CHECK (json_valid(outcome_details)),
+    CHECK((outcome IS NULL) = (resolved_by IS NULL)
+        AND (outcome IS NULL) = (resolved_at IS NULL))
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1498,16 +1508,6 @@ CREATE INDEX space_files_space ON space_files(space_id, id);
 
 CREATE INDEX thread_posts_thread ON thread_posts(thread_id, id);
 
-CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
-
-CREATE INDEX threads_space ON threads(space_id, id);
-
-CREATE INDEX threads_holder ON threads(holder_id);
-
-CREATE INDEX threads_review ON threads(review_id) WHERE review_id IS NOT NULL;
-
-CREATE INDEX threads_opener ON threads(opener_id) WHERE opener_id IS NOT NULL;
-
 CREATE INDEX trigger_runs_by_trigger ON trigger_runs(scope, name, id);
 
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
@@ -1554,6 +1554,16 @@ CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
 
 CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
 
+CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
+
+CREATE INDEX threads_space ON threads(space_id, id);
+
+CREATE INDEX threads_holder ON threads(holder_id);
+
+CREATE INDEX threads_review ON threads(review_id) WHERE review_id IS NOT NULL;
+
+CREATE INDEX threads_opener ON threads(opener_id) WHERE opener_id IS NOT NULL;
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
@@ -1568,8 +1578,6 @@ CREATE VIEW hub_held_numbers AS
 
 INSERT INTO "sqlite_sequence" VALUES ('thread_code', 0);
 
-INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
-
 INSERT INTO "sqlite_sequence" VALUES ('thread_posts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('space_events', 0);
@@ -1577,6 +1585,8 @@ INSERT INTO "sqlite_sequence" VALUES ('space_events', 0);
 INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
 
@@ -1676,42 +1686,6 @@ CREATE TRIGGER thread_forwarded AFTER INSERT ON thread_posts WHEN NEW.forwards B
             'sender_name', NEW.sender_name, 'forwarded_to', NEW.forwarded_to,
             'forwarded_name', NEW.forwarded_name))
         FROM threads WHERE id=NEW.thread_id AND NOT held;
-END;
-
-CREATE TRIGGER space_changes_resolved AFTER UPDATE OF outcome ON threads
-WHEN NEW.outcome IS NOT NULL BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id;
-END;
-
-CREATE TRIGGER space_changes_parties_changed AFTER UPDATE OF holder_id,space_id ON threads
-BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id
-        AND space_id IS NOT NEW.holder_id AND space_id IS NOT NEW.space_id;
-END;
-
-CREATE TRIGGER thread_opened AFTER INSERT ON threads WHEN NOT NEW.held BEGIN
-    SELECT journal_append('thread_opened', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
-END;
-
-CREATE TRIGGER thread_released AFTER UPDATE OF held ON threads
-WHEN OLD.held AND NOT NEW.held BEGIN
-    SELECT journal_append('thread_opened', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
-    SELECT journal_append('thread_posted', NEW.space_id,
-        json_object('thread_id', thread_id, 'text', text, 'sender', sender,
-            'sender_name', sender_name, 'forwarded_to', forwarded_to,
-            'forwarded_name', forwarded_name))
-        FROM thread_posts WHERE thread_id=NEW.id AND NOT forwards ORDER BY id;
-END;
-
-CREATE TRIGGER thread_resolved AFTER UPDATE OF outcome,cause,outcome_details ON threads
-WHEN (OLD.outcome IS NOT NEW.outcome OR OLD.cause IS NOT NEW.cause
-        OR OLD.outcome_details IS NOT NEW.outcome_details)
-    AND NOT NEW.held BEGIN
-    SELECT journal_append('thread_resolved', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name,
-            'outcome', NEW.outcome));
 END;
 
 CREATE TRIGGER workspace_lifecycle_changed AFTER UPDATE OF state ON workspaces
@@ -1850,4 +1824,40 @@ END;
 CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
     UPDATE alert_sequence SET last=last+1;
     UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER space_changes_resolved AFTER UPDATE OF outcome ON threads
+WHEN NEW.outcome IS NOT NULL BEGIN
+    DELETE FROM space_current_thread WHERE thread_id=NEW.id;
+END;
+
+CREATE TRIGGER space_changes_parties_changed AFTER UPDATE OF holder_id,space_id ON threads
+BEGIN
+    DELETE FROM space_current_thread WHERE thread_id=NEW.id
+        AND space_id IS NOT NEW.holder_id AND space_id IS NOT NEW.space_id;
+END;
+
+CREATE TRIGGER thread_opened AFTER INSERT ON threads WHEN NOT NEW.held BEGIN
+    SELECT journal_append('thread_opened', NEW.space_id,
+        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
+END;
+
+CREATE TRIGGER thread_released AFTER UPDATE OF held ON threads
+WHEN OLD.held AND NOT NEW.held BEGIN
+    SELECT journal_append('thread_opened', NEW.space_id,
+        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
+    SELECT journal_append('thread_posted', NEW.space_id,
+        json_object('thread_id', thread_id, 'text', text, 'sender', sender,
+            'sender_name', sender_name, 'forwarded_to', forwarded_to,
+            'forwarded_name', forwarded_name))
+        FROM thread_posts WHERE thread_id=NEW.id AND NOT forwards ORDER BY id;
+END;
+
+CREATE TRIGGER thread_resolved AFTER UPDATE OF outcome,cause,outcome_details ON threads
+WHEN (OLD.outcome IS NOT NEW.outcome OR OLD.cause IS NOT NEW.cause
+        OR OLD.outcome_details IS NOT NEW.outcome_details)
+    AND NOT NEW.held BEGIN
+    SELECT journal_append('thread_resolved', NEW.space_id,
+        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name,
+            'outcome', NEW.outcome));
 END;

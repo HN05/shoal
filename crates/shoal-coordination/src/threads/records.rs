@@ -41,7 +41,7 @@ const THREADS: &str = "SELECT t.id,t.space_number,t.number,t.space_id,
         LEFT JOIN spaces o ON o.id=t.opener_id";
 
 fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
-    let holder = match row.get::<_, Option<SpaceId>>("holder_id")? {
+    let holder = match row.get::<_, SpaceId>("holder_id")?.unless_root() {
         None => Holder::User,
         Some(id) => Holder::Space(ThreadSpace {
             id,
@@ -49,7 +49,7 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
             number: row.get("holder_number")?,
         }),
     };
-    let opener_space = match row.get::<_, Option<SpaceId>>("opener_id")? {
+    let opener_space = match party(row, "opener_id")? {
         None => None,
         Some(id) => Some(ThreadSpace {
             id,
@@ -62,7 +62,7 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
         Some(outcome) => Some(Resolution {
             outcome,
             by: row.get("resolved_by")?,
-            by_space: row.get("resolver_id")?,
+            by_space: party(row, "resolver_id")?,
             resolved_at: row.get("resolved_at")?,
         }),
     };
@@ -102,8 +102,26 @@ const POSTS: &str = "SELECT p.id,p.thread_id,p.created_at,p.side,p.sender,p.send
     FROM thread_posts p LEFT JOIN spaces s ON s.id=p.sender_id
         LEFT JOIN spaces f ON f.id=p.forwarded_to";
 
+/// The space a party column of `row` names; none for the user, whom space 0
+/// stands for, and for Shoal.
+fn party(row: &rusqlite::Row<'_>, column: &str) -> rusqlite::Result<Option<SpaceId>> {
+    Ok(row
+        .get::<_, Option<SpaceId>>(column)?
+        .and_then(SpaceId::unless_root))
+}
+
+/// The ID a party column records for `sender` from `space`: the space's,
+/// space 0's for the user, and none for Shoal.
+fn party_id(sender: Sender, space: Option<&SpaceId>) -> Option<SpaceId> {
+    match sender {
+        Sender::User => Some(SpaceId::root()),
+        Sender::Space => space.cloned(),
+        Sender::Shoal => None,
+    }
+}
+
 fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
-    let space = match row.get::<_, Option<SpaceId>>("sender_id")? {
+    let space = match party(row, "sender_id")? {
         None => None,
         Some(id) => Some(ThreadSpace {
             id,
@@ -111,7 +129,7 @@ fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
             number: row.get("sender_number")?,
         }),
     };
-    let forwarded_to = match (row.get::<_, bool>("forwards")?, row.get("forwarded_to")?) {
+    let forwarded_to = match (row.get::<_, bool>("forwards")?, party(row, "forwarded_to")?) {
         (false, _) => None,
         (true, None) => Some(Holder::User),
         (true, Some(id)) => Some(Holder::Space(ThreadSpace {
@@ -310,9 +328,9 @@ pub(super) fn earlier_parties(db: &Connection, id: i64) -> Result<Vec<SpaceId>> 
         .prepare(&format!(
             "SELECT space_id FROM thread_holders WHERE thread_id=?1
             UNION SELECT sender_id FROM thread_posts
-                WHERE thread_id=?1 AND {OPENER_FORWARD} AND sender_id IS NOT NULL"
+                WHERE thread_id=?1 AND {OPENER_FORWARD} AND sender_id<>?2"
         ))?
-        .query_map([id], |row| row.get(0))?
+        .query_map(params![id, SpaceId::ROOT], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
@@ -328,10 +346,9 @@ pub(super) fn earlier_side(
     let opened = shoal_store::exists(
         db,
         &format!(
-            "SELECT 1 FROM thread_posts WHERE thread_id=?1 AND {OPENER_FORWARD}
-                AND sender_id IS ?2 AND sender=iif(?2 IS NULL,'user','space')"
+            "SELECT 1 FROM thread_posts WHERE thread_id=?1 AND {OPENER_FORWARD} AND sender_id=?2"
         ),
-        params![id, space],
+        params![id, SpaceId::or_root(space)],
     )?;
     let held = shoal_store::exists(
         db,
@@ -422,13 +439,13 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
             new.name,
             crate::time::UnixTime::now(),
             new.opener.sender(),
-            new.holder.map(|holder| &holder.id),
+            SpaceId::or_root(new.holder.map(|holder| &holder.id)),
             new.holder.and_then(|holder| holder.name.as_ref()),
             new.holder.and_then(|holder| holder.number),
             new.finding.and_then(|finding| finding.severity),
             new.finding.and_then(|finding| finding.review),
             new.held,
-            opener.map(|opener| &opener.id),
+            party_id(new.opener.sender(), opener.map(|opener| &opener.id)),
             opener.and_then(|opener| opener.name.as_ref()),
             opener.and_then(|opener| opener.number)
         ],
@@ -488,7 +505,7 @@ fn insert_post_row(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
             crate::time::UnixTime::now(),
             new.author.side,
             new.author.sender,
-            sender.map(|space| &space.id),
+            party_id(new.author.sender, sender.map(|space| &space.id)),
             sender.and_then(|space| space.name.as_ref()),
             sender.and_then(|space| space.number),
             new.post.text,
@@ -496,7 +513,7 @@ fn insert_post_row(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
             (new.post.answer.as_ref()).map(post_columns::answer_column),
             new.in_chat,
             new.forwards.is_some(),
-            forwarded_to.map(|space| &space.id),
+            (new.forwards.is_some()).then(|| SpaceId::or_root(forwarded_to.map(|space| &space.id))),
             forwarded_to.and_then(|space| space.name.as_ref()),
             forwarded_to.and_then(|space| space.number)
         ],
@@ -550,7 +567,7 @@ pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) 
         "UPDATE threads SET holder_id=?2,holder_name=?3,holder_number=?4 WHERE id=?1",
         params![
             id,
-            holder.map(|holder| &holder.id),
+            SpaceId::or_root(holder.map(|holder| &holder.id)),
             holder.and_then(|holder| holder.name.as_ref()),
             holder.and_then(|holder| holder.number)
         ],
@@ -573,12 +590,21 @@ pub(super) fn set_opener(tx: &Write<'_>, id: i64, opener: Option<&ThreadSpace>) 
         params![
             id,
             sender,
-            opener.map(|opener| &opener.id),
+            SpaceId::or_root(opener.map(|opener| &opener.id)),
             opener.and_then(|opener| opener.name.as_ref()),
             opener.and_then(|opener| opener.number)
         ],
     )?;
     Ok(())
+}
+
+/// The ID `resolver_id` records for `resolution`: the space it names, as
+/// for a closing of Shoal's, else space 0's for the user.
+fn resolver_id(resolution: &Resolution) -> Option<SpaceId> {
+    match &resolution.by_space {
+        Some(space) => Some(space.clone()),
+        None => party_id(resolution.by, None),
+    }
 }
 
 fn add_holder(tx: &Write<'_>, id: i64, holder: &SpaceId) -> Result<()> {
@@ -612,7 +638,7 @@ pub(super) fn set_resolution(
             cause,
             details,
             resolution.map(|resolution| resolution.by),
-            resolution.and_then(|resolution| resolution.by_space.as_ref()),
+            resolution.and_then(resolver_id),
             resolution.map(|resolution| resolution.resolved_at)
         ],
     )?;

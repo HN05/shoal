@@ -33,8 +33,8 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
             seeds::ready_workspace(tx, "repo", "w", "fix")?;
             tx.execute_batch(
                 "INSERT INTO threads(space_number,number,space_id,kind,name,created_at,opener,
-                         opener_id)
-                     VALUES (1,1,'w','question','Which?',1,'space','w');",
+                         opener_id,holder_id)
+                     VALUES (1,1,'w','question','Which?',1,'space','w','00000000-0000-0000-0000-000000000000');",
             )?;
             let number = |item| shoal_protocol::item_numbers::ItemNumber {
                 space: 1.into(),

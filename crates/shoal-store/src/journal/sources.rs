@@ -446,9 +446,9 @@ impl Post {
         Ok(Some(event))
     }
 
-    /// Whom a forward went to, as text names them.
+    /// Whom a forward went to, as text names them: the user for space 0.
     fn recipient(&self, db: &Connection) -> Result<String> {
-        let Some(space) = &self.forwarded_to else {
+        let Some(space) = (self.forwarded_to.as_ref()).filter(|space| !space.is_root()) else {
             return Ok("the user".to_owned());
         };
         let name: Option<String> = db
