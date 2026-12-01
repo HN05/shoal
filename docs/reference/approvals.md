@@ -257,10 +257,10 @@ the remote lacks the branch's commit:
 
 ### Held pushes from `git push`
 
-With `"propose"`, Shoal also holds an agent's own `git push`. It adds Git
-settings to the agent's environment that rewrite push URLs to Shoal's remote
-helper, `git-remote-shoal`, which it puts first on the agent's `PATH`. Fetches
-keep their URLs.
+With `"propose"`, Shoal also holds an agent's own `git push`. It gives the
+agent's Git a system config file that rewrites push URLs to Shoal's remote
+helper, `git-remote-shoal`, which it puts first on the agent's `PATH`. The file
+then includes your own system config file. Fetches keep their URLs.
 
 The rewrite covers every repository on the hosts of the repository's remotes
 at the agent's launch. For a remote at `https://git.example.com/team/app`, a
@@ -268,8 +268,8 @@ push to any `https://git.example.com/`, `ssh://git@git.example.com/` or
 `git@git.example.com:` URL goes to the helper, including one to a remote the
 agent added later. A remote given by a path covers only that path. A
 `pushInsteadOf` rewrite of your own on such a host still applies once, when
-the helper pushes. A remote added later with a `pushurl` of its own pushes directly, as
-does one whose URL equals a `pushInsteadOf` prefix of yours exactly.
+the helper pushes. A remote added later with a `pushurl` of its own pushes
+directly.
 
 Git runs its usual checks and pre-push hook, then hands the push to the helper.
 The helper asks the daemon about each ref. A push that may go ahead goes to the
@@ -298,8 +298,9 @@ does not start until that push URL changes or `push` is `"direct"`.
 
 An agent's rewrite follows the `push` permission it
 [launched with](modes.md#mode-permissions). The rewrite keeps an agent from
-pushing by accident, not on purpose: an agent that clears its Git settings, or
-pushes to a URL spelled differently, reaches the remote.
+pushing by accident, not on purpose: an agent that clears its Git settings,
+names another system config file, or pushes to a URL spelled differently,
+reaches the remote.
 
 ### Approve a push
 

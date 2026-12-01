@@ -27,7 +27,7 @@ use shoal_protocol::{
 pub(super) struct AgentLaunch {
     pub(super) git: super::agent_git::Launch,
     /// The helper that holds back an agent's pushes where its `push`
-    /// permission asks, whose rewrites `git` carries.
+    /// permission asks.
     pub(super) push_gate: super::agent_git::push_gate::Launch,
     pub(super) secrets: shoal_core::secrets::Launch,
     pub(super) output: Option<(&'static str, &'static str)>,
@@ -104,9 +104,6 @@ impl AgentLaunch {
     /// Hold back the agent's pushes through `gate` in place of the one it
     /// launched with.
     pub(super) fn regate(&mut self, gate: super::agent_git::push_gate::Launch) {
-        self.git
-            .retain(|key| !crate::git::push_gate::is_rewrite(key.as_ref()));
-        self.git.add(gate.settings());
         self.push_gate = gate;
     }
 

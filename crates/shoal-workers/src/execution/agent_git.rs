@@ -1,6 +1,6 @@
 //! The Git settings of agent launches only: the selected Git profile, the
-//! agent token logins of [`git_credential`], and the push rewrites of
-//! [`push_gate`].
+//! agent token logins of [`git_credential`], and the push gate's system
+//! config file of [`push_gate`].
 pub(super) mod git_credential;
 pub(super) mod push_gate;
 
@@ -38,14 +38,6 @@ impl Launch {
         let logins = git_credential::settings(paths, hosts, &self.git)?;
         self.git.extend(logins);
         Ok(())
-    }
-
-    pub fn add(&mut self, settings: &[(String, String)]) {
-        self.git.extend_from_slice(settings);
-    }
-
-    pub fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
-        self.git.retain(|(key, _)| keep(key));
     }
 
     /// Profile settings follow inherited `GIT_CONFIG_*` entries and take

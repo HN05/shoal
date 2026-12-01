@@ -15,36 +15,43 @@ use crate::{
 /// The remote helper the rewritten URLs reach.
 const HELPER: &str = "git-remote-shoal";
 
-/// The push URL rewrites an agent launch adds to the agent's Git settings,
-/// and the directory with the remote helper they reach.
+/// The gate's system config file, beside the helper.
+const SYSTEM_CONFIG: &str = "gitconfig";
+
+/// The push gate an agent launch gives the agent's Git, if any.
 #[derive(Debug, Default)]
 pub struct Launch {
-    settings: Vec<(String, String)>,
-    helper: Option<tempfile::TempDir>,
+    gate: Option<Gate>,
+}
+
+/// The system config file with the push URL rewrites, and the directory
+/// that holds it and the remote helper they reach.
+#[derive(Debug)]
+struct Gate {
+    config: git::push_gate::SystemConfig,
+    directory: tempfile::TempDir,
 }
 
 impl Launch {
-    /// The rewrites for the remotes of the repository at `worktree`, and
-    /// the helper they reach.
+    /// The gate for the remotes of the repository at `worktree`.
     pub async fn prepare(paths: &Paths, worktree: &Path) -> Result<Self> {
-        let settings = git::push_gate::rewrites(worktree).await?;
-        if settings.is_empty() {
+        let Some(config) = git::push_gate::SystemConfig::of(worktree).await? else {
             return Ok(Self::default());
-        }
+        };
+        let directory = write_helper(paths)?;
+        std::fs::write(directory.path().join(SYSTEM_CONFIG), config.contents())?;
         Ok(Self {
-            settings,
-            helper: Some(write_helper(paths)?),
+            gate: Some(Gate { config, directory }),
         })
     }
 
-    pub fn settings(&self) -> &[(String, String)] {
-        &self.settings
-    }
-
-    /// Put the helper first on the child's PATH.
+    /// Put the helper first on the child's PATH, and have its Git read the
+    /// gate's system config file.
     pub fn apply(&self, command: &mut tokio::process::Command) {
-        if let Some(helper) = &self.helper {
-            env::prepend_path(command, helper.path().as_os_str());
+        if let Some(gate) = &self.gate {
+            env::prepend_path(command, gate.directory.path().as_os_str());
+            let file = gate.directory.path().join(SYSTEM_CONFIG);
+            gate.config.apply(command, &file);
         }
     }
 }

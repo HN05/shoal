@@ -707,7 +707,6 @@ async fn prepare_agent_launch(
         &config.machine.git_profiles,
     )?;
     git.add_agent_logins(paths, config.machine.forges.agent_token_hosts())?;
-    git.add(push_gate.settings());
     Ok(Some(AgentLaunch {
         git,
         push_gate,
