@@ -26,7 +26,7 @@ async fn slow_work_sends_keepalives_until_the_wrapper_stops_listening() {
     };
     let working = keeping_alive(finished, &mut counting);
     let finishing = async {
-        tokio::time::sleep(timing::REGISTRATION_KEEPALIVE * 10).await;
+        tokio::time::sleep(timing::EXECUTION_KEEPALIVE * 10).await;
         finish.send(()).unwrap();
     };
     let ((_, listening), ()) = tokio::join!(working, finishing);
@@ -40,7 +40,7 @@ async fn work_that_ends_within_a_keepalive_sends_none() {
         sent: 0,
         listened: usize::MAX,
     };
-    let quick = tokio::time::sleep(timing::REGISTRATION_KEEPALIVE - Duration::from_millis(1));
+    let quick = tokio::time::sleep(timing::EXECUTION_KEEPALIVE - Duration::from_millis(1));
     let (_, listening) = keeping_alive(quick, &mut counting).await;
     assert!(listening);
     assert_eq!(counting.sent, 0);

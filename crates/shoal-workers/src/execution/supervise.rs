@@ -285,13 +285,32 @@ async fn register_process(
         reports_status: link.status().reports(),
     })
     .await?;
-    let acknowledged = timeout(timing::START_ACK_TIMEOUT, link.control()).await??;
+    let acknowledged = start_answer(link).await?;
     ensure!(
         matches!(acknowledged, Control::Started),
         "daemon did not acknowledge process registration"
     );
     link.arm(identity, group.pid());
     Ok(())
+}
+
+/// The daemon's answer to the child's start, after the keepalives it sends
+/// while it records the start. Fails once it sends nothing for
+/// [`timing::EXECUTION_START_TIMEOUT`].
+async fn start_answer(link: &mut Link) -> Result<Control> {
+    let limit = timing::EXECUTION_START_TIMEOUT;
+    loop {
+        let control = timeout(limit, link.control()).await.map_err(|_| {
+            anyhow::anyhow!(
+                "the daemon did not acknowledge the command's start within {}s; \
+                 for an agent, `shoal resume` retries",
+                limit.as_secs()
+            )
+        })??;
+        if !matches!(control, Control::Keepalive) {
+            return Ok(control);
+        }
+    }
 }
 
 fn report_detached_launch(plan: &ExecutionPlan, mode: &Mode, group: &ProcessGroup) -> Result<()> {

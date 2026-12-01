@@ -65,9 +65,9 @@ keeps it waiting.
 
 ### Registration
 
-While the daemon registers setup's execution, it sends the wrapper keepalives.
-The wrapper's time limit bounds the daemon's silence, not the whole wait. So
-setups queued behind each other's Git gate never fail for being slow.
+The daemon keeps setup's wrapper waiting with keepalives while it registers
+the execution, as for [every execution](execution.md#the-execution-wrapper).
+So setups queued behind each other's Git gate never fail for being slow.
 
 A registration whose wrapper left is forgotten, not recorded as a failed
 setup, as [Executions that never started](agent-lifecycle.md#executions-that-never-started)

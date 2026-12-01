@@ -1,4 +1,6 @@
-//! Recording the child a wrapper reports starting and acknowledging it.
+//! Recording the child a wrapper reports starting and acknowledging it, with
+//! keepalives meanwhile, so the wrapper waits for a busy daemon instead of
+//! stopping its child.
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -8,7 +10,7 @@ use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::launches::LaunchSource;
 use tokio::sync::OwnedRwLockReadGuard;
 
-use super::{Controls, agent_event};
+use super::{Controls, agent_event, keepalive::keeping_alive};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery::RecoveryClaim;
@@ -59,7 +61,8 @@ struct Recorded {
     left: Vec<Origin>,
 }
 
-/// Record the start of `child`, then acknowledge it over `controls`.
+/// Record the start of `child`, sending the wrapper keepalives over
+/// `controls` until it is recorded, then acknowledge it.
 pub(super) async fn acknowledge(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -68,7 +71,9 @@ pub(super) async fn acknowledge(
     child: StartedChild,
 ) -> Result<()> {
     let space = starting.space;
-    let Recorded { update_hold, left } = record(agents, daemon, starting, child).await?;
+    let recording = record(agents, daemon, starting, child);
+    let (recorded, _) = keeping_alive(recording, controls).await;
+    let Recorded { update_hold, left } = recorded?;
     controls.send(&Control::Started).await?;
     // A slow host close holds back no daemon update; a stop that arrives
     // meanwhile waits in `stop` until it returns.

@@ -141,6 +141,9 @@ impl ScopeMemory {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Control {
     Started,
+    /// The daemon is still recording the child's start, which
+    /// [`Control::Started`] acknowledges once it has.
+    Keepalive,
     /// Stop without saving anything to resume. Older wrappers ignore the
     /// reason and `removed`.
     Stop {

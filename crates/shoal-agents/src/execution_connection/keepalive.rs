@@ -4,7 +4,8 @@ use std::future::Future;
 
 use tokio::{net::UnixStream, time::Instant};
 
-use crate::protocol::{self, Body, Response, timing};
+use super::Controls;
+use crate::protocol::{self, Body, Control, Response, timing};
 
 /// What sends a wrapper keepalives.
 pub trait Keepalive: Send {
@@ -26,15 +27,22 @@ impl Keepalive for Replying<'_> {
     }
 }
 
+/// The keepalives of a connected execution, between its other controls.
+impl Keepalive for &Controls {
+    async fn keepalive(&mut self) -> bool {
+        self.send(&Control::Keepalive).await.is_ok()
+    }
+}
+
 /// Run `work`, sending the wrapper a keepalive each
-/// [`timing::REGISTRATION_KEEPALIVE`] until it ends or the wrapper no longer
+/// [`timing::EXECUTION_KEEPALIVE`] until it ends or the wrapper no longer
 /// listens. Returns what `work` returned and whether the wrapper still
 /// listened to the last keepalive.
 pub async fn keeping_alive<T>(
     work: impl Future<Output = T>,
     mut keepalives: impl Keepalive,
 ) -> (T, bool) {
-    let interval = timing::REGISTRATION_KEEPALIVE;
+    let interval = timing::EXECUTION_KEEPALIVE;
     let mut ticks = tokio::time::interval_at(Instant::now() + interval, interval);
     let mut listening = true;
     tokio::pin!(work);

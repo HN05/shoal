@@ -17,6 +17,13 @@ daemon prepares each kind, then registers every kind the same way. The wrapper
 keeps the daemon's controls in a buffer across start, stop and recovery, so it
 never loses a control that arrives right after another.
 
+Once its command runs, the wrapper reports the command's process group and
+waits for the daemon to acknowledge that start. While the daemon registers an
+execution or records its start, it sends the wrapper keepalives. The wrapper's
+time limit bounds the daemon's silence, not the whole wait, so a busy daemon
+never makes a wrapper stop its command. A daemon silent past that limit makes
+the wrapper stop the command, and its error says what it waited for.
+
 ## The terminal
 
 A command takes the terminal as its foreground job before it runs. It does not

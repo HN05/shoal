@@ -772,3 +772,45 @@ async fn a_command_inside_an_admitted_one_stays_in_its_scope() {
     unsafe { std::env::set_var(crate::env::ADMITTED_RUN, "1") };
     assert!(launcher(&Mode::Command { record: true }).await.is_empty());
 }
+
+/// A wrapper's link to a stand-in daemon, without reattachment.
+fn linked() -> (Link, UnixStream) {
+    let (client, server) = UnixStream::pair().unwrap();
+    let (reader, writer) = client.into_split();
+    (Link::new(BufReader::new(reader), writer), server)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_the_daemon_keeps_alive_waits_past_the_gap_for_its_acknowledgement() {
+    let (mut link, mut daemon) = linked();
+    let keepalives =
+        2 * timing::EXECUTION_START_TIMEOUT.as_secs() / timing::EXECUTION_KEEPALIVE.as_secs();
+    let acknowledging = tokio::spawn(async move {
+        for _ in 0..keepalives {
+            tokio::time::sleep(timing::EXECUTION_KEEPALIVE).await;
+            protocol::write(&mut daemon, &Control::Keepalive)
+                .await
+                .unwrap();
+        }
+        protocol::write(&mut daemon, &Control::Started)
+            .await
+            .unwrap();
+        daemon
+    });
+    let waiting = tokio::time::Instant::now();
+    let answer = start_answer(&mut link).await.unwrap();
+    assert!(matches!(answer, Control::Started), "{answer:?}");
+    assert!(waiting.elapsed() >= 2 * timing::EXECUTION_START_TIMEOUT);
+    acknowledging.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_the_daemon_goes_silent_on_fails_naming_what_it_waited_for() {
+    let (mut link, _daemon) = linked();
+    let error = start_answer(&mut link).await.unwrap_err();
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("did not acknowledge the command's start within 30s"),
+        "{message}"
+    );
+}
