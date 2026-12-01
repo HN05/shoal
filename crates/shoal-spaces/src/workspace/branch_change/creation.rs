@@ -39,15 +39,34 @@ impl Spaces {
                 (self.create_own_branch(daemon, selector, name, caller_execution)).await
             }
             NewBranch::PullHead => {
-                let workspace = self.workspace(selector).await?;
+                let workspace = self.settled_workspace(daemon, selector, caller_execution);
+                let workspace = workspace.await?;
                 if pushes_to_fork_head(&workspace).await? {
-                    let locked = self.lock_branch_change(daemon, selector, caller_execution);
-                    return Ok(locked.await?.0);
+                    return Ok(workspace);
                 }
                 let head = self.fork_head(daemon, &workspace, caller).await?;
                 (self.create_pull_head_branch(daemon, selector, head, caller_execution)).await
             }
         }
+    }
+
+    /// The workspace `selector` names, with an interrupted change of its
+    /// branch finished first, so a retry recovers what Git completed
+    /// without asking the forge anything.
+    async fn settled_workspace(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        caller_execution: Option<&ExecutionId>,
+    ) -> Result<Workspace> {
+        let workspace = self.workspace(selector).await?;
+        if self.branch_intent(&workspace.id).await?.is_none() {
+            return Ok(workspace);
+        }
+        let (settled, _, _held) = self
+            .lock_branch_change(daemon, selector, caller_execution)
+            .await?;
+        Ok(settled)
     }
 
     async fn create_own_branch(

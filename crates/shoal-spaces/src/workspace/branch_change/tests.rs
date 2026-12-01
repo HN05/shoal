@@ -383,3 +383,50 @@ async fn a_refresh_fast_forwards_to_the_prs_head_through_origin() {
     let recorded = git(&branched.path, &["rev-parse", "refs/remotes/pr-9/main"]);
     assert_eq!(recorded.trim(), moved);
 }
+
+#[tokio::test]
+async fn a_head_branch_cut_off_after_git_finishes_on_retry_without_the_forge() {
+    // The forge answers no PR read here.
+    let related = std::sync::Arc::<std::sync::atomic::AtomicBool>::default();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.link_records = Box::new(crate::stand_in::link_records::AssignedPull {
+            pull: "https://forge.example/team/repo/pulls/9".parse().unwrap(),
+            related: related.clone(),
+        });
+    })
+    .await;
+    let at_pr = pr_workspace(&manager).await.unwrap();
+    let at = at_pr.at().unwrap().commit.clone();
+    let fork = crate::git::fork_head::ForkHead {
+        remote: "pr-9".into(),
+        url: "https://forge.example/someone/repo.git".into(),
+        branch: "main".into(),
+        commit: at,
+    };
+    let branch = BranchName::from("pr-9");
+    crate::git::fork_head::track_fork_head(&at_pr.path, &branch, &fork)
+        .await
+        .unwrap();
+    let id = at_pr.id.clone();
+    manager
+        .store
+        .write(move |db| {
+            db.execute(
+                "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,'pr-9','pull_head')",
+                [&id],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    git(&at_pr.path, &["switch", "-q", "-c", "pr-9"]);
+
+    let finished = create_at_head(&manager, &at_pr).await.unwrap();
+
+    assert_eq!(finished.head, Head::Branch(branch));
+    let pushed_to = crate::git::fork_head::pull_pushed_to(&finished)
+        .await
+        .unwrap();
+    assert_eq!(pushed_to, Some(PullNumber::new(9)));
+}
