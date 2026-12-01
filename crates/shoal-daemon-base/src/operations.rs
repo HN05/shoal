@@ -16,7 +16,7 @@ use shoal_protocol::paths::Paths;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::callers::Caller;
+use crate::callers::{Caller, Requester};
 use crate::gates::Gates;
 use crate::protocol::operations::{
     Ended, Failure, OperationEvent, OperationKind, OperationSpec, Order, Progress, Step, Stream,
@@ -103,8 +103,8 @@ impl Operations {
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<String> {
-        let token = caller.scoped().map(|caller| self.issue(caller));
-        let starter = caller.scoped().map(|caller| caller.space_id.clone());
+        let token = caller.carries_token().then(|| self.issue(caller));
+        let starter = caller.space_id.clone().unless_root();
         let (id, entry) = self.register(workspace, spec.kind(), starter);
         let order = Order {
             id: id.clone(),

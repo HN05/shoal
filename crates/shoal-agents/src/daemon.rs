@@ -335,16 +335,16 @@ pub trait Merges: Send + Sync {
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, Result<UnmergePlan>>;
 
-    /// Refuse the scoped `caller` the merge `plan` its permission does not
-    /// let it run.
-    fn authorize_scoped_merge<'a>(
+    /// Refuse `caller` the merge `plan` its permission does not let it
+    /// run.
+    fn authorize_merge<'a>(
         &'a self,
         plan: &'a MergePlan,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Refuse the scoped `caller` the unmerge `plan`.
-    fn authorize_scoped_unmerge<'a>(
+    /// Refuse `caller` the unmerge `plan`.
+    fn authorize_unmerge<'a>(
         &'a self,
         plan: &'a UnmergePlan,
         caller: &'a Caller,

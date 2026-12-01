@@ -348,7 +348,7 @@ impl Leases {
         );
         let _guard = self.gates.lock_simulators().await;
         let workspace = daemon.spaces().workspace(selector).await?;
-        let execution_id = caller.scoped().and_then(|c| c.execution_id().cloned());
+        let execution_id = caller.execution_id().cloned();
         let mut audit = if request.clean {
             Some(
                 self.start_clean_request(&workspace, &request, execution_id)

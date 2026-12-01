@@ -11,7 +11,8 @@ use crate::{callers::Caller, daemon::Agents, time::UnixTime};
 
 impl Agents for Recorded {
     fn caller_agent<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Option<SpaceId>> {
-        Box::pin(async move { Some(caller.space_id.clone()) })
+        // Space 0, the user's, runs no agent.
+        Box::pin(async move { caller.space_id.clone().unless_root() })
     }
 
     fn recorded_executions(&self) -> BoxFuture<'_, Result<HashSet<ExecutionId>>> {

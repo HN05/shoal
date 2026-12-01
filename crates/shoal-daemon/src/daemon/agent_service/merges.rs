@@ -27,20 +27,20 @@ impl Merges for Manager {
         Box::pin(self.spaces.prepare_unmerge(self, selector))
     }
 
-    fn authorize_scoped_merge<'a>(
+    fn authorize_merge<'a>(
         &'a self,
         plan: &'a MergePlan,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.authorize_scoped_merge(self, plan, caller))
+        Box::pin(self.spaces.authorize_merge(self, plan, caller))
     }
 
-    fn authorize_scoped_unmerge<'a>(
+    fn authorize_unmerge<'a>(
         &'a self,
         plan: &'a UnmergePlan,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.authorize_scoped_unmerge(self, plan, caller))
+        Box::pin(self.spaces.authorize_unmerge(self, plan, caller))
     }
 
     fn update_merge_records<'a>(&'a self, change: &'a RecordChange) -> BoxFuture<'a, ()> {

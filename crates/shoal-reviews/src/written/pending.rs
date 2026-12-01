@@ -18,7 +18,7 @@ use shoal_protocol::{
 use super::Writer;
 use crate::{Reviews, daemon::Daemon};
 
-/// The pending reviews of a request's caller, the user without one.
+/// The pending reviews of a request's caller, the user's at space 0.
 pub struct Pending<'a> {
     reviews: &'a Reviews,
     daemon: &'a dyn Daemon,
@@ -181,12 +181,12 @@ impl<'a> Pending<'a> {
 
     /// Who writes the caller's reviews.
     fn writer(&self) -> Writer {
-        Writer::of(self.caller.scoped().map(|caller| &caller.space_id))
+        Writer::of_party(&self.caller.space_id)
     }
 
     /// The space whose process asks, none for the user.
     fn by(&self) -> Option<SpaceId> {
-        self.caller.scoped().map(|caller| caller.space_id.clone())
+        self.caller.space_id.clone().unless_root()
     }
 }
 

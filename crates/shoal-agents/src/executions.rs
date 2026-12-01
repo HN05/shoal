@@ -369,16 +369,16 @@ impl Agents {
         } = request;
         // An agent's execution is its own, wherever the process that started
         // it runs.
-        let agent_execution = match caller.scoped().filter(|_| !agent) {
-            Some(caller) => self.caller_agent(caller).await.map(|agent| agent.execution),
-            None => None,
+        let agent_execution = match agent {
+            false => self.caller_agent(caller).await.map(|agent| agent.execution),
+            true => None,
         };
         let launch = demo.clone();
         let record = ExecutionRecord {
             id: ExecutionId::generate(),
             kind,
             agent,
-            parent_execution: caller.scoped().and_then(Caller::execution_id).cloned(),
+            parent_execution: caller.execution_id().cloned(),
             agent_execution,
             wrapper,
             demo,
@@ -707,12 +707,7 @@ impl Agents {
                         return Err(daemon.reviews().queue_unreviewed(error).await);
                     }
                 };
-                if let Some(caller) = caller.scoped() {
-                    daemon
-                        .merges()
-                        .authorize_scoped_merge(&merge, caller)
-                        .await?;
-                }
+                daemon.merges().authorize_merge(&merge, caller).await?;
                 Ok(PreparedExecution {
                     merge: Some(Box::new(merge)),
                     lifetime_guard: Some(guard),
@@ -725,12 +720,7 @@ impl Agents {
                     .merges()
                     .prepare_unmerge(&SpaceSelector::id(&workspace.id))
                     .await?;
-                if let Some(caller) = caller.scoped() {
-                    daemon
-                        .merges()
-                        .authorize_scoped_unmerge(&unmerge, caller)
-                        .await?;
-                }
+                daemon.merges().authorize_unmerge(&unmerge, caller).await?;
                 Ok(PreparedExecution {
                     unmerge: Some(Box::new(unmerge)),
                     lifetime_guard: Some(guard),

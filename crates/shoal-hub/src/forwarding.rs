@@ -1,6 +1,6 @@
 //! A machine's side of a request for a space another joined machine owns,
 //! which it forwards there through the hub.
-use shoal_daemon_base::callers::{Access, Caller};
+use shoal_daemon_base::callers::{Access, Caller, Requester};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -451,9 +451,11 @@ impl Hub {
     /// What this machine vouches for `caller`: the user, or a space's
     /// process with the reach of its scope and its effective permissions.
     pub async fn vouch(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vouched> {
-        let Some(caller) = caller.scoped() else {
+        // The user's process, which carries no token, is vouched for as the
+        // user.
+        if !caller.carries_token() {
             return Ok(Vouched::User);
-        };
+        }
         let everywhere = daemon.scopes().reach_root(caller).await?.is_none();
         let space = daemon.spaces().space(&caller.space_id).await?;
         let repository = space.repository_id.as_ref();

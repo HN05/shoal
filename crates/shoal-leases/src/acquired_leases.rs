@@ -112,12 +112,9 @@ impl std::fmt::Display for Held {
 impl Leases {
     /// Whose lease a request from `caller` acquires: the demo its execution
     /// runs, else the agent of the space whose agent runs it or registered
-    /// it, else the user's, as for an unscoped caller or a command no agent
-    /// started.
+    /// it, else the user's, as for the user's own process or a command no
+    /// agent started.
     pub async fn acquirer(&self, daemon: &dyn Daemon, caller: &Caller) -> Acquirer {
-        let Some(caller) = caller.scoped() else {
-            return Acquirer::User;
-        };
         if let Some(execution) = caller.execution_id()
             && runs_demo(daemon, execution).await
         {

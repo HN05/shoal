@@ -109,7 +109,7 @@ impl Agents {
                 .ensure_change_held(caller, &space, change, repository))
             .await?;
         }
-        let asked_by = caller.scoped().map(|caller| caller.space_id.clone());
+        let asked_by = caller.space_id.clone().unless_root();
         match self.decide_restart(&space, restart, asked_by).await? {
             Decision::Answered(outcome) => Ok(outcome),
             Decision::Restarting(begun) => self.restarted_now(begun).await,

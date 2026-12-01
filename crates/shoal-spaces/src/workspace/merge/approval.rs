@@ -1,5 +1,5 @@
-//! The user's approval of a scoped merge or unmerge, bound to the commit it
-//! merges or the merge it undoes.
+//! The approval of a merge or unmerge its caller's permissions do not let it
+//! run directly, bound to the commit it merges or the merge it undoes.
 use crate::Spaces;
 use crate::approvals::ApprovalRequestExt;
 use crate::daemon::Daemon;
@@ -26,7 +26,7 @@ impl Spaces {
     /// `push` permission lets the merge push without it. The caller holds
     /// the repository's Git gate, so the approved commit is the one that
     /// merges.
-    pub async fn authorize_scoped_merge(
+    pub async fn authorize_merge(
         &self,
         daemon: &dyn Daemon,
         plan: &MergePlan,
@@ -42,8 +42,8 @@ impl Spaces {
         self.await_merge_decision(daemon, request).await
     }
 
-    /// Follows the settings a scoped merge does.
-    pub async fn authorize_scoped_unmerge(
+    /// Follows the settings a merge does.
+    pub async fn authorize_unmerge(
         &self,
         daemon: &dyn Daemon,
         plan: &UnmergePlan,
