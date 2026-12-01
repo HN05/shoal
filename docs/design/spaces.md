@@ -35,6 +35,13 @@ A name is a label people read. It never selects a space, so names may repeat.
 A number selects only a space that exists. A removed workspace and a queued
 launch are selected by ID.
 
+Text for people, such as a message, an alert, a refusal or the command it
+suggests, names a space by its number, with its name where that reads
+better. An ID is long and has to be copied by hand. Only a space without a
+number is named by its ID: a removed one, which `shoal restore` takes that
+way, and the copy a second machine holds of another machine's space, whose
+number the hub lists for the owner's.
+
 `--add-blocker` is the exception, since it names blockers: a bare number there
 is an issue, as `shoal start` takes one.
 

@@ -14,3 +14,13 @@ fn a_done_space_is_done_and_its_neighbour_unfinished() -> Result<()> {
     assert_eq!(work(&tx, &open.id)?, Work::Unfinished);
     Ok(())
 }
+
+#[test]
+fn a_space_shows_as_its_number_and_a_removed_one_as_its_id() -> Result<()> {
+    let db = migrated()?;
+    let live = seeds::ready_workspace(&db, "repo", "topic", "topic")?;
+    assert_eq!(shown(&db, &live.id)?.to_string(), live.number.to_string());
+    let removed = SpaceId::from("removed");
+    assert_eq!(shown(&db, &removed)?.to_string(), "removed");
+    Ok(())
+}

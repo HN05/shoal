@@ -2,8 +2,11 @@
 //! the subsystems share.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{model::Workspace, state::WorkspaceState};
+use shoal_ids::{
+    repository_ids::RepositoryId,
+    space_ids::{SpaceId, SpaceNumber},
+};
+use shoal_protocol::{model::Workspace, space_names::SpaceSelector, state::WorkspaceState};
 
 use crate::{WORKSPACE_COLUMNS, Write, exists};
 
@@ -12,6 +15,7 @@ use crate::{WORKSPACE_COLUMNS, Write, exists};
 #[derive(Clone, Debug)]
 pub struct SpaceFacts {
     pub id: SpaceId,
+    pub number: SpaceNumber,
     /// Whether it has a worktree, as a workspace does.
     pub worktree: bool,
     pub repository: Option<RepositoryId>,
@@ -31,7 +35,7 @@ impl SpaceFacts {
 }
 
 /// What [`space_facts`] reads of a space, before its condition.
-const SPACE_FACTS: &str = "SELECT s.id,w.id IS NOT NULL,s.repository_id,s.name,w.state,
+const SPACE_FACTS: &str = "SELECT s.id,s.number,w.id IS NOT NULL,s.repository_id,s.name,w.state,
     COALESCE(w.setup_finished,0),
     EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)
     FROM spaces s LEFT JOIN workspaces w USING(id)";
@@ -39,12 +43,13 @@ const SPACE_FACTS: &str = "SELECT s.id,w.id IS NOT NULL,s.repository_id,s.name,w
 fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
     Ok(SpaceFacts {
         id: row.get(0)?,
-        worktree: row.get(1)?,
-        repository: row.get(2)?,
-        name: row.get(3)?,
-        state: row.get(4)?,
-        setup_finished: row.get(5)?,
-        done: row.get(6)?,
+        number: row.get(1)?,
+        worktree: row.get(2)?,
+        repository: row.get(3)?,
+        name: row.get(4)?,
+        state: row.get(5)?,
+        setup_finished: row.get(6)?,
+        done: row.get(7)?,
     })
 }
 
@@ -61,6 +66,17 @@ pub fn facts(db: &Connection, id: &SpaceId) -> Result<Option<SpaceFacts>> {
     Ok(db
         .query_row(&format!("{SPACE_FACTS} WHERE s.id=?1"), [id], space_facts)
         .optional()?)
+}
+
+/// What text for people selects the space `id`: its number while it
+/// exists, else its ID, as [`SpaceSelector::shown`] says.
+pub fn shown(db: &Connection, id: &SpaceId) -> Result<SpaceSelector> {
+    let number = db
+        .query_row("SELECT number FROM spaces WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(SpaceSelector::shown(id, number.flatten()))
 }
 
 /// The workspace `id`, while it exists.

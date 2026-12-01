@@ -308,6 +308,12 @@ impl SpaceSelector {
         Self::Id(id.clone())
     }
 
+    /// What text for people selects the space `id`: its `number` while it
+    /// has one, else its ID, which only a removed space lacks a number for.
+    pub fn shown(id: &SpaceId, number: Option<SpaceNumber>) -> Self {
+        number.map_or_else(|| Self::id(id), Self::Number)
+    }
+
     /// The ID it gives; none for a number, which selects only a space that
     /// exists, never a removed one.
     pub fn given_id(&self) -> Option<&SpaceId> {

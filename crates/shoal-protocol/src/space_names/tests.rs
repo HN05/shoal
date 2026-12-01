@@ -85,6 +85,15 @@ fn digits_select_a_number_and_other_text_an_id() {
 }
 
 #[test]
+fn people_read_a_live_space_by_its_number_and_a_removed_one_by_its_id() {
+    let id = SpaceId::from("0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09");
+    let live = SpaceSelector::shown(&id, Some(3.into()));
+    assert_eq!(live.to_string(), "3");
+    let removed = SpaceSelector::shown(&id, None);
+    assert_eq!(removed.to_string(), id.as_str());
+}
+
+#[test]
 fn a_directory_name_keeps_portable_characters() {
     assert_eq!(directory_name("feature/login"), "feature-login");
     assert_eq!(directory_name("rust (fmt, test)"), "rust--fmt--test-");
