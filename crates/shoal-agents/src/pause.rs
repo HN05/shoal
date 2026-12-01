@@ -37,7 +37,9 @@ impl Agents {
     /// earlier pause stands. Returns since when it is paused and the stop of
     /// its work to run, which refuses an unpause until it ends. The stop is
     /// none while an earlier pause's stop runs, which this one leaves to it.
+    /// It waits for an unpause under way.
     pub async fn pause(&self) -> Result<(UnixTime, Option<PauseStop>)> {
+        let _changing = self.claim_pause_change().await?;
         let stop = self.claims.try_take(Wanted::sole(ClaimKind::PauseStop));
         let stop = stop.await?.map(|claim| PauseStop { _claim: claim });
         let since = self
@@ -63,12 +65,19 @@ impl Agents {
     /// refused while the pause still stops work and hands spaces over,
     /// since a space it sends may then run here as well.
     pub async fn unpause(&self, daemon: &dyn Daemon) -> Result<Option<UnixTime>> {
+        let _changing = self.claim_pause_change().await?;
         let was = self.store.write(clear_stopped_pause).await?;
         self.agent_queue.pause(None);
         if was.is_some() {
             self.stay_unless_shut_down(daemon).await;
         }
         Ok(was)
+    }
+
+    /// Claim the change of this machine's pause, which a pause holds while
+    /// it records itself and takes its stop, and an unpause until it ends.
+    async fn claim_pause_change(&self) -> Result<Claim> {
+        self.claims.take(Wanted::sole(ClaimKind::PauseChange)).await
     }
 }
 

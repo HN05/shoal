@@ -349,7 +349,8 @@ The agents' service orders what spans I/O with
 - A place's close claims the place while it reads the owner and closes it.
   Recording who owns a place waits for that claim.
 - A pause claims this machine's stop until its hand-over ends, and an unpause
-  is refused meanwhile.
+  is refused meanwhile. A pause and an unpause also claim the pause's change,
+  so an unpause never resumes admission under a pause that began meanwhile.
 
 ## The crate's boundary
 

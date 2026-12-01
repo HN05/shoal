@@ -57,6 +57,10 @@ shoal_states::states! {
         /// A pause's stop of this machine's work and hand-over of its
         /// spaces, which refuses an unpause, under one subject.
         PauseStop => "pause_stop",
+        /// Pausing or unpausing this machine against the other, so an
+        /// unpause never resumes admission under a new pause, under one
+        /// subject.
+        PauseChange => "pause_change",
         /// Recording a space's agent state report, with what it changes,
         /// against its other reports, by space ID.
         ReportOrder => "report_order",

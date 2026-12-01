@@ -92,3 +92,28 @@ async fn an_unpause_is_refused_until_the_pause_s_hand_over_ends() {
             .is_some()
     );
 }
+
+#[tokio::test]
+async fn a_pause_waits_for_an_unpause_under_way_and_still_stops_the_work() {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let fixture = Fixture::new().await;
+    let agents = &fixture.agents;
+    // As an unpause holds it from clearing the pause until admission
+    // resumes.
+    let unpausing = (agents.claims.take(Wanted::sole(ClaimKind::PauseChange)))
+        .await
+        .unwrap();
+
+    let pausing = agents.pause();
+    tokio::pin!(pausing);
+    tokio::select! {
+        _ = &mut pausing => panic!("paused while an unpause was under way"),
+        () = agents.claims.refused.notified() => {}
+    }
+    assert_eq!(agents.paused_since(), None);
+    unpausing.release().await.unwrap();
+    let (_, stop) = pausing.await.unwrap();
+
+    assert!(stop.is_some(), "the pause runs its own stop");
+    assert!(agents.agent_queue.holds_admission());
+}
