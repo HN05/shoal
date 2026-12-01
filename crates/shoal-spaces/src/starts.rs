@@ -125,8 +125,12 @@ impl Spaces {
         new.name = (self.start_name(&**daemon, &home, named, issue.as_ref(), &preparing)).await?;
         let kind = home.kind();
         (self.check_start(&**daemon, (kind, repository.as_ref()), &preparing, caller)).await?;
-        let parent = new.parent.as_ref();
-        (self.check_start_claim(&**daemon, &home, issue.as_ref(), parent)).await?;
+        // A pooled start settled its issue's claim where it was first
+        // recorded, under the ID every machine records it with again.
+        if new.pooled.is_none() {
+            let parent = new.parent.as_ref();
+            (self.check_start_claim(&**daemon, &home, issue.as_ref(), parent)).await?;
+        }
         let asked = new.priority;
         let given = self.given_priority(&**daemon, caller, asked).await?;
         let agent = preparing.agent.as_deref();
