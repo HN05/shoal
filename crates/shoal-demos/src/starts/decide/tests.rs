@@ -29,6 +29,7 @@ fn start(state: State, changed_at: UnixTime) -> Start {
             env: BTreeMap::new(),
             tells: None,
         },
+        place: None,
     }
 }
 
@@ -80,6 +81,24 @@ fn a_placing_start_times_out_with_the_launch_it_recorded() {
     assert_eq!(
         advance(&placing, &[], began + LIMIT),
         Some(Move::TimedOut(None))
+    );
+}
+
+#[test]
+fn a_placing_start_whose_wrapper_never_recorded_times_out_with_its_place() {
+    let began = UnixTime::now();
+    let origin = shoal_protocol::sessions::Origin::created(
+        shoal_protocol::sessions::HostName::Zmx,
+        "app".into(),
+    );
+    let placing = Start {
+        place: Some(origin.clone()),
+        ..start(State::Placing, began)
+    };
+    let launch = placing.placed.demo.clone().placed(origin);
+    assert_eq!(
+        advance(&placing, &[], began + LIMIT),
+        Some(Move::TimedOut(Some(Box::new(launch))))
     );
 }
 

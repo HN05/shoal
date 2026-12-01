@@ -4,6 +4,7 @@ mod forwarding;
 pub use forwarding::{Forward, forward, start_viewer};
 use shoal_protocol::attaching::Terminal;
 use shoal_protocol::demos::{Kind, Running, Start};
+use shoal_protocol::sessions::Origin;
 
 use anyhow::{Result, bail};
 use tokio::{io::BufReader, net::UnixStream};
@@ -36,6 +37,22 @@ pub async fn start(
         start: start.clone(),
     };
     Acquisition::try_from(await_reply(daemon, method, false).await?)
+}
+
+/// Tell the daemon the place a host opened for `workspace`'s demo start
+/// `launch`.
+pub async fn record_place(
+    daemon: &impl Daemon,
+    workspace: SpaceSelector,
+    launch: String,
+    place: Origin,
+) -> Result<()> {
+    let method = DemoMethod::RecordDemoPlace {
+        workspace,
+        launch,
+        place,
+    };
+    request(daemon, method).await
 }
 
 /// Tell the daemon that placing `workspace`'s demo start `launch` failed

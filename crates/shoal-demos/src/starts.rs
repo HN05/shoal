@@ -15,6 +15,7 @@ use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Running, Start as Asked, Unplaced};
+use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -96,6 +97,26 @@ impl Demos {
         }
         let error = format!("demo {} did not start: {error}", start.name);
         self.fail(&launch, Step::Placing, error).await
+    }
+
+    /// Record `place`, which the worker placing the demo start `launch`
+    /// opened, whose screen the start reads should its demo not run.
+    pub async fn record_place(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        launch: String,
+        place: Origin,
+    ) -> Result<()> {
+        let workspace = daemon.spaces().space(selector).await?.id;
+        (self.store)
+            .write(move |tx| match records::find(tx, &launch)? {
+                Some(start) if start.workspace == workspace => {
+                    records::placed_in(tx, &launch, place)
+                }
+                Some(_) | None => Ok(()),
+            })
+            .await
     }
 
     /// Note that `execution` ends, before its record goes: when its demo's
@@ -211,6 +232,7 @@ impl Demos {
                     state,
                     changed_at: now,
                     placed,
+                    place: None,
                 };
                 records::begin(tx, &start)?;
                 Ok(Ok((start, effect)))

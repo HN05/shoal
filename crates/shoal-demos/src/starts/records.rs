@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Preset, Scheme, Unplaced};
+use shoal_protocol::sessions::Origin;
 use shoal_states::states;
 use shoal_store::Write;
 use shoal_store::records::Json;
@@ -43,6 +44,8 @@ pub(crate) struct Start {
     /// When it entered its state.
     pub changed_at: UnixTime,
     pub placed: Placed,
+    /// The place a host opened for its demo, once its worker reported it.
+    pub place: Option<Origin>,
 }
 
 /// A start's state, with what that state keeps.
@@ -87,6 +90,8 @@ pub(crate) struct Placed {
 struct StoredStart {
     changed_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    place: Option<Origin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     preset: Option<Preset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     open: Option<Vec<String>>,
@@ -104,7 +109,8 @@ struct StoredStart {
 }
 
 impl StoredStart {
-    fn of(placed: &Placed, changed_at: UnixTime) -> Self {
+    fn of(start: &Start) -> Self {
+        let placed = &start.placed;
         let Unplaced {
             id: _,
             name: _,
@@ -115,7 +121,8 @@ impl StoredStart {
             environment,
         } = placed.demo.clone();
         Self {
-            changed_at,
+            changed_at: start.changed_at,
+            place: start.place.clone(),
             preset,
             open,
             scheme,
@@ -131,6 +138,7 @@ impl StoredStart {
     fn placed(self, launch: String, name: String) -> Placed {
         let Self {
             changed_at: _,
+            place: _,
             preset,
             open,
             scheme,
@@ -205,7 +213,27 @@ pub(crate) fn transition(
 }
 
 fn record(start: &Start) -> Json<StartRecord> {
-    Json::new(StoredStart::of(&start.placed, start.changed_at))
+    Json::new(StoredStart::of(start))
+}
+
+/// Record `place` as where the demo of the start of `launch`, while it
+/// places it, runs.
+pub(crate) fn placed_in(tx: &Write<'_>, launch: &str, place: Origin) -> Result<()> {
+    let Some(start) = find(tx, launch)? else {
+        return Ok(());
+    };
+    if start.state != State::Placing {
+        return Ok(());
+    }
+    let placed = Start {
+        place: Some(place),
+        ..start
+    };
+    tx.execute(
+        "UPDATE demo_starts SET record=?2 WHERE launch_id=?1",
+        params![launch, record(&placed)],
+    )?;
+    Ok(())
 }
 
 /// The error a start in `state` keeps.
@@ -272,6 +300,7 @@ fn start(row: &Row<'_>) -> rusqlite::Result<Start> {
     let stored = row.get::<_, Json<StartRecord>>("record")?.into_inner();
     Ok(Start {
         changed_at: stored.changed_at,
+        place: stored.place.clone(),
         placed: stored.placed(launch.clone(), name.clone()),
         launch,
         workspace: row.get("workspace_id")?,

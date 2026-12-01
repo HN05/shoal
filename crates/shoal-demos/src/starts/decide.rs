@@ -97,9 +97,13 @@ pub(crate) fn advance(start: &Start, demos: &[Recorded], now: UnixTime) -> Optio
     if own.is_some_and(|demo| demo.has_run) {
         Some(Move::To(State::Running, Some(Effect::Announce)))
     } else if now >= start.changed_at + LIMIT {
-        Some(Move::TimedOut(
-            own.map(|demo| Box::new(demo.launch.clone())),
-        ))
+        // Its wrapper's record names its place, else the place its worker
+        // reported.
+        let launch = (own.map(|demo| demo.launch.clone())).or_else(|| {
+            let place = start.place.clone()?;
+            Some(start.placed.demo.clone().placed(place))
+        });
+        Some(Move::TimedOut(launch.map(Box::new)))
     } else {
         None
     }

@@ -9,16 +9,29 @@ pub(super) fn starts() -> Vec<StoredStart> {
     let starts = serde_json::json!([
         {
             "changed_at": 1795721037,
+            "place": {
+                "host": "zmx", "group": "shoal", "place": "first-site",
+                "data": {"socket": "/run/zmx"}, "owned": true, "instance": "16435:1795721037",
+                "nested": {"host": "herdr", "group": "shoal", "place": "pane-1",
+                    "data": {"socket": "/run/herdr"}, "owned": true, "instance": "1",
+                    "nested": {"host": "rex"}},
+            },
             "preset": "web", "open": ["sh", "-c", "open $PORT"], "scheme": "https",
             "environment": {"PORT": "49200"}, "command": ["npm", "run", "dev"],
             "env": {"SHOAL_ORIGIN": "null", "SHOAL_OUTPUT": "text"}, "tells": "agent-space",
         },
         {
-            "changed_at": 1795721037,
+            "changed_at": 1795721037, "place": {"host": "tmux"},
             "preset": "simulator", "viewer_command": ["serve-sim", "{udid}"],
             "environment": {"SHOAL_SIM_UDID": "UDID-1"}, "command": ["./run"],
         },
-        {"changed_at": 1, "preset": "server", "scheme": "http", "command": ["./serve"]},
+        {
+            "changed_at": 1, "place": {"host": "zellij"},
+            "preset": "server", "scheme": "http", "command": ["./serve"],
+        },
+        {"changed_at": 1, "place": {"host": "terminal"}, "command": ["cargo", "run"]},
+        {"changed_at": 1, "place": {"host": "herdr"}, "command": ["cargo", "run"]},
+        {"changed_at": 1, "place": {"host": "rex"}, "command": ["cargo", "run"]},
         {"changed_at": 1, "command": ["cargo", "run"]},
     ]);
     serde_json::from_value(starts).unwrap()
@@ -54,6 +67,7 @@ fn start(workspace: &SpaceId, launch: &str, name: &str, state: State, at: UnixTi
             env: BTreeMap::new(),
             tells: Some(SpaceId::from("agent")),
         },
+        place: None,
     }
 }
 
@@ -176,4 +190,24 @@ fn a_wrapper_registers_only_while_its_start_places_its_demo() {
         .to_string();
     assert!(error.contains("ended already"), "{error}");
     assert!(register("placed", "placing", "site").is_ok());
+}
+
+#[test]
+fn a_start_keeps_the_place_its_worker_opened_while_it_places() {
+    let mut db = migrated().unwrap();
+    let tx = write(&mut db).unwrap();
+    let workspace = workspace(&tx);
+    let at = UnixTime::now();
+    assert!(begin(&tx, &start(&workspace, "first", "site", State::Placing, at)).unwrap());
+    let origin = Origin::created(shoal_protocol::sessions::HostName::Zmx, "site".into());
+    placed_in(&tx, "first", origin.clone()).unwrap();
+    assert_eq!(
+        find(&tx, "first").unwrap().unwrap().place,
+        Some(origin.clone())
+    );
+    // A start that ran keeps no later place.
+    assert!(transition(&tx, "first", Step::Placing, &State::Running, at).unwrap());
+    let other = Origin::created(shoal_protocol::sessions::HostName::Zmx, "other".into());
+    placed_in(&tx, "first", other).unwrap();
+    assert_eq!(find(&tx, "first").unwrap().unwrap().place, Some(origin));
 }

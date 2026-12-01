@@ -7,10 +7,10 @@ fn words(args: &[&str]) -> Vec<OsString> {
 #[test]
 fn a_handed_over_start_names_its_workspace_and_launch_before_its_command() {
     let own = words(&[
-        "demo", "start", "-w", "3", "site", "--", "npm", "run", "--port", "1",
+        "demo", "start", "-w", "3", "site", "--", "npm", "-w", "web", "--launch", "x",
     ]);
     let resumed = resume_arguments(own, &SpaceId::from("work"), "launch");
-    let expected = [
+    let expected = words(&[
         "demo",
         "start",
         "site",
@@ -20,12 +20,13 @@ fn a_handed_over_start_names_its_workspace_and_launch_before_its_command() {
         "launch",
         "--",
         "npm",
-        "run",
-        "--port",
-        "1",
-    ];
-    assert_eq!(resumed, words(&expected));
-    // Handed over again, it keeps one of each.
+        "-w",
+        "web",
+        "--launch",
+        "x",
+    ]);
+    assert_eq!(resumed, expected);
+    // Handed over again, it keeps one of each, and its command as given.
     let again = resume_arguments(resumed, &SpaceId::from("work"), "launch");
-    assert_eq!(again, words(&expected));
+    assert_eq!(again, expected);
 }

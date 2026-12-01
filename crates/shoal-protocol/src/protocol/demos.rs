@@ -22,6 +22,13 @@ pub enum DemoMethod {
         workspace: SpaceSelector,
         start: crate::demos::Start,
     },
+    /// Record the place the worker placing the demo start `launch` opened,
+    /// whose screen the start reads should the demo not run.
+    RecordDemoPlace {
+        workspace: SpaceSelector,
+        launch: String,
+        place: crate::sessions::Origin,
+    },
     /// Record that the worker placing the demo start `launch` failed with
     /// `error`, which that start answers.
     FailDemoStart {
@@ -47,9 +54,10 @@ impl DemoMethod {
         match self {
             Self::OpenDemoStream { .. } => Lifetime::Open,
             Self::StartDemo { .. } => Lifetime::Resumed,
-            Self::ListDemos { .. } | Self::StopDemos { .. } | Self::FailDemoStart { .. } => {
-                Lifetime::Reply
-            }
+            Self::ListDemos { .. }
+            | Self::StopDemos { .. }
+            | Self::RecordDemoPlace { .. }
+            | Self::FailDemoStart { .. } => Lifetime::Reply,
         }
     }
 }
@@ -59,6 +67,7 @@ impl DemoMethod {
         match self {
             Self::ListDemos { .. } => true,
             Self::StartDemo { .. }
+            | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. }
             | Self::StopDemos { .. }
             | Self::OpenDemoStream { .. } => false,
@@ -71,6 +80,7 @@ impl DemoMethod {
             // failure fails only a start still placing.
             Self::ListDemos { .. }
             | Self::StartDemo { .. }
+            | Self::RecordDemoPlace { .. }
             | Self::FailDemoStart { .. }
             | Self::OpenDemoStream { .. } => true,
             Self::StopDemos { .. } => false,
@@ -86,7 +96,9 @@ impl DemoMethod {
         match self {
             Self::ListDemos { .. } | Self::StopDemos { .. } => Forwarding::Online,
             Self::OpenDemoStream { .. } => Forwarding::Duplex,
-            Self::StartDemo { .. } | Self::FailDemoStart { .. } => Forwarding::Never,
+            Self::StartDemo { .. } | Self::RecordDemoPlace { .. } | Self::FailDemoStart { .. } => {
+                Forwarding::Never
+            }
         }
     }
 
@@ -96,6 +108,7 @@ impl DemoMethod {
                 workspace: Some(workspace),
             }
             | Self::StartDemo { workspace, .. }
+            | Self::RecordDemoPlace { workspace, .. }
             | Self::FailDemoStart { workspace, .. }
             | Self::StopDemos { workspace, .. }
             | Self::OpenDemoStream { workspace, .. } => Some(Target::Space(workspace)),

@@ -40,6 +40,16 @@ pub(super) async fn handle(
                 Ok(started.await??.into_body(Body::Demo))
             }));
         }
+        DemoMethod::RecordDemoPlace {
+            workspace,
+            launch,
+            place,
+        } => {
+            (manager.demos)
+                .record_place(&**manager, &workspace, launch, place)
+                .await?;
+            Body::Ok
+        }
         DemoMethod::FailDemoStart {
             workspace,
             launch,
@@ -77,9 +87,10 @@ pub(super) async fn handle(
 impl Checked for DemoMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::FailDemoStart { .. } | Self::StopDemos { .. } | Self::OpenDemoStream { .. } => {
-                Some(TargetCheck::Space)
-            }
+            Self::RecordDemoPlace { .. }
+            | Self::FailDemoStart { .. }
+            | Self::StopDemos { .. }
+            | Self::OpenDemoStream { .. } => Some(TargetCheck::Space),
             Self::StartDemo { .. } => Some(TargetCheck::ReadyWorkspace),
             Self::ListDemos { .. } => None,
         }
@@ -91,6 +102,7 @@ impl Scoped for DemoMethod {
         Ok(match self {
             DemoMethod::ListDemos { workspace } => Some(caller.own_by_default(workspace)),
             DemoMethod::StartDemo { workspace, .. }
+            | DemoMethod::RecordDemoPlace { workspace, .. }
             | DemoMethod::FailDemoStart { workspace, .. }
             | DemoMethod::StopDemos { workspace, .. }
             | DemoMethod::OpenDemoStream { workspace, .. } => Some(workspace),

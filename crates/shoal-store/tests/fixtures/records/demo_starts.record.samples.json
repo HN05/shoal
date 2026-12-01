@@ -18,6 +18,29 @@
       "-c",
       "open $PORT"
     ],
+    "place": {
+      "data": {
+        "socket": "/run/zmx"
+      },
+      "group": "shoal",
+      "host": "zmx",
+      "instance": "16435:1795721037",
+      "nested": {
+        "data": {
+          "socket": "/run/herdr"
+        },
+        "group": "shoal",
+        "host": "herdr",
+        "instance": "1",
+        "nested": {
+          "host": "rex"
+        },
+        "owned": true,
+        "place": "pane-1"
+      },
+      "owned": true,
+      "place": "first-site"
+    },
     "preset": "web",
     "scheme": "https",
     "tells": "agent-space"
@@ -30,6 +53,9 @@
     "environment": {
       "SHOAL_SIM_UDID": "UDID-1"
     },
+    "place": {
+      "host": "tmux"
+    },
     "preset": "simulator",
     "viewer_command": [
       "serve-sim",
@@ -41,8 +67,41 @@
     "command": [
       "./serve"
     ],
+    "place": {
+      "host": "zellij"
+    },
     "preset": "server",
     "scheme": "http"
+  },
+  {
+    "changed_at": 1,
+    "command": [
+      "cargo",
+      "run"
+    ],
+    "place": {
+      "host": "terminal"
+    }
+  },
+  {
+    "changed_at": 1,
+    "command": [
+      "cargo",
+      "run"
+    ],
+    "place": {
+      "host": "herdr"
+    }
+  },
+  {
+    "changed_at": 1,
+    "command": [
+      "cargo",
+      "run"
+    ],
+    "place": {
+      "host": "rex"
+    }
   },
   {
     "changed_at": 1,

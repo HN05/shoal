@@ -75,6 +75,7 @@ async fn start(
         &demo.id,
         &worker,
     );
-    host.await?;
-    Ok(())
+    let place = host.await?;
+    let workspace = SpaceSelector::id(&workspace.id);
+    demos::record_place(paths, workspace, demo.id.clone(), place).await
 }

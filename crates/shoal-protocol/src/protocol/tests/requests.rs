@@ -190,6 +190,7 @@ const REQUESTS: &[&str] = &[
     r#"{"list_demos":{"workspace":null}}"#,
     r#"{"stop_demos":{"workspace":"fix","name":"web"}}"#,
     r#"{"start_demo":{"workspace":"fix","start":{"name":"site","command":["npm","run","dev"],"overrides":{"preset":"web","scheme":"https","open":"open $PORT","ports":["api"]},"queue":true,"launch":"l1","env":{"SHOAL_ORIGIN":"null"}}}}"#,
+    r#"{"record_demo_place":{"workspace":"fix","launch":"l1","place":{"host":"zmx","place":"fix-site"}}}"#,
     r#"{"fail_demo_start":{"workspace":"fix","launch":"l1","error":"no terminal host can start demos"}}"#,
     r#"{"open_demo_stream":{"workspace":"fix","name":"tui","terminal":{"size":{"rows":24,"columns":80},"term":"xterm-256color"}}}"#,
     // Triggers.

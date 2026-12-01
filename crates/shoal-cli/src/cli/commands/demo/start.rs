@@ -74,21 +74,24 @@ pub(super) async fn start(
 /// `arguments`, the start's own, naming the workspace `workspace` it chose
 /// and its launch `launch`, so the release an update installs sends the same
 /// start again; both go before the demo's command, which follows `--`.
-fn resume_arguments(arguments: Vec<OsString>, workspace: &SpaceId, launch: &str) -> Vec<OsString> {
+fn resume_arguments(
+    mut arguments: Vec<OsString>,
+    workspace: &SpaceId,
+    launch: &str,
+) -> Vec<OsString> {
     use crate::installed::arguments::without_option;
+    // The demo's command keeps every argument as given.
+    let end = (arguments.iter().position(|argument| argument == "--")).unwrap_or(arguments.len());
+    let command = arguments.split_off(end);
     let kept = without_option(without_option(arguments, "--workspace"), "-w");
     let kept = without_option(kept, "--launch");
-    let end = kept
-        .iter()
-        .position(|argument| argument == "--")
-        .unwrap_or(kept.len());
-    let named = [
+    let named = vec![
         "--workspace".into(),
         workspace.as_str().into(),
         "--launch".into(),
         launch.into(),
     ];
-    [&kept[..end], &named, &kept[end..]].concat()
+    [kept, named, command].concat()
 }
 
 /// The demo's command, which the daemon receives as text.
