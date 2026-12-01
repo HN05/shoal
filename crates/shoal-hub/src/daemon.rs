@@ -148,8 +148,9 @@ pub trait Agents: Send + Sync {
 /// The items the spaces of this machine watch.
 #[interface]
 pub trait Links: Send + Sync {
-    /// The spaces here that watch an open PR or a CI run that has not
-    /// finished, whose activity is still to come.
+    /// The spaces here that await the activity of what they follow: an
+    /// open PR or a CI run that has not finished, or the runs their own
+    /// merge started.
     fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 }
 

@@ -88,12 +88,21 @@ pub fn watches_unfinished_run(db: &rusqlite::Connection, id: &SpaceId) -> Result
     Ok(false)
 }
 
-/// The spaces that watch an open PR or a CI run that has not finished, whose
-/// activity is still to come.
+/// Whether the space `id` awaits the activity of what it follows: it
+/// watches an open PR or a CI run that has not finished, or looks up the
+/// runs its own merge started.
+pub fn awaits_activity(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
+    Ok(watches_open_pr(db, id)?
+        || watches_unfinished_run(db, id)?
+        || super::merge_lookups::awaits_merge_runs(db, id)?)
+}
+
+/// The spaces that await the activity of what they follow, as
+/// [`awaits_activity`] reads each.
 pub fn awaiting_activity(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
     let mut awaiting = HashSet::new();
     for space in shoal_store::spaces::all_facts(db)? {
-        if watches_open_pr(db, &space.id)? || watches_unfinished_run(db, &space.id)? {
+        if awaits_activity(db, &space.id)? {
             awaiting.insert(space.id);
         }
     }

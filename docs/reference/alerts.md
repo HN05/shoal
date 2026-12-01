@@ -185,7 +185,8 @@ A stop alerts when:
 
 - the agent stopped idle and nothing its space waits on will restore it. A
   space waits on a `shoal sleep` timer, a turn retry, an open PR or unfinished
-  CI run it watches, a thread it opened that waits for its holder, a request
+  CI run it watches, the [runs of its own merge](links.md#merge-runs), a
+  thread it opened that waits for its holder, a request
   that waits for a decision, and a space below it, on any machine of the hub,
   whose agent runs or waits in the agent queue. A space below without an
   agent of its own passes the activity of what it watches up, which counts

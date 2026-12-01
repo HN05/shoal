@@ -858,9 +858,9 @@ pub trait LinkRecords: Send + Sync {
     ) -> Result<bool>;
 
     /// Whether the space `id`, or a space below it whose activity its agent
-    /// receives while the spaces `own` have agents of their own, watches an
-    /// open PR or a CI run that has not finished, whose activity is still
-    /// to come.
+    /// receives while the spaces `own` have agents of their own, awaits the
+    /// activity of what it follows: an open PR or a CI run that has not
+    /// finished, or the runs its own merge started.
     fn awaits_item_activity(&self, db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool>;
 
     /// Record that the agent of the space `id` ended, for the issues it was

@@ -3,7 +3,7 @@ use shoal_forge::updates::Snapshot;
 use shoal_forge_types::updates::SnapshotState;
 use shoal_refs::CommitId;
 
-use super::{awaiting_activity, conflict_reported, watches_unfinished_run};
+use super::{awaiting_activity, awaits_activity, conflict_reported, watches_unfinished_run};
 use crate::wait::background::save_observation;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
@@ -126,4 +126,33 @@ async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
         .await
         .unwrap();
     assert_eq!(awaiting, ["waiting".into()].into());
+}
+
+#[tokio::test]
+async fn a_space_awaits_a_merge_lookup_that_found_no_run_yet() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    let (before, after) = store
+        .write(move |tx| {
+            let space = "merged".into();
+            shoal_store::test_support::seeds::bare_space(tx, &space)?;
+            let before = awaits_activity(tx, &space)?;
+            let merged = crate::wait::merge_lookups::Merged::Push("origin".into());
+            let commit = CommitId::from(HEAD);
+            let branch = "main".parse()?;
+            crate::wait::merge_lookups::start_lookup(
+                tx,
+                &space,
+                &merged,
+                &commit,
+                &branch,
+                shoal_protocol::time::UnixTime::now(),
+            )?;
+            Ok((before, awaits_activity(tx, &space)?))
+        })
+        .await
+        .unwrap();
+    assert!(!before && after);
 }

@@ -12,7 +12,7 @@ use crate::{
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_links::wait::followed::{watches_open_pr, watches_unfinished_run};
+use shoal_links::wait::followed::{awaits_activity, watches_open_pr};
 use shoal_store::WORKSPACE_COLUMNS;
 use shoal_store::Write;
 
@@ -33,7 +33,7 @@ impl LinkRecords for AgentRecords {
 
     fn awaits_item_activity(&self, db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
         for space in received(db, id, own)? {
-            if watches_open_pr(db, &space)? || watches_unfinished_run(db, &space)? {
+            if awaits_activity(db, &space)? {
                 return Ok(true);
             }
         }
