@@ -467,7 +467,9 @@ start that waits in the hub's pool shows on its holder, blocked by
 
 A machine claims a pooled start only while its admission would start a heavy
 agent beside the heavy work waiting there, so a pooled start never passes the
-machine's own waiting work. Among the pooled starts, priority goes first,
+machine's own waiting work. Work that waits for a blocker other than its own
+setup waits for no room, so it never holds back the claim of the start it
+waits for. Among the pooled starts, priority goes first,
 then arrival, as the scheduler ranks new launches.
 
 The caller's daemon asks each other machine for its queue through the hub, as

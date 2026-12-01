@@ -15,7 +15,7 @@ fn entry(id: &str, kind: QueueKind) -> QueuedRow {
         mode: None,
         agent: "claude".into(),
         moving: false,
-        pooled: false,
+        blocked: false,
     }
 }
 
@@ -36,12 +36,12 @@ fn a_launch_in_a_moving_space_waits_for_no_room() {
 }
 
 #[test]
-fn a_pooled_launch_waits_for_its_claim_and_no_room() {
+fn a_launch_blocked_by_other_work_or_a_claim_waits_for_no_room() {
     let queued = [
         entry("launch", QueueKind::Launch),
         QueuedRow {
-            pooled: true,
-            ..entry("pooled", QueueKind::Launch)
+            blocked: true,
+            ..entry("blocked", QueueKind::Launch)
         },
     ];
     let light = Light::default();

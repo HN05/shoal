@@ -346,7 +346,7 @@ impl Agents {
             agent: _,
             moving,
             // Its placement blocker holds it as any blocker does.
-            pooled: _,
+            blocked: _,
         } in queued
         {
             if moving {
