@@ -165,8 +165,9 @@ fn read_file_header(file: &mut DiffFile, line: &str) {
     } else if let Some(new) = line.strip_prefix("rename to ") {
         file.path = path(new);
     } else if let Some(new) = line.strip_prefix("+++ ").filter(|new| *new != "/dev/null") {
-        // Unlike the `diff --git` line, it names one path alone.
-        let new = path(new);
+        // Unlike the `diff --git` line, it names one path alone. Git ends an
+        // unquoted path that holds a space with a tab.
+        let new = path(new.strip_suffix('\t').unwrap_or(new));
         file.path = new.strip_prefix("b/").map(str::to_owned).unwrap_or(new);
     } else if line.starts_with("Binary files ") {
         file.binary = true;

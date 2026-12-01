@@ -88,8 +88,8 @@ fn a_path_that_holds_the_separator_is_read_whole() {
     let diff = "\
 diff --git a/a b/x b/a b/x
 index 1111111..2222222 100644
---- a/a b/x
-+++ b/a b/x
+--- a/a b/x\t
++++ b/a b/x\t
 @@ -1 +1 @@
 -a
 +b
