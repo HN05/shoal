@@ -46,6 +46,12 @@ pub struct Dialogue {
     /// the launch names nothing for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub new_branch: bool,
+    /// The caller's own pickers, such as the copy's, have yet to fill the
+    /// launch, so the round refuses only what its arguments refuse, the
+    /// kind of space of the mode it names included, and answers
+    /// [`Settling::Checked`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub arguments_only: bool,
 }
 
 /// What the caller answers of what the daemon leaves open. Where it
@@ -81,6 +87,8 @@ pub enum Settling {
     Open(OpenChoice),
     /// The launch leaves nothing open.
     Settled(Box<Settled>),
+    /// The arguments of a round that checks only them refuse nothing.
+    Checked,
 }
 
 /// A settled start, with what its caller reads to run or attach to its

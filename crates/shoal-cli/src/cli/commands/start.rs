@@ -55,6 +55,3 @@ pub(in crate::cli::commands) use detached::{leaves_caller, place_agent};
 pub(in crate::cli::commands) use placement::{StartOptions, attach};
 pub(in crate::cli::commands) use reports::report_queued_in;
 pub(in crate::cli::commands) use settle::{launch_args, settle, starting};
-
-#[cfg(test)]
-mod tests;

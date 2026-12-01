@@ -8,6 +8,7 @@ fn creating() -> Dialogue {
         answers: Answers::Picks,
         starts: Starts::Workspace,
         new_branch: true,
+        ..Dialogue::default()
     }
 }
 
@@ -289,29 +290,16 @@ fn a_creation_asks_for_its_branch_or_is_refused() {
     assert_eq!(source(&named, &creating(), true).unwrap(), Source::Settled);
 }
 
-#[test]
-fn the_named_agent_else_the_default_needs_no_pick() {
-    let (claude, codex) = (Agent::from("claude"), Agent::from("codex"));
-    let none = || -> Vec<Agent> { panic!("the installed agents were read") };
-    let named = agent(Some(codex.clone()), Some(claude.clone()), true, none).unwrap();
-    assert!(matches!(named, Step::Settled(agent) if agent == codex));
-    let default = agent(None, Some(claude.clone()), true, none).unwrap();
-    assert!(matches!(default, Step::Settled(agent) if agent == claude));
-}
-
-/// Without a default, a caller that picks chooses among the installed
-/// agents; one that does not is refused, naming `--agent`.
+/// The caller picks among the installed agents; with none, as for a caller
+/// that does not pick, the start is refused, naming `--agent`.
 #[test]
 fn without_a_default_the_agent_is_picked_or_refused() {
-    let installed = || vec![Agent::from("claude")];
-    let OpenChoice::Agent { options } = open(agent(None, None, true, installed).unwrap()) else {
+    let OpenChoice::Agent { options } = agent_choice(vec![Agent::from("claude")]).unwrap() else {
         panic!("no agent choice");
     };
     assert_eq!(options, [Agent::from("claude")]);
-    let refused = agent(None, None, false, installed).unwrap_err();
+    let refused = agent_choice(Vec::new()).unwrap_err();
     assert!(refused.to_string().contains("--agent"), "{refused}");
-    let missing = agent(None, None, true, Vec::new).unwrap_err();
-    assert!(missing.to_string().contains("--agent"), "{missing}");
 }
 
 #[test]

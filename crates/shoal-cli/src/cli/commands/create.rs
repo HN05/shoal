@@ -72,9 +72,8 @@ async fn picked_creation(
     parent: Option<SpaceSelector>,
 ) -> Result<NewCreation> {
     let mut launch = args.launch(args.parent.clone());
-    // What the arguments alone refuse fails before this process's copy
-    // picker opens; the daemon checks it again as it settles the creation.
-    crate::launches::ensure_arguments_fit(&launch)?;
+    launch.directory = ui::current_directory()?;
+    super::settling::check_arguments(ctx, launch.clone(), Starts::Workspace).await?;
     if let Some(copied) = super::copies::source(ctx, args.copy.clone()).await? {
         copied.copy_into(&mut launch)?;
     }

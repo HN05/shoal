@@ -44,14 +44,14 @@ impl Start<'_> {
     async fn opened(&self) -> OpenChoice {
         match self.round().await.unwrap() {
             Settling::Open(open) => open,
-            Settling::Settled(settled) => panic!("settled {settled:?}"),
+            other => panic!("left nothing open: {other:?}"),
         }
     }
 
     async fn settled(&self) -> Settled {
         match self.round().await.unwrap() {
             Settling::Settled(settled) => *settled,
-            Settling::Open(open) => panic!("left open {open:?}"),
+            other => panic!("not settled: {other:?}"),
         }
     }
 
@@ -366,4 +366,29 @@ async fn an_agent_only_the_branchs_workspace_defines_is_taken() {
     };
     let settled = start.settled().await;
     assert_eq!(settled.agent, Some("custom".into()));
+}
+
+/// A round before the caller's own pickers refuses a copy for a mode that
+/// starts a chat, which only the mode's kind refuses, and passes one for a
+/// mode that starts a workspace.
+#[tokio::test]
+async fn a_check_of_the_arguments_refuses_what_the_named_modes_kind_cannot_take() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let copied = |mode: ModeName| Start {
+        manager: &manager,
+        launch: Launch {
+            mode: Some(mode),
+            copy: Some(SpaceChoice::Current),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: Dialogue {
+            arguments_only: true,
+            ..Dialogue::default()
+        },
+    };
+    let refusal = copied(ModeName::CHAT).refusal().await;
+    assert!(refusal.starts_with("--copy "), "{refusal}");
+    let checked = copied(ModeName::DEFAULT).round().await.unwrap();
+    assert!(matches!(checked, Settling::Checked), "{checked:?}");
 }

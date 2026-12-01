@@ -289,7 +289,9 @@ first:
   resumes or the start replaces.
 
 What a launch refuses comes before what it asks, so no picker asks for what
-would be refused. The mode comes before the choices it decides, such as a new
+would be refused. The CLI's own pickers, such as the copy's, come before the
+dialogue, so a first round checks only what the arguments refuse, the kind of
+space of the mode they name included. The mode comes before the choices it decides, such as a new
 workspace's source.
 
 The caller says what it answers: nothing without a terminal, prompts on a

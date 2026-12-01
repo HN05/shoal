@@ -329,24 +329,12 @@ fn settled_source(launch: &Launch, creates: bool) -> Result<Source> {
     Ok(Source::Settled)
 }
 
-/// The agent a start runs: the one it names, else the default, else one
-/// the caller picks among the `installed` ones. Without any, the start is
-/// refused, naming `--agent`.
-pub(super) fn agent(
-    named: Option<Agent>,
-    default: Option<Agent>,
-    picks: bool,
-    installed: impl FnOnce() -> Vec<Agent>,
-) -> Result<Step<Agent>> {
-    if let Some(agent) = named.or(default) {
-        return Ok(Step::Settled(agent));
-    }
-    let options = match picks {
-        true => installed(),
-        false => Vec::new(),
-    };
-    anyhow::ensure!(!options.is_empty(), crate::agents::NO_AGENT);
-    Ok(Step::Open(OpenChoice::Agent { options }))
+/// The agent picked among the `installed` ones, for a start that names
+/// none and that no default names one for. Without any, which a caller that
+/// does not pick reads none of, the start is refused, naming `--agent`.
+pub(super) fn agent_choice(installed: Vec<Agent>) -> Result<OpenChoice> {
+    anyhow::ensure!(!installed.is_empty(), crate::agents::NO_AGENT);
+    Ok(OpenChoice::Agent { options: installed })
 }
 
 #[cfg(test)]

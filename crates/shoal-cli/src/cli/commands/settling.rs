@@ -39,19 +39,36 @@ pub(in crate::cli::commands) async fn settle(
     let mut dialogue = Dialogue {
         answers,
         starts,
-        new_branch: false,
+        ..Dialogue::default()
     };
     loop {
         let round = crate::client::launches::settle(&ctx.paths, launch.clone(), dialogue.clone());
         let open = match round.await? {
             Settling::Settled(settled) => return Ok(Outcome::Settled(settled)),
             Settling::Open(open) => open,
+            Settling::Checked => bail!("the daemon checked the start instead of settling it"),
         };
         match answer(ctx, open).await? {
             Answered::Answer(answer) => answer.apply(launch, &mut dialogue),
             Answered::Resume(workspace) => return Ok(Outcome::Resume(workspace)),
         }
     }
+}
+
+/// Refuse what the arguments of `launch` refuse, before this process's own
+/// pickers, such as the copy's, fill the rest of it.
+pub(in crate::cli::commands) async fn check_arguments(
+    ctx: &Context,
+    launch: Launch,
+    starts: Starts,
+) -> Result<()> {
+    let dialogue = Dialogue {
+        starts,
+        arguments_only: true,
+        ..Dialogue::default()
+    };
+    crate::client::launches::settle(&ctx.paths, launch, dialogue).await?;
+    Ok(())
 }
 
 /// The answer to an open choice, or the stopped agent resumed instead.

@@ -390,3 +390,10 @@ fn a_branch_must_be_a_literal_git_branch_name() {
         "{error}"
     );
 }
+
+#[test]
+fn the_setup_mode_starts_only_with_its_own_commands() {
+    let setup = launch(Some("app"), |launch| launch.mode = Some(ModeName::SETUP));
+    let error = ensure_arguments_fit(&setup).unwrap_err();
+    assert!(error.to_string().contains("shoal config setup"), "{error}");
+}

@@ -26,9 +26,11 @@ pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
     args: StartArgs,
 ) -> Result<i32> {
     arguments::ensure_nothing_dropped(&args)?;
-    // What the arguments alone refuse fails before this process's own
-    // pickers open; the daemon checks it again as it settles the start.
-    crate::launches::ensure_arguments_fit(&args.launch())?;
+    let given = Launch {
+        directory: crate::cli::ui::current_directory()?,
+        ..args.launch()
+    };
+    settling::check_arguments(ctx, given, Settles::Agent).await?;
     let launch = located::launch(ctx, &args).await?;
     settle(ctx, launch, &StartOptions::of(&args)).await
 }

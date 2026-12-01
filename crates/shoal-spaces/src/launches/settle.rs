@@ -42,9 +42,9 @@ struct Round<'a> {
     asks: Asks,
     /// Who settles a repository the start needs and found none of.
     pickable: Pickable,
-    /// The launch names another joined machine, which checks and picks
-    /// its own agent.
-    names_machine: bool,
+    /// The start goes to another joined machine, as it names or its
+    /// blockers do, which checks and picks its own agent.
+    elsewhere: bool,
     repositories: Vec<Repository>,
     caller: &'a Caller,
 }
@@ -59,7 +59,10 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Settling> {
         settled!(decide::arguments(&mut launch, dialogue)?);
-        let names_machine = launch.machine.is_some();
+        if dialogue.arguments_only {
+            self.check_named_mode(daemon, &mut launch, caller).await?;
+            return Ok(Settling::Checked);
+        }
         let elsewhere = self.place_settling(daemon, &mut launch, caller).await?;
         let asks = Asks::of(dialogue, caller.space_id.is_root());
         let found = self.settling_repository(daemon, &launch, caller).await?;
@@ -69,13 +72,34 @@ impl Spaces {
             dialogue,
             asks,
             pickable: decide::pickable(elsewhere || unregistered, asks),
-            names_machine,
+            elsewhere,
             repositories: daemon.repositories().all().await?,
             caller,
         };
         match dialogue.starts {
             Starts::Agent => self.settle_agent_start(daemon, launch, found, &round).await,
             Starts::Workspace => self.settle_created(daemon, launch, found, &round).await,
+        }
+    }
+
+    /// Refuses what the kind of space of the mode the launch names cannot
+    /// take, among the modes of the machine it goes to. A mode none of them
+    /// defines is left to the rounds that follow, which may first register
+    /// the repository that defines it.
+    async fn check_named_mode(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        let Some(mode) = launch.mode.clone() else {
+            return Ok(());
+        };
+        self.route_to_blockers(daemon, launch, caller).await?;
+        let modes = self.launch_modes(daemon, launch, caller).await?;
+        match decide::configured(launch, &mode, &modes) {
+            Ok(_) => decide::ensure_fits(launch, &mode, &modes),
+            Err(_) => Ok(()),
         }
     }
 
@@ -195,7 +219,7 @@ impl Spaces {
     }
 
     /// The issue, PR or CI run the launch asks for without naming it, which
-    /// what its named mode and agent refuse comes before. Only a caller that
+    /// what its named mode, and a start's agent, refuse comes before. Only a caller that
     /// picks gets it, in the repository the launch has or it picks first.
     async fn open_item(
         &self,
@@ -212,8 +236,10 @@ impl Spaces {
         let options = round.repositories.clone();
         let needs = fit::requires_repository(launch)?;
         let found = settled!(decide::repository(found, needs, round.pickable, options)?);
-        self.check_agent(daemon, launch, found.as_ref(), round)
-            .await?;
+        if round.dialogue.starts == Starts::Agent {
+            self.check_agent(daemon, launch, found.as_ref(), round)
+                .await?;
+        }
         let repository = found.ok_or_else(|| picked.without_repository())?;
         let open = self
             .item_options(daemon, launch, picked, &repository, modes, round.caller)
@@ -292,7 +318,7 @@ impl Spaces {
         found: Option<&RepositoryId>,
         round: &Round<'_>,
     ) -> Result<()> {
-        if round.names_machine {
+        if round.elsewhere {
             return Ok(());
         }
         let target = self.agent_target(daemon, launch, found, round).await?;
@@ -400,8 +426,9 @@ impl Spaces {
         })
     }
 
-    /// The agent the start runs, under the settings of `target`; another
-    /// machine settles its own.
+    /// The agent the start runs: the one it names, else the default under
+    /// the settings of `target`, else one the caller picks. Another machine
+    /// settles its own.
     async fn settled_agent(
         &self,
         daemon: &dyn Daemon,
@@ -409,20 +436,21 @@ impl Spaces {
         target: &ConfigTarget,
         round: &Round<'_>,
     ) -> Result<Step<Option<crate::agent::Agent>>> {
-        if round.names_machine {
+        if round.elsewhere {
             return Ok(Step::Settled(launch.agent.clone()));
         }
         let settings = (daemon.settings())
             .target_settings_with_templates(target.clone())
             .await?;
-        let installed = || reads::installed_agents(&settings, launch);
         let default = settings.agent.default.clone();
-        Ok(
-            match decide::agent(launch.agent.clone(), default, round.asks.picks, installed)? {
-                Step::Settled(agent) => Step::Settled(Some(agent)),
-                Step::Open(open) => Step::Open(open),
-            },
-        )
+        if let Some(agent) = launch.agent.clone().or(default) {
+            return Ok(Step::Settled(Some(agent)));
+        }
+        let installed = match round.asks.picks {
+            true => reads::installed_agents(&settings, launch),
+            false => Vec::new(),
+        };
+        Ok(Step::Open(decide::agent_choice(installed)?))
     }
 }
 
