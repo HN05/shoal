@@ -459,6 +459,11 @@ waits until all but one have merged and their workspaces are gone.
 `--base` and an existing `--branch` keep their own starting point. `--now` and
 `--focus` cannot wait for blockers.
 
+On a machine joined to a hub, a start held on spaces of another machine
+starts on that machine, as `--machine` would send it. A start that cannot go
+there, or whose blocking spaces run on several machines, is refused, naming
+the machine each runs on.
+
 ## List the queue
 
 `shoal queue` lists the entries of every repository, or of one with `--repo`.

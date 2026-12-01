@@ -217,13 +217,29 @@ fn running_on_server(machines: &Machines, name: &str) {
     });
 }
 
-fn created_on_server(machines: &Machines, name: &str) {
+/// The ID of the space `name` once the hub lists it on the server.
+fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {
         let listed = machines.hub.ok(&["list"]);
         (listed.as_array().unwrap().iter())
             .find(|space| space["name"] == name && space["machine"] == machines.server_id.as_str())
-            .map(|_| ())
-    });
+            .and_then(|space| Some(space["id"].as_str()?.to_owned()))
+    })
+}
+
+#[test]
+fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
+    let machines = machines("machine.max_heavy_agents = 2\n");
+    placed(&machines, &["--branch", "child"]);
+    let child = created_on_server(&machines, "child");
+    placed(&machines, &["--branch", "later", "--add-blocker", &child]);
+    let later = created_on_server(&machines, "later");
+    let queue = queued_entries(machines.server.ok(&["queue"]));
+    let entry = (queue.as_array().unwrap().iter())
+        .find(|entry| entry["space_id"] == later.as_str())
+        .unwrap_or_else(|| panic!("{queue}"));
+    let blockers = entry["blockers"].as_array().unwrap();
+    assert!(blockers.iter().any(|blocker| blocker == "child"), "{entry}");
 }
 
 #[test]

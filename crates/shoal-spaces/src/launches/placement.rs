@@ -3,7 +3,10 @@
 //! here, an existing workspace, one it would reopen, a copy, a fork, a
 //! worktree path, a repository setup, blockers, or a repository this machine
 //! has not registered or that has no origin, since placement never clones
-//! one), and when the hub cannot be asked. See `docs/design/hub.md`.
+//! one), and when the hub cannot be asked. A launch that waits for spaces of
+//! another machine goes there instead. See `docs/design/hub.md`.
+mod blocking;
+
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -66,6 +69,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<Placed> {
         let unplaced = launch.clone();
+        self.follow_blockers(daemon, launch, caller).await?;
         let decision = self.place_launch(daemon, launch, caller).await?;
         let placed_elsewhere = unplaced.machine.is_none() && launch.machine.is_some();
         if placed_elsewhere && !self.reaches_named_machine(daemon, launch).await? {

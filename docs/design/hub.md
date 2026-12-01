@@ -766,6 +766,12 @@ launch records apart from whether its agent runs in the caller:
 Those starts stay, and so does one whose agent a space's process runs, since
 `shoal attach` refuses that process.
 
+A machine's queue waits only for that machine's own spaces. So a start held
+on spaces of another machine goes there without asking the policy, as
+[Blockers](../reference/queue.md#blockers) says, and stacks there on a done
+blocker's branch as on one machine. Only spaces in the caller's scope count,
+so neither the start nor its refusal reveals where any other space runs.
+
 Placement is a policy in `shoal-schedule`, beside the queue's scheduler, under
 the same rule. It reads only a snapshot of the start and of each connected
 machine, never the hub's or a daemon's state. It ranks the machines with a
