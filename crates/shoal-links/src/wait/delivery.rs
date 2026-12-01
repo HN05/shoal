@@ -20,6 +20,7 @@ use super::{
     wake_log::WakeWaitLog,
 };
 use crate::{Links, daemon::Daemon};
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 
 impl Links {
     /// The next messages or activity of the items `selection` names of the
@@ -161,13 +162,7 @@ impl Links {
             .undelivered_leftovers(&id, RESPONSE_LIMIT.saturating_sub(messages_size))?;
         let reserved = messages_size + serde_json::to_vec(&leftovers)?.len();
         let children = self.delegated_spaces(daemon, &id).await?;
-        let updates = match (self.claims.try_space_items(receiving(&id, &children))).await? {
-            Some(_gate) => {
-                self.gated_agent_updates(&space, &children, None, reserved)
-                    .await?
-            }
-            None => Vec::new(),
-        };
+        let updates = (self.unclaimed_agent_updates(&space, &children, reserved)).await?;
         if !delivery.is_current() {
             return Ok(Updates::superseded());
         }
@@ -182,19 +177,37 @@ impl Links {
     }
 
     /// Whether updates a hook would deliver are queued for the agent of
-    /// `space`. None count while cleanup or an item change holds the PR
-    /// gates of the spaces whose activity it receives, rather than waiting
-    /// for them for minutes.
+    /// `space`. None count while cleanup or an item change claims the items
+    /// of the spaces whose activity it receives, rather than waiting for
+    /// them for minutes.
     pub async fn updates_deliverable(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
         let children = self.delegated_spaces(daemon, &space.id).await?;
-        let Some(_claim) = (self.claims.try_space_items(receiving(&space.id, &children))).await?
-        else {
-            return Ok(false);
-        };
-        Ok(!self
-            .gated_agent_updates(space, &children, None, 0)
-            .await?
-            .is_empty())
+        let updates = self.unclaimed_agent_updates(space, &children, 0).await?;
+        Ok(!updates.is_empty())
+    }
+
+    /// [`Self::gated_agent_updates`], or none while a claim holds the items
+    /// of the space or its `children`. It reads without claiming them, so a
+    /// hook's delivery and a check for one, which only read, write nothing,
+    /// and so wake nothing that waits for the store to change. A claim
+    /// that comes and goes between its two checks goes unseen: what it
+    /// changed lands in transactions of its own, each of which a read sees
+    /// whole or not at all.
+    async fn unclaimed_agent_updates(
+        &self,
+        space: &Space,
+        children: &[SpaceRef],
+        reserved: usize,
+    ) -> Result<Vec<Update>> {
+        let receives = Wanted::exclusive(ClaimKind::SpaceItems, receiving(&space.id, children));
+        if self.claims.conflicts(&receives).await? {
+            return Ok(Vec::new());
+        }
+        let updates = (self.gated_agent_updates(space, children, None, reserved)).await?;
+        match self.claims.conflicts(&receives).await? {
+            true => Ok(Vec::new()),
+            false => Ok(updates),
+        }
     }
 
     /// Whether updates are queued for the agent of `space`, read without
@@ -208,8 +221,9 @@ impl Links {
     /// The updates queued for the agent of `space` that fit one response
     /// beside `reserved` bytes of its other content: those on its own
     /// cursor for its items of `kind`, or every kind and its branch, then
-    /// those of the spaces below it it works on. The caller holds the PR
-    /// gates of the space and its `children`.
+    /// those of the spaces below it it works on. The caller holds the item
+    /// claims of the space and its `children`, or reads them unclaimed on
+    /// either side.
     async fn gated_agent_updates(
         &self,
         space: &Space,

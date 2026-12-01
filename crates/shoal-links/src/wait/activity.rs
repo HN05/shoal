@@ -217,8 +217,8 @@ fn checked_branch(db: &Write<'_>, id: &SpaceId) -> Result<Option<String>> {
 /// Record `change`, which the space `id` made, on its cursor and on those of
 /// the spaces below it whose activity its agent receives and that follow the
 /// item, so none of its deliveries reports the change back. A space below
-/// with an agent of its own still hears about it. The caller holds the PR
-/// gates of these spaces from before the change.
+/// with an agent of its own still hears about it. The caller holds the item
+/// claims of these spaces from before the change.
 pub(crate) fn record_received_change(
     records: &dyn Records,
     db: &Write<'_>,

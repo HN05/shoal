@@ -267,6 +267,15 @@ impl Claims {
         claim.ok_or_else(|| ResourcesBusy.into())
     }
 
+    /// Whether a claim that conflicts with `wanted` holds any of its
+    /// subjects, read without taking one.
+    pub async fn conflicts(&self, wanted: &Wanted) -> Result<bool> {
+        let wanted = wanted.clone();
+        (self.store)
+            .read(move |db| records::conflicts(db, &wanted))
+            .await
+    }
+
     /// Whether a claim of `kind` holds `subject`.
     pub async fn is_claimed(&self, kind: ClaimKind, subject: &str) -> Result<bool> {
         let subject = subject.to_owned();

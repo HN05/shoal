@@ -101,8 +101,8 @@ impl Links {
     }
 
     /// Start the watches `start` selects of the space `id` from `read`, and
-    /// note the read they started from, for a caller holding the space's PR
-    /// gate.
+    /// note the read they started from, for a caller holding the space's item
+    /// claim.
     pub async fn record_watch_start(
         &self,
         daemon: &dyn Daemon,
