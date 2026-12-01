@@ -401,3 +401,21 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
 /// The mode the workspaces here record.
 static WORKER: crate::config::modes::ModeName = crate::config::modes::ModeName::DEFAULT;
 static CHAT: crate::config::modes::ModeName = crate::config::modes::ModeName::CHAT;
+
+#[tokio::test]
+async fn the_user_holds_every_permission_through_space_0_s_mode() {
+    let fixture = Fixture::in_no_hub(|_| {}).await;
+    let repo = fixture.repository("repo").await;
+    fixture.set_local_config(&repo, "[permissions]\nmerge = 'propose'\npush = 'deny'\n");
+    let held = fixture
+        .coordination
+        .caller_permissions(&*fixture, Caller::user(), Some(&repo))
+        .await
+        .unwrap();
+    assert_eq!(held.merge.value, Opening::Direct);
+    assert_eq!(held.push.value, Pushes::Direct);
+    assert_eq!(
+        held.issue_other_repositories.value,
+        OtherRepositories::Direct
+    );
+}

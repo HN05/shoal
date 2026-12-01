@@ -45,9 +45,8 @@ impl Coordination {
         if let Some(vouched) = &caller.vouched {
             return self.vouched_permissions(daemon, vouched, repository).await;
         }
-        let space = daemon.spaces().space_by_id(&caller.space_id).await?;
-        let agent = recorded_agent(&space);
-        (self.permissions_below_parent(daemon, config, &space, agent, repository)).await
+        self.space_permissions_from(daemon, config, &caller.space_id, repository)
+            .await
     }
 
     /// The effective permissions of the space `id`, one of this machine's,
@@ -60,10 +59,25 @@ impl Coordination {
         id: &SpaceId,
         repository: Option<&RepositoryId>,
     ) -> Result<Permissions> {
+        self.space_permissions_from(daemon, &self.config.current(), id, repository)
+            .await
+    }
+
+    /// [`Self::space_permissions`] over a global snapshot. Space 0 holds
+    /// its `root` mode's, which neither config nor a space above changes.
+    async fn space_permissions_from(
+        &self,
+        daemon: &dyn Daemon,
+        config: &Config,
+        id: &SpaceId,
+        repository: Option<&RepositoryId>,
+    ) -> Result<Permissions> {
+        if id.is_root() {
+            return Ok(Permissions::of_mode(PermissionsConfig::ROOT));
+        }
         let space = daemon.spaces().space_by_id(id).await?;
         let agent = recorded_agent(&space);
-        (self.permissions_below_parent(daemon, &self.config.current(), &space, agent, repository))
-            .await
+        (self.permissions_below_parent(daemon, config, &space, agent, repository)).await
     }
 
     /// The permissions of a space another machine vouches for, for an
