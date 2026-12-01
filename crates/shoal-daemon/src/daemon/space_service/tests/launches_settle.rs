@@ -592,3 +592,29 @@ async fn a_settled_start_is_placed_by_its_callers_terminal() {
     );
     assert!(here.here && here.needs_this_machine, "{here:?}");
 }
+
+/// A scoped caller forks only a session its scope reaches, whatever space
+/// it copies.
+#[tokio::test]
+async fn a_scoped_fork_of_a_space_outside_its_scope_is_refused() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let create = |name: &str| {
+        manager.create_workspace(&repo.id, name.into(), Some("main".into()), None, None)
+    };
+    let own = create("own").await.unwrap();
+    let other = create("other").await.unwrap();
+    let launch = Launch {
+        copy: Some(SpaceChoice::Space(SpaceSelector::id(&own.id))),
+        fork_from: Some(SpaceChoice::Space(SpaceSelector::id(&other.id))),
+        directory: Some(temp.path().to_owned()),
+        ..Launch::default()
+    };
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&own.id));
+    let refused = (manager.spaces)
+        .settle_launch(&*manager, launch, &Dialogue::default(), &caller)
+        .await
+        .unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("outside this space's scope"), "{refused}");
+}

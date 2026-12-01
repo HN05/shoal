@@ -26,6 +26,7 @@ use shoal_spaces::daemon::CallerAgent;
 use crate::daemon::{Manager, alerts::AlertKind, scope::Caller};
 use shoal_agents::messages::Delivery;
 use shoal_daemon_base::blockers::Readiness;
+use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};
 
 impl shoal_spaces::daemon::Agents for Manager {
@@ -45,10 +46,17 @@ impl shoal_spaces::daemon::Agents for Manager {
         space: &'a SpaceSelector,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<shoal_protocol::model::AgentSession>> {
-        Box::pin(
-            self.agents
-                .agent_session(self, space, caller.execution_id()),
-        )
+        Box::pin(async move {
+            // As an `AgentSession` request is: a scoped caller forks only a
+            // space its scope reaches.
+            let mut space = space.clone();
+            if !caller.reaches_every_space() {
+                crate::daemon::scope::confine_target(self, caller, &mut space, true).await?;
+            }
+            (self.agents)
+                .agent_session(self, &space, caller.execution_id())
+                .await
+        })
     }
 
     fn chat_environment<'a>(
