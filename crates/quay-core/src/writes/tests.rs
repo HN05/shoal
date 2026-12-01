@@ -112,17 +112,18 @@ fn a_message_is_confirmed_once_the_daemon_accepts_it() {
 }
 
 #[test]
-fn a_rename_is_confirmed_by_the_new_name() {
+fn a_rename_is_confirmed_once_the_daemon_accepts_it() {
     let record = workspace("w1", 1, "fix", 0);
     let mut writes = Writes::default();
     let records = vec![space(record.clone())];
     let id = writes.issue(rename("w1", "Better"), &replica(records.clone()), at(10));
     let shown = |writes: &Writes| writes.name_of(&"w1".into()).map(ToString::to_string);
     assert_eq!(shown(&writes).as_deref(), Some("Better"));
-    accept(&mut writes, id, records.clone());
-    assert_eq!(pending_after(&mut writes, records), 1);
-    let renamed = vec![space(named(record, "Better"))];
-    assert_eq!(pending_after(&mut writes, renamed), 0);
+    // Another client renamed it again before any update showed this name.
+    let renamed_again = vec![space(named(record, "Other"))];
+    assert_eq!(pending_after(&mut writes, renamed_again.clone()), 1);
+    accept(&mut writes, id, renamed_again);
+    assert_eq!(shown(&writes), None);
 }
 
 #[test]

@@ -142,9 +142,9 @@ impl Pending {
             // Its alert lasts only until the agent reads it, which can come
             // before any subscription reports it.
             Write::Message { .. } => true,
-            Write::Rename { space, name } => replica
-                .space(space)
-                .is_some_and(|record| record.space.name == *name),
+            // Another client can rename the space again before any update
+            // shows this name, which the daemon applied once it accepted it.
+            Write::Rename { .. } => true,
             Write::Start(_) => {
                 (accepted.created.as_ref()).is_some_and(|created| replica.space(created).is_some())
             }
