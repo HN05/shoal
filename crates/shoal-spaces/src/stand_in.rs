@@ -211,6 +211,8 @@ impl StandIn {
         let gates = Arc::new(Gates::default());
         let notifications = Arc::new(Notifications::new(store.clone()));
         let signals = Arc::new(Signals::default());
+        let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals.clone());
+        let claims = Arc::new(claims);
         let removing = Removing::default();
         let agents = Arc::new(RunningAgents::default());
         let closed_places = Arc::default();
@@ -245,6 +247,7 @@ impl StandIn {
         let spaces = Arc::new(Spaces::new(
             store.clone(),
             gates.clone(),
+            claims,
             config.clone(),
             notifications,
             signals,

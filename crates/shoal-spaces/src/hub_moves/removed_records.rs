@@ -1,12 +1,12 @@
 //! Moving a removed space's record to another joined machine, as a move's
 //! package goes. This machine forgets each record that machine claimed. A
 //! record whose claim the destination could not report is settled at the
-//! hub, and one it did not claim stays here. Each record's gate keeps its
-//! restore here from running while it moves.
+//! hub, and one it did not claim stays here. A claim on each record keeps
+//! its restore here from running while it moves.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
-use shoal_daemon_base::gates;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::{model::RemovedSpace, space_names::SpaceSelector};
 
@@ -32,7 +32,7 @@ impl Spaces {
         ticket: &MoveTicket,
     ) -> Result<RemovedDelivery> {
         let id = removed_id(selector)?;
-        let _record = self.gates.lock_removal_record(&id).await;
+        let _record = self.claim_removal_records([&id]).await?;
         let mut exported = self
             .export_removed_moving(daemon, selector, carrying)
             .await?;
@@ -61,10 +61,7 @@ impl Spaces {
         ticket: &MoveTicket,
     ) -> Result<MoveSettled> {
         let id = removed_id(selector)?;
-        let mut held = vec![self.gates.lock_removal_record(&id).await];
-        for record in carried {
-            held.push(self.gates.lock_removal_record(record).await);
-        }
+        let _held = (self.claim_removal_records(std::iter::once(&id).chain(carried))).await?;
         // Nothing to settle is left of a record that went meanwhile.
         if let Err(gone) = self.removed_space(selector).await {
             return Err(Refusal::new(Reason::NotFound, format!("{gone:#}")).into());
@@ -85,16 +82,26 @@ impl Spaces {
     }
 
     /// Only those still here. None is restored while they move.
-    async fn lock_carried_records(&self, manifest: &Manifest) -> Result<Vec<gates::Gate>> {
-        let mut gates = Vec::new();
+    async fn lock_carried_records(&self, manifest: &Manifest) -> Result<Claim> {
+        let ids = carried_records(manifest).map(|record| &record.space_id);
+        let claim = self.claim_removal_records(ids).await?;
         for record in carried_records(manifest) {
             let id = &record.space_id;
-            gates.push(self.gates.lock_removal_record(id).await);
             (self.removed_space(&SpaceSelector::id(id)).await).with_context(|| {
                 format!("{} was restored meanwhile, so nothing moved", record.name)
             })?;
         }
-        Ok(gates)
+        Ok(claim)
+    }
+
+    /// Claim the removal records of `ids`, once no restore or move here
+    /// claims any of them.
+    pub(crate) async fn claim_removal_records(
+        &self,
+        ids: impl IntoIterator<Item = &SpaceId>,
+    ) -> Result<Claim> {
+        let wanted = Wanted::exclusive(ClaimKind::RemovalRecord, ids);
+        self.claims.take(wanted).await
     }
 
     /// Runs once this machine forgot the records that machine claimed. Warns

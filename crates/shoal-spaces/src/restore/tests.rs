@@ -882,6 +882,45 @@ async fn restore_refuses_a_record_while_its_move_to_another_machine_runs() {
 }
 
 #[tokio::test]
+async fn restore_waits_while_a_move_to_another_machine_claims_the_record() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let checkout = repository(root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let removal = UnsavedWork::All;
+    let inspection = InspectionPolicy::IncludeDirectoryProcesses;
+    (manager
+        .spaces
+        .remove_selected(&*manager, &selector, removal, inspection))
+    .await
+    .unwrap();
+    let moving = (manager.spaces)
+        .claim_removal_records([&workspace.id])
+        .await
+        .unwrap();
+
+    let restore = manager.spaces.restore_space(&*manager, &selector, None);
+    tokio::pin!(restore);
+    tokio::select! {
+        restored = &mut restore => panic!("restored a record a move claims: {restored:?}"),
+        _ = manager.spaces.claims.refused.notified() => {}
+    }
+    assert!(record(&manager, workspace.id.as_str()).await.is_some());
+    moving.release().await.unwrap();
+
+    restore.await.unwrap();
+    assert!(record(&manager, workspace.id.as_str()).await.is_none());
+}
+
+#[tokio::test]
 async fn an_agent_takes_a_space_over_only_as_its_admin_permission_allows() {
     use crate::approvals::{Target, Undecided};
     use crate::config::permissions::PermissionKey;

@@ -1,5 +1,6 @@
 //! The spaces subsystem of the daemon: workspaces, chats and the tree they
 //! form. See `docs/design/spaces.md`.
+use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
@@ -71,6 +72,7 @@ mod stand_in;
 pub struct Spaces {
     pub store: Store,
     pub gates: Arc<Gates>,
+    pub claims: Arc<Claims>,
     pub config: Arc<ConfigState>,
     pub notifications: Arc<Notifications>,
     pub signals: Arc<Signals>,
@@ -107,6 +109,7 @@ impl Spaces {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         signals: Arc<Signals>,
@@ -120,6 +123,7 @@ impl Spaces {
         Self {
             store,
             gates,
+            claims,
             config,
             notifications,
             signals,

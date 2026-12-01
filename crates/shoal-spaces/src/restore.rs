@@ -88,7 +88,7 @@ impl Spaces {
     ) -> Result<RestoredSpace> {
         // Held until the record goes, so its move to another machine waits.
         let _record = match selector.given_id() {
-            Some(id) => Some(self.gates.lock_removal_record(id).await),
+            Some(id) => Some(self.claim_removal_records([id]).await?),
             None => None,
         };
         let removed = self.claim_removed_space(selector).await?;

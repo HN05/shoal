@@ -123,6 +123,10 @@ pub struct Claims {
     store: Store,
     signals: Arc<Signals>,
     run: DaemonRun,
+    /// Signalled when a take finds a conflicting claim, so a test releases
+    /// one only once a caller saw it held.
+    #[cfg(any(test, feature = "test-support"))]
+    pub refused: tokio::sync::Notify,
 }
 
 impl Claims {
@@ -131,6 +135,8 @@ impl Claims {
             store,
             signals,
             run: DaemonRun::new(),
+            #[cfg(any(test, feature = "test-support"))]
+            refused: tokio::sync::Notify::new(),
         }
     }
 
@@ -159,6 +165,10 @@ impl Claims {
         let taken = (self.store)
             .write(move |tx| records::take(tx, &run, &wanted))
             .await?;
+        #[cfg(any(test, feature = "test-support"))]
+        if taken.is_none() {
+            self.refused.notify_one();
+        }
         Ok(taken.map(|id| self.held(id)))
     }
 

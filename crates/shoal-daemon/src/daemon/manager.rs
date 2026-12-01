@@ -130,6 +130,7 @@ impl Manager {
         let spaces = shoal_spaces::Spaces::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             notifications.clone(),
             signals.clone(),

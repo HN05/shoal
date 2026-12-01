@@ -71,7 +71,7 @@ async fn a_release_wakes_the_wait_for_the_claim() {
 
     tokio::select! {
         _ = &mut waiting => panic!("took a claim another holds"),
-        _ = tokio::task::yield_now() => {}
+        _ = claims.refused.notified() => {}
     }
     held.release().await.unwrap();
 

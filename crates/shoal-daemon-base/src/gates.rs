@@ -37,7 +37,6 @@ pub struct Gates {
     announcements: Mutex<()>,
     git: Keyed<Mutex<()>>,
     creations: Keyed<Mutex<()>>,
-    removal_records: Keyed<Mutex<()>>,
     fetches: Keyed<Mutex<()>>,
     message_files: Keyed<Mutex<()>>,
     forge_hosts: Keyed<Mutex<()>>,
@@ -312,14 +311,6 @@ impl Gates {
     pub async fn lock_creation(&self, id: &SpaceId) -> Gate {
         let gate = self.creations.gate(id.as_str());
         held::wait("creation", gate.lock_owned()).await
-    }
-
-    /// Serialize reopening the removal record of the space `id` here
-    /// against moving it to another machine, so one never runs while the
-    /// other takes the record.
-    pub async fn lock_removal_record(&self, id: &SpaceId) -> Gate {
-        let gate = self.removal_records.gate(id.as_str());
-        held::wait("removal_record", gate.lock_owned()).await
     }
 
     /// Wait until the creation of the workspace `id`, recorded in
