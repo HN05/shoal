@@ -24,7 +24,7 @@ use crate::{
         Agents, AlertRecords, ApprovalRecords, Branches, Daemon, Followers, Gate, Host,
         ImportedSessions, Imports, JobRecords, LeaseRecords, Links, OutsideChats, Queue,
         QueueRecords, Records, Removals, Reviews, Runner, SpaceFiles, SpaceRecords, Spaces,
-        Worktrees,
+        TriggerRecords, Worktrees,
     },
 };
 
@@ -48,6 +48,7 @@ mod runner;
 mod space_files;
 mod space_records;
 mod spaces;
+mod trigger_records;
 mod worktrees;
 
 pub(crate) use queue::SeedBuilds;
@@ -279,6 +280,7 @@ pub(crate) struct Supplied {
     pub(crate) queue_records: Box<dyn QueueRecords>,
     pub(crate) approval_records: Box<dyn ApprovalRecords>,
     pub(crate) job_records: Box<dyn JobRecords>,
+    pub(crate) trigger_records: Box<dyn TriggerRecords>,
     pub(crate) alert_records: Box<dyn AlertRecords>,
 }
 
@@ -309,6 +311,7 @@ impl Supplied {
             queue_records: Box::new(Absent),
             approval_records: Box::new(Absent),
             job_records: Box::new(Absent),
+            trigger_records: Box::new(Absent),
             alert_records: Box::new(Absent),
         }
     }
@@ -336,6 +339,7 @@ pub(crate) fn unused(daemon: &mut Supplied) {
     daemon.queue_records = Box::new(queue_records::Empty);
     daemon.approval_records = Box::new(approval_records::NoRequests);
     daemon.job_records = Box::new(job_records::NoReruns);
+    daemon.trigger_records = Box::new(trigger_records::NoTriggers);
     daemon.alert_records = Box::new(alert_records::NoAttachments);
 }
 
@@ -433,6 +437,10 @@ impl Records for Supplied {
 
     fn jobs(&self) -> &dyn JobRecords {
         &*self.job_records
+    }
+
+    fn triggers(&self) -> &dyn TriggerRecords {
+        &*self.trigger_records
     }
 
     fn alerts(&self) -> &dyn AlertRecords {

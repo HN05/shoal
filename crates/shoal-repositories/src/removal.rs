@@ -356,6 +356,7 @@ impl Repositories {
                 );
                 records.leases().forget_repository_pools(tx, &id)?;
                 records.spaces().forget_removed_spaces(tx, &id)?;
+                records.triggers().forget_repository_triggers(tx, &id)?;
                 ensure!(
                     delete_registration(tx, &id)?,
                     "repository registration disappeared during removal"

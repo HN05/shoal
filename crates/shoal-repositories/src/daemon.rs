@@ -282,6 +282,7 @@ pub trait Records: Send + Sync {
     fn queue(&self) -> &dyn QueueRecords;
     fn approvals(&self) -> &dyn ApprovalRecords;
     fn jobs(&self) -> &dyn JobRecords;
+    fn triggers(&self) -> &dyn TriggerRecords;
     fn alerts(&self) -> &dyn AlertRecords;
 }
 
@@ -390,6 +391,14 @@ pub trait ApprovalRecords: Send + Sync {
 pub trait JobRecords: Send + Sync {
     /// Whether a job of the repository `id` waits to rerun.
     fn reruns_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
+}
+
+/// The triggers' records.
+#[interface]
+pub trait TriggerRecords: Send + Sync {
+    /// Forget the runtime state of the triggers of the repository `id`,
+    /// which goes.
+    fn forget_repository_triggers(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
 }
 
 /// The alerts' records.

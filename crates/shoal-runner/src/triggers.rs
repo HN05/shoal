@@ -16,6 +16,7 @@ mod unowned;
 mod webhooks;
 
 pub use configured::Configured;
+pub use state::forget_repository;
 pub use timer::run;
 pub use webhooks::run as serve_webhooks;
 

@@ -1775,10 +1775,3 @@ WHEN OLD.execution_id IS NOT NULL BEGIN
     DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
         AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
 END;
-
-CREATE TRIGGER repository_triggers_removed AFTER DELETE ON repositories BEGIN
-    DELETE FROM trigger_states WHERE scope=OLD.id;
-    DELETE FROM trigger_runs WHERE scope=OLD.id;
-    DELETE FROM trigger_keys WHERE scope=OLD.id;
-    DELETE FROM trigger_issues WHERE scope=OLD.id;
-END;

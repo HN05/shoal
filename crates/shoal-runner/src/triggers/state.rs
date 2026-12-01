@@ -1,7 +1,7 @@
 //! Each trigger's runtime state in the store.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::triggers::{RunOutcome, TriggerRun};
 use shoal_store::Write;
@@ -312,6 +312,16 @@ pub fn keep_key(
             ON CONFLICT(scope,name,key) DO UPDATE SET expires_at=excluded.expires_at",
         params![scope, name, key, expires_at],
     )?;
+    Ok(())
+}
+
+/// Forget the runtime state of the triggers of the repository `id`, which
+/// goes.
+pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
+    db.execute("DELETE FROM trigger_states WHERE scope=?1", [id])?;
+    db.execute("DELETE FROM trigger_runs WHERE scope=?1", [id])?;
+    db.execute("DELETE FROM trigger_keys WHERE scope=?1", [id])?;
+    db.execute("DELETE FROM trigger_issues WHERE scope=?1", [id])?;
     Ok(())
 }
 

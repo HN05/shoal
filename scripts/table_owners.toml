@@ -188,7 +188,6 @@ shoal-store = [
 # The triggers that write a table another crate owns.
 triggers = [
     "hub_package_states_removed",
-    "repository_triggers_removed",
     "space_engagement_removed",
     "space_oom_kills_removed",
     "space_removed",

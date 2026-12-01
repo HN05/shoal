@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_repositories::daemon::{
     AlertRecords, ApprovalRecords, JobRecords, LeaseRecords, QueueRecords, Records, SpaceRecords,
+    TriggerRecords,
 };
 
 use crate::{
@@ -39,6 +40,10 @@ impl Records for RepositoryRecords {
     }
 
     fn jobs(&self) -> &dyn JobRecords {
+        self
+    }
+
+    fn triggers(&self) -> &dyn TriggerRecords {
         self
     }
 
@@ -170,6 +175,12 @@ impl JobRecords for RepositoryRecords {
             "SELECT 1 FROM ci_job_reruns WHERE repository_id=?1",
             [id],
         )
+    }
+}
+
+impl TriggerRecords for RepositoryRecords {
+    fn forget_repository_triggers(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+        shoal_runner::triggers::forget_repository(tx, id)
     }
 }
 
