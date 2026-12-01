@@ -48,6 +48,9 @@ shoal_states::states! {
         /// Firing triggers and the triggers' passes, so a trigger never
         /// fires twice for one time, under one subject.
         TriggerFiring => "trigger_firing",
+        /// Rerunning the CI jobs Shoal ended and handing those cut off to
+        /// the hub, so no job reruns twice, under one subject.
+        JobReruns => "job_reruns",
     }
 }
 

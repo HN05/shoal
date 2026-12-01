@@ -121,8 +121,6 @@ pub struct Runners {
     taken: Mutex<HashSet<QueueEntryId>>,
     /// When the runs of the jobs waiting to rerun were last read.
     reruns_read: Mutex<Option<Instant>>,
-    /// Held while the jobs waiting to rerun are rerun.
-    rerunning: tokio::sync::Mutex<()>,
     /// Admission admitted a job, or one ended.
     wake: Notify,
     /// Held while a claim writes a job's files and while the sweep of

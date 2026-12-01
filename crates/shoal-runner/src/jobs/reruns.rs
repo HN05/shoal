@@ -7,6 +7,7 @@ use futures_util::{FutureExt as _, future::join_all};
 use rusqlite::params;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
+    claims::{ClaimKind, Wanted},
     events::record_job_ended,
 };
 use shoal_forge::ci::{
@@ -137,7 +138,7 @@ impl Runner {
     /// machine is away. Forget each one the hub keeps, so this machine never
     /// reruns it again.
     async fn hand_over_cut_off_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
-        let _rerunning = self.jobs.rerunning.lock().await;
+        let _rerunning = self.claims.take(Wanted::sole(ClaimKind::JobReruns)).await?;
         let stopped = self.stopped_jobs().await?;
         let cut_off: Vec<_> = (stopped.into_iter())
             .filter_map(|job| Some((job.cut_off()?, job)))
@@ -198,7 +199,7 @@ impl Runner {
     /// those a sleep or shutdown cut off. One caller runs at a time, so no job
     /// reruns twice.
     async fn rerun_recorded_jobs(&self) -> Result<()> {
-        let _rerunning = self.jobs.rerunning.lock().await;
+        let _rerunning = self.claims.take(Wanted::sole(ClaimKind::JobReruns)).await?;
         let mut reran = Vec::new();
         for job in self.stopped_jobs().await? {
             let rerun = self.rerun(&job).await;

@@ -50,3 +50,27 @@ async fn a_machine_in_no_hub_keeps_the_jobs_cut_off() {
         .unwrap();
     assert_eq!(waiting(&fixture).await, ["job 1"]);
 }
+
+#[tokio::test]
+async fn a_hand_over_waits_for_the_reruns_another_claims() {
+    let fixture = Fixture::new("").await;
+    record(&fixture, 1, Some("the machine going to sleep")).await;
+    *fixture.recorded.handed.lock().unwrap() = Some(Vec::new());
+    let claims = &fixture.runner.claims;
+    let rerunning = claims
+        .take(Wanted::sole(ClaimKind::JobReruns))
+        .await
+        .unwrap();
+
+    let handing = fixture.runner.hand_over_cut_off_jobs(&*fixture.daemon);
+    tokio::pin!(handing);
+    tokio::select! {
+        _ = &mut handing => panic!("handed jobs over while reruns were claimed"),
+        () = claims.refused.notified() => {}
+    }
+    assert_eq!(waiting(&fixture).await, ["job 1"]);
+    rerunning.release().await.unwrap();
+    handing.await.unwrap();
+
+    assert!(waiting(&fixture).await.is_empty());
+}
