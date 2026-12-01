@@ -105,3 +105,22 @@ fn github_errors_name_each_validation_failure() {
         "Repository not found"
     );
 }
+
+#[test]
+fn a_refusal_carries_the_message_of_its_body() {
+    let refusal = |body: &str| {
+        let response = Response {
+            status: 400,
+            headers: Vec::new(),
+            body: body.into(),
+        };
+        Refusal::of(&response).message
+    };
+    assert_eq!(refusal(r#"{"message":"Not Found"}"#), "Not Found");
+    // Forgejo answers some refusals with a bare JSON string.
+    assert_eq!(
+        refusal(r#""CrossRepositoryDependencies not enabled""#),
+        "CrossRepositoryDependencies not enabled"
+    );
+    assert_eq!(refusal(" plain text\n"), "plain text");
+}

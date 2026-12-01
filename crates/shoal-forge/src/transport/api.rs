@@ -223,10 +223,24 @@ impl ForgeRepo {
         request: &Request,
         refusals: &[u16],
     ) -> Result<Result<Value, u16>> {
+        let response = self.send_refusable(account, request, refusals).await?;
+        Ok(response.map_err(|refusal| refusal.status))
+    }
+
+    /// The body of the response to `request`, or the forge's refusal when
+    /// its status is among `refusals`, for a caller that tells from the
+    /// refusal why the forge would not act. It is not remembered for a
+    /// conditional read.
+    pub(crate) async fn send_refusable(
+        &self,
+        account: &Account,
+        request: &Request,
+        refusals: &[u16],
+    ) -> Result<Result<Value, Refusal>> {
         resending(request.resend, || async {
             let response = self.within_limit(account, request).await?;
             if refusals.contains(&response.status) {
-                return Ok(Err(response.status));
+                return Ok(Err(Refusal::of(&response)));
             }
             json_body(response.success_body()?).map(Ok)
         })
@@ -398,6 +412,37 @@ pub(crate) fn encode(text: &str, slash: bool) -> String {
         }
     }
     encoded
+}
+
+/// A response the forge refused a request with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Refusal {
+    pub status: u16,
+    /// The message its body carries, or the body itself.
+    pub message: String,
+}
+
+impl Refusal {
+    /// The failure of `request` that this refusal stands for, when it tells
+    /// the caller nothing.
+    pub fn failure(self, request: &Request) -> anyhow::Error {
+        anyhow::anyhow!("HTTP {}: {}", self.status, self.message).context(format!(
+            "{} {}",
+            request.method.as_str(),
+            request.endpoint
+        ))
+    }
+
+    fn of(response: &Response) -> Self {
+        let body = &response.body;
+        let message = (error_message(body))
+            .or_else(|| serde_json::from_str::<String>(body).ok())
+            .unwrap_or_else(|| body.trim().chars().take(500).collect());
+        Self {
+            status: response.status,
+            message,
+        }
+    }
 }
 
 /// A JSON body, or null for an empty one.
