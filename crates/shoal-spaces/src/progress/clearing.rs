@@ -48,24 +48,32 @@ impl Spaces {
     /// The issues spaces' blockers name, each with those spaces. A blocker
     /// goes once its issue closes, so each was open at the last lookup.
     pub async fn blocking_issues(&self) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
+        self.blocking(&[BlockerKind::Issue]).await
+    }
+
+    /// The issues and PRs spaces' blockers name, each with those spaces.
+    pub async fn blocking_items(&self) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
+        self.blocking(&[BlockerKind::Issue, BlockerKind::Pr]).await
+    }
+
+    /// The items of `kinds` that spaces' blockers name, each with those
+    /// spaces.
+    async fn blocking(&self, kinds: &[BlockerKind]) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
         let blocked = self.store.read(blocked_plans).await?;
-        let mut issues: HashMap<ItemRef, Vec<SpaceId>> = HashMap::new();
+        let mut items: HashMap<ItemRef, Vec<SpaceId>> = HashMap::new();
         for blocked in blocked {
-            let targets = blocked
-                .plan
-                .targets()
-                .filter(|(kind, _)| *kind == BlockerKind::Issue);
+            let targets = (blocked.plan.targets()).filter(|(kind, _)| kinds.contains(kind));
             for (_, target) in targets {
                 let Ok(url) = target.parse::<ItemRef>() else {
                     continue;
                 };
-                let spaces = issues.entry(url).or_default();
+                let spaces = items.entry(url).or_default();
                 if !spaces.contains(&blocked.space) {
                     spaces.push(blocked.space.clone());
                 }
             }
         }
-        Ok(issues)
+        Ok(items)
     }
 
     /// Journals each, and returns what changed of the spaces where any

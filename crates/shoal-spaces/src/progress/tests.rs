@@ -489,3 +489,37 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
         .unwrap();
     assert_eq!(notified().await, 2);
 }
+
+#[tokio::test]
+async fn blocking_items_name_the_issues_and_prs_spaces_wait_for() {
+    use shoal_forge_types::items::reference::{ItemInput, ItemRef};
+    use shoal_protocol::progress::Blocker;
+    let manager = Fixture::new().await;
+    let [blocked] = workspaces(&manager, &manager.root, ["blocked"]).await;
+    let selector = SpaceSelector::id(&blocked.id);
+    let issue: ItemRef = "https://github.com/team/app/issues/7".parse().unwrap();
+    let pr: ItemRef = "https://github.com/team/app/pull/8".parse().unwrap();
+    for blocker in [
+        Blocker::Issue(ItemInput::Url(issue.clone())),
+        Blocker::Pr(pr.clone()),
+    ] {
+        let add = ProgressChange::AddBlocker {
+            blocker,
+            step: None,
+            reason: "Needs it".into(),
+        };
+        (manager.spaces.set_progress(&*manager, &selector, add))
+            .await
+            .unwrap();
+    }
+
+    let items = manager.spaces.blocking_items().await.unwrap();
+    let issues = manager.spaces.blocking_issues().await.unwrap();
+
+    let spaces = vec![blocked.id.clone()];
+    assert_eq!(
+        items,
+        [(issue.clone(), spaces.clone()), (pr, spaces.clone())].into()
+    );
+    assert_eq!(issues, [(issue, spaces)].into());
+}

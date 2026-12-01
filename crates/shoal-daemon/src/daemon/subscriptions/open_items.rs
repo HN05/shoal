@@ -106,7 +106,7 @@ impl OpenItemFollows {
             spaces,
             queued: manager.agents.queued_items().await?,
             entries: &entries,
-            blocking: manager.spaces.blocking_issues().await?,
+            blocking: manager.spaces.blocking_items().await?,
             every_space: caller.is_none(),
         };
         Ok(records(&self.current(), &state))
@@ -121,7 +121,7 @@ pub(super) struct ShoalState<'a> {
     pub queued: Vec<(QueueEntryId, ItemRef)>,
     /// The agent queue's entries.
     pub entries: &'a [QueueEntry],
-    /// The issues spaces' blockers name, with those spaces.
+    /// The issues and PRs spaces' blockers name, with those spaces.
     pub blocking: HashMap<ItemRef, Vec<SpaceId>>,
     /// Whether the caller sees every space, as the user does, and with it
     /// every queued launch.
