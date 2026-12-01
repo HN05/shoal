@@ -52,6 +52,8 @@ impl Spaces {
         starts: Starts,
         caller: Option<&Caller>,
     ) -> Result<Option<Workspace>> {
+        // That machine checks a launch that follows its blockers there.
+        self.follow_blockers(daemon, &mut launch, caller).await?;
         if self.launches_elsewhere(daemon, &launch).await? {
             return Ok(None);
         }

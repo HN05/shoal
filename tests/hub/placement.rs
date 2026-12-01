@@ -92,9 +92,9 @@ fn machines_with(hub: &str, server: &str) -> Machines {
     }
 }
 
-/// Where the hub placed the start that `args` make in the coordinator,
-/// under its scope, which starts its agent detached, as it printed it.
-fn placed(machines: &Machines, args: &[&str]) -> Value {
+/// The start that `args` make in the coordinator, under its scope, which
+/// starts its agent detached.
+fn started(machines: &Machines, args: &[&str]) -> std::process::Output {
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut command = machines.hub.command();
     command.env("SHOAL_SCOPE_TOKEN", &token);
@@ -102,7 +102,12 @@ fn placed(machines: &Machines, args: &[&str]) -> Value {
     command
         .args(["start", repo, "--agent", "pi", "--json"])
         .args(args);
-    let started = machines.hub.output(&mut command);
+    machines.hub.output(&mut command)
+}
+
+/// Where the hub placed the [`started`] start, as it printed it.
+fn placed(machines: &Machines, args: &[&str]) -> Value {
+    let started = started(machines, args);
     assert!(started.status.success(), "{}", printed(&started));
     // A chat's start carries it; a workspace's start prints it last.
     let shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
@@ -175,7 +180,15 @@ fn an_interactive_start_placed_on_another_machine_starts_at_once() {
 /// A launch as the user's terminal sends a start whose agent would run in
 /// it, skipping the queue when `now`.
 fn from_terminal(machines: &Machines, branch: &str, now: bool) -> Launched {
-    let launch = Launch {
+    let launch = terminal_launch(machines, branch, now);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime
+        .block_on(launches::launch(&app(machines), launch))
+        .unwrap()
+}
+
+fn terminal_launch(machines: &Machines, branch: &str, now: bool) -> Launch {
+    Launch {
         target: Some(StartTarget::Repository(
             machines.hub.repo.to_str().unwrap().into(),
         )),
@@ -184,11 +197,7 @@ fn from_terminal(machines: &Machines, branch: &str, now: bool) -> Launched {
         here: true,
         now,
         ..Launch::default()
-    };
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    runtime
-        .block_on(launches::launch(&app(machines), launch))
-        .unwrap()
+    }
 }
 
 /// An agent running on the server, in a session of its zmx, in the
@@ -217,6 +226,26 @@ fn running_on_server(machines: &Machines, name: &str) {
     });
 }
 
+#[test]
+fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
+    let machines = machines("machine.max_heavy_agents = 2\n");
+    placed(&machines, &["--branch", "child"]);
+    let child = created_on_server(&machines, "child");
+    // A space of the hub outside the coordinator's scope.
+    let outside = workspace(&machines.hub, "outside");
+    let args = ["--branch", "later", "--add-blocker", &child];
+    let started = started(
+        &machines,
+        &[&args[..], &["--add-blocker", &outside]].concat(),
+    );
+    assert!(!started.status.success(), "{}", printed(&started));
+    // The server, which the start followed the coordinator's space to, has
+    // no such space.
+    let refusal = printed(&started).to_string();
+    assert!(refusal.contains("neither a space"), "{refusal}");
+    assert!(!refusal.contains("this machine"), "{refusal}");
+}
+
 /// The ID of the space `name` once the hub lists it on the server.
 fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {
@@ -232,6 +261,14 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
     let machines = machines("machine.max_heavy_agents = 2\n");
     placed(&machines, &["--branch", "child"]);
     let child = created_on_server(&machines, "child");
+    // The terminal's check before a start leaves the blocker to that machine.
+    let checked = Launch {
+        blockers: vec![child.clone()],
+        ..terminal_launch(&machines, "later", false)
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let checked = runtime.block_on(launches::check(&app(&machines), checked));
+    assert!(checked.unwrap().is_none());
     placed(&machines, &["--branch", "later", "--add-blocker", &child]);
     let later = created_on_server(&machines, "later");
     let queue = queued_entries(machines.server.ok(&["queue"]));

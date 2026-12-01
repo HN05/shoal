@@ -461,8 +461,9 @@ waits until all but one have merged and their workspaces are gone.
 
 On a machine joined to a hub, a start held on spaces of another machine
 starts on that machine, as `--machine` would send it. A start that cannot go
-there, or whose blocking spaces run on several machines, is refused, naming
-the machine each runs on.
+there, such as one that reopens a workspace of the caller's machine, or whose
+blocking spaces run on several machines, is refused, naming the machine each
+runs on.
 
 ## List the queue
 

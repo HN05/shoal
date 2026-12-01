@@ -9,7 +9,9 @@ use shoal_protocol::launches::Launch;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
+use crate::model::SpaceKind;
 use crate::scope::Caller;
+use shoal_ids::space_ids::SpaceId;
 
 /// The machine a launch starts on, as far as it is chosen before its
 /// blockers are read.
@@ -36,7 +38,7 @@ impl Spaces {
     /// machine that runs the spaces it waits for. Refuses one whose spaces
     /// run where it cannot start. A launch forwarded here waits for this
     /// machine's spaces, as its blocker check reads them.
-    pub(super) async fn follow_blockers(
+    pub(in crate::launches) async fn follow_blockers(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
@@ -46,7 +48,8 @@ impl Spaces {
             return Ok(());
         }
         let held = self.blocker_holders(daemon, launch, caller).await?;
-        if held.is_empty() {
+        let elsewhere = (held.iter()).any(|(_, holder)| matches!(holder, Holder::Elsewhere(_)));
+        if !elsewhere {
             return Ok(());
         }
         let chosen = self.chosen_machine(daemon, launch, caller).await?;
@@ -74,8 +77,10 @@ impl Spaces {
             let Ok(selector) = SpaceSelector::parse(&named) else {
                 continue;
             };
-            if self.holds_space(&selector).await? {
-                held.push((named, Holder::Here));
+            if let Some(id) = self.held_space_id(&selector).await? {
+                if reached_here(daemon, &id, caller).await? {
+                    held.push((named, Holder::Here));
+                }
             } else if let Some(machine) = reached_elsewhere(daemon, &selector, caller).await? {
                 held.push((named, Holder::Elsewhere(Box::new(machine))));
             }
@@ -100,8 +105,36 @@ impl Spaces {
             && !(launch.here && caller.is_some())
             && launch.in_workspace.is_none()
             && launch.path.is_none()
-            && launch.setup.is_none();
+            && launch.setup.is_none()
+            && !self.opens_existing_here(daemon, launch, caller).await?;
         Ok(if open { Chosen::Open } else { Chosen::Here })
+    }
+
+    /// Whether the launch goes into a workspace here, the one with the
+    /// branch it names or that its issue reopens, as placement finds it.
+    async fn opens_existing_here(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: Option<&Caller>,
+    ) -> Result<bool> {
+        let mut launch = launch.clone();
+        self.select_launch_spaces(daemon, &mut launch).await?;
+        let shape = self.launch_shape(daemon, &launch, caller).await?;
+        Ok(shape.kind == SpaceKind::Workspace
+            && self.opens_workspace_here(daemon, &launch, caller).await)
+    }
+}
+
+/// Whether `caller` reaches the space `id` of this machine.
+async fn reached_here(daemon: &dyn Daemon, id: &SpaceId, caller: Option<&Caller>) -> Result<bool> {
+    match caller {
+        Some(caller) => {
+            (daemon.coordination())
+                .reaches(daemon.coordination_daemon(), caller, id)
+                .await
+        }
+        None => Ok(true),
     }
 }
 

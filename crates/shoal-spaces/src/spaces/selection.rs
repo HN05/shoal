@@ -34,9 +34,13 @@ impl Spaces {
     }
 
     pub async fn holds_space(&self, selector: &SpaceSelector) -> Result<bool> {
+        Ok(self.held_space_id(selector).await?.is_some())
+    }
+
+    /// The ID of the space here that `selector` names, if any.
+    pub async fn held_space_id(&self, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         let owned = selector.clone();
-        let found = self.store.read(move |db| selected(db, &owned)).await?;
-        Ok(found.is_some())
+        self.store.read(move |db| selected(db, &owned)).await
     }
 
     /// Another joined machine may have it. A space selected by the ID of a
