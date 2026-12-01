@@ -111,3 +111,26 @@ async fn a_rename_moves_a_short_push_refspec_to_the_new_name() -> anyhow::Result
     assert_eq!(refspecs.trim(), "refs/heads/fix:refs/heads/review-topic");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_rename_leaves_an_included_push_refspec_alone() -> anyhow::Result<()> {
+    use crate::test_support::{git, repository};
+    let root = tempfile::tempdir()?;
+    let repo = repository(root.path(), "repo");
+    git(&repo, &["branch", "topic"]);
+    let included = root.path().join("included.cfg");
+    std::fs::write(
+        &included,
+        "[remote \"origin\"]\n\tpush = topic:review-topic\n",
+    )?;
+    git(
+        &repo,
+        &["config", "include.path", &included.to_string_lossy()],
+    );
+    super::rename(&repo, &"topic".into(), &"fix".into()).await?;
+    // A retry settles the same way.
+    super::settle_push_refspecs(&repo, &"fix".into(), &"topic".into()).await?;
+    let text = std::fs::read_to_string(&included)?;
+    assert!(text.contains("push = topic:review-topic"), "{text}");
+    Ok(())
+}

@@ -310,14 +310,16 @@ pub(crate) fn qualified_push_refspec(refspec: &str) -> String {
     format!("{force}{}:{}", full(source), full(destination))
 }
 
-/// Each remote's push refspec whose source is the local `branch`, as its
-/// key and value as configured.
+/// Each remote's push refspec in the repository's own config whose source
+/// is the local `branch`, as its key and value as configured. One in an
+/// included or global file is the user's, which Shoal leaves alone.
 pub(crate) async fn push_refspecs_of(
     repo: &Path,
     branch: &BranchName,
 ) -> Result<Vec<(String, String)>> {
     let mut command = super::command(repo);
-    command.args(["config", "--null", "--get-regexp", r"^remote\..*\.push$"]);
+    let pattern = r"^remote\..*\.push$";
+    command.args(["config", "--local", "--null", "--get-regexp", pattern]);
     let listed = super::output_unless(command, UNSET)
         .await?
         .unwrap_or_default();

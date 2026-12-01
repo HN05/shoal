@@ -174,7 +174,8 @@ branch moves a workspace that has a branch already, as a rename does.
 
 Git moves a branch's own settings on rename, but not a remote's push refspec
 that maps it, so a rename maps the new name before Git runs and drops the old
-mapping after. A retry of an interrupted rename settles those refspecs on
+mapping after. It moves only the repository's own refspecs; one in an included
+or global file is the user's. A retry of an interrupted rename settles those refspecs on
 whichever name the worktree has, since a refspec whose branch is gone fails
 every plain `git push`.
 

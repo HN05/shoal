@@ -225,7 +225,14 @@ pub async fn settle_push_refspecs(
 ) -> Result<()> {
     add_push_refspecs(repo, dropped, kept).await?;
     for (key, refspec) in git::push_refspecs_of(repo, dropped).await? {
-        let args = ["config", "--fixed-value", "--unset-all", &key, &refspec];
+        let args = [
+            "config",
+            "--local",
+            "--fixed-value",
+            "--unset-all",
+            &key,
+            &refspec,
+        ];
         git::run_isolated(repo, &args).await?;
     }
     Ok(())
@@ -240,7 +247,7 @@ async fn add_push_refspecs(repo: &Path, from: &BranchName, to: &BranchName) -> R
         let qualified = git::qualified_push_refspec(&refspec);
         let moved = qualified.replacen(&git::local_ref(from), &git::local_ref(to), 1);
         if !present.contains(&(key.clone(), moved.clone())) {
-            git::run_isolated(repo, &["config", "--add", &key, &moved]).await?;
+            git::run_isolated(repo, &["config", "--local", "--add", &key, &moved]).await?;
         }
     }
     Ok(())
