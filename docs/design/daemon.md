@@ -503,6 +503,11 @@ daemon stopped before it replaces its service.
 A managed daemon records its stable executable path before its startup work.
 It restarts after a replacement of that executable, even one during startup,
 once no daemon operation, setup or merge runs. Commands reattach.
+
+Until it restarts, a worker the daemon starts from its own file fails, since
+that file is gone, and the error names the update as the cause. Work that holds
+the restart back for ten minutes gets an alert to the user that names it, so
+the user can restart the daemon at once.
 [After an update](../reference/install.md#after-an-update) says what the user
 sees.
 

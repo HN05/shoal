@@ -170,7 +170,7 @@ pub async fn run(
     // Read before an upgrade can replace it, as the update below is, since
     // wrappers continue only from the binary the daemon runs.
     crate::installed::remember_started();
-    let update = auto_update::Update::new(managed);
+    let mut update = auto_update::Update::new(managed);
     paths.prepare()?;
     let descriptors = connections::raise_descriptor_limit();
     if let Some(handoff) = &mut handoff {
@@ -344,9 +344,8 @@ pub async fn run(
                 break Ok(ending);
             }
             _ = update_tick.tick(), if update.is_some() => {
-                if update.as_ref().is_some_and(auto_update::Update::pending)
-                    && let Some(guard) = exit_wait::quiesce(&manager)
-                {
+                let replaced = update.as_mut().expect("the tick runs with an update monitor");
+                if let Some(guard) = replaced.quiesce(&manager).await {
                     quiescence = Some(guard);
                     break Ok(Ending::Detach);
                 }
