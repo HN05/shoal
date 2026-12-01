@@ -124,9 +124,8 @@ impl Hub {
         calls: &Calls,
         (intermittent, busy): (bool, &HashSet<SpaceId>),
     ) -> Result<Vec<Space>> {
-        // Before the hub returns this machine's claims, so those that already
-        // run stay here.
-        self.settle_started_claims(daemon).await;
+        // Before the hub returns this machine's claims.
+        self.settle_claims_before_dark(daemon).await;
         let spaces = daemon.spaces().listed_spaces(None).await?;
         // The hub returns the pooled starts to its pool instead.
         let pooled = self.pooled_here(daemon).await;

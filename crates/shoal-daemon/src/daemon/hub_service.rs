@@ -472,6 +472,10 @@ impl shoal_hub::daemon::Queue for Manager {
         Box::pin(self.agents.release_placement(space))
     }
 
+    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.hold_placement(space))
+    }
+
     fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
             let Some(origin) = origin else {

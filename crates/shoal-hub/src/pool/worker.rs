@@ -56,6 +56,12 @@ impl Hub {
     /// Tend each pooled task this machine holds or claimed, then claim the
     /// next one its queue has room for.
     async fn tend_pool(&self, daemon: &Arc<dyn Daemon>, seen: &mut Seen) -> Result<()> {
+        let _turn = self.pool_turn.lock().await;
+        // Its claims wait for the hub to return them, and it claims none.
+        if self.going_dark() {
+            seen.clear();
+            return Ok(());
+        }
         let Some(this) = self.this_machine(&**daemon).await? else {
             seen.clear();
             return Ok(());
@@ -95,10 +101,13 @@ impl Hub {
         }
     }
 
-    /// Mark ended each pooled start this machine claimed whose agent started
-    /// since the last look, so the hub, which returns the other claims of a
-    /// machine that announces a sleep or a shutdown, keeps them here.
-    pub(crate) async fn settle_started_claims(&self, daemon: &dyn Daemon) {
+    /// Settle this machine's claims before it announces that it goes dark,
+    /// after which the hub returns those it has not started. It marks ended
+    /// each whose agent started since the last look, so the hub keeps it
+    /// here, and holds the launch of every other for a claim again, so the
+    /// queue starts none that another machine may claim meanwhile.
+    pub(crate) async fn settle_claims_before_dark(&self, daemon: &dyn Daemon) {
+        let _turn = self.pool_turn.lock().await;
         let settled = async {
             let Some(this) = self.this_machine(daemon).await? else {
                 return anyhow::Ok(());
@@ -106,14 +115,19 @@ impl Hub {
             for entry in self.pool_entries(daemon).await? {
                 let space = &entry.task.space;
                 let mine = (entry.claim.as_ref()).is_some_and(|claim| claim.machine == this.id);
-                if mine && daemon.queue().pooled_start(space).await? == Some(PooledStart::Started) {
-                    self.unpool(daemon, space).await?;
+                if !mine || entry.ended {
+                    continue;
+                }
+                match daemon.queue().pooled_start(space).await? {
+                    Some(PooledStart::Started) => self.unpool(daemon, space).await?,
+                    Some(_) => daemon.queue().hold_placement(space).await?,
+                    None => {}
                 }
             }
             Ok(())
         };
         if let Err(error) = settled.await {
-            log!("hub: could not mark the started pooled starts before going dark: {error:#}");
+            log!("hub: could not settle this machine's pooled claims before going dark: {error:#}");
         }
     }
 

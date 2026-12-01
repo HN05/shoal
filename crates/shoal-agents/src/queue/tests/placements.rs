@@ -114,3 +114,28 @@ async fn a_repository_at_its_limit_has_no_room_for_a_claim() {
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn a_held_claim_waits_for_a_claim_again_but_one_admitted_stays_admitted() {
+    let fixture = Fixture::new().await;
+    let child = fixture.workspace("child").await;
+    pooled(&fixture, &child, PooledRole::Claimed).await;
+    fixture.agents.hold_placement(&child.id).await.unwrap();
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Waits));
+    let admitted = fixture.workspace("admitted").await;
+    let entry = pooled(&fixture, &admitted, PooledRole::Claimed).await;
+    let id = entry.id.clone();
+    (fixture.agents.store)
+        .write(move |db| {
+            let starting = "UPDATE agent_queue SET state=?2 WHERE id=?1";
+            db.execute(starting, params![id, QueueState::Starting])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    fixture.agents.hold_placement(&admitted.id).await.unwrap();
+    assert_eq!(
+        stands(&fixture, &admitted).await,
+        Some(PooledStart::Preparing)
+    );
+}

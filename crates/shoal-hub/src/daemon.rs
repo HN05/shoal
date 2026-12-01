@@ -417,6 +417,10 @@ pub trait Queue: Send + Sync {
     /// go, to take its turn in this machine's queue.
     fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
+    /// Hold the launch of the pooled start of `space`, which this machine
+    /// claimed, for a claim again while the queue has yet to admit it.
+    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+
     /// Whether admission here would start one more heavy agent in the
     /// repository of `origin` by that repository's own limit; true for a
     /// start outside a repository.

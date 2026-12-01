@@ -708,8 +708,9 @@ claims it, its waiting launch goes on there.
 Until the agent starts, a claiming machine that is paused, or whose user
 walked away, gives the start back: it removes what it prepared and records
 the start waiting, under the same number, as your machine did. The hub gives
-back the claims of a machine that announces a sleep or a shutdown. The start
-then waits for the next machine with room.
+back the claims of a machine that announces a sleep or a shutdown, which
+holds their launches until it is back. The start then waits for the next
+machine with room, which may be the same one once it wakes.
 
 ### External placement
 

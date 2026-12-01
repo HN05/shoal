@@ -5,13 +5,13 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
 use std::collections::HashSet;
 
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::state::{BlockerKind, QueueKind};
+use crate::state::{BlockerKind, QueueKind, QueueState};
 
 /// Where the pooled start of a space stands on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +43,14 @@ impl Agents {
             .await?;
         self.agent_queue.wake();
         Ok(())
+    }
+
+    /// Hold the launch of the pooled start of `space`, which this machine
+    /// claimed, behind its placement blocker again while the queue has yet
+    /// to admit it, as before the hub returns the claim.
+    pub async fn hold_placement(&self, space: &SpaceId) -> Result<()> {
+        let space = space.clone();
+        self.store.write(move |db| hold_placement(db, &space)).await
     }
 
     /// The spaces whose launch waits for a claim of their pooled start,
@@ -105,6 +113,20 @@ fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {
         Ok((row.get(0)?, row.get(1)?))
     });
     Ok(rows?.collect::<rusqlite::Result<_>>()?)
+}
+
+fn hold_placement(db: &Write<'_>, space: &SpaceId) -> Result<()> {
+    let queued: Option<QueueEntryId> = db
+        .query_row(
+            "SELECT id FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3",
+            params![space, QueueKind::Launch, QueueState::Queued],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(entry) = queued {
+        super::blockers::wait_for_placement(db, &entry, space)?;
+    }
+    Ok(())
 }
 
 fn release_placement(db: &Write<'_>, space: &SpaceId) -> Result<()> {

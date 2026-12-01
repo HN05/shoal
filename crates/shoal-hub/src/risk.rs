@@ -75,6 +75,11 @@ impl Hub {
         self.risk.causes().at_risk(self.intermittent())
     }
 
+    /// Whether this machine announces, or announced, that it goes dark.
+    pub(crate) fn going_dark(&self) -> bool {
+        self.risk.causes().going
+    }
+
     /// Apply `change` to what may take this machine dark, and report its
     /// capacity again at once when that changed whether it is at risk.
     pub(crate) fn change_risk(&self, change: impl FnOnce(&mut Causes)) {

@@ -158,6 +158,9 @@ pub struct Hub {
     /// As the hub: the changes to its copies of the machines' alerts to
     /// the user.
     alert_changes: alerts::copies::Changes,
+    /// Keeps a look at the pool apart from holding this machine's claims
+    /// before it goes dark, so the look lets no held launch go meanwhile.
+    pool_turn: tokio::sync::Mutex<()>,
 }
 
 impl Hub {
@@ -205,6 +208,7 @@ impl Hub {
             placers: Default::default(),
             cut_off_jobs: Default::default(),
             alert_changes: Default::default(),
+            pool_turn: Default::default(),
         }
     }
 }
