@@ -283,7 +283,8 @@ impl Spaces {
         launch: &Launch,
         round: &Round<'_>,
     ) -> Result<ModeChoice> {
-        let labelled = match &launch.mode {
+        let named = (launch.mode.clone()).or_else(|| launches::setup_mode(launch));
+        let labelled = match &named {
             Some(_) => shoal_protocol::launches::LabelledMode::Unlabelled,
             None => {
                 self.labelled_launch_mode(daemon, launch, round.caller)
@@ -291,7 +292,7 @@ impl Spaces {
             }
         };
         let default = launches::default_mode(launch);
-        decide::mode(launch.mode.clone(), labelled, round.asks.picks, default)
+        decide::mode(named, labelled, round.asks.picks, default)
     }
 
     /// A named mode refuses what it cannot take and puts the mode in the

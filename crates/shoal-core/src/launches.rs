@@ -235,10 +235,13 @@ pub fn names_repository(launch: &Launch) -> Result<bool> {
 
 /// The mode without one named: setup for a setup, else the worker.
 pub fn default_mode(launch: &Launch) -> ModeName {
-    match launch.setup {
-        Some(_) => ModeName::SETUP,
-        None => ModeName::DEFAULT,
-    }
+    setup_mode(launch).unwrap_or(ModeName::DEFAULT)
+}
+
+/// The mode a setup starts in, which nobody picks, since it starts in no
+/// other.
+pub fn setup_mode(launch: &Launch) -> Option<ModeName> {
+    launch.setup.as_ref().map(|_| ModeName::SETUP)
 }
 
 /// Refuse `mode` for `launch` where it cannot start in it: the setup mode
