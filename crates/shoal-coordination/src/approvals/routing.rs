@@ -483,7 +483,13 @@ impl Coordination {
     /// chat that opened it, or else the user. A request is routed once;
     /// repeating it tells its decider again.
     pub async fn notify_approval(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
-        let _gate = self.gates.lock_announcements().await;
+        let _claim = match self.claim_announcement(&request.key).await {
+            Ok(claim) => claim,
+            Err(error) => {
+                log!("approval {} not announced: {error:#}", request.number);
+                return;
+            }
+        };
         // It may have been withdrawn or decided since it was requested.
         let request = match self.approval_by_key(&request.key).await {
             Ok(Some(stored)) if stored.status == DecisionStatus::Pending => stored,
@@ -536,7 +542,7 @@ impl Coordination {
             request.decider.as_ref() == Some(&decider),
             "approval request {number} is not {name}'s to decide"
         );
-        let _gate = self.gates.lock_announcements().await;
+        let _claim = self.claim_announcement(&request.key).await?;
         let routed = self
             .route_approval(daemon, &request, Some(&decider))
             .await?;
@@ -552,14 +558,11 @@ impl Coordination {
     pub async fn pass_on_from(&self, daemon: &dyn Daemon, leaving: &[SpaceId]) -> Result<()> {
         let agents = daemon.agents().tracked_agents().await;
         let leaving = leaving.to_vec();
-        let _gate = self.gates.lock_announcements().await;
         let routed = self
             .store
             .write(move |tx| pass_on(tx, &leaving, &agents))
             .await?;
-        for request in &routed {
-            self.announce_approval(daemon, request).await;
-        }
+        self.announce_routed(daemon, &routed).await;
         Ok(())
     }
 
@@ -588,7 +591,7 @@ impl Coordination {
         let Some(decider) = request.decider.clone() else {
             return Ok(());
         };
-        let _gate = self.gates.lock_announcements().await;
+        let _claim = self.claim_announcement(&request.key).await?;
         let elsewhere = daemon.hub().deciders_elsewhere(&decider, true).await;
         let routed = self
             .route_among(daemon, request, Some(&decider), elsewhere)
@@ -604,7 +607,7 @@ impl Coordination {
         let Some(decider) = request.decider.clone() else {
             return Ok(());
         };
-        let _gate = self.gates.lock_announcements().await;
+        let _claim = self.claim_announcement(&request.key).await?;
         let routed = self
             .route_among(daemon, request, Some(&decider), Vec::new())
             .await?;

@@ -254,6 +254,46 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
 }
 
 #[tokio::test]
+async fn a_withdrawal_waits_for_the_announcement_of_its_request() {
+    use crate::daemon::claims::{ClaimKind, Wanted};
+
+    let (root, manager) = crate::daemon::test_support::manager().await;
+    let path = crate::daemon::test_support::repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "asker".into(), None, None, None)
+        .await
+        .unwrap();
+    let request = manager
+        .coordination
+        .request_approval(sample(&workspace.id, Target::Port("web".into())))
+        .await
+        .unwrap()
+        .unwrap();
+    // As an announcement of the request holds it while it tells the decider.
+    let announcing = Wanted::exclusive(ClaimKind::Announcement, [&request.key]);
+    let announcing = manager.claims.try_take(announcing).await.unwrap().unwrap();
+
+    let selector = SpaceSelector::id(&workspace.id);
+    let withdrawal = (manager.coordination).withdraw_approval(&*manager, &selector, request.number);
+    tokio::pin!(withdrawal);
+    tokio::select! {
+        withdrawn = &mut withdrawal => panic!("withdrew a request being announced: {withdrawn:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    let pending = manager.coordination.approval_by_key(&request.key).await;
+    assert_eq!(pending.unwrap().unwrap().status, DecisionStatus::Pending);
+    announcing.release().await.unwrap();
+
+    let withdrawn = withdrawal.await.unwrap();
+    assert_eq!(withdrawn.status, DecisionStatus::Withdrawn);
+}
+
+#[tokio::test]
 async fn withdrawn_requests_keep_their_numbers_and_take_back_their_notifications() {
     let (root, manager) = crate::daemon::test_support::manager().await;
     let path = crate::daemon::test_support::repository(root.path(), "repo");

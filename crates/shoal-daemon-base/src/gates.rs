@@ -34,7 +34,6 @@ pub struct Gates {
     containers: Keyed<Mutex<()>>,
     changes: Keyed<Mutex<()>>,
     proposal_files: Mutex<()>,
-    announcements: Mutex<()>,
     git: Keyed<Mutex<()>>,
     fetches: Keyed<Mutex<()>>,
     message_files: Keyed<Mutex<()>>,
@@ -287,12 +286,6 @@ impl Gates {
     /// pruning never deletes the copies of a proposal not yet stored.
     pub async fn lock_proposal_files(&self) -> Held<MutexGuard<'_, ()>> {
         held::wait("proposal_files", self.proposal_files.lock()).await
-    }
-
-    /// Order announcing a thread or approval request against withdrawing
-    /// it, so a withdrawn one is never announced afterwards.
-    pub async fn lock_announcements(&self) -> Held<MutexGuard<'_, ()>> {
-        held::wait("announcements", self.announcements.lock()).await
     }
 
     /// Hold the repository's gate for ref updates and worktree creation and

@@ -89,7 +89,7 @@ impl Agents {
     /// the space goes before its agent reads it. A space whose agent is not
     /// running receives it once its agent starts. It reads the space as
     /// recorded, stopping no chat, so a caller holding the approval
-    /// announcement gate may queue one. Returns the alert's ID.
+    /// announcement claim may queue one. Returns the alert's ID.
     pub async fn queue_alert(&self, id: &SpaceId, alert: NewAlert, for_user: bool) -> Result<i64> {
         self.queue(id, alert, for_user, Delivery::Wake, None).await
     }

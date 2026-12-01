@@ -238,6 +238,7 @@ impl StandIn {
         let coordination = Coordination::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config.clone(),
             notifications.clone(),
             signals.clone(),

@@ -121,6 +121,7 @@ impl Manager {
         let coordination = shoal_coordination::Coordination::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             notifications.clone(),
             signals.clone(),

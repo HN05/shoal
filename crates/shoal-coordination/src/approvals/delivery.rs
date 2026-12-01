@@ -1,6 +1,8 @@
 //! Delivering requests and decisions: messages to the spaces that decide or
 //! made a request, and notifications for the user.
 use crate::{Coordination, daemon::Daemon};
+use anyhow::Result;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 
 use super::{ApprovalRequest, DecisionStatus, store::give_back, text::RequestText};
@@ -111,23 +113,56 @@ impl Coordination {
     /// that ended, which [`super::release_decided_by`] gave back in the same
     /// transaction that ended it.
     pub async fn ask_user_about(&self, daemon: &dyn Daemon, requests: &[ApprovalRequest]) {
-        // Under the gate a withdrawal takes, with each request read again, so
-        // one withdrawn meanwhile notifies nobody.
-        let _gate = self.gates.lock_announcements().await;
         for request in requests {
-            let stored = match self.approval_by_key(&request.key).await {
-                Ok(stored) => stored,
-                Err(error) => {
-                    log!("approval {} not rechecked: {error:#}", request.number);
-                    continue;
-                }
+            let Some((stored, _claim)) = self.claim_routed(request).await else {
+                continue;
             };
-            if let Some(stored) = stored.filter(|stored| {
-                stored.status == DecisionStatus::Pending && stored.decider.is_none()
-            }) {
-                self.ask_user(daemon, &stored).await;
+            self.ask_user(daemon, &stored).await;
+        }
+    }
+
+    /// Announce each of the `routed` requests, which a write routed before
+    /// their announcements were claimed.
+    pub(super) async fn announce_routed(&self, daemon: &dyn Daemon, routed: &[ApprovalRequest]) {
+        for request in routed {
+            if let Some((stored, _claim)) = self.claim_routed(request).await {
+                self.announce_approval(daemon, &stored).await;
             }
         }
+    }
+
+    /// Claim the announcement of `routed`, and read it again under the
+    /// claim, which a withdrawal waits for. None once it was withdrawn,
+    /// decided or routed elsewhere meanwhile, which leaves it to whoever
+    /// did that.
+    async fn claim_routed(&self, routed: &ApprovalRequest) -> Option<(ApprovalRequest, Claim)> {
+        let number = routed.number;
+        let claim = match self.claim_announcement(&routed.key).await {
+            Ok(claim) => claim,
+            Err(error) => {
+                log!("approval {number} not announced: {error:#}");
+                return None;
+            }
+        };
+        match self.approval_by_key(&routed.key).await {
+            Ok(Some(stored))
+                if stored.status == DecisionStatus::Pending && stored.decider == routed.decider =>
+            {
+                Some((stored, claim))
+            }
+            Ok(_) => None,
+            Err(error) => {
+                log!("approval {number} not rechecked: {error:#}");
+                None
+            }
+        }
+    }
+
+    /// Claim announcing the request `key` or withdrawing it, so a request is
+    /// never announced after its withdrawal.
+    pub(super) async fn claim_announcement(&self, key: &str) -> Result<Claim> {
+        let wanted = Wanted::exclusive(ClaimKind::Announcement, [key]);
+        self.claims.take(wanted).await
     }
 
     /// Give the request back to the user when its decider cannot be told,

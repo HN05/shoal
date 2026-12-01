@@ -420,7 +420,7 @@ impl Coordination {
         if let Some(current) = self.approval_by_key(&selected.key).await? {
             daemon.links().ensure_not_pushing(&current)?;
         }
-        let _announcement = self.gates.lock_announcements().await;
+        let _announcement = self.claim_announcement(&selected.key).await?;
         let (request, retracted) = self.record_withdrawal(selected).await?;
         if request.target.is_proposal() {
             daemon.links().prune_proposal_files(&request).await;

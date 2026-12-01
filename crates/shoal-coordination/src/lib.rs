@@ -1,6 +1,7 @@
 //! Coordination between spaces and the user, as
 //! `docs/design/coordination.md` and `docs/design/permissions.md` describe
 //! it.
+use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
@@ -31,6 +32,7 @@ pub mod threads;
 pub struct Coordination {
     store: Store,
     gates: Arc<Gates>,
+    claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     signals: Arc<Signals>,
@@ -42,9 +44,14 @@ pub struct Coordination {
 }
 
 impl Coordination {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what coordination shares with the daemon's other subsystems"
+    )]
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         signals: Arc<Signals>,
@@ -54,6 +61,7 @@ impl Coordination {
         Self {
             store,
             gates,
+            claims,
             config,
             notifications,
             signals,
