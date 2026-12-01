@@ -17,16 +17,13 @@ pub(in crate::cli::commands) async fn watch_items(
     timeout: Option<u64>,
     resumed: bool,
 ) -> Result<i32> {
-    // The installed release continues the wait after an upgrade.
-    let executable = crate::installed::Executable::current();
     let deadline = timeout.map(|timeout| Instant::now() + Duration::from_secs(timeout));
+    let space = workspace.clone();
+    crate::installed::resume_with(move || resume_watch_arguments(&space, deadline));
     let updates = items::await_updates(
         &ctx.paths, &workspace, selection, repository, deadline, resumed,
     )
-    .await
-    .map_err(|error| {
-        executable.resume_or(error, || resume_watch_arguments(&workspace, deadline))
-    })?;
+    .await?;
     let empty = updates.updates.is_empty() && updates.alerts.is_empty();
     let deliveries: Vec<_> = (updates.updates.iter())
         .map(|update| update.delivery.clone())

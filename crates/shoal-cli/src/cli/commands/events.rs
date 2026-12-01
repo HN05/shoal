@@ -3,7 +3,7 @@
 use crate::{
     cli::{args::internal::EventsArgs, context::CommandContext},
     client::events::Events,
-    installed::{Executable, arguments::arguments_with},
+    installed::{self, arguments::arguments_with},
 };
 use anyhow::Result;
 use shoal_protocol::events::{EventCursor, EventItem};
@@ -13,13 +13,12 @@ pub(super) async fn run(
     follow: bool,
     after: Option<EventCursor>,
 ) -> Result<i32> {
-    let executable = Executable::current();
     let mut events = Events::open(&ctx.paths, after, follow).await?;
     loop {
-        let next = events.next(&ctx.paths).await.map_err(|error| {
-            let cursor = events.cursor();
-            executable.resume_or(error, || arguments_with("--since", cursor))
-        })?;
+        // The installed release follows on from the events this one printed.
+        let cursor = events.cursor();
+        installed::resume_with(move || arguments_with("--since", cursor));
+        let next = events.next(&ctx.paths).await?;
         let Some(item) = next else {
             return Ok(0);
         };

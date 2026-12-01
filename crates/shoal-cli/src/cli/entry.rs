@@ -5,7 +5,8 @@ use futures_util::future::LocalBoxFuture;
 
 use crate::cli::{self, Cli};
 use crate::{
-    WORKER_STACK, client, daemon_handoff::Handoff, env, paths::Paths, profile, releases, stdout,
+    WORKER_STACK, client, daemon_handoff::Handoff, env, installed, paths::Paths, profile, releases,
+    stdout,
 };
 use shoal_core::git;
 
@@ -73,6 +74,9 @@ pub fn run(daemon: RunDaemon) {
     unsafe { env::take_session_end() };
     // SAFETY: as above; only the chat this process starts runs in the place.
     unsafe { env::take_opened_chat_place() };
+    // An update may replace the binary while the command runs, which the
+    // hand-over after a failure tells by the file it started from.
+    installed::remember_started();
     profile::start();
     client::connection::supervise(&super::supervision::Command);
     run_cli(cli, daemon);
@@ -87,6 +91,9 @@ fn run_cli(cli: Cli, daemon: RunDaemon) {
         .block_on(run_commands(cli, daemon));
 }
 
+/// Every command's failure arrives here once the command has unwound, with
+/// its terminal restored, so a command an update interrupted continues
+/// from the installed release.
 async fn run_commands(cli: Cli, daemon: RunDaemon) {
     let json_output = cli.json;
     // Output without a final newline is still buffered, and the flush on exit
@@ -103,6 +110,7 @@ async fn run_commands(cli: Cli, daemon: RunDaemon) {
             std::process::exit(stdout::CLOSED_STATUS)
         }
         Err(error) => {
+            let error = installed::hand_over(error, client::connection::answered_change());
             if json_output {
                 let printed = client::output::json(&cli::output::json_error(&error));
                 eprintln!("{}", printed.unwrap_or_default());

@@ -18,7 +18,7 @@ use crate::{
         ui::{self, Fallback},
     },
     client::alerts::{self, Watch},
-    installed::{Executable, arguments::arguments_with},
+    installed::{self, arguments::arguments_with},
 };
 use shoal_protocol::{
     alerts::{Alert, AlertCursor, ListedOn, Sender, ShownAlert},
@@ -223,15 +223,14 @@ async fn follow(
     after: AlertCursor,
 ) -> Result<i32> {
     refuse_workspace_processes(ctx)?;
-    let executable = Executable::current();
     let mut watch = Watch::start(&ctx.paths, keep_unread, after).await?;
     let palette = Palette::stdout(ctx.json);
     let raise = !ctx.json && std::io::stdout().is_terminal();
     loop {
-        let alert = watch.next(&ctx.paths).await.map_err(|error| {
-            let delivered = watch.delivered().to_string();
-            executable.resume_or(error, || arguments_with("--resume", Some(delivered)))
-        })?;
+        // The installed release follows on from the alerts this one printed.
+        let delivered = watch.delivered().to_string();
+        installed::resume_with(move || arguments_with("--resume", Some(delivered)));
+        let alert = watch.next(&ctx.paths).await?;
         ctx.show(alert.clone(), |alert| {
             outln!("{}", render(alert, palette, crate::time::UnixTime::now()));
         })?;

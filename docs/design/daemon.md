@@ -649,8 +649,8 @@ and point to restarting it.
 
 Read-only streams reconnect after the handoff and keep their event cursors.
 Item waits resume for their remaining time. When the replacement speaks a newer
-protocol, they continue by running the installed release with that cursor or
-time.
+protocol, they continue from the installed release, as
+[Protocol mismatches](#protocol-mismatches) says.
 
 ### Reports sent again
 
@@ -676,6 +676,23 @@ another path. Such a daemon refuses a newer request as a mismatch, which the
 CLI reports at once instead of waiting for a restart that will not come. The
 first such request tells the user, naming the command that brings the daemon
 to the update.
+
+A CLI command that fails with a mismatch after an update replaced its binary
+continues from the installed binary. The hand-over happens in one place, after
+the command has unwound and restored its terminal. The installed binary runs
+the command's resume point:
+
+- The point the command registered, which a command that goes on after a
+  change, such as a follow with its cursor or a wait with its remaining time,
+  keeps current.
+- Otherwise the command's own arguments, while every request the daemon
+  answered in its process was repeatable.
+
+A request is repeatable when sending it again leaves the same state: reads,
+follows and waits, and changes that are idempotent by design, such as a sync.
+Each request method states whether it is, so a plain read or follow survives an
+update without code of its own. A command without a resume point fails, telling
+the user to run it again. Workers relay to the installed binary on their own.
 
 ## Proof that processes ended
 

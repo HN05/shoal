@@ -2,7 +2,15 @@
 //! caller's scope token, and its reply.
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::connection::ProtocolMismatch;
-use std::{io, ops::Deref, sync::OnceLock, time::Duration};
+use std::{
+    io,
+    ops::Deref,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use anyhow::{Context, Result, ensure};
 use serde::de::DeserializeOwned;
@@ -188,7 +196,7 @@ pub async fn open_buffered(
         };
         match sent.await {
             Ok((stream, body)) => match waiting.held_back(daemon.paths(), &request, body) {
-                Some(body) => return Ok((stream, body)),
+                Some(body) => return Ok((stream, answered(&request, body))),
                 None => waiting.pause().await?,
             },
             Err(error) => {
@@ -226,7 +234,7 @@ pub async fn open_split(
         };
         match sent {
             Ok((reader, writer, body)) => match waiting.held_back(daemon.paths(), &request, body) {
-                Some(body) => return Ok((reader, writer, body)),
+                Some(body) => return Ok((reader, writer, answered(&request, body))),
                 None => waiting.pause().await?,
             },
             Err(error) => {
@@ -251,6 +259,23 @@ async fn reply_kept_alive(
             return Ok(replied);
         }
     }
+}
+
+static ANSWERED_CHANGE: AtomicBool = AtomicBool::new(false);
+
+/// `body`, recording that the daemon answered `request` when sending it
+/// again would not leave the same state.
+fn answered(request: &Request, body: Body) -> Body {
+    if !request.method.repeatable() {
+        ANSWERED_CHANGE.store(true, Ordering::Relaxed);
+    }
+    body
+}
+
+/// Whether the daemon answered a request of this process that sending again
+/// would not repeat, so running the command again would not either.
+pub fn answered_change() -> bool {
+    ANSWERED_CHANGE.load(Ordering::Relaxed)
 }
 
 /// Why a request is sent again until a daemon takes it. A daemon whose
@@ -561,7 +586,7 @@ pub async fn exit(
         return Ok(ExitAnswer::Unanswered);
     };
     let mut waited_for = Vec::<Work>::new();
-    let mut body = response.body;
+    let mut body = answered(&request, response.body);
     loop {
         match body {
             Body::Ok => return Ok(ExitAnswer::Exiting(Exiting { stream, waited_for })),

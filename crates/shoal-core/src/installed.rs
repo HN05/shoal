@@ -1,6 +1,9 @@
-//! Hand long-running commands to the installed release after an upgrade
-//! changes the daemon protocol.
+//! Hand commands to the installed release after an upgrade changes the
+//! daemon protocol.
 pub mod arguments;
+mod resume;
+
+pub use resume::{hand_over, resume_with};
 
 use std::{ffi::OsString, path::PathBuf};
 

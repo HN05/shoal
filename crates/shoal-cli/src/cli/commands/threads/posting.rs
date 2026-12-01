@@ -18,7 +18,7 @@ use crate::{
     },
     client::threads,
     installed::{
-        Executable,
+        self,
         arguments::{arguments, replace_option},
     },
 };
@@ -160,10 +160,8 @@ async fn await_reply<C: Prints<Thread>>(
 ) -> Result<Thread> {
     let space = SpaceSelector::id(&thread.space_id);
     let item = thread.number.item;
-    let executable = Executable::current();
-    threads::await_post(&ctx.paths, &space, item, after, restarted)
-        .await
-        .map_err(|error| executable.resume_or(error, || resume_arguments(after)))
+    installed::resume_with(move || resume_arguments(after));
+    threads::await_post(&ctx.paths, &space, item, after, restarted).await
 }
 
 fn resume_arguments(after: i64) -> Vec<std::ffi::OsString> {

@@ -14,7 +14,6 @@ use crate::{
         output::{Palette, Style},
         ui::{self, Fallback},
     },
-    installed::{Executable, arguments::arguments},
     reviews::{Posted, Review, ReviewId, ReviewState, ReviewTarget, Severity},
 };
 use shoal_protocol::{space_names::SpaceSelector, threads::Thread};
@@ -67,18 +66,15 @@ pub(in crate::cli::commands) async fn view<C: Prints<Review>>(
     Ok(0)
 }
 
-/// The wait outlasts a daemon restart, and an upgrade's protocol change
-/// continues it from the installed binary.
+/// The wait outlasts a daemon restart, and the installed release runs it
+/// again after an update.
 pub(in crate::cli::commands) async fn watch<C: Prints<Review>>(
     ctx: &CommandContext<C>,
     id: Option<ReviewId>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
     let workspace = selected(ctx, id, workspace).await?;
-    let executable = Executable::current();
-    let id = reviews::await_ended(&ctx.paths, workspace, id)
-        .await
-        .map_err(|error| executable.resume_or(error, arguments))?;
+    let id = reviews::await_ended(&ctx.paths, workspace, id).await?;
     let review = reviews::show(None, Some(id)).send(&ctx.paths).await?;
     ctx.show(review, |review| render(review, Palette::stdout(ctx.json)))?;
     Ok(0)
