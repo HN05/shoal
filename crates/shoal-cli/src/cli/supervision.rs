@@ -10,10 +10,6 @@ impl Supervision for Command {
         daemon_owner::owner(paths)
     }
 
-    fn managed(&self, paths: &Paths) -> bool {
-        crate::service::installed(paths)
-    }
-
     fn waiting_for_update(&self) {
         eprintln!("Waiting for the daemon to restart with the installed update...");
     }

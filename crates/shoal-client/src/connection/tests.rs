@@ -11,10 +11,6 @@ impl Supervision for RecordedOwner {
         serde_json::from_slice(&std::fs::read(owner_file(paths)).ok()?).ok()
     }
 
-    fn managed(&self, _paths: &Paths) -> bool {
-        false
-    }
-
     fn waiting_for_update(&self) {}
 
     fn waiting_for_restart(&self) {}
@@ -406,6 +402,49 @@ async fn a_request_an_exiting_daemon_held_back_goes_to_the_next_daemon() -> Resu
     let remote = error.downcast_ref::<RemoteError>().unwrap();
     assert_eq!(remote.code, ErrorCode::Exiting);
     answering.await??;
+    Ok(())
+}
+
+/// Answers the next request on `listener` with `body` from a daemon of the
+/// previous protocol.
+async fn answer_as_older(listener: &UnixListener, body: Body) -> Result<()> {
+    let (mut stream, _) = listener.accept().await?;
+    let request: Request = protocol::read(&mut stream).await?;
+    let mut response = Response::new(request.id, body);
+    response.protocol -= 1;
+    protocol::write(&mut stream, &response).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_request_waits_for_an_older_daemon_only_while_it_restarts_onto_the_update() -> Result<()>
+{
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let cancel = || shoal_protocol::protocol::OperationMethod::CancelOperation {
+        operation: OperationRef::here("op".into()),
+    };
+    let asking = tokio::spawn({
+        let paths = paths.clone();
+        async move { request::<()>(&paths, cancel()).await }
+    });
+    let updating = Body::error(ErrorCode::Updating, "it restarts onto the update");
+    answer_as_older(&listener, updating).await?;
+    let (mut stream, _) = listener.accept().await?;
+    let taken: Request = protocol::read(&mut stream).await?;
+    protocol::write(&mut stream, &Response::new(taken.id, Body::Ok)).await?;
+    asking.await??;
+
+    let asking = tokio::spawn({
+        let paths = paths.clone();
+        async move { request::<()>(&paths, cancel()).await }
+    });
+    let stranded = Body::error(ErrorCode::ProtocolMismatch, "it does not restart");
+    answer_as_older(&listener, stranded).await?;
+    let error = asking.await?.unwrap_err();
+    let mismatch = error.downcast_ref::<ProtocolMismatch>().unwrap();
+    assert!(!mismatch.updating);
     Ok(())
 }
 

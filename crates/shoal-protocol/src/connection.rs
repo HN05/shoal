@@ -6,6 +6,8 @@ use crate::protocol;
 #[derive(Debug)]
 pub struct ProtocolMismatch {
     pub daemon: u32,
+    /// The daemon restarts onto the installed update once its work allows.
+    pub updating: bool,
 }
 
 impl std::fmt::Display for ProtocolMismatch {

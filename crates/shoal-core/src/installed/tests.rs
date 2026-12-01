@@ -17,9 +17,14 @@ fn only_a_protocol_change_on_a_replaced_binary_hands_the_command_over() {
     let path = temp.path().join("shoal");
     std::fs::write(&path, "old").unwrap();
     let executable = Executable::at(path.clone());
-    let mismatch = executable.resume_or(ProtocolMismatch { daemon: 0 }.into(), || {
-        unreachable!("the binary was not replaced")
-    });
+    let mismatch = executable.resume_or(
+        ProtocolMismatch {
+            daemon: 0,
+            updating: false,
+        }
+        .into(),
+        || unreachable!("the binary was not replaced"),
+    );
     assert!(mismatch.is::<ProtocolMismatch>());
     std::fs::remove_file(&path).unwrap();
     std::fs::write(&path, "new").unwrap();

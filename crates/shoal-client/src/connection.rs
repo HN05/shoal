@@ -115,13 +115,11 @@ impl Daemon for CommandPaths {
 }
 
 /// What the `shoal` command adds to its connections: it tells a daemon that
-/// stopped answering from one that is not running, and waits for a managed
-/// daemon to restart with an installed update. Apps connect without it.
+/// stopped answering from one that is not running, and tells the user what
+/// a request waits for. Apps connect without it.
 pub trait Supervision: Send + Sync {
     /// The daemon that owns the state directory of `paths`, when one does.
     fn owner(&self, paths: &Paths) -> Option<Identity>;
-    /// Whether a service manager restarts the daemon of `paths`.
-    fn managed(&self, paths: &Paths) -> bool;
     /// Tell the user a request waits for the daemon's restart with an
     /// installed update.
     fn waiting_for_update(&self);
@@ -194,7 +192,7 @@ pub async fn open_buffered(
                 None => waiting.pause().await?,
             },
             Err(error) => {
-                (waiting.retry(daemon.paths(), &request, error, reached)).await?;
+                (waiting.retry(&request, error, reached)).await?;
             }
         }
     }
@@ -232,7 +230,7 @@ pub async fn open_split(
                 None => waiting.pause().await?,
             },
             Err(error) => {
-                (waiting.retry(daemon.paths(), &request, error, reached)).await?;
+                (waiting.retry(&request, error, reached)).await?;
             }
         }
     }
@@ -255,10 +253,10 @@ async fn reply_kept_alive(
     }
 }
 
-/// Why a request is sent again until a daemon takes it. A managed daemon
-/// older than the installed update refuses newer requests without running
-/// them, then restarts with the update once idle. A daemon about to exit
-/// holds back requests that would start work.
+/// Why a request is sent again until a daemon takes it. A daemon whose
+/// executable an update replaced refuses newer requests as updating without
+/// running them, then restarts with the update once idle. A daemon about to
+/// exit holds back requests that would start work.
 #[derive(Default)]
 struct DaemonWait {
     deadline: Option<Instant>,
@@ -313,7 +311,6 @@ impl DaemonWait {
     /// Returns after a pause to send `request` again, or fails with `error`.
     async fn retry(
         &mut self,
-        paths: &Paths,
         request: &Request,
         error: anyhow::Error,
         reached: Option<Identity>,
@@ -321,7 +318,7 @@ impl DaemonWait {
         if self.gap(&error, reached.as_ref()) {
             return self.pause().await.map_err(|timeout| error.context(timeout));
         }
-        if !awaits_update(paths, &request.method, &error) {
+        if !awaits_update(&request.method, &error) {
             return Err(error);
         }
         let deadline = *self.deadline.get_or_insert_with(|| {
@@ -353,16 +350,14 @@ impl DaemonWait {
     }
 }
 
-/// Whether `error` is an older managed daemon's refusal of `method`. Daemon
-/// controls report the mismatch at once, so they can replace the daemon.
-fn awaits_update(paths: &Paths, method: &Method, error: &anyhow::Error) -> bool {
+/// Whether `error` is the refusal of `method` by an older daemon that
+/// restarts onto the installed update. Daemon controls report the mismatch
+/// at once, so they can replace the daemon.
+fn awaits_update(method: &Method, error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<ProtocolMismatch>()
-        .is_some_and(|mismatch| mismatch.daemon < protocol::VERSION)
+        .is_some_and(|mismatch| mismatch.updating)
         && !method.controls_daemon()
-        && SUPERVISION
-            .get()
-            .is_some_and(|supervision| supervision.managed(paths))
 }
 
 async fn connect(paths: &Paths) -> Result<UnixStream> {
@@ -380,8 +375,16 @@ async fn connect(paths: &Paths) -> Result<UnixStream> {
 async fn reply(stream: &mut (impl AsyncBufRead + Unpin), request: &Request) -> Result<Body> {
     let reply = protocol::read_response(stream).await?;
     if reply.protocol != protocol::VERSION {
+        let updating = matches!(
+            &reply.body,
+            Body::Error {
+                code: ErrorCode::Updating,
+                ..
+            }
+        );
         return Err(ProtocolMismatch {
             daemon: reply.protocol,
+            updating,
         }
         .into());
     }
@@ -570,7 +573,7 @@ pub async fn exit(
                 Work::list_new(&mut waited_for, work);
             }
             Body::Error {
-                code: ErrorCode::InvalidRequest | ErrorCode::ProtocolMismatch,
+                code: ErrorCode::InvalidRequest | ErrorCode::ProtocolMismatch | ErrorCode::Updating,
                 ..
             } => return Ok(ExitAnswer::Unanswered),
             body => return body.into_result().map(|_| ExitAnswer::Unanswered),

@@ -625,9 +625,10 @@ The old daemon refuses it as `updating` only while an update has replaced its
 executable, since only then does it restart on its own. A foreground daemon
 restarts only when told to. So does a managed daemon whose service starts an
 executable that no update replaced, as when the update installed Shoal at
-another path. Such a daemon refuses a newer request as a mismatch. The first
-such request tells the user, naming the command that brings the daemon to the
-update.
+another path. Such a daemon refuses a newer request as a mismatch, which the
+CLI reports at once instead of waiting for a restart that will not come. The
+first such request tells the user, naming the command that brings the daemon
+to the update.
 
 ## Proof that processes ended
 

@@ -1172,10 +1172,11 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
 }
 
 #[test]
-fn commands_wait_for_an_older_managed_daemon_to_restart_with_the_update() {
+fn commands_wait_for_an_older_daemon_only_while_it_restarts_with_the_update() {
     let root = Home::new();
     let listener = support::fake_daemon::bind_fake_daemon(root.path());
-    // The daemon refuses three requests before the update replaces it.
+    // The daemon refuses one request as stranded, then two while the update
+    // replaces it.
     let daemon = thread::spawn(move || {
         let mut methods = Vec::new();
         loop {
@@ -1188,9 +1189,13 @@ fn commands_wait_for_an_older_managed_daemon_to_restart_with_the_update() {
                 support::fake_daemon::frame_with_protocol(&request, protocol, body)
             };
             if methods.len() <= 3 {
+                let code = match methods.len() {
+                    1 => "protocol_mismatch",
+                    _ => "updating",
+                };
                 let refusal = json!({"type": "error", "data": {
-                    "code": "protocol_mismatch",
-                    "message": "restart the daemon with the installed version"
+                    "code": code,
+                    "message": "the daemon speaks an older protocol"
                 }});
                 stream
                     .write_all(reply(protocol - 1, refusal).as_bytes())
@@ -1208,17 +1213,8 @@ fn commands_wait_for_an_older_managed_daemon_to_restart_with_the_update() {
             .output()
             .unwrap()
     };
-    // Without a service, nothing restarts the older daemon.
+    // Nothing restarts a daemon that does not refuse as updating.
     assert!(!events().status.success());
-    let definition = command(root.path())
-        .args(["--json", "daemon", "install", "--dry-run"])
-        .output()
-        .unwrap();
-    let definition: Value = serde_json::from_slice(&definition.stdout).unwrap();
-    let path = Path::new(definition["path"].as_str().unwrap());
-    assert!(path.starts_with(root.path()));
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, definition["content"].as_str().unwrap()).unwrap();
     let output = events();
     assert!(
         output.status.success(),
