@@ -12,7 +12,6 @@ use shoal_daemon_base::{
     notifications,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::alerts::MarkedAlert;
 
 /// Queue `alert` for the agent of the space `space_id` in the caller's
 /// transaction, with the records of the files it `copied`, `for_user` when
@@ -45,19 +44,13 @@ pub(crate) fn insert(
         if woke || !wakes {
             return Ok(Queued { id, new: false });
         }
-        wake_with(tx, id)?;
+        alerts::mark_waking(tx, id)?;
         return Ok(Queued { id, new: true });
     }
     ensure_room(tx, space_id)?;
     let id = alerts::insert(tx, Some(space_id), alert, wakes, for_user)?;
     ensure_fits(tx, space_id)?;
     Ok(Queued { id, new: true })
-}
-
-/// Have the unread alert `id` wake its agent.
-fn wake_with(tx: &Write<'_>, id: i64) -> Result<()> {
-    tx.execute("UPDATE alerts SET wakes=1 WHERE id=?1", [id])?;
-    Ok(())
 }
 
 /// Fail when the space `space_id` holds as many unread alerts as one may.
@@ -199,15 +192,6 @@ pub fn every_unread(db: &Connection) -> Result<Vec<Alert>> {
         "WHERE a.recipient_id IS NOT NULL AND a.read=0 ORDER BY a.seq",
         [],
     )
-}
-
-/// Mark `alert` of the space `space_id` read, which its agent received.
-pub(crate) fn mark_delivered(tx: &Write<'_>, space_id: &SpaceId, alert: MarkedAlert) -> Result<()> {
-    tx.execute(
-        "UPDATE alerts SET read=1 WHERE id=?1 AND seq=?2 AND recipient_id=?3",
-        params![alert.id, alert.seq, space_id],
-    )?;
-    Ok(())
 }
 
 /// Give the user the unread alerts of the space `space_id`, which is being

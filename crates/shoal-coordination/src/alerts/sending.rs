@@ -483,7 +483,10 @@ impl Withdrawn {
             !alert.read,
             "alert {id} was already read; send a correction with shoal send"
         );
-        tx.execute("DELETE FROM alerts WHERE id=?1", [id])?;
+        shoal_daemon_base::alerts::retract_unread(
+            tx,
+            shoal_protocol::alerts::MarkedAlert::of(&alert),
+        )?;
         Ok(alert)
     }
 }

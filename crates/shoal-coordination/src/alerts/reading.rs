@@ -13,7 +13,6 @@ use shoal_protocol::{
     protocol::{AlertMethod, AlertsFor, Operation},
     space_names::SpaceSelector,
 };
-use shoal_store::Write;
 
 use super::Alert;
 use crate::{config::permissions::PermissionKey, scope::Caller};
@@ -280,24 +279,4 @@ fn recipients(
         }
     }
     Ok(found)
-}
-
-/// Mark read the user's unread alerts that the space `id` sent from its
-/// chat, which a prompt the user submits there answers. Alerts are
-/// one-way, so the prompt is no reply to them.
-pub fn read_in_chat(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "UPDATE alerts SET read=1 WHERE recipient_id IS NULL AND read=0 AND in_chat
-            AND sender='space' AND space_id=?1",
-        [id],
-    )?;
-    Ok(())
-}
-
-/// Record that the alerts `ids` carry a turn's final message.
-pub fn mark_in_chat(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
-    for id in ids {
-        tx.execute("UPDATE alerts SET in_chat=1 WHERE id=?1", [id])?;
-    }
-    Ok(())
 }

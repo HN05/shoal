@@ -6,9 +6,7 @@ use rusqlite::Connection;
 use shoal_store::Write;
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::{
     changes::ChangeSize,
     space_names::SpaceName,
@@ -171,20 +169,7 @@ pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<
         Party::User => None,
         Party::Space(id) => Some(id),
     };
-    let deleted = tx.execute(
-        "DELETE FROM alerts WHERE subject=?1 AND read=0 AND recipient_id IS ?2",
-        params![subject(thread), recipient],
-    )?;
-    Ok(deleted > 0)
-}
-
-/// Take back `alert` while it is unread; whether it was.
-pub(super) fn retract_alert(tx: &Write<'_>, alert: MarkedAlert) -> Result<bool> {
-    let deleted = tx.execute(
-        "DELETE FROM alerts WHERE id=?1 AND seq=?2 AND read=0",
-        params![alert.id, alert.seq],
-    )?;
-    Ok(deleted > 0)
+    shoal_daemon_base::alerts::retract_unread_about(tx, &subject(thread), recipient)
 }
 
 /// What an alert of `kind` says to an agent and, in one line, to the user.

@@ -9,7 +9,7 @@ use crate::{
     Agents,
     daemon::{Daemon, Records},
 };
-use shoal_daemon_base::alerts::{About, AlertKind, NewAlert, Unread};
+use shoal_daemon_base::alerts::{self, About, AlertKind, NewAlert, Unread};
 use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
 mod settle;
@@ -196,7 +196,7 @@ impl Agents {
         self.store
             .write(move |tx| {
                 for alert in alerts {
-                    store::mark_delivered(tx, &space, alert)?;
+                    alerts::mark_read(tx, &space, alert)?;
                 }
                 Ok(())
             })

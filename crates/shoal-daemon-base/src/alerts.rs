@@ -14,8 +14,13 @@ use shoal_protocol::files::{KeptCopy, SentFile};
 
 use shoal_protocol::space_names::SpaceName;
 
+mod marks;
 pub mod numbering;
 pub mod relayed;
+mod retraction;
+
+pub use marks::{mark_in_chat, mark_read, mark_read_in_chat, mark_waking};
+pub use retraction::{retract_unread, retract_unread_about};
 
 /// A space's unread alerts.
 #[derive(Debug, Default)]

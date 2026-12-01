@@ -192,7 +192,7 @@ impl Spaces {
         )?;
         let here = recorded_here(&recipients, sent);
         self.store
-            .write(move |tx| crate::alerts::mark_in_chat(tx, &here))
+            .write(move |tx| shoal_daemon_base::alerts::mark_in_chat(tx, &here))
             .await
     }
 }

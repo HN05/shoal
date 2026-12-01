@@ -206,5 +206,3 @@ triggers = [
 
 # The tables each crate writes that another crate owns.
 [exceptions.crates]
-shoal-agents = ["alerts"]
-shoal-coordination = ["alerts"]

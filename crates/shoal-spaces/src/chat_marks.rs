@@ -211,7 +211,9 @@ impl Spaces {
                     Some(turn) => taken(tx, turn)?,
                     None => None,
                 };
-                crate::alerts::read_in_chat(tx, &id)?;
+                // The user's prompt here reads the alerts this chat sent them.
+                // Alerts are one-way, so the prompt is no reply to them.
+                shoal_daemon_base::alerts::mark_read_in_chat(tx, &id)?;
                 let delivered = crate::threads::record_chat_replies(
                     tx,
                     records.coordination(),
