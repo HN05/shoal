@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
-use shoal_schedule::placement::snapshot::{AgentStart, Request};
+use shoal_schedule::placement::snapshot::{AgentStart, Fit, Request};
 
 use crate::{
     config::modes::{self, ModeName},
@@ -15,7 +15,8 @@ use crate::{
 impl Spaces {
     /// The origin of its repository, the tool of the agent that continues
     /// there, else each machine's default one, the mode whose definition
-    /// its mode takes, which a setup's is, and its lifetime.
+    /// its mode takes, which a setup's is, and its lifetime. Its mode must
+    /// start a space of its own kind and repository, which it keeps.
     pub async fn package_start(
         &self,
         daemon: &dyn Daemon,
@@ -34,6 +35,10 @@ impl Spaces {
             agent: Some(AgentStart {
                 agent: agent.map(|agent| agent.name().to_owned()),
                 mode: Some(mode.to_string()),
+                fit: Fit {
+                    kind: Some(space.kind().into()),
+                    repository: Some(space.repository_id.is_some()),
+                },
                 ..AgentStart::default()
             }),
             lifetime: lifetime(space.disposable),

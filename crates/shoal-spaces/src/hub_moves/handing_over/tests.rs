@@ -1,4 +1,4 @@
-use shoal_schedule::placement::snapshot::{Lifetime, Request};
+use shoal_schedule::placement::snapshot::{Fit, Kind, Lifetime, Request};
 
 use crate::model::{EventCause, Space};
 use crate::stand_in::Fixture;
@@ -44,4 +44,18 @@ async fn a_setup_hands_over_in_the_mode_whose_definition_it_takes() {
     let start = handover_start(&manager, &setup).await;
     let mode = start.agent.and_then(|start| start.mode);
     assert_eq!(mode.as_deref(), Some("orchestrate"));
+}
+
+#[tokio::test]
+async fn a_chat_in_a_repository_hands_over_needing_a_mode_in_one() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let review = manager.chat("review", "chat", Some(&repo), None).await;
+    let start = handover_start(&manager, &review).await;
+    let fit = start.agent.map(|start| start.fit);
+    let in_repository = Fit {
+        kind: Some(Kind::Chat),
+        repository: Some(true),
+    };
+    assert_eq!(fit, Some(in_repository));
 }
