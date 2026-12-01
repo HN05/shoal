@@ -226,6 +226,10 @@ impl Agents for Manager {
     fn working_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
         Box::pin(self.agents.working_agent_spaces())
     }
+
+    fn own_agents(&self) -> BoxFuture<'_, Result<shoal_store::tree::OwnAgents>> {
+        Box::pin(self.agents.own_agents())
+    }
 }
 
 impl Settings for Manager {

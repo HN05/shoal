@@ -1034,6 +1034,7 @@
       "machine": "Plan",
       "name": "Plan",
       "number": 5,
+      "own_agent": true,
       "reported_at": 1795900120,
       "status": "process-running",
       "stoppable": true,

@@ -73,6 +73,10 @@ pub struct SpaceSummary {
     /// whose activity reaches the agent it passes its activity up to.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub awaits_activity: bool,
+    /// Whether it has an agent of its own, running or not, which keeps the
+    /// activity of the spaces below it from passing further up.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_agent: bool,
     /// What `shoal resume` brings back in it; none when nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumable: Option<Resumable>,
@@ -330,6 +334,7 @@ impl Listed {
                 stoppable: space.stoppable,
                 works: space.works,
                 awaits_activity: space.awaits_activity,
+                own_agent: space.own_agent,
                 resumable: space.resumable,
                 permissions: space.permissions,
                 chat_modes: space.chat_modes.clone(),

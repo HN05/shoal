@@ -3197,6 +3197,7 @@
         "machine": "Plan",
         "name": "Plan",
         "number": 11,
+        "own_agent": true,
         "reported_at": 1795900480,
         "status": "parent-working",
         "stoppable": true,

@@ -445,7 +445,7 @@ pub(super) fn reaches_in(directory: &Directory, root: &SpaceId, id: &SpaceId) ->
 /// Whether `directory` lists a space below `root`, on a machine other than
 /// `here` or below one, whose agent can still report on its own, or that
 /// awaits its items' activity and passes it up to `root`'s agent, since
-/// neither it nor a space between them has an agent. This machine's own tree
+/// neither it nor a space between them has an agent of its own. This machine's own tree
 /// decides the rest.
 fn awaits_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool {
     let listed: HashMap<&SpaceId, &Listed> = (directory.spaces.iter())
@@ -460,7 +460,7 @@ fn awaits_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool 
             .filter_map(|id| listed.get(id).copied())
             .collect();
         let crosses = &below.machine != here || between.iter().any(|up| &up.machine != here);
-        let passes_up = !below.space.agent && between.iter().all(|up| !up.space.agent);
+        let passes_up = !below.space.own_agent && between.iter().all(|up| !up.space.own_agent);
         crosses && (below.space.works || (below.space.awaits_activity && passes_up))
     })
 }

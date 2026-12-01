@@ -2124,6 +2124,9 @@
         "number": {
           "$ref": "#/$defs/SpaceNumber"
         },
+        "own_agent": {
+          "type": "boolean"
+        },
         "parent": {
           "anyOf": [
             {

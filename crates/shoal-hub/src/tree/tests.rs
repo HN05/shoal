@@ -114,11 +114,12 @@ fn awaited_activity_below_elsewhere_counts_while_no_agent_takes_it_first() {
     ];
     assert!(awaits(passed_up, "root"));
     let taken = vec![
-        on("laptop", "child", Some("root"), json!({"agent": true})),
+        on("laptop", "child", Some("root"), json!({"own_agent": true})),
         on("laptop", "grandchild", Some("child"), awaiting.clone()),
     ];
     assert!(!awaits(taken, "root"));
-    let own = json!({"awaits_activity": true, "agent": true});
+    // A saved agent of its own keeps the activity, though none runs.
+    let own = json!({"awaits_activity": true, "own_agent": true});
     assert!(!awaits(
         vec![on("laptop", "child", Some("root"), own)],
         "root"

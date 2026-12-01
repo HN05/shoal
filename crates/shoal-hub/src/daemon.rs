@@ -1,6 +1,6 @@
 //! What the hub needs of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
-use shoal_store::Write;
+use shoal_store::{Write, tree::OwnAgents};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -139,6 +139,10 @@ pub trait Agents: Send + Sync {
     /// The spaces here whose agent can still report on its own: it runs,
     /// its execution is recorded, or it waits in the agent queue.
     fn working_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+
+    /// The spaces here with an agent of their own, which keeps the activity
+    /// of the spaces below it from passing further up.
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
 }
 
 /// The items the spaces of this machine watch.

@@ -20,6 +20,7 @@ use shoal_protocol::{
     state::QueueState,
     threads::Thread,
 };
+use shoal_store::tree::OwnAgents;
 
 use crate::{Hub, daemon::Daemon};
 
@@ -91,6 +92,7 @@ impl Hub {
             stoppable: daemon.agents().stoppable().await?,
             working: daemon.agents().working_agent_spaces().await?,
             awaiting: daemon.links().awaiting_activity().await?,
+            own: daemon.agents().own_agents().await?,
             queued: daemon.queue_view().visible_queue().await?,
             threads,
             approvals,
@@ -172,7 +174,8 @@ impl Hub {
 /// What a summary reads besides a space's record. It holds the spaces whose
 /// stop saved work to restore, those with any stopped work or last
 /// sessions, those `shoal stop --all` stops, those whose agent can still
-/// report on its own, and those that await their items' activity. It holds the agents queued
+/// report on its own, those that await their items' activity, and those with
+/// an agent of their own. It holds the agents queued
 /// to start or whose launch failed, every space's open threads and pending
 /// approval requests, and the space above each, which may run elsewhere.
 /// It holds the spaces with an agent, and the agent that runs in each.
@@ -182,6 +185,7 @@ struct Around {
     stoppable: HashSet<SpaceId>,
     working: HashSet<SpaceId>,
     awaiting: HashSet<SpaceId>,
+    own: OwnAgents,
     queued: Vec<QueueEntry>,
     threads: Vec<Thread>,
     approvals: Vec<ApprovalRequest>,
@@ -234,6 +238,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         stoppable: around.stoppable.contains(&id),
         works: around.working.contains(&id),
         awaits_activity: around.awaiting.contains(&id),
+        own_agent: around.own.has(&id),
         resumable,
         id,
         number,

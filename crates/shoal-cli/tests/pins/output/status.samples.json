@@ -5197,6 +5197,7 @@
       "machine": "fix-login",
       "name": "fix-login",
       "number": 9,
+      "own_agent": true,
       "reported_at": 1795900360,
       "status": "process-running",
       "stoppable": true,
