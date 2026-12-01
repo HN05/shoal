@@ -82,3 +82,22 @@ async fn a_space_below_whose_agent_exited_is_nothing_to_wait_on() {
     assert!(fixture.agents.own_agents().await.unwrap().has(&exited));
     assert!(!waits(&fixture, &id).await);
 }
+
+#[tokio::test]
+async fn a_space_waits_for_a_space_below_whose_untracked_agent_reports() {
+    let (fixture, id) = space().await;
+    let child = fixture.workspace("untracked").await.id;
+    fixture.place_below(&child, &id).await;
+    let reporting = child.clone();
+    (fixture.agents.store)
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO space_agent_state(space_id,state,since) VALUES (?1,'working',1)",
+                [&reporting],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(waits(&fixture, &id).await);
+}
