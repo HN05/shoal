@@ -180,3 +180,29 @@ fn a_machine_without_the_repository_fits_only_a_mode_without_one() {
     let review = named("review");
     assert_eq!(review.weight_on(&server), Err(SkippedBy::NoRepository));
 }
+
+#[test]
+fn a_mode_without_a_repository_goes_by_the_global_config_inside_one() {
+    let notes = |weight| Mode {
+        repository: false,
+        ..mode("notes", Kind::Chat, weight, None)
+    };
+    // The repository's settings make the mode heavy and launch no codex;
+    // the global config, which the start launches under, makes it light.
+    let mut server = machine("server", vec![worker(), notes(Weight::Heavy)]);
+    for capacity in server.capacity.iter_mut() {
+        capacity.launches.modes.push(notes(Weight::Light));
+        capacity.launches.agents.push("codex".into());
+    }
+    let start = request(AgentStart {
+        agent: Some("codex".into()),
+        mode: Some("notes".into()),
+        ..AgentStart::default()
+    });
+    assert_eq!(start.weight_on(&server), Ok(Weight::Light));
+    // A global config without the mode fits it nowhere.
+    for capacity in server.capacity.iter_mut() {
+        capacity.launches.modes.retain(|mode| mode.name != "notes");
+    }
+    assert_eq!(start.weight_on(&server), Err(SkippedBy::NoMode));
+}

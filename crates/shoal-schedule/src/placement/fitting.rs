@@ -70,7 +70,7 @@ impl Request {
         capacity: &Capacity,
     ) -> Result<Weight, SkippedBy> {
         let launches = capacity.launches_in(self.origin.as_deref());
-        let chosen = start.mode_in(launches);
+        let (chosen, launches) = launched_under(start.mode_in(launches), launches, capacity);
         let in_repository = (chosen.as_ref()).map_or(self.origin.is_some(), Chosen::in_repository);
         if in_repository {
             self.repository_on(machine)?;
@@ -92,6 +92,24 @@ impl Request {
             None => false,
         };
         has.then_some(()).ok_or(SkippedBy::NoRepository)
+    }
+}
+
+/// The mode `chosen` among `launches` and what its start launches under: a
+/// mode without a repository starts under the global config of `capacity`
+/// alone, as `docs/design/chats.md` says, so its definition there decides;
+/// none where that config lacks it.
+fn launched_under<'a>(
+    chosen: Option<Chosen<'a>>,
+    launches: &'a Launches,
+    capacity: &'a Capacity,
+) -> (Option<Chosen<'a>>, &'a Launches) {
+    match chosen {
+        Some(Chosen::Mode(mode)) if !mode.repository => {
+            let global = &capacity.launches;
+            (global.mode(&mode.name).map(Chosen::Mode), global)
+        }
+        chosen => (chosen, launches),
     }
 }
 

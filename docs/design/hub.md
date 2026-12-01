@@ -876,7 +876,9 @@ space, else the default mode; and the named agent, else its default agent.
 A machine where that mode or agent is missing fits the start no more than
 one without its repository, and placement skips it as `no_mode` or
 `no_agent`. A machine without the repository resolves the start under its
-global config, so it fits only a mode that starts without one. The start's
+global config, so it fits only a mode that starts without one. Such a mode
+starts under the global config alone, as [chats](chats.md) says, so that
+config's definition decides its weight and agent on every machine. The start's
 weight is its mode's on each machine, so it can be light on one machine and
 heavy on another. Where its labels select several modes on a machine,
 placement takes it as heavy there, and that machine asks which mode on a
