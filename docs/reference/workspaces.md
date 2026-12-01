@@ -622,8 +622,9 @@ local branch's upstream, so plain `git push` updates the PR. `shoal pr open`
 pushes there too, and links the PR instead of opening one. Under
 `push = "propose"`, the push waits for approval as any other push does.
 
-The PR stays assigned, so its merge or closing decides the workspace's
-cleanup. When the forge refuses a push there, `shoal branch create <name>`
+`shoal refresh` fast-forwards the branch to the PR's head, fetched through
+the ref `origin` serves for the PR. The PR stays assigned, so its merge or
+closing decides the workspace's cleanup. When the forge refuses a push there, `shoal branch create <name>`
 gives the workspace a branch of its own instead, for a new PR that builds on
 the fork's. The fork's PR then becomes `related`, as above.
 

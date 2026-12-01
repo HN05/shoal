@@ -201,24 +201,42 @@ fn fork_pull(maintainer_edits: Option<bool>) -> crate::forge::PullRequest {
     }
 }
 
+/// A PR the forge reports, which its test may change.
+type Reported = std::sync::Arc<std::sync::Mutex<crate::forge::PullRequest>>;
+
 /// A fixture whose forge reports `pull`, which each workspace has
 /// assigned until a branch change relates it.
 async fn assigned_fork_pull(
     pull: crate::forge::PullRequest,
 ) -> (Fixture, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    let (manager, related, _) = reporting_fork_pull(pull).await;
+    (manager, related)
+}
+
+/// As [`assigned_fork_pull`], with the PR the forge reports.
+async fn reporting_fork_pull(
+    pull: crate::forge::PullRequest,
+) -> (
+    Fixture,
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+    Reported,
+) {
     let related = std::sync::Arc::<std::sync::atomic::AtomicBool>::default();
     let flag = related.clone();
+    let url = pull.url.clone();
+    let reported = Reported::new(std::sync::Mutex::new(pull));
+    let shared = reported.clone();
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
         daemon.alone();
         let recorded = daemon.recorded.clone();
-        daemon.items = Box::new(crate::stand_in::items::OnePull(recorded, pull.clone()));
+        daemon.items = Box::new(crate::stand_in::items::OnePull(recorded, shared.clone()));
         daemon.link_records = Box::new(crate::stand_in::link_records::AssignedPull {
-            pull: pull.url.clone(),
+            pull: url.clone(),
             related: flag.clone(),
         });
     })
     .await;
-    (manager, related)
+    (manager, related, reported)
 }
 
 async fn create_at_head(manager: &Fixture, workspace: &Workspace) -> anyhow::Result<Workspace> {
@@ -336,6 +354,32 @@ async fn opening_the_pr_again_records_its_head_where_the_branch_pushes() {
     assert_eq!(opened.workspace.id, branched.id);
     assert_eq!(opened.workspace.head, branched.head);
     assert_eq!(git(&branched.path, &["rev-parse", "HEAD"]), local);
+    let recorded = git(&branched.path, &["rev-parse", "refs/remotes/pr-9/main"]);
+    assert_eq!(recorded.trim(), moved);
+}
+
+#[tokio::test]
+async fn a_refresh_fast_forwards_to_the_prs_head_through_origin() {
+    let (manager, _, reported) = reporting_fork_pull(fork_pull(Some(true))).await;
+    let at_pr = pr_workspace(&manager).await.unwrap();
+    let branched = create_at_head(&manager, &at_pr).await.unwrap();
+    // The contributor pushes again; origin serves it under its PR ref.
+    let origin = manager.root.path().join("origin");
+    git(&origin, &["switch", "-q", "--detach", "refs/pull/9/head"]);
+    std::fs::write(origin.join("more"), "more\n").unwrap();
+    commit(&origin, "more");
+    let moved = git(&origin, &["rev-parse", "HEAD"]).trim().to_owned();
+    git(&origin, &["update-ref", "refs/pull/9/head", &moved]);
+    reported.lock().unwrap().head_commit = Some(moved.clone().into());
+
+    let selector = SpaceSelector::id(&branched.id);
+    manager
+        .spaces
+        .refresh_workspace(&*manager, &selector, None)
+        .await
+        .unwrap();
+
+    assert_eq!(git(&branched.path, &["rev-parse", "HEAD"]).trim(), moved);
     let recorded = git(&branched.path, &["rev-parse", "refs/remotes/pr-9/main"]);
     assert_eq!(recorded.trim(), moved);
 }

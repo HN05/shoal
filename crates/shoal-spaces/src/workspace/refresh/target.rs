@@ -27,6 +27,14 @@ pub(super) enum Target {
     BranchTip(String),
     /// As the forge reported it.
     PrHead(PullHead),
+    /// The head of the fork's PR that `branch` of the worktree at `path`
+    /// pushes to, as the forge reported it, fetched through `origin`'s ref
+    /// for it, which needs no login for the fork.
+    ForkHead {
+        head: PullHead,
+        path: std::path::PathBuf,
+        branch: shoal_refs::BranchName,
+    },
     /// The live workspace a copy copied, whose files it takes again.
     Copy(SpaceId),
     /// Something that never moves, such as a tag, by how a reader knows it.
@@ -74,7 +82,16 @@ impl Spaces {
             .repository(crate::repository::Selector::from(workspace.repository()))
             .await?;
         match &workspace.head {
-            Head::Branch(branch) => branch_target(&repo, workspace, branch).await,
+            Head::Branch(branch) => match git::fork_head::pull_pushed_to(workspace).await? {
+                Some(number) => Ok(Target::ForkHead {
+                    head: self
+                        .read_pull_head(daemon, workspace, number, caller)
+                        .await?,
+                    path: workspace.path.clone(),
+                    branch: branch.clone(),
+                }),
+                None => branch_target(&repo, workspace, branch).await,
+            },
             Head::Commit(at) => match &at.made_for {
                 Some(MadeFor::Pr(number)) => self.pr_head(daemon, workspace, *number, caller).await,
                 Some(MadeFor::Ref(name)) => made_for_ref(&repo, name).await,
@@ -133,10 +150,22 @@ impl Spaces {
         number: PullNumber,
         caller: Option<&Caller>,
     ) -> Result<Target> {
+        let head = self.read_pull_head(daemon, workspace, number, caller);
+        Ok(Target::PrHead(head.await?))
+    }
+
+    /// PR `number`'s head as the forge reports it to `caller`.
+    async fn read_pull_head(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        number: PullNumber,
+        caller: Option<&Caller>,
+    ) -> Result<PullHead> {
         let context = ItemContext::space(SpaceSelector::id(&workspace.id));
         let pull = ItemInput::Number(number.get());
         let pull = daemon.items().pull_request(&context, &pull, caller).await?;
-        Ok(Target::PrHead(pull_head(pull)?))
+        pull_head(pull)
     }
 
     /// Fetches what it names on a remote. The caller holds the repository's
@@ -181,6 +210,12 @@ impl Spaces {
                 let start = super::super::commits::pull_head(repo, &head).await?;
                 let label = format!("PR #{}'s head", head.number);
                 (start.at.commit, label, How::Restart)
+            }
+            Target::ForkHead { head, path, branch } => {
+                let start = super::super::commits::pull_head(repo, &head).await?;
+                git::fork_head::record_head(&path, &branch, &start.at.commit).await?;
+                let label = format!("PR #{}'s head", head.number);
+                (start.at.commit, label, How::FastForward)
             }
         };
         Ok(Found::Moving(Move { commit, label, how }))

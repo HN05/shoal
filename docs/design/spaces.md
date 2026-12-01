@@ -599,8 +599,10 @@ names both. Where the PR lets maintainers push to its head, the agent pushes
 its commits there, so the PR keeps one discussion and the contributor's
 credit. The agent adds commits rather than rewrite the contributor's. The
 workspace then is a branch workspace whose upstream is on the fork, and the
-PR stays assigned. `ready`, `refresh`, cleanup and the review gates treat it as
-any branch workspace, reading that upstream.
+PR stays assigned. `ready`, cleanup and the review gates treat it as any branch
+workspace, reading that upstream. `refresh` fast-forwards it to the PR's head,
+which it fetches through the ref `origin` serves for the PR, since the daemon
+has no login for a private fork, and records that head as the fork's.
 
 Otherwise the agent delivers from a new PR that builds on the fork's. Its
 branch starts at the fork's head, so it keeps the contributor's commits, and

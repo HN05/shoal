@@ -257,8 +257,11 @@ impl Items for Offline {
 }
 
 /// Where the fixture's spaces read their forge, which answers every PR read
-/// with the one PR it holds.
-pub(crate) struct OnePull(pub(crate) Recorded, pub(crate) PullRequest);
+/// with the one PR it holds, as its test last set it.
+pub(crate) struct OnePull(
+    pub(crate) Recorded,
+    pub(crate) std::sync::Arc<std::sync::Mutex<PullRequest>>,
+);
 
 impl Items for OnePull {
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>> {
@@ -331,8 +334,11 @@ impl Items for OnePull {
         _: &'a ItemInput,
         _: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<PullRequest>> {
-        let pull = self.1.clone();
-        Box::pin(async { Ok(pull) })
+        let pull = match self.1.lock() {
+            Ok(pull) => Ok(pull.clone()),
+            Err(_) => Err(anyhow::anyhow!("the PR stand-in is poisoned")),
+        };
+        Box::pin(async { pull })
     }
 
     fn launch_run<'a>(
