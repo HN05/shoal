@@ -295,6 +295,14 @@ impl Holder {
         }
     }
 
+    /// Whether it is the party `party`, space 0 for the user.
+    pub fn is(&self, party: &SpaceId) -> bool {
+        match self {
+            Self::User => party.is_root(),
+            Self::Space(space) => space.id == *party,
+        }
+    }
+
     pub fn label(&self) -> String {
         match self {
             Self::User => "the user".into(),
@@ -573,6 +581,15 @@ impl Thread {
     /// The ID of the space that opened it, for a thread a space opened.
     pub fn opener_id(&self) -> Option<&SpaceId> {
         self.opener_space.as_ref().map(|opener| &opener.id)
+    }
+
+    /// Whether the party `party`, space 0 for the user, opened it.
+    pub fn opened_by(&self, party: &SpaceId) -> bool {
+        match self.opener {
+            Sender::User => party.is_root(),
+            Sender::Space => self.opener_id() == Some(party),
+            Sender::Shoal => false,
+        }
     }
 
     /// Whether the space `space` takes part in it now: as the space it is

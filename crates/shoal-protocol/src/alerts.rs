@@ -209,6 +209,17 @@ states!(Sender {
     Shoal => "shoal",
 });
 
+impl Sender {
+    /// The sender the party `party` speaks as: the user for space 0, else
+    /// its space.
+    pub fn of_party(party: &SpaceId) -> Self {
+        match party.is_root() {
+            true => Self::User,
+            false => Self::Space,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Alert {
     /// Its number, which selects it while it is unread, and which a hub

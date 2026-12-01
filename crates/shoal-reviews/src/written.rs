@@ -38,6 +38,11 @@ impl Writer {
             None => Self::User,
         }
     }
+
+    /// The writer the party `party` speaks for: space 0's is the user.
+    pub fn of_party(party: &SpaceId) -> Self {
+        Self::of(party.clone().unless_root().as_ref())
+    }
 }
 
 impl Reviews {
