@@ -126,8 +126,14 @@ The Docker jobs' Cargo builds share the runner-mounted `/ci-target` through
 `.forgejo/scripts/lock-target-dir.sh`, as the Containerfile describes. They
 also share the runner's Cargo registry and Git caches, and the image keeps
 Cargo's lock on them in the shared registry, so jobs take turns to unpack a
-crate. The `musl` and `crates` jobs keep their slots' builds warm by touching
-their checkouts instead of cleaning them.
+crate. Cargo fingerprints a slot's units by their files' contents, so a job
+rebuilds only the units its change alters, whichever branch built the slot
+last. Every job that builds in a slot fingerprints that way, since switching
+between mtime and content fingerprints rebuilds every unit. Content fingerprints are
+unstable: the lock script runs cargo as nightly, and lets rustc take only the
+checksum flag, so the code still builds as on stable. A build script's
+`rerun-if-changed` still goes by mtime, so the workspace's packages have no
+build scripts.
 
 ## Other workflows
 

@@ -20,3 +20,19 @@ while :; do
 done
 export CARGO_TARGET_DIR
 echo "building in $CARGO_TARGET_DIR"
+
+# Cargo decides freshness by the files' contents, not their mtimes, so a slot
+# keeps every unit a change leaves alone, whichever branch built it last. Every
+# job that builds in a slot sets this here: a unit fingerprinted by mtime last
+# rebuilds under content fingerprints, and the other way round. The setting is
+# unstable, so cargo runs as nightly; rustc does not (rustc-checksums.sh).
+export __CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS=nightly
+export CARGO_UNSTABLE_CHECKSUM_FRESHNESS=true
+export CARGO_BUILD_FINGERPRINT=content
+export RUSTC_WRAPPER="$PWD/.forgejo/scripts/rustc-checksums.sh"
+# Cargo ignores the fingerprint setting, with only a warning, when it runs as
+# stable; it would then take another branch's newer build as fresh.
+if ! cargo -Zchecksum-freshness metadata --no-deps --format-version 1 >/dev/null; then
+  echo "cargo refuses -Zchecksum-freshness, so a slot's builds cannot be trusted" >&2
+  exit 1
+fi

@@ -291,11 +291,9 @@ jobs:
           .forgejo/scripts/fetch-base.sh
 
       # One step, because the /ci-target slot lasts as long as the step's
-      # shell. The slot keeps its build, unlike cross-build.yml's, so the
-      # dependencies stay warm. Instead of `cargo clean`, the tracked files are
-      # touched once the slot is held: newer than any build already in it,
-      # Cargo rebuilds the workspace's packages rather than take another
-      # branch's build of them as fresh.
+      # shell. The slot keeps its build, unlike cross-build.yml's: Cargo
+      # fingerprints its units by content there (lock-target-dir.sh), so it
+      # rebuilds only what this change's files alter.
       - name: musl check and identity test (holding a /ci-target slot)
         shell: bash
         env:
@@ -315,7 +313,6 @@ jobs:
             fi
           fi
           . .forgejo/scripts/lock-target-dir.sh
-          git ls-files -z | xargs -0 touch -h --
           musl_target="$(uname -m)-unknown-linux-musl"
           # Cargo checks the libraries and binaries by default; `--lib` would
           # refuse a selection without a library, such as the root package
@@ -394,7 +391,7 @@ jobs:
           .forgejo/scripts/fetch-base.sh
 
       # One step, because the /ci-target slot lasts as long as the step's
-      # shell; the tracked files are touched as in the musl job. Every crate
+      # shell; it keeps its build as in the musl job. Every crate
       # without a base, else each crate the change can affect; then those of
       # them marked for wasm32.
       - name: cargo check of each crate alone, and of the crates a browser runs for wasm32 (holding a /ci-target slot)
@@ -413,7 +410,6 @@ jobs:
             fi
           fi
           . .forgejo/scripts/lock-target-dir.sh
-          git ls-files -z | xargs -0 touch -h --
           if [ "$packages" = all ]; then
             for manifest in crates/*/Cargo.toml; do
               cargo check --locked --manifest-path "$manifest"
