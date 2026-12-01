@@ -171,8 +171,10 @@ impl Spaces {
             (None, Some(ItemInput::Url(item))) => item_repository(repos, item).await?.clone(),
             (None, issue) => {
                 let hint = match issue {
-                    Some(_) => "pass --repo <repository> or a forge URL",
-                    None => "pass <repository>",
+                    Some(_) => {
+                        "pass --repo <repository> or a forge URL, or run it in a registered checkout"
+                    }
+                    None => "pass --repo <repository>, or run it in a registered checkout",
                 };
                 match state.parent.clone().here()? {
                     Some(repository) => {

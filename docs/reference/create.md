@@ -47,10 +47,9 @@ contains the current directory, else the chat itself. So a chat in a
 workspace's worktree creates below itself.
 
 A child goes in its parent's repository. A child in another repository is
-refused. A chat without a repository creates only these:
-
-- a `--copy`, in the copied workspace's repository;
-- a workspace in the repository it names.
+refused. A child of a chat without a repository goes in the repository it
+names, else the copied workspace's for a `--copy`, else that of the registered
+checkout or worktree the command runs in. Without any of these, it is refused.
 
 A workspace parent must be ready. Children can have children of their own.
 

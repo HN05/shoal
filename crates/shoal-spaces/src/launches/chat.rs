@@ -129,8 +129,10 @@ impl Spaces {
                 .clone());
         }
         let hint = match issue {
-            Some(_) => "pass --repo <repository> or a forge URL",
-            None => "pass <repository>",
+            Some(_) => {
+                "pass --repo <repository> or a forge URL, or run it in a registered checkout"
+            }
+            None => "pass --repo <repository>, or run it in a registered checkout",
         };
         let state = self.launch_state(daemon, launch, caller).await?;
         if let Some(parent) = state.parent.here()? {

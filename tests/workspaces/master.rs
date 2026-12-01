@@ -236,16 +236,32 @@ fn a_master_session_creates_a_copy_for_an_issue_of_the_copied_repository() {
         "Retry twice.",
     ));
     let copied = fixture.add("copied");
+    // The master session has no repository, and runs outside a checkout;
+    // the copied workspace names the one the issue and the child are in.
+    let args = format!("--copy {} --issue 12", copied["id"].as_str().unwrap());
+    let child = created_child(create_from_master(&fixture, fixture.root.path(), &args));
+    assert_eq!(child["name"], "Clarify retries", "{child}");
+    // A copy keeps its own branch, as a start's does.
+    assert_eq!(child["branch"], "copied-copy", "{child}");
+    assert_eq!(child["parent"]["name"], "master", "{child}");
+}
+
+/// What a master session's `shoal --json create <args>`, run in `directory`,
+/// printed on stdout and stderr.
+fn create_from_master(fixture: &Fixture, directory: &Path, args: &str) -> (String, String) {
     let home = fixture.root.path();
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
-    // The master session has no repository; the copied workspace names the
-    // one the issue and the child are in.
+    // The fixture's repository path holds quotes, so the script reads it.
+    fs::write(
+        home.join("create-dir"),
+        directory.as_os_str().as_encoded_bytes(),
+    )
+    .unwrap();
     install_test_script(
         home.join("bin/claude"),
         format!(
-            "#!/bin/sh\n'{}' --json create --copy {} --issue 12 > \"$HOME/created.json\" 2> \"$HOME/created.err\"\n",
+            "#!/bin/sh\ncd \"$(cat \"$HOME/create-dir\")\" && '{}' --json create {args} > \"$HOME/created.json\" 2> \"$HOME/created.err\"\ntrue\n",
             support::shoal_binary(),
-            copied["id"].as_str().unwrap(),
         ),
     );
     let (output, transcript) = fixture.terminal_command(
@@ -266,12 +282,47 @@ fn a_master_session_creates_a_copy_for_an_issue_of_the_copied_repository() {
         "{}\n{transcript}",
         printed(&output)
     );
-    let created = fs::read_to_string(home.join("created.json")).unwrap();
-    let error = fs::read_to_string(home.join("created.err")).unwrap();
-    let child: Value = serde_json::from_str(created.lines().next().unwrap_or_default())
-        .unwrap_or_else(|_| panic!("{created}\n{error}"));
-    assert_eq!(child["name"], "Clarify retries", "{child}");
-    // A copy keeps its own branch, as a start's does.
-    assert_eq!(child["branch"], "copied-copy", "{child}");
+    (
+        fs::read_to_string(home.join("created.json")).unwrap(),
+        fs::read_to_string(home.join("created.err")).unwrap(),
+    )
+}
+
+fn created_child((created, error): (String, String)) -> Value {
+    serde_json::from_str(created.lines().next().unwrap_or_default())
+        .unwrap_or_else(|_| panic!("{created}\n{error}"))
+}
+
+#[test]
+fn a_master_session_creates_a_branch_in_the_checkout_it_runs_in() {
+    let fixture = Fixture::new();
+    let child = created_child(create_from_master(
+        &fixture,
+        &fixture.repo,
+        "--branch fix-login",
+    ));
+    assert_eq!(child["branch"], "fix-login", "{child}");
     assert_eq!(child["parent"]["name"], "master", "{child}");
+}
+
+#[test]
+fn a_master_session_creates_an_issue_branch_in_the_checkout_it_runs_in() {
+    let fixture = Fixture::with_config(Some("[machine.overload.disk]\nenabled = false\n"));
+    fixture.add_github_origin();
+    fixture.script_github(&super::forge::github_issue(
+        12,
+        "Clarify retries",
+        "Retry twice.",
+    ));
+    let child = created_child(create_from_master(&fixture, &fixture.repo, "--issue 12"));
+    assert_eq!(child["name"], "Clarify retries", "{child}");
+    assert_eq!(child["parent"]["name"], "master", "{child}");
+}
+
+#[test]
+fn a_master_session_outside_a_checkout_is_told_to_name_the_repository() {
+    let fixture = Fixture::new();
+    let (created, error) = create_from_master(&fixture, fixture.root.path(), "--branch fix-login");
+    assert!(created.is_empty(), "{created}");
+    assert!(error.contains("--repo"), "{error}");
 }
