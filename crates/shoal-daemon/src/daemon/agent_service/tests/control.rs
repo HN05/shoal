@@ -327,9 +327,10 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
             events[0].message
         );
         assert!(
-            events[0]
-                .message
-                .contains(&format!("shoal resume {} --execution {id}", workspace.id)),
+            events[0].message.contains(&format!(
+                "shoal resume {} --execution {id}",
+                workspace.number
+            )),
             "{}",
             events[0].message
         );
