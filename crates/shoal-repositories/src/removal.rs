@@ -6,6 +6,7 @@ use futures_util::FutureExt;
 use rusqlite::{OptionalExtension, params};
 use shoal_core::{config, git, repository::Selector};
 use shoal_daemon_base::gates::{self, Gate};
+use shoal_daemon_base::claims::ClaimKind;
 use shoal_daemon_base::ownership::{
     has_directory_identity,
     paths::{contains_protected_directory, is_real_directory, matches_recorded_worktree_path},
@@ -127,9 +128,11 @@ impl Repositories {
     async fn settle_creations(&self, id: &RepositoryId, paused: SeedPause) -> Result<SeedStop> {
         for workspace in self.repository_workspaces(id).await? {
             if workspace.state == WorkspaceState::Preparing {
-                (self.gates)
-                    .wait_for_creation_holding_git(&workspace.id)
-                    .await;
+                // No creation starts under the Git gate, which a creation
+                // under way no longer holds.
+                (self.claims)
+                    .released(ClaimKind::Creation, workspace.id.as_str())
+                    .await?;
             }
         }
         Ok(paused.stop().await)

@@ -1,5 +1,6 @@
 //! The daemon's registered repositories, as `docs/design/repositories.md`
 //! describes them.
+use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::sync::Arc;
 
@@ -31,6 +32,7 @@ mod uses;
 pub struct Repositories {
     store: Store,
     gates: Arc<Gates>,
+    claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     file_access: Arc<FileAccess>,
@@ -54,6 +56,7 @@ impl Repositories {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         file_access: Arc<FileAccess>,
@@ -64,6 +67,7 @@ impl Repositories {
         Self {
             store,
             gates,
+            claims,
             config,
             notifications,
             file_access,

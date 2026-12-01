@@ -2,6 +2,7 @@
 //! restores and protection, and what their hooks report. [`Agents`] holds what
 //! they keep in memory and offers their operations; [`daemon`] is what they
 //! need of the rest of the daemon.
+use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
 use std::{collections::HashMap, sync::Arc};
 
@@ -70,6 +71,7 @@ pub mod warnings;
 pub struct Agents {
     store: Store,
     gates: Arc<Gates>,
+    claims: Arc<Claims>,
     config: Arc<ConfigState>,
     signals: Arc<Signals>,
     notifications: Arc<Notifications>,
@@ -133,6 +135,7 @@ impl Agents {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         signals: Arc<Signals>,
         notifications: Arc<Notifications>,
@@ -146,6 +149,7 @@ impl Agents {
         Self {
             store,
             gates,
+            claims,
             config,
             signals,
             notifications,

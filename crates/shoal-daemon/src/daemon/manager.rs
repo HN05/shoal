@@ -77,6 +77,7 @@ impl Manager {
         let repositories = Arc::new(shoal_repositories::Repositories::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             notifications.clone(),
             file_access.clone(),
@@ -89,6 +90,7 @@ impl Manager {
         let agents = Arc::new(shoal_agents::Agents::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             signals.clone(),
             notifications.clone(),

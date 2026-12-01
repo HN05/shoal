@@ -20,7 +20,7 @@ use crate::{Repositories, daemon::Daemon};
 impl Repositories {
     /// Start a new worktree from its repository's seed snapshot when the
     /// worktree's own settings describe the build that made it. The caller
-    /// holds the workspace's creation gate and not the repository's Git gate.
+    /// holds the workspace's creation claim and not the repository's Git gate.
     pub async fn apply_seed(
         &self,
         daemon: &dyn Daemon,

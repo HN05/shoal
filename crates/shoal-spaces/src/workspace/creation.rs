@@ -22,6 +22,7 @@ use anyhow::{Context, Result, bail, ensure};
 pub(super) use pending::PendingWorktree;
 pub use pending::{build_pending_in, pending_revisions};
 use rusqlite::params;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::gates;
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceName;
@@ -272,26 +273,30 @@ impl Spaces {
         materialized: Result<Configured>,
         git: gates::Gate,
     ) -> Result<Workspace> {
-        let _creation = self.hold_creation(workspace, git).await;
+        let creation = self.hold_creation(workspace, git).await?;
         let materialized = self
             .seed_worktree(daemon, repo, workspace, materialized)
             .await;
-        let created = self.record_creation(workspace, materialized).await?;
-        self.release_carried(daemon, &repo.id).await;
-        Ok(created)
+        let created = self.record_creation(workspace, materialized).await;
+        if created.is_ok() {
+            self.release_carried(daemon, &repo.id).await;
+        }
+        creation.release().await?;
+        created
     }
 
-    /// Replaces the repository's Git gate `git`, so other starts' Git
-    /// operations need not wait for the seed clone while removal and setup
-    /// still do.
+    /// Replaces the repository's Git gate `git` with a claim on the
+    /// workspace's creation, so other starts' Git operations need not wait
+    /// for the seed clone while removal and setup still do.
     pub(super) async fn hold_creation(
         &self,
         workspace: &Workspace,
         git: gates::Gate,
-    ) -> gates::Gate {
-        let creation = self.gates.lock_creation(&workspace.id).await;
+    ) -> Result<Claim> {
+        let wanted = Wanted::exclusive(ClaimKind::Creation, [&workspace.id]);
+        let creation = self.claims.take(wanted).await?;
         drop(git);
-        creation
+        Ok(creation)
     }
 
     /// Returns whether setup is still needed.

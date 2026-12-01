@@ -736,9 +736,9 @@ impl Agents {
             }
             ExecutionKind::Setup => {
                 // Not before the seed build, which creation applies last.
-                (self.gates)
-                    .wait_for_creation(workspace.repository(), &workspace.id)
-                    .await;
+                (self.claims)
+                    .wait_for_creation(&self.gates, workspace.repository(), &workspace.id)
+                    .await?;
                 let git_guard = self.gates.lock_git(workspace.repository()).await;
                 daemon
                     .lifecycles()

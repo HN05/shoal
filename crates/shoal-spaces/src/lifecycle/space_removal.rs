@@ -216,9 +216,9 @@ impl Spaces {
         );
         let mut workspace = Cow::Borrowed(workspace);
         let _created = if manual && !holds_git && workspace.state == WorkspaceState::Preparing {
-            (self.gates)
-                .wait_for_creation(workspace.repository(), &workspace.id)
-                .await;
+            (self.claims)
+                .wait_for_creation(&self.gates, workspace.repository(), &workspace.id)
+                .await?;
             let created = self.gates.lock_git(workspace.repository()).await;
             workspace = Cow::Owned(self.workspace_by_id(&workspace.id).await?);
             Some(created)

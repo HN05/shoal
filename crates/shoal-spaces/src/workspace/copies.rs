@@ -263,14 +263,16 @@ impl Spaces {
         materialized: Result<Configured>,
         git: gates::Gate,
     ) -> Result<Workspace> {
-        let _creation = self.hold_creation(workspace, git).await;
+        let creation = self.hold_creation(workspace, git).await?;
         let seeded = self
             .seed_worktree(daemon, repo, workspace, materialized)
             .await;
         let started = self
             .record_copy_start(daemon, workspace, source, seeded)
             .await;
-        self.record_creation(workspace, started).await
+        let created = self.record_creation(workspace, started).await;
+        creation.release().await?;
+        created
     }
 
     /// The workspace is live, or removed when the request names a checkpoint.

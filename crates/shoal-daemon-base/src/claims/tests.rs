@@ -105,3 +105,23 @@ async fn startup_releases_the_claims_of_earlier_runs() {
     assert!(current.try_take(items(&["b"])).await.unwrap().is_none());
     drop(own);
 }
+
+#[tokio::test]
+async fn a_wait_for_creation_ends_once_its_claim_is_released() {
+    let (_dir, claims) = claims().await;
+    let gates = crate::gates::Gates::default();
+    let repository = shoal_ids::repository_ids::RepositoryId::from("repo");
+    let id = shoal_ids::space_ids::SpaceId::from("workspace");
+    let creation = Wanted::exclusive(ClaimKind::Creation, [&id]);
+    let creating = claims.try_take(creation).await.unwrap().unwrap();
+    let waiting = claims.wait_for_creation(&gates, &repository, &id);
+    tokio::pin!(waiting);
+
+    tokio::select! {
+        _ = &mut waiting => panic!("a wait for creation ended while it ran"),
+        _ = claims.refused.notified() => {}
+    }
+    creating.release().await.unwrap();
+
+    waiting.await.unwrap();
+}

@@ -8,6 +8,9 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_store::{Store, Write};
 
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+
+use crate::gates::Gates;
 use crate::log;
 use crate::signals::Signals;
 
@@ -188,6 +191,44 @@ impl Claims {
                 signals: self.signals.clone(),
             }),
         }
+    }
+
+    /// Whether a claim of `kind` holds `subject`.
+    pub async fn is_claimed(&self, kind: ClaimKind, subject: &str) -> Result<bool> {
+        let subject = subject.to_owned();
+        (self.store)
+            .read(move |db| records::held(db, kind, &subject))
+            .await
+    }
+
+    /// Wait until no claim of `kind` holds `subject`, or return at once when
+    /// none does.
+    pub async fn released(&self, kind: ClaimKind, subject: &str) -> Result<()> {
+        let mut released = self.signals.watch_claims();
+        loop {
+            released.borrow_and_update();
+            if !self.is_claimed(kind, subject).await? {
+                return Ok(());
+            }
+            #[cfg(any(test, feature = "test-support"))]
+            self.refused.notify_one();
+            // The sender lives as long as the signals this holds.
+            let _ = released.changed().await;
+        }
+    }
+
+    /// Wait until the creation of the workspace `id`, recorded in
+    /// `repository_id`, has ended, or return at once when none runs.
+    /// Callers must not hold the repository's Git gate: under it, creation
+    /// either has yet to record the workspace or already claims it.
+    pub async fn wait_for_creation(
+        &self,
+        gates: &Gates,
+        repository_id: &RepositoryId,
+        id: &SpaceId,
+    ) -> Result<()> {
+        drop(gates.lock_git(repository_id).await);
+        self.released(ClaimKind::Creation, id.as_str()).await
     }
 
     /// Release the claims of earlier daemon runs, which a crash or an exit

@@ -2,6 +2,7 @@ use std::{fs, path::Path, time::Duration};
 
 use shoal_repositories::seed::{Layout, Snapshot};
 
+use crate::daemon::claims::ClaimKind;
 use crate::daemon::test_support::{
     commit, git, install_test_script, manager, native_cloning, repository,
 };
@@ -186,10 +187,16 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
     drop(git);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert_eq!(workspace.state, WorkspaceState::Preparing);
-    crate::test_support::assert_pending(manager.gates.wait_for_creation(&repo.id, &id)).await;
+    let claimed = manager.claims.is_claimed(ClaimKind::Creation, id.as_str());
+    assert!(
+        claimed.await.unwrap(),
+        "creation claims the workspace it seeds"
+    );
     drop(swap);
     let workspace = creating.await.unwrap().unwrap();
     assert_eq!(workspace.state, WorkspaceState::Ready);
+    let claimed = manager.claims.is_claimed(ClaimKind::Creation, id.as_str());
+    assert!(!claimed.await.unwrap(), "creation releases its claim");
 }
 
 #[tokio::test]

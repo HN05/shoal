@@ -102,9 +102,12 @@ impl Fixture {
         supply(&mut daemon);
         let daemon = Arc::new(daemon);
         let file_access = Arc::new(FileAccess::default());
+        let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
+        let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals);
         let repositories = Repositories::new(
             store.clone(),
             gates,
+            Arc::new(claims),
             config.clone(),
             Arc::new(Notifications::new(store.clone())),
             file_access.clone(),
