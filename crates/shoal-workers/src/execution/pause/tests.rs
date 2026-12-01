@@ -8,8 +8,8 @@ fn stopped_lines_name_the_cause_and_how_to_restore() {
         resumes_when: "free disk space reaches 5 GiB".into(),
     };
     let workspace = SpaceId::from("workspace-id");
-    let shown = SpaceSelector::Number(7.into());
-    let line = protection.manual_restore(&workspace, &shown, &ExecutionId::from("id"));
+    let number = SpaceNumber::from(7);
+    let line = protection.manual_restore(&workspace, number, &ExecutionId::from("id"));
     assert!(line.contains("free disk space is below 2 GiB"), "{line}");
     assert!(line.contains("free disk space reaches 5 GiB"), "{line}");
     assert!(line.ends_with("shoal resume 7 --execution id"), "{line}");
@@ -17,14 +17,14 @@ fn stopped_lines_name_the_cause_and_how_to_restore() {
         reason: Some("stopped by shoal stop".into()),
         removed: false,
     };
-    let line = stop.manual_restore(&workspace, &shown, &ExecutionId::from("id"));
+    let line = stop.manual_restore(&workspace, number, &ExecutionId::from("id"));
     assert!(line.contains("stopped by shoal stop"), "{line}");
     assert!(line.contains("--execution id"), "{line}");
     let removal = Halt::Pause {
         reason: Some("the workspace is being removed".into()),
         removed: true,
     };
-    let line = removal.manual_restore(&workspace, &shown, &ExecutionId::from("id"));
+    let line = removal.manual_restore(&workspace, number, &ExecutionId::from("id"));
     assert!(line.contains("shoal restore workspace-id"), "{line}");
     assert!(!line.contains("--execution"), "{line}");
 }

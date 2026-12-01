@@ -2,8 +2,7 @@
 mod place;
 
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::{ffi::OsString, io::Write, path::PathBuf};
 
 use anyhow::Result;
@@ -80,8 +79,9 @@ pub(super) async fn pause_agent(
             );
         }
         Ok(_) if !automatic => {
-            let space = crate::client::spaces::shown(paths, &plan.space.id).await;
-            let restore = stop.manual_restore(&plan.space.id, &space, &plan.id);
+            // The plan's number, not a lookup: a stopping daemon serves no
+            // new connection, which would hold the pause past its deadline.
+            let restore = stop.manual_restore(&plan.space.id, plan.space.number, &plan.id);
             let _ = writeln!(std::io::stderr(), "{restore}");
         }
         Ok(_) => {}
@@ -145,13 +145,12 @@ async fn await_restore(
         }
         Waited::Cancelled { reason, removed } => {
             if record.is_ok() {
-                let space = crate::client::spaces::shown(paths, &plan.space.id).await;
                 let cancelled = reason.map(|reason| format!(": {reason}"));
                 eprintln!(
                     "shoal: agent stopped{}; automatic restore cancelled{}; {}",
                     stop.stated_reason(),
                     cancelled.unwrap_or_default(),
-                    restore_steps(&plan.space.id, &space, &plan.id, removed)
+                    restore_steps(&plan.space.id, plan.space.number, &plan.id, removed)
                 );
             }
             Ok(AfterPause::Finish)
@@ -417,12 +416,12 @@ impl Halt {
         }
     }
 
-    /// The line for an agent of the space `workspace`, which `shown`
-    /// selects now, that does not restore itself.
+    /// The line for an agent of the space `workspace`, numbered `number`,
+    /// that does not restore itself.
     fn manual_restore(
         &self,
         workspace: &SpaceId,
-        shown: &SpaceSelector,
+        number: SpaceNumber,
         execution: &ExecutionId,
     ) -> String {
         let condition = match self {
@@ -434,7 +433,7 @@ impl Halt {
             self.stated_reason(),
             restore_steps(
                 workspace,
-                shown,
+                number,
                 execution,
                 matches!(self, Self::Pause { removed: true, .. })
             )
@@ -443,18 +442,18 @@ impl Halt {
 }
 
 /// How to restore the agent by hand: resume it in the workspace `workspace`,
-/// which `shown` selects now, or when it was `removed`, restore the workspace
-/// by its ID, since it loses its number, which restores its agent with it.
+/// numbered `number`, or when it was `removed`, restore the workspace by its
+/// ID, since it loses its number, which restores its agent with it.
 fn restore_steps(
     workspace: &SpaceId,
-    shown: &SpaceSelector,
+    number: SpaceNumber,
     execution: &ExecutionId,
     removed: bool,
 ) -> String {
     if removed {
         format!("restore with shoal restore {workspace}")
     } else {
-        format!("resume with shoal resume {shown} --execution {execution}")
+        format!("resume with shoal resume {number} --execution {execution}")
     }
 }
 
