@@ -6,8 +6,11 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_protocol::profile::{self, Kind, Source};
 use shoal_store::{Store, Write};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
+use tokio::time::{Duration, Instant};
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 
@@ -155,20 +158,21 @@ impl Claims {
     /// The wait subscribes to the releases before each attempt, so one
     /// released in between still wakes it.
     pub async fn take(&self, wanted: Wanted) -> Result<Claim> {
+        let (kind, mut waited) = (wanted.kind, Duration::ZERO);
         let mut released = self.signals.watch_claims();
         loop {
             released.borrow_and_update();
             if let Some(claim) = self.try_take(wanted.clone()).await? {
+                count_wait(kind, waited);
                 return Ok(claim);
             }
-            // The sender lives as long as the signals this holds.
-            let _ = released.changed().await;
+            waited += wait_for_release(&mut released).await;
         }
     }
 
     /// Take `wanted` when no conflicting claim holds any of its subjects.
     pub async fn try_take(&self, wanted: Wanted) -> Result<Option<Claim>> {
-        let (store, run) = (self.store.clone(), self.run.clone());
+        let (store, run, kind) = (self.store.clone(), self.run.clone(), wanted.kind);
         let release = self.release();
         // In a task of its own, so a caller that stops waiting, such as a
         // request whose client hung up, drops what it took, which releases
@@ -177,6 +181,8 @@ impl Claims {
             let taken = store.write(move |tx| records::take(tx, &run, &wanted));
             anyhow::Ok(taken.await?.map(|id| Claim {
                 id,
+                kind,
+                since: Instant::now(),
                 release: Some(release),
             }))
         });
@@ -198,6 +204,7 @@ impl Claims {
         wanted: Wanted,
         operation: impl Fn(&Write<'_>) -> Result<T> + Send + Sync + 'static,
     ) -> Result<T> {
+        let (kind, mut waited) = (wanted.kind, Duration::ZERO);
         let (wanted, operation) = (Arc::new(wanted), Arc::new(operation));
         let mut released = self.signals.watch_claims();
         loop {
@@ -210,12 +217,12 @@ impl Claims {
                 })
                 .await?;
             if let Some(written) = written {
+                count_wait(kind, waited);
                 return Ok(written);
             }
             #[cfg(any(test, feature = "test-support"))]
             self.refused.notify_one();
-            // The sender lives as long as the signals this holds.
-            let _ = released.changed().await;
+            waited += wait_for_release(&mut released).await;
         }
     }
 
@@ -326,6 +333,20 @@ impl Claims {
     }
 }
 
+/// Wait until a claim is released, returning how long that took.
+async fn wait_for_release(released: &mut watch::Receiver<u64>) -> Duration {
+    let started = Instant::now();
+    // The sender lives as long as the signals that gave the receiver.
+    let _ = released.changed().await;
+    started.elapsed()
+}
+
+/// Count `waited`, the time a caller waited for a claim of `kind` to be
+/// released, as a step of its task's unit of work, as a gate's wait counts.
+fn count_wait(kind: ClaimKind, waited: Duration) {
+    profile::step(Kind::GateWait, waited, || Source::Named(kind.as_str()));
+}
+
 /// Refuse, with [`ResourcesBusy`], a lifecycle transition of the space `id`
 /// that its own transaction makes while a permit hook there claims its
 /// resources.
@@ -354,6 +375,9 @@ impl std::error::Error for ResourcesBusy {}
 #[must_use = "a claim is released when it drops"]
 pub struct Claim {
     id: ClaimId,
+    kind: ClaimKind,
+    /// When it was taken, for the hold its release counts.
+    since: Instant,
     release: Option<Release>,
 }
 
@@ -414,16 +438,27 @@ impl Claim {
         let Some(release) = self.release.take() else {
             return Ok(());
         };
+        self.count_hold();
         match release.detach(self.id) {
             Some(released) => released.await?,
             None => Ok(()),
         }
+    }
+
+    /// Count how long it was held as a step of the unit of work of the task
+    /// that releases it, as a gate's hold counts.
+    fn count_hold(&self) {
+        let kind = self.kind;
+        profile::step(Kind::GateHold, self.since.elapsed(), || {
+            Source::Named(kind.as_str())
+        });
     }
 }
 
 impl Drop for Claim {
     fn drop(&mut self) {
         if let Some(release) = self.release.take() {
+            self.count_hold();
             drop(release.detach(self.id));
         }
     }

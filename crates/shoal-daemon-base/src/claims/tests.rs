@@ -165,3 +165,26 @@ async fn a_release_its_caller_stopped_waiting_for_still_releases() {
 
     drop(claims.take(items(&["a"])).await.unwrap());
 }
+
+#[tokio::test]
+async fn a_unit_tallies_its_wait_for_a_claim_and_its_hold() {
+    use shoal_protocol::profile::{self, Kind};
+    use std::time::Duration;
+    let (_dir, claims) = claims().await;
+    let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+    let work = async {
+        let waiting = claims.take(items(&["a"]));
+        tokio::pin!(waiting);
+        tokio::select! {
+            _ = &mut waiting => panic!("took a claim another holds"),
+            _ = claims.refused.notified() => {}
+        }
+        held.release().await.unwrap();
+        waiting.await.unwrap().release().await.unwrap();
+    };
+
+    let ((), tally) = profile::within(&None, work).await;
+
+    assert!(tally.total(Kind::GateWait) > Duration::ZERO);
+    assert!(tally.total(Kind::GateHold) > Duration::ZERO);
+}

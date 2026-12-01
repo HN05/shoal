@@ -163,8 +163,8 @@ slowest steps:
 
 - `store_queue` and `store_run`: a store operation waiting for the store and
   running there, named by its source line;
-- `gate_wait` and `gate_hold`: waiting for a gate and holding it, named by the
-  gate;
+- `gate_wait` and `gate_hold`: waiting for a gate or a claim and holding it,
+  named by the gate or the claim's kind, such as `space_items`;
 - `subprocess`: a command the daemon ran;
 - `hub_call`: a call on the hub link, until its reply.
 
