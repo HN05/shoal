@@ -269,6 +269,40 @@ Every launch answers with the space it started in, as it created or found it,
 and how it started the agent there. A caller thus reads the space without
 asking its kind. A background place's worker reports only where the place runs.
 
+### Settling a start
+
+Before `shoal start` and `shoal create` send their request, the daemon settles
+the launch with them in a dialogue. Each round sends the launch with the
+answers so far. The daemon runs the start's steps on it and answers with the
+first refusal, else what it leaves open, else the settled start. It keeps
+nothing between rounds, so a round goes through the hub as any request does.
+
+An open choice is one of a closed set of kinds, with its options, the default
+first:
+
+- a repository the launch names that none registered is, to register;
+- the repository, the issue, PR or CI run the launch asks for without naming
+  it, or the mode;
+- what a new workspace starts from, and the name of a creation's new branch;
+- the agent, where no default names one;
+- the stopped agent of the workspace the start goes into, which the caller
+  resumes or the start replaces.
+
+What a launch refuses comes before what it asks, so no picker asks for what
+would be refused. The mode comes before the choices it decides, such as a new
+workspace's source.
+
+The caller says what it answers: nothing without a terminal, prompts on a
+terminal without a picker, and every choice on one with a picker. Where it
+answers nothing, the daemon takes the default, or refuses where there is none,
+naming the flag that gives it. Only the user's own terminal registers a
+repository.
+
+The CLI puts each answer back into the launch, which leaves unnamed the mode
+and agent the user did not pick. The machine the start goes to thus resolves
+them under its own config. The settled start names the settings it runs under
+and the mode it settled, which placing its agent reads.
+
 ### One sequence for every new space
 
 `shoal start`, `create` and apps start a new space through one sequence,
@@ -341,7 +375,8 @@ The new agent holds its own space's scope, never the caller's.
 
 ### What the CLI keeps
 
-The CLI parses the start and picks on a terminal what a picker picks there. It
+The CLI parses the start and picks on a terminal what the daemon leaves open as
+it [settles the start](#settling-a-start). It
 adds what only its process knows, such as its directory, its environment and
 the session `--fork` forks. It adds what only its terminal can check, such as a
 host to place the agent in.

@@ -30,6 +30,12 @@ pub(super) async fn handle(
                     .await?,
             )
         }
+        LaunchMethod::Settle { launch, dialogue } => Body::Settling(
+            manager
+                .spaces
+                .settle_launch(&**manager, *launch, &dialogue, caller)
+                .await?,
+        ),
         LaunchMethod::CheckLaunch { launch } => Body::CheckedLaunch(
             manager
                 .spaces
@@ -90,6 +96,7 @@ impl Checked for LaunchMethod {
             // A launch the queue holds until setup is retried names a
             // workspace in any state its handler then decides on.
             Self::Launch { .. }
+            | Self::Settle { .. }
             | Self::CheckLaunch { .. }
             | Self::CheckCreation { .. }
             | Self::LaunchModes { .. }
@@ -112,6 +119,7 @@ impl Scoped for LaunchMethod {
             // which the launch puts below its own space or one below it; a
             // check confines them as the start does.
             LaunchMethod::Launch { launch }
+            | LaunchMethod::Settle { launch, .. }
             | LaunchMethod::CheckLaunch { launch }
             | LaunchMethod::CheckCreation { launch } => {
                 manager.spaces.select_launch_spaces(manager, launch).await?;

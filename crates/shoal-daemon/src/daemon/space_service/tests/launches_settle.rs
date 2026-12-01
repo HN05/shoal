@@ -1,0 +1,316 @@
+//! Settling a start with its caller: each kind of choice a terminal
+//! answers, and the defaults and refusals of a start without one.
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::daemon::space_service::tests::launches_workspace::offline_machine;
+use crate::daemon::test_support::{global_config, manager, repository};
+use crate::daemon::{Manager, scope::Caller};
+use crate::model::Repository;
+use shoal_protocol::agent::Agent;
+use shoal_protocol::config::modes::ModeName;
+use shoal_protocol::launches::{
+    ItemChoice, Launch, SpaceChoice, StartTarget,
+    settling::{Answer, Answers, Dialogue, OpenChoice, Settled, Settling, Starts},
+};
+use shoal_protocol::space_names::SpaceSelector;
+
+/// The dialogue of a caller on a terminal, which starts `starts`.
+fn terminal(starts: Starts) -> Dialogue {
+    Dialogue {
+        answers: Answers::Picks,
+        starts,
+        ..Dialogue::default()
+    }
+}
+
+/// A start or creation as the caller sent it, with the answers so far.
+struct Start<'a> {
+    manager: &'a Manager,
+    launch: Launch,
+    dialogue: Dialogue,
+}
+
+impl Start<'_> {
+    async fn round(&self) -> anyhow::Result<Settling> {
+        let launch = self.launch.clone();
+        (self.manager.spaces)
+            .settle_launch(self.manager, launch, &self.dialogue, Caller::root())
+            .await
+    }
+
+    /// The choice the next round leaves open.
+    async fn opened(&self) -> OpenChoice {
+        match self.round().await.unwrap() {
+            Settling::Open(open) => open,
+            Settling::Settled(settled) => panic!("settled {settled:?}"),
+        }
+    }
+
+    async fn settled(&self) -> Settled {
+        match self.round().await.unwrap() {
+            Settling::Settled(settled) => *settled,
+            Settling::Open(open) => panic!("left open {open:?}"),
+        }
+    }
+
+    async fn refusal(&self) -> String {
+        format!("{:#}", self.round().await.unwrap_err())
+    }
+
+    fn answer(&mut self, answer: Answer) {
+        answer.apply(&mut self.launch, &mut self.dialogue);
+    }
+}
+
+/// A registered repository without a remote, under config that runs the
+/// `claude` agent with `sh` and names no default agent.
+async fn local_machine(manager: &Manager, temp: &tempfile::TempDir) -> Repository {
+    manager.publish_config(global_config(
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [agents.claude]\ncommand = ['sh']\n",
+    ));
+    let path = repository(temp.path(), "repo");
+    let path = path.to_str().unwrap().into();
+    manager
+        .repositories
+        .register(path, None, None)
+        .await
+        .unwrap()
+}
+
+/// A launch in `repo` that names nothing else, from a caller whose search
+/// path holds only `sh`, which runs the configured `claude`.
+fn in_repository(repo: &Repository, temp: &Path) -> Launch {
+    let bin = temp.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let sh = bin.join("sh");
+    if !sh.exists() {
+        std::os::unix::fs::symlink("/bin/sh", sh).unwrap();
+    }
+    let path = bin.to_str().unwrap().to_owned();
+    Launch {
+        target: Some(StartTarget::Repository(repo.id.to_string())),
+        setup_env: Some(BTreeMap::from([("PATH".to_owned(), path)])),
+        ..Launch::default()
+    }
+}
+
+/// A terminal start that names only its repository picks its mode, then
+/// what its workspace starts from, then its agent, which no default names.
+#[tokio::test]
+async fn a_terminal_start_picks_its_mode_source_and_agent() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let mut start = Start {
+        manager: &manager,
+        launch: in_repository(&repo, temp.path()),
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Mode { options } = start.opened().await else {
+        panic!("no mode asked");
+    };
+    assert_eq!(options[0].name, ModeName::DEFAULT, "{options:?}");
+    start.answer(Answer::Mode(ModeName::DEFAULT));
+    let OpenChoice::Source { branches } = start.opened().await else {
+        panic!("no source asked");
+    };
+    assert!(
+        branches.iter().any(|branch| branch.branch == "main"),
+        "{branches:?}"
+    );
+    start.answer(Answer::NewBranch);
+    let OpenChoice::Agent { options } = start.opened().await else {
+        panic!("no agent asked");
+    };
+    assert_eq!(options, [Agent::from("claude")]);
+    start.answer(Answer::Agent("claude".into()));
+    let settled = start.settled().await;
+    assert_eq!(
+        (settled.mode, settled.agent),
+        (ModeName::DEFAULT, Some("claude".into()))
+    );
+    assert_eq!(start.launch.mode, Some(ModeName::DEFAULT));
+}
+
+/// Without a terminal, a start takes the default mode and agent, and
+/// without a default agent it is refused, naming `--agent`; the launch
+/// keeps leaving both unnamed for the machine it goes to.
+#[tokio::test]
+async fn a_start_without_a_terminal_takes_the_defaults_or_is_refused() {
+    let (temp, manager) = manager().await;
+    let repo = offline_machine(&manager, &temp).await;
+    let start = Start {
+        manager: &manager,
+        launch: in_repository(&repo, temp.path()),
+        dialogue: Dialogue::default(),
+    };
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("--agent"), "{refusal}");
+    manager.publish_config(global_config(
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [agents.claude]\ncommand = ['sh']\n[agent]\ndefault = 'claude'\n",
+    ));
+    let settled = start.settled().await;
+    assert_eq!(
+        (settled.mode, settled.agent),
+        (ModeName::DEFAULT, Some("claude".into()))
+    );
+    assert_eq!((start.launch.mode, start.launch.agent), (None, None));
+}
+
+/// A start on an issue by number outside any checkout asks for the
+/// repository on a terminal, and is refused naming the flag without one.
+#[tokio::test]
+async fn an_issue_number_without_a_repository_asks_for_one() {
+    let (temp, manager) = manager().await;
+    let repo = offline_machine(&manager, &temp).await;
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            target: Some("7".parse().unwrap()),
+            mode: Some(ModeName::DEFAULT),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Repository { options } = start.opened().await else {
+        panic!("no repository asked");
+    };
+    assert!(
+        options.iter().any(|option| option.id == repo.id),
+        "{options:?}"
+    );
+    start.dialogue.answers = Answers::Nothing;
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("--repo"), "{refusal}");
+}
+
+/// An issue the start asks for without naming it is refused without a
+/// terminal, naming `--issue`, before anything reads the forge.
+#[tokio::test]
+async fn an_unnamed_issue_without_a_terminal_names_its_flag() {
+    let (temp, manager) = manager().await;
+    let repo = offline_machine(&manager, &temp).await;
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            issue: Some(ItemChoice::Pick),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: Dialogue::default(),
+    };
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("--issue"), "{refusal}");
+}
+
+/// A checkout the user names that no registered repository is, the user's
+/// own terminal may register; a start without one is refused.
+#[tokio::test]
+async fn an_unregistered_checkout_is_offered_for_registration() {
+    let (temp, manager) = manager().await;
+    offline_machine(&manager, &temp).await;
+    let other = repository(temp.path(), "other");
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            repository: Some(other.to_str().unwrap().to_owned()),
+            ..Launch::default()
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Registration { source, .. } = start.opened().await else {
+        panic!("no registration offered");
+    };
+    assert_eq!(Path::new(&source), other);
+    start.dialogue.answers = Answers::Nothing;
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("other"), "{refusal}");
+}
+
+/// A start in a workspace whose agent stopped asks whether to resume or
+/// replace it, also on a terminal without a picker; replacing it settles
+/// the start, and without a terminal the stopped agent refuses it.
+#[tokio::test]
+async fn a_stopped_agent_is_resumed_or_replaced() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let workspace =
+        manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
+    let workspace = workspace.await.unwrap();
+    crate::execution::recovery::save_record(
+        &manager.paths,
+        &workspace.id,
+        &shoal_ids::execution_ids::ExecutionId::from("stopped-agent".to_owned()),
+        &shoal_protocol::executions::TrackedAgent::named("claude"),
+        None,
+        None,
+    )
+    .unwrap();
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
+            mode: Some(ModeName::DEFAULT),
+            agent: Some("claude".into()),
+            ..Launch::default()
+        },
+        dialogue: Dialogue {
+            answers: Answers::Prompts,
+            ..Dialogue::default()
+        },
+    };
+    let OpenChoice::StoppedAgent { id, .. } = start.opened().await else {
+        panic!("no stopped agent asked about");
+    };
+    assert_eq!(id, workspace.id);
+    start.dialogue.answers = Answers::Nothing;
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("--replace"), "{refusal}");
+    start.dialogue.answers = Answers::Prompts;
+    start.answer(Answer::Replace);
+    let settled = start.settled().await;
+    assert_eq!(settled.mode, ModeName::DEFAULT);
+}
+
+/// A creation that names no branch picks its source, then the name of the
+/// new branch, which Git must take; without a terminal it is refused,
+/// naming `--branch`.
+#[tokio::test]
+async fn a_creation_picks_its_source_and_names_its_branch() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let mut start = Start {
+        manager: &manager,
+        launch: in_repository(&repo, temp.path()),
+        dialogue: terminal(Starts::Workspace),
+    };
+    let OpenChoice::Source { .. } = start.opened().await else {
+        panic!("no source asked");
+    };
+    start.answer(Answer::NewBranch);
+    let OpenChoice::BranchName { refused: None } = start.opened().await else {
+        panic!("no branch name asked");
+    };
+    start.answer(Answer::BranchName("fix..login".into()));
+    let OpenChoice::BranchName {
+        refused: Some(refused),
+    } = start.opened().await
+    else {
+        panic!("the refused name was not asked again");
+    };
+    assert!(refused.contains("not a valid Git branch name"), "{refused}");
+    start.answer(Answer::BranchName("fix-login".into()));
+    let settled = start.settled().await;
+    assert_eq!((settled.mode, settled.agent), (ModeName::DEFAULT, None));
+    let unnamed = Start {
+        manager: &manager,
+        launch: in_repository(&repo, temp.path()),
+        dialogue: Dialogue {
+            starts: Starts::Workspace,
+            ..Dialogue::default()
+        },
+    };
+    let refusal = unnamed.refusal().await;
+    assert!(refusal.contains("--branch"), "{refusal}");
+}

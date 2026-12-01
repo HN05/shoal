@@ -156,3 +156,33 @@ async fn a_check_leaves_several_labelled_modes_to_a_picker() {
         .await
         .unwrap();
 }
+
+/// Labels that call for several modes leave the mode to a terminal among
+/// those modes, and refuse a start without one.
+#[tokio::test]
+async fn a_settled_start_picks_among_the_modes_its_labels_call_for() {
+    use shoal_protocol::launches::settling::{Answers, Dialogue, OpenChoice, Settling};
+    let (_root, manager, _server, repository) = labelled_forge().await;
+    let launch = on_issue(&repository, "8");
+    let terminal = Dialogue {
+        answers: Answers::Picks,
+        ..Dialogue::default()
+    };
+    let settling = (manager.spaces)
+        .settle_launch(&*manager, launch.clone(), &terminal, Caller::root())
+        .await
+        .unwrap();
+    let Settling::Open(OpenChoice::Mode { options }) = settling else {
+        panic!("no mode asked: {settling:?}");
+    };
+    let offered: Vec<_> = (options.iter()).map(|option| option.name.clone()).collect();
+    assert_eq!(offered, [ModeName::DEFAULT, ModeName::PLAN]);
+    let refused = (manager.spaces)
+        .settle_launch(&*manager, launch, &Dialogue::default(), Caller::root())
+        .await
+        .unwrap_err();
+    assert!(
+        refused.downcast_ref::<SeveralModes>().is_some(),
+        "{refused:#}"
+    );
+}

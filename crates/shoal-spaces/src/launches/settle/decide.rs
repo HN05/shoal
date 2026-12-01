@@ -1,0 +1,353 @@
+//! The decisions of each step that settles a start, over what the step
+//! read: the value it settles, what it leaves open for the caller to pick,
+//! or the refusal.
+use anyhow::{Result, bail};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::launches::{
+    ItemChoice, LabelledMode, Launch, SeveralModes,
+    settling::{Dialogue, ModeOption, OpenChoice, Starts},
+};
+
+use crate::{
+    agent::Agent,
+    config::modes::{ModeName, ModeShape, ModeShapes},
+    forge::items::link::ItemKind,
+    model::{Repository, SpaceKind},
+};
+use shoal_core::launches::{self, fit::ModeFit, source};
+
+/// What a step decides when it refuses nothing.
+#[derive(Debug)]
+pub(super) enum Step<T> {
+    Settled(T),
+    Open(OpenChoice),
+}
+
+/// What the caller of a round can answer.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Asks {
+    /// It picks among options.
+    pub picks: bool,
+    /// It answers yes or no, or types text.
+    pub prompts: bool,
+    /// It registers a repository the launch names that none is, as only
+    /// the user's own terminal does.
+    pub registers: bool,
+}
+
+impl Asks {
+    pub(super) fn of(dialogue: &Dialogue, user: bool) -> Self {
+        let prompts = dialogue.answers.prompts();
+        Self {
+            picks: dialogue.answers.picks(),
+            prompts,
+            registers: prompts && user,
+        }
+    }
+}
+
+/// Refuse what the arguments alone refuse, deciding whether a number names
+/// an issue. A creation asks again for the name of the branch it was given
+/// in the dialogue where that name is refused.
+pub(super) fn arguments(launch: &mut Launch, dialogue: &Dialogue) -> Result<Step<()>> {
+    if let Err(error) = launches::ensure_arguments_fit(launch) {
+        return match typed_branch(launch, dialogue) {
+            true => Ok(Step::Open(OpenChoice::BranchName {
+                refused: Some(format!("{error:#}")),
+            })),
+            false => Err(error),
+        };
+    }
+    launch.target = launches::decided_target(launch)?;
+    Ok(Step::Settled(()))
+}
+
+/// Whether the launch's branch is the one the caller typed for a new
+/// workspace a creation makes.
+fn typed_branch(launch: &Launch, dialogue: &Dialogue) -> bool {
+    dialogue.starts == Starts::Workspace && dialogue.new_branch && launch.branch.is_some()
+}
+
+/// The repository the launch names, links or inherits, as a step found it.
+#[derive(Debug)]
+pub(super) enum Found {
+    Repository(Option<RepositoryId>),
+    /// A checkout or URL it names that no registered repository is,
+    /// refused with `refusal`.
+    Unregistered {
+        source: String,
+        refusal: anyhow::Error,
+    },
+}
+
+/// A caller that registers repositories is asked whether to register an
+/// unregistered one.
+pub(super) fn registration(found: Found, asks: Asks) -> Result<Step<Option<RepositoryId>>> {
+    match found {
+        Found::Repository(found) => Ok(Step::Settled(found)),
+        Found::Unregistered { source, refusal } if asks.registers => {
+            let refusal = format!("{refusal:#}");
+            Ok(Step::Open(OpenChoice::Registration { source, refusal }))
+        }
+        Found::Unregistered { refusal, .. } => Err(refusal),
+    }
+}
+
+/// Who settles the repository of a start that needs one and found none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pickable {
+    /// The caller picks it.
+    Picks,
+    /// Nobody: the start is refused, naming the flag that names it.
+    Refused,
+    /// The machine the start goes to, as another machine's start or one
+    /// below another machine's space in a repository this machine has not
+    /// registered finds it there.
+    Elsewhere,
+}
+
+/// A start that goes to another machine, or below another machine's space
+/// in a repository this machine has not registered, leaves it there.
+pub(super) fn pickable(elsewhere: bool, asks: Asks) -> Pickable {
+    match (elsewhere, asks.picks) {
+        (true, _) => Pickable::Elsewhere,
+        (false, true) => Pickable::Picks,
+        (false, false) => Pickable::Refused,
+    }
+}
+
+/// The repository of a start that `needs` one and found none, which the
+/// caller picks among `options` where it picks one.
+pub(super) fn repository(
+    found: Option<RepositoryId>,
+    needs: bool,
+    pickable: Pickable,
+    options: Vec<Repository>,
+) -> Result<Step<Option<RepositoryId>>> {
+    if found.is_some() || !needs {
+        return Ok(Step::Settled(found));
+    }
+    match pickable {
+        Pickable::Picks => Ok(Step::Open(OpenChoice::Repository { options })),
+        Pickable::Refused => bail!(
+            "no current registered repository; pass --repo <repository> or a forge URL, or run it in a registered checkout"
+        ),
+        Pickable::Elsewhere => Ok(Step::Settled(None)),
+    }
+}
+
+/// The first item the launch asks for without naming it.
+pub(super) fn picked_item(launch: &Launch) -> Option<Picked> {
+    let picks = |choice: &Option<ItemChoice>| *choice == Some(ItemChoice::Pick);
+    if picks(&launch.issue) {
+        Some(Picked::Item(ItemKind::Issue))
+    } else if picks(&launch.pr) {
+        Some(Picked::Item(ItemKind::Pr))
+    } else {
+        picks(&launch.ci).then_some(Picked::Run)
+    }
+}
+
+/// What a launch asks for without naming it, which a terminal picks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Picked {
+    Item(ItemKind),
+    Run,
+}
+
+impl Picked {
+    /// The refusal of a pick that no terminal makes, naming the flag that
+    /// names the item.
+    pub(super) fn unpicked(self) -> anyhow::Error {
+        let (what, flag) = match self {
+            Self::Item(ItemKind::Pr) => ("pr", "--pr <PR>"),
+            Self::Item(_) => ("issue", "--issue <ISSUE>"),
+            Self::Run => ("ci", "--ci <RUN>"),
+        };
+        anyhow::anyhow!("missing {what}; pass {flag} in non-interactive mode")
+    }
+
+    /// The refusal of a pick without a repository to pick in.
+    pub(super) fn without_repository(self) -> anyhow::Error {
+        let noun = match self {
+            Self::Item(ItemKind::Pr) => "pull requests",
+            Self::Item(_) => "issues",
+            Self::Run => "CI runs",
+        };
+        anyhow::anyhow!("name the repository whose {noun} to pick from")
+    }
+}
+
+/// Whether a caller that `prompts` chooses between resuming and replacing
+/// the stopped agent that refused the launch with `error`.
+pub(super) fn asks_about_stopped(error: &anyhow::Error, prompts: bool) -> bool {
+    prompts && crate::refusal::Reason::of(error) == Some(crate::refusal::Reason::StoppedAgent)
+}
+
+/// The mode a start takes before the daemon checks the rest: the one it
+/// names, else the one its item's labels call for, else one picked where
+/// the caller picks, else the default. Several labelled modes refuse a
+/// start whose caller does not pick.
+pub(super) fn mode(
+    named: Option<ModeName>,
+    labelled: LabelledMode,
+    picks: bool,
+    default: ModeName,
+) -> Result<ModeChoice> {
+    if let Some(mode) = named {
+        return Ok(ModeChoice::Named(mode));
+    }
+    Ok(match (labelled, picks) {
+        (LabelledMode::Called(mode), _) => ModeChoice::Named(mode),
+        (LabelledMode::Several(several), true) => ModeChoice::Pick(Some(several)),
+        (LabelledMode::Several(several), false) => return Err(several.into()),
+        (LabelledMode::Unlabelled, true) => ModeChoice::Pick(None),
+        (LabelledMode::Unlabelled, false) => ModeChoice::Named(default),
+    })
+}
+
+/// The mode a start takes, or the modes the caller picks among.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum ModeChoice {
+    Named(ModeName),
+    /// Among those that fit, only those of the labels that call for
+    /// several where they do.
+    Pick(Option<SeveralModes>),
+}
+
+impl ModeChoice {
+    pub(super) fn named(&self) -> Option<&ModeName> {
+        match self {
+            Self::Named(mode) => Some(mode),
+            Self::Pick(_) => None,
+        }
+    }
+}
+
+/// The mode among `modes` that fit `fit`, and the labelled ones of
+/// `several`: the only one without asking, else open with the usual mode of
+/// that kind first, so the default stays the picker's first entry.
+pub(super) fn picked_mode(
+    modes: &ModeShapes,
+    fit: ModeFit,
+    several: Option<&SeveralModes>,
+) -> Result<Step<ModeName>> {
+    let usual = match fit.kind {
+        Some(SpaceKind::Chat) => ModeName::CHAT,
+        _ => ModeName::DEFAULT,
+    };
+    let labelled = |name: &str| {
+        several.is_none_or(|several| several.modes.iter().any(|(mode, _)| mode.as_str() == name))
+    };
+    let mut options: Vec<ModeOption> = (modes.iter())
+        .filter(|(name, mode)| fit.admits(mode) && labelled(name))
+        .map(|(name, mode)| ModeOption {
+            name: name.as_str().into(),
+            kind: mode.kind,
+            repository: mode.repository,
+        })
+        .collect();
+    options.sort_by_key(|option| option.name != usual);
+    match options.len() {
+        0 => bail!("no mode starts this kind of space"),
+        1 => Ok(Step::Settled(options.remove(0).name)),
+        _ => Ok(Step::Open(OpenChoice::Mode { options })),
+    }
+}
+
+/// The definition of `mode` among `modes`; none for a setup's mode, which
+/// its setup settles.
+pub(super) fn configured<'a>(
+    launch: &Launch,
+    mode: &ModeName,
+    modes: &'a ModeShapes,
+) -> Result<Option<&'a ModeShape>> {
+    match launch.setup {
+        Some(_) => Ok(None),
+        None => crate::config::modes::get(modes, mode).map(Some),
+    }
+}
+
+/// Whether a mode so defined starts its agent as a workspace's worker; a
+/// setup's mode, which its setup settles, does not here.
+pub(super) fn starts_workspace(configured: Option<&ModeShape>) -> bool {
+    configured.is_some_and(|mode| mode.kind == SpaceKind::Workspace)
+}
+
+/// Whether the existing workspace a start goes into links an issue, which
+/// prompts its agent where the launch names nothing to start on.
+pub(super) fn links_issue(workspace: Option<&crate::model::Workspace>) -> bool {
+    workspace.is_some_and(|workspace| workspace.links.issue().is_some())
+}
+
+/// Refuse what the kind of space `mode` starts cannot take.
+pub(super) fn ensure_fits(launch: &Launch, mode: &ModeName, modes: &ModeShapes) -> Result<()> {
+    match configured(launch, mode, modes)? {
+        Some(configured) => launches::ensure_fits(launch, configured.kind, Some(mode)),
+        None => Ok(()),
+    }
+}
+
+/// What a new workspace starts from where the launch names nothing: what
+/// the caller picks, else a start begins as a chat and a creation is
+/// refused. A creation whose caller picked a new branch asks its name.
+pub(super) fn source(launch: &Launch, dialogue: &Dialogue, asks: bool) -> Result<Source> {
+    let creates = dialogue.starts == Starts::Workspace;
+    let unnamed = match creates {
+        true => source::names_no_branch(launch),
+        false => source::names_nothing(launch),
+    };
+    if !(unnamed && asks) {
+        return settled_source(launch, creates);
+    }
+    match (dialogue.new_branch, creates) {
+        (false, _) => Ok(Source::Pick),
+        (true, true) => Ok(Source::Name),
+        (true, false) => settled_source(launch, creates),
+    }
+}
+
+/// What the source step leaves to the caller.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Source {
+    Settled,
+    /// The source, among the repository's branches, an issue or a PR.
+    Pick,
+    /// The name of the new branch the caller picked.
+    Name,
+}
+
+/// A start that names no branch begins as a chat, and a creation needs one.
+fn settled_source(launch: &Launch, creates: bool) -> Result<Source> {
+    match creates {
+        true => anyhow::ensure!(
+            !source::names_no_branch(launch),
+            "name the workspace's branch with --branch, --issue or an issue, PR or branch link"
+        ),
+        false => source::ensure_branch_takes(launch)?,
+    }
+    Ok(Source::Settled)
+}
+
+/// The agent a start runs: the one it names, else the default, else one
+/// the caller picks among the `installed` ones. Without any, the start is
+/// refused, naming `--agent`.
+pub(super) fn agent(
+    named: Option<Agent>,
+    default: Option<Agent>,
+    picks: bool,
+    installed: impl FnOnce() -> Vec<Agent>,
+) -> Result<Step<Agent>> {
+    if let Some(agent) = named.or(default) {
+        return Ok(Step::Settled(agent));
+    }
+    let options = match picks {
+        true => installed(),
+        false => Vec::new(),
+    };
+    anyhow::ensure!(!options.is_empty(), crate::agents::NO_AGENT);
+    Ok(Step::Open(OpenChoice::Agent { options }))
+}
+
+#[cfg(test)]
+mod tests;

@@ -163,6 +163,7 @@ const REQUESTS: &[&str] = &[
     r#"{"session_signalled":{"signal":"terminate"}}"#,
     // Chats.
     r#"{"launch":{"launch":{"target":"app","in":{"space":"3"},"mode":"chat","agent":"claude","task":["Read the build"]}}}"#,
+    r#"{"settle":{"launch":{"target":"app","issue":"pick"},"dialogue":{"answers":"picks","starts":"agent","new_branch":true}}}"#,
     r#"{"check_launch":{"launch":{"target":"app","base":"main","issue":{"named":"https://forge.example/team/app/issues/42"}}}}"#,
     r#"{"check_creation":{"launch":{"target":"app","branch":"fix","mode":"worker"}}}"#,
     r#"{"launch_modes":{"launch":{"target":"app","machine":"laptop"}}}"#,

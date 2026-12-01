@@ -266,6 +266,7 @@ response_bodies! {
     Demo(Box<crate::demos::Running>),
     RenamedSpace(crate::model::RenamedSpace),
     Launched(super::Launched),
+    Settling(crate::launches::settling::Settling),
     CheckedLaunch(Option<Workspace>),
     LaunchModes(crate::config::modes::ModeShapes),
     LabelledMode(crate::launches::LabelledMode),

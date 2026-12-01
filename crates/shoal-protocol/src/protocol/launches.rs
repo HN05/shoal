@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 
 use super::{Forwarding, Lifetime, Target, operations::StartedWorkspace};
-use crate::launches::SpaceChoice;
+use crate::launches::{SpaceChoice, settling::Dialogue};
 use crate::{
     agents::Delivery,
     launches::Launch,
@@ -20,6 +20,15 @@ pub enum LaunchMethod {
     /// and repository, and the journal records it as manual. Answers with
     /// [`super::Body::Launched`].
     Launch { launch: Box<Launch> },
+    /// One round of the dialogue that settles `launch` before a start sends
+    /// it: what the launch refuses, else what it leaves open for the
+    /// caller to pick, else what the settled start reads. Answers with
+    /// [`super::Body::Settling`].
+    Settle {
+        launch: Box<Launch>,
+        #[serde(default)]
+        dialogue: Dialogue,
+    },
     /// Refuse what the daemon would refuse of the new workspace `launch`
     /// starts in, settling it as [`Self::Launch`] does until that would
     /// create or fetch anything. What a picker has yet to choose stays
@@ -64,7 +73,8 @@ impl LaunchMethod {
             Self::Launch { .. } => Lifetime::Open,
             // It takes the files the caller writes.
             Self::ReceiveSession { .. } => Lifetime::Open,
-            Self::CheckLaunch { .. }
+            Self::Settle { .. }
+            | Self::CheckLaunch { .. }
             | Self::CheckCreation { .. }
             | Self::LaunchModes { .. }
             | Self::LabelledMode { .. }
@@ -164,6 +174,8 @@ impl LaunchMethod {
             | Self::CheckCreation { .. }
             | Self::LaunchModes { .. }
             | Self::LabelledMode { .. } => true,
+            // It registers the repository of a parent another machine runs.
+            Self::Settle { .. } => false,
             Self::Launch { .. }
             | Self::TakeParentRepository { .. }
             | Self::ReceiveSession { .. } => false,
@@ -176,6 +188,8 @@ impl LaunchMethod {
             | Self::CheckCreation { .. }
             | Self::LaunchModes { .. }
             | Self::LabelledMode { .. } => true,
+            // It registers the repository of a parent another machine runs.
+            Self::Settle { .. } => false,
             Self::Launch { .. }
             | Self::TakeParentRepository { .. }
             | Self::ReceiveSession { .. } => false,
@@ -189,6 +203,7 @@ impl LaunchMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::Launch { .. }
+            | Self::Settle { .. }
             | Self::CheckLaunch { .. }
             | Self::LaunchModes { .. }
             | Self::LabelledMode { .. } => Forwarding::Online,
@@ -200,6 +215,7 @@ impl LaunchMethod {
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
             Self::Launch { launch }
+            | Self::Settle { launch, .. }
             | Self::CheckLaunch { launch }
             | Self::CheckCreation { launch }
             | Self::LaunchModes { launch }

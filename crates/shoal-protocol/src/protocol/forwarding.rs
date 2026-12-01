@@ -95,7 +95,9 @@ impl Operation {
         match self {
             Self::Approval(ApprovalMethod::DecideApproval { env, .. }) => *env = None,
             Self::Launch(
-                LaunchMethod::Launch { launch } | LaunchMethod::CheckLaunch { launch },
+                LaunchMethod::Launch { launch }
+                | LaunchMethod::Settle { launch, .. }
+                | LaunchMethod::CheckLaunch { launch },
             ) => {
                 launch.directory = None;
                 launch.env = None;

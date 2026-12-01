@@ -21,6 +21,7 @@ mod launches_chat_blockers;
 mod launches_create;
 mod launches_labels;
 mod launches_run;
+mod launches_settle;
 mod launches_setup;
 mod launches_worker;
 mod launches_workspace;

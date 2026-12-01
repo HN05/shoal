@@ -22,6 +22,7 @@ pub mod placement;
 pub use placement::lifetime;
 mod pooling;
 mod run;
+mod settle;
 pub mod setup;
 mod shape;
 pub mod space;
