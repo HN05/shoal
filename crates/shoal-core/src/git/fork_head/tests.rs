@@ -62,7 +62,7 @@ async fn a_remote_of_the_name_that_fetches_elsewhere_is_refused() -> Result<()> 
         .unwrap_err();
     let message = format!("{error:#}");
     assert!(
-        message.contains("fetches from https://example.com/other/repo"),
+        message.contains("url https://example.com/other/repo"),
         "{message}"
     );
     Ok(())
@@ -240,5 +240,31 @@ async fn a_cancelled_creation_leaves_the_name_free_of_the_forks_settings() -> Re
     );
     // A created branch keeps its settings.
     assert!(forget_uncreated(&repo, &branch).await.is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_remote_of_the_name_that_pushes_elsewhere_is_refused() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    git(&repo, &["remote", "add", "pr-7", &head.url]);
+    git(
+        &repo,
+        &[
+            "remote",
+            "set-url",
+            "--push",
+            "pr-7",
+            "https://example.com/team/repo",
+        ],
+    );
+    let error = track_fork_head(&repo, &"pr-7".into(), &head)
+        .await
+        .unwrap_err();
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("pushurl https://example.com/team/repo"),
+        "{message}"
+    );
     Ok(())
 }

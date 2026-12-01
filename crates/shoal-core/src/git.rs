@@ -42,7 +42,8 @@ pub use remotes::{
     remote_url,
 };
 pub(crate) use remotes::{
-    RemoteUrls, fetched_into, push_refspecs_of, qualified_push_refspec, remote_urls, upstream,
+    RemoteUrls, config_values, fetched_into, push_refspecs_of, qualified_push_refspec, remote_urls,
+    upstream,
 };
 pub mod remote_deletion;
 pub mod repo;

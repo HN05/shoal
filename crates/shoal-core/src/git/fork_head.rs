@@ -32,14 +32,7 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
         branch: fork_branch,
         commit,
     } = head;
-    // The URL as configured, before any rewrite, which is what this writes.
-    let configured = git::config_value(repo, &format!("remote.{remote}.url")).await?;
-    if let Some(configured) = configured {
-        ensure!(
-            configured == *url,
-            "the remote {remote} fetches from {configured}, not from the fork at {url}; remove it with git remote remove {remote}, then retry"
-        );
-    }
+    ensure_remote_is_the_fork(repo, remote, url).await?;
     let fork_ref = git::local_ref(fork_branch);
     let tracking = format!("refs/remotes/{remote}/{fork_branch}");
     let settings = [
@@ -78,6 +71,21 @@ pub async fn forget_uncreated(repo: &Path, branch: &BranchName) -> Result<()> {
         "branch {branch} exists, so its settings stay"
     );
     git::branch::remove_config(repo, branch).await
+}
+
+/// Refuse a remote named `remote` that fetches from or pushes to anywhere
+/// but the fork at `url`, as Git has it configured, before any rewrite: a
+/// branch that pushed through it would update something else.
+async fn ensure_remote_is_the_fork(repo: &Path, remote: &str, url: &str) -> Result<()> {
+    for key in ["url", "pushurl"] {
+        for configured in git::config_values(repo, &format!("remote.{remote}.{key}")).await? {
+            ensure!(
+                configured == url,
+                "the remote {remote} has the {key} {configured}, not the fork at {url}; remove it with git remote remove {remote}, then retry"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// The remote that stands for PR `pull`'s fork.

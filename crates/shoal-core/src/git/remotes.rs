@@ -357,7 +357,7 @@ const UNSET: i32 = 1;
 
 /// Every value of `key` in the repository's configuration, in the order
 /// Git reads them.
-async fn config_values(repo: &Path, key: &str) -> Result<Vec<String>> {
+pub(crate) async fn config_values(repo: &Path, key: &str) -> Result<Vec<String>> {
     let owned = key.to_owned();
     let in_process = move |repo: &gix::Repository| {
         let config = repo.config_snapshot();
