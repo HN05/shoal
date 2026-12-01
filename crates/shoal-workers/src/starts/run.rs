@@ -8,8 +8,9 @@ use crate::launch::{LaunchOptions, ModelRequest, Opening};
 use crate::{
     agent::Agent,
     agents::HomeRecords,
-    client::queue::Hold,
+    client::{connection::CommandPaths, queue::Hold},
     config::modes::ModeName,
+    forge::items::reference::ItemRef,
     hosting,
     protocol::{ItemContext, operations::QueuedLaunch},
     subject::Subject,
@@ -105,27 +106,39 @@ fn place_label(space: &HomeRecords, place_name: Option<PlaceName>) -> String {
 }
 
 /// What the agent of `launch` in `space` starts on. That is the issue it
-/// names, read as the space reads it, open or closed, since the work goes
-/// on whatever the issue's state. Else it is the CI run it names as it
-/// stands now, else its prompt.
+/// names, as [`issue_subject`] reads it. Else it is the CI run it names as
+/// it stands now, else its prompt.
 async fn subject(
     starting: &impl Starting,
     space: &HomeRecords,
     launch: &QueuedLaunch,
 ) -> Result<Option<Subject>> {
-    let context = ItemContext::space(SpaceSelector::id(space.home()?.id()));
+    let space = SpaceSelector::id(space.home()?.id());
     let paths = starting.caller().paths;
     if let Some(issue) = &launch.issue {
-        let input = issue.url.clone().into();
-        let issue = crate::client::forge_reads::linked_issue_details(paths, context, input);
-        return Ok(Some(Subject::issue(&issue.await?)));
+        return issue_subject(paths, space, &issue.url).await.map(Some);
     }
+    let context = ItemContext::space(space);
     if let Some(run) = &launch.run {
         let (target, input) = (context.into(), run.clone().into());
         let view = crate::client::views::run_with_jobs(paths, &target, &input).await?;
         return Subject::run(run, &view).map(Some);
     }
     Ok(launch.prompt.clone().map(Subject::told))
+}
+
+/// The issue `issue` as the subject of an agent of `space`, read as the
+/// space reads it, open or closed, since the work goes on whatever the
+/// issue's state.
+pub async fn issue_subject(
+    paths: &CommandPaths,
+    space: SpaceSelector,
+    issue: &ItemRef,
+) -> Result<Subject> {
+    let context = ItemContext::space(space);
+    let issue =
+        crate::client::forge_reads::linked_issue_details(paths, context, issue.clone().into());
+    Ok(Subject::issue(&issue.await?))
 }
 
 /// Launch the agent of `launch` in `space`, starting on `subject`.

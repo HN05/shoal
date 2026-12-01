@@ -181,6 +181,7 @@ pub(in crate::cli::commands) fn ensure_queued() -> Result<()> {
     Ok(())
 }
 
+mod anew;
 pub(in crate::cli::commands) mod changed;
 mod failed_starts;
 mod focus;

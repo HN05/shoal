@@ -14,7 +14,7 @@ use super::{
     completion::report_completion,
     demo, input,
     link::Link,
-    pause::{AfterPause, Halt, pause_agent, record_stopped_command, save_ending_agent},
+    pause::{AfterPause, Halt, Restores, pause_agent, record_stopped_command, save_ending_agent},
     recovery,
     spawn::AgentLaunch,
     supervise::{Outcome, Saving, supervise},
@@ -50,6 +50,9 @@ pub(super) struct TrackedLaunch {
     record: Option<PathBuf>,
     /// The agent, as the execution registered it.
     agent: Option<super::TrackedAgent>,
+    /// The command of the agent's launch, when that began a new session,
+    /// which a restore runs again once the session it saved is gone.
+    first_launch: Option<Vec<OsString>>,
     /// What the scopes of its runs recorded of their memory.
     memory: Option<ScopeMemory>,
 }
@@ -271,12 +274,16 @@ impl TrackedLaunch {
         };
         // The pause reports its run's memory; a restored run reports its own.
         let memory = self.memory.take();
+        let restores = Restores {
+            recovery,
+            first_launch: self.first_launch.as_deref(),
+        };
         match pause_agent(
             &mut self.link,
             paths,
             &self.plan,
             mode,
-            recovery,
+            restores,
             stop,
             memory,
         )
@@ -452,6 +459,9 @@ pub(super) async fn prepare_tracked_launch(
         Ok(command) => command,
         Err(error) => return Err(fail_launch(&mut link, mode, error).await),
     };
+    let first_launch = (agent.as_ref())
+        .is_some_and(|agent| agent.new_session)
+        .then(|| command.clone());
     Ok(TrackedLaunch {
         link,
         plan,
@@ -460,6 +470,7 @@ pub(super) async fn prepare_tracked_launch(
         recovery,
         record: None,
         agent,
+        first_launch,
         memory: None,
     })
 }
@@ -499,8 +510,13 @@ async fn prepare_taken_over_launch(
         Some(&agent),
         recovery.automatic,
     );
-    let (command, proxy) =
-        super::restore::restore_command(&recovery, paths, &plan.space, record.as_deref()).await;
+    let restoring = super::restore::Restoring {
+        recovery: &recovery,
+        space: &plan.space,
+        record: record.as_deref(),
+        first_launch: None,
+    };
+    let (command, proxy) = super::restore::restore_command(restoring, paths).await;
     // The restore command was resolved to go through `proxy`, from the same
     // settings.
     if let Some(auth) = auth.as_mut() {
@@ -518,6 +534,7 @@ async fn prepare_taken_over_launch(
         recovery: Some(recovery),
         record,
         agent: Some(agent),
+        first_launch: None,
         memory: None,
     })
 }

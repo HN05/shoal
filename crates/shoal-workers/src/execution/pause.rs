@@ -51,18 +51,27 @@ pub(super) enum AfterPause {
     },
 }
 
+/// How a paused agent restores: as its launch resolved the restore, or
+/// with the command of its first launch, when that began a new session,
+/// once the session it saved is gone.
+pub(super) struct Restores<'a> {
+    pub(super) recovery: &'a recovery::Recovery,
+    pub(super) first_launch: Option<&'a [OsString]>,
+}
+
 /// Save the paused agent's recovery record before reporting the pause, with
 /// what its scope recorded of its `memory`, then, when protection stopped
-/// it, wait for the daemon to restore it.
+/// it, wait for the daemon to restore it as `restores` says.
 pub(super) async fn pause_agent(
     link: &mut Link,
     paths: &CommandPaths,
     plan: &ExecutionPlan,
     mode: &Mode,
-    recovery: &recovery::Recovery,
+    restores: Restores<'_>,
     stop: &Halt,
     memory: Option<ScopeMemory>,
 ) -> Result<AfterPause> {
+    let recovery = restores.recovery;
     let oom_killed = stop.killed_for_memory(memory);
     let stop = oom_killed.as_ref().unwrap_or(stop);
     let automatic = recovery.automatic && stop.recovers();
@@ -96,7 +105,7 @@ pub(super) async fn pause_agent(
         return Ok(AfterPause::Finish);
     };
     let place = Place::show(&protection);
-    await_restore(link, paths, plan, recovery, stop, saved, place).await
+    await_restore(link, paths, plan, restores, stop, saved, place).await
 }
 
 /// Wait in `place` for the daemon to restore an agent protection stopped,
@@ -105,7 +114,7 @@ async fn await_restore(
     link: &mut Link,
     paths: &CommandPaths,
     plan: &ExecutionPlan,
-    recovery: &recovery::Recovery,
+    restores: Restores<'_>,
     stop: &Halt,
     record: Result<PathBuf>,
     mut place: Place,
@@ -128,9 +137,13 @@ async fn await_restore(
                     narrowing,
                 });
             }
-            let (command, proxy) =
-                super::restore::restore_command(recovery, paths, &plan.space, record.as_deref())
-                    .await;
+            let restored = super::restore::Restoring {
+                recovery: restores.recovery,
+                space: &plan.space,
+                record: record.as_deref(),
+                first_launch: restores.first_launch,
+            };
+            let (command, proxy) = super::restore::restore_command(restored, paths).await;
             Ok(AfterPause::Restart {
                 command,
                 proxy,

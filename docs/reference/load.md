@@ -351,6 +351,11 @@ Claude Code and Codex, continues the session its hooks last reported, otherwise
 the latest session in the workspace, without a session picker. Other agents
 need a `resume_command`.
 
+When this machine lacks the transcript of the session its hooks last reported,
+the agent starts a new session instead, in its mode and on its space's issue,
+as [Which session restores](../design/agent-lifecycle.md#which-session-restores)
+says.
+
 What the restored agent is told depends on how it stopped:
 
 - An agent stopped mid-turn, or whose turn is unknown, such as one without

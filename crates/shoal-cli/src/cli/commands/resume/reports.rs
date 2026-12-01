@@ -198,6 +198,10 @@ pub(super) fn starting_changed(
     }
 }
 
+pub(super) fn starting_anew(agent: impl Display) {
+    eprintln!("shoal: {agent}'s saved session is gone; starting a new session as it first started");
+}
+
 pub(super) fn commands_not_told(space: &Space, commands: &[SavedCommand]) {
     let commands: Vec<_> = commands
         .iter()

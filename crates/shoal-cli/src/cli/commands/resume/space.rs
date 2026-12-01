@@ -6,8 +6,8 @@ use anyhow::{Result, ensure};
 use shoal_workers::hosting;
 use std::path::PathBuf;
 
-use super::changed;
 use super::reports::{self, Reporting};
+use super::{anew, changed};
 use crate::execution::recovery::{LastSessionExt as _, RecordExt};
 use crate::{
     cli::context::Context,
@@ -20,7 +20,7 @@ use crate::{
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_workers::execution::Restored;
+use shoal_workers::execution::{RestoreFrom, Restored};
 use shoal_workers::resume::{
     self, commands,
     space::{Choice, Restore},
@@ -108,6 +108,12 @@ async fn restore<C: Prints<Started>>(
         return changed::start_changed(ctx, space, session, change, handoff, records).await;
     }
     let selector = SpaceSelector::id(&space.id);
+    let saved = session.session.as_ref();
+    if RestoreFrom::look_up(&ctx.paths, &selector, &session.agent, saved).await
+        == RestoreFrom::FirstLaunch
+    {
+        return anew::start_anew(ctx, space, session, records, commands).await;
+    }
     let home = shoal_workers::homes::records(&ctx.paths, &selector).await?;
     let restored = Restored {
         agent: &session.agent,

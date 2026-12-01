@@ -105,10 +105,10 @@ continue. Its session opens with only the handoff it needs, with the wake
 prompt whose hook delivers the updates that wait for it, or with no prompt. It
 then waits.
 
-A restore never replays the original task prompt. Commands the user ran with
-`shoal run` save their arguments. A restore reports them once, as the restored
-agent's first prompt or else to the user, and never reruns them: replaying an
-arbitrary command is not known to be safe.
+A restore that resumes a session never replays the original task prompt.
+Commands the user ran with `shoal run` save their arguments. A restore reports
+them once, as the restored agent's first prompt or else to the user, and never
+reruns them: replaying an arbitrary command is not known to be safe.
 
 ### Which session restores
 
@@ -119,6 +119,13 @@ A restored agent carries the session of the record it restores until its hooks
 report one, with how its space changed since, such as a conversion. A restore
 that exits or stops before its first report thus leaves that session to
 resume.
+
+A session whose transcript this machine lacks cannot resume, as when its agent
+stopped before its tool saved it. Its restore starts a new session instead, as
+the agent's first launch did: in its mode, on the first issue its space was
+assigned. A wrapper that waits to restore such an agent runs its first launch
+again, first message included. Where Shoal cannot find the tool's files, the
+restore resumes the session it saved.
 
 ## Waiting wrappers
 

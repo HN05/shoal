@@ -316,31 +316,53 @@ async fn waking_prompt(
     }
 }
 
-/// The command restoring the agent stopped with `record`, with the
-/// proxy it was resolved to go through: the session it saved, told why
-/// and when it stopped when that was mid-turn, otherwise the restore
-/// command resolved at launch.
+/// What a wrapper restores its stopped agent from: the restore its launch
+/// resolved, the `record` the stop saved, and the command of its first
+/// launch, when that began a new session.
+pub(super) struct Restoring<'a> {
+    pub(super) recovery: &'a Recovery,
+    pub(super) space: &'a ExecutionSpace,
+    pub(super) record: Option<&'a Path>,
+    pub(super) first_launch: Option<&'a [OsString]>,
+}
+
+/// The command restoring the agent stopped with its record, with the proxy
+/// it was resolved to go through: the session it saved, told why and when
+/// it stopped when that was mid-turn, or its first launch once that session
+/// is gone, otherwise the restore command resolved at launch.
 pub(super) async fn restore_command(
-    recovery: &Recovery,
+    restoring: Restoring<'_>,
     paths: &CommandPaths,
-    space: &ExecutionSpace,
-    record: Option<&Path>,
 ) -> (Vec<OsString>, Option<shoal_core::proxy::Proxy>) {
+    let Restoring {
+        recovery,
+        space,
+        record,
+        first_launch,
+    } = restoring;
     let launched = || (recovery.command.clone(), recovery.proxy.clone());
     let Some((path, record)) =
         record.and_then(|path| Some((path, Record::load(path).ok().flatten()?)))
     else {
         return launched();
     };
+    let space = SpaceSelector::id(&space.id);
+    let session = record.session.as_ref();
+    if let Some(first_launch) = first_launch
+        && RestoreFrom::look_up(paths, &space, &recovery.agent, session).await
+            == RestoreFrom::FirstLaunch
+    {
+        eprintln!("shoal: the agent's saved session is gone; starting it as it first started");
+        return (first_launch.to_vec(), recovery.proxy.clone());
+    }
     let stop = Stop::of(&record, path);
     let restored = Restored {
         narrowing: recovery.narrowing,
         agent: &recovery.agent,
         model: &recovery.model,
         mode: &recovery.mode,
-        session: record.session.as_ref(),
+        session,
     };
-    let space = SpaceSelector::id(&space.id);
     let ending = Ending {
         stop: Some(&stop),
         turn: record.turn,
