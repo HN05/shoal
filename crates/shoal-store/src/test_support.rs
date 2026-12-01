@@ -4,13 +4,14 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use rusqlite::Connection;
 
-use crate::{Store, Write};
+use crate::{Schema, Schemas, Store, Write};
 
 pub mod lifecycles;
 pub mod queries;
 pub mod queue;
 pub mod records;
 pub mod rows;
+pub mod schemas;
 pub mod seeds;
 
 /// Skip the syncs to disk that carry `db`'s commits through a power loss,
@@ -29,10 +30,15 @@ pub fn open_database(path: impl AsRef<Path>) -> rusqlite::Result<Connection> {
     Ok(db)
 }
 
-/// A database in memory with the current schema.
+/// A database in memory with the current core schema.
 pub fn migrated() -> Result<Connection> {
+    migrated_with(&[])
+}
+
+/// A database in memory with the current core schema and `schemas`.
+pub fn migrated_with(schemas: &[&'static Schema]) -> Result<Connection> {
     let mut db = Connection::open_in_memory()?;
-    crate::migrations::migrate(&mut db)?;
+    crate::schema::migrate::migrate(&mut db, &crate::schema::with_core(schemas))?;
     Ok(db)
 }
 
@@ -42,10 +48,15 @@ pub fn write(db: &mut Connection) -> Result<Write<'_>> {
     Write::begin(db)
 }
 
-/// The store at `path`, as [`Store::open`] opens it but with
-/// [`skip_syncs`] on its connection.
+/// The store at `path` with core alone, as [`Store::open`] opens it but
+/// with [`skip_syncs`] on its connection.
 pub async fn unsynced_store(path: PathBuf) -> Result<Store> {
-    Store::open_with(path, crate::store::Syncs::Skipped).await
+    unsynced_store_with(path, &[]).await
+}
+
+/// [`unsynced_store`] with core and `schemas`.
+pub async fn unsynced_store_with(path: PathBuf, schemas: Schemas) -> Result<Store> {
+    Store::open_with(path, schemas, crate::store::Syncs::Skipped).await
 }
 
 /// Each row that one of `queries` selects, as the JSON array of its

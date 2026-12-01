@@ -63,6 +63,7 @@ mod request_units;
 mod requests;
 pub(crate) mod review_service;
 pub(crate) mod runner_service;
+pub(crate) mod schemas;
 pub mod scope;
 mod shared_repositories;
 mod shutdown_lock;

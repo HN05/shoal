@@ -1,0 +1,95 @@
+//! A schema: the tables one crate owns, with the migrations that bring them
+//! to the version this build writes. `docs/design/daemon.md`, under
+//! Migrations, says how the store keeps several.
+use anyhow::Result;
+use rusqlite::Connection;
+
+pub(crate) mod migrate;
+pub(crate) mod versions;
+
+/// The release whose state the migrations of every schema start from: the
+/// version it recorded of each is that schema's [`Floor`].
+pub const FLOOR_RELEASE: &str = "v0.21.0";
+
+/// The schemas a store keeps beside [`CORE`](crate::CORE), in the order
+/// they migrate after it.
+pub type Schemas = &'static [&'static Schema];
+
+/// Rust that checks or changes rows where SQL cannot; failure aborts the
+/// upgrade.
+pub type Rewrite = fn(&Connection) -> Result<()>;
+
+/// When a migration's [`Rewrite`] runs.
+pub enum Step {
+    /// Before its SQL, on the rows the SQL then reads or drops.
+    Before(Rewrite),
+    /// After its SQL, to fill the columns and tables it added.
+    After(Rewrite),
+}
+
+/// A migration: the version it writes, its SQL and the Rust it runs.
+pub type Migration = (i64, &'static str, Option<Step>);
+
+/// The tables one crate owns, with their migrations and the schema they
+/// make.
+pub struct Schema {
+    /// The name `schema_versions` records its version under.
+    pub name: &'static str,
+    /// The directory of the crate that declares it, from the repository
+    /// root. Its `src/migrations/schema.sql` holds [`Self::generated`], and
+    /// its `tests/fixtures/records` the pins of the records its tables hold.
+    pub package: &'static str,
+    /// The version this build writes: its last migration's, or its floor's
+    /// when it has none.
+    pub version: i64,
+    pub floor: Floor,
+    /// Its migrations in version order, each after [`Self::floor`].
+    pub migrations: &'static [Migration],
+    /// The migrations that rebuild a table others reference, which run on
+    /// their own with foreign keys off, so dropping the old table deletes
+    /// nothing that references it.
+    pub rebuilds: &'static [i64],
+    /// The schema the migrations make, which a new database takes in one
+    /// step: SQLite checks the whole schema on every `ALTER TABLE`, so
+    /// applying each migration in turn takes a good part of a second on a
+    /// busy machine.
+    pub generated: &'static str,
+    /// The tables and views that its migrations make but another schema
+    /// owns, which they keep making until the floor rises past the
+    /// migrations.
+    pub handed_over: &'static [&'static str],
+}
+
+/// The version of a schema that [`FLOOR_RELEASE`] recorded.
+pub enum Floor {
+    /// The release recorded this version.
+    At(i64),
+    /// The release kept the schema's tables in core, whose migrations make
+    /// what the schema's version 1 holds.
+    InCore,
+}
+
+impl Floor {
+    /// The schema's version at the floor, or once core holds its tables.
+    pub const fn version(&self) -> i64 {
+        match self {
+            Self::At(version) => *version,
+            Self::InCore => 1,
+        }
+    }
+}
+
+/// The version of the state that a build keeping `schemas` writes: the sum
+/// of each schema's version, core's included. Every migration of any schema
+/// raises it, so it orders releases as the state they read.
+pub fn state_version(schemas: Schemas) -> i64 {
+    (with_core(schemas).iter())
+        .map(|schema| schema.version)
+        .sum()
+}
+
+/// [`CORE`](crate::CORE), then `schemas`, in the order they migrate.
+pub(crate) fn with_core(schemas: &[&'static Schema]) -> Vec<&'static Schema> {
+    let others = schemas.iter().copied();
+    std::iter::once(&crate::CORE).chain(others).collect()
+}

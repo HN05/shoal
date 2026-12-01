@@ -20,8 +20,8 @@ async fn a_version_is_acted_on_again_only_while_it_is_not_installed() {
 
 #[test]
 fn a_release_older_than_the_state_is_never_installed() {
-    assert!(reads_state(shoal_store::SCHEMA_VERSION));
-    assert!(!reads_state(shoal_store::SCHEMA_VERSION - 1));
+    assert!(reads_state(380, 380));
+    assert!(!reads_state(379, 380));
 }
 
 #[test]

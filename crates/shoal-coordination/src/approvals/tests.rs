@@ -558,7 +558,7 @@ fn specifications_round_trip_recorded_json_and_reject_mixed_shapes() -> Result<(
 #[tokio::test]
 async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
     let root = tempfile::tempdir().unwrap();
-    let store = store::Store::open(root.path().join("state.db"))
+    let store = store::Store::open(root.path().join("state.db"), &[])
         .await
         .unwrap();
     store

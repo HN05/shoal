@@ -223,9 +223,13 @@ impl Manager {
 /// to disk.
 async fn open_store(paths: &Paths) -> Result<Store> {
     #[cfg(test)]
-    return shoal_store::test_support::unsynced_store(paths.database()).await;
+    return shoal_store::test_support::unsynced_store_with(
+        paths.database(),
+        super::schemas::SCHEMAS,
+    )
+    .await;
     #[cfg(not(test))]
-    Store::open(paths.database()).await
+    Store::open(paths.database(), super::schemas::SCHEMAS).await
 }
 
 #[cfg(test)]

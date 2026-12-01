@@ -13,6 +13,7 @@ pub mod origins;
 mod ports;
 pub mod records;
 mod rows;
+pub mod schema;
 pub mod spaces;
 mod sql;
 mod store;
@@ -31,12 +32,13 @@ pub use guards::{
     ensure_repository_not_moving, ensure_space_not_moving, not_ready, repository_moving,
     repository_removing, require_ready, require_ready_space, space_moving,
 };
-pub use migrations::SCHEMA_VERSION;
+pub use migrations::CORE;
 pub use narrowings::{narrowing, narrowing_column};
 pub use ports::ports;
 pub use rows::{
     MadeForRecord, REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, made_for_column, repository, workspace,
 };
+pub use schema::{Schema, Schemas, state_version};
 pub use sql::{exists, json_column};
 pub use store::Store;
 pub use write::Write;

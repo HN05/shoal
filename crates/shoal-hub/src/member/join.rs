@@ -71,7 +71,7 @@ impl Hub {
                         version, schema, ..
                     }),
                 ..
-            }) if !follow::reads_state(schema) => bail!(
+            }) if !follow::reads_state(schema, self.store.state_version()) => bail!(
                 "the hub runs Shoal {version}, older than this machine's {}, which cannot read the state this machine keeps; update the hub, then join again",
                 env!("CARGO_PKG_VERSION")
             ),

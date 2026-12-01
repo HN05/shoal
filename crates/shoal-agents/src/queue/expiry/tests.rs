@@ -6,7 +6,7 @@ use shoal_store::test_support::seeds;
 
 async fn database() -> Result<(tempfile::TempDir, Store)> {
     let root = tempfile::tempdir()?;
-    let store = Store::open(root.path().join("state.sqlite")).await?;
+    let store = Store::open(root.path().join("state.sqlite"), &[]).await?;
     store
         .write(|db| {
             seeds::ready_workspace(db, "repo", "workspace", "work")?;

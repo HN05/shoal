@@ -102,9 +102,10 @@ A member follows the hub's version once that signature checks with the key it
 paired with. So nothing between them chooses the member's release. A
 downloaded installation installs exactly the hub's release, older or newer,
 through `shoal update`'s checks. The daemon's restart on the replaced binary
-carries its agents through. The signature also covers the state's schema, so
-a member never installs a release too old to read its state. `[machine.hub]
-auto_update` turns following off.
+carries its agents through. The signature also covers the version of the
+state the hub's release writes, the sum of its schemas' versions, which any
+migration raises. So a member never installs a release too old to read its
+state. `[machine.hub] auto_update` turns following off.
 
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.

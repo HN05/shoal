@@ -248,8 +248,9 @@ pub struct Refusal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HubVersion {
     pub version: String,
-    /// The newest state schema the hub's release reads, so a member whose
-    /// state a newer release migrated past it never installs it.
+    /// The version of the state the hub's release writes, the sum of its
+    /// schemas' versions, so a member whose state a newer release migrated
+    /// past it never installs it.
     pub schema: i64,
     pub key: PublicKey,
     pub signature: Signature,

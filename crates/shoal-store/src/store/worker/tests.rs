@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn reuses_connection_and_preserves_sql_errors() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let store = Store::open(root.path().join("state.db")).await?;
+    let store = Store::open(root.path().join("state.db"), &[]).await?;
     store
         .run(|db| {
             assert_eq!(
@@ -35,7 +35,7 @@ async fn reuses_connection_and_preserves_sql_errors() -> Result<()> {
 async fn failures_are_never_replayed_and_unfinished_transactions_are_discarded() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("state.db");
-    let store = Store::open(path.clone()).await?;
+    let store = Store::open(path.clone(), &[]).await?;
     store
         .run(|db| {
             db.execute_batch("CREATE TABLE effects(value);")?;
@@ -86,7 +86,7 @@ async fn failures_are_never_replayed_and_unfinished_transactions_are_discarded()
         })
         .await?;
     store.shutdown().await;
-    let reopened = Store::open(path).await?;
+    let reopened = Store::open(path, &[]).await?;
     assert_eq!(
         reopened
             .run(|db| Ok(db.query_row("SELECT count(*) FROM effects", [], |r| r.get::<_, i64>(0))?))
@@ -100,7 +100,7 @@ async fn failures_are_never_replayed_and_unfinished_transactions_are_discarded()
 #[tokio::test]
 async fn full_queue_waits_and_drains_cancelled_callers_before_shutdown() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let store = Store::open(root.path().join("state.db")).await?;
+    let store = Store::open(root.path().join("state.db"), &[]).await?;
     let (entered, waiting) = oneshot::channel();
     let (release, held) = std::sync::mpsc::channel();
     let clone = store.clone();
@@ -165,7 +165,7 @@ async fn full_queue_waits_and_drains_cancelled_callers_before_shutdown() -> Resu
     let error = store.run(|_| Ok(())).await.unwrap_err().to_string();
     assert!(error.contains("shut down"), "{error}");
     store.shutdown().await;
-    let reopened = Store::open(root.path().join("state.db")).await?;
+    let reopened = Store::open(root.path().join("state.db"), &[]).await?;
     assert_eq!(
         reopened
             .run(|db| Ok(db.query_row("SELECT value FROM drained", [], |r| r.get::<_, i64>(0))?))
@@ -180,7 +180,7 @@ async fn full_queue_waits_and_drains_cancelled_callers_before_shutdown() -> Resu
 async fn external_contention_fails_busy_after_a_wait_and_the_store_recovers() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("state.db");
-    let store = Store::open(path.clone()).await?;
+    let store = Store::open(path.clone(), &[]).await?;
     let (locked, waiting) = oneshot::channel();
     let (release, held) = std::sync::mpsc::channel();
     let external = tokio::task::spawn_blocking(move || -> Result<()> {
@@ -231,7 +231,7 @@ async fn external_contention_fails_busy_after_a_wait_and_the_store_recovers() ->
 async fn a_unit_tallies_a_store_operations_queue_wait_and_run_by_its_line() -> Result<()> {
     use shoal_protocol::profile::{self, Kind};
     let root = tempfile::tempdir()?;
-    let store = Store::open(root.path().join("state.db")).await?;
+    let store = Store::open(root.path().join("state.db"), &[]).await?;
     let (entered, waiting) = oneshot::channel();
     let (release, held) = std::sync::mpsc::channel::<()>();
     let clone = store.clone();

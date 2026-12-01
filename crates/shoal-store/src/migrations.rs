@@ -1,8 +1,8 @@
-//! Schema migrations: the version this build writes and the steps that
-//! bring an older database to it. They live apart from the rest of the
-//! store so that two changes that each add a migration conflict here.
-use anyhow::{Context, Result, ensure};
-use rusqlite::Connection;
+//! The core schema: the store's own tables and those another schema's
+//! tables reference, with the migrations that bring an older database to
+//! this build's version. They live apart from the rest of the store so that
+//! two changes that each add a migration conflict here.
+use crate::schema::{Floor, Migration, Schema, Step};
 
 mod agent_modes;
 mod alert_attachments;
@@ -38,30 +38,20 @@ mod simulator_columns;
 mod space_blockers;
 mod thread_outcomes;
 
-/// The schema version this build writes.
+/// The core schema.
+pub static CORE: Schema = Schema {
+    name: "core",
+    package: "crates/shoal-store",
+    version: SCHEMA_VERSION,
+    floor: Floor::At(295),
+    migrations: MIGRATIONS,
+    rebuilds: REBUILDS,
+    generated: include_str!("migrations/schema.sql"),
+    handed_over: &[],
+};
+
+/// The version of the core schema this build writes.
 pub const SCHEMA_VERSION: i64 = 389;
-
-/// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
-/// starts from. Raising it also replaces the fixture the tests start from.
-const FLOOR: i64 = 295;
-
-/// The release that wrote [`FLOOR`], which brings an older database to it.
-const FLOOR_RELEASE: &str = "v0.21.0";
-
-/// Rust that checks or changes rows where SQL cannot; failure aborts the
-/// upgrade.
-type Rewrite = fn(&Connection) -> Result<()>;
-
-/// When a migration's [`Rewrite`] runs.
-pub(super) enum Step {
-    /// Before its SQL, on the rows the SQL then reads or drops.
-    Before(Rewrite),
-    /// After its SQL, to fill the columns and tables it added.
-    After(Rewrite),
-}
-
-/// A migration: the version it writes, its SQL and the Rust it runs.
-type Migration = (i64, &'static str, Option<Step>);
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -490,132 +480,8 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     (389, include_str!("migrations/0389_file_parents.sql"), None),
 ];
 
-/// The migrations that rebuild a table others reference, which run on their
-/// own with foreign keys off, so dropping the old table deletes nothing that
-/// references it.
+/// The migrations that rebuild a table others reference.
 const REBUILDS: &[i64] = &[341, 344, 352, 353, 372, 383, 384, 386, 387];
-
-/// The schema the migrations up to [`SCHEMA_VERSION`] make. A new database
-/// takes it in one step: SQLite checks the whole schema on every
-/// `ALTER TABLE`, so applying each migration in turn takes a good part of a
-/// second on a busy machine. The tests check that it matches the
-/// migrations, and say how to write it anew.
-const SCHEMA: &str = include_str!("migrations/schema.sql");
-
-pub(super) fn migrate(db: &mut Connection) -> Result<()> {
-    // A migration's writes can fire the triggers that record events.
-    crate::journal::register(db)?;
-    if is_new(db)? {
-        return create_current(db);
-    }
-    migrate_until(db, SCHEMA_VERSION)
-}
-
-/// Apply the migrations of `db` up to the version `target`. Tests stop at
-/// a version to give it rows in that version's shape.
-fn migrate_until(db: &mut Connection, target: i64) -> Result<()> {
-    let version = migratable_version(db)?;
-    for batch in batches_between(version, target) {
-        apply_batch(db, &batch)?;
-    }
-    Ok(())
-}
-
-/// Whether `db` holds nothing yet.
-fn is_new(db: &Connection) -> Result<bool> {
-    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    let objects: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |row| row.get(0))?;
-    Ok(version == 0 && objects == 0)
-}
-
-/// Give the new database `db` the current [`SCHEMA`].
-fn create_current(db: &mut Connection) -> Result<()> {
-    let tx = db.transaction()?;
-    tx.execute_batch(SCHEMA)
-        .context("create the current schema")?;
-    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-    tx.commit()?;
-    Ok(())
-}
-
-/// The schema version of `db`, refused unless the migrations take it from
-/// there: one below [`FLOOR`] is left to [`FLOOR_RELEASE`], and a newer
-/// version's to that version.
-fn migratable_version(db: &Connection) -> Result<i64> {
-    let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    ensure!(
-        version >= FLOOR,
-        "the state database was written by a Shoal version older than {FLOOR_RELEASE}, \
-         whose schema this version migrates from; start Shoal {FLOOR_RELEASE} once \
-         before this version"
-    );
-    ensure!(
-        version <= SCHEMA_VERSION,
-        "state database was written by a newer Shoal version"
-    );
-    Ok(version)
-}
-
-/// The migrations after `version` up to `until`, in batches that each share
-/// a transaction; a rebuild runs on its own.
-fn batches_between(version: i64, until: i64) -> Vec<Vec<&'static Migration>> {
-    let pending = (MIGRATIONS.iter()).filter(|(target, ..)| (version + 1..=until).contains(target));
-    let mut batches: Vec<Vec<&Migration>> = Vec::new();
-    for migration in pending {
-        match batches.last_mut() {
-            Some(batch)
-                if !REBUILDS.contains(&migration.0)
-                    && !batch.iter().any(|(target, ..)| REBUILDS.contains(target)) =>
-            {
-                batch.push(migration)
-            }
-            _ => batches.push(vec![migration]),
-        }
-    }
-    batches
-}
-
-/// Apply `batch`, with foreign keys off while it rebuilds a table.
-fn apply_batch(db: &mut Connection, batch: &[&Migration]) -> Result<()> {
-    let rebuilds = batch.iter().any(|(target, ..)| REBUILDS.contains(target));
-    if rebuilds {
-        db.pragma_update(None, "foreign_keys", false)?;
-    }
-    let applied = apply(db, batch, rebuilds);
-    if rebuilds {
-        db.pragma_update(None, "foreign_keys", true)?;
-    }
-    applied
-}
-
-/// Apply `batch` in one transaction, which a rebuild leaves only when every
-/// foreign key still holds.
-fn apply(db: &mut Connection, batch: &[&Migration], rebuilds: bool) -> Result<()> {
-    let tx = db.transaction()?;
-    for (target, sql, step) in batch {
-        if let Some(Step::Before(rewrite)) = step {
-            rewrite(&tx).with_context(|| format!("prepare schema migration {target}"))?;
-        }
-        tx.execute_batch(sql)
-            .with_context(|| format!("apply schema migration {target}"))?;
-        if let Some(Step::After(rewrite)) = step {
-            rewrite(&tx).with_context(|| format!("fill schema migration {target}"))?;
-        }
-        tx.pragma_update(None, "user_version", target)?;
-    }
-    if rebuilds {
-        let violations: i64 =
-            tx.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
-                row.get(0)
-            })?;
-        ensure!(
-            violations == 0,
-            "a rebuilt table broke {violations} references"
-        );
-    }
-    tx.commit()?;
-    Ok(())
-}
 
 #[cfg(test)]
 mod tests;

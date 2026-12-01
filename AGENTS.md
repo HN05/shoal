@@ -61,8 +61,9 @@ should take another shape, change it now, while that is cheap.
   own version's code. Keep it usable where that is easy, and accept what it
   then does oddly. A change that keeps code for such a process files an issue
   to remove it, naming the release after which it can go.
-- The store migrates from the schema of the release its floor names. Raising
-  the floor deletes the migrations at or below it, with their tests.
+- The store migrates each schema from the version the release its floor names
+  recorded. Raising the floor deletes each schema's migrations at or below
+  that version, with their tests.
 
 ### Daemon code
 

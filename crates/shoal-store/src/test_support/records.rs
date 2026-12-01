@@ -1,67 +1,143 @@
 //! The pins of stored records: each JSON column's golden files and
-//! migration sample in the store's `tests/fixtures/records`, named
+//! migration sample in its schema's `tests/fixtures/records`, named
 //! `<table>.<column>`, and the columns the schema marks as JSON.
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use shoal_core::test_support::pins::pin_in;
 
+use super::schemas::{checked, created, owned, package_dir};
 use crate::records::StoredRecord;
+use crate::schema::Schema;
 
 /// The SQL function whose `CHECK` marks a column as JSON.
 const MARK: &str = "json_valid";
+
+/// What the records directory holds of a column.
+const SCHEMA_FILE: &str = ".schema.json";
+pub(crate) const SAMPLES_FILE: &str = ".samples.json";
+pub(crate) const MIGRATION_SAMPLE: &str = ".sql";
 
 /// A table's column, as `(table, column)`.
 pub type Column = (String, String);
 
 /// Pin the record `R`'s schema and `samples` for each of its columns, which
-/// the schema must mark.
-pub fn pin<R: StoredRecord>(samples: &[R::Value]) -> Result<()>
+/// the tables of `schema` hold and mark.
+pub fn pin<R: StoredRecord>(schema: &'static Schema, samples: &[R::Value]) -> Result<()>
 where
     R::Value: JsonSchema,
 {
-    let dir = records_dir()?;
-    let marked = marked_columns()?;
+    let dir = records_dir(schema)?;
+    let marked = marked_columns(schema)?;
     for &(table, column) in R::COLUMNS {
         ensure!(
             marked.contains(&(table.to_owned(), column.to_owned())),
-            "the schema does not mark {table}.{column} as JSON: give the column \
-             CHECK ({MARK}({column}))"
+            "the {} schema does not mark {table}.{column} as JSON: give the column \
+             CHECK ({MARK}({column})), or declare the record with the schema that \
+             holds its table",
+            schema.name
         );
         pin_in(&dir, &format!("{table}.{column}"), samples)?;
     }
     Ok(())
 }
 
-/// The store's `tests/fixtures/records`, found from the testing package's
-/// directory, which lies in the store's workspace.
-pub fn records_dir() -> Result<PathBuf> {
-    // Read at run time: a test binary a workspace keeps from its seed build
-    // was compiled in the seed's checkout.
-    let package = std::env::var_os("CARGO_MANIFEST_DIR").context("no CARGO_MANIFEST_DIR")?;
-    let store = (PathBuf::from(package).ancestors())
-        .map(|dir| dir.join("crates/shoal-store"))
-        .find(|store| store.join("Cargo.toml").is_file())
-        .context("no crates/shoal-store above the testing package")?;
-    Ok(store.join("tests/fixtures/records"))
+/// The `tests/fixtures/records` of the package that declares `schema`.
+pub fn records_dir(schema: &Schema) -> Result<PathBuf> {
+    Ok(package_dir(schema)?.join("tests/fixtures/records"))
 }
 
-/// Each column the schema marks as JSON with a `CHECK` on the column alone.
-pub fn marked_columns() -> Result<BTreeSet<Column>> {
-    let mut db = Connection::open_in_memory()?;
-    crate::migrations::migrate(&mut db)?;
+/// Each column of a table of `schema` that it marks as JSON with a `CHECK`
+/// on the column alone.
+pub fn marked_columns(schema: &'static Schema) -> Result<BTreeSet<Column>> {
+    let db = created(&checked(schema))?;
+    let owned = owned(schema)?;
     let mut statement = db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='table'")?;
     let tables = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let mut marked = BTreeSet::new();
     for table in tables {
         let (table, sql): (String, String) = table?;
+        if !owned.contains(&table) {
+            continue;
+        }
         let mark = format!("{MARK}(");
         let marks = sql.split(&mark).skip(1);
         let columns = marks.filter_map(|after| Some(after.split_once(')')?.0.trim()));
         marked.extend(columns.map(|column| (table.clone(), column.to_owned())));
     }
     Ok(marked)
+}
+
+/// The columns whose file in `dir` ends in `suffix`: none before the first
+/// pin.
+pub(crate) fn columns_with(dir: &Path, suffix: &str) -> Result<BTreeSet<Column>> {
+    let mut columns = BTreeSet::new();
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(columns),
+        Err(error) => return Err(error).with_context(|| format!("read {}", dir.display())),
+    };
+    for entry in entries {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        let Some(column) = name.strip_suffix(suffix) else {
+            continue;
+        };
+        let (table, column) = column
+            .split_once('.')
+            .with_context(|| format!("{name} names no table.column"))?;
+        columns.insert((table.to_owned(), column.to_owned()));
+    }
+    Ok(columns)
+}
+
+fn named(columns: impl IntoIterator<Item = Column>) -> String {
+    let names: Vec<_> = (columns.into_iter())
+        .map(|(table, column)| format!("{table}.{column}"))
+        .collect();
+    names.join(", ")
+}
+
+/// Check that the columns `schema` marks, those pinned in its records
+/// directory and those with a migration sample there are one set.
+pub fn check_columns(schema: &'static Schema) -> Result<()> {
+    let dir = records_dir(schema)?;
+    let marked = marked_columns(schema)?;
+    let pinned = columns_with(&dir, SAMPLES_FILE)?;
+    let schemas = columns_with(&dir, SCHEMA_FILE)?;
+    let sampled = columns_with(&dir, MIGRATION_SAMPLE)?;
+    let problems = [
+        (
+            "marked as JSON but not pinned",
+            marked.difference(&pinned).cloned().collect::<Vec<_>>(),
+        ),
+        (
+            "pinned but not marked as JSON",
+            pinned.difference(&marked).cloned().collect(),
+        ),
+        (
+            "given samples but no schema",
+            pinned.symmetric_difference(&schemas).cloned().collect(),
+        ),
+        (
+            "pinned without a migration sample",
+            pinned.difference(&sampled).cloned().collect(),
+        ),
+        (
+            "given a migration sample but not pinned",
+            sampled.difference(&pinned).cloned().collect(),
+        ),
+    ];
+    let found: Vec<_> = (problems.into_iter())
+        .filter(|(_, columns)| !columns.is_empty())
+        .map(|(problem, columns)| format!("{problem}: {}", named(columns)))
+        .collect();
+    ensure!(
+        found.is_empty(),
+        "columns of {}:\n{}",
+        dir.display(),
+        found.join("\n")
+    );
+    Ok(())
 }

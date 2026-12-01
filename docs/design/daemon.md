@@ -398,7 +398,8 @@ only `ToSql` that writes the record and the `FromSql` that reads it, so no
 code binds serialized JSON into a column. A column whose rows take several
 shapes by a kind, such as the journal's events, holds one enum of them. The
 declaration's test pins the record's schema and samples in golden files under
-the store's `tests/fixtures/records`, one pair per column.
+its schema's `tests/fixtures/records`, one pair per column. A record of a
+table outside core names that table's schema.
 
 A record is a type its writer's crate owns, never a protocol type written
 whole, so a change to the wire or to `--json` output leaves the store alone.
@@ -414,35 +415,49 @@ migrates only from its floor, as [AGENTS.md](../../AGENTS.md#compatibility)
 states. Opening the store therefore migrates it, rewriting what it holds into
 the shapes this release reads.
 
+The store records each schema's version in `schema_versions`. Opening it
+migrates core first, then each other schema in the order the daemon lists
+them. A new database takes each schema's generated schema in one step,
+since SQLite checks the whole schema on every `ALTER TABLE`. A test checks
+that each generated schema is what its migrations make from the floor.
+
+A schema that moves out of core starts at its own version 1, which holds
+what core's migrations made of its tables. Core's migrations keep making
+them until the floor rises past them, and core lists them as handed over,
+so its own checks leave them out.
+
 A migration rewrites in Rust what SQL cannot, in the same transaction as its
 SQL: before it, to check or change the rows the SQL reads, or after it, to
 fill the columns and tables the SQL adds.
 
-Each pinned column also has a migration sample: rows in the shape the column
-held at the floor, or at the migration that created a newer table. A test
-migrates a database to that version, inserts the rows, applies the remaining
-migrations, and requires the column to hold its golden samples. Rows of a
-shape that a later migration first allowed, such as a kind its `CHECK` added,
-follow a line `-- At migration N`, and go in once the database reaches that
-migration. A change to a record's shape therefore fails its pin, and once the
-golden files are written anew, fails that test until a migration rewrites the
-old rows. A new sample
-needs its row in the migration sample too. Raising the floor rewrites each
-migration sample in the floor's shape.
+Each pinned column also has a migration sample beside its pins: rows in the
+shape the column held at the floor, or at the migration that created a newer
+table. A test migrates a database to that version, inserts the rows, applies
+the remaining migrations, and requires the column to hold its golden
+samples. Rows of a shape that a later migration first allowed, such as a
+kind its `CHECK` added, follow a line `-- At <schema> migration N`, and go in
+once the database reaches that migration. A change to a record's shape
+therefore fails its pin, and once the golden files are written anew, fails
+that test until a migration rewrites the old rows. A new sample needs its
+row in the migration sample too.
 
 Another test keeps the columns the schema marks, the pinned columns and those
 with a migration sample one set, so every JSON column has its pin.
 
-Each migration takes the next number, so two branches that each add one
-conflict. `scripts/renumber_migrations.py` rebases a branch onto the default
-branch instead of `git rebase`: it numbers the branch's migrations after the
-default branch's latest, merges the migration list, and writes `schema.sql`
-anew in each commit that changes the migrations. It refuses a branch that
-changed one of the default branch's migrations, or whose migrations are not
-the list's tail.
+Each migration takes the next number of its schema, so two branches that
+each add one to the same schema conflict. `scripts/renumber_migrations.py`
+rebases a branch onto the default branch instead of `git rebase`: it numbers
+the branch's core migrations after the default branch's latest, merges the
+migration list, and writes `schema.sql` anew in each commit that changes the
+migrations. It refuses a branch that changed one of the default branch's
+migrations, or whose migrations are not the list's tail.
 
-The store refuses, unchanged, a database below its floor, naming the release
-to start once first. It refuses a database a newer release wrote the same way.
+One floor release records the version of each schema. The store refuses,
+unchanged, a database below a schema's floor, naming the release to start
+once first. It refuses a database a newer release wrote the same way, or one
+that records a schema this release lacks. Raising the floor deletes each
+schema's migrations at or below its floor, replaces the fixture the tests
+start from, and rewrites each migration sample in the floor's shape.
 [After an update](../reference/install.md#after-an-update) names the floor's
 release.
 

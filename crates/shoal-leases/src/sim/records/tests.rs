@@ -41,7 +41,7 @@ fn booted(error: Option<&str>, owner: &SpaceId) -> impl FnOnce(&mut Simulator) {
 async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("state.db");
-    let store = Store::open(path.clone()).await?;
+    let store = Store::open(path.clone(), &[]).await?;
     let mut connection = open_database(&path)?;
     let before = shoal_store::test_support::write(&mut connection)?;
     let db = &before;
@@ -65,7 +65,7 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     // The reopened store migrates what the claim committed.
     before.commit()?;
     drop(store);
-    drop(Store::open(path).await?);
+    drop(Store::open(path, &[]).await?);
     let db = &shoal_store::test_support::write(&mut connection)?;
     assert_eq!(ids(db, Some(&b))?, ["b"]);
     let failed = record_boot(db, "b", lease(&b), booted(Some("boot failed"), &b))?;

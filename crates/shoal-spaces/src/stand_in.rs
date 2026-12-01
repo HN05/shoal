@@ -207,7 +207,9 @@ pub(crate) struct StandIn {
 
 impl StandIn {
     async fn open(paths: Paths, config: Arc<ConfigState>, supply: Supply) -> Self {
-        let store = Store::open(paths.state.join("state.db")).await.unwrap();
+        let store = Store::open(paths.state.join("state.db"), &[])
+            .await
+            .unwrap();
         let gates = Arc::new(Gates::default());
         let notifications = Arc::new(Notifications::new(store.clone()));
         let signals = Arc::new(Signals::default());

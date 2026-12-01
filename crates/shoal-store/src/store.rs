@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 use shoal_protocol::profile::{self, Kind, Source};
 
-use crate::Write;
+use crate::{Schemas, Write};
 use tokio::sync::watch;
 
 #[cfg(test)]
@@ -23,29 +23,39 @@ pub(crate) enum Syncs {
 #[derive(Clone)]
 pub struct Store {
     worker: Arc<worker::Worker>,
+    schemas: Schemas,
 }
 
 impl Store {
-    /// Open persistence and migrate its schema without changing active operations.
-    pub async fn open(path: PathBuf) -> Result<Self> {
+    /// Open persistence and migrate core and `schemas` without changing
+    /// active operations.
+    pub async fn open(path: PathBuf, schemas: Schemas) -> Result<Self> {
         let syncs = match cfg!(test) {
             true => Syncs::Skipped,
             false => Syncs::Kept,
         };
-        Self::open_with(path, syncs).await
+        Self::open_with(path, schemas, syncs).await
     }
 
-    pub(crate) async fn open_with(path: PathBuf, syncs: Syncs) -> Result<Self> {
+    pub(crate) async fn open_with(path: PathBuf, schemas: Schemas, syncs: Syncs) -> Result<Self> {
         let store = Self {
             worker: worker::Worker::start(path, syncs)?,
+            schemas,
         };
         // Not `write`: tests migrate plain connections, so the migration
         // opens its own transaction.
+        let all = crate::schema::with_core(schemas);
         store
-            .run(crate::migrations::migrate)
+            .run(move |db| crate::schema::migrate::migrate(db, &all))
             .await
             .context("migrate Shoal state database")?;
         Ok(store)
+    }
+
+    /// The version of the state this build writes, as
+    /// [`state_version`](crate::state_version) gives it.
+    pub fn state_version(&self) -> i64 {
+        crate::state_version(self.schemas)
     }
 
     /// Run once on the connection's blocking worker, waiting for queue space.

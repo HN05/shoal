@@ -391,7 +391,7 @@ impl Hub {
     async fn signed_version(&self, opening: &Value) -> Option<HubVersion> {
         let nonce: Nonce = serde_json::from_value(opening["nonce"].clone()).ok()?;
         let identity = self.hub_identity().await.ok()?;
-        let schema = shoal_store::SCHEMA_VERSION;
+        let schema = self.store.state_version();
         Some(HubVersion {
             version: OWN_VERSION.to_owned(),
             schema,

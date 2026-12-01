@@ -1,6 +1,6 @@
 //! Opt-in storage benchmark: cargo test --release connection_setup -- --ignored --nocapture
 use super::*;
-use crate::migrations::migrate;
+use crate::schema::migrate::migrate;
 use crate::{WORKSPACE_COLUMNS, executions, ports, require_ready, workspace};
 use shoal_core::outln;
 use shoal_ids::space_ids::SpaceId;
@@ -110,7 +110,7 @@ impl Backend {
 
 fn fixture(path: &std::path::Path, rows: usize) -> Result<()> {
     let mut db = Connection::open(path)?;
-    migrate(&mut db)?;
+    migrate(&mut db, &[&crate::CORE])?;
     let tx = db.transaction()?;
     tx.execute(
         "INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1)",
@@ -222,7 +222,7 @@ async fn connection_setup() -> Result<()> {
                     let backend = if workers == 0 {
                         Backend::Fresh(path)
                     } else if workers == 1 {
-                        Backend::Production(Store::open(path).await?)
+                        Backend::Production(Store::open(path, &[]).await?)
                     } else {
                         Backend::reuse(path, workers, metrics.clone())
                     };

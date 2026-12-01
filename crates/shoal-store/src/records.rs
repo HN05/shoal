@@ -57,14 +57,18 @@ impl<R: StoredRecord> FromSql for Json<R> {
 /// for it, the type `Value` whose JSON they hold, and its columns. Writers
 /// bind [`Json`]`<Name>`, and readers decode it.
 ///
+/// A record of a table outside core names the table's schema, as
+/// `schema = path;` before its samples.
+///
 /// Its test pins the record's schema and `$samples` for each column in the
-/// store's `tests/fixtures/records`, and checks that the schema marks the
+/// schema's `tests/fixtures/records`, and checks that the schema marks the
 /// column. Its crate's tests take the store's `test-support` feature.
 #[macro_export]
 macro_rules! stored_record {
     (
         $(#[$meta:meta])*
         $vis:vis $name:ident($value:ty) in $($table:ident.$column:ident),+;
+        $(schema = $schema:path;)?
         samples = $samples:expr $(;)?
     ) => {
         $(#[$meta])*
@@ -81,7 +85,21 @@ macro_rules! stored_record {
         #[expect(non_snake_case, reason = "named as the record, which is a type: a test is a value")]
         fn $name() -> $crate::__private::anyhow::Result<()> {
             let samples: Vec<$value> = $samples;
-            $crate::test_support::records::pin::<$name>(&samples)
+            let schema = $crate::__record_schema!($($schema)?);
+            $crate::test_support::records::pin::<$name>(schema, &samples)
         }
+    };
+}
+
+/// The schema a [`stored_record!`](crate::stored_record) names, core when it
+/// names none.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __record_schema {
+    () => {
+        &$crate::CORE
+    };
+    ($schema:path) => {
+        &$schema
     };
 }

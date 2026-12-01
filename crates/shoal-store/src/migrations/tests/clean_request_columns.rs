@@ -90,7 +90,11 @@ fn refusal(request_id: &str, workspace: &str, record: Value) -> Result<String> {
     let mut db = holding(&[(request_id, workspace, record)])?;
     let error = migrate(&mut db).unwrap_err();
     let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    assert_eq!(version, FLOOR, "a refused migration changes nothing");
+    assert_eq!(
+        version,
+        CORE.floor.version(),
+        "a refused migration changes nothing"
+    );
     Ok(format!("{error:#}"))
 }
 

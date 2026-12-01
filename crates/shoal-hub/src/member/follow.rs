@@ -80,11 +80,11 @@ fn way(auto_update: bool, development: bool, installed: Installed) -> Way {
     }
 }
 
-/// Whether a release whose newest state schema is `schema` reads the state
-/// this machine's daemon keeps: an older one cannot start on state a newer
-/// release migrated past it.
-pub(super) fn reads_state(schema: i64) -> bool {
-    schema >= shoal_store::SCHEMA_VERSION
+/// Whether a release whose state version is `schema` reads the state this
+/// machine's daemon keeps at version `own`: an older one cannot start on
+/// state a newer release migrated past it.
+pub(super) fn reads_state(schema: i64, own: i64) -> bool {
+    schema >= own
 }
 
 /// Whether Homebrew can bring this machine to `version`: it only ever
@@ -131,15 +131,15 @@ impl Hub {
             .map_or(Updates::Manual, |way| way.updates())
     }
 
-    /// Follow the hub to its `version`, whose newest state schema is
-    /// `schema`, at most once per [`RETRY`].
+    /// Follow the hub to its `version`, whose state version is `schema`, at
+    /// most once per [`RETRY`].
     pub(super) async fn follow_hub(&self, daemon: &dyn Daemon, version: &str, schema: i64) {
         if !self.member.followed.take(version) {
             return;
         }
         let stays = "so this machine stays off the hub until it runs that version";
         let message = match self.way(daemon) {
-            _ if !reads_state(schema) => format!(
+            _ if !reads_state(schema, self.store.state_version()) => format!(
                 "The hub runs Shoal {version}, older than this machine's {}, which cannot read the state this machine keeps, {stays}: run shoal update on the hub, or shoal hub update from a machine connected to it",
                 env!("CARGO_PKG_VERSION")
             ),

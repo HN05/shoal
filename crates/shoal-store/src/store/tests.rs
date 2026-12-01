@@ -7,7 +7,7 @@ use super::*;
 async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("state.db");
-    let store = Store::open(path.clone()).await.unwrap();
+    let store = Store::open(path.clone(), &[]).await.unwrap();
     store.run(|db| {
             db.execute_batch("INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
                 BEGIN;
@@ -16,7 +16,7 @@ async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
                 COMMIT;")?;
             Ok(())
         }).await.unwrap();
-    let reopened = Store::open(path.clone()).await.unwrap();
+    let reopened = Store::open(path.clone(), &[]).await.unwrap();
     reopened.run(|db| {
             db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('request','workspace','pool','default','pending','{}',1,1,'00000000-0000-0000-0000-000000000000')", [])?;
             assert!(db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('duplicate','workspace','pool','default','pending','{}',1,2,'00000000-0000-0000-0000-000000000000')", []).is_err());
@@ -24,7 +24,7 @@ async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
             assert!(db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('renumbered','workspace','pool','other','pending','{}',1,1,'00000000-0000-0000-0000-000000000000')", []).is_err());
             Ok(())
         }).await.unwrap();
-    Store::open(path)
+    Store::open(path, &[])
         .await
         .unwrap()
         .run(|db| {
@@ -87,11 +87,11 @@ fn operation_snapshot(db: &mut Connection) -> Result<Vec<String>> {
 async fn current_schema_reopen_preserves_active_operations() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("state.db");
-    let store = Store::open(path.clone()).await.unwrap();
+    let store = Store::open(path.clone(), &[]).await.unwrap();
     store.run(seed_interrupted_operations).await.unwrap();
     let before = store.run(operation_snapshot).await.unwrap();
     for _ in 0..2 {
-        let reopened = Store::open(path.clone()).await.unwrap();
+        let reopened = Store::open(path.clone(), &[]).await.unwrap();
         assert_eq!(reopened.run(operation_snapshot).await.unwrap(), before);
     }
 }
@@ -113,7 +113,9 @@ fn insert_repository(db: &Connection, id: &str) -> rusqlite::Result<usize> {
 #[tokio::test]
 async fn a_read_refuses_writes_and_leaves_the_connection_writable() {
     let root = tempfile::tempdir().unwrap();
-    let store = Store::open(root.path().join("state.db")).await.unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
     let refused = store
         .read(|db| Ok(insert_repository(db, "read")?))
         .await
@@ -129,7 +131,9 @@ async fn a_read_refuses_writes_and_leaves_the_connection_writable() {
 #[tokio::test]
 async fn a_queued_write_runs_before_what_is_queued_after_it() {
     let root = tempfile::tempdir().unwrap();
-    let store = Store::open(root.path().join("state.db")).await.unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
 
     let queued = (store.try_queue_write(|tx| Ok(insert_repository(tx, "queued")?))).unwrap();
     let later = store.read(repositories).await.unwrap();
@@ -141,7 +145,9 @@ async fn a_queued_write_runs_before_what_is_queued_after_it() {
 #[tokio::test]
 async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
     let root = tempfile::tempdir().unwrap();
-    let store = Store::open(root.path().join("state.db")).await.unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
     store
         .write_committing(|tx| {
             insert_repository(&tx, "committed")?;

@@ -110,7 +110,11 @@ fn quarantined_snapshot() -> Vec<String> {
 #[tokio::test]
 async fn startup_quarantines_transient_workspaces_and_preserves_settled_states() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let store = Store::open(root.path().join("state.db")).await?;
+    let store = Store::open(
+        root.path().join("state.db"),
+        crate::daemon::schemas::SCHEMAS,
+    )
+    .await?;
     store.write(seed_interrupted_operations).await?;
     // A second quarantine finds nothing left to change.
     for _ in 0..2 {
@@ -126,7 +130,11 @@ async fn startup_quarantines_transient_workspaces_and_preserves_settled_states()
 #[tokio::test]
 async fn failed_quarantine_rolls_back_until_a_retry_succeeds() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let store = Store::open(root.path().join("state.db")).await?;
+    let store = Store::open(
+        root.path().join("state.db"),
+        crate::daemon::schemas::SCHEMAS,
+    )
+    .await?;
     store.write(seed_interrupted_operations).await?;
     store
         .write(|db| {
