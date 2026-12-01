@@ -641,6 +641,37 @@ async fn removing_the_workspace_stops_an_answer_being_made() {
 }
 
 #[tokio::test]
+async fn an_answer_waiting_for_admission_is_asked_for_again_after_a_restart() {
+    let script = "case \"$1\" in *'post your reply once'*) ;;\n*) {write};; esac";
+    let fixture = fixture(&[("fake", script)], "agent = 'fake'").await;
+    let thread = fixture.review().await.threads.remove(0);
+    let mut admissions = fixture.recorded.admissions.subscribe();
+    let asked = admissions.borrow().len();
+    fixture
+        .recorded
+        .holding
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    fixture.records.post_as_holder(thread.number, "Really?");
+    fixture.reviews.answer_posts();
+    admissions
+        .wait_for(|admissions| admissions.len() > asked)
+        .await
+        .unwrap();
+    // The answer waits for the queue when the daemon stops: a restart's
+    // scheduler, over the same store, asks for it again.
+    let reopened =
+        shoal_store::test_support::unsynced_store(fixture.root.path().join("state.sqlite3"))
+            .await
+            .unwrap();
+    let records = fixture.records.clone();
+    let pending = reopened
+        .write(move |tx| crate::answer::answered::pending(tx, &*records))
+        .await
+        .unwrap();
+    assert_eq!(pending.len(), 1);
+}
+
+#[tokio::test]
 async fn an_answer_that_cannot_be_posted_is_not_asked_for_again_after_a_restart() {
     // Asked to answer, it exits without posting; else it reviews.
     let script = "case \"$1\" in *'post your reply once'*) ;;\n*) {write};; esac";

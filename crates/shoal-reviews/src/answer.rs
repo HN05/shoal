@@ -35,15 +35,22 @@ impl Reviews {
     /// it, as a thread too long for another post stays waiting. Its end,
     /// after that post, wakes what waits for the place its run held.
     pub(crate) async fn answer(&self, daemon: &dyn Daemon, awaited: AwaitedPost) {
-        let recorded = (self.store).write(move |tx| answered::record(tx, awaited));
-        if let Err(error) = recorded.await {
-            log!("answering thread {}: {error:#}", awaited.thread);
-        }
         if let Some(unanswered) = self.answer_once(daemon, awaited).await {
+            self.ran_for(awaited).await;
             post_why(daemon, unanswered).await;
         }
         self.answering.lock().unwrap().remove(&awaited);
         self.ended.send_modify(|ended| *ended += 1);
+    }
+
+    /// Record that the reviewer ran for the post `awaited`, so it does not
+    /// run for it again. An answer still waiting for admission has not
+    /// run, so a restart meanwhile leaves the post to answer.
+    async fn ran_for(&self, awaited: AwaitedPost) {
+        let recorded = (self.store).write(move |tx| answered::record(tx, awaited));
+        if let Err(error) = recorded.await {
+            log!("answering thread {}: {error:#}", awaited.thread);
+        }
     }
 
     /// Stop the answers being made for the spaces `stopped` selects, as
@@ -118,6 +125,7 @@ impl Reviews {
         let Some(thread) = self.awaiting(awaited).await? else {
             return Ok(None);
         };
+        self.ran_for(awaited).await;
         let workspace = daemon
             .spaces()
             .workspace_by_id(&review.workspace_id)

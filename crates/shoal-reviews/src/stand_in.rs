@@ -138,6 +138,7 @@ impl Fixture {
             workspace: workspace.clone(),
             stops: Mutex::default(),
             recovered: watch::channel(false).0,
+            holding: AtomicBool::new(false),
             admissions: watch::channel(Vec::new()).0,
             held: Mutex::default(),
             messages: Mutex::default(),
@@ -258,6 +259,9 @@ pub(crate) struct State {
     pub(crate) stops: Mutex<Vec<Box<dyn FnOnce() + Send + Sync>>>,
     /// Whether load recovered, which admits the runs protection stopped.
     pub(crate) recovered: watch::Sender<bool>,
+    /// Whether every admission waits for load to recover, as one the
+    /// queue holds back does.
+    pub(crate) holding: AtomicBool,
     /// Whether each admission asked for waited for healthy readings, in
     /// the order they were asked for.
     pub(crate) admissions: watch::Sender<Vec<bool>>,

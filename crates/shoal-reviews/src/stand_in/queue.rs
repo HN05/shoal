@@ -1,5 +1,5 @@
-//! An agent queue that admits a run at once, or one protection stopped once
-//! load recovered.
+//! An agent queue that admits a run at once, or one protection stopped, or
+//! every run while it holds them, once load recovered.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
@@ -20,7 +20,8 @@ impl Queue for Recorded {
         self.stops.lock().unwrap().push(stop);
         self.admissions
             .send_modify(|admissions| admissions.push(after_stop));
-        let waits = after_stop.then(|| self.recovered.subscribe());
+        let holding = self.holding.load(std::sync::atomic::Ordering::SeqCst);
+        let waits = (after_stop || holding).then(|| self.recovered.subscribe());
         Box::pin(async { Ok(Box::new(Admitted(waits)) as Box<dyn Admission>) })
     }
 
