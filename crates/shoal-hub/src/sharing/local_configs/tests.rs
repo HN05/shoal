@@ -277,3 +277,17 @@ async fn an_invalid_local_config_stays_on_its_machine_without_holding_back_the_o
         .unwrap();
     assert!(problem.contains(Origin::of(APP).as_str()), "{problem}");
 }
+
+#[test]
+fn the_user_hears_of_a_problem_with_a_local_config_once_until_it_changes() {
+    let (app, web) = (Origin::of(APP), Origin::of(OTHER));
+    let told = BTreeMap::from([
+        (app.clone(), "bad".to_owned()),
+        (web.clone(), "old".to_owned()),
+    ]);
+    let problems = BTreeMap::from([
+        (app.clone(), "bad".to_owned()),
+        (web.clone(), "new".to_owned()),
+    ]);
+    assert_eq!(untold(&told, problems), [(web, "new".to_owned())]);
+}

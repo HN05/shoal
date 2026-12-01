@@ -313,10 +313,8 @@ impl Hub {
             &mut *self.shared_local_configs.problems.lock().unwrap(),
             problems.clone(),
         );
-        for (origin, problem) in problems {
-            if told.get(&origin) != Some(&problem) {
-                self.tell_invalid(daemon, &origin, &problem).await;
-            }
+        for (origin, problem) in untold(&told, problems) {
+            self.tell_invalid(daemon, &origin, &problem).await;
         }
         valid
     }
@@ -403,6 +401,17 @@ async fn take_local_config(
                 .await
         }
     }
+}
+
+/// Of `problems`, those the user has not heard of, as `told` lists those
+/// they last heard of.
+fn untold(
+    told: &BTreeMap<Origin, String>,
+    problems: BTreeMap<Origin, String>,
+) -> Vec<(Origin, String)> {
+    (problems.into_iter())
+        .filter(|(origin, problem)| told.get(origin) != Some(problem))
+        .collect()
 }
 
 #[cfg(test)]
