@@ -93,8 +93,8 @@ fn print_restorable(restorable: &Restorable) {
         if !group.is_empty() {
             outln!("{heading}");
         }
-        for (space, line) in group {
-            outln!("  {}  {line}", space.space_id);
+        for (_, line) in group {
+            outln!("  {line}");
         }
     }
 }

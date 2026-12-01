@@ -2157,7 +2157,7 @@ fn outside_a_checkout_issue_open_picks_a_workspace_and_repo_commands_a_repositor
 }
 
 #[test]
-fn text_listings_lead_with_what_their_commands_take() {
+fn text_listings_show_numbers_rather_than_ids() {
     let fixture = Fixture::new();
     let repo = fixture.repo.to_str().unwrap();
     let first = fixture.add("first");
@@ -2189,10 +2189,7 @@ fn text_listings_lead_with_what_their_commands_take() {
 
     fixture.ok(&["rm", "--wait", first, "--yes"]);
     let removed = text(&["restore"]);
-    assert!(
-        removed
-            .lines()
-            .any(|line| line.trim_start().starts_with(first)),
-        "{removed}"
-    );
+    assert!(!removed.contains(first), "{removed}");
+    let named = |line: &str| line.trim_start().starts_with("first ");
+    assert!(removed.lines().any(named), "{removed}");
 }

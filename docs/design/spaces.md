@@ -32,8 +32,8 @@ neither before it asks the daemon.
 
 A name is a label people read. It never selects a space, so names may repeat.
 
-A number selects only a space that exists. A removed workspace and a queued
-launch are selected by ID.
+A number selects only a space that exists. A removed space, and a queued
+entry without a space, such as a CI job's, are selected by ID.
 
 Text for people, such as a message, an alert, a refusal or the command it
 suggests, names a space by its number, with its name where that reads

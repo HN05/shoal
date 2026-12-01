@@ -212,9 +212,9 @@ ones.
 ### Restore a removed space
 
 `shoal restore` without a space offers the removed spaces, workspaces then
-chats. Without a terminal, or with `--json`, it lists them instead. Each entry
-starts with the ID that selects it, and a workspace's also gives the number of
-its removal's checkpoint. A space that is not removed is refused, naming the
+chats. Without a terminal, or with `--json`, it lists them instead. A
+workspace's entry gives the number of its removal's checkpoint. Only the JSON
+listing gives the ID that selects a space. A space that is not removed is refused, naming the
 [`shoal resume`](load.md#shoal-resume) that brings its agent back.
 
 A restored space keeps its ID and takes a new number. It goes below the space
