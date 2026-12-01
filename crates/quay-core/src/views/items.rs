@@ -3,13 +3,17 @@
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     forge::items::link::ItemKind,
-    model::Relation,
     model::HeldBy,
-    subscriptions::records::{OpenItem, QueuedLaunch, RecordKey, RecordKind},
+    model::Relation,
+    subscriptions::records::{OpenItem, QueuedLaunch},
 };
 
 use super::{Action, Role, sidebar::title, stale_text};
-use crate::{Model, Msg, time::ago_phrase};
+use crate::{
+    Model, Msg,
+    replica::{Source, Stale},
+    time::ago_phrase,
+};
 
 #[derive(Debug, Clone)]
 pub struct ItemsView {
@@ -21,7 +25,7 @@ pub struct ItemsView {
     /// as the last read found them.
     pub error: Option<String>,
     /// Why the list may be out of date, while the client cannot reach its
-    /// source.
+    /// source, with why the subscription to it was lost.
     pub stale: Option<String>,
     /// The open issues, newest first.
     pub issues: Vec<ItemRow>,
@@ -53,10 +57,6 @@ pub(crate) fn items(model: &Model, repository: &RepositoryId) -> ItemsView {
             |found| found.display_name().to_owned(),
         );
     let read = model.replica.repository_items(repository);
-    let key = RecordKey {
-        kind: RecordKind::OpenItems,
-        id: repository.to_string(),
-    };
     let mut items: Vec<&OpenItem> = model.replica.open_items_of(repository).collect();
     items.sort_by_key(|item| std::cmp::Reverse(item.item.number));
     let rows = |kind: ItemKind| {
@@ -72,7 +72,7 @@ pub(crate) fn items(model: &Model, repository: &RepositoryId) -> ItemsView {
             None => "Not read yet".to_owned(),
         },
         error: read.and_then(|read| read.error.clone()),
-        stale: (model.replica.stale(&key)).map(|stale| stale_text(stale, model.now)),
+        stale: stale(model, repository),
         issues: rows(ItemKind::Issue),
         prs: rows(ItemKind::Pr),
         new_thread: Action::with_role(
@@ -80,6 +80,25 @@ pub(crate) fn items(model: &Model, repository: &RepositoryId) -> ItemsView {
             Msg::NewThread(repository.clone()),
             Role::Primary,
         ),
+    }
+}
+
+/// Why `repository`'s list may be out of date: its subscription cannot be
+/// reached, since when, and why it was lost.
+fn stale(model: &Model, repository: &RepositoryId) -> Option<String> {
+    let state = (model.replica).source_state(&Source::open_items(repository))?;
+    if state.reachable {
+        return None;
+    }
+    let since = stale_text(
+        Stale {
+            last_current: state.last_current,
+        },
+        model.now,
+    );
+    match model.ui.items_lost.as_ref() {
+        Some(reason) => Some(format!("{since}: {reason}")),
+        None => Some(since),
     }
 }
 

@@ -30,6 +30,9 @@ pub(crate) struct Ui {
     next_notice: u64,
     /// The repository whose open items the client subscribes to.
     pub(crate) followed_items: Option<RepositoryId>,
+    /// Why the subscription to those items was last lost, until it reports
+    /// again.
+    pub(crate) items_lost: Option<String>,
 }
 
 /// What the main view shows.

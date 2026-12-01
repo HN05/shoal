@@ -18,6 +18,9 @@ impl Model {
         at: UnixTime,
     ) -> Vec<Effect> {
         self.now = self.now.max(at);
+        if self.follows_items_of(&source) {
+            self.ui.items_lost = None;
+        }
         let mut effects = self.apply_batch(ReplicaBatch::of_update(source, update, at));
         self.keep_unsent_text();
         effects.extend(self.load_unread_panel());
@@ -29,6 +32,9 @@ impl Model {
         // unreachable. Another subscription to the daemon goes with the
         // local one, which tells it.
         let state = self.replica.source_state(&source);
+        if self.follows_items_of(&source) {
+            self.ui.items_lost = Some(reason.clone());
+        }
         if source.is_local() && state.is_none_or(|state| state.reachable) {
             self.ui.notify("Connection lost", reason, None);
         }

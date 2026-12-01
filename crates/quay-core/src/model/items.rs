@@ -19,6 +19,7 @@ impl Model {
             return Vec::new();
         }
         let mut effects = Vec::new();
+        self.ui.items_lost = None;
         if let Some(repository) = self.ui.followed_items.take() {
             let source = Source::open_items(&repository);
             effects.push(Effect::Daemon(DaemonEffect::StopOpenItems { repository }));
@@ -30,5 +31,12 @@ impl Model {
             effects.push(Effect::Daemon(DaemonEffect::FollowOpenItems { repository }));
         }
         effects
+    }
+
+    /// Whether `source` is the subscription to the open items the client
+    /// follows.
+    pub(super) fn follows_items_of(&self, source: &Source) -> bool {
+        (self.ui.followed_items.as_ref())
+            .is_some_and(|repository| *source == Source::open_items(repository))
     }
 }

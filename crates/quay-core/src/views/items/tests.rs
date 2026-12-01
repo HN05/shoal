@@ -114,3 +114,20 @@ fn a_list_no_longer_shown_is_stale() {
     );
     assert_eq!(view.issues.len(), 1);
 }
+
+#[test]
+fn a_list_whose_subscription_fails_says_why_before_any_read() {
+    let mut model = model_with(Vec::new());
+    shown(&mut model);
+    model.update(Msg::SourceLost {
+        source: crate::replica::Source::open_items(&REPOSITORY.parse().unwrap()),
+        reason: "the daemon is busy".into(),
+    });
+
+    let view = shown(&mut model);
+
+    let stale = view.stale.unwrap_or_default();
+    assert!(stale.ends_with(": the daemon is busy"), "{stale}");
+    model.update(open_items(Vec::new(), Some(NOW), None));
+    assert_eq!(shown(&mut model).stale, None);
+}
