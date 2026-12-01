@@ -79,7 +79,12 @@ async fn a_pooled_chats_launch_waits_for_a_claim_too() {
     };
     let space = fixture.space(&chat);
     (fixture.agents)
-        .queue_start_agent(&*fixture.daemon, (&space, false), launch, (None, Vec::new()))
+        .queue_start_agent(
+            &*fixture.daemon,
+            (&space, false),
+            launch,
+            (None, Vec::new()),
+        )
         .await
         .unwrap();
     let stands = fixture.agents.pooled_start(&chat).await.unwrap();
