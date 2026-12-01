@@ -110,9 +110,10 @@ Shoal then stops the processes outside that group that carry the execution's
 identity, such as background shell commands, as `shoal stop` does.
 
 The stop keeps workspaces, execution recovery records and resource leases. It
-records an `agent_stopped` alert. The alert names the pressure reason, the
-execution ID, and whether the agent [restores on its own](#automatic-restore)
-or needs `shoal resume`.
+sends an `agent_stopped` alert as
+[Agent stops and exits](alerts.md#agent-stops-and-exits) says. The alert names
+the pressure reason, the execution ID, and whether the agent
+[restores on its own](#automatic-restore) or needs `shoal resume`.
 
 Protection never selects other commands, desktop handoffs or disconnected
 executions.
@@ -338,7 +339,8 @@ cleanup failed, the daemon stops:
 - every other tracked execution, as `shoal stop` does, including ones started
   later.
 
-It records `agent_stopped` alerts, or `stop_failed` when a stop fails. The
+It sends `agent_stopped` alerts as memory protection does, or `stop_failed`
+when a stop fails. The
 agents [restore](#automatic-restore) once `disk.cleanup_free_gib` is available
 again. Otherwise, free disk space, then run `shoal resume`.
 

@@ -151,8 +151,8 @@ user what the user would otherwise miss:
 - a resource or simulator request that found no capacity, naming the
   workspaces that hold the pool;
 - a preferred port in use;
-- a tracked agent's exit, with its code, or a note to run `shoal stop` when it
-  left processes behind;
+- a tracked agent's stop or exit that needs someone, as
+  [Agent stops and exits](#agent-stops-and-exits) says;
 - an agent's failed [turn-state report](agents.md#agent-state);
 - [agent queue](queue.md) starts and failures;
 - failures of the [runner](ci.md#runner), of a
@@ -173,6 +173,33 @@ machine load.
 An event about a space with a coordinating agent goes to that agent instead of
 the user. Shoal records no alert for `shoal run` commands or for a `shoal rm`
 you run.
+
+### Agent stops and exits
+
+An agent's stop or exit alerts its coordinator, or the user without one, only
+when it needs them. The space's [log](log.md) records every stop and exit as
+`agent_stopped` or `agent_exited`, and `shoal list` shows an asleep agent with
+why and what wakes it.
+
+A stop alerts when:
+
+- the agent stopped idle and nothing its space waits on will restore it. A
+  space waits on a `shoal sleep` timer, a turn retry, an open PR or unfinished
+  CI run it watches, a thread it opened that waits for its holder, a request
+  that waits for a decision, and a space below it with an agent. The alert
+  says that nothing will restore the agent.
+- protection stopped the agent in a turn, for memory, CPU or disk space.
+- the agent has no automatic restore, such as when the store could not record
+  its stop.
+
+A stop for a turn retry, for a blocked space or by `shoal restart` alerts no
+one. A blocked space's notice already told its coordinator.
+
+An exit alerts with its code, or with a note to run `shoal stop` when it left
+processes behind or disconnected, and counts OOM kills. A chat's clean exit
+alerts no one, since the user saw it end.
+
+Once the space is done, no stop or exit alerts.
 
 ## List alerts
 

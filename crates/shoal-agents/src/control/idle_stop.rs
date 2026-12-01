@@ -162,8 +162,7 @@ impl Agents {
     /// Stop the `chosen` agents that `turns` still shows idle, with no work in
     /// flight outside their process group, in the turn they were chosen in. One
     /// the user interacted with since stays running, unless its space is
-    /// blocked. A blocked agent's stop notifies no one, since its space's
-    /// blocking already did.
+    /// blocked.
     pub async fn stop_idle(
         &self,
         daemon: &dyn Daemon,
@@ -179,10 +178,10 @@ impl Agents {
             stopped.extend(protected.await);
         }
         for agent in &stopped {
-            match agent.protection.is_blocked() {
-                true => self.leave_blocked_message(agent).await,
-                false => self.notify_protection_stop(daemon, agent).await,
+            if agent.protection.is_blocked() {
+                self.leave_blocked_message(agent).await;
             }
+            self.notify_protection_stop(daemon, agent).await;
         }
     }
 

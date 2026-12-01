@@ -1200,6 +1200,7 @@ impl Agents {
                 recover: agent.recover,
                 recorded: true,
                 handoff_saved: false,
+                between_turns: turn == Some(AgentState::Idle),
                 protection: restored_after(protection, turn),
             })
             .await
@@ -1269,6 +1270,8 @@ pub struct StoppedAgent {
     /// automatic restore.
     recorded: bool,
     handoff_saved: bool,
+    /// Whether it was idle between turns, with nothing to do until an update.
+    between_turns: bool,
     /// What its automatic restore waits for.
     protection: Protection,
 }

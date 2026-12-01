@@ -190,6 +190,14 @@ and restoring an agent thus costs no cache that keeping it would save.
 A light agent uses too little of the machine to be worth a restore. It never
 sleeps for being idle, and `shoal sleep` only ends its idle wakes.
 
+An idle stop alerts the coordinator, or the user, only when nothing its space
+waits on will restore the agent. Shoal undoes the others on its own, so an
+alert for each would wake the coordinator for nothing. Delivering them at its
+next turn instead would fill its unread alerts, since each names its own
+execution and none collapse. The space's log and `shoal list` show every
+sleep. [Agent stops and exits](../reference/alerts.md#agent-stops-and-exits)
+says which stops and exits alert.
+
 ### Interaction
 
 [Interaction](../reference/sleep.md#interaction) is what the user does with an

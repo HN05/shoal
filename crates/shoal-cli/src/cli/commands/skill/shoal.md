@@ -207,8 +207,10 @@ that is told where they are, then its mode's instructions and the text after
 ## Coordinate spaces below
 
 The agent of the nearest space above with an agent coordinates a space. It
-receives the space's agent's alerts, threads, completion, ready marks and
-exits, as alerts that name the space; the user does not. It also receives the
+receives the space's agent's alerts, threads, completion, ready marks, and
+the stops and exits that need it, as alerts that name the space; the user does
+not. A stop Shoal undoes on its own, such as an idle stop while the space
+waits on a PR, and an exit once the space is done, alert no one. It also receives the
 issue and PR activity of a space without an agent of its own. An agent started
 with `shoal start` receives its own issue and PR activity.
 
@@ -300,8 +302,8 @@ spaces through the hub, except those that need the machine they run on, such
 as leases, which name that machine. While it is offline, an alert, answer,
 approval decision or stop waits until it connects, and other commands fail.
 
-The user's alerts report agent exits, thread posts, busy resources, pending
-approvals and cleanup Shoal did on its own. Reading them marks them read.
+The user's alerts report agent stops and exits that need them, thread posts,
+busy resources, pending approvals and cleanup Shoal did on its own. Reading them marks them read.
 Scoped callers read them as their `notifications` permission allows.
 
 ## Space name
