@@ -2,6 +2,7 @@
 //! filtered, grouped and formatted, with the actions it offers. A shell lays
 //! it out in its platform's conventions and sends each action's message
 //! back.
+pub mod alerts;
 pub mod drawer;
 pub mod palette;
 pub mod panel;
@@ -60,6 +61,9 @@ pub struct Screen {
     /// Settings, while they are open.
     pub settings: Option<settings::SettingsView>,
     pub notices: Vec<NoticeView>,
+    /// Shoal's unread alerts to the user, such as why a push the user
+    /// approved failed.
+    pub alerts: Vec<alerts::AlertView>,
     /// The approval requests the user decides whose space is gone, such as
     /// issue proposals, which outlive their space; no thread shows them.
     pub requests_without_space: Vec<thread::ApprovalCard>,
@@ -93,6 +97,7 @@ impl Model {
             palette: palette::palette(self),
             settings: settings::settings(self),
             notices: notices(self),
+            alerts: alerts::alerts(self),
             requests_without_space: thread::without_space(self),
         }
     }

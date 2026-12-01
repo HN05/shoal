@@ -1,0 +1,47 @@
+use serde_json::json;
+use shoal_protocol::{
+    alerts::{Alert, AlertKind},
+    subscriptions::records::Record,
+};
+
+use crate::fixtures::{message, model_with, workspace};
+
+fn to_user(seq: i64, kind: &str, text: &str) -> Alert {
+    serde_json::from_value(json!({
+        "id": seq, "seq": seq, "created_at": 0, "kind": kind, "sender": "shoal",
+        "space": "fix", "space_id": "w1", "message": text, "read": false,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn the_screen_lists_the_users_unread_alerts_newest_first() {
+    let mut read = to_user(3, "agent_exited", "old news");
+    read.read = true;
+    let model = model_with(vec![
+        Record::Alert(to_user(
+            1,
+            "push_failed",
+            "approval 1.2: push failed; approve it again",
+        )),
+        Record::Alert(to_user(2, "workspace_done", "fix is done")),
+        Record::Alert(read),
+        Record::Alert(message(4, &workspace("w1", 1, "fix", 0), "to the agent", 0)),
+    ]);
+    let alerts = model.screen().alerts;
+    let shown: Vec<_> = alerts
+        .iter()
+        .map(|alert| (alert.kind, alert.text.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (AlertKind::SpaceDone, "fix is done"),
+            (
+                AlertKind::PushFailed,
+                "approval 1.2: push failed; approve it again"
+            ),
+        ]
+    );
+    assert_eq!(alerts[0].space.as_deref(), Some("fix"));
+}
