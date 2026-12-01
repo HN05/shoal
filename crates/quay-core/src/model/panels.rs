@@ -93,8 +93,8 @@ impl Model {
 
     pub(super) fn open_terminal(&mut self, target: TerminalTarget) -> Vec<Effect> {
         self.ui.drawer.open = true;
-        self.ui.drawer.active = Some(target.clone());
-        vec![Effect::Shell(ShellEffect::OpenTerminal(target))]
+        self.ui.drawer.active = Some(target);
+        self.show_drawer()
     }
 
     pub(super) fn move_palette(&mut self, by: isize) -> Vec<Effect> {

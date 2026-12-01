@@ -498,3 +498,21 @@ fn an_answer_restored_before_its_thread_closes_moves_to_a_notice() {
         .collect();
     assert_eq!(unsent, ["Left"]);
 }
+
+#[test]
+fn opening_a_terminal_reads_the_spaces_terminal_demos() {
+    let work = workspace("w1", 1, "fix", 0);
+    let mut model = model_with(vec![space(work.clone())]);
+    model.update(Msg::SelectSpace(work.space.id.clone()));
+    let agent = TerminalTarget::Agent {
+        space: work.space.id.clone(),
+    };
+    let effects = model.update(Msg::OpenTerminal(agent.clone()));
+    assert!(
+        matches!(&effects[..], [
+            Effect::Daemon(DaemonEffect::LoadDemos { .. }),
+            Effect::Shell(ShellEffect::OpenTerminal(target)),
+        ] if *target == agent),
+        "{effects:?}"
+    );
+}
