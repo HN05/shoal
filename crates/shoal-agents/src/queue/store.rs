@@ -14,7 +14,7 @@ mod plans;
 
 use plans::PlannedColumns;
 pub use plans::{LaunchEnv, read_source};
-pub use plans::{planned_issue, planned_start};
+pub use plans::{PlannedItem, planned_issue, planned_start};
 
 use super::blockers;
 use crate::daemon::{Records, Removals};
@@ -94,9 +94,9 @@ pub fn queued_issues(db: &rusqlite::Connection) -> Result<HashSet<ItemRef>> {
     Ok(issues.into_iter().flatten().collect())
 }
 
-/// The issue and the PR, given by URL, that each of the queue's launches
-/// starts on, by its entry.
-pub fn queued_items(db: &rusqlite::Connection) -> Result<Vec<(QueueEntryId, ItemRef)>> {
+/// The issue and the PR that each of the queue's launches starts on, by
+/// its entry.
+pub fn queued_items(db: &rusqlite::Connection) -> Result<Vec<(QueueEntryId, PlannedItem)>> {
     let mut statement =
         db.prepare("SELECT id, plan FROM agent_queue WHERE kind=?1 ORDER BY seq")?;
     let rows = statement.query_map([QueueKind::Launch], |row| {

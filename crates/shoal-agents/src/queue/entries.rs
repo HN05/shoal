@@ -585,7 +585,7 @@ impl Agents {
 
     /// The issue and the PR each of the queue's launches starts on, by its
     /// entry.
-    pub async fn queued_items(&self) -> Result<Vec<(QueueEntryId, ItemRef)>> {
+    pub async fn queued_items(&self) -> Result<Vec<(QueueEntryId, super::store::PlannedItem)>> {
         self.store.read(super::store::queued_items).await
     }
 

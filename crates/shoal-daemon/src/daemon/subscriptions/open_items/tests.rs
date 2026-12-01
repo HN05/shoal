@@ -138,7 +138,10 @@ fn an_item_names_the_queued_launches_that_start_on_it_with_their_blockers() {
     let entries = [entry("q1", "elsewhere", "#3")];
     let state = ShoalState {
         spaces: &[],
-        queued: vec![(entries[0].id.clone(), ISSUE.parse().unwrap())],
+        queued: vec![(
+            entries[0].id.clone(),
+            PlannedItem::Url(ISSUE.parse().unwrap()),
+        )],
         entries: &entries,
         blocking: HashMap::new(),
         every_space: true,
@@ -164,7 +167,7 @@ fn a_scoped_caller_sees_only_what_its_spaces_queue_and_block() {
     let state = ShoalState {
         spaces: &spaces,
         queued: (entries.iter())
-            .map(|entry| (entry.id.clone(), issue.clone()))
+            .map(|entry| (entry.id.clone(), PlannedItem::Url(issue.clone())))
             .collect(),
         entries: &entries,
         blocking: [(issue, vec![mine.clone(), theirs])].into(),
@@ -177,4 +180,30 @@ fn a_scoped_caller_sees_only_what_its_spaces_queue_and_block() {
     let queued: Vec<_> = open.queued.iter().map(|queued| &queued.entry).collect();
     assert_eq!(queued, [&entries[0].id]);
     assert_eq!(open.blocks, [mine]);
+}
+
+#[test]
+fn a_queued_launch_names_a_pr_of_its_repository_by_number() {
+    let entries = [entry("q1", "elsewhere", "#3")];
+    let state = ShoalState {
+        spaces: &[],
+        queued: vec![(entries[0].id.clone(), PlannedItem::PrNumber(8))],
+        entries: &entries,
+        blocking: HashMap::new(),
+        every_space: true,
+    };
+    let other: RepositoryId = "other".parse().unwrap();
+    let elsewhere = vec![(other, listed()[0].1.clone())];
+
+    let records = records(&[listed(), elsewhere].concat(), &state);
+
+    let queued: Vec<_> = (records.iter())
+        .filter_map(|record| match record {
+            Record::OpenItem(open) if !open.queued.is_empty() => {
+                Some((open.repository_id.to_string(), open.item.number))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(queued, [("repo".to_owned(), 8)]);
 }

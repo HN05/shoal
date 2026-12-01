@@ -120,20 +120,33 @@ async fn the_queue_names_the_issues_its_launches_start_on() {
 
 #[tokio::test]
 async fn the_queue_names_the_item_each_launch_starts_on_by_its_entry() {
+    use crate::queue::store::PlannedItem;
     let fixture = Fixture::new().await;
-    let workspace = fixture.workspace("work").await;
-    let mut request = queued_in(&workspace, claude());
-    let mut start = everything();
-    let pr: crate::forge::items::reference::ItemRef =
-        "https://forge.example/team/repo/pull/8".parse().unwrap();
-    start.pr = Some(ItemInput::Url(pr.clone()));
-    request.start = start;
     let daemon = &*fixture.daemon;
-    let admission = fixture.agents.queue_add(daemon, request).await.unwrap();
-    let entry = admission.entry.unwrap().id;
+    let pr: crate::forge::items::reference::ItemRef =
+        "https://forge.example/team/repo/pull/9".parse().unwrap();
+    let mut entries = Vec::new();
+    for (name, pr) in [("numbered", None), ("linked", Some(pr.clone()))] {
+        let workspace = fixture.workspace(name).await;
+        let mut request = queued_in(&workspace, claude());
+        request.start = everything();
+        if let Some(pr) = pr {
+            request.start.pr = Some(ItemInput::Url(pr));
+        }
+        let admission = fixture.agents.queue_add(daemon, request).await.unwrap();
+        entries.push(admission.entry.unwrap().id);
+    }
 
     let items = fixture.agents.queued_items().await.unwrap();
 
-    let issue = "https://forge.example/team/repo/issues/7".parse().unwrap();
-    assert_eq!(items, [(entry.clone(), issue), (entry, pr)]);
+    let issue = PlannedItem::Url("https://forge.example/team/repo/issues/7".parse().unwrap());
+    assert_eq!(
+        items,
+        [
+            (entries[0].clone(), issue.clone()),
+            (entries[0].clone(), PlannedItem::PrNumber(8)),
+            (entries[1].clone(), issue),
+            (entries[1].clone(), PlannedItem::Url(pr)),
+        ]
+    );
 }

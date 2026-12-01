@@ -8,11 +8,12 @@ use std::{
 
 use anyhow::{Result, bail};
 use futures_util::future::{FutureExt, select_all};
+use shoal_agents::queue::store::PlannedItem;
 use shoal_core::repository::remote_url_from_source;
 use shoal_daemon_base::open_items::Following;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
-    forge::items::reference::ItemRef,
+    forge::items::{link::ItemKind, reference::ItemRef},
     model::{QueueEntry, Relation, Space},
     open_items::OpenItems,
     subscriptions::records::{LinkingSpace, OpenItem, QueuedLaunch, Record, RepositoryItems},
@@ -118,8 +119,8 @@ impl OpenItemFollows {
 pub(super) struct ShoalState<'a> {
     /// The spaces the caller sees.
     pub spaces: &'a [Space],
-    /// The item each queued launch starts on, by its entry.
-    pub queued: Vec<(QueueEntryId, ItemRef)>,
+    /// The items each queued launch starts on, by its entry.
+    pub queued: Vec<(QueueEntryId, PlannedItem)>,
     /// The agent queue's entries.
     pub entries: &'a [QueueEntry],
     /// The issues and PRs spaces' blockers name, with those spaces.
@@ -147,11 +148,18 @@ pub(super) fn records(followed: &[(RepositoryId, OpenItems)], state: &ShoalState
                 .filter(|space| seen.contains(space))
                 .cloned()
                 .collect();
+            let numbered =
+                (item.kind == ItemKind::Pr).then(|| Named::Pr(repository.clone(), item.number));
+            let queued = [Some(Named::Url(item.url.clone())), numbered]
+                .into_iter()
+                .flatten()
+                .flat_map(|named| queued.get(&named).cloned().unwrap_or_default())
+                .collect();
             Record::OpenItem(Box::new(OpenItem {
                 repository_id: repository.clone(),
                 item: item.clone(),
                 spaces: linking.get(&item.url).cloned().unwrap_or_default(),
-                queued: queued.get(&item.url).cloned().unwrap_or_default(),
+                queued,
                 blocks,
             }))
         }));
@@ -181,14 +189,23 @@ fn linking_spaces(spaces: &[Space]) -> HashMap<ItemRef, Vec<LinkingSpace>> {
     linking
 }
 
-/// The queued launches that start on each item, by its URL: every one for
-/// a caller that sees every space, else those of the spaces it sees.
-fn queued_launches(state: &ShoalState) -> HashMap<ItemRef, Vec<QueuedLaunch>> {
+/// How a queued launch names the item it starts on.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Named {
+    Url(ItemRef),
+    /// The PR numbered so in the launch's repository.
+    Pr(RepositoryId, u64),
+}
+
+/// The queued launches that start on each item, by how they name it: every
+/// one for a caller that sees every space, else those of the spaces it
+/// sees.
+fn queued_launches(state: &ShoalState) -> HashMap<Named, Vec<QueuedLaunch>> {
     let seen: HashSet<&SpaceId> = state.spaces.iter().map(|space| &space.id).collect();
     let entries: HashMap<&QueueEntryId, &QueueEntry> = (state.entries.iter())
         .map(|entry| (&entry.id, entry))
         .collect();
-    let mut queued: HashMap<ItemRef, Vec<QueuedLaunch>> = HashMap::new();
+    let mut queued: HashMap<Named, Vec<QueuedLaunch>> = HashMap::new();
     for (id, item) in &state.queued {
         let Some(entry) = entries.get(id) else {
             continue;
@@ -197,8 +214,15 @@ fn queued_launches(state: &ShoalState) -> HashMap<ItemRef, Vec<QueuedLaunch>> {
             .into_iter()
             .flatten()
             .any(|space| seen.contains(space));
+        let named = match item {
+            PlannedItem::Url(url) => Named::Url(url.clone()),
+            PlannedItem::PrNumber(number) => match &entry.repository_id {
+                Some(repository) => Named::Pr(repository.clone(), *number),
+                None => continue,
+            },
+        };
         if state.every_space || reaches {
-            queued.entry(item.clone()).or_default().push(QueuedLaunch {
+            queued.entry(named).or_default().push(QueuedLaunch {
                 entry: id.clone(),
                 blockers: entry.blockers.clone(),
                 held_by: entry.held_by.clone(),
