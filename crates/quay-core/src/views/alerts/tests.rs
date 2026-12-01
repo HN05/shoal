@@ -53,8 +53,14 @@ fn alerts_of_several_machines_come_by_when_they_came() {
     remote.created_at = shoal_protocol::time::UnixTime::from_seconds(2000);
     remote.machine = Some(serde_json::from_value(json!({"id": "m2", "name": "mini"})).unwrap());
     let model = model_with(vec![Record::Alert(local), Record::Alert(remote)]);
-    let texts: Vec<_> = (model.screen().alerts.into_iter())
-        .map(|alert| alert.text)
+    let shown: Vec<_> = (model.screen().alerts.into_iter())
+        .map(|alert| (alert.text, alert.machine))
         .collect();
-    assert_eq!(texts, ["new elsewhere", "old here"]);
+    assert_eq!(
+        shown,
+        [
+            ("new elsewhere".to_owned(), Some("mini".to_owned())),
+            ("old here".to_owned(), None),
+        ]
+    );
 }

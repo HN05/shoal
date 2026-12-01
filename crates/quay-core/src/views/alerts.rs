@@ -8,6 +8,8 @@ pub struct AlertView {
     pub kind: AlertKind,
     /// The space it is about, by its name.
     pub space: Option<String>,
+    /// The other machine that keeps it, by its name; none for this one's.
+    pub machine: Option<String>,
     pub text: String,
     /// How long ago it came, such as `5m`.
     pub time: String,
@@ -28,6 +30,7 @@ pub(crate) fn alerts(model: &Model) -> Vec<AlertView> {
         .map(|alert| AlertView {
             kind: alert.kind,
             space: alert.space.as_ref().map(ToString::to_string),
+            machine: alert.machine.as_ref().map(|machine| machine.name.clone()),
             text: alert.message.clone(),
             time: ago(alert.created_at, model.now),
         })
