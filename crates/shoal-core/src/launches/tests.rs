@@ -349,3 +349,44 @@ fn a_start_names_its_repository_unless_it_gives_only_an_issue_number() {
     assert!(names("https://github.com/team/project/issues/42", None));
     assert!(!names_repository(&Launch::default()).unwrap());
 }
+
+#[test]
+fn a_ci_run_or_its_picker_names_the_work_alone() {
+    let run = "https://forge.example/team/app/actions/runs/2765";
+    let ci = |named: Option<&str>| match named {
+        Some(named) => Some(ItemChoice::Named(named.parse().unwrap())),
+        None => Some(ItemChoice::Pick),
+    };
+    for named in [Some(run), Some("2765"), None] {
+        let alone = launch(None, |launch| launch.ci = ci(named));
+        ensure_arguments_fit(&alone).unwrap();
+    }
+    let refused = [
+        launch(None, |launch| {
+            launch.ci = ci(Some(run));
+            launch.branch = Some("fix".into());
+        }),
+        launch(None, |launch| {
+            launch.ci = ci(None);
+            launch.issue = issue("7");
+        }),
+        launch(Some("https://forge.example/team/app/pulls/3"), |launch| {
+            launch.ci = ci(Some(run));
+        }),
+        launch(Some(run), |launch| launch.pr = issue("3")),
+    ];
+    for launch in refused {
+        assert!(ensure_arguments_fit(&launch).is_err(), "{launch:?}");
+    }
+}
+
+#[test]
+fn a_branch_must_be_a_literal_git_branch_name() {
+    let branched = |branch: &str| launch(None, |launch| launch.branch = Some(branch.into()));
+    ensure_arguments_fit(&branched("fix/login")).unwrap();
+    let error = ensure_arguments_fit(&branched("fix..login")).unwrap_err();
+    assert!(
+        error.to_string().contains("not a valid Git branch name"),
+        "{error}"
+    );
+}
