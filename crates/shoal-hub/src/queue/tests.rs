@@ -1,5 +1,6 @@
 use rusqlite::Connection;
 use serde_json::json;
+use shoal_daemon_base::claims::ClaimKind;
 use shoal_protocol::hub::routing::{Forwarded, Vouched};
 
 use super::*;
@@ -195,4 +196,69 @@ fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
         .collect::<rusqlite::Result<_>>()
         .unwrap();
     assert_eq!(left, ["current"]);
+}
+
+/// Whether the calls the hub holds for `member` were each sent.
+async fn sent(hub: &Hub, member: &MemberId) -> Vec<bool> {
+    let member = member.clone();
+    (hub.store)
+        .read(move |tx| {
+            let mut rows =
+                tx.prepare("SELECT delivering FROM hub_queue WHERE member_id=?1 ORDER BY seq")?;
+            let rows = rows.query_map([&member], |row| row.get(0))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_delivery_waits_for_the_one_under_way_and_leaves_what_it_sent() {
+    use crate::identity::{Identity, KeyPair};
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
+    let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
+    let kind = shoal_protocol::hub::MemberKind::Machine;
+    let laptop = (hub.store)
+        .write(move |tx| crate::members::join(tx, kind, "laptop", &key))
+        .await
+        .unwrap();
+    // A call nobody hears the fate of, which a delivery under way sent.
+    let expired = Expired {
+        from: None,
+        machine: "desk".into(),
+        summary: "a message".into(),
+        queued_at: UnixTime::now(),
+        outcome: HeldOutcome::Unconfirmed,
+    };
+    let held = Held {
+        call: Call::Expired { expired },
+        ..held("a message")
+    };
+    let under_way = (hub.claim(ClaimKind::HubDelivery, laptop.as_str()))
+        .await
+        .unwrap();
+    let to = laptop.clone();
+    (hub.store)
+        .write(move |tx| {
+            let now = UnixTime::now();
+            push(tx, &to, &held, now, now + LIFETIME)?;
+            claim_first(tx, &to, now).map(drop)
+        })
+        .await
+        .unwrap();
+
+    let daemon = crate::stand_in::StandIn::default();
+    let mut delivering = std::pin::pin!(hub.deliver_held(&daemon, Recipient::Link(&laptop)));
+    tokio::select! {
+        () = &mut delivering => panic!("delivered while another delivery was under way"),
+        () = hub.claims.refused.notified() => {}
+    }
+    assert_eq!(sent(&hub, &laptop).await, [true]);
+    // Ended without hearing back, as when its daemon stopped.
+    under_way.release().await.unwrap();
+    tokio::time::timeout(crate::stand_in::HANG, delivering)
+        .await
+        .unwrap();
+    assert_eq!(sent(&hub, &laptop).await, Vec::<bool>::new());
 }

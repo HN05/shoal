@@ -1,7 +1,7 @@
 //! What the hub holds for a joined machine while it is offline, delivered
 //! in order once it connects.
 use rusqlite::Connection;
-use shoal_daemon_base::slow_record;
+use shoal_daemon_base::{claims::ClaimKind, slow_record};
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::{sync::Arc, time::Duration};
@@ -72,7 +72,7 @@ impl Hub {
 
     /// Deliver what the hub holds for `member` now, should its link be open.
     pub(super) fn wake_delivery(&self, member: &MemberId) {
-        self.deliveries.of(member).wake.notify_one();
+        self.deliveries.of(member).notify_one();
     }
 
     /// Deliver what the hub holds for `member` over its link `link`, as it
@@ -83,14 +83,14 @@ impl Hub {
         member: MemberId,
         link: Arc<Calls>,
     ) {
-        let delivery = self.deliveries.of(&member);
+        let wake = self.deliveries.of(&member);
         loop {
             let to = Recipient::Link(&member);
-            self.deliver_held(&*daemon, to, &delivery).await;
+            self.deliver_held(&*daemon, to).await;
             // What the hub holds meanwhile wakes it; a lost wake, at worst,
             // waits for the next look.
             tokio::select! {
-                () = delivery.wake.notified() => {}
+                () = wake.notified() => {}
                 () = tokio::time::sleep(SWEEP) => {}
             }
             let open = self.links.calls(&member);
@@ -104,10 +104,7 @@ impl Hub {
     /// over to it, answering each call here.
     pub(super) async fn deliver_held_here(&self, daemon: &dyn Daemon) {
         match self.own_member().await {
-            Ok(own) => {
-                let delivery = self.deliveries.of(&own);
-                (self.deliver_held(daemon, Recipient::Here(&own), &delivery)).await;
-            }
+            Ok(own) => self.deliver_held(daemon, Recipient::Here(&own)).await,
             Err(error) => log!("hub: could not deliver what it held here: {error:#}"),
         }
     }
@@ -116,14 +113,12 @@ impl Hub {
     /// left or its link closes. A call that never left stays for the next link.
     /// A call the machine received but never answered is not sent again, since
     /// it may have run. Its sender hears that it went unconfirmed.
-    async fn deliver_held(
-        &self,
-        daemon: &dyn Daemon,
-        recipient: Recipient<'_>,
-        delivery: &Delivery,
-    ) {
+    async fn deliver_held(&self, daemon: &dyn Daemon, recipient: Recipient<'_>) {
         let member = recipient.member();
-        let _delivering = delivery.lock.lock().await;
+        let _delivering = match self.claim(ClaimKind::HubDelivery, member.as_str()).await {
+            Ok(claim) => claim,
+            Err(error) => return log!("hub: could not claim the delivery to {member}: {error:#}"),
+        };
         if let Err(error) = self.drop_expired(daemon).await {
             return log!("hub: could not drop expired calls: {error:#}");
         }
@@ -481,20 +476,15 @@ pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     Ok(())
 }
 
-/// One delivery per machine. A delivery takes this lock, so a claim it finds
-/// was left by a hub that stopped. It also wakes the delivery when the hub
-/// holds something new.
+/// What wakes the delivery to each machine when the hub holds something
+/// new for it.
 #[derive(Default)]
-pub(super) struct Deliveries(std::sync::Mutex<std::collections::HashMap<MemberId, Arc<Delivery>>>);
-
-#[derive(Default)]
-pub(super) struct Delivery {
-    lock: tokio::sync::Mutex<()>,
-    wake: tokio::sync::Notify,
-}
+pub(super) struct Deliveries(
+    std::sync::Mutex<std::collections::HashMap<MemberId, Arc<tokio::sync::Notify>>>,
+);
 
 impl Deliveries {
-    fn of(&self, member: &MemberId) -> Arc<Delivery> {
+    fn of(&self, member: &MemberId) -> Arc<tokio::sync::Notify> {
         let mut deliveries = self.0.lock().unwrap();
         deliveries.entry(member.clone()).or_default().clone()
     }

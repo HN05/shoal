@@ -84,6 +84,9 @@ shoal_states::states! {
         /// Renaming a member of the hub against telling the member its
         /// name, until it answers, by member ID.
         MemberName => "member_name",
+        /// Delivering what the hub holds for a member, so a call a delivery
+        /// finds sent was sent by an earlier daemon run, by member ID.
+        HubDelivery => "hub_delivery",
     }
 }
 

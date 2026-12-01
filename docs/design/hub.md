@@ -970,6 +970,9 @@ another machine records its claim first:
 - A rename claims the member's name until the machine answers with the new
   one, as each later telling of the name does. So a machine hears its names
   in the order the hub records them.
+- A delivery of what the hub holds for a machine claims that machine's
+  delivery. So a call a delivery finds sent was sent by an earlier daemon
+  run, and the machine may have run it.
 
 ## The crate's boundary
 
