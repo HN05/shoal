@@ -10,9 +10,9 @@ mod cli;
 use shoal_core::test_support;
 use shoal_core::{
     agents, ai, build, config, config_file, daemon_handoff, daemon_owner, env, execution,
-    fetched_copies, fsutil, git, installed, launches, named_commands, paths, process, profile,
-    refusal, releases, removal, repository, reviews, scoping, service, sessions, shell, start_plan,
-    stdout, subject, terminal, tools, transfer, update, workers, workspace_context,
+    fetched_copies, fsutil, installed, launches, named_commands, paths, process, profile, refusal,
+    releases, removal, repository, reviews, scoping, service, sessions, shell, start_plan, stdout,
+    subject, terminal, tools, transfer, update, workers, workspace_context,
 };
 
 use shoal_client as client;

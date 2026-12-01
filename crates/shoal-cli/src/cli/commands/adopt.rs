@@ -14,10 +14,10 @@ use crate::{
         output::{Palette, Style},
         shell, ui,
     },
-    git,
     model::Workspace,
     repository,
 };
+use shoal_core::git;
 use shoal_protocol::recovery::{DirectoryState, ReconcileOptions};
 use shoal_protocol::space_names::SpaceSelector;
 

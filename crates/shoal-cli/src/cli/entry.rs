@@ -5,9 +5,9 @@ use futures_util::future::LocalBoxFuture;
 
 use crate::cli::{self, Cli};
 use crate::{
-    WORKER_STACK, client, daemon_handoff::Handoff, env, git, paths::Paths, profile, releases,
-    stdout,
+    WORKER_STACK, client, daemon_handoff::Handoff, env, paths::Paths, profile, releases, stdout,
 };
+use shoal_core::git;
 
 /// Runs the daemon in this process, given its state, whether its service
 /// manager started it and the handoff from the daemon it replaces.

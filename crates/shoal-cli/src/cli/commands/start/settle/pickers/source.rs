@@ -1,7 +1,7 @@
 //! What a new workspace starts from when nothing names it, picked on a
 //! terminal.
-use crate::git::existing_branch::BranchExt;
 use anyhow::Result;
+use shoal_core::git::existing_branch::BranchExt;
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 
 use crate::{
@@ -108,7 +108,7 @@ fn picked_source(launch: &mut Launch, creation: Creation, picked: Option<ItemInp
 /// As the daemon settles a start's branch: a local branch by its name, and a
 /// remote's by its whole ref, which keeps the remote it was picked from.
 fn switched_branch(selector: &str) -> String {
-    crate::git::strip_local(selector)
+    shoal_core::git::strip_local(selector)
         .unwrap_or(selector)
         .to_owned()
 }

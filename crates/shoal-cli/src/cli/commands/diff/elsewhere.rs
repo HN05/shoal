@@ -16,7 +16,8 @@ use tokio::{
     process::{Child, ChildStdin, Command},
 };
 
-use crate::{cli::context::Context, git};
+use crate::cli::context::Context;
+use shoal_core::git;
 
 pub(super) async fn diff(ctx: &Context, workspace: SpaceSelector) -> Result<i32> {
     let here = std::env::current_dir().context("read the current directory")?;

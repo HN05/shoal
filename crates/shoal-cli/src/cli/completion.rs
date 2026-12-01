@@ -645,8 +645,8 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
 }
 
 async fn branch_candidates() -> Result<Vec<CompletionCandidate>> {
-    let root = crate::git::worktree_root(&std::env::current_dir()?).await?;
-    let names = crate::git::branch::selectors(&root).await?;
+    let root = shoal_core::git::worktree_root(&std::env::current_dir()?).await?;
+    let names = shoal_core::git::branch::selectors(&root).await?;
     Ok(names.into_iter().map(CompletionCandidate::new).collect())
 }
 

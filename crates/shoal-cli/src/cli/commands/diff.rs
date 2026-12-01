@@ -11,8 +11,9 @@ use crate::{
         context::Context,
         ui::{self, Acting, Fallback},
     },
-    execution, git,
+    execution,
 };
+use shoal_core::git;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A thread's changes print as JSON; a workspace's diff passes Git's through.

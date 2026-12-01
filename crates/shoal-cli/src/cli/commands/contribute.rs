@@ -13,9 +13,9 @@ use crate::{
     },
     client::repositories::{self, ContributionHold},
     config::{Config, modes::ModeName, repo::ConfigLayers},
-    git,
     model::Repository,
 };
+use shoal_core::git;
 
 impl crate::cli::leaf::LeafCommand for ContributeArgs {
     const PATH: &'static [&'static str] = &["contribute"];

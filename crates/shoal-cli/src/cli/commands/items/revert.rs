@@ -25,12 +25,12 @@ use crate::{
         capability::Capability,
         items::{create::PullOptions, revert::MergedPull},
     },
-    git::revert::{self as git_revert, Merge, Merged, Reverted},
     model::{Space, Workspace},
     protocol::{ItemContext, operations::WorkspaceStart},
     removal::UnsavedWork,
     repository::Selector,
 };
+use shoal_core::git::revert::{self as git_revert, Merge, Merged, Reverted};
 use shoal_forge::items::revert::revert_options;
 use shoal_protocol::links::OpenOutcome;
 use shoal_protocol::space_names::SpaceSelector;

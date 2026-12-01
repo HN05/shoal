@@ -23,11 +23,11 @@ use crate::{
             reference::{ItemInput, ItemRef},
         },
     },
-    git,
     model::{LinkedItem, Repository, Space, Workspace},
     protocol::{ConfigTarget, CreationOptions, ItemContext, operations::WorkspaceStart},
     reviews::ReviewTarget,
 };
+use shoal_core::git;
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
