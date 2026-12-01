@@ -186,7 +186,9 @@ def renumbered_tree(commit: str, planned: Plan, index: Dict[str, str]) -> str:
     """The tree of `commit` with the branch's migrations renumbered in each
     file the branch changed by then."""
     git("read-tree", commit, env=index)
-    changes = []
+    # Removals go first: a renamed file can take the path another one
+    # leaves, which a later removal would otherwise drop.
+    removals, additions = [], []
     for mode, blob, path in changed_blobs(planned.base, commit):
         content = git_bytes("cat-file", "blob", blob)
         renumbered = renumbered_file(path, content, planned.renumbering)
@@ -195,8 +197,9 @@ def renumbered_tree(commit: str, planned: Plan, index: Dict[str, str]) -> str:
             continue
         new_blob = git("hash-object", "-w", "--stdin", input=renumbered)
         if new_path != path:
-            changes.append(f"{REMOVED}\t{path}")
-        changes.append(f"{mode} {new_blob}\t{new_path}")
+            removals.append(f"{REMOVED}\t{path}")
+        additions.append(f"{mode} {new_blob}\t{new_path}")
+    changes = removals + additions
     if changes:
         git("update-index", "-z", "--index-info", input="\0".join(changes).encode() + b"\0",
             env=index)

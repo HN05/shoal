@@ -103,6 +103,20 @@ class RenumberTests(unittest.TestCase):
         self.assertEqual(self.git("show", f"HEAD~1:{DIRECTORY}/schema.sql"),
                          self.read(f"{DIRECTORY}/schema.sql"))
 
+    def test_a_migration_takes_the_file_another_of_the_branch_leaves(self):
+        self.commit_migrations([(1, "a"), (2, "main")], "Add main's migration")
+        self.git("checkout", "-q", "branch")
+        self.commit_migrations([(1, "a"), (2, "columns"), (3, "columns")],
+                               "Add the branch's migrations")
+
+        result = self.renumber("main")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.read(f"{DIRECTORY}/schema.sql"),
+                         "0001_a.sql\n0002_main.sql\n0003_columns.sql\n0004_columns.sql\n")
+        for number in (3, 4):
+            self.assertEqual(self.read(f"{DIRECTORY}/{number:04d}_columns.sql"), "-- columns\n")
+
     def test_a_conflict_elsewhere_stops_until_the_user_resolves_it(self):
         self.commit_migrations([(1, "a"), (2, "main")], "Add main's migration",
                                extra={"notes.md": "Main's notes.\n"})
