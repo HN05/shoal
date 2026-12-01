@@ -76,3 +76,33 @@ fn an_action_is_its_target_bound_to_its_commit_or_its_issues_title() {
         action(&issue(None, "Other", ""))
     );
 }
+
+#[tokio::test]
+async fn a_push_where_the_branch_maps_continues_the_changes_session() {
+    use shoal_core::test_support::{git, repository};
+    use shoal_protocol::{model::Head, state::WorkspaceState};
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    git(&repo, &["switch", "-q", "-c", "pr-9"]);
+    git(&repo, &["config", "branch.pr-9.pushRemote", "pr-9"]);
+    git(
+        &repo,
+        &[
+            "config",
+            "remote.pr-9.push",
+            "refs/heads/pr-9:refs/heads/main",
+        ],
+    );
+    let workspace = crate::model::Workspace::new_record(
+        "repo".into(),
+        "work".into(),
+        repo,
+        Head::Branch("pr-9".into()),
+        WorkspaceState::Ready,
+    );
+    let space = crate::model::Space::from(workspace);
+    let to_head = Subject::in_space(&push("refs/heads/main", "abc"), &space).await;
+    assert_eq!(to_head, Subject::Change);
+    let elsewhere = Subject::in_space(&push("refs/heads/other", "abc"), &space).await;
+    assert_eq!(elsewhere, Subject::Ref("refs/heads/other".into()));
+}
