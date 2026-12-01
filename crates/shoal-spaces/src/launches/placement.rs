@@ -1,9 +1,9 @@
 //! Placing a launch that names no machine on a machine of the hub. A launch
 //! stays here when it needs this machine (an agent its caller runs only
 //! here, an existing workspace, one it would reopen, a copy, a fork, a
-//! worktree path, a repository setup, blockers, or a repository this machine
-//! has not registered or that has no origin, since placement never clones
-//! one), and when the hub cannot be asked. A launch that waits for spaces of
+//! worktree path, a repository setup, blockers, or arguments that need a
+//! repository this machine has not registered or that has no origin, since
+//! placement never clones one), and when the hub cannot be asked. A launch that waits for spaces of
 //! another machine goes there instead. See `docs/design/hub.md`.
 mod blocking;
 
@@ -219,25 +219,27 @@ impl Spaces {
     }
 
     /// The repository it finds here, which machines match by its origin.
+    /// One without an origin matches none, so the start goes as one
+    /// without a repository.
     async fn placed_repository(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: Option<&Caller>,
     ) -> Result<PlacedIn> {
-        let Some(repository) = self.found_repository(daemon, launch, caller).await? else {
-            return Ok(match launches::fit::requires_repository(launch)? {
-                true => PlacedIn::Here,
-                false => PlacedIn::Outside,
-            });
+        let found = self.found_repository(daemon, launch, caller).await?;
+        let url = match &found {
+            Some(repository) => {
+                crate::repository::remote_url_from_source(&repository.source).await?
+            }
+            None => None,
         };
-        let url = crate::repository::remote_url_from_source(&repository.source).await?;
-        Ok(match url {
-            Some(url) => PlacedIn::Repository {
+        Ok(match (found, url) {
+            (Some(repository), Some(url)) => PlacedIn::Repository {
                 id: repository.id,
                 origin: shoal_protocol::repository::url_key(&url),
             },
-            None => PlacedIn::Here,
+            _ => without_repository(launch)?,
         })
     }
 
@@ -269,13 +271,22 @@ impl Spaces {
 
 /// The repository a placed start goes to.
 enum PlacedIn {
-    /// None, so the start stays here: it needs a repository this machine
-    /// has not registered, or it found one without an origin.
+    /// None, so the start stays here: its arguments need a repository with
+    /// an origin, which this machine has not registered.
     Here,
     /// None, for the modes that start without one.
     Outside,
     /// The registered repository `id`, which machines match by `origin`.
     Repository { id: RepositoryId, origin: String },
+}
+
+/// Where a start that brings no repository with an origin goes: here where
+/// its arguments need one, else among the machines, in a mode without one.
+fn without_repository(launch: &Launch) -> Result<PlacedIn> {
+    Ok(match launches::fit::requires_repository(launch)? {
+        true => PlacedIn::Here,
+        false => PlacedIn::Outside,
+    })
 }
 
 /// Record why each machine `decision` skipped could not launch the start's

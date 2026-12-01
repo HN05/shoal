@@ -581,7 +581,8 @@ A start stays on your machine when it needs your machine:
 - it takes `--in`, `--copy`, `--checkpoint`, `--fork`, `--path` or
   `--add-blocker`, or sets up a repository;
 - it reopens a workspace of yours on its branch or issue;
-- your machine lacks its repository, or the repository has no origin;
+- it needs a repository your machine lacks, or one without an origin; a
+  start whose mode needs none is placed in such a repository's checkout;
 - its agent runs its own way, outside Shoal's terminal hosts, which your
   terminal cannot attach to on another machine;
 - it runs its agent with `--here`, in your terminal or a space's process.

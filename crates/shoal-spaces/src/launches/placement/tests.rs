@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use shoal_protocol::launches::{Carried, CarriedCopy, Launch, Setup, SpaceChoice};
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::launches::placement::placeable;
+use crate::launches::placement::{PlacedIn, placeable, without_repository};
 use crate::scope::Caller;
 
 /// A launch whose agent runs in the caller's terminal.
@@ -85,4 +85,22 @@ fn a_start_that_needs_this_machine_stays_here_whoever_runs_its_agent() {
         };
         assert!(!placeable(&detached, None), "{detached:#?}");
     }
+}
+
+#[test]
+fn a_start_without_a_repository_with_an_origin_stays_only_where_it_needs_one() {
+    let orchestrate = Launch {
+        mode: Some("orchestrate".into()),
+        ..Launch::default()
+    };
+    let outside = without_repository(&orchestrate).unwrap();
+    assert!(matches!(outside, PlacedIn::Outside));
+    let named = Launch {
+        repository: Some("app".into()),
+        ..Launch::default()
+    };
+    assert!(matches!(
+        without_repository(&named).unwrap(),
+        PlacedIn::Here
+    ));
 }
