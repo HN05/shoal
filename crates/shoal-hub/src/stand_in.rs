@@ -23,8 +23,8 @@ use crate::{
     Hub,
     daemon::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Dispatch, Files, GlobalConfig,
-        Messages, Packages, Queue, QueueView, Records, Registrations, Saved, Scopes, Settings,
-        Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
+        Messages, OpenItemReads, Packages, Queue, QueueView, Records, Registrations, Saved, Scopes,
+        Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
     },
 };
 
@@ -123,6 +123,7 @@ pub(crate) struct StandIn {
     queue_view: Box<dyn QueueView>,
     dispatch: Box<dyn Dispatch>,
     apps: Arc<dyn Apps>,
+    open_items: Arc<dyn OpenItemReads>,
     packages: Box<dyn Packages>,
     global_config: Box<dyn GlobalConfig>,
     queue: Box<dyn Queue>,
@@ -165,6 +166,7 @@ impl StandIn {
             queue_view: Box::new(Absent),
             dispatch: Box::new(Absent),
             apps: Arc::new(Absent),
+            open_items: Arc::new(Absent),
             packages: Box::new(Absent),
             global_config: Box::new(Absent),
             queue: Box::new(Absent),
@@ -358,6 +360,10 @@ impl Daemon for StandIn {
 
     fn apps(self: Arc<Self>) -> Arc<dyn Apps> {
         self.apps.clone()
+    }
+
+    fn open_items(self: Arc<Self>) -> Arc<dyn OpenItemReads> {
+        self.open_items.clone()
     }
 
     fn packages(&self) -> &dyn Packages {

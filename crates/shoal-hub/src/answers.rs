@@ -149,6 +149,12 @@ impl Hub {
                 self.serve_alert_copies(member.id.clone(), out);
                 Reply::Streaming
             }
+            Call::FollowOpenItems { origin, stream } => {
+                ensure_machine(member)?;
+                let (out, _) = calls.streams().answering(stream, false);
+                Self::serve_open_items(daemon.clone(), origin, out);
+                Reply::Streaming
+            }
             Call::Claim {
                 space,
                 ticket,

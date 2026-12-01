@@ -367,6 +367,13 @@ pub enum Call {
     /// once, then each change as it comes, until the link closes. Answered
     /// with [`Reply::Streaming`].
     FollowAlerts { stream: u64 },
+    /// The open issues and PRs of the repository whose origin is `origin`,
+    /// which the hub's own machine reads while any member follows them and
+    /// writes on the stream `stream` the member opened as
+    /// [`OpenItems`](crate::open_items::OpenItems) lines: the last read at
+    /// once, then each change, until the member closes the stream. Answered
+    /// with [`Reply::Streaming`].
+    FollowOpenItems { origin: String, stream: u64 },
     /// What the caller did to the alerts to the user that the machine
     /// `machine` keeps, which the hub's copies take at once and the hub
     /// passes on to that machine, now or once its next report carries it.
@@ -652,6 +659,7 @@ impl Call {
             | Self::Unreported { .. }
             | Self::ReportAlerts { .. }
             | Self::FollowAlerts { .. }
+            | Self::FollowOpenItems { .. }
             | Self::MarkAlerts { .. }
             | Self::AlertsMarked { .. }
             | Self::Describe { .. }

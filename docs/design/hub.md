@@ -227,6 +227,15 @@ is at least a quiet period old. Lists and follows go by the order each
 machine recorded its alerts in, never by number, since a number can be
 smaller than the one before it.
 
+### Open items
+
+The hub's machine reads the open issues and PRs of the repositories that
+members' subscriptions follow, by origin. A member follows each repository on
+a stream of its link: the hub writes the last list at once, then each new one,
+until the member closes the stream. The hub's machine reads a repository only
+while one of its own subscriptions or a member's stream follows it.
+[Open items](links.md#open-items) says why only the hub reads.
+
 ### The user's alerts
 
 [Alerts](coordination.md) says how the user's alerts form one set across a

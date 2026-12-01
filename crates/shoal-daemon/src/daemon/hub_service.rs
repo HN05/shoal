@@ -9,10 +9,11 @@ use futures_util::future::BoxFuture;
 use rusqlite::{Connection, OptionalExtension};
 use shoal_daemon_base::alerts::{AlertKind, NewAlert};
 use shoal_daemon_base::notifications::Coordinators;
+use shoal_daemon_base::open_items::Following;
 use shoal_hub::daemon::{
     Agents, AlertRecords, Approvals, Apps, Daemon, Dispatch, Files, GlobalConfig, Messages,
-    Packages, QueueView, Receiver, Records, Registrations, Saved, Scopes, Settings, Signals,
-    SpacePermissions, SpaceRecords, Spaces, Threads,
+    OpenItemReads, Packages, QueueView, Receiver, Records, Registrations, Saved, Scopes, Settings,
+    Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
 };
 
 use shoal_ids::repository_ids::RepositoryId;
@@ -95,6 +96,10 @@ impl Daemon for Manager {
     }
 
     fn apps(self: Arc<Self>) -> Arc<dyn Apps> {
+        self
+    }
+
+    fn open_items(self: Arc<Self>) -> Arc<dyn OpenItemReads> {
         self
     }
 
@@ -331,6 +336,12 @@ impl Saved for Manager {
 impl QueueView for Manager {
     fn visible_queue(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
         Box::pin(self.coordination.visible_queue(self))
+    }
+}
+
+impl OpenItemReads for Manager {
+    fn follow_open_items(self: Arc<Self>, origin: &str) -> Following {
+        self.open_items.follow(origin, self.clone())
     }
 }
 

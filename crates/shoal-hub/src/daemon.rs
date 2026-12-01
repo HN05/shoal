@@ -8,7 +8,9 @@ use std::sync::Arc;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
-use shoal_daemon_base::{alerts::NewAlert, callers::Caller, notifications::Coordinators};
+use shoal_daemon_base::{
+    alerts::NewAlert, callers::Caller, notifications::Coordinators, open_items::Following,
+};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_interface_derive::interface;
@@ -56,6 +58,7 @@ pub trait Daemon: Send + Sync {
     fn dispatch(&self) -> &dyn Dispatch;
     /// The app store, whose requests it answers in the background.
     fn apps(self: Arc<Self>) -> Arc<dyn Apps>;
+    fn open_items(self: Arc<Self>) -> Arc<dyn OpenItemReads>;
     fn packages(&self) -> &dyn Packages;
     fn global_config(&self) -> &dyn GlobalConfig;
     fn queue(&self) -> &dyn Queue;
@@ -326,6 +329,15 @@ pub trait Apps: Send + Sync {
         data: Option<String>,
         out: Outgoing,
     ) -> Result<()>;
+}
+
+/// The open issues and PRs this machine reads, as the hub, for the
+/// members that follow them.
+#[interface]
+pub trait OpenItemReads: Send + Sync {
+    /// Follow the open items of the repository whose origin is `origin`,
+    /// which this machine reads while anyone follows them.
+    fn follow_open_items(self: Arc<Self>, origin: &str) -> Following;
 }
 
 /// The packages of this machine's spaces that an intermittent machine
