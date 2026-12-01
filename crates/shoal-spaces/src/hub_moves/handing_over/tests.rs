@@ -1,4 +1,4 @@
-use shoal_schedule::placement::snapshot::{Fit, Kind, Lifetime, Request};
+use shoal_schedule::placement::snapshot::{Fit, Lifetime, Request};
 
 use crate::model::{EventCause, Space};
 use crate::stand_in::Fixture;
@@ -47,14 +47,15 @@ async fn a_setup_hands_over_in_the_mode_whose_definition_it_takes() {
 }
 
 #[tokio::test]
-async fn a_chat_in_a_repository_hands_over_needing_a_mode_in_one() {
+async fn a_chat_in_a_repository_hands_over_needing_a_mode_in_one_of_any_kind() {
     let manager = Fixture::new().await;
     let repo = manager.repository("repo").await;
-    let review = manager.chat("review", "chat", Some(&repo), None).await;
-    let start = handover_start(&manager, &review).await;
+    // A start without a branch begins as a chat in the worker's mode.
+    let started = manager.chat("started", "worker", Some(&repo), None).await;
+    let start = handover_start(&manager, &started).await;
     let fit = start.agent.map(|start| start.fit);
     let in_repository = Fit {
-        kind: Some(Kind::Chat),
+        kind: None,
         repository: Some(true),
     };
     assert_eq!(fit, Some(in_repository));

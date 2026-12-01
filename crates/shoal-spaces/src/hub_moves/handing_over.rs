@@ -16,7 +16,9 @@ impl Spaces {
     /// The origin of its repository, the tool of the agent that continues
     /// there, else each machine's default one, the mode whose definition
     /// its mode takes, which a setup's is, and its lifetime. Its mode must
-    /// start a space of its own kind and repository, which it keeps.
+    /// start a space in its repository or without one as it is, which it
+    /// keeps. Its kind may differ from its mode's, as a chat that a start
+    /// without a branch began in `worker` does, so any kind fits.
     pub async fn package_start(
         &self,
         daemon: &dyn Daemon,
@@ -36,7 +38,7 @@ impl Spaces {
                 agent: agent.map(|agent| agent.name().to_owned()),
                 mode: Some(mode.to_string()),
                 fit: Fit {
-                    kind: Some(space.kind().into()),
+                    kind: None,
                     repository: Some(space.repository_id.is_some()),
                 },
                 ..AgentStart::default()
