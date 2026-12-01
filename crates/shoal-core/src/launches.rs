@@ -162,6 +162,38 @@ fn links_branch(launch: &Launch) -> bool {
     linked || launch.pr.is_some()
 }
 
+/// Refuse what the arguments of `launch` alone refuse, before anything is
+/// looked up or asked: a repository named twice, an item named beside a
+/// branch or issue, a PR named twice, a copy or CI run beside what it
+/// cannot take, a branch that is not a literal Git branch name, what `--in`
+/// takes in no role, and a named mode no start of it takes.
+pub fn ensure_arguments_fit(launch: &Launch) -> Result<()> {
+    let positional = decided_target(launch)?;
+    ensure!(
+        launch.repository.is_none() || !matches!(positional, Some(StartTarget::Repository(_))),
+        "a positional repository cannot be combined with --repo"
+    );
+    let links = !matches!(positional, None | Some(StartTarget::Repository(_)));
+    ensure!(
+        !(links || launch.pr.is_some()) || (launch.branch.is_none() && launch.issue.is_none()),
+        "an item or branch link, or --pr, cannot be combined with --branch or --issue"
+    );
+    ensure!(
+        !links || launch.pr.is_none(),
+        "--pr cannot be combined with an item or branch link; name the PR once"
+    );
+    ensure_copy_fits(launch)?;
+    run::ensure_run_fits(launch)?;
+    if let Some(branch) = &launch.branch {
+        crate::git::check_branch_name(branch)?;
+    }
+    ensure_in_fits(launch)?;
+    match &launch.mode {
+        Some(mode) => ensure_mode_fits(launch, mode),
+        None => Ok(()),
+    }
+}
+
 /// Refuse a copy beside a PR or branch link or `--pr`, which would open
 /// that branch instead, before anything is asked or looked up.
 pub fn ensure_copy_fits(launch: &Launch) -> Result<()> {
@@ -357,6 +389,7 @@ pub mod labels;
 mod reads;
 pub mod run;
 pub mod shape;
+pub mod source;
 pub mod workspace;
 
 pub use reads::{LaunchState, SpaceRepository};
