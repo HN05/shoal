@@ -231,9 +231,10 @@ The reader keeps each repository's last list in memory, with when it was read.
 A new subscriber gets that list at once, then the fresh one once the first
 read returns. A failed read keeps the last list and reports why it failed.
 
-The machine that serves the subscription joins its own spaces and agent queue
-onto the list. A scoped caller sees only the links, queued launches and
-blockers of the spaces it sees.
+Any caller follows any registered repository, since every caller reads any
+repository's forge. The machine that serves the subscription joins its own
+spaces and agent queue onto the list. A scoped caller sees only the links,
+queued launches and blockers of the spaces it sees.
 
 On-demand reads, such as an item's details, its comments and searches, stay
 requests of their own.

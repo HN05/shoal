@@ -31,22 +31,23 @@ struct Follow {
 }
 
 impl OpenItemFollows {
-    /// Follow the open items of each of `repositories`, which `caller` must
-    /// see.
+    /// Follow the open items of each of `repositories`. Every caller reads
+    /// any repository's forge, so a scoped caller follows a repository
+    /// beyond its scope too, and sees only its own spaces' state beside the
+    /// items.
     pub(super) async fn start(
         manager: &Arc<Manager>,
-        caller: Option<&Caller>,
         repositories: &[RepositoryId],
     ) -> Result<Self> {
         if repositories.is_empty() {
             return Ok(Self::default());
         }
-        let visible = (manager.coordination)
-            .visible_repositories(&**manager, caller)
+        let registered = (manager.coordination)
+            .visible_repositories(&**manager, None)
             .await?;
         let mut follows = Vec::new();
         for id in repositories {
-            let Some(repository) = visible.iter().find(|repository| repository.id == *id) else {
+            let Some(repository) = registered.iter().find(|repository| repository.id == *id) else {
                 bail!("no repository {id}");
             };
             let following = match remote_url_from_source(&repository.source).await {

@@ -70,8 +70,7 @@ impl Subscriber {
                 None => None,
             };
             let topics = Topics::new(&topics, log);
-            let follows =
-                OpenItemFollows::start(manager, self.caller.as_ref(), &open_items).await?;
+            let follows = OpenItemFollows::start(manager, &open_items).await?;
             let records = snapshot::take(manager, self.caller.as_ref(), &topics, &follows).await?;
             anyhow::Ok((topics, follows, records))
         };
