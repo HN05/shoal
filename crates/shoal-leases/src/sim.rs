@@ -25,7 +25,7 @@ use crate::{
     Leases,
     acquired_leases::{Acquired, Device},
     allocation::Allocation,
-    callers::Caller,
+    callers::{Caller, Requester},
     daemon::Daemon,
     model::Workspace,
     queue,
@@ -160,8 +160,8 @@ enum Limit {
 struct Claimant {
     /// Whose lease it becomes.
     acquirer: Acquirer,
-    /// A scoped caller's request, which takes configured approvals.
-    approves: bool,
+    /// Who asks for it, whose requester decides its approvals.
+    caller: Option<Caller>,
     /// Queued requests that arrived earlier.
     ahead: usize,
 }
@@ -360,7 +360,7 @@ impl Leases {
         let workspace_name = (workspace.name.clone(), workspace.id.clone());
         let claimant = Claimant {
             acquirer: self.acquirer(daemon, caller).await,
-            approves: caller.is_some(),
+            caller: caller.cloned(),
             ahead: place.ahead(),
         };
         let mut result = self
@@ -458,7 +458,7 @@ impl Leases {
         }
         let profile = profile.unwrap();
         // An exported scope has no execution, but its requests still need approval.
-        if claimant.approves && profile.requires_approval {
+        if (claimant.caller.as_ref()).needs_approval(profile.requires_approval) {
             let approval = approvals::ApprovalRequest::new(
                 &workspace.id,
                 approvals::Target::Simulator,

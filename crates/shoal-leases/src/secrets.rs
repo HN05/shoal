@@ -3,7 +3,12 @@
 use anyhow::{Result, anyhow, ensure};
 
 use crate::{
-    Leases, allocation::Allocation, callers::Caller, daemon::Daemon, model::Workspace, store,
+    Leases,
+    allocation::Allocation,
+    callers::{Caller, Requester},
+    daemon::Daemon,
+    model::Workspace,
+    store,
 };
 use shoal_core::secrets::{Secret, specification};
 use shoal_daemon_base::approval_requests::{ApprovalRequestExt, ReasonRequired};
@@ -88,7 +93,7 @@ impl Leases {
         reason: Option<&str>,
         caller: Option<&Caller>,
     ) -> Result<Allocation<SecretGrant>> {
-        if caller.is_none() || !secret.requires_approval {
+        if !caller.needs_approval(secret.requires_approval) {
             return Ok(Allocation::Granted(SecretGrant {
                 name,
                 approved: false,

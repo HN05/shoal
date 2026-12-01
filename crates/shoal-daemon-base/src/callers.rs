@@ -1,5 +1,9 @@
 //! Who sends the daemon a request: the space, and the tracked execution if
 //! any, that its scope token belongs to. `None` in its place is the user.
+mod requester;
+
+pub use requester::Requester;
+
 use crate::config::permissions::PermissionKey;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;

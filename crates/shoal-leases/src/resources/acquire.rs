@@ -20,7 +20,7 @@ use crate::{
     Leases,
     acquired_leases::{Acquired, Device},
     allocation::Allocation,
-    callers::Caller,
+    callers::{Caller, Requester},
     daemon::{Daemon, Records},
     hooks::{Hook, HookKind},
     model::Workspace,
@@ -262,7 +262,7 @@ pub(super) fn acquire_lease(
         scope: scope.clone(),
         pool: request.pool.clone(),
     };
-    if caller.is_some()
+    if caller.as_ref().takes_approvals()
         && let Some(pending) =
             records
                 .approvals()
@@ -311,7 +311,7 @@ pub(super) fn acquire_lease(
         .as_deref()
         .map(|selector| repositories::resolve(&tx, records, selector, &mut related))
         .transpose()?;
-    if caller.is_some() && settings.requires_approval {
+    if caller.as_ref().needs_approval(settings.requires_approval) {
         let bound = ResourceSpecification {
             repository: repository.clone(),
             definition: definition.clone(),

@@ -1,0 +1,16 @@
+use super::*;
+
+const USER: Option<&Caller> = None;
+
+fn agent() -> Caller {
+    Caller::of_space("space".into())
+}
+
+#[test]
+fn only_a_scoped_caller_waits_for_a_lease_that_requires_approval() {
+    let agent = agent();
+    assert!(Some(&agent).needs_approval(true));
+    assert!(!Some(&agent).needs_approval(false));
+    assert!(!USER.needs_approval(true));
+    assert!(!USER.needs_approval(false));
+}

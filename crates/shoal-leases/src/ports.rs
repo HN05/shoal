@@ -15,7 +15,7 @@ use std::{
 use crate::{
     Leases,
     allocation::Allocation,
-    callers::Caller,
+    callers::{Caller, Requester},
     config::{Ports, repo::ConflictPolicy},
     daemon::{Daemon, Records},
     env,
@@ -273,7 +273,7 @@ impl PortClaim {
             reason,
             policy,
             range: ports.start..=ports.end,
-            approval: (caller.is_some() && definition.requires_approval)
+            approval: (caller.needs_approval(definition.requires_approval))
                 .then_some(definition.approval_lifetime),
         })
     }
