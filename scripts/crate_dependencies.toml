@@ -131,6 +131,7 @@ dependencies = [
     "shoal-protocol",
     "shoal-refs",
     "shoal-schedule",
+    "shoal-states",
     "shoal-store",
 ]
 

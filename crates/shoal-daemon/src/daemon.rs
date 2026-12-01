@@ -11,7 +11,8 @@ pub(crate) use shoal_coordination::{alerts, approvals, changes, threads};
 #[cfg(test)]
 pub(crate) use shoal_daemon_base::operations;
 pub(crate) use shoal_daemon_base::{
-    config_state, events, file_access, gates, item_numbers, log, notifications, retention, signals,
+    claims, config_state, events, file_access, gates, item_numbers, log, notifications, retention,
+    signals,
 };
 pub(crate) use shoal_leases::{allocation, resources};
 pub(crate) use shoal_spaces::{
@@ -126,6 +127,7 @@ use shoal_protocol::hub::link::Opening;
 pub struct Manager {
     pub store: store::Store,
     pub gates: Arc<gates::Gates>,
+    pub claims: Arc<claims::Claims>,
     pub runner: Arc<shoal_runner::Runner>,
     pub config_state: Arc<config_state::ConfigState>,
     pub notifications: Arc<notifications::Notifications>,
@@ -408,6 +410,10 @@ async fn start(startup: &startup::Startup, paths: &Paths) -> Result<Arc<Manager>
         .step("opening the state database", Manager::open(paths.clone()))
         .await?;
     startup.follow(manager.file_access.clone());
+    let claims = manager.claims.release_earlier_runs();
+    startup
+        .step("releasing earlier runs' claims", claims)
+        .await?;
     startup
         .step(
             "quarantining interrupted operations",

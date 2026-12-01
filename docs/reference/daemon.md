@@ -396,6 +396,9 @@ transaction:
 - transient lifecycle operations failed;
 - disconnected executions unknown, until their wrappers reattach.
 
+It releases what the daemon that ran before it had claimed, such as a
+space's items while a poll read its forge.
+
 It then audits the worktrees. The audit deletes no files and releases no
 leases.
 

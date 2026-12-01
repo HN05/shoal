@@ -56,6 +56,8 @@ shoal-daemon-base = [
     "alert_attachments",
     "alert_sequence",
     "alerts",
+    "claim_subjects",
+    "claims",
     "forge_hosts",
     "hub_alert_numbering",
     "hub_alert_numbering_spares",

@@ -13,6 +13,7 @@ pub mod allocation;
 pub mod approval_requests;
 pub mod blockers;
 pub mod callers;
+pub mod claims;
 pub mod config_state;
 pub mod containers;
 pub mod events;

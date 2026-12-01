@@ -1357,6 +1357,19 @@ CREATE TABLE "hub_package_states" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE claims (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('shared', 'exclusive')),
+    daemon_run TEXT NOT NULL
+);
+
+CREATE TABLE claim_subjects (
+    claim INTEGER NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
+    subject TEXT NOT NULL,
+    PRIMARY KEY (claim, subject)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1498,6 +1511,8 @@ CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle
 CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
+CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

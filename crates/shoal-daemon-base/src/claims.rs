@@ -1,0 +1,257 @@
+//! The claims that order operations spanning I/O against the decisions they
+//! conflict with: each is recorded in the store before its I/O starts and
+//! names the daemon run that made it.
+//! [`docs/design/daemon.md`](../../../../docs/design/daemon.md#claims) says
+//! when an operation takes one.
+use std::sync::Arc;
+
+use anyhow::Result;
+use shoal_store::{Store, Write};
+
+use crate::log;
+use crate::signals::Signals;
+
+pub mod records;
+#[cfg(test)]
+mod tests;
+
+shoal_states::states! {
+    /// What a claim orders, which says what its subjects name.
+    ClaimKind {
+        /// A space's linked items, links, completion and polls against its
+        /// cleanup, by space ID.
+        SpaceItems => "space_items",
+        /// A space's lifecycle against its permit hooks: a hook claims it
+        /// exclusively, an operation shared, by space ID.
+        SpaceResources => "space_resources",
+        /// Announcing an approval request against withdrawing it, by the
+        /// request's key.
+        Announcement => "announcement",
+        /// Changing an issue's assignees on its forge, by the issue's URL.
+        IssueAssignees => "issue_assignees",
+        /// Reopening a removed space's record here against moving it to
+        /// another machine, by space ID.
+        RemovalRecord => "removal_record",
+        /// Creating a workspace's worktree from its seed, which removal and
+        /// setup wait for, by space ID.
+        Creation => "creation",
+        /// Registering, moving and removing repositories against what
+        /// relies on the registered ones, under one subject.
+        Registry => "registry",
+    }
+}
+
+shoal_states::states! {
+    /// Whether a claim shares its subjects with other shared claims.
+    ClaimMode {
+        Shared => "shared",
+        Exclusive => "exclusive",
+    }
+}
+
+impl ClaimMode {
+    /// Whether a claim of this mode conflicts with one held in `held`.
+    pub fn conflicts_with(self, held: ClaimMode) -> bool {
+        self == ClaimMode::Exclusive || held == ClaimMode::Exclusive
+    }
+}
+
+/// The daemon run that records claims, which the next run releases at
+/// startup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DaemonRun(String);
+
+impl DaemonRun {
+    pub fn new() -> Self {
+        Self(uuid::Uuid::new_v4().to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Default for DaemonRun {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A recorded claim's ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClaimId(i64);
+
+/// What a claim covers: its kind, its mode and its subjects, which it takes
+/// all at once or not at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wanted {
+    pub kind: ClaimKind,
+    pub mode: ClaimMode,
+    pub subjects: Vec<String>,
+}
+
+impl Wanted {
+    /// An exclusive claim of `kind` on each of `subjects`.
+    pub fn exclusive<S: AsRef<str>>(
+        kind: ClaimKind,
+        subjects: impl IntoIterator<Item = S>,
+    ) -> Self {
+        Self::of(kind, ClaimMode::Exclusive, subjects)
+    }
+
+    pub fn of<S: AsRef<str>>(
+        kind: ClaimKind,
+        mode: ClaimMode,
+        subjects: impl IntoIterator<Item = S>,
+    ) -> Self {
+        let mut subjects: Vec<String> = (subjects.into_iter())
+            .map(|subject| subject.as_ref().to_owned())
+            .collect();
+        subjects.sort();
+        subjects.dedup();
+        Self {
+            kind,
+            mode,
+            subjects,
+        }
+    }
+}
+
+/// Takes and releases this daemon run's claims, and wakes the waits for
+/// them.
+pub struct Claims {
+    store: Store,
+    signals: Arc<Signals>,
+    run: DaemonRun,
+}
+
+impl Claims {
+    pub fn new(store: Store, signals: Arc<Signals>) -> Self {
+        Self {
+            store,
+            signals,
+            run: DaemonRun::new(),
+        }
+    }
+
+    pub fn run(&self) -> &DaemonRun {
+        &self.run
+    }
+
+    /// Take `wanted` once no conflicting claim holds any of its subjects.
+    /// The wait subscribes to the releases before each attempt, so one
+    /// released in between still wakes it.
+    pub async fn take(&self, wanted: Wanted) -> Result<Claim> {
+        let mut released = self.signals.watch_claims();
+        loop {
+            released.borrow_and_update();
+            if let Some(claim) = self.try_take(wanted.clone()).await? {
+                return Ok(claim);
+            }
+            // The sender lives as long as the signals this holds.
+            let _ = released.changed().await;
+        }
+    }
+
+    /// Take `wanted` when no conflicting claim holds any of its subjects.
+    pub async fn try_take(&self, wanted: Wanted) -> Result<Option<Claim>> {
+        let run = self.run.clone();
+        let taken = (self.store)
+            .write(move |tx| records::take(tx, &run, &wanted))
+            .await?;
+        Ok(taken.map(|id| self.held(id)))
+    }
+
+    /// Take `wanted` in the transaction `tx`, with the decision it orders,
+    /// for [`Self::held`] to hold once `tx` commits.
+    pub fn take_in(&self, tx: &Write, wanted: &Wanted) -> Result<Option<ClaimId>> {
+        records::take(tx, &self.run, wanted)
+    }
+
+    /// The claim `id`, which [`Self::take_in`] recorded in a committed
+    /// transaction.
+    pub fn held(&self, id: ClaimId) -> Claim {
+        Claim {
+            id,
+            release: Some(Release {
+                store: self.store.clone(),
+                signals: self.signals.clone(),
+            }),
+        }
+    }
+
+    /// Release the claims of earlier daemon runs, which a crash or an exit
+    /// left behind. Startup does so before it serves requests.
+    pub async fn release_earlier_runs(&self) -> Result<()> {
+        let run = self.run.clone();
+        let wakes = (self.store)
+            .write(move |tx| records::release_other_runs(tx, &run))
+            .await?;
+        self.signals.wake(wakes);
+        Ok(())
+    }
+}
+
+/// A claim this daemon run holds until [`Claim::release`], or until it
+/// drops, which releases it in the background.
+#[must_use = "a claim is released when it drops"]
+pub struct Claim {
+    id: ClaimId,
+    release: Option<Release>,
+}
+
+impl std::fmt::Debug for Claim {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Claim").field(&self.id).finish()
+    }
+}
+
+/// What releasing a claim needs.
+struct Release {
+    store: Store,
+    signals: Arc<Signals>,
+}
+
+impl Release {
+    async fn run(self, id: ClaimId) -> Result<()> {
+        let wakes = (self.store)
+            .write(move |tx| records::release(tx, id))
+            .await?;
+        self.signals.wake(wakes);
+        Ok(())
+    }
+}
+
+impl Claim {
+    pub fn id(&self) -> ClaimId {
+        self.id
+    }
+
+    /// Release the claim, waking the waits for it once the release is
+    /// stored.
+    pub async fn release(mut self) -> Result<()> {
+        match self.release.take() {
+            Some(release) => release.run(self.id).await,
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let Some(release) = self.release.take() else {
+            return;
+        };
+        let id = self.id;
+        // Without a runtime, the next daemon run releases it at startup.
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            log!("claim {id:?} left for the next daemon run to release");
+            return;
+        };
+        runtime.spawn(async move {
+            if let Err(error) = release.run(id).await {
+                log!("claim {id:?} not released: {error:#}");
+            }
+        });
+    }
+}

@@ -1,0 +1,107 @@
+use std::sync::Arc;
+
+use shoal_store::test_support::unsynced_store;
+
+use super::{ClaimKind, ClaimMode, Claims, Wanted};
+use crate::signals::Signals;
+
+async fn claims() -> (tempfile::TempDir, Claims) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = unsynced_store(dir.path().join("state.sqlite"))
+        .await
+        .unwrap();
+    (dir, Claims::new(store, Arc::new(Signals::default())))
+}
+
+fn items(subjects: &[&str]) -> Wanted {
+    Wanted::exclusive(ClaimKind::SpaceItems, subjects)
+}
+
+#[test]
+fn only_shared_claims_share_a_subject() {
+    use ClaimMode::{Exclusive, Shared};
+
+    assert!(!Shared.conflicts_with(Shared));
+    assert!(Shared.conflicts_with(Exclusive));
+    assert!(Exclusive.conflicts_with(Shared));
+    assert!(Exclusive.conflicts_with(Exclusive));
+}
+
+#[tokio::test]
+async fn a_claim_takes_all_its_subjects_or_none() {
+    let (_dir, claims) = claims().await;
+    let held = claims.try_take(items(&["a", "b"])).await.unwrap();
+
+    assert!(held.is_some());
+    assert!(claims.try_take(items(&["b", "c"])).await.unwrap().is_none());
+    // `c` was not taken by the refused claim.
+    assert!(claims.try_take(items(&["c"])).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn claims_of_other_kinds_do_not_conflict() {
+    let (_dir, claims) = claims().await;
+    let _held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+
+    let other = Wanted::exclusive(ClaimKind::Creation, ["a"]);
+    assert!(claims.try_take(other).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn shared_claims_exclude_an_exclusive_one() {
+    let (_dir, claims) = claims().await;
+    let shared = |subjects| Wanted::of(ClaimKind::SpaceResources, ClaimMode::Shared, subjects);
+    let first = claims.try_take(shared(["a"])).await.unwrap().unwrap();
+    let second = claims.try_take(shared(["a"])).await.unwrap().unwrap();
+    let exclusive = Wanted::exclusive(ClaimKind::SpaceResources, ["a"]);
+
+    assert!(claims.try_take(exclusive.clone()).await.unwrap().is_none());
+    first.release().await.unwrap();
+    assert!(claims.try_take(exclusive.clone()).await.unwrap().is_none());
+    second.release().await.unwrap();
+    assert!(claims.try_take(exclusive).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_release_wakes_the_wait_for_the_claim() {
+    let (_dir, claims) = claims().await;
+    let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+    let waiting = claims.take(items(&["a"]));
+    tokio::pin!(waiting);
+
+    tokio::select! {
+        _ = &mut waiting => panic!("took a claim another holds"),
+        _ = tokio::task::yield_now() => {}
+    }
+    held.release().await.unwrap();
+
+    drop(waiting.await.unwrap());
+}
+
+#[tokio::test]
+async fn a_dropped_claim_is_released() {
+    let (_dir, claims) = claims().await;
+    drop(claims.try_take(items(&["a"])).await.unwrap().unwrap());
+
+    drop(claims.take(items(&["a"])).await.unwrap());
+}
+
+#[tokio::test]
+async fn startup_releases_the_claims_of_earlier_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = unsynced_store(dir.path().join("state.sqlite"))
+        .await
+        .unwrap();
+    let signals = Arc::new(Signals::default());
+    let earlier = Claims::new(store.clone(), signals.clone());
+    // As a crash leaves it: recorded, never released.
+    std::mem::forget(earlier.try_take(items(&["a"])).await.unwrap().unwrap());
+    let current = Claims::new(store, signals);
+    let own = current.try_take(items(&["b"])).await.unwrap().unwrap();
+
+    current.release_earlier_runs().await.unwrap();
+
+    assert!(current.try_take(items(&["a"])).await.unwrap().is_some());
+    assert!(current.try_take(items(&["b"])).await.unwrap().is_none());
+    drop(own);
+}

@@ -18,6 +18,8 @@ impl Manager {
         let config_state = Arc::new(super::config_state::ConfigState::new(config));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
         let gates = Arc::new(super::gates::Gates::default());
+        let signals = Arc::new(super::signals::Signals::default());
+        let claims = Arc::new(super::claims::Claims::new(store.clone(), signals.clone()));
         let forges = Arc::new(ForgeAccess::new(
             store.clone(),
             gates.clone(),
@@ -61,7 +63,6 @@ impl Manager {
                 ),
                 config: config_state.clone(),
             });
-        let signals = Arc::new(super::signals::Signals::default());
         let links = Arc::new(shoal_links::Links::new(
             store.clone(),
             gates.clone(),
@@ -146,6 +147,7 @@ impl Manager {
             runner,
             store,
             gates,
+            claims,
             paths,
             operations,
             coordination,

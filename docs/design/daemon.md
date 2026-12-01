@@ -150,8 +150,9 @@ service and implements every interface they declare. The daemon keeps:
 `shoal-daemon-base` holds what more than one subsystem uses. Examples are the
 log, who sends a request, the approval requests the daemon makes, the
 operations it starts in workers and the global config it runs under. It also
-holds the gates that order conflicting changes, the journal, the signals that
-wake waits, the alert record and the numbers of threads and approval requests.
+holds the [claims](#claims) and gates that order conflicting work, the
+journal, the signals that wake waits, the alert record and the numbers of
+threads and approval requests.
 It reaches the forges for the daemon: the accounts its requests act as, which
 forge serves each host, and what the forge says of the items that block work.
 What the base reads of the rest of the daemon, such as a space's coordinator or
@@ -305,6 +306,29 @@ picks up where it stopped.
 
 New code and refactors follow this design. Existing code changes over when
 a change touches it.
+
+### Claims
+
+The store orders what conflicts. A decision that runs inside its write
+transaction needs no lock: the store runs each write in an immediate
+transaction on one thread, so the transaction orders it.
+
+An operation that spans I/O, such as a forge call or a worktree's creation,
+records a claim in the store before its I/O starts. A conflicting decision
+reads that claim in its own transaction, then refuses or waits. Where a
+lifecycle state already records the operation, such as a workspace being
+removed, the decision reads that state, and no claim is needed. A claim
+covers subjects of one kind, such as spaces or issues, and takes them all at
+once, so claims over overlapping sets cannot deadlock. A shared claim admits
+other shared ones; an exclusive one admits none.
+
+A claim names the daemon run that made it. Startup releases the claims of
+earlier runs before it serves requests, so a crash never leaves anything
+claimed. A wait for a claim subscribes to `Signals` before each attempt, and
+each release wakes it. Nothing waits on an in-memory lock for a claim.
+
+The gates of `shoal-daemon-base` keep only what orders side effects outside
+the store, such as Git, simctl and file writes, and the daemon's exits.
 
 ### Closed sets
 

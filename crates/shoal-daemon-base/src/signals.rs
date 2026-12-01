@@ -17,10 +17,11 @@ pub enum Wake {
     WakeTimers,
     ExecutionUnknown,
     LostReports,
+    Claims,
 }
 
 impl Wake {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::Messages,
         Self::Threads,
         Self::ItemUpdates,
@@ -31,6 +32,7 @@ impl Wake {
         Self::WakeTimers,
         Self::ExecutionUnknown,
         Self::LostReports,
+        Self::Claims,
     ];
 
     fn bit(self) -> u16 {
@@ -81,6 +83,7 @@ pub struct Signals {
     wake_timers: Notify,
     execution_unknown: Notify,
     lost_reports: Notify,
+    claims: Counter,
 }
 
 impl Signals {
@@ -97,6 +100,7 @@ impl Signals {
                 Wake::WakeTimers => self.set_wake_timer(),
                 Wake::ExecutionUnknown => self.execution_became_unknown(),
                 Wake::LostReports => self.wake_lost_reports(),
+                Wake::Claims => self.claims.advance(),
             }
         }
     }
@@ -191,6 +195,11 @@ impl Signals {
 
     pub fn lost_reports_woken(&self) -> Notified<'_> {
         self.lost_reports.notified()
+    }
+
+    /// The waits for a claim, which a released claim wakes.
+    pub fn watch_claims(&self) -> watch::Receiver<u64> {
+        self.claims.subscribe()
     }
 }
 
