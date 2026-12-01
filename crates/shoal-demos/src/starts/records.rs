@@ -13,6 +13,8 @@ use shoal_store::Write;
 use shoal_store::records::Json;
 use shoal_store::transitions::{Tied, Transition};
 
+use super::decide::Effect;
+use super::follow_ups::FollowUps;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
@@ -165,9 +167,10 @@ impl StoredStart {
     }
 }
 
-/// Record `start`, in the state it begins in; whether it was recorded,
-/// which a start of the same launch recorded before keeps it from.
-pub(crate) fn begin(tx: &Write<'_>, start: &Start) -> Result<bool> {
+/// Record `start`, in the state it begins in, which starts `effect`; a
+/// start of the same launch recorded before keeps it from being recorded,
+/// and from starting anything.
+pub(crate) fn begin(tx: &Write<'_>, start: &Start, effect: Effect) -> Result<FollowUps> {
     let added = tx.execute(
         "INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record)
          VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(launch_id) DO NOTHING",
@@ -180,36 +183,81 @@ pub(crate) fn begin(tx: &Write<'_>, start: &Start) -> Result<bool> {
             record(start),
         ],
     )?;
-    Ok(added == 1)
+    Ok(match added {
+        1 => FollowUps::apply(start.clone(), effect),
+        _ => FollowUps::default(),
+    })
 }
 
-/// Move the start of `launch` from `from` to `to` at `now`; whether it was
-/// still in `from`, which another event may have moved it from.
+/// Move the start of `launch` from `from` to `to` at `now`, which starts
+/// `effect`; one another event moved from `from` already stays, and starts
+/// nothing.
 pub(crate) fn transition(
     tx: &Write<'_>,
     launch: &str,
     from: Step,
     to: &State,
+    effect: Option<Effect>,
     now: UnixTime,
-) -> Result<bool> {
+) -> Result<FollowUps> {
+    let Some(moved) = move_to(tx, launch, from, to, now)? else {
+        return Ok(FollowUps::default());
+    };
+    Ok(match effect {
+        Some(effect) => FollowUps::apply(moved, effect),
+        None => FollowUps::default(),
+    })
+}
+
+/// Fail the start of `launch` with `error` at `now`, while it is in `from`.
+/// A failure starts nothing.
+pub(crate) fn fail(
+    tx: &Write<'_>,
+    launch: &str,
+    from: Step,
+    error: String,
+    now: UnixTime,
+) -> Result<()> {
+    move_to(tx, launch, from, &State::Failed(error), now)?;
+    Ok(())
+}
+
+/// Move the start of `launch` from `from` to `to` at `now`, returning it as
+/// moved; none while another event moved it from `from` already.
+fn move_to(
+    tx: &Write<'_>,
+    launch: &str,
+    from: Step,
+    to: &State,
+    now: UnixTime,
+) -> Result<Option<Start>> {
     let error = error(to);
     let tied: [Tied<'_>; 1] = [("error", &error)];
     let id = launch.to_owned();
     let moved = StartLifecycle::transition_with(tx, &id, &[from], to.step(), &tied)?;
     if moved != Transition::Moved {
-        return Ok(false);
+        return Ok(None);
     }
-    if let Some(start) = find(tx, launch)? {
-        let moved = Start {
-            changed_at: now,
-            ..start
-        };
-        tx.execute(
-            "UPDATE demo_starts SET record=?2 WHERE launch_id=?1",
-            params![launch, record(&moved)],
-        )?;
+    let Some(start) = find(tx, launch)? else {
+        return Ok(None);
+    };
+    let moved = Start {
+        changed_at: now,
+        ..start
+    };
+    tx.execute(
+        "UPDATE demo_starts SET record=?2 WHERE launch_id=?1",
+        params![launch, record(&moved)],
+    )?;
+    Ok(Some(moved))
+}
+
+/// The error a start in `state` keeps.
+fn error(state: &State) -> Option<&str> {
+    match state {
+        State::Failed(error) => Some(error),
+        State::Placing | State::Running => None,
     }
-    Ok(true)
 }
 
 fn record(start: &Start) -> Json<StartRecord> {
@@ -234,14 +282,6 @@ pub(crate) fn placed_in(tx: &Write<'_>, launch: &str, place: Origin) -> Result<(
         params![launch, record(&placed)],
     )?;
     Ok(())
-}
-
-/// The error a start in `state` keeps.
-fn error(state: &State) -> Option<&str> {
-    match state {
-        State::Failed(error) => Some(error),
-        State::Placing | State::Running => None,
-    }
 }
 
 /// The start of `launch`.

@@ -71,6 +71,25 @@ fn start(workspace: &SpaceId, launch: &str, name: &str, state: State, at: UnixTi
     }
 }
 
+/// Whether `start` was recorded, which starts its placement.
+fn began(tx: &Write<'_>, start: &Start) -> bool {
+    !begin(tx, start, Effect::Place).unwrap().is_empty()
+}
+
+/// Whether the start of `launch` moved from placing to running at `at`,
+/// which tells the space above.
+fn ran(tx: &Write<'_>, launch: &str, at: UnixTime) -> bool {
+    let moved = transition(
+        tx,
+        launch,
+        Step::Placing,
+        &State::Running,
+        Some(Effect::Announce),
+        at,
+    );
+    !moved.unwrap().is_empty()
+}
+
 #[test]
 fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
     let mut db = migrated().unwrap();
@@ -78,10 +97,10 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
     let workspace = workspace(&tx);
     let at = UnixTime::now();
     let placing = start(&workspace, "first", "site", State::Placing, at);
-    assert!(begin(&tx, &placing).unwrap());
+    assert!(began(&tx, &placing));
     // A start of the same launch recorded before stays.
     let again = start(&workspace, "first", "site", State::Running, at);
-    assert!(!begin(&tx, &again).unwrap());
+    assert!(!began(&tx, &again));
     assert_eq!(find(&tx, "first").unwrap(), Some(placing.clone()));
     assert_eq!(claiming(&tx).unwrap(), std::slice::from_ref(&placing));
     assert_eq!(
@@ -89,10 +108,9 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
         Some(placing.clone())
     );
     let later = at + Duration::from_secs(5);
-    assert!(transition(&tx, "first", Step::Placing, &State::Running, later).unwrap());
-    // It left `placing`, so a move out of it no longer applies.
-    let failed = State::Failed("timed out".into());
-    assert!(!transition(&tx, "first", Step::Placing, &failed, later).unwrap());
+    assert!(ran(&tx, "first", later));
+    // It left `placing`, so a failure out of it no longer applies.
+    fail(&tx, "first", Step::Placing, "timed out".into(), later).unwrap();
     let running = Start {
         state: State::Running,
         changed_at: later,
@@ -108,23 +126,23 @@ fn only_one_start_claims_a_name_until_it_runs_or_fails() {
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
-    assert!(begin(&tx, &start(&workspace, "first", "site", State::Placing, at)).unwrap());
+    assert!(began(
+        &tx,
+        &start(&workspace, "first", "site", State::Placing, at)
+    ));
     assert!(
         begin(
             &tx,
-            &start(&workspace, "second", "site", State::Placing, at)
+            &start(&workspace, "second", "site", State::Placing, at),
+            Effect::Place
         )
         .is_err()
     );
-    let failed = State::Failed("superseded".into());
-    assert!(transition(&tx, "first", Step::Placing, &failed, at).unwrap());
-    assert!(
-        begin(
-            &tx,
-            &start(&workspace, "second", "site", State::Placing, at)
-        )
-        .unwrap()
-    );
+    fail(&tx, "first", Step::Placing, "superseded".into(), at).unwrap();
+    assert!(began(
+        &tx,
+        &start(&workspace, "second", "site", State::Placing, at)
+    ));
     assert_eq!(claiming(&tx).unwrap().len(), 1);
 }
 
@@ -144,7 +162,7 @@ fn starts_that_ran_or_failed_go_once_kept_long_enough() {
     );
     let placing = start(&workspace, "placing", "web", State::Placing, at);
     for start in [&ran, &failed, &placing] {
-        assert!(begin(&tx, start).unwrap());
+        assert!(began(&tx, start));
     }
     forget_ended(&tx, at).unwrap();
     assert!(find(&tx, "ran").unwrap().is_some());
@@ -160,13 +178,10 @@ fn a_wrapper_registers_only_while_its_start_places_its_demo() {
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
-    assert!(
-        begin(
-            &tx,
-            &start(&workspace, "placing", "site", State::Placing, at)
-        )
-        .unwrap()
-    );
+    assert!(began(
+        &tx,
+        &start(&workspace, "placing", "site", State::Placing, at)
+    ));
     let failed = start(
         &workspace,
         "failed",
@@ -174,7 +189,7 @@ fn a_wrapper_registers_only_while_its_start_places_its_demo() {
         State::Failed("timed out".into()),
         at,
     );
-    assert!(begin(&tx, &failed).unwrap());
+    assert!(began(&tx, &failed));
     let register = |id: &str, launch_id: &str, name: &str| {
         let execution = shoal_protocol::test_support::execution(id, workspace.as_str());
         seeds::execution(&tx, &execution, None).unwrap();
@@ -198,7 +213,10 @@ fn a_start_keeps_the_place_its_worker_opened_while_it_places() {
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
-    assert!(begin(&tx, &start(&workspace, "first", "site", State::Placing, at)).unwrap());
+    assert!(began(
+        &tx,
+        &start(&workspace, "first", "site", State::Placing, at)
+    ));
     let origin = Origin::created(shoal_protocol::sessions::HostName::Zmx, "site".into());
     placed_in(&tx, "first", origin.clone()).unwrap();
     assert_eq!(
@@ -206,7 +224,7 @@ fn a_start_keeps_the_place_its_worker_opened_while_it_places() {
         Some(origin.clone())
     );
     // A start that ran keeps no later place.
-    assert!(transition(&tx, "first", Step::Placing, &State::Running, at).unwrap());
+    assert!(ran(&tx, "first", at));
     let other = Origin::created(shoal_protocol::sessions::HostName::Zmx, "other".into());
     placed_in(&tx, "first", other).unwrap();
     assert_eq!(find(&tx, "first").unwrap().unwrap().place, Some(origin));

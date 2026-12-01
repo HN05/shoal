@@ -338,19 +338,64 @@ async fn a_start_whose_client_hangs_up_ends_once_it_placed_its_demo() {
     assert_eq!(state(&fixture, "launch").await, Some(State::Placing));
 }
 
+/// A start of `launch` placing the demo `name` in `workspace` since well
+/// past its limit, which no driver moves on.
+async fn expired(fixture: &Fixture, workspace: &Workspace, launch: &str, name: &str) -> Placement {
+    let placed = Placed {
+        demo: Unplaced {
+            id: launch.into(),
+            name: name.into(),
+            preset: None,
+            open: None,
+            scheme: None,
+            viewer_command: None,
+            environment: Default::default(),
+        },
+        command: vec!["serve".into()],
+        env: Default::default(),
+        tells: None,
+    };
+    let start = Start {
+        launch: launch.into(),
+        workspace: workspace.id.clone(),
+        name: name.into(),
+        state: State::Placing,
+        changed_at: UnixTime::now() - decide::LIMIT - std::time::Duration::from_secs(1),
+        placed: placed.clone(),
+        place: None,
+    };
+    let begun = (fixture.demos.store).write(move |tx| {
+        let follow_ups = records::begin(tx, &start, Effect::Place)?;
+        Ok(!follow_ups.is_empty())
+    });
+    assert!(begun.await.unwrap());
+    placement(&Start {
+        launch: launch.into(),
+        workspace: workspace.id.clone(),
+        name: name.into(),
+        state: State::Placing,
+        changed_at: UnixTime::now(),
+        placed,
+        place: None,
+    })
+}
+
 #[tokio::test]
-async fn a_timeout_leaves_a_start_whose_demo_ran_meanwhile() {
-    let (fixture, workspace) = configured().await;
-    let mut answer = spawn(&fixture, &workspace, None, start("launch"));
-    let placement = placed(&fixture, &mut answer).await;
-    let execution = record(&fixture, &placement).await;
+async fn a_timeout_fails_an_expired_start_only_while_its_demo_has_not_run() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("first").await;
+    // Its demo ran before the timeout committed.
+    let ran = expired(&fixture, &workspace, "ran", "site").await;
+    let execution = record(&fixture, &ran).await;
     run(&fixture, &execution).await;
-    // A timeout the driver decided before the demo ran comes late.
-    (fixture.demos)
-        .time_out("launch", "demo site did not start".into())
-        .await
-        .unwrap();
-    let demo = granted(answer.await.unwrap().unwrap());
-    assert_eq!(demo.execution_id, execution);
-    assert_eq!(state(&fixture, "launch").await, Some(State::Running));
+    let error = "the demo did not start";
+    fixture.demos.time_out("ran", error.into()).await.unwrap();
+    assert_eq!(state(&fixture, "ran").await, Some(State::Placing));
+    // Its demo has not run.
+    expired(&fixture, &workspace, "late", "tui").await;
+    fixture.demos.time_out("late", error.into()).await.unwrap();
+    assert_eq!(
+        state(&fixture, "late").await,
+        Some(State::Failed(error.into()))
+    );
 }

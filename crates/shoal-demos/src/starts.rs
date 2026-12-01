@@ -6,6 +6,7 @@ mod changes;
 mod choice;
 mod decide;
 mod driver;
+mod follow_ups;
 mod provide;
 mod records;
 
@@ -222,8 +223,8 @@ impl Demos {
                 };
                 let now = UnixTime::now();
                 if let Some(earlier) = records::claim(tx, &workspace, &name)? {
-                    let error = State::Failed(Failure::Superseded.message(&name, ""));
-                    records::transition(tx, &earlier.launch, earlier.state.step(), &error, now)?;
+                    let error = Failure::Superseded.message(&name, "");
+                    records::fail(tx, &earlier.launch, earlier.state.step(), error, now)?;
                 }
                 let start = Start {
                     launch,
@@ -234,13 +235,12 @@ impl Demos {
                     placed,
                     place: None,
                 };
-                records::begin(tx, &start)?;
-                Ok(Ok((start, effect)))
+                Ok(Ok(records::begin(tx, &start, effect)?))
             })
             .await?;
         match begun {
-            Ok((start, effect)) => {
-                self.apply(daemon, &start, effect).await;
+            Ok(follow_ups) => {
+                self.follow_up(daemon, follow_ups).await;
                 Ok(Begun::Recorded)
             }
             Err(begun) => Ok(begun),
@@ -319,11 +319,8 @@ impl Demos {
     async fn fail(&self, launch: &str, from: Step, error: String) -> Result<()> {
         let launch = launch.to_owned();
         (self.store)
-            .write(move |tx| {
-                records::transition(tx, &launch, from, &State::Failed(error), UnixTime::now())
-            })
-            .await?;
-        Ok(())
+            .write(move |tx| records::fail(tx, &launch, from, error, UnixTime::now()))
+            .await
     }
 
     async fn find(&self, launch: &str) -> Result<Option<Start>> {

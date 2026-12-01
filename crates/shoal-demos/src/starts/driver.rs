@@ -4,20 +4,11 @@
 //! deadline.
 use anyhow::Result;
 use futures_util::future::{Either, pending};
-use shoal_protocol::demos::Launch;
 
-use super::decide::{self, Effect, Failure, Move};
-use super::records::{self, Start, State, Step};
+use super::decide::{self, Move};
+use super::follow_ups::FollowUps;
+use super::records::{self, Step};
 use crate::{Demos, daemon::Daemon, log, time::UnixTime};
-
-/// What a pass leaves to do once its transaction commits.
-enum FollowUp {
-    /// Start this effect of the start.
-    Apply(Box<Start>, Effect),
-    /// Fail the start, whose demo did not run in time, with what the place
-    /// of its recorded launch shows.
-    TimeOut(Box<Start>, Option<Box<Launch>>),
-}
 
 impl Demos {
     /// Drive the demo starts for as long as the daemon runs.
@@ -53,21 +44,19 @@ impl Demos {
             .write(move |tx| {
                 let now = UnixTime::now();
                 records::forget_ended(tx, now - decide::KEPT)?;
-                let mut follow_ups = Vec::new();
+                let mut follow_ups = FollowUps::default();
                 let mut next: Option<UnixTime> = None;
                 for start in records::claiming(tx)? {
                     let demos = crate::records::list(tx, Some(&start.workspace))?;
                     match decide::advance(&start, &demos, now) {
                         Some(Move::To(state, effect)) => {
                             let from = start.state.step();
-                            if records::transition(tx, &start.launch, from, &state, now)?
-                                && let Some(effect) = effect
-                            {
-                                follow_ups.push(FollowUp::Apply(Box::new(start), effect));
-                            }
+                            let moved =
+                                records::transition(tx, &start.launch, from, &state, effect, now)?;
+                            follow_ups = follow_ups.and(moved);
                         }
                         Some(Move::TimedOut(launch)) => {
-                            follow_ups.push(FollowUp::TimeOut(Box::new(start), launch));
+                            follow_ups = follow_ups.and(FollowUps::time_out(start, launch));
                         }
                         None => {
                             if let Some(at) = decide::deadline(&start) {
@@ -79,21 +68,7 @@ impl Demos {
                 Ok((follow_ups, next))
             })
             .await?;
-        for follow_up in follow_ups {
-            match follow_up {
-                FollowUp::Apply(start, effect) => self.apply(daemon, &start, effect).await,
-                FollowUp::TimeOut(start, launch) => {
-                    let screen = match launch {
-                        Some(launch) => {
-                            (daemon.hosts().demo_screen(&launch).await).unwrap_or_default()
-                        }
-                        None => String::new(),
-                    };
-                    let error = Failure::NotStarted.message(&start.name, &screen);
-                    self.time_out(&start.launch, error).await?;
-                }
-            }
-        }
+        self.follow_up(daemon, follow_ups).await;
         Ok(next)
     }
 
@@ -115,9 +90,7 @@ impl Demos {
                 ) {
                     return Ok(());
                 }
-                let failed = State::Failed(error);
-                records::transition(tx, &launch, Step::Placing, &failed, now)?;
-                Ok(())
+                records::fail(tx, &launch, Step::Placing, error, now)
             })
             .await
     }
