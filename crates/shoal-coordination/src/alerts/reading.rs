@@ -278,7 +278,8 @@ fn recipients(
     for marked in alerts {
         let mut rows = statement.query(rusqlite::params![marked.id, marked.seq])?;
         if let Some(row) = rows.next()? {
-            found.push((*marked, row.get(0)?));
+            let recipient: SpaceId = row.get(0)?;
+            found.push((*marked, recipient.unless_root()));
         }
     }
     Ok(found)

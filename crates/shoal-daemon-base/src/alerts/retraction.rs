@@ -22,8 +22,8 @@ pub fn retract_unread_about(
     recipient: Option<&SpaceId>,
 ) -> Result<bool> {
     let deleted = tx.execute(
-        "DELETE FROM alerts WHERE subject=?1 AND read=0 AND recipient_id IS ?2",
-        params![subject, recipient],
+        "DELETE FROM alerts WHERE subject=?1 AND read=0 AND recipient_id=?2",
+        params![subject, SpaceId::or_root(recipient)],
     )?;
     Ok(deleted > 0)
 }

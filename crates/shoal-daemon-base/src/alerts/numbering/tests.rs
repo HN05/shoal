@@ -108,9 +108,10 @@ async fn only_a_read_alert_recorded_before_gives_its_number_up() {
     let left = store
         .write(|tx| {
             tx.execute_batch(
-                "INSERT INTO alerts(id,created_at,kind,sender,message,read) VALUES
-                    (1,10,'message','user','old',1), (2,10,'message','user','unread',0),
-                    (3,30,'message','user','new',1);",
+                "INSERT INTO alerts(id,created_at,kind,sender,recipient_id,message,read) VALUES
+                    (1,10,'message','user','00000000-0000-0000-0000-000000000000','old',1),
+                    (2,10,'message','user','00000000-0000-0000-0000-000000000000','unread',0),
+                    (3,30,'message','user','00000000-0000-0000-0000-000000000000','new',1);",
             )?;
             for number in [1, 2, 3] {
                 displace(tx, number, UnixTime::from_seconds(20))?;

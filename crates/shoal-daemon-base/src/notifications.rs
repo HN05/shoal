@@ -17,6 +17,9 @@ use crate::log;
 use crate::store::Store;
 use shoal_ids::member_ids::MemberId;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Cleared, Sent};
+
+/// The recipient of an alert to the user: space 0, which stands for them.
+const USER: &str = SpaceId::ROOT;
 use shoal_protocol::{
     alerts::{AlertCursor, MarkedAlert},
     hub::alerts::{AlertCopies, AlertMarks},
@@ -90,11 +93,11 @@ pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
 fn identical_unread(tx: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
     let about = &alert.about;
     let candidates = tx
-        .prepare(
-            "SELECT id FROM alerts WHERE recipient_id IS NULL AND read=0 AND space IS ?1
+        .prepare(&format!(
+            "SELECT id FROM alerts WHERE recipient_id='{USER}' AND read=0 AND space IS ?1
                 AND space_id IS ?2 AND subject IS ?3 AND kind=?4 AND message=?5
-                AND sender=?6 AND relayed_files=?7 ORDER BY id",
-        )?
+                AND sender=?6 AND relayed_files=?7 ORDER BY id"
+        ))?
         .query_map(
             params![
                 about.name,
@@ -117,8 +120,10 @@ fn identical_unread(tx: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
 /// applies. Returns whether there was one.
 pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &str) -> Result<bool> {
     let deleted = tx.execute(
-        "DELETE FROM alerts
-            WHERE recipient_id IS NULL AND read=0 AND space_id=?1 AND kind=?2 AND message=?3",
+        &format!(
+            "DELETE FROM alerts
+                WHERE recipient_id='{USER}' AND read=0 AND space_id=?1 AND kind=?2 AND message=?3"
+        ),
         params![space_id, kind, message],
     )?;
     Ok(deleted > 0)
@@ -128,7 +133,9 @@ pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &st
 /// Returns whether there was one.
 pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> Result<bool> {
     let deleted = tx.execute(
-        "DELETE FROM alerts WHERE recipient_id IS NULL AND read=0 AND kind=?1 AND subject=?2",
+        &format!(
+            "DELETE FROM alerts WHERE recipient_id='{USER}' AND read=0 AND kind=?1 AND subject=?2"
+        ),
         params![kind, subject],
     )?;
     Ok(deleted > 0)
@@ -217,13 +224,18 @@ impl Notifications {
             .write(move |tx| {
                 for marked in &marks.read {
                     tx.execute(
-                        "UPDATE alerts SET read=1 WHERE id=?1 AND seq=?2 AND recipient_id IS NULL",
+                        &format!(
+                            "UPDATE alerts SET read=1
+                                WHERE id=?1 AND seq=?2 AND recipient_id='{USER}'"
+                        ),
                         params![marked.id, marked.seq],
                     )?;
                 }
                 for marked in &marks.deleted {
                     tx.execute(
-                        "DELETE FROM alerts WHERE id=?1 AND seq=?2 AND recipient_id IS NULL",
+                        &format!(
+                            "DELETE FROM alerts WHERE id=?1 AND seq=?2 AND recipient_id='{USER}'"
+                        ),
                         params![marked.id, marked.seq],
                     )?;
                 }
@@ -318,10 +330,11 @@ impl Notifications {
             .store
             .read(move |tx| {
                 let clauses = match unread_only {
-                    true => "WHERE a.recipient_id IS NULL AND a.read=0 ORDER BY a.seq LIMIT ?1",
-                    false => "WHERE a.recipient_id IS NULL ORDER BY a.seq DESC LIMIT ?1",
+                    true => "AND a.read=0 ORDER BY a.seq LIMIT ?1",
+                    false => "ORDER BY a.seq DESC LIMIT ?1",
                 };
-                alerts::select(tx, clauses, [limit])
+                let clauses = format!("WHERE a.recipient_id='{USER}' {clauses}");
+                alerts::select(tx, &clauses, [limit])
             })
             .await?;
         let elsewhere = self.copies().into_iter();
@@ -338,7 +351,10 @@ impl Notifications {
             .read(move |tx| {
                 alerts::select(
                     tx,
-                    "WHERE a.recipient_id IS NULL AND a.read=0 AND a.seq>?1 ORDER BY a.seq LIMIT ?2",
+                    &format!(
+                        "WHERE a.recipient_id='{USER}' AND a.read=0 AND a.seq>?1
+                            ORDER BY a.seq LIMIT ?2"
+                    ),
                     params![here, limit],
                 )
             })
@@ -356,7 +372,7 @@ impl Notifications {
             .store
             .read(|db| {
                 let count: i64 = db.query_row(
-                    "SELECT COUNT(*) FROM alerts WHERE recipient_id IS NULL AND read=0",
+                    &format!("SELECT COUNT(*) FROM alerts WHERE recipient_id='{USER}' AND read=0"),
                     [],
                     |row| row.get(0),
                 )?;
@@ -373,8 +389,10 @@ impl Notifications {
         self.store
             .read(move |db| {
                 let count: i64 = db.query_row(
-                    "SELECT COUNT(*) FROM alerts
-                        WHERE recipient_id IS NULL AND read=0 AND space_id=?1",
+                    &format!(
+                        "SELECT COUNT(*) FROM alerts
+                            WHERE recipient_id='{USER}' AND read=0 AND space_id=?1"
+                    ),
                     [space_id],
                     |row| row.get(0),
                 )?;
@@ -389,7 +407,10 @@ impl Notifications {
             .write(move |tx| {
                 for marked in alerts {
                     tx.execute(
-                        "UPDATE alerts SET read=1 WHERE id=?1 AND seq=?2 AND recipient_id IS NULL",
+                        &format!(
+                            "UPDATE alerts SET read=1
+                                WHERE id=?1 AND seq=?2 AND recipient_id='{USER}'"
+                        ),
                         params![marked.id, marked.seq],
                     )?;
                 }
@@ -403,7 +424,10 @@ impl Notifications {
     pub async fn clear(&self) -> Result<Cleared> {
         self.store
             .write(|db| {
-                let cleared = db.execute("DELETE FROM alerts WHERE recipient_id IS NULL", [])?;
+                let cleared = db.execute(
+                    &format!("DELETE FROM alerts WHERE recipient_id='{USER}'"),
+                    [],
+                )?;
                 Ok(Cleared {
                     cleared: u64::try_from(cleared)?,
                 })
@@ -415,7 +439,11 @@ impl Notifications {
 /// Every alert to the user this machine keeps, in the order it recorded
 /// them.
 pub fn kept(db: &rusqlite::Connection) -> Result<Vec<Alert>> {
-    alerts::select(db, "WHERE a.recipient_id IS NULL ORDER BY a.seq", [])
+    alerts::select(
+        db,
+        &format!("WHERE a.recipient_id='{USER}' ORDER BY a.seq"),
+        [],
+    )
 }
 
 /// `here` and `elsewhere` in the order they were recorded.

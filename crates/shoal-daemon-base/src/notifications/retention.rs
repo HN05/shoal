@@ -6,7 +6,7 @@ use shoal_store::Write;
 use anyhow::Result;
 use rusqlite::{Connection, params};
 
-use super::Notifications;
+use super::{Notifications, USER};
 use crate::{retention::Retention, time::UnixTime};
 
 /// The registered repository of the space a notification is about, which
@@ -37,7 +37,7 @@ impl Notifications {
 fn repositories(db: &Connection) -> Result<Vec<Option<RepositoryId>>> {
     Ok(db
         .prepare(&format!(
-            "SELECT DISTINCT {REPOSITORY} FROM alerts WHERE recipient_id IS NULL"
+            "SELECT DISTINCT {REPOSITORY} FROM alerts WHERE recipient_id='{USER}'"
         ))?
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
@@ -51,7 +51,7 @@ fn forget_before(tx: &Write<'_>, kept_from: &[(Option<RepositoryId>, UnixTime)])
         tx.execute(
             &format!(
                 "DELETE FROM alerts
-                    WHERE recipient_id IS NULL AND created_at<?2 AND {REPOSITORY} IS ?1"
+                    WHERE recipient_id='{USER}' AND created_at<?2 AND {REPOSITORY} IS ?1"
             ),
             params![repository, time],
         )?;

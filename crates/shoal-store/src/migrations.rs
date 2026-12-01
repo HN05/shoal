@@ -39,7 +39,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 382;
+pub const SCHEMA_VERSION: i64 = 383;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -457,12 +457,17 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         Some(Step::After(request_branches::fill)),
     ),
     (382, include_str!("migrations/0382_root_space.sql"), None),
+    (
+        383,
+        include_str!("migrations/0383_alert_recipients.sql"),
+        None,
+    ),
 ];
 
 /// The migrations that rebuild a table others reference, which run on their
 /// own with foreign keys off, so dropping the old table deletes nothing that
 /// references it.
-const REBUILDS: &[i64] = &[341, 344, 352, 353, 372];
+const REBUILDS: &[i64] = &[341, 344, 352, 353, 372, 383];
 
 /// The schema the migrations up to [`SCHEMA_VERSION`] make. A new database
 /// takes it in one step: SQLite checks the whole schema on every

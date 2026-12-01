@@ -53,8 +53,8 @@ async fn record(notifications: &Notifications, space: Option<&str>, message: &st
         .store
         .write(move |db| {
             db.execute(
-                "INSERT INTO alerts(created_at,kind,sender,space_id,message)
-                    VALUES (unixepoch()-?1,'workspace_removed','shoal',?2,?3)",
+                "INSERT INTO alerts(created_at,kind,sender,recipient_id,space_id,message)
+                    VALUES (unixepoch()-?1,'workspace_removed','shoal','00000000-0000-0000-0000-000000000000',?2,?3)",
                 params![days * DAY, space, message],
             )?;
             Ok(())

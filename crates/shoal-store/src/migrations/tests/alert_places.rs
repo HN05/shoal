@@ -10,7 +10,7 @@ fn an_alert_keeps_its_place_and_a_new_one_takes_the_next() -> Result<()> {
             (3,0,'message','user','a'), (7,0,'message','user','b');
         DELETE FROM alerts WHERE id=7;",
     )?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, 346)?;
     db.execute(
         "INSERT INTO alerts(id,created_at,kind,sender,message) VALUES (2,0,'message','user','c')",
         [],

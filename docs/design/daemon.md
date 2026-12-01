@@ -209,6 +209,10 @@ records where it runs in its `spaces` row: the workspace whose worktree it
 runs in, or the `root_dir` it started in. The writer of `spaces` refuses a
 worktree for a space without a repository.
 
+A column that names a party, such as an alert's recipient, records the user
+as [space 0](spaces.md#space-0)'s ID, never as `NULL`, so a query compares it
+like any other space.
+
 ### Transactions
 
 Every store operation runs in a transaction, so its writes commit or roll back

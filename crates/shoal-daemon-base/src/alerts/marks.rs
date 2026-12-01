@@ -34,9 +34,9 @@ pub fn mark_in_chat(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
 /// the space `sender`.
 pub fn mark_read_in_chat(tx: &Write<'_>, sender: &SpaceId) -> Result<()> {
     tx.execute(
-        "UPDATE alerts SET read=1 WHERE recipient_id IS NULL AND read=0 AND in_chat
+        "UPDATE alerts SET read=1 WHERE recipient_id=?2 AND read=0 AND in_chat
             AND sender='space' AND space_id=?1",
-        [sender],
+        [sender, &SpaceId::root()],
     )?;
     Ok(())
 }

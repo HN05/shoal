@@ -1189,24 +1189,6 @@ CREATE TABLE "space_sleep" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "alerts" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    sender TEXT NOT NULL CHECK(sender IN ('user','space','shoal')),
-    recipient_id TEXT,
-    space TEXT,
-    space_id TEXT,
-    subject TEXT,
-    message TEXT NOT NULL,
-    wakes INTEGER NOT NULL DEFAULT 1 CHECK(wakes IN (0,1)),
-    for_user INTEGER NOT NULL DEFAULT 0 CHECK(for_user IN (0,1)),
-    read INTEGER NOT NULL DEFAULT 0 CHECK(read IN (0,1)), in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)), relayed_files TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(relayed_files)), seq INTEGER,
-    CHECK(sender <> 'space' OR space_id IS NOT NULL),
-    FOREIGN KEY(recipient_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_pr_titles" (
     space_id TEXT NOT NULL,
     url TEXT NOT NULL,
@@ -1405,6 +1387,27 @@ CREATE TABLE "agent_queue_blockers" (
     PRIMARY KEY(entry_id, kind, target)
 );
 
+CREATE TABLE "alerts" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    sender TEXT NOT NULL CHECK(sender IN ('user','space','shoal')),
+    recipient_id TEXT NOT NULL,
+    space TEXT,
+    space_id TEXT,
+    subject TEXT,
+    message TEXT NOT NULL,
+    wakes INTEGER NOT NULL DEFAULT 1 CHECK(wakes IN (0,1)),
+    for_user INTEGER NOT NULL DEFAULT 0 CHECK(for_user IN (0,1)),
+    read INTEGER NOT NULL DEFAULT 0 CHECK(read IN (0,1)),
+    in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)),
+    relayed_files TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(relayed_files)),
+    seq INTEGER,
+    CHECK(sender <> 'space' OR space_id IS NOT NULL),
+    FOREIGN KEY(recipient_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1528,10 +1531,6 @@ CREATE INDEX space_parents_parent ON space_parents(parent_id);
 
 CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 
-CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
-
-CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
-
 CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
 CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
@@ -1550,6 +1549,10 @@ CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
 CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
 
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
+
+CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
+
+CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -1571,9 +1574,9 @@ INSERT INTO "sqlite_sequence" VALUES ('thread_posts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('space_events', 0);
 
-INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
-
 INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
 
@@ -1822,11 +1825,6 @@ WHEN NEW.error IS NULL BEGIN
     SELECT journal_append('completed', NEW.space_id, json_object('cause', NEW.cause));
 END;
 
-CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
-    UPDATE alert_sequence SET last=last+1;
-    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
-END;
-
 CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
     DELETE FROM space_turn_retries WHERE execution_id=OLD.id
         AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
@@ -1847,4 +1845,9 @@ END;
 CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents
 WHEN OLD.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
     SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
+END;
+
+CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
+    UPDATE alert_sequence SET last=last+1;
+    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
 END;

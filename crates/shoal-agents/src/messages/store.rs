@@ -108,10 +108,13 @@ pub fn ensure_holders_fit(db: &Connection, paths: &[PathBuf]) -> Result<()> {
         .prepare(
             "SELECT DISTINCT a.recipient_id FROM alerts a
                 JOIN alert_attachments t ON t.alert_id=a.id
-                WHERE a.recipient_id IS NOT NULL AND a.read=0
+                WHERE a.recipient_id<>?2 AND a.read=0
                     AND t.path IN (SELECT value FROM json_each(?1))",
         )?
-        .query_map([serde_json::to_string(paths)?], |row| row.get(0))?
+        .query_map(
+            params![serde_json::to_string(paths)?, SpaceId::ROOT],
+            |row| row.get(0),
+        )?
         .collect::<rusqlite::Result<Vec<SpaceId>>>()?;
     holders
         .iter()
@@ -189,8 +192,8 @@ pub fn user_alert_unread(db: &Connection, space_id: &SpaceId) -> Result<bool> {
 pub fn every_unread(db: &Connection) -> Result<Vec<Alert>> {
     alerts::select(
         db,
-        "WHERE a.recipient_id IS NOT NULL AND a.read=0 ORDER BY a.seq",
-        [],
+        "WHERE a.recipient_id<>?1 AND a.read=0 ORDER BY a.seq",
+        [SpaceId::ROOT],
     )
 }
 

@@ -141,7 +141,7 @@ pub fn select(db: &Connection, clauses: &str, params: impl Params) -> Result<Vec
 /// machine keeps, which [`with_kept_files`] completes.
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Alert> {
     let recipient = match (
-        row.get("recipient_id")?,
+        row.get::<_, SpaceId>("recipient_id")?.unless_root(),
         row.get("recipient_number")?,
         row.get("recipient_name")?,
     ) {
@@ -220,10 +220,10 @@ pub fn attaching_same<T>(
     Ok(None)
 }
 
-/// Record `alert` for the space `recipient`, or for the user without one,
-/// in the caller's transaction, under the next number of the hub's
-/// sequence while this machine takes part in one, and prune the oldest
-/// read alerts beyond those kept. Returns its ID.
+/// Record `alert` for the space `recipient`, or for the user, space 0,
+/// without one, in the caller's transaction, under the next number of the
+/// hub's sequence while this machine takes part in one, and prune the
+/// oldest read alerts beyond those kept. Returns its ID.
 pub fn insert(
     tx: &Write<'_>,
     recipient: Option<&SpaceId>,
@@ -256,7 +256,7 @@ fn insert_row(
             crate::time::UnixTime::now(),
             alert.kind,
             alert.sender,
-            recipient,
+            SpaceId::or_root(recipient),
             alert.about.name,
             alert.about.id,
             alert.about.subject,
