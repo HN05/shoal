@@ -85,6 +85,7 @@ pub trait Daemon: Send + Sync {
     fn reviews(&self) -> &dyn Reviews;
     fn memory(&self) -> &dyn Memory;
     fn handovers(&self) -> &dyn Handovers;
+    fn elsewhere(&self) -> &dyn Elsewhere;
     fn ranking(&self) -> &dyn Ranking;
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations>;
 }
@@ -744,6 +745,15 @@ pub trait Handovers: Send + Sync {
     /// cancelled or its user came back. The hub retires the spaces it handed
     /// over that other machines took.
     fn stay(&self) -> BoxFuture<'_, ()>;
+}
+
+/// The spaces of the other machines joined to the hub.
+#[interface]
+pub trait Elsewhere: Send + Sync {
+    /// Whether a space below the space `id` on another machine runs an
+    /// execution or waits to start or restore an agent there, whose reports
+    /// reach `id` through the hub.
+    fn works_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 }
 
 /// The snapshot the agent queue ranks.

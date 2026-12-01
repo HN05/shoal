@@ -1,0 +1,12 @@
+//! The other machines' spaces, as the hub lists them.
+use futures_util::future::BoxFuture;
+use shoal_agents::daemon::Elsewhere;
+use shoal_ids::space_ids::SpaceId;
+
+use crate::daemon::Manager;
+
+impl Elsewhere for Manager {
+    fn works_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(self.hub.works_below_elsewhere(self, id))
+    }
+}

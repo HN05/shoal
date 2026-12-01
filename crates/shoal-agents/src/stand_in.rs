@@ -10,6 +10,7 @@ mod completions;
 mod conversions;
 mod demo_records;
 mod demos;
+mod elsewhere;
 mod fixture;
 mod handovers;
 mod hooks;
@@ -117,6 +118,8 @@ pub(crate) struct State {
     pub(crate) asleep_leases: std::sync::atomic::AtomicUsize,
     /// The spaces that watch an open PR.
     pub(crate) open_prs: Mutex<HashSet<SpaceId>>,
+    /// The spaces with a space below them on another machine that works.
+    pub(crate) working_elsewhere: Mutex<HashSet<SpaceId>>,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
     /// The spaces with a request that waits for a decision.
@@ -227,6 +230,7 @@ pub(crate) struct Supplied {
     reviews: Box<dyn Reviews>,
     memory: Box<dyn Memory>,
     handovers: Box<dyn Handovers>,
+    elsewhere: Box<dyn Elsewhere>,
     ranking: Box<dyn Ranking>,
     preparations: Arc<dyn Preparations>,
 }
@@ -263,6 +267,7 @@ impl Supplied {
             reviews: Box::new(Absent),
             memory: Box::new(recorded.clone()),
             handovers: Box::new(recorded.clone()),
+            elsewhere: Box::new(recorded.clone()),
             ranking: Box::new(recorded.clone()),
             preparations: Arc::new(Absent),
         }
@@ -376,6 +381,10 @@ impl Daemon for Supplied {
 
     fn handovers(&self) -> &dyn Handovers {
         &*self.handovers
+    }
+
+    fn elsewhere(&self) -> &dyn Elsewhere {
+        &*self.elsewhere
     }
 
     fn ranking(&self) -> &dyn Ranking {

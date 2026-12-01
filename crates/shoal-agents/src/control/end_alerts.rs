@@ -107,7 +107,7 @@ impl Agents {
             });
         let waits = !done
             && waits_matter
-            && (self.space_waits(id).await).unwrap_or_else(|error| {
+            && (self.space_waits(daemon, id).await).unwrap_or_else(|error| {
                 log!("what {id} waits on unavailable to its agent's end alert: {error:#}");
                 false
             });

@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use shoal_agents::daemon::{
-    Alerts, Approvals, Chats, Checkpoints, Completions, Conversions, Daemon, Demos, Handovers,
-    Hooks, JobAdmission, JobStops, Jobs, Leases, Lifecycles, Links, Memory, Merges, Openings,
-    Permissions, Preparations, Processes, Ranking, Repositories, Reviews, Scope, Settings, Spaces,
-    Turns, Viewers,
+    Alerts, Approvals, Chats, Checkpoints, Completions, Conversions, Daemon, Demos, Elsewhere,
+    Handovers, Hooks, JobAdmission, JobStops, Jobs, Leases, Lifecycles, Links, Memory, Merges,
+    Openings, Permissions, Preparations, Processes, Ranking, Repositories, Reviews, Scope,
+    Settings, Spaces, Turns, Viewers,
 };
 
 use crate::daemon::Manager;
@@ -21,6 +21,7 @@ mod completions;
 mod conversions;
 mod demo_records;
 mod demos;
+mod elsewhere;
 mod handovers;
 mod hooks;
 mod job_admission;
@@ -162,6 +163,10 @@ impl Daemon for Manager {
     }
 
     fn handovers(&self) -> &dyn Handovers {
+        self
+    }
+
+    fn elsewhere(&self) -> &dyn Elsewhere {
         self
     }
 

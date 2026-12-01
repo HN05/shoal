@@ -12,7 +12,11 @@ async fn space() -> (Fixture, SpaceId) {
 }
 
 async fn waits(fixture: &Fixture, id: &SpaceId) -> bool {
-    fixture.agents.space_waits(id).await.unwrap()
+    fixture
+        .agents
+        .space_waits(&*fixture.daemon, id)
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
@@ -99,5 +103,12 @@ async fn a_space_waits_for_a_space_below_whose_untracked_agent_reports() {
         })
         .await
         .unwrap();
+    assert!(waits(&fixture, &id).await);
+}
+
+#[tokio::test]
+async fn a_space_waits_for_a_space_below_it_working_on_another_machine() {
+    let (fixture, id) = space().await;
+    (fixture.recorded.working_elsewhere.lock().unwrap()).insert(id.clone());
     assert!(waits(&fixture, &id).await);
 }

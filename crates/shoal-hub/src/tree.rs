@@ -4,7 +4,7 @@ use shoal_daemon_base::callers::Caller;
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result, bail, ensure};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     config::permissions::Permissions,
     hub::{
@@ -77,6 +77,21 @@ impl Hub {
             Ok(None) => false,
             Err(error) => {
                 log!("hub: could not ask which machine has space {id}: {error:#}");
+                false
+            }
+        }
+    }
+
+    /// Whether a space below the space `root` on another machine runs an
+    /// execution or waits to start or restore an agent there, whose reports
+    /// reach `root` through the hub. While the hub cannot be asked, the tree
+    /// this machine last learned decides.
+    pub async fn works_below_elsewhere(&self, daemon: &dyn Daemon, root: &SpaceId) -> bool {
+        match self.directory_or_known(daemon).await {
+            Ok(Some((machine, directory))) => works_below(&directory, &machine, root),
+            Ok(None) => false,
+            Err(error) => {
+                log!("hub: could not read the work below {root} elsewhere: {error:#}");
                 false
             }
         }
@@ -424,6 +439,14 @@ pub(super) type Reported = (Option<Permissions>, Vec<ChainedMode>);
 /// as `directory` lists the tree: `id` is below `root`, or is it.
 pub(super) fn reaches_in(directory: &Directory, root: &SpaceId, id: &SpaceId) -> bool {
     chain_from(directory, id.clone()).contains(root)
+}
+
+/// Whether `directory` lists a space below `root` on a machine other than
+/// `here` that runs an execution or waits to start or restore an agent.
+fn works_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool {
+    (directory.spaces.iter())
+        .filter(|listed| &listed.machine != here && listed.space.stoppable)
+        .any(|listed| chain_from(directory, listed.space.id.clone())[1..].contains(root))
 }
 
 /// `first` and the spaces above it in `directory`, nearest first.
