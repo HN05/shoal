@@ -1,7 +1,8 @@
 use shoal_protocol::launches::PooledRole;
 
 use super::*;
-use crate::queue::{Readiness, placements::PooledStart};
+use shoal_store::transitions::Transition;
+use crate::queue::{Readiness, placements::PooledStart, store::QueueLifecycle};
 
 /// Queue the agent of the new `workspace` as a pooled start in `role`.
 async fn pooled(fixture: &Fixture, workspace: &Workspace, role: PooledRole) -> QueueEntry {
@@ -127,8 +128,9 @@ async fn a_held_claim_waits_for_a_claim_again_but_one_admitted_stays_admitted() 
     let id = entry.id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            let starting = "UPDATE agent_queue SET state=?2 WHERE id=?1";
-            db.execute(starting, params![id, QueueState::Starting])?;
+            let queued = [QueueState::Queued];
+            let moved = QueueLifecycle::transition(db, &id, &queued, QueueState::Starting)?;
+            assert_eq!(moved, Transition::Moved);
             Ok(())
         })
         .await
