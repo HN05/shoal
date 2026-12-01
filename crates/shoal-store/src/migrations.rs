@@ -29,9 +29,9 @@ mod place_origins;
 mod post_alerts;
 mod post_files;
 mod post_surfaces;
-mod pull_branches;
 mod queued_plans;
 mod removed_space_columns;
+mod request_branches;
 mod review_targets;
 mod run_usage_families;
 mod simulator_columns;
@@ -454,7 +454,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     (
         381,
         include_str!("migrations/0381_branch_change_kinds.sql"),
-        Some(Step::After(pull_branches::fill)),
+        Some(Step::After(request_branches::fill)),
     ),
 ];
 
