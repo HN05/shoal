@@ -1,6 +1,6 @@
 //! The one way every start settles its launch before sending it. Only the
-//! daemon decides the kind of space; this process reads what a mode says only
-//! to choose which pickers the launch leaves open.
+//! daemon decides the kind of space. The daemon should read the modes this
+//! settling reads: `scripts/cli_decisions.toml` lists this file until it does.
 use crate::cli::commands::{resume::Resumes, start::Starts};
 use crate::cli::context::CommandContext;
 use anyhow::Result;

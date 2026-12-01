@@ -1,5 +1,6 @@
-//! What settling a start reads of Shoal's state, for [`crate::launches`] to
-//! decide over.
+//! What settling a start reads of Shoal's config and state, for
+//! [`crate::launches`] to decide over. The daemon should read them:
+//! `scripts/cli_decisions.toml` lists this file until it does.
 use anyhow::Result;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::model::Located;
