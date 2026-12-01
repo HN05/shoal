@@ -12,7 +12,10 @@ use tokio::{
     time::Instant,
 };
 
-use super::{Server, connections, file_access::FileAccess, log, read_request, serve_request};
+use super::{
+    Server, connections, file_access::FileAccess, log, protocol_mismatch::Frame, read_request,
+    serve_request,
+};
 use crate::protocol::{
     self, Body, DaemonMethod, ErrorCode, Method, Operation, PRIVACY_PROMPT, Response, timing,
 };
@@ -125,7 +128,10 @@ async fn connection(
     server: watch::Receiver<Option<Server>>,
 ) {
     let request = match read_request(&mut stream).await {
-        Ok(Some(request)) => request,
+        Ok(Some(Frame::Request(request))) => *request,
+        Ok(Some(Frame::OtherProtocol { id, protocol })) => {
+            return refuse_once_ready(stream, server, id, protocol).await;
+        }
         Ok(None) | Err(_) => return,
     };
     if request.method.retries_when_closed() {
@@ -149,6 +155,27 @@ async fn connection(
     };
     let operation = server.manager.gates.owned_operation().await;
     if let Err(error) = serve_request(stream, server, request, operation).await {
+        log!("client connection: {error:#}");
+    }
+}
+
+/// Refuse the request `id` of another `protocol` once startup has finished,
+/// so a newer Shoal's request tells the user as it would after startup.
+async fn refuse_once_ready(
+    mut stream: UnixStream,
+    server: watch::Receiver<Option<Server>>,
+    id: u64,
+    protocol: u32,
+) {
+    // A startup that failed sends no server.
+    let Some(server) = ready(server).await else {
+        return;
+    };
+    let mismatches = &server.mismatches;
+    if let Err(error) = mismatches
+        .refuse(&server.manager, &mut stream, id, protocol)
+        .await
+    {
         log!("client connection: {error:#}");
     }
 }

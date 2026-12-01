@@ -89,7 +89,7 @@ pub use queue::{QueueMethod, RetryStart};
 pub use recovery::{RecoveryMethod, SavedPiece};
 pub use removal::{QueuedLaunches, RemovalMethod, UntrackedProcesses};
 pub use repositories::RepositoryMethod;
-pub use request::{Lifetime, Method, Operation, Reattachment, Request, name_of};
+pub use request::{Envelope, Lifetime, Method, Operation, Reattachment, Request, name_of};
 pub use resources::ResourceMethod;
 pub use response::{Body, ErrorCode, RemoteError, Response};
 pub use reviews::{ReviewMethod, ReviewPiece};

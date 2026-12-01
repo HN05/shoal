@@ -2,6 +2,7 @@
 use crate::fsutil::FileIdentity;
 use std::{
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -15,42 +16,56 @@ use crate::protocol::Work;
 /// release wait as long for it.
 const PATIENCE: Duration = Duration::from_secs(10 * 60);
 
-pub(super) struct Update {
+/// The executable a managed daemon was started from, whose replacement
+/// restarts it.
+pub(super) struct Executable {
     pub(super) path: PathBuf,
     original: FileIdentity,
+}
+
+impl Executable {
+    /// The daemon calls this before any startup work, while the path still
+    /// names the running binary, so a replacement during startup is already
+    /// pending.
+    fn started() -> Option<Self> {
+        let path = crate::service::executable(None).ok()?;
+        let original = FileIdentity::of(&path).ok()?;
+        Some(Self { path, original })
+    }
+
+    /// Whether an update replaced it, so the daemon restarts onto the update
+    /// once its work allows.
+    pub(super) fn replaced(&self) -> bool {
+        crate::fsutil::executables::is_executable(&self.path).unwrap_or(false)
+            && self.original.replaced_at(&self.path)
+    }
+}
+
+pub(super) struct Update {
+    pub(super) executable: Arc<Executable>,
     /// When this daemon first found its executable replaced.
     found: Option<Instant>,
     reported: bool,
 }
 
 impl Update {
-    /// Record the executable this daemon was started from. The daemon calls
-    /// this before any startup work, while the path still names the running
-    /// binary, so a replacement during startup is already pending.
+    /// Record the executable this daemon was started from.
     pub(super) fn new(managed: bool) -> Option<Self> {
         if !managed {
             return None;
         }
-        let path = crate::service::executable(None).ok()?;
-        let original = FileIdentity::of(&path).ok()?;
         Some(Self {
-            path,
-            original,
+            executable: Arc::new(Executable::started()?),
             found: None,
             reported: false,
         })
-    }
-
-    fn pending(&self) -> bool {
-        crate::fsutil::executables::is_executable(&self.path).unwrap_or(false)
-            && self.original.replaced_at(&self.path)
     }
 
     /// Operations held off for a restart onto the replaced executable, once
     /// nothing the restart would cut off runs. While work holds it back
     /// past [`PATIENCE`], the user hears once what that work is.
     pub(super) async fn quiesce(&mut self, manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
-        if !self.pending() {
+        if !self.executable.replaced() {
             return None;
         }
         if let Some(quiescence) = exit_wait::quiesce(manager) {

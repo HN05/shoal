@@ -1,0 +1,95 @@
+use super::*;
+use serde_json::json;
+
+const NEWER: u32 = protocol::VERSION + 1;
+const OLDER: u32 = protocol::VERSION - 1;
+
+#[test]
+fn a_newer_request_waits_only_for_a_restart_onto_a_replaced_executable() {
+    assert_eq!(refusal(NEWER, true, true), Refusal::Restarting);
+    assert_eq!(
+        refusal(NEWER, true, false),
+        Refusal::Stranded(Stranded::Service)
+    );
+    assert_eq!(
+        refusal(NEWER, false, false),
+        Refusal::Stranded(Stranded::Foreground)
+    );
+}
+
+#[test]
+fn an_older_request_is_refused_whatever_the_daemon_restarts_onto() {
+    assert_eq!(refusal(OLDER, true, true), Refusal::Older);
+    assert_eq!(refusal(OLDER, false, false), Refusal::Older);
+}
+
+#[test]
+fn only_a_restart_onto_the_update_answers_as_updating() {
+    let code = |refusal: Refusal| match refusal.body(NEWER) {
+        Body::Error { code, .. } => code,
+        body => panic!("not an error: {body:?}"),
+    };
+    assert_eq!(code(Refusal::Restarting), ErrorCode::Updating);
+    assert_eq!(code(Refusal::Older), ErrorCode::ProtocolMismatch);
+    assert_eq!(
+        code(Refusal::Stranded(Stranded::Service)),
+        ErrorCode::ProtocolMismatch
+    );
+}
+
+#[test]
+fn a_stranded_daemon_names_what_brings_it_to_the_update() {
+    let service = Stranded::Service.message(NEWER);
+    assert!(service.contains("run `shoal daemon install`"), "{service}");
+    assert!(
+        service.contains(&format!("of protocol {NEWER}")),
+        "{service}"
+    );
+    let foreground = Stranded::Foreground.message(NEWER);
+    assert!(
+        foreground.contains("restart it with the installed Shoal"),
+        "{foreground}"
+    );
+}
+
+#[test]
+fn a_newer_request_of_an_unknown_method_is_refused_as_of_its_protocol() {
+    let frame = json!({"protocol": NEWER, "id": 7, "method": {"type": "future_method"}});
+    match read(&frame) {
+        Ok(Frame::OtherProtocol { id, protocol }) => assert_eq!((id, protocol), (7, NEWER)),
+        frame => panic!("not refused as of its protocol: {frame:?}"),
+    }
+}
+
+#[test]
+fn a_request_of_this_protocol_that_does_not_decode_is_invalid() {
+    let frame =
+        json!({"protocol": protocol::VERSION, "id": 7, "method": {"type": "future_method"}});
+    assert!(read(&frame).is_err());
+    assert!(read(&json!({"id": 7})).is_err());
+}
+
+#[test]
+fn a_request_every_release_reads_decodes_whatever_its_protocol() {
+    let exit = crate::protocol::ExitRequest {
+        exit: crate::protocol::Exit::Restart,
+        when: crate::protocol::ExitWhen::Now,
+    };
+    let mut request = Request::new(exit);
+    request.protocol = NEWER;
+    let frame = serde_json::to_value(&request).unwrap();
+    assert!(matches!(read(&frame), Ok(Frame::Request(_))), "{frame}");
+}
+
+#[test]
+fn the_user_hears_once_and_only_of_a_daemon_no_restart_updates() {
+    let mismatches = Mismatches::new(None, true);
+    assert_eq!(mismatches.alert(&Refusal::Older, OLDER), None);
+    assert_eq!(mismatches.alert(&Refusal::Restarting, NEWER), None);
+    let stranded = Refusal::Stranded(Stranded::Service);
+    assert_eq!(
+        mismatches.alert(&stranded, NEWER),
+        Some(Stranded::Service.message(NEWER))
+    );
+    assert_eq!(mismatches.alert(&stranded, NEWER), None);
+}

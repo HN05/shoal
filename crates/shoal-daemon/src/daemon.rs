@@ -53,6 +53,7 @@ mod lease_service;
 pub mod links;
 pub mod manager;
 mod pause;
+mod protocol_mismatch;
 mod relayed;
 mod releases;
 mod repositories;
@@ -161,6 +162,7 @@ struct Server {
     started: Instant,
     /// Running under the OS service manager, which owns shutdown.
     managed: bool,
+    mismatches: Arc<protocol_mismatch::Mismatches>,
     /// Ends the daemon, with what becomes of running work and the client
     /// that asked.
     exit: mpsc::Sender<requests::daemon::RequestedExit>,
@@ -203,6 +205,10 @@ pub async fn run(
         manager: manager.clone(),
         started: Instant::now(),
         managed,
+        mismatches: Arc::new(protocol_mismatch::Mismatches::new(
+            update.as_ref().map(|update| update.executable.clone()),
+            managed,
+        )),
         exit,
         capacity: Arc::new(connections::Capacity::for_descriptors(descriptors)),
     };
@@ -398,7 +404,10 @@ pub async fn run(
     manager.store.shutdown().await;
     if quiescence.is_some() {
         log!("daemon executable was updated; restarting");
-        return ownership.hand_off(&update.expect("update monitor enabled").path, &listener);
+        return ownership.hand_off(
+            &update.expect("update monitor enabled").executable.path,
+            &listener,
+        );
     }
     result.map(|_| ())
 }
@@ -611,7 +620,15 @@ async fn serve(
     operation_guard: OperationGuard,
 ) -> Result<()> {
     match read_request(&mut stream).await? {
-        Some(request) => serve_request(stream, server, request, operation_guard).await,
+        Some(protocol_mismatch::Frame::Request(request)) => {
+            serve_request(stream, server, *request, operation_guard).await
+        }
+        Some(protocol_mismatch::Frame::OtherProtocol { id, protocol }) => {
+            let mismatches = &server.mismatches;
+            mismatches
+                .refuse(&server.manager, &mut stream, id, protocol)
+                .await
+        }
         None => Ok(()),
     }
 }
@@ -702,7 +719,8 @@ async fn answer_request(
         Method::Operation(operation) => operation,
     };
     let scope = request.scope.as_ref();
-    if !speaks_protocol(&mut stream, request.id, request.protocol).await? {
+    let mismatches = &server.mismatches;
+    if !(mismatches.speaks(&server.manager, &mut stream, request.id, request.protocol)).await? {
         return Ok(());
     }
     let routing = elsewhere::Routing::of(&server, &operation, scope)?;
@@ -781,16 +799,16 @@ async fn unless_abandoned<T>(
 }
 
 /// The client's request, or `None` once an unreadable one was refused.
-async fn read_request(stream: &mut UnixStream) -> Result<Option<Request>> {
-    let request = timeout(timing::REQUEST_READ_TIMEOUT, protocol::read(stream)).await?;
-    match request {
-        Ok(request) => Ok(Some(request)),
-        Err(error) => {
-            let response = Response::new(0, Body::error(ErrorCode::InvalidRequest, error));
-            protocol::write(stream, &response).await?;
-            Ok(None)
-        }
-    }
+async fn read_request(stream: &mut UnixStream) -> Result<Option<protocol_mismatch::Frame>> {
+    let frame = timeout(timing::REQUEST_READ_TIMEOUT, protocol::read(stream)).await?;
+    let error = match frame.map(|frame| protocol_mismatch::read(&frame)) {
+        Ok(Ok(frame)) => return Ok(Some(frame)),
+        Ok(Err(error)) => anyhow::Error::new(error),
+        Err(error) => error,
+    };
+    let response = Response::new(0, Body::error(ErrorCode::InvalidRequest, error));
+    protocol::write(stream, &response).await?;
+    Ok(None)
 }
 
 /// A profile span over the request `name`, except one that keeps its
@@ -819,23 +837,6 @@ async fn admit(
             Ok(None)
         }
     }
-}
-
-/// Whether this daemon speaks the request's `protocol`; when not, it
-/// refused the request `request_id` on `stream`.
-async fn speaks_protocol(stream: &mut UnixStream, request_id: u64, protocol: u32) -> Result<bool> {
-    if protocol == protocol::VERSION {
-        return Ok(true);
-    }
-    let body = Body::error(
-        ErrorCode::ProtocolMismatch,
-        format!(
-            "the daemon speaks protocol {}, the request {protocol}; restart the daemon with the installed version",
-            protocol::VERSION
-        ),
-    );
-    protocol::write(stream, &Response::new(request_id, body)).await?;
-    Ok(false)
 }
 
 #[cfg(test)]

@@ -33,6 +33,15 @@ impl Request {
     }
 }
 
+/// What every release's request carries, which a daemon reads from a
+/// request whose method it cannot decode, to refuse one of another protocol
+/// as such.
+#[derive(Debug, Deserialize)]
+pub struct Envelope {
+    pub protocol: u32,
+    pub id: u64,
+}
+
 /// Every request; each decodes from its own spelling.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]

@@ -62,6 +62,9 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         manager: manager.clone(),
         started: Instant::now(),
         managed: false,
+        mismatches: Arc::new(crate::daemon::protocol_mismatch::Mismatches::new(
+            None, false,
+        )),
         exit: tokio::sync::mpsc::channel(1).0,
         capacity: capacity.clone(),
     };
@@ -197,6 +200,9 @@ async fn connections_are_accepted_and_answered_while_requests_hold_every_slot() 
         manager: manager.clone(),
         started: Instant::now(),
         managed: false,
+        mismatches: Arc::new(crate::daemon::protocol_mismatch::Mismatches::new(
+            None, false,
+        )),
         exit: tokio::sync::mpsc::channel(1).0,
         capacity: Arc::new(Capacity::new(1, 1)),
     };

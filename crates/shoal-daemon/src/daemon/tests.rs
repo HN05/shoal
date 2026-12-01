@@ -206,6 +206,9 @@ pub(super) fn server(manager: Arc<Manager>) -> Server {
         manager,
         started: Instant::now(),
         managed: false,
+        mismatches: Arc::new(crate::daemon::protocol_mismatch::Mismatches::new(
+            None, false,
+        )),
         exit: tokio::sync::mpsc::channel(1).0,
         capacity: Arc::new(connections::Capacity::new(1, 1)),
     }

@@ -292,7 +292,12 @@ fn protocol_rejects_bad_clients_and_remains_available() {
     let response = daemon.request(&json!({"protocol": 999, "id": 7, "method": "status"}));
     assert_eq!(response["id"], 7);
     assert_eq!(response["data"]["code"], "protocol_mismatch");
+    let own = response["protocol"].clone();
+    // A method another release may know is refused as of its protocol.
     let response = daemon.request(&json!({"protocol": 1, "id": 8, "method": "unknown"}));
+    assert_eq!(response["id"], 8);
+    assert_eq!(response["data"]["code"], "protocol_mismatch");
+    let response = daemon.request(&json!({"protocol": own, "id": 9, "method": "unknown"}));
     assert_eq!(response["data"]["code"], "invalid_request");
     let mut stalled = daemon.socket();
     stalled.write_all(b"{\"protocol\":").unwrap();

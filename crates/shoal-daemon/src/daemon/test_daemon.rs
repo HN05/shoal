@@ -135,6 +135,9 @@ fn accept(manager: &Arc<Manager>) -> JoinHandle<()> {
         manager: manager.clone(),
         started: Instant::now(),
         managed: false,
+        mismatches: Arc::new(crate::daemon::protocol_mismatch::Mismatches::new(
+            None, false,
+        )),
         exit: tokio::sync::mpsc::channel(1).0,
         capacity: Arc::new(Capacity::new(16, 16)),
     };

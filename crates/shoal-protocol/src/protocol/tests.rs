@@ -38,6 +38,7 @@ fn daemon_error_codes_preserve_wire_spellings() {
     for (code, spelling) in [
         (ErrorCode::InvalidRequest, "invalid_request"),
         (ErrorCode::ProtocolMismatch, "protocol_mismatch"),
+        (ErrorCode::Updating, "updating"),
         (ErrorCode::ScopeDenied, "scope_denied"),
         (ErrorCode::OperationFailed, "operation_failed"),
         (ErrorCode::ExecutionFailed, "execution_failed"),
@@ -75,6 +76,7 @@ fn daemon_error_codes_preserve_wire_spellings() {
             | ErrorCode::PushFailed => "failed".to_owned(),
             ErrorCode::InvalidRequest
             | ErrorCode::ProtocolMismatch
+            | ErrorCode::Updating
             | ErrorCode::ScopeDenied
             | ErrorCode::ExecutionFailed
             | ErrorCode::UnprovenStop

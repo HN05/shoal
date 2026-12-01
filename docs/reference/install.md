@@ -46,6 +46,10 @@ after the [work the daemon runs itself](daemon.md#work-the-daemon-runs-itself).
 When that work keeps the daemon on the old binary for ten minutes, an alert
 names it.
 
+A daemon that does not restart on its own, such as a foreground one, tells the
+user once a command of the new release reaches it. The alert names the command
+that brings it to the update.
+
 Tracked agents and commands keep running while the daemon restarts, and
 reattach to the next one. Followed event and alert streams and item waits
 reconnect too, and continue in the new release when its protocol differs.

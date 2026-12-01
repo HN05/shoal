@@ -129,6 +129,9 @@ pub fn serve_fixture(manager: Arc<Manager>) -> tokio::task::JoinHandle<()> {
         manager,
         started: Instant::now(),
         managed: false,
+        mismatches: Arc::new(crate::daemon::protocol_mismatch::Mismatches::new(
+            None, false,
+        )),
         exit: tokio::sync::mpsc::channel(1).0,
         capacity: Arc::new(connections::Capacity::new(128, 128)),
     };
