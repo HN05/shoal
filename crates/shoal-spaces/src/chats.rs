@@ -177,7 +177,7 @@ impl Spaces {
             None => ChatHome {
                 repository: None,
                 root_dir: chat.workdir.root_dir().map(Into::into),
-                _registry: Some(self.gates.lock_registry().await),
+                _registry: Some(self.claims.registry().await?),
             },
         };
         self.record_chat(daemon, chat, home, parent, None, None)
@@ -188,7 +188,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         chat: Space,
-        home: ChatHome<'_>,
+        home: ChatHome,
         parent: Option<SpaceId>,
         priority: Option<shoal_schedule::priority::Priority>,
         place: Option<crate::sessions::Origin>,
@@ -218,14 +218,13 @@ impl Spaces {
 
     /// A chat without a repository keeps its temporary directory in the
     /// configured `root_dir`, which stays its own when `root_dir` changes
-    /// later. Such a chat is recorded under the registry gate, so a root
-    /// move, which holds the gate, finds the chat before it clears
-    /// `root_dir`.
+    /// later. Such a chat is recorded under the registry claim, so a root
+    /// move, which holds it, finds the chat before it clears `root_dir`.
     async fn reserve_chat_home(
         &self,
         daemon: &dyn Daemon,
         repository: Option<RepositoryId>,
-    ) -> Result<ChatHome<'_>> {
+    ) -> Result<ChatHome> {
         Ok(match repository {
             Some(id) => ChatHome {
                 repository: Some(
@@ -239,7 +238,7 @@ impl Spaces {
             },
             None => ChatHome {
                 repository: None,
-                _registry: Some(self.gates.lock_registry().await),
+                _registry: Some(self.claims.registry().await?),
                 root_dir: Some(self.config.current().root_dir(&self.paths)?),
             },
         })
@@ -416,13 +415,13 @@ pub struct NewChat {
     pub priority: Option<shoal_schedule::priority::Priority>,
 }
 
-struct ChatHome<'a> {
+struct ChatHome {
     repository: Option<Repository>,
     root_dir: Option<std::path::PathBuf>,
-    _registry: Option<shoal_daemon_base::gates::Held<tokio::sync::MutexGuard<'a, ()>>>,
+    _registry: Option<shoal_daemon_base::claims::Claim>,
 }
 
-impl ChatHome<'_> {
+impl ChatHome {
     fn workdir(&self, workspace: Option<&Workspace>) -> Result<Workdir> {
         Ok(match (workspace, &self.repository, &self.root_dir) {
             (Some(workspace), ..) => Workdir::Worktree {

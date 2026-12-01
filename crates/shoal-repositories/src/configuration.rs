@@ -45,7 +45,7 @@ impl Repositories {
         selector: impl Into<Selector>,
         changes: Vec<shoal_core::config_file::edits::Change>,
     ) -> Result<LocalConfigEdit> {
-        let _registry = self.gates.lock_registry().await;
+        let _registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;
         self.ensure_available(&repo.id).await?;
         let path = (self.local_config_outside_checkouts(&repo.workspaces_dir)).await?;
@@ -314,7 +314,7 @@ impl Repositories {
 
     /// [`Self::false_positives_path`] for an entry to add, refusing a
     /// checkout where the local config belongs. The caller holds the
-    /// registry gate, as local config edits do.
+    /// registry claim, as local config edits do.
     pub async fn writable_false_positives_path(
         &self,
         repository_id: &RepositoryId,

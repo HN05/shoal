@@ -5,8 +5,8 @@ use anyhow::{Context, Result, bail, ensure};
 use futures_util::FutureExt;
 use rusqlite::{OptionalExtension, params};
 use shoal_core::{config, git, repository::Selector};
-use shoal_daemon_base::gates::{self, Gate};
-use shoal_daemon_base::claims::ClaimKind;
+use shoal_daemon_base::claims::{Claim, ClaimKind};
+use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::ownership::{
     has_directory_identity,
     paths::{contains_protected_directory, is_real_directory, matches_recorded_worktree_path},
@@ -18,7 +18,6 @@ use shoal_protocol::{
 };
 use shoal_store as store;
 use shoal_store::records::Json;
-use tokio::sync::MutexGuard;
 
 use crate::{
     Repositories,
@@ -45,12 +44,12 @@ struct Progress {
     workspace_paths: Vec<PathBuf>,
 }
 
-/// What a removal holds: the registry gate, so registration cannot adopt or
-/// allocate a path meanwhile, the repository's fetch and Git gates, which
+/// What a removal holds: the registry claim, so registration cannot adopt
+/// or allocate a path meanwhile, the repository's fetch and Git gates, which
 /// also serialize it with workspace creation, branch refresh and
 /// reconciliation, and its stopped seed.
-struct Held<'a> {
-    _registry: gates::Held<MutexGuard<'a, ()>>,
+struct Held {
+    _registry: Claim,
     _fetch: Gate,
     _git: Gate,
     _seed: SeedStop,
@@ -105,8 +104,8 @@ impl Repositories {
         &self,
         daemon: &dyn Daemon,
         selector: Selector,
-    ) -> Result<(Repository, Held<'_>)> {
-        let registry = self.gates.lock_registry().await;
+    ) -> Result<(Repository, Held)> {
+        let registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;
         let seed = self.pause_seed_build(&repo.id).await;
         daemon.reviews().stop_reviews(&repo.id).await;

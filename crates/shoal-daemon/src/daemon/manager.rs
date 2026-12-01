@@ -49,6 +49,7 @@ impl Manager {
         let runner = Arc::new(shoal_runner::Runner::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             notifications.clone(),
             forges.clone(),
@@ -112,6 +113,7 @@ impl Manager {
         let reviews = Arc::new(shoal_reviews::Reviews::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             forges.clone(),
             operations.clone(),
             Arc::new(super::review_service::ReviewRecords),

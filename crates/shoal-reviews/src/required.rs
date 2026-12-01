@@ -30,7 +30,7 @@ pub enum Gate {
 
 /// A gate's refusal for want of any review of the commit, with none queued
 /// or running, before a review is queued for it: queueing takes the
-/// registry gate, so a caller that holds a repository's Git gate releases
+/// registry claim, so a caller that holds a repository's Git gate releases
 /// it first, then queues as [`Reviews::queue_unreviewed`] does.
 #[derive(Debug)]
 pub struct Unreviewed {

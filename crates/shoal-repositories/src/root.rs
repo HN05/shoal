@@ -28,7 +28,7 @@ impl Repositories {
     /// prepared as registering a repository prepares it, so a root the
     /// chat creates first takes the layout registration would give it.
     pub async fn prepare_chat_root(&self) -> Result<PathBuf> {
-        let _registry = self.gates.lock_registry().await;
+        let _registry = self.claims.registry().await?;
         let repositories = self.list().await?;
         let workspaces = self.workspaces().await?;
         let recorded = Recorded {

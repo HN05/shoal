@@ -1,5 +1,6 @@
 //! The triggers that start agents, and the CI jobs this machine runs. See
 //! `docs/design/runner.md`.
+use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::sync::Arc;
 
@@ -20,6 +21,7 @@ mod stand_in;
 pub struct Runner {
     store: Store,
     gates: Arc<Gates>,
+    claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     forges: Arc<ForgeAccess>,
@@ -30,9 +32,14 @@ pub struct Runner {
 }
 
 impl Runner {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what the runner shares with the daemon's other subsystems"
+    )]
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         forges: Arc<ForgeAccess>,
@@ -42,6 +49,7 @@ impl Runner {
         Self {
             store,
             gates,
+            claims,
             config,
             notifications,
             forges,

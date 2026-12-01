@@ -1,10 +1,9 @@
 //! Keeping a repository's false positives in step with the resolutions of
 //! its findings' threads.
 use anyhow::{Context, Result};
-use shoal_daemon_base::gates::Held;
+use shoal_daemon_base::claims::Claim;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::threads::{Outcome, Sender, Thread, ThreadKind};
-use tokio::sync::MutexGuard;
 
 use crate::{
     Reviews,
@@ -13,16 +12,16 @@ use crate::{
 };
 
 /// A repository's false positives as a thread's resolution changed them,
-/// before the resolution is recorded. It holds the registry gate, which
+/// before the resolution is recorded. It holds the registry claim, which
 /// moves and removal take, so concurrent resolutions change the file and
 /// their threads in one order, until it is dropped once the resolution is
 /// recorded, or [`Self::undo`] puts the file back when it could not be.
-pub struct KeptFalsePositive<'a> {
-    _registry: Held<MutexGuard<'a, ()>>,
+pub struct KeptFalsePositive {
+    _registry: Claim,
     previous: Option<false_positives::Previous>,
 }
 
-impl KeptFalsePositive<'_> {
+impl KeptFalsePositive {
     /// Put the file back as it was, for a resolution that was not recorded.
     pub async fn undo(self) -> Result<()> {
         match self.previous {
@@ -43,7 +42,7 @@ impl Reviews {
         daemon: &dyn Daemon,
         thread: &Thread,
         outcome: Option<&Outcome>,
-    ) -> Result<Option<KeptFalsePositive<'_>>> {
+    ) -> Result<Option<KeptFalsePositive>> {
         if thread.kind != ThreadKind::Review || thread.opener != Sender::Shoal {
             return Ok(None);
         }
@@ -51,7 +50,7 @@ impl Reviews {
             return Ok(None);
         };
         let finding = self.finding_of(thread).await?;
-        let registry = self.gates.lock_registry().await;
+        let registry = self.claims.registry().await?;
         let entry = false_positives::kept(&finding, thread, outcome);
         let repository_id = workspace.repository();
         let path = match entry {

@@ -134,14 +134,14 @@ impl Runner {
     }
 
     /// Register a runner for `repository` unless it is being removed, under
-    /// the registry gate removal holds, so removal, which deletes the
+    /// the registry claim removal holds, so removal, which deletes the
     /// runner, never misses one registered meanwhile.
     async fn register_runner_unless_removed(
         &self,
         daemon: &dyn Daemon,
         repository: &Repository,
     ) -> Result<()> {
-        let _registry = self.gates.lock_registry().await;
+        let _registry = self.claims.registry().await?;
         if daemon
             .repositories()
             .repository(&repository.id)

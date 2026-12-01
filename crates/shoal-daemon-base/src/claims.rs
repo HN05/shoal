@@ -59,6 +59,9 @@ impl ClaimMode {
     }
 }
 
+/// The one subject of a registry claim.
+pub const REGISTRY: &str = "registry";
+
 /// The daemon run that records claims, which the next run releases at
 /// startup.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,6 +242,13 @@ impl Claims {
         ids: impl IntoIterator<Item = S>,
     ) -> Result<Option<Claim>> {
         self.try_take(Wanted::exclusive(ClaimKind::SpaceItems, ids))
+            .await
+    }
+
+    /// Claim the registry: registering, moving or removing repositories,
+    /// or what relies on the registered ones staying where they are.
+    pub async fn registry(&self) -> Result<Claim> {
+        self.take(Wanted::exclusive(ClaimKind::Registry, [REGISTRY]))
             .await
     }
 

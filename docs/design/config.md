@@ -200,7 +200,7 @@ shared registrations of that origin:
   agreed on. Neither unsharing nor a removal is then an edit, and every
   machine's file stays as it is.
 
-Writes go through the registrations, under the gate and lock that key edits
+Writes go through the registrations, under the claim and lock that key edits
 take. A write happens only while the file still reads what the sync compared.
 
 ## Environment

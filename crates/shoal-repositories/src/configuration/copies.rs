@@ -32,7 +32,7 @@ impl Repositories {
         text: Option<String>,
         keep: bool,
     ) -> Result<Option<PathBuf>> {
-        let _registry = self.gates.lock_registry().await;
+        let _registry = self.claims.registry().await?;
         self.ensure_available(id).await?;
         let path = self.local_config_path(id).await?;
         let kept = off_runtime::run(move || {

@@ -92,7 +92,7 @@ impl Repositories {
     /// Record the removal of a contribution nothing is left of, in the
     /// transaction that checks it, so new work is either seen here or refused
     /// afterwards; `false` when something is left. The caller holds the
-    /// registry gate, under which a running `shoal contribute` holds it.
+    /// registry claim, under which a running `shoal contribute` holds it.
     pub async fn begin_contribution_removal(&self, repo: &Repository) -> Result<bool> {
         if self.contribution_holds.held(&repo.id) {
             return Ok(false);

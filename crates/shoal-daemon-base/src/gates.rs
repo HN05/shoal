@@ -1,5 +1,6 @@
-//! The daemon's gates, each of which orders one kind of change against the
-//! changes that would conflict with it.
+//! The daemon's gates, each of which orders side effects outside the store,
+//! such as Git, simctl and file writes, or the daemon's exits. What orders
+//! changes to stored state is a [claim](crate::claims).
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use std::sync::Arc;
@@ -28,7 +29,6 @@ pub struct Gates {
     /// Whether an exit that waited holds operations off until the daemon
     /// has exited.
     exit_quiet: Arc<watch::Sender<bool>>,
-    registry: Mutex<()>,
     checkpoints: Mutex<()>,
     simulators: Mutex<()>,
     containers: Keyed<Mutex<()>>,
@@ -206,11 +206,6 @@ impl Gates {
     /// Refuse, as [`Exiting`], to start work while an exit holds it back.
     pub fn admit(&self) -> Result<(), Exiting> {
         self.exiting().map_or(Ok(()), Err)
-    }
-
-    /// Serialize repository registration, removal, and local config changes.
-    pub async fn lock_registry(&self) -> Held<MutexGuard<'_, ()>> {
-        held::wait("registry", self.registry.lock()).await
     }
 
     /// Order checkpoint records and refs against expiry, so a ref is never

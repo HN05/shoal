@@ -469,9 +469,9 @@ impl Gate for Manager {
 }
 
 /// A false positive the reviews keep for a resolution not recorded yet.
-struct KeptFalsePositive<'a>(shoal_reviews::findings::KeptFalsePositive<'a>);
+struct KeptFalsePositive(shoal_reviews::findings::KeptFalsePositive);
 
-impl KeptFinding for KeptFalsePositive<'_> {
+impl KeptFinding for KeptFalsePositive {
     fn undo<'a>(self: Box<Self>) -> BoxFuture<'a, Result<()>>
     where
         Self: 'a,

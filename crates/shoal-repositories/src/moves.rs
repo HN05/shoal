@@ -39,7 +39,7 @@ impl Repositories {
         root: Option<&Path>,
         layout: Layout,
     ) -> Result<RepositoryMoves> {
-        let _registry = self.gates.lock_registry().await;
+        let _registry = self.claims.registry().await?;
         let mut target = self.configured_root()?;
         target.layout = layout;
         if let Some(root) = root {
@@ -80,7 +80,7 @@ impl Repositories {
         daemon: &dyn Daemon,
         layout: Layout,
     ) -> Result<Vec<MovedRepository>> {
-        let _registry = self.gates.lock_registry().await;
+        let _registry = self.claims.registry().await?;
         let mut target = self.configured_root()?;
         target.layout = layout;
         let (plan, moving) = (self.movable_repositories(daemon, &target, Running::Refused)).await?;
@@ -110,7 +110,7 @@ impl Repositories {
     /// destination, after finishing interrupted moves; refused unless every
     /// one of them can move and a root to link would be empty once they,
     /// and the files of the chats without a repository, have. Callers hold
-    /// the registry gate.
+    /// the registry claim.
     async fn movable_repositories(
         &self,
         daemon: &dyn Daemon,

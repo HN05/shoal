@@ -41,7 +41,7 @@ impl Repositories {
         name: Option<String>,
         clone_path: Option<PathBuf>,
     ) -> Result<Repository> {
-        let _guard = self.gates.lock_registry().await;
+        let _guard = self.claims.registry().await?;
         (self.register_locked(source, name, clone_path, Registration::Regular)).await
     }
 
@@ -49,7 +49,7 @@ impl Repositories {
     /// `name`, under that name where no repository here has it and it is
     /// valid.
     pub async fn register_clone(&self, url: String, name: String) -> Result<Repository> {
-        let _guard = self.gates.lock_registry().await;
+        let _guard = self.claims.registry().await?;
         let repositories = self.list().await?;
         let taken = (repositories.iter()).any(|repo| repo.name.as_deref() == Some(&name));
         let name = (!taken && validate::name("repository", &name).is_ok()).then_some(name);
@@ -65,14 +65,14 @@ impl Repositories {
         source: String,
         name: Option<String>,
     ) -> Result<(Repository, ContributionHold)> {
-        let _guard = self.gates.lock_registry().await;
+        let _guard = self.claims.registry().await?;
         let registration = Registration::Contribution;
         let repo = (self.register_locked(source.into(), name, None, registration)).await?;
         let hold = self.contribution_holds.hold(&repo.id);
         Ok((repo, hold))
     }
 
-    /// [`Self::register`] under the registry gate the caller holds.
+    /// [`Self::register`] under the registry claim the caller holds.
     async fn register_locked(
         &self,
         source: repository::Selector,

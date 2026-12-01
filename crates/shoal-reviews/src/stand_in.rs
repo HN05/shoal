@@ -115,9 +115,12 @@ impl Fixture {
         let global = Arc::new(shoal_daemon_base::config_state::ConfigState::new(global));
         let forges = Arc::new(ForgeAccess::new(store.clone(), gates.clone(), global));
         let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
+        let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
+        let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals);
         let reviews = Reviews::new(
             store,
             gates,
+            Arc::new(claims),
             forges,
             operations,
             records.clone(),

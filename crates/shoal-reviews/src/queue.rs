@@ -1,5 +1,6 @@
 //! Queueing, cancelling and stopping reviews.
 use anyhow::{Context, Result, bail, ensure};
+use shoal_daemon_base::claims::{ClaimKind, REGISTRY, Wanted};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
@@ -32,12 +33,13 @@ impl Reviews {
         let settings = daemon.settings().settings(&workspace).await?;
         let agent = reviewing_agent(&settings, agent)?;
         let (id, now) = (workspace.id.clone(), UnixTime::now());
-        // A repository move, which refuses while a review is queued, holds
-        // the registry gate, so no review is queued while one runs.
-        let _registry = self.gates.lock_registry().await;
-        let queued = self
-            .store
-            .write(move |db| store::queue(db, &id, &target, &agent, &model, now))
+        // A repository move, which refuses while a review is queued, claims
+        // the registry, so no review is queued while one runs.
+        let registry = Wanted::exclusive(ClaimKind::Registry, [REGISTRY]);
+        let queued = (self.claims)
+            .write_unclaimed(registry, move |db| {
+                store::queue(db, &id, &target, &agent, &model, now)
+            })
             .await?;
         self.queued.notify_one();
         self.review(daemon, queued.id()).await

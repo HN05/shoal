@@ -33,7 +33,7 @@ pub struct ContributionHold {
 }
 
 impl ContributionHolds {
-    /// Hold the contribution `id`. The caller holds the registry gate, which
+    /// Hold the contribution `id`. The caller holds the registry claim, which
     /// the sweep's final check takes too.
     pub(crate) fn hold(&self, id: &RepositoryId) -> ContributionHold {
         *self.counts.lock().unwrap().entry(id.clone()).or_default() += 1;
@@ -72,7 +72,7 @@ impl Repositories {
     /// Hold the registered repository `id` again, as its registration did
     /// before the daemon restarted.
     pub async fn hold_contribution(&self, id: &RepositoryId) -> Result<ContributionHold> {
-        let _registry = self.gates.lock_registry().await;
+        let _registry = self.claims.registry().await?;
         let repo = self.repository(id).await?;
         Ok(self.contribution_holds.hold(&repo.id))
     }
