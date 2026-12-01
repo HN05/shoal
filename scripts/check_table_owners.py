@@ -1,5 +1,5 @@
 """Fail when SQL writes a store table from a crate other than its owner, or
-when `scripts/table_owners.toml` does not name every table of the schema
+when `scripts/table_owners.toml` does not name every table of the schemas
 once, as `docs/design/daemon.md`, under Table owners, says.
 
 It reads the sources `check_stored_json.py` reads, but only production code:
@@ -7,7 +7,7 @@ it skips test files and directories, and the modules a `#[cfg]` compiles only
 for tests or test support. An `INSERT`, `REPLACE`, upsert, `UPDATE` or
 `DELETE` writes the table it names, and a `shoal_store::lifecycle!`
 declaration the table its transition moves. Each counts against the crate
-whose directory holds the file. A trigger of the schema counts as code of the
+whose directory holds the file. A trigger of a schema counts as code of the
 crate that owns the table it fires on. The listing's exceptions accept a
 crate's writes to a table that break the rule today, and each must still
 match one; no exception accepts a trigger's."""
@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
-from check_stored_json import SCHEMA, executable, rust_literals, sources
+from check_stored_json import executable, is_schema, rust_literals, sources
 from check_transitions import declarations
 
 OWNERS = Path(__file__).with_name("table_owners.toml")
@@ -168,9 +168,10 @@ def production_texts(root, directories):
 
 
 def listing_problems(listing, tables, crates):
-    """Each table of the schema's *tables* the *listing* names no or several
-    times, each listed table the schema lacks, and each listed owner that is
-    not one of the *crates*; with {table: owner}."""
+    """Each table of the schemas' *tables*, {table: schema path}, that the
+    *listing* names no or several times, each listed table no schema has,
+    and each listed owner that is not one of the *crates*; with
+    {table: owner}."""
     owners, found = {}, []
     for crate, owned in sorted(listing.get("owners", {}).items()):
         if crate not in crates:
@@ -181,25 +182,25 @@ def listing_problems(listing, tables, crates):
                 found.append(Problem(LISTING, 0, table, f"is listed under both {owners[table]} "
                                      f"and {crate}: list it under its one owner"))
             elif table not in tables:
-                found.append(Problem(LISTING, 0, table, "is listed, but the schema has no such "
+                found.append(Problem(LISTING, 0, table, "is listed, but no schema has such a "
                                      "table: remove its entry"))
             owners.setdefault(table, crate)
-    found += [Problem(SCHEMA, 0, table, f"has no owner: list it under its crate in {LISTING}")
-              for table in sorted(tables - owners.keys())]
+    found += [Problem(path, 0, table, f"has no owner: list it under its crate in {LISTING}")
+              for table, path in sorted(tables.items()) if table not in owners]
     return found, owners
 
 
 def crate_writes(workspace, texts):
-    """Each write of the production *texts* outside the schema."""
+    """Each write of the production *texts* outside the schemas."""
     return [Write(workspace.owner(path), workspace.owner(path), table, path, line)
-            for path, text in sorted(texts.items()) if path != SCHEMA
+            for path, text in sorted(texts.items()) if not is_schema(path)
             for table, line in file_writes(path, text)]
 
 
-def schema_writes(schema, triggers, owners):
-    """Each write of the *triggers* of the *schema* text, as code of the
-    crate that *owners* says owns the table each fires on."""
-    return [Write(name, owners.get(fired_on), table, SCHEMA, line, trigger=True)
+def schema_writes(path, schema, triggers, owners):
+    """Each write of the *triggers* of the *schema* text at *path*, as code
+    of the crate that *owners* says owns the table each fires on."""
+    return [Write(name, owners.get(fired_on), table, path, line, trigger=True)
             for (name, fired_on), table, line in trigger_writes(schema, triggers)]
 
 
@@ -240,12 +241,15 @@ def problems(root, directories, listing):
     *root*, sorted."""
     every = [directory for owned in directories.values() for directory in owned]
     texts = production_texts(root, every)
-    schema = (Path(root) / SCHEMA).read_text()
-    tables, triggers = schema_objects(schema)
+    schemas = {path: (text, *schema_objects(text)) for path, text in sorted(texts.items())
+               if is_schema(path)}
+    tables = {table: path for path, (_, owned, _) in schemas.items() for table in owned}
     found, owners = listing_problems(listing, tables, set(directories))
     exceptions = listing.get("exceptions", {})
-    broken = violations(crate_writes(Workspace(directories, {}), texts)
-                        + schema_writes(schema, triggers, owners), owners)
+    writes = crate_writes(Workspace(directories, {}), texts)
+    for path, (schema, _, triggers) in schemas.items():
+        writes += schema_writes(path, schema, triggers, owners)
+    broken = violations(writes, owners)
     found += [refused(write, owners) for write in broken if not excepted(write, exceptions)]
     found += stale_exceptions(exceptions, broken)
     return sorted(found)

@@ -2,9 +2,9 @@
 AGENTS.md, under Daemon code, says.
 
 It reads each package's `.sql` files under `src/` and `tests/`, and the string
-literals of its Rust files there. It leaves out the store's migrations and
-their tests, which read the shapes older releases stored, but reads the
-schema they generate. `json_each` and `json_tree` may read a bound parameter,
+literals of its Rust files there. It leaves out each schema's migrations,
+their tests and fixtures, which read the shapes older releases stored, but
+reads the schema they generate. `json_each` and `json_tree` may read a bound parameter,
 a `journal_append` call takes a `json_object` source, whose keys are its
 table's column names, and a `CHECK (json_valid(column))` on a single bare
 column marks that the column holds JSON. In a Rust literal it reads `->` only
@@ -17,15 +17,13 @@ from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
 
-# Paths, relative to the workspace root, that hold the migrations and their
-# tests; one ending in `/` is a directory.
-MIGRATIONS = (
-    "crates/shoal-store/src/migrations.rs",
-    "crates/shoal-store/src/migrations/",
-    "crates/shoal-store/tests/fixtures/",
-)
-# Generated from the migrations, and read as any other source.
-SCHEMA = "crates/shoal-store/src/migrations/schema.sql"
+# A path, relative to the workspace root, that holds a schema's migrations,
+# their tests or their fixtures.
+MIGRATIONS = re.compile(r"crates/[^/]+/(?:src/migrations(?:\.rs|/)|tests/fixtures/)")
+# A schema generated from its migrations, which is read as any other source.
+SCHEMA = re.compile(r"crates/[^/]+/src/migrations/schema\.sql")
+# The core schema, which the store declares.
+CORE_SCHEMA = "crates/shoal-store/src/migrations/schema.sql"
 SOURCE_DIRECTORIES = ("src/", "tests/")
 
 PATHS = "reads or writes a path inside stored JSON: read a column, or decode the value in Rust"
@@ -217,10 +215,13 @@ def file_problems(path, text):
                                         statement=False)]
 
 
+def is_schema(path):
+    """Whether *path* holds a schema generated from its migrations."""
+    return SCHEMA.fullmatch(path) is not None
+
+
 def skipped(path):
-    return path != SCHEMA and any(
-        path.startswith(prefix) if prefix.endswith("/") else path == prefix
-        for prefix in MIGRATIONS)
+    return not is_schema(path) and MIGRATIONS.match(path) is not None
 
 
 def sources(root, directories):

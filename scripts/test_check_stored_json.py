@@ -150,11 +150,15 @@ class CheckStoredJsonTests(unittest.TestCase):
         for path in ("crates/shoal-store/src/migrations.rs",
                      "crates/shoal-store/src/migrations/0300_shapes.sql",
                      "crates/shoal-store/src/migrations/tests.rs",
-                     "crates/shoal-store/tests/fixtures/schema_v1.sql"):
+                     "crates/shoal-store/tests/fixtures/schema_v1.sql",
+                     "crates/shoal-hub/src/migrations/0002_shapes.sql",
+                     "crates/shoal-hub/tests/fixtures/records/hub_spaces.summary.sql"):
             self.write(path, "-- \"\n\"SELECT json_extract(record,'$.x') FROM t\";\n")
-        self.write(check.SCHEMA, "CREATE VIEW v AS SELECT json_extract(record,'$.x') FROM t;\n")
-        self.assertEqual(self.found(("crates/shoal-store/",)),
-                         [(check.SCHEMA, 1, "json_extract")])
+        hub = "crates/shoal-hub/src/migrations/schema.sql"
+        for schema in (check.CORE_SCHEMA, hub):
+            self.write(schema, "CREATE VIEW v AS SELECT json_extract(record,'$.x') FROM t;\n")
+        self.assertEqual(self.found(("crates/shoal-store/", "crates/shoal-hub/")),
+                         [(hub, 1, "json_extract"), (check.CORE_SCHEMA, 1, "json_extract")])
 
     def test_only_a_package_s_src_and_tests_are_read(self):
         self.write("crates/core/benches/load.rs", "const Q: &str = \"SELECT json_object()\";\n")

@@ -3,6 +3,7 @@ import tempfile
 import unittest
 
 import check_transitions as check
+from check_stored_json import CORE_SCHEMA
 
 SCHEMA = """CREATE TABLE jobs (id TEXT PRIMARY KEY, state TEXT NOT NULL, seen INTEGER);
 CREATE TABLE notes (id TEXT PRIMARY KEY, status TEXT NOT NULL);
@@ -22,7 +23,7 @@ class CheckTransitionsTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.write(check.SCHEMA, SCHEMA)
+        self.write(CORE_SCHEMA, SCHEMA)
         self.write("crates/jobs/src/lifecycle.rs", DECLARATION)
 
     def write(self, path, text):
@@ -91,12 +92,17 @@ class CheckTransitionsTests(unittest.TestCase):
         self.assertEqual(self.found(), [])
 
     def test_a_state_column_declared_neither_way_is_refused(self):
-        self.assertEqual(self.found({}), [(check.SCHEMA, 0, "notes.status")])
+        self.assertEqual(self.found({}), [(CORE_SCHEMA, 0, "notes.status")])
+
+    def test_a_column_of_another_schema_is_read_from_its_own_file(self):
+        drafts = "crates/jobs/src/migrations/schema.sql"
+        self.write(drafts, "CREATE TABLE drafts (id TEXT PRIMARY KEY, phase TEXT NOT NULL);\n")
+        self.assertEqual(self.found(), [(drafts, 0, "drafts.phase")])
 
     def test_a_declaration_in_a_comment_declares_nothing(self):
         self.write("crates/jobs/src/lifecycle.rs", "// " + DECLARATION.replace("\n", "\n// "))
         self.write("crates/jobs/src/store.rs", 'const A: &str = "UPDATE jobs SET state=?1";\n')
-        self.assertEqual(self.found(), [(check.SCHEMA, 0, "jobs.state")])
+        self.assertEqual(self.found(), [(CORE_SCHEMA, 0, "jobs.state")])
 
     def test_an_entry_for_a_missing_or_declared_column_is_refused(self):
         listing = {"observations": ["notes.status", "gone.state", "jobs.state"]}

@@ -3,6 +3,7 @@ import tempfile
 import unittest
 
 import check_table_owners as check
+from check_stored_json import CORE_SCHEMA
 
 SCHEMA = """CREATE TABLE jobs (id TEXT PRIMARY KEY);
 CREATE TABLE notes (id TEXT PRIMARY KEY, job_id TEXT);
@@ -25,7 +26,7 @@ class CheckTableOwnersTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.write(check.SCHEMA, SCHEMA)
+        self.write(CORE_SCHEMA, SCHEMA)
 
     def write(self, path, text):
         path = self.root / path
@@ -57,8 +58,17 @@ class CheckTableOwnersTests(unittest.TestCase):
         self.assertEqual(self.found(), [("crates/jobs/src/lifecycle.rs", 2, "notes")])
 
     def test_a_trigger_that_writes_another_owners_table_is_refused(self):
-        self.write(check.SCHEMA, SCHEMA + TRIGGERS)
-        self.assertEqual(self.found(), [(check.SCHEMA, 4, "notes")])
+        self.write(CORE_SCHEMA, SCHEMA + TRIGGERS)
+        self.assertEqual(self.found(), [(CORE_SCHEMA, 4, "notes")])
+
+    def test_each_schema_s_tables_and_triggers_are_read_from_its_own_file(self):
+        notes = "crates/notes/src/migrations/schema.sql"
+        self.write(CORE_SCHEMA, "CREATE TABLE jobs (id TEXT PRIMARY KEY);\n")
+        self.write(notes, "CREATE TABLE notes (id TEXT PRIMARY KEY, job_id TEXT);\n"
+                          "CREATE TABLE drafts (id TEXT PRIMARY KEY);\n"
+                          "CREATE TRIGGER note_removed AFTER DELETE ON notes BEGIN\n"
+                          "    DELETE FROM jobs WHERE id=OLD.job_id;\nEND;\n")
+        self.assertEqual(self.found(), [(notes, 0, "drafts"), (notes, 4, "jobs")])
 
     def test_writes_in_test_code_and_comments_are_skipped(self):
         write = 'const A: &str = "DELETE FROM notes";\n'
@@ -85,7 +95,7 @@ class CheckTableOwnersTests(unittest.TestCase):
     def test_an_unlisted_missing_or_twice_listed_table_is_refused(self):
         listing = {"owners": {"jobs": ["jobs", "gone"], "notes": ["jobs"],
                                          "unknown": []}}
-        self.assertEqual(self.found(listing), [(check.SCHEMA, 0, "notes"),
+        self.assertEqual(self.found(listing), [(CORE_SCHEMA, 0, "notes"),
                                                (check.LISTING, 0, "gone"),
                                                (check.LISTING, 0, "jobs"),
                                                (check.LISTING, 0, "unknown")])

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from affected_packages import Workspace, cargo_metadata
-from check_stored_json import SCHEMA, executable, rust_literals, sources
+from check_stored_json import executable, is_schema, rust_literals, sources
 
 COLUMNS = Path(__file__).with_name("state_columns.toml")
 # The names of the columns that hold where a row stands.
@@ -176,14 +176,16 @@ def problems(root, directories, listing):
                 for column, line in declarations(path, text)}
     listed = set(map(str.lower, listing.get("observations", [])))
     found = []
-    # The schema's own package lists and declares its columns.
-    if SCHEMA in texts:
-        found += listing_problems(listed, schema_columns(texts[SCHEMA]), declared)
-        found += [Problem(SCHEMA, 0, column, "is declared neither as a lifecycle, with "
+    # The schemas' own packages list and declare their columns.
+    schemas = {path: schema_columns(text) for path, text in texts.items() if is_schema(path)}
+    if schemas:
+        columns = set().union(*schemas.values())
+        found += listing_problems(listed, columns, declared)
+        found += [Problem(path, 0, column, "is declared neither as a lifecycle, with "
                           "`shoal_store::lifecycle!`, nor as an observation in "
                           f"scripts/{COLUMNS.name}")
-                  for column in sorted(schema_columns(texts[SCHEMA]) - declared.keys()
-                                       - listed)]
+                  for path, schema in sorted(schemas.items())
+                  for column in sorted(schema - declared.keys() - listed)]
     found += [Problem(path, line, column, f"writes a lifecycle column outside its transition: "
                       f"call the `transition` of the lifecycle {declared[column][0]} declares")
               for path, text in texts.items() for column, line in file_writes(path, text)
