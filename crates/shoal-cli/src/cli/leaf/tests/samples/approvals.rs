@@ -172,7 +172,7 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
         request(
             18,
             "pr_open",
-            json!({"commit": COMMIT, "pull": new_pull()}),
+            json!({"branch": "fix-login", "commit": COMMIT, "pull": new_pull()}),
             json!({}),
         ),
         request(

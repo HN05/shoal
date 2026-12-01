@@ -35,7 +35,7 @@ fn pull_from(branch: &str) -> ApprovalRequest {
             ..Default::default()
         }),
         commit: "a".repeat(40).into(),
-        branch: Some(branch.into()),
+        branch: branch.into(),
         agent: None,
         follow_up: None,
         push: None,

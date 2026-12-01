@@ -3304,14 +3304,7 @@
           ]
         },
         "branch": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BranchName"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/BranchName"
         },
         "commit": {
           "$ref": "#/$defs/CommitId"
@@ -3342,7 +3335,8 @@
       },
       "required": [
         "pull",
-        "commit"
+        "commit",
+        "branch"
       ],
       "type": "object"
     },

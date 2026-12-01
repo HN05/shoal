@@ -597,8 +597,7 @@ pub struct PullSpecification {
     pub commit: CommitId,
     /// The workspace's branch the PR comes from, which a rename outdates,
     /// since its remote may publish it under another name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub branch: Option<BranchName>,
+    pub branch: BranchName,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Agent>,
     /// What is left to do to the PR once approval posted it, such as its

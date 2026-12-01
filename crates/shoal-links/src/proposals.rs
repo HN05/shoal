@@ -127,7 +127,7 @@ impl Links {
         let specification = Specification::Pull(PullSpecification {
             pull: Box::new(pull),
             commit,
-            branch: workspace.branch().cloned(),
+            branch: workspace.require_branch("proposing a PR")?.clone(),
             agent: proposer.agent,
             follow_up: None,
             push,
@@ -853,7 +853,7 @@ async fn pull_current(
 /// Whether `proposed` comes from `branch`, the workspace's branch now: a
 /// renamed branch keeps where it pushes, so the PR's head alone cannot tell.
 fn from_branch(proposed: &PullSpecification, branch: &BranchName) -> bool {
-    proposed.branch.as_ref().is_none_or(|from| from == branch)
+    proposed.branch == *branch
 }
 
 /// The commit `head` has in the repository a PR from it comes from: the

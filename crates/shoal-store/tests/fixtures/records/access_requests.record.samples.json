@@ -401,6 +401,7 @@
     "space": "worker",
     "specification": {
       "agent": "claude",
+      "branch": "fix",
       "commit": "0123456789abcdef0123456789abcdef01234567",
       "follow_up": {
         "add_assignees": [],
@@ -452,6 +453,7 @@
     "reason": "keep it for review",
     "space": "worker",
     "specification": {
+      "branch": "docs",
       "commit": "0123456789abcdef0123456789abcdef01234567",
       "pull": {
         "assignees": [],

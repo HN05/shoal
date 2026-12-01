@@ -86,7 +86,7 @@ fn pull(push: Option<PushSpecification>) -> PullSpecification {
             attachments: Vec::new(),
         }),
         commit: "abc".into(),
-        branch: None,
+        branch: "topic".into(),
         agent: None,
         follow_up: None,
         push,

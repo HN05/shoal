@@ -49,7 +49,7 @@ pub(crate) async fn store_pull_proposal(
             ..NewPull::default()
         }),
         commit: "head".into(),
-        branch: None,
+        branch: "topic".into(),
         agent: None,
         follow_up: None,
         push: None,
