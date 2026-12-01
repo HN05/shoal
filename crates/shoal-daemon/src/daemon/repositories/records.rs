@@ -11,12 +11,7 @@ use shoal_repositories::daemon::{
 };
 
 use crate::{
-    daemon::{
-        agent_queue,
-        lease_service::DaemonRecords,
-        resources::{self, Scope},
-        store, workspace,
-    },
+    daemon::{agent_queue, lease_service::DaemonRecords, resources, store, workspace},
     model::Workspace,
     state::WorkspaceState,
 };
@@ -125,11 +120,7 @@ impl LeaseRecords for RepositoryRecords {
     }
 
     fn forget_repository_pools(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-        tx.execute(
-            "DELETE FROM resource_pools WHERE scope=?1",
-            [Scope::Repo(id.clone())],
-        )?;
-        Ok(())
+        resources::forget_repository_pools(tx, id)
     }
 
     fn borrowed(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {

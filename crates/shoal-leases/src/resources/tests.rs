@@ -366,3 +366,20 @@ async fn a_global_resource_takes_another_ones_definition() {
     assert_eq!(*scope, Scope::Global);
     assert_eq!(copy.capacity, 2);
 }
+
+#[test]
+fn forgetting_a_repositorys_pools_keeps_every_other_scope() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated()?;
+    db.execute_batch(
+        "INSERT INTO resource_pools VALUES ('global','pool','{}'),('repo/a','pool','{}'),
+             ('repo/a','other','{}'),('repo/b','pool','{}');",
+    )?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    forget_repository_pools(&tx, &"a".into())?;
+    let scopes = tx
+        .prepare("SELECT scope FROM resource_pools ORDER BY scope")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    assert_eq!(scopes, ["global", "repo/b"]);
+    Ok(())
+}

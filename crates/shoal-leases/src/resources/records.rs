@@ -203,6 +203,16 @@ pub(super) fn save_definition(
     Ok(())
 }
 
+/// Forget the definitions recorded for the pools a repository's config
+/// defines, as its removal does.
+pub fn forget_repository_pools(tx: &Write<'_>, repository: &RepositoryId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM resource_pools WHERE scope=?1",
+        [Scope::Repo(repository.clone())],
+    )?;
+    Ok(())
+}
+
 pub(super) fn insert_lease(tx: &Write<'_>, lease: &ResourceLease) -> Result<()> {
     tx.execute(
         "INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,reason,created_at,mode,acquirer,acquirer_id)

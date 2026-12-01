@@ -7,7 +7,7 @@ mod release;
 mod repositories;
 mod usage;
 
-pub use records::{holding_workspaces, leases, row_acquirer};
+pub use records::{forget_repository_pools, holding_workspaces, leases, row_acquirer};
 pub use repositories::{borrowed, ensure_no_external_leases};
 pub use shoal_protocol::resources::{
     Catalog, CatalogPool, Definition, LockMode, Overview, PoolStatus, RepositoryView,
