@@ -208,4 +208,3 @@ triggers = [
 [exceptions.crates]
 shoal-agents = ["alerts"]
 shoal-coordination = ["alerts"]
-shoal-hub = ["hub_alert_numbering", "hub_alert_numbering_spares", "hub_unconfirmed_alerts"]

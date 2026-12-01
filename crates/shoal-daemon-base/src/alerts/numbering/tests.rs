@@ -138,3 +138,55 @@ async fn a_number_taken_offline_passes_every_number_taken_before_lower_spares() 
         .unwrap();
     assert_eq!(numbers, [2, 3, 51]);
 }
+
+fn spares(tx: &Connection) -> Result<Vec<i64>> {
+    let mut statement =
+        tx.prepare("SELECT number FROM hub_alert_numbering_spares ORDER BY number")?;
+    let numbers = statement.query_map([], |row| row.get(0))?;
+    Ok(numbers.collect::<rusqlite::Result<_>>()?)
+}
+
+#[tokio::test]
+async fn kept_spares_replace_those_before_and_start_above_the_store_s_numbers() {
+    let (_temp, store) = store().await;
+    let (kept, number) = store
+        .write(|tx| {
+            // The store numbered two alerts before the hub, then one went.
+            record(tx)?;
+            let withdrawn = record(tx)?;
+            tx.execute("DELETE FROM alerts WHERE id=?1", [withdrawn])?;
+            keep_spares(tx, &[1, 9])?;
+            keep_spares(tx, &[])?;
+            Ok((spares(tx)?, record(tx)?))
+        })
+        .await
+        .unwrap();
+    assert!(kept.is_empty(), "{kept:?}");
+    assert_eq!(number, 3);
+}
+
+#[tokio::test]
+async fn numbers_wait_for_the_hub_until_confirmed_or_forgotten() {
+    let (_temp, store) = store().await;
+    let (waiting, confirmed, forgotten) = store
+        .write(|tx| {
+            keep_spares(tx, &[4])?;
+            for number in [2, 3, 2] {
+                await_confirmation(tx, number)?;
+            }
+            let waiting = unconfirmed(tx)?;
+            confirm(tx, 2)?;
+            let confirmed = unconfirmed(tx)?;
+            forget(tx)?;
+            Ok((
+                waiting,
+                confirmed,
+                (unconfirmed(tx)?, spares(tx)?, next(tx)?),
+            ))
+        })
+        .await
+        .unwrap();
+    assert_eq!(waiting, [2, 3]);
+    assert_eq!(confirmed, [3]);
+    assert_eq!(forgotten, (vec![], vec![], None));
+}

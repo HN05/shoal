@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
+use shoal_daemon_base::alerts::numbering as numbers_here;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::alerts::{AlertNumbering, AlertRenumbering, AlertsReport};
 
@@ -66,12 +67,12 @@ pub(crate) fn take(
     let first = !numbered_by_hub(tx)?;
     let given = Given::of(numbering, &taken_here(tx, reported, first)?);
     displace_given(tx, given.numbers(), now)?;
-    keep_spares(tx, &given.spares)?;
+    numbers_here::keep_spares(tx, &given.spares)?;
     if first {
         wait_unreported(tx, reported)?;
     }
     for number in &numbering.confirmed {
-        confirmed(tx, *number)?;
+        numbers_here::confirm(tx, *number)?;
     }
     let mut told = Vec::new();
     for renumbering in given.renumbered {
@@ -105,16 +106,6 @@ impl Given {
     }
 }
 
-/// Stop numbering from a hub's sequence, as once this machine neither
-/// takes the hub role nor is a member of a hub.
-pub(crate) fn forget(tx: &Write<'_>) -> Result<()> {
-    tx.execute_batch(
-        "DELETE FROM hub_alert_numbering; DELETE FROM hub_alert_numbering_spares;
-        DELETE FROM hub_unconfirmed_alerts;",
-    )?;
-    Ok(())
-}
-
 fn numbered_by_hub(db: &Connection) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM hub_alert_numbering)",
@@ -130,7 +121,7 @@ fn numbered_by_hub(db: &Connection) -> Result<bool> {
 fn displace_given(tx: &Write<'_>, given: impl Iterator<Item = i64>, now: UnixTime) -> Result<()> {
     let before = held_back::quiet_since(now);
     for number in given {
-        shoal_daemon_base::alerts::numbering::displace(tx, number, before)?;
+        numbers_here::displace(tx, number, before)?;
     }
     Ok(())
 }
@@ -149,36 +140,9 @@ fn taken_here(tx: &Connection, reported: &AlertsReport, first: bool) -> Result<H
     let mut taken: HashSet<i64> = spares.chain(unconfirmed).collect();
     if first {
         let carried = reported.unconfirmed.iter().copied().max().unwrap_or(0);
-        taken.extend(carried + 1..=store_numbered(tx)?);
+        taken.extend(carried + 1..=numbers_here::store_numbered(tx)?);
     }
     Ok(taken)
-}
-
-/// The highest number the store gave an alert here, withdrawn or not, as
-/// it numbers alerts before the hub does.
-fn store_numbered(db: &Connection) -> Result<i64> {
-    Ok(db.query_row(
-        "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='alerts'), 0)",
-        [],
-        |row| row.get(0),
-    )?)
-}
-
-/// Keep `spares` as the numbers new alerts take. Once the hub first
-/// numbers this machine's alerts, the highest number taken starts at the
-/// highest the store gave, withdrawn or not.
-fn keep_spares(tx: &Write<'_>, spares: &[i64]) -> Result<()> {
-    tx.execute(
-        "INSERT OR IGNORE INTO hub_alert_numbering(id, taken, seen) VALUES (1, ?1, 0)",
-        [store_numbered(tx)?],
-    )?;
-    tx.execute("DELETE FROM hub_alert_numbering_spares", [])?;
-    let mut insert =
-        tx.prepare("INSERT OR IGNORE INTO hub_alert_numbering_spares(number) VALUES (?1)")?;
-    for spare in spares {
-        insert.execute([spare])?;
-    }
-    Ok(())
 }
 
 /// Have the alerts recorded since the first report, which it did not
@@ -187,20 +151,9 @@ fn wait_unreported(tx: &Write<'_>, reported: &AlertsReport) -> Result<()> {
     let carried: HashSet<i64> = reported.unconfirmed.iter().copied().collect();
     for number in numbers(tx, "SELECT id FROM alerts")? {
         if !carried.contains(&number) {
-            tx.execute(
-                "INSERT OR IGNORE INTO hub_unconfirmed_alerts(number) VALUES (?1)",
-                [number],
-            )?;
+            numbers_here::await_confirmation(tx, number)?;
         }
     }
-    Ok(())
-}
-
-fn confirmed(tx: &Write<'_>, number: i64) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_unconfirmed_alerts WHERE number=?1",
-        [number],
-    )?;
     Ok(())
 }
 
@@ -222,7 +175,7 @@ fn renumber(
         .optional()?;
     let renumbered = records.alerts().renumber_alert(tx, from, to)?;
     if !shoal_daemon_base::alerts::exists(tx, from)? {
-        confirmed(tx, from)?;
+        numbers_here::confirm(tx, from)?;
     }
     if !renumbered {
         return Ok(None);

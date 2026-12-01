@@ -281,7 +281,7 @@ pub fn forget_unless_joined(tx: &Write<'_>) -> Result<bool> {
     )?;
     if !joined {
         tx.execute_batch("DELETE FROM hub_numbering; DELETE FROM hub_numbering_spares;")?;
-        crate::alerts::numbering::forget(tx)?;
+        shoal_daemon_base::alerts::numbering::forget(tx)?;
     }
     Ok(!joined)
 }
