@@ -16,10 +16,12 @@ use crate::records::Json;
 
 mod files;
 mod functions;
+mod pruning;
 mod record;
 mod sources;
 
 pub use functions::register;
+pub use pruning::{forget_shoal_before, forget_spaces};
 pub use record::{EventRecord, JournalRecord};
 
 /// Record `event` for the space `id`, in the transaction that makes the
