@@ -61,7 +61,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
             demo: None,
             origin: None,
             merge: None,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
         },
         manager.gates.owned_operation().await,
     ));

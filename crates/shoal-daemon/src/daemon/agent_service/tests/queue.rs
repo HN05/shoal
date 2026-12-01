@@ -195,7 +195,7 @@ pub(super) async fn connected_agent(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -516,7 +516,7 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
     assert!(!admitted(&held));
     manager
         .agents
-        .queue_remove(&*manager, &manager.queued("held").await, Caller::user())
+        .queue_remove(&*manager, &manager.queued("held").await, Caller::root())
         .await
         .unwrap();
     let restoring = await_restore(&manager, &execution).await;
@@ -549,7 +549,7 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&idle.id),
             "Review requested".into(),
             Vec::new(),
@@ -666,7 +666,7 @@ async fn a_message_to_every_agent_restores_an_idle_stopped_agent() {
         .coordination
         .send_all_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             None,
             "Rebase onto main".into(),
             Vec::new(),
@@ -789,7 +789,7 @@ async fn an_update_restores_an_idle_agent_only_once_disk_space_recovered() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&idle.id),
             "Review requested".into(),
             Vec::new(),
@@ -921,7 +921,7 @@ async fn retry_setup(manager: &Manager, workspace: &Workspace) -> String {
     };
     manager
         .spaces
-        .start_operation(spec, None, Caller::user())
+        .start_operation(spec, None, Caller::root())
         .await
         .unwrap()
 }
@@ -940,7 +940,7 @@ async fn a_launch_in_a_workspace_whose_setup_failed_waits_until_its_hook_ran() {
         &manager,
         &operation,
         ended,
-        Caller::user(),
+        Caller::root(),
     )
     .await
     .unwrap();
@@ -962,7 +962,7 @@ async fn a_launch_keeps_waiting_when_its_workspaces_post_setup_hook_fails() {
         &manager,
         &operation,
         report,
-        Caller::user(),
+        Caller::root(),
     )
     .await
     .unwrap();
@@ -1052,7 +1052,7 @@ async fn a_start_gives_its_queue_entry_the_workspace_it_reopens() {
             (&repo.id).into(),
             opening,
             preparing,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

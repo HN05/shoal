@@ -91,7 +91,7 @@ async fn an_update_restores_an_idle_agent_stopped_in_a_held_done_workspace() {
         .coordination
         .send_space_message(
             &*manager,
-            shoal_daemon::test_daemon::Caller::user(),
+            shoal_daemon::test_daemon::Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Review requested".into(),
             Vec::new(),

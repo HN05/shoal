@@ -171,7 +171,7 @@ async fn chat_in(fixture: &Fixture, name: &str, place: Origin) -> SpaceId {
             &selector,
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             request,
         )
         .await
@@ -267,7 +267,7 @@ async fn an_agent_of_another_workspace_takes_over_a_block_shoal_created() {
             &selector,
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             request,
         )
         .await
@@ -331,7 +331,7 @@ async fn a_nested_command_or_a_chat_leaves_the_owner_of_a_block() {
             &selector,
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             request,
         )
         .await
@@ -408,7 +408,7 @@ async fn panes_of_different_servers_under_one_id_are_different_places() {
             &taking,
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             request,
         )
         .await

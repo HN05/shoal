@@ -172,7 +172,7 @@ async fn an_interrupted_rename_finishes_and_an_incomplete_copy_rolls_back() -> R
             workspace.id.as_str(),
             None,
             ExecutionKind::Setup,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
     assert!(setup.is_err());
@@ -451,7 +451,7 @@ async fn messages_and_files_follow_their_copies_to_the_new_root() -> Result<()> 
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "See the log".into(),
             vec![file.clone().into()],
@@ -565,7 +565,7 @@ async fn a_move_waits_for_a_send_keeping_attached_files() -> Result<()> {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "See the log".into(),
             vec![file.into()],
@@ -598,7 +598,7 @@ async fn a_plan_lists_running_executions_that_the_move_refuses() -> Result<()> {
             workspace.id.as_str(),
             Some(identity),
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await?;
 

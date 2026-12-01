@@ -31,7 +31,7 @@ async fn a_check_refuses_an_unknown_blocker_on_either_branch() {
     for branch in ["fix", "new"] {
         let checked = manager
             .spaces
-            .check_launch(&*manager, blocked(branch), Caller::user())
+            .check_launch(&*manager, blocked(branch), Caller::root())
             .await;
         let error = format!("{:#}", checked.unwrap_err());
         assert!(error.contains("missing"), "{branch}: {error}");

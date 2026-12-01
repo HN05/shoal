@@ -110,7 +110,7 @@ async fn a_workspace_being_removed_refuses_messages_for_its_stopped_agent() {
         .coordination
         .send_space_message(
             &*manager,
-            shoal_daemon::test_daemon::Caller::user(),
+            shoal_daemon::test_daemon::Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Review requested".into(),
             Vec::new(),

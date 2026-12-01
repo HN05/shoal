@@ -312,7 +312,7 @@ async fn a_relinked_agents_assignment_puts_the_agent_account_on_again() {
     let id = &fixture.workspace.id;
     let warnings = fixture
         .links
-        .relink_space(&fixture.daemon, id, &carried, Caller::user());
+        .relink_space(&fixture.daemon, id, &carried, Caller::root());
     let warnings = warnings.await;
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(fixture.change_tokens(), ["token agent"]);

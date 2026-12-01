@@ -43,7 +43,7 @@ async fn a_workspace_has_its_own_tmpdir_until_it_is_removed() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

@@ -116,7 +116,7 @@ async fn a_switch_to_the_tool_the_space_runs_is_refused() {
             &selector,
             None,
             to("claude", None),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -145,7 +145,7 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
         &selector,
         None,
         to("codex", None),
-        Caller::user(),
+        Caller::root(),
     );
     switching.await.unwrap_err();
 
@@ -171,7 +171,7 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
             &selector,
             None,
             to("codex", Some("Focus on the test")),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -231,7 +231,7 @@ async fn a_running_agent_hands_over_once_its_turn_ends() {
             &selector,
             None,
             to("codex", None),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -289,7 +289,7 @@ async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over(
             &selector,
             chat_mode.clone(),
             to("claude", None),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -301,7 +301,7 @@ async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over(
             &selector,
             chat_mode.clone(),
             to("codex", None),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -442,7 +442,7 @@ async fn a_conversion_to_another_tool_waits_for_no_queued_agent() {
         &selector,
         chat_mode,
         to("codex", None),
-        Caller::user(),
+        Caller::root(),
     );
     let refused = format!("{:#}", converting.await.unwrap_err());
 
@@ -479,7 +479,7 @@ async fn a_conversion_into_a_chat_waits_for_an_agent_s_admission() {
         &selector,
         chat_mode,
         Default::default(),
-        Caller::user(),
+        Caller::root(),
     );
     tokio::pin!(converting);
     tokio::select! {

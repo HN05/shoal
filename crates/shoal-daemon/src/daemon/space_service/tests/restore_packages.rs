@@ -144,7 +144,7 @@ async fn a_move_through_the_hub_whose_claim_the_hub_cannot_take_records_nothing(
     let input = crate::daemon::restore::packages::PackageInput::File(file);
     let refused = (importing
         .spaces
-        .import_package(&*importing, &import, input, Caller::user())
+        .import_package(&*importing, &import, input, Caller::root())
         .await)
         .unwrap_err();
 

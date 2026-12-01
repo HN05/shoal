@@ -1,7 +1,7 @@
 use super::*;
 
-fn user() -> &'static Caller {
-    Caller::user()
+fn root() -> &'static Caller {
+    Caller::root()
 }
 
 fn agent() -> Caller {
@@ -13,25 +13,25 @@ fn only_a_scoped_caller_waits_for_a_lease_that_requires_approval() {
     let agent = agent();
     assert!(agent.needs_approval(true));
     assert!(!agent.needs_approval(false));
-    assert!(!user().needs_approval(true));
-    assert!(!user().needs_approval(false));
+    assert!(!root().needs_approval(true));
+    assert!(!root().needs_approval(false));
 }
 
 #[test]
-fn a_scoped_caller_acts_as_an_agent_and_the_user_as_the_user() {
+fn a_scoped_caller_acts_as_an_agent_and_the_root_as_the_user() {
     assert_eq!(agent().actor(), Actor::Agent);
-    assert_eq!(user().actor(), Actor::User);
+    assert_eq!(root().actor(), Actor::User);
 }
 
 #[test]
-fn only_the_users_scope_reaches_every_space_unasked() {
+fn only_the_roots_scope_reaches_every_space_unasked() {
     assert!(!agent().reaches_every_space());
-    assert!(user().reaches_every_space());
+    assert!(root().reaches_every_space());
 }
 
-/// Each question the user's own act answers otherwise than a scoped
+/// Each question the root's own act answers otherwise than a scoped
 /// caller's, by name.
-fn users_own_acts(requester: &Caller) -> Vec<(&'static str, bool)> {
+fn roots_own_acts(requester: &Caller) -> Vec<(&'static str, bool)> {
     vec![
         ("confirms_on_terminal", requester.confirms_on_terminal()),
         ("removes_over_holds", requester.removes_over_holds()),
@@ -56,11 +56,11 @@ fn users_own_acts(requester: &Caller) -> Vec<(&'static str, bool)> {
 }
 
 #[test]
-fn the_user_s_own_acts_hold_for_the_user_alone() {
-    for (question, answer) in users_own_acts(user()) {
-        assert!(answer, "the user's request: {question}");
+fn the_roots_own_acts_hold_for_the_root_alone() {
+    for (question, answer) in roots_own_acts(root()) {
+        assert!(answer, "the root's request: {question}");
     }
-    for (question, answer) in users_own_acts(&agent()) {
+    for (question, answer) in roots_own_acts(&agent()) {
         assert!(!answer, "a scoped caller's request: {question}");
     }
 }

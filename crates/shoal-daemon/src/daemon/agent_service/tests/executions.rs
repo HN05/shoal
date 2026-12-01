@@ -80,7 +80,7 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Setup,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -121,7 +121,7 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
                     id.as_str(),
                     None,
                     ExecutionKind::Setup,
-                    Caller::user(),
+                    Caller::root(),
                 )
                 .await
         })
@@ -238,7 +238,7 @@ async fn pre_setup_failure_and_identity_change_close_registration() {
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Setup,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap_err();
@@ -303,7 +303,7 @@ async fn unreadable_process_keeps_finished_execution_unknown() {
                 workspace.id.as_str(),
                 Some(wrapper),
                 kind,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -424,7 +424,7 @@ async fn recorded_child_and_unverified_group_block_completion_without_markers() 
                 workspace.id.as_str(),
                 process::capture(std::process::id()).unwrap(),
                 ExecutionKind::Setup,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -508,7 +508,7 @@ async fn setup_preserves_inventory_failure_in_its_retained_diagnostic() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Setup,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -542,7 +542,7 @@ async fn reattachment_requires_the_recorded_identities_and_scope_token() {
             workspace.id.as_str(),
             Some(wrapper.clone()),
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -664,7 +664,7 @@ async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten()
             workspace.id.as_str(),
             Some(wrapper.clone()),
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -762,7 +762,7 @@ async fn command_started_during(
                 id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             ))
             .await
         })

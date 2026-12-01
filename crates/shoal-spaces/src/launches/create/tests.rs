@@ -45,7 +45,7 @@ async fn a_creation_refuses_an_agent_and_a_start_without_a_branch() {
         assert!(
             manager
                 .spaces
-                .create_placed_workspace(&manager.daemon(), launch, (None, None), Caller::user())
+                .create_placed_workspace(&manager.daemon(), launch, (None, None), Caller::root())
                 .await
                 .is_err()
         );
@@ -74,7 +74,7 @@ async fn a_creation_goes_below_where_it_was_made_in_that_repository() {
         &manager.daemon(),
         launch,
         (below, None),
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();

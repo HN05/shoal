@@ -223,7 +223,7 @@ pub(crate) async fn run_agent(manager: &Manager, workspace: &Workspace) -> Execu
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

@@ -72,7 +72,7 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
                 &manager.daemon(),
                 launch,
                 LaunchSource::Manual,
-                Caller::user(),
+                Caller::root(),
             )
             .await;
         let error = format!("{:#}", refused.unwrap_err());

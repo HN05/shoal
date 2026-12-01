@@ -68,7 +68,7 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         &*manager,
         stopped_of(&agents),
         &change,
-        Caller::user(),
+        Caller::root(),
     );
     assert!(changed.await.is_err());
     assert_eq!(stopped(&manager, &talk.id), PermissionsConfig::default());
@@ -91,7 +91,7 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         &*manager,
         stopped_of(&agents[..2]),
         &change,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -159,7 +159,7 @@ async fn a_chats_stopped_agent_is_its_saved_work() {
     assert_eq!(saved.agents[0].id, execution);
     let summaries = manager
         .agents
-        .saved_summaries(&*manager, Caller::user())
+        .saved_summaries(&*manager, Caller::root())
         .await
         .unwrap();
     let summarized: Vec<_> = (summaries.iter())
@@ -196,7 +196,7 @@ async fn a_chat_whose_stopped_agent_cannot_be_read_costs_only_its_own_summary() 
 
     let summaries = manager
         .agents
-        .saved_summaries(&*manager, Caller::user())
+        .saved_summaries(&*manager, Caller::root())
         .await
         .unwrap();
     let healthy = &chats[1].0.id;

@@ -261,11 +261,11 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
     let to = AlertTarget::Space {
         space: space.clone(),
     };
-    let sent = coordination.send_alert(daemon, Caller::user(), to, "listed".into(), Vec::new());
+    let sent = coordination.send_alert(daemon, Caller::root(), to, "listed".into(), Vec::new());
     sent.await.unwrap();
     let to = AlertsFor::Space { space };
     let listed = coordination
-        .alerts_for(daemon, Caller::user(), to, false, 10)
+        .alerts_for(daemon, Caller::root(), to, false, 10)
         .await;
     let on = MarkedOn::Listed(ListedOn {
         space: work.id.clone(),
@@ -274,7 +274,7 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
 
     let marks = listed.unwrap().iter().map(MarkedAlert::of).collect();
     let marked =
-        coordination.mark_alerts_read(daemon, Caller::user(), marks, Default::default(), Some(on));
+        coordination.mark_alerts_read(daemon, Caller::root(), marks, Default::default(), Some(on));
     let refused = marked.await.unwrap_err();
 
     // A refusal that named it would send the mark on to the machine it

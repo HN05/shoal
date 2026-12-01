@@ -81,11 +81,11 @@ async fn an_exit_names_each_workspace_it_would_cut_off_once() {
     };
     let preparing = manager
         .spaces
-        .start_operation(prepare(&merging), None, Caller::user());
+        .start_operation(prepare(&merging), None, Caller::root());
     let preparing = preparing.await.unwrap();
     let before_removal = manager
         .spaces
-        .start_operation(prepare(&removing), None, Caller::user());
+        .start_operation(prepare(&removing), None, Caller::root());
     let before_removal = before_removal.await.unwrap();
     let state = WorkspaceState::Removing;
     manager

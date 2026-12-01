@@ -295,7 +295,7 @@ impl Holder {
         }
     }
 
-    /// Whether it is the party `party`, space 0 for the user.
+    /// Whether it is the party `party`, the root at space 0 for the user.
     pub fn is(&self, party: &SpaceId) -> bool {
         match self {
             Self::User => party.is_root(),
@@ -583,7 +583,8 @@ impl Thread {
         self.opener_space.as_ref().map(|opener| &opener.id)
     }
 
-    /// Whether the party `party`, space 0 for the user, opened it.
+    /// Whether the party `party`, the root at space 0 for the user, opened
+    /// it.
     pub fn opened_by(&self, party: &SpaceId) -> bool {
         match self.opener {
             Sender::User => party.is_root(),

@@ -24,7 +24,7 @@ async fn a_space_here_is_located_here_and_one_outside_the_caller_s_scope_is_not(
     let selector = SpaceSelector::id(&other.id);
     let located = manager
         .spaces
-        .locate_space(&**manager, Caller::user(), &selector)
+        .locate_space(&**manager, Caller::root(), &selector)
         .await
         .unwrap();
     assert!(matches!(&located, Located::Here(space) if space.id == other.id));
@@ -43,7 +43,7 @@ async fn a_space_no_machine_has_is_refused_as_not_found() {
     let unknown = SpaceSelector::Number(99.into());
     let refused = manager
         .spaces
-        .locate_space(&*manager, Caller::user(), &unknown)
+        .locate_space(&*manager, Caller::root(), &unknown)
         .await;
     assert_eq!(Reason::of(&refused.unwrap_err()), Some(Reason::NotFound));
 }
@@ -71,13 +71,13 @@ async fn a_stop_s_selection_takes_the_spaces_below_after_the_one_above_only_when
     ];
     let alone = manager
         .spaces
-        .select_spaces(&**manager, Caller::user(), &twice, &[], false)
+        .select_spaces(&**manager, Caller::root(), &twice, &[], false)
         .await
         .unwrap();
     assert_eq!(ids(alone), std::slice::from_ref(&top.id));
     let tree = manager
         .spaces
-        .select_spaces(&**manager, Caller::user(), &selected, &[], true)
+        .select_spaces(&**manager, Caller::root(), &selected, &[], true)
         .await
         .unwrap();
     assert_eq!(ids(tree), [top.id.clone(), child.id.clone()]);
@@ -113,7 +113,7 @@ async fn this_machine_s_spaces_need_no_hub() {
     let this = [shoal_protocol::hub::MachineSelector::This];
     let selected = manager
         .spaces
-        .select_spaces(&**manager, Caller::user(), &[], &this, false)
+        .select_spaces(&**manager, Caller::root(), &[], &this, false)
         .await
         .unwrap();
     assert!(

@@ -31,7 +31,7 @@ async fn only_stopped_agents_or_commands_are_unfinished_work() {
 
     let summaries = fixture
         .agents
-        .saved_summaries(&*fixture.daemon, Caller::user())
+        .saved_summaries(&*fixture.daemon, Caller::root())
         .await
         .unwrap();
     let summarized = summaries

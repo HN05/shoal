@@ -84,7 +84,7 @@ async fn send(manager: &Manager, workspace: &Workspace, messages: &[&str]) {
             .coordination
             .send_space_message(
                 manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 message.into(),
                 Vec::new(),

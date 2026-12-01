@@ -297,7 +297,7 @@ impl Coordination {
         Ok((Sender::Space, about))
     }
 
-    /// Delete the unread alert `id` that `caller`, the user at space 0,
+    /// Delete the unread alert `id` that `caller`, the root at space 0,
     /// sent: the one a list `shown` it as when it names one, else the one
     /// to the space `recipient` names when it names one. A read alert
     /// stays; a correction follows it.

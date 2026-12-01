@@ -155,7 +155,7 @@ impl Spaces {
         into: Option<&SpaceSelector>,
         caller: &Caller,
     ) -> Result<Space> {
-        // Space 0, the user's, takes no work.
+        // Space 0, the root, takes no work.
         match (into, caller.space_id.clone().unless_root()) {
             (Some(into), _) => self.space(into).await,
             (None, Some(own)) => self.space(&SpaceSelector::id(&own)).await,

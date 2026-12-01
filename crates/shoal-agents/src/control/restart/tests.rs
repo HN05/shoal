@@ -52,7 +52,7 @@ async fn agents_list_connected_agents_and_executions_whose_wrapper_is_gone() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -63,7 +63,7 @@ async fn agents_list_connected_agents_and_executions_whose_wrapper_is_gone() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -74,7 +74,7 @@ async fn agents_list_connected_agents_and_executions_whose_wrapper_is_gone() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -141,7 +141,7 @@ async fn agents_are_listed_by_the_names_agent_selection_takes() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -172,7 +172,7 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -183,7 +183,7 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -232,7 +232,7 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
             &SpaceSelector::id(&workspace.id),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             crate::executions::ExecutionRequest {
                 place: Some(crate::places::ExecutionPlace {
                     origin: place.clone(),
@@ -317,7 +317,7 @@ async fn a_restart_waiting_for_processes_answers_at_once_and_still_resumes() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -363,7 +363,7 @@ async fn a_second_request_joins_the_restart_in_progress() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -409,7 +409,7 @@ async fn a_failed_restart_answers_with_why() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -442,7 +442,7 @@ async fn a_cancelled_restart_answers_that_it_was() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -475,7 +475,7 @@ async fn a_request_joining_a_waiting_restart_is_answered_with_what_it_waits_for_
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -517,7 +517,7 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -622,7 +622,7 @@ async fn a_stop_cancels_a_restart_between_its_wrappers() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
     };
     let first = begin().await.unwrap();

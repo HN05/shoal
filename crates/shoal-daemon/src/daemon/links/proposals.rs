@@ -48,7 +48,7 @@ pub async fn link_item(
         relation,
         title,
         claim,
-        Caller::user(),
+        Caller::root(),
     );
     link.await
 }

@@ -116,7 +116,7 @@ async fn agent_in(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

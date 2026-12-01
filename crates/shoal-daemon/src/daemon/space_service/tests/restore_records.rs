@@ -106,14 +106,14 @@ async fn a_chat_a_conversion_removed_restores_in_the_workspace_restored_beside()
         .restore_space(
             &*manager,
             &SpaceSelector::id(&record.space_id),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
     let restored =
         (manager
             .spaces
-            .restore_space(&*manager, &SpaceSelector::id(&resident.id), Caller::user()))
+            .restore_space(&*manager, &SpaceSelector::id(&resident.id), Caller::root()))
         .await
         .unwrap();
     let crate::model::RestoredSpace::Chat(restored) = restored else {

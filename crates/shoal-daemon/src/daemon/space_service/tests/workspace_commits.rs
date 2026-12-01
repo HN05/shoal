@@ -93,7 +93,7 @@ async fn a_workspace_at_a_commit_goes_below_the_chat_or_workspace_it_names() {
         manager.spaces.create_commit_workspace(
             &*manager,
             (&repo.id).into(),
-            (parent, Caller::user()),
+            (parent, Caller::root()),
             CommitStart::Revision(None),
             Default::default(),
         )
@@ -222,7 +222,7 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
         .create_commit_workspace(
             &*manager,
             (&other.id).into(),
-            (Some(chat.id.clone()), Caller::user()),
+            (Some(chat.id.clone()), Caller::root()),
             CommitStart::Revision(None),
             Default::default(),
         )

@@ -38,7 +38,7 @@ async fn started(operations: &Arc<Operations>) -> (SpaceId, String, Arc<Entry>) 
     let workspace = SpaceId::generate();
     let spec = setup(&workspace);
     let id = operations
-        .spawn(workspace.clone(), spec, None, Caller::user())
+        .spawn(workspace.clone(), spec, None, Caller::root())
         .await
         .unwrap();
     let entry = operations.get(&id).unwrap();

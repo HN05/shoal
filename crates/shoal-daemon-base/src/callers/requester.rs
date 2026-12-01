@@ -1,11 +1,11 @@
 //! The questions the daemon asks of a request's sender, whose answers decide
 //! what the request may do and how. Each states its rule once, so no site
-//! rebuilds it from whether the caller is the user's.
+//! rebuilds it from whether the caller is the root.
 use shoal_protocol::model::Actor;
 
 use super::Caller;
 
-/// The sender of a request, a space's process or the user's at space 0, as
+/// The sender of a request, a space's process or the root at space 0, as
 /// the questions that decide its request see it.
 pub trait Requester: Copy {
     /// Whether a configured approval holds its requests: a scoped caller's
@@ -57,18 +57,18 @@ pub trait Requester: Copy {
     fn changes_other_repositories(self) -> bool;
 
     /// Whether it acts on any CI run, whatever its branch and repository,
-    /// as the user does. A scoped caller acts on the runs of the default
+    /// as the root does. A scoped caller acts on the runs of the default
     /// branch and of the branches of the workspaces its scope reaches.
     fn acts_on_any_run(self) -> bool;
 
     /// Whether its import of a space registers the repository it lacks by
-    /// cloning it, as the user's does. A scoped caller imports only into a
+    /// cloning it, as the root's does. A scoped caller imports only into a
     /// registered repository its own space allows.
     fn clones_repositories(self) -> bool;
 
     /// Whether it manages the hub's machines, pairing, joining, leaving,
     /// revoking and renaming them, and serves placement for the hub, as the
-    /// user's own process does. No space's process does.
+    /// root does. No space's process does.
     fn manages_hub(self) -> bool;
 
     /// Whether its merge of a PR passes the merge's review gate when the
@@ -91,105 +91,105 @@ pub trait Requester: Copy {
     fn outranks_asleep_agents(self) -> bool;
 
     /// Whether it decides every approval request, whatever space made it
-    /// and whether that space remains, as the user, at whom every
+    /// and whether that space remains, as the root, at whom every
     /// escalation ends, does. A scoped caller decides those that reach it.
     fn decides_every_request(self) -> bool;
 
     /// Whether the processes that act for it carry a scope token, by which
-    /// the daemon tells them: a space's do, and the user's send none.
+    /// the daemon tells them: a space's do, and the root's send none.
     fn carries_token(self) -> bool;
 
     /// Whether its space has a space above it, which what it sends up
-    /// reaches: every space's does but space 0's, the user's.
+    /// reaches: every space's does but space 0's, the root's.
     fn has_space_above(self) -> bool;
 }
 
 impl Caller {
-    /// Whether it is the user's caller, at space 0, which answers each
+    /// Whether it is the root, the caller at space 0, which answers each
     /// question as the user's own process.
-    fn is_user(&self) -> bool {
+    fn is_root(&self) -> bool {
         self.space_id.is_root()
     }
 }
 
 impl Requester for &Caller {
     fn takes_approvals(self) -> bool {
-        !self.is_user()
+        !self.is_root()
     }
 
     fn actor(self) -> Actor {
-        match self.is_user() {
+        match self.is_root() {
             true => Actor::User,
             false => Actor::Agent,
         }
     }
 
     fn reaches_every_space(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn confirms_on_terminal(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn removes_over_holds(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn restores_at_top_level(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn interacts_as_user(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn attaches_elsewhere(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn changes_other_repositories(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn acts_on_any_run(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn clones_repositories(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn manages_hub(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn gates_merge_at_request(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn decides_as_agent(self) -> bool {
-        !self.is_user()
+        !self.is_root()
     }
 
     fn resolves_any_thread(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn outranks_asleep_agents(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn decides_every_request(self) -> bool {
-        self.is_user()
+        self.is_root()
     }
 
     fn carries_token(self) -> bool {
-        !self.is_user()
+        !self.is_root()
     }
 
     fn has_space_above(self) -> bool {
-        !self.is_user()
+        !self.is_root()
     }
 }
 

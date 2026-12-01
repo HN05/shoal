@@ -194,7 +194,7 @@ impl Manager {
         };
         crate::git::repo::finish_merge(
             self.spaces
-                .prepare_merge(self, &selector, &options, Caller::user())
+                .prepare_merge(self, &selector, &options, Caller::root())
                 .await?,
         )
         .await
@@ -518,7 +518,7 @@ async fn execution_scope_preserves_role_authorization_and_expires() {
                 workspace.id.as_str(),
                 None,
                 kind,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -671,7 +671,7 @@ async fn merge_execution_holds_git_gate_through_completion_and_releases_on_failu
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Merge,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -710,7 +710,7 @@ async fn merge_execution_holds_git_gate_through_completion_and_releases_on_failu
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Merge,
-                Caller::user()
+                Caller::root()
             )
             .await
             .is_err()
@@ -1245,7 +1245,7 @@ async fn all_refuses_the_users_merge_before_asking_about_it() {
             push: Some(false),
             ..Default::default()
         },
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap_err();
@@ -1469,7 +1469,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
                         push: Some(false),
                         ..Default::default()
                     },
-                    Caller::user(),
+                    Caller::root(),
                 )
                 .await
                 .unwrap()
@@ -1490,7 +1490,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
             &*f.manager,
             &f.manager.named("worker").await,
             &options,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -1505,7 +1505,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
                 &*f.manager,
                 &f.manager.named("worker").await,
                 &options,
-                Caller::user()
+                Caller::root()
             )
             .await
             .is_ok()

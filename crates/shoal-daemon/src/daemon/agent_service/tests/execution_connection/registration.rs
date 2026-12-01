@@ -50,7 +50,7 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
         demo: None,
         origin: None,
         merge: None,
-        caller: Caller::user().clone(),
+        caller: Caller::root().clone(),
     };
     let operation = manager.gates.owned_operation().await;
     bounded(execute(
@@ -116,7 +116,7 @@ fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> Execut
         demo: None,
         origin: None,
         merge: None,
-        caller: Caller::user().clone(),
+        caller: Caller::root().clone(),
     }
 }
 

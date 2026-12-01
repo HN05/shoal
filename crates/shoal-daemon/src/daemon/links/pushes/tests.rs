@@ -85,7 +85,7 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             push.clone(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -423,7 +423,7 @@ async fn deny_refuses_scoped_pushes_and_lets_the_user_push() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             push,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -431,7 +431,7 @@ async fn deny_refuses_scoped_pushes_and_lets_the_user_push() {
     assert!(
         !manager
             .links
-            .branch_push_held(&*manager, &SpaceSelector::id(&workspace.id), Caller::user())
+            .branch_push_held(&*manager, &SpaceSelector::id(&workspace.id), Caller::root())
             .await
             .unwrap()
     );
@@ -508,7 +508,7 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
     let selected = SpaceSelector::id(&worker.id);
     (manager.coordination.escalate_approval(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         &selected,
         request.number,
         None,

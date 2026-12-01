@@ -83,7 +83,7 @@ impl Spaces {
             claim: Claim::Move(ticket),
         };
         let package = (self
-            .read_package(daemon, &import, input, Caller::user())
+            .read_package(daemon, &import, input, Caller::root())
             .await)
             .map_err(|error| Refusal::wrap(Reason::NotImported, error))?;
         let Package {

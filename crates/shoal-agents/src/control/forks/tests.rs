@@ -23,7 +23,7 @@ async fn agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()

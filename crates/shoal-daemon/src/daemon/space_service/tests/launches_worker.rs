@@ -70,7 +70,7 @@ async fn a_start_without_replace_is_refused_by_a_stopped_agent() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch.clone(), Caller::user())
+        .check_launch(&*manager, launch.clone(), Caller::root())
         .await;
     let launched = manager
         .spaces
@@ -78,7 +78,7 @@ async fn a_start_without_replace_is_refused_by_a_stopped_agent() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
 
@@ -101,7 +101,7 @@ async fn a_replacing_start_discards_the_stopped_agent_and_queues_its_own() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch.clone(), Caller::user())
+        .check_launch(&*manager, launch.clone(), Caller::root())
         .await
         .unwrap();
     assert!(record.exists(), "the check discarded the stopped agent");
@@ -111,7 +111,7 @@ async fn a_replacing_start_discards_the_stopped_agent_and_queues_its_own() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
 
@@ -135,7 +135,7 @@ async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
 
@@ -159,11 +159,11 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
 
     let created = manager
         .spaces
-        .check_creation_launch(&*manager, launch.clone(), Caller::user())
+        .check_creation_launch(&*manager, launch.clone(), Caller::root())
         .await;
     let started = manager
         .spaces
-        .check_launch(&*manager, launch, Caller::user())
+        .check_launch(&*manager, launch, Caller::root())
         .await;
 
     let created = created.unwrap().map(|workspace| workspace.id);
@@ -191,7 +191,7 @@ async fn a_chat_in_the_worktree_replaces_nothing() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
 

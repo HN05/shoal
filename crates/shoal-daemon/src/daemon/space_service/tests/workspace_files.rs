@@ -243,7 +243,7 @@ async fn added_files_need_no_message() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![file.into()],
@@ -867,7 +867,7 @@ async fn deleting_a_record_keeps_other_copies_of_the_same_name() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![file.into()],
@@ -908,7 +908,7 @@ async fn deleting_by_name_keeps_the_other_files() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "See".into(),
             vec![log.clone().into(), shot.into()],
@@ -954,7 +954,7 @@ async fn deleting_by_name_keeps_the_other_files() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "See".into(),
             vec![log.into(), temp.path().join("shot.png").into()],
@@ -993,7 +993,7 @@ async fn files_sent_with_messages_are_listed_until_they_expire() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 "See the log".into(),
                 vec![file.clone().into()],
@@ -1105,7 +1105,7 @@ async fn titles_stay_with_their_files_until_a_new_one() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![titled(&shot, "Login screen"), report.clone().into()],

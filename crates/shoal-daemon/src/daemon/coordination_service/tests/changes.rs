@@ -325,7 +325,7 @@ async fn a_thread_shows_its_changes_and_whether_its_holder_works_for_it() {
     let to = SpaceSelector::id(&fixture.workspace.id);
     let opened = manager.coordination.open_thread(
         &**manager,
-        Caller::user(),
+        Caller::root(),
         ThreadOpening::named("Fix the parser"),
         Some(ThreadKind::Request),
         Some(&to),
@@ -338,7 +338,7 @@ async fn a_thread_shows_its_changes_and_whether_its_holder_works_for_it() {
     };
     (manager.coordination.post_to_thread(
         &**manager,
-        Caller::user(),
+        Caller::root(),
         number,
         asked,
         Vec::new(),
@@ -375,7 +375,7 @@ async fn a_thread_shows_its_changes_and_whether_its_holder_works_for_it() {
     .unwrap();
     let shown = manager
         .coordination
-        .thread(&**manager, Caller::user(), number)
+        .thread(&**manager, Caller::root(), number)
         .await
         .unwrap();
     assert_eq!(shown.status(), ThreadStatus::Working);

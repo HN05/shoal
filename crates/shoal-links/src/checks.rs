@@ -67,7 +67,7 @@ impl Links {
                 input: Some(pull.into()),
             };
             let log =
-                (self.check_log(daemon, &target, &selection, &check.name, Caller::user())).await;
+                (self.check_log(daemon, &target, &selection, &check.name, Caller::root())).await;
             let Some(summary) = failed_log_summary(log) else {
                 continue;
             };

@@ -119,7 +119,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()
@@ -135,7 +135,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 select(Some(LinkKind::Pr), None),
-                Caller::user()
+                Caller::root()
             )
             .await
             .is_err()
@@ -169,7 +169,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()
@@ -199,7 +199,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 select(Some(LinkKind::Pr), Some("13")),
-                Caller::user()
+                Caller::root()
             )
             .await
             .is_err(),
@@ -231,7 +231,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 pr_only(),
-                Caller::user()
+                Caller::root()
             )
             .await
             .is_err()
@@ -243,7 +243,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             pr_only(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -331,7 +331,7 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -385,7 +385,7 @@ async fn ready_skips_linked_prs_that_are_closed_or_at_another_head() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -402,7 +402,7 @@ async fn ready_skips_linked_prs_that_are_closed_or_at_another_head() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -419,7 +419,7 @@ async fn ready_skips_linked_prs_that_are_closed_or_at_another_head() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 selection,
-                Caller::user(),
+                Caller::root(),
             )
             .await;
         assert!(marked.is_err());
@@ -533,7 +533,7 @@ async fn a_chats_post_ready_hook_gets_the_configured_environment() {
             &*manager,
             &SpaceSelector::id(&chat.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -678,7 +678,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()
@@ -698,7 +698,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -732,7 +732,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -765,7 +765,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -783,7 +783,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -809,7 +809,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 Selection::default(),
-                Caller::user()
+                Caller::root()
             )
             .await
             .is_err()
@@ -831,7 +831,7 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -915,7 +915,7 @@ async fn a_chats_ready_mark_reaches_the_agent_above_it() {
             &*manager,
             &SpaceSelector::id(&chat.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

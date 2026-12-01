@@ -106,7 +106,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
             workspace.id.as_str(),
             Some(wrapper.clone()),
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -164,7 +164,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
             demo: None,
             origin: None,
             merge: None,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
         },
         manager.gates.owned_operation().await,
     ));
@@ -260,7 +260,7 @@ async fn running_executions_leave_daemon_operations_idle() {
             recover: false,
             reattach: true,
             job: false,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -347,7 +347,7 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
             recover: false,
             reattach: true,
             job: false,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -431,7 +431,7 @@ async fn refused_agent(manager: &Arc<Manager>, workspace: &crate::model::Workspa
             recover: true,
             reattach: false,
             job: false,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -558,7 +558,7 @@ async fn register_unattachable(
             demo: None,
             origin: None,
             merge: None,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
         },
         manager.gates.owned_operation().await,
     ));
@@ -596,7 +596,7 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, Caller::user())
+        .start_operation(spec, None, Caller::root())
         .await
         .unwrap();
     let (body, _client, executing) = register_unattachable(&manager, &workspace).await;
@@ -655,7 +655,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             demo: None,
             origin: None,
             merge: None,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
         },
         manager.gates.owned_operation().await,
     ));
@@ -787,7 +787,7 @@ async fn running_agent_from(
             recover: false,
             reattach: true,
             job: false,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
             queue_entry: None,
             demo: None,
             origin: None,

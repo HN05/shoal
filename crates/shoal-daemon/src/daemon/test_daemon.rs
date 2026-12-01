@@ -97,7 +97,7 @@ impl TestDaemon {
     /// Record a worker's `report` of operation `id`, as its request from
     /// the user does.
     pub async fn report_operation(&self, id: &str, report: Report) {
-        super::requests::operations::entries::report(&self.manager, id, report, Caller::user())
+        super::requests::operations::entries::report(&self.manager, id, report, Caller::root())
             .await
             .unwrap();
     }
@@ -113,7 +113,7 @@ impl TestDaemon {
                 workspace.id.as_str(),
                 None,
                 kind,
-                Caller::user(),
+                Caller::root(),
                 Some(launch),
             )
             .await

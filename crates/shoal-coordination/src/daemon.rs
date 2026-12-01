@@ -217,8 +217,8 @@ pub trait Callers: Send + Sync {
 /// there.
 #[interface]
 pub trait Hub: Send + Sync {
-    /// The caller another machine vouches for with `token`, the user's at
-    /// space 0 for the user's request.
+    /// The caller another machine vouches for with `token`, the root for
+    /// the user's request.
     fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller>;
 
     /// Whether the space `id` runs on another machine.

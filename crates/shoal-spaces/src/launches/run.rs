@@ -88,7 +88,7 @@ impl Spaces {
     /// is its own to link, acting in `repo` where that space has none. For
     /// the user, from `repo`'s checkout.
     async fn run_context(&self, repo: &Repository, caller: &Caller) -> Result<ItemContext> {
-        // Space 0, the user's, has no items of its own.
+        // Space 0, the root, has no items of its own.
         let Some(id) = caller.space_id.clone().unless_root() else {
             return Ok(ItemContext::Checkout(repo.id.clone()));
         };

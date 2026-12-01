@@ -32,7 +32,7 @@ struct Version {
 }
 
 impl Coordination {
-    /// The references `code` names for `caller`, the user at space 0 too,
+    /// The references `code` names for `caller`, the root at space 0 too,
     /// each in the worktree of a space its scope reaches, with the version
     /// of its file written into the repository.
     pub(crate) async fn new_code(

@@ -307,7 +307,7 @@ async fn demos_close_their_session_after_completion_or_verified_forgetting() -> 
                     workspace.id.as_str(),
                     None,
                     ExecutionKind::Command,
-                    Caller::user(),
+                    Caller::root(),
                     Some(demo),
                 )
                 .await?;
@@ -398,7 +398,7 @@ async fn a_demo_closes_the_session_nested_in_its_place_with_the_place() -> Resul
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(demo),
         )
         .await?;
@@ -436,7 +436,7 @@ async fn finishing_an_old_demo_does_not_close_a_replacement_in_the_same_workspac
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(demo),
         )
         .await?;
@@ -476,7 +476,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
                 Some(demo),
             )
             .await?;
@@ -579,7 +579,7 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(demo),
         )
         .await?;

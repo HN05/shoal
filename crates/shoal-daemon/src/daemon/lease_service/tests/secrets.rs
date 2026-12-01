@@ -150,7 +150,7 @@ async fn the_daemon_reads_no_secret_its_process_reads_itself() -> Result<()> {
     };
     configure_value(&manager, value.clone(), Lifetime::Workspace);
     assert!(
-        written(&manager, Caller::user(), "OPEN", &value)
+        written(&manager, Caller::root(), "OPEN", &value)
             .await
             .is_err()
     );

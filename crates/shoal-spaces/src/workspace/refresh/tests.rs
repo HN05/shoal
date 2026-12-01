@@ -68,7 +68,7 @@ impl Fixture {
             .refresh_workspace(
                 &*self.manager,
                 &SpaceSelector::id(&workspace.id),
-                Caller::user(),
+                Caller::root(),
             )
             .await
     }

@@ -56,7 +56,7 @@ async fn a_scoped_caller_reads_its_scopes_slow_units_and_those_for_no_space() {
     let caller = Caller::of_space(mine.id.clone());
     let scoped = manager.slow_units(&caller, None, None).await.unwrap();
     let user = manager
-        .slow_units(Caller::user(), None, None)
+        .slow_units(Caller::root(), None, None)
         .await
         .unwrap();
 

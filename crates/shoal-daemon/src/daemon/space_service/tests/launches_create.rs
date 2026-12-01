@@ -42,7 +42,7 @@ async fn a_creation_records_a_top_level_workspace_without_an_agent() {
         &manager.daemon(),
         on_branch(&repo, "fix"),
         (None, None),
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -78,7 +78,7 @@ async fn a_creation_on_the_issue_its_parent_links_names_both() {
         &issue.manager.daemon(),
         launch,
         (below, None),
-        Caller::user(),
+        Caller::root(),
     ))
     .await;
 
@@ -111,7 +111,7 @@ async fn a_creation_on_its_parent_s_issue_with_a_branch_creates_a_child() {
         &issue.manager.daemon(),
         launch,
         (below, None),
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();

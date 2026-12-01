@@ -64,8 +64,8 @@ impl Hub {
         daemon: &dyn Daemon,
         origins: &mut Origins,
     ) -> Result<HashMap<SpaceId, SpaceSummary>> {
-        let spaces = daemon.spaces().listed_spaces(Caller::user()).await?;
-        let saved = daemon.saved().saved_summaries(Caller::user()).await?;
+        let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
+        let saved = daemon.saved().saved_summaries(Caller::root()).await?;
         let stopped = (saved.iter())
             .filter(|saved| saved.unfinished)
             .map(|saved| saved.space.clone())

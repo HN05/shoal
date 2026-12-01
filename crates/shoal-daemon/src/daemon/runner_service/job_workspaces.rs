@@ -82,7 +82,7 @@ impl Leases for Manager {
             let selector = SpaceSelector::id(id);
             match (self
                 .leases
-                .acquire_resource(self, &selector, request, Caller::user()))
+                .acquire_resource(self, &selector, request, Caller::root()))
             .await?
             {
                 Allocation::Granted(_) => Ok(true),

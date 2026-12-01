@@ -57,7 +57,7 @@ async fn seen_from(from: From) -> Vec<String> {
     };
     let caller = match from {
         From::Caller => Caller::of_space(id.clone()),
-        From::Context | From::User => Caller::user().clone(),
+        From::Context | From::User => Caller::root().clone(),
     };
     let target = RepoTarget {
         context,

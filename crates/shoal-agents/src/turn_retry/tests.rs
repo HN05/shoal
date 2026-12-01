@@ -553,7 +553,7 @@ async fn rerun(fixture: &Fixture, workspace: &Workspace) -> (ExecutionId, Receiv
     let daemon = &*fixture.daemon;
     let command = crate::executions::ExecutionKind::Command;
     let started = (fixture.agents)
-        .begin_execution(daemon, workspace.id.as_str(), None, command, Caller::user())
+        .begin_execution(daemon, workspace.id.as_str(), None, command, Caller::root())
         .await
         .unwrap();
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");

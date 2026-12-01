@@ -31,7 +31,7 @@ async fn an_execution_reports_where_it_runs() -> Result<()> {
             &SpaceSelector::id(&workspace.id),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             crate::daemon::executions::ExecutionRequest {
                 place: Some(crate::daemon::places::ExecutionPlace {
                     origin: origin.clone(),

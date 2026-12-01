@@ -170,7 +170,7 @@ pub(super) async fn handle(
                     &target,
                     item.clone(),
                     &mut action,
-                    Caller::user(),
+                    Caller::root(),
                 ))
                 .await?;
             }

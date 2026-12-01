@@ -28,7 +28,7 @@ async fn a_prompt_the_user_submits_counts_as_interaction() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

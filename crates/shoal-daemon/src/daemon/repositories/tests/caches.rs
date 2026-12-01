@@ -55,7 +55,7 @@ async fn caches_empty_only_while_nothing_uses_them() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -162,7 +162,7 @@ async fn executions_do_not_start_without_their_caches() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
     assert!(

@@ -69,7 +69,7 @@ impl Agents {
     /// the queue gate.
     async fn start_waiting_now(&self, daemon: &dyn Daemon, id: &QueueEntryId) -> Result<()> {
         let entry = self
-            .waiting_entry(daemon, id.as_str(), Caller::user(), "")
+            .waiting_entry(daemon, id.as_str(), Caller::root(), "")
             .await?;
         self.start_waiting(daemon, entry, false).await.map(drop)
     }

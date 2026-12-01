@@ -18,7 +18,7 @@ use shoal_protocol::{
 use super::Writer;
 use crate::{Reviews, daemon::Daemon};
 
-/// The pending reviews of a request's caller, the user's at space 0.
+/// The pending reviews of a request's caller, the root at space 0 too.
 pub struct Pending<'a> {
     reviews: &'a Reviews,
     daemon: &'a dyn Daemon,

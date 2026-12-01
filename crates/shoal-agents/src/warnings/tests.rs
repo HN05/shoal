@@ -19,7 +19,7 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -54,7 +54,7 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

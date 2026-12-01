@@ -45,7 +45,7 @@ impl OpenItemFollows {
             return Ok(Self::default());
         }
         let registered = (manager.coordination)
-            .visible_repositories(&**manager, Caller::user())
+            .visible_repositories(&**manager, Caller::root())
             .await?;
         let mut follows = Vec::new();
         for id in repositories {

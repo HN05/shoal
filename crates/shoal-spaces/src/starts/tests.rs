@@ -45,7 +45,7 @@ async fn start_opening(
             (&repository.id).into(),
             opening,
             without_agent(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()
@@ -260,7 +260,7 @@ async fn a_chat_splits_a_child_workspace_below_itself() {
         &selector,
         split,
         without_agent(),
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();

@@ -75,7 +75,7 @@ async fn a_failed_start_releases_the_commit_carried_for_it() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
 

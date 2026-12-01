@@ -66,7 +66,7 @@ async fn agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -884,7 +884,7 @@ async fn an_agent_the_user_is_away_from_sleeps_to_make_room_for_queued_work() {
         .spaces
         .set_priority(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&urgent.id),
             Priority::URGENT,
         )

@@ -38,7 +38,7 @@ async fn follow_engages(again: bool) -> bool {
         },
         again,
     };
-    super::handle(&manager, follow, Caller::user(), None)
+    super::handle(&manager, follow, Caller::root(), None)
         .await
         .map(drop)
         .unwrap();

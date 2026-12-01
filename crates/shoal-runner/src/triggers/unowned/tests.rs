@@ -235,13 +235,13 @@ async fn a_paused_trigger_counts_its_delay_from_its_resume() {
     let start = UnixTime::now();
     pass(fixture, start).await;
     let runner = &fixture.runner;
-    (runner.pause_trigger(&*daemon, context.clone(), "fix-main", true, Caller::user()))
+    (runner.pause_trigger(&*daemon, context.clone(), "fix-main", true, Caller::root()))
         .await
         .unwrap();
     pass(fixture, start + 11 * MINUTE).await;
     assert!(runs(fixture, "fix-main").await.is_empty());
 
-    (runner.pause_trigger(&*daemon, context, "fix-main", false, Caller::user()))
+    (runner.pause_trigger(&*daemon, context, "fix-main", false, Caller::root()))
         .await
         .unwrap();
     pass(fixture, start + 12 * MINUTE).await;
@@ -261,7 +261,7 @@ async fn a_manual_run_fires_at_once_for_each_unowned_issue() {
     let daemon = fixture.daemon();
     let run = |request| {
         let context = fixture.context();
-        (fixture.runner).run_trigger(&daemon, context, "fix-main", request, Caller::user())
+        (fixture.runner).run_trigger(&daemon, context, "fix-main", request, Caller::root())
     };
 
     let fired = run(None).await.unwrap();
@@ -387,7 +387,7 @@ async fn a_manual_run_fires_for_no_issue_an_earlier_run_of_it_took() {
 
     let fired = (fixture
         .runner
-        .run_trigger(&daemon, context, "unblock", None, Caller::user()))
+        .run_trigger(&daemon, context, "unblock", None, Caller::root()))
     .await
     .unwrap();
 

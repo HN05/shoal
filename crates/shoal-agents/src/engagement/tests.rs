@@ -141,7 +141,7 @@ async fn a_coordinators_request_is_not_the_users_interaction() {
 
     fixture
         .agents
-        .record_user_interaction(&*fixture.daemon, Caller::user(), &space)
+        .record_user_interaction(&*fixture.daemon, Caller::root(), &space)
         .await;
     assert!(engagement(&fixture, &id).await.interacted_at.is_some());
 }
@@ -236,7 +236,7 @@ async fn a_message_the_user_sends_every_agent_counts_for_each_it_reached() {
 
     fixture
         .agents
-        .record_users_message(&*fixture.daemon, Caller::user(), &reached)
+        .record_users_message(&*fixture.daemon, Caller::root(), &reached)
         .await;
     assert!(engagement(&fixture, &id).await.interacted_at.is_some());
 }

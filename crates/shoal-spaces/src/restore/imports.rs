@@ -66,7 +66,7 @@ impl Spaces {
     ) -> Result<RestoredSpace> {
         let (removed, warnings) = self.record_import(daemon, import).await?;
         let id = removed.space_id;
-        let mut restored = (self.reopen_space(daemon, &SpaceSelector::id(&id), Caller::user()))
+        let mut restored = (self.reopen_space(daemon, &SpaceSelector::id(&id), Caller::root()))
             .await
             .with_context(|| {
                 format!("the imported space is recorded as removed; shoal restore {id} retries")

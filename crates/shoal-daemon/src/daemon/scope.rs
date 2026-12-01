@@ -40,7 +40,7 @@ pub(crate) async fn authorize(
 ) -> Result<Caller> {
     let caller = match token {
         Some(token) => caller_of(manager, token).await?,
-        None => Caller::user().clone(),
+        None => Caller::root().clone(),
     };
     // A scope that reaches every space confines no request.
     if caller.reaches_every_space() {

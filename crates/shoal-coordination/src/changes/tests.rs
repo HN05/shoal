@@ -191,7 +191,7 @@ async fn a_command_s_change_of_a_file_the_user_edited_meanwhile_is_mixed() {
     let inner = &fixture.inner;
     let reported = inner
         .coordination
-        .report_edits(&*inner.daemon, Caller::user(), edited);
+        .report_edits(&*inner.daemon, Caller::root(), edited);
     reported.await.unwrap();
     fixture.write("lib.rs", "a\nb\n");
     fixture.write("main.rs", "fn main() { run() }\n");

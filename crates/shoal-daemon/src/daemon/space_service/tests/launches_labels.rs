@@ -72,7 +72,7 @@ async fn a_launch_without_a_mode_takes_the_one_its_issues_labels_call_for() {
         async move {
             manager
                 .spaces
-                .launch_shape(&*manager, &launch, Caller::user())
+                .launch_shape(&*manager, &launch, Caller::root())
                 .await
                 .unwrap()
         }
@@ -98,7 +98,7 @@ async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     let launch = on_issue(&repository, "8");
     let error = manager
         .spaces
-        .launch_shape(&*manager, &launch, Caller::user())
+        .launch_shape(&*manager, &launch, Caller::root())
         .await
         .err()
         .unwrap();
@@ -108,7 +108,7 @@ async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     assert_eq!(modes, [&ModeName::PLAN, &ModeName::DEFAULT]);
     let answered = manager
         .spaces
-        .launch_labelled_mode(&*manager, launch, Caller::user())
+        .launch_labelled_mode(&*manager, launch, Caller::root())
         .await
         .unwrap();
     assert_eq!(answered, LabelledMode::Several(several.clone()));
@@ -125,7 +125,7 @@ async fn a_named_mode_reads_no_labels() {
     };
     let shape = manager
         .spaces
-        .launch_shape(&*manager, &launch, Caller::user())
+        .launch_shape(&*manager, &launch, Caller::root())
         .await
         .unwrap();
     assert_eq!(shape.mode, ModeName::DEFAULT);
@@ -146,13 +146,13 @@ async fn a_check_leaves_several_labelled_modes_to_a_picker() {
     assert!(launches::decides_kind(&launch));
     let labelled = manager
         .spaces
-        .labelled_launch_mode(&*manager, &launch, Caller::user())
+        .labelled_launch_mode(&*manager, &launch, Caller::root())
         .await
         .unwrap();
     assert!(matches!(labelled, LabelledMode::Several(_)), "{labelled:?}");
     manager
         .spaces
-        .check_launch(&*manager, launch, Caller::user())
+        .check_launch(&*manager, launch, Caller::root())
         .await
         .unwrap();
 }

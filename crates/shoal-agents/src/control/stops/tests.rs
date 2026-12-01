@@ -21,7 +21,7 @@ async fn idle_agent(fixture: &Arc<Fixture>) -> StartedExecution {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

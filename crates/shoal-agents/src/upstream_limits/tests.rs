@@ -51,7 +51,7 @@ async fn a_reported_limit_stands_until_the_proxy_or_its_execution_ends() {
             workspace.id.as_str(),
             None,
             crate::executions::ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

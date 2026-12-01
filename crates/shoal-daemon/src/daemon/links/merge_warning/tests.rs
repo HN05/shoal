@@ -222,7 +222,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
             Some("7".parse().unwrap()),
             merge,
             &confirmed,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -238,7 +238,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
             Some("7".parse().unwrap()),
             Action::Close,
             &confirmed,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -332,7 +332,7 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
         None,
         merge,
         &confirmed,
-        Caller::user(),
+        Caller::root(),
     ))
     .await;
     let merges: Vec<_> = (server.received().into_iter())

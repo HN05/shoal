@@ -140,7 +140,7 @@ impl Spaces {
                 record: Box::new(record),
             };
             self.operations
-                .spawn(space, spec, None, Caller::user())
+                .spawn(space, spec, None, Caller::root())
                 .await?;
         }
         Ok(())

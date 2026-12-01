@@ -314,7 +314,7 @@ impl Hub {
         let request = Forwarded {
             unheard: true,
             ..self
-                .forwarded_to(daemon, machine, operation, Caller::user())
+                .forwarded_to(daemon, machine, operation, Caller::root())
                 .await?
         };
         let reply = if self.is_hub(daemon) {
@@ -451,7 +451,7 @@ impl Hub {
     /// What this machine vouches for `caller`: the user, or a space's
     /// process with the reach of its scope and its effective permissions.
     pub async fn vouch(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vouched> {
-        // The user's process, which carries no token, is vouched for as the
+        // The root, whose processes carry no token, is vouched for as the
         // user.
         if !caller.carries_token() {
             return Ok(Vouched::User);

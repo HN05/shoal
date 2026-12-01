@@ -255,7 +255,7 @@ async fn draft_prs_show_the_progress_until_they_leave_draft() {
     assigned.requested();
     manager
         .spaces
-        .mark_ready(&**manager, &selector, Selection::default(), Caller::user())
+        .mark_ready(&**manager, &selector, Selection::default(), Caller::root())
         .await
         .unwrap();
     assert!(assigned.requested());

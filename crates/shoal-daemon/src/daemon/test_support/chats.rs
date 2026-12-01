@@ -90,7 +90,7 @@ impl Manager {
             &selector,
             None,
             kind,
-            Caller::user(),
+            Caller::root(),
             request,
         ))
         .await?;

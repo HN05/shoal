@@ -31,7 +31,7 @@ async fn split_child(manager: &Fixture) -> (Workspace, Workspace) {
 async fn parent_working(manager: &Fixture, workspace: &Workspace) -> bool {
     let listed = manager
         .spaces
-        .listed_spaces(&**manager, Caller::user())
+        .listed_spaces(&**manager, Caller::root())
         .await
         .unwrap();
     let found = (listed.into_iter())

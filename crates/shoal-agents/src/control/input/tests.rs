@@ -20,7 +20,7 @@ async fn agent(fixture: &Arc<Fixture>) -> (Workspace, Workspace, ExecutionId) {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

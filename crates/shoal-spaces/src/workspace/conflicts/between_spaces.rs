@@ -123,7 +123,7 @@ impl Pass {
     /// lists them; none without a hub or while it cannot be reached.
     async fn elsewhere(&self, daemon: &dyn Daemon) -> &[Listed] {
         let listed = self.elsewhere.get_or_init(async || {
-            match daemon.hub().hub_view(Caller::user()).await {
+            match daemon.hub().hub_view(Caller::root()).await {
                 Ok(view) => Some(sides::listed(view)),
                 Err(error) => {
                     log!("conflicts between spaces check this machine's alone: {error:#}");

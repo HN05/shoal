@@ -65,7 +65,7 @@ async fn start_opening(
             (&repository.id).into(),
             opening,
             without_agent(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()
@@ -166,7 +166,7 @@ async fn reported_for(
         manager,
         started.operation.as_deref().unwrap(),
         failed,
-        Caller::user(),
+        Caller::root(),
     )
     .await
     .unwrap();
@@ -226,7 +226,7 @@ async fn a_split_reports_its_failed_preparation_too() {
         &selector,
         split,
         without_agent(),
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -277,7 +277,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         &selector,
         split(None),
         without_agent(),
-        Caller::user(),
+        Caller::root(),
     );
     assert!(refused.await.is_err());
     let copy = CopySource {
@@ -301,7 +301,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         &selector,
         split(Some(copy)),
         preparing,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();

@@ -174,7 +174,7 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
         .coordination
         .send_space_message(
             &**manager,
-            shoal_daemon::test_daemon::Caller::user(),
+            shoal_daemon::test_daemon::Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Rebase on main".into(),
             Vec::new(),
@@ -385,7 +385,7 @@ async fn a_chat_reaches_a_subscription_with_its_agent_links_and_messages() {
         .coordination
         .send_space_message(
             &**manager,
-            shoal_daemon::test_daemon::Caller::user(),
+            shoal_daemon::test_daemon::Caller::root(),
             &selector,
             "Plan it".into(),
             Vec::new(),
@@ -452,7 +452,7 @@ async fn a_session_an_agent_reports_reaches_a_subscription() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            shoal_daemon::test_daemon::Caller::user(),
+            shoal_daemon::test_daemon::Caller::root(),
         )
         .await
         .unwrap()
@@ -632,7 +632,7 @@ async fn a_scoped_subscription_without_space_records_names_its_tree() {
             .coordination
             .send_space_message(
                 &*daemon.manager,
-                shoal_daemon::test_daemon::Caller::user(),
+                shoal_daemon::test_daemon::Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 "Rebase on main".into(),
                 Vec::new(),

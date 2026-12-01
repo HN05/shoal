@@ -49,9 +49,9 @@ impl Spaces {
         }
         let refreshed = async {
             let target = self
-                .refresh_target(daemon, workspace, Caller::user())
+                .refresh_target(daemon, workspace, Caller::root())
                 .await?;
-            self.refresh_to(daemon, workspace, target, Caller::user())
+            self.refresh_to(daemon, workspace, target, Caller::root())
                 .await
         };
         if let Err(error) = refreshed.await

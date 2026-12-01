@@ -532,7 +532,7 @@ async fn a_message_to_another_machine_s_space_waits_at_the_hub_while_that_machin
     let to = SpaceSelector::Number(90.into());
     let sent = manager.coordination.send_space_message(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         &to,
         "Rebase onto main".into(),
         Vec::new(),
@@ -560,7 +560,7 @@ async fn a_message_to_another_machine_s_space_takes_no_files_of_this_one() {
     let attachments = vec![NewFile::from(file)];
     let sent = manager.coordination.send_space_message(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         &to,
         "See the report".into(),
         attachments,

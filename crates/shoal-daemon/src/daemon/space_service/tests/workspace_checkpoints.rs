@@ -102,7 +102,7 @@ async fn links_cannot_change_while_a_checkpoint_is_restored() {
             Relation::Related,
             None,
             shoal_protocol::links::issue::Claim::Sole,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();

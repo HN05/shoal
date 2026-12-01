@@ -21,7 +21,7 @@ impl Hub for Manager {
 
     fn other_machines(&self) -> BoxFuture<'_, Result<Option<Directory>>> {
         Box::pin(async move {
-            let view = self.hub.hub_view(self, Caller::user()).await?;
+            let view = self.hub.hub_view(self, Caller::root()).await?;
             Ok(view.map(|view| view.directory))
         })
     }

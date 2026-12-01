@@ -152,7 +152,7 @@ impl Coordination {
         space: Option<&SpaceSelector>,
         numbers: &[ChangeNumber],
     ) -> Result<Vec<(SpaceId, u32)>> {
-        // Space 0, the user's, numbers no changes of its own.
+        // Space 0, the root, numbers no changes of its own.
         let own = match space {
             Some(selector) => Some(daemon.spaces().space(selector).await?.number),
             None => daemon

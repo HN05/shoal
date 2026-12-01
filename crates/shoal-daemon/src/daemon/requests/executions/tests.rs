@@ -52,7 +52,7 @@ async fn a_restore_the_user_runs_here_engages_them() {
     super::handle(
         &manager,
         restore(&SpaceSelector::id(&focused), manual),
-        Caller::user(),
+        Caller::root(),
     )
     .await
     .map(drop)
@@ -60,7 +60,7 @@ async fn a_restore_the_user_runs_here_engages_them() {
     super::handle(
         &manager,
         restore(&SpaceSelector::id(&other), None),
-        Caller::user(),
+        Caller::root(),
     )
     .await
     .map(drop)

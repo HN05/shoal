@@ -210,7 +210,7 @@ async fn agent_exit_wakes_cleanup_for_completed_workspace() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -285,7 +285,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -394,7 +394,7 @@ async fn inspection_and_agent_list_report_an_agent_awaiting_its_restore() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -460,7 +460,7 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
             &SpaceSelector::id(&workspace.id),
             "web".into(),
             PortRequest::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -472,7 +472,7 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -483,7 +483,7 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -494,7 +494,7 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -604,7 +604,7 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -650,7 +650,7 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
         .spaces
         .set_priority(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&agents[1].0.id),
             shoal_schedule::priority::Priority::URGENT,
         )
@@ -709,7 +709,7 @@ async fn overload_stops_the_agent_the_user_interacted_with_longest_ago_first() {
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -785,7 +785,7 @@ async fn a_turn_reported_after_protection_read_the_turns_counts_as_working() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -851,7 +851,7 @@ async fn an_agent_records_its_mode_with_its_execution_workspace_and_last_session
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()

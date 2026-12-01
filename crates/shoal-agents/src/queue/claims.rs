@@ -22,7 +22,7 @@ impl Agents {
         // The caller holds it now, and once it lets go the queue takes it.
         self.agent_queue.end_attach_keep(id);
         let entry = self
-            .selected_entry(daemon, id.as_str(), Caller::user())
+            .selected_entry(daemon, id.as_str(), Caller::root())
             .await?;
         ensure!(
             entry.kind == QueueKind::Launch,
@@ -37,7 +37,7 @@ impl Agents {
         }
         if !self.admit_waiting(daemon, Some(id)).await? {
             return self
-                .selected_entry(daemon, id.as_str(), Caller::user())
+                .selected_entry(daemon, id.as_str(), Caller::root())
                 .await;
         }
         Ok(QueueEntry {

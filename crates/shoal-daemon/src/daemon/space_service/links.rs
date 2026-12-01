@@ -308,7 +308,7 @@ impl shoal_spaces::daemon::PullRequests for Manager {
         Box::pin(async move {
             (self
                 .links
-                .apply_own(self, id, forge, account, target, action, Caller::user()))
+                .apply_own(self, id, forge, account, target, action, Caller::root()))
             .await?;
             Ok(())
         })

@@ -180,10 +180,10 @@ async fn an_empty_thread_reaches_its_holder_with_its_first_post() {
 async fn the_user_asks_a_space_and_hears_its_reply() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.beside)).await;
+    let thread = open(fixture, Caller::root(), Some(&tree.beside)).await;
     assert_eq!(thread.opener, Sender::User);
     assert_eq!(thread.number.space, tree.beside.number);
-    send(fixture, Caller::user(), &thread, "How far along are you?").await;
+    send(fixture, Caller::root(), &thread, "How far along are you?").await;
     assert_eq!(alerts(fixture, &tree.beside).await.len(), 1);
 
     let replied = send(fixture, &caller(&tree.beside), &thread, "Halfway").await;
@@ -224,7 +224,7 @@ async fn the_user_opens_a_thread_only_with_a_space() {
         .coordination
         .open_thread(
             &*tree.fixture,
-            Caller::user(),
+            Caller::root(),
             ThreadOpening::named("Which?"),
             Some(ThreadKind::Question),
             None,
@@ -241,7 +241,7 @@ async fn a_review_thread_is_never_opened_by_its_kind() {
         .coordination
         .open_thread(
             &*tree.fixture,
-            Caller::user(),
+            Caller::root(),
             ThreadOpening::named("Unchecked length"),
             Some(ThreadKind::Review),
             Some(&to),
@@ -254,8 +254,8 @@ async fn a_review_thread_is_never_opened_by_its_kind() {
 async fn a_holder_forwards_its_thread_up_and_down() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.child)).await;
-    send(fixture, Caller::user(), &thread, "Which port?").await;
+    let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
+    send(fixture, Caller::root(), &thread, "Which port?").await;
     let child = caller(&tree.child);
 
     // Up, to its coordinator, which reads what came before.
@@ -313,7 +313,7 @@ async fn a_holder_forwards_its_thread_up_and_down() {
         )
         .await
         .unwrap();
-    send(fixture, Caller::user(), &thread, "Any news?").await;
+    send(fixture, Caller::root(), &thread, "Any news?").await;
     for linked in [&tree.sibling, &tree.child] {
         let news = alerts(fixture, linked).await;
         assert!(
@@ -408,22 +408,22 @@ async fn an_opener_passes_its_role_on_and_the_thread_its_number() {
 async fn the_user_passes_the_opener_s_role_of_its_thread_to_a_space() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.child)).await;
-    send(fixture, Caller::user(), &thread, "Which port?").await;
+    let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
+    send(fixture, Caller::root(), &thread, "Which port?").await;
     // The user has no coordinator to pass it up to.
     assert!(
-        forward(fixture, Caller::user(), &thread, None)
+        forward(fixture, Caller::root(), &thread, None)
             .await
             .is_err()
     );
 
-    let moved = forward(fixture, Caller::user(), &thread, Some(&tree.sibling))
+    let moved = forward(fixture, Caller::root(), &thread, Some(&tree.sibling))
         .await
         .unwrap();
     assert_eq!(moved.opener, Sender::Space);
     assert_eq!(moved.number.space, tree.sibling.number);
     // The user posts on the side it opened.
-    let earlier = send(fixture, Caller::user(), &moved, "Any news?").await;
+    let earlier = send(fixture, Caller::root(), &moved, "Any news?").await;
     assert_eq!(earlier.last_post().unwrap().side, Some(Side::Opener));
     let news = alerts(fixture, &tree.child).await;
     assert!(
@@ -436,9 +436,9 @@ async fn the_user_passes_the_opener_s_role_of_its_thread_to_a_space() {
 async fn an_earlier_opener_that_holds_the_thread_now_answers_as_its_holder() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.child)).await;
-    send(fixture, Caller::user(), &thread, "Which port?").await;
-    let moved = forward(fixture, Caller::user(), &thread, Some(&tree.sibling))
+    let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
+    send(fixture, Caller::root(), &thread, "Which port?").await;
+    let moved = forward(fixture, Caller::root(), &thread, Some(&tree.sibling))
         .await
         .unwrap();
     // The thread goes up from the child to the parent, then to the user,
@@ -451,7 +451,7 @@ async fn an_earlier_opener_that_holds_the_thread_now_answers_as_its_holder() {
         .unwrap();
     assert_eq!(held.holder, shoal_protocol::threads::Holder::User);
 
-    let answered = send(fixture, Caller::user(), &held, "8080").await;
+    let answered = send(fixture, Caller::root(), &held, "8080").await;
     assert_eq!(answered.last_post().unwrap().side, Some(Side::Holder));
     assert_eq!(answered.awaits(), Some(Side::Opener));
 }
@@ -460,8 +460,8 @@ async fn an_earlier_opener_that_holds_the_thread_now_answers_as_its_holder() {
 async fn a_thread_the_user_opened_never_goes_back_to_the_user() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.beside)).await;
-    send(fixture, Caller::user(), &thread, "Which port?").await;
+    let thread = open(fixture, Caller::root(), Some(&tree.beside)).await;
+    send(fixture, Caller::root(), &thread, "Which port?").await;
     // The space has no coordinator, so passing the thread up would hand it
     // to the user who asked.
     let beside = caller(&tree.beside);
@@ -472,7 +472,7 @@ async fn a_thread_the_user_opened_never_goes_back_to_the_user() {
     assert!(up.await.is_err());
     let kept = fixture
         .coordination
-        .thread(&**fixture, Caller::user(), full(&thread))
+        .thread(&**fixture, Caller::root(), full(&thread))
         .await
         .unwrap();
     assert_eq!(
@@ -485,13 +485,13 @@ async fn a_thread_the_user_opened_never_goes_back_to_the_user() {
 async fn a_post_that_would_outgrow_one_response_is_refused_whole() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.beside)).await;
+    let thread = open(fixture, Caller::root(), Some(&tree.beside)).await;
     let long = "x".repeat(shoal_protocol::threads::MAX_POST_LEN);
     let mut posted = 0;
     let refused = loop {
         let post = fixture.coordination.post_to_thread(
             &**fixture,
-            Caller::user(),
+            Caller::root(),
             full(&thread),
             post(&long),
             Vec::new(),
@@ -507,7 +507,7 @@ async fn a_post_that_would_outgrow_one_response_is_refused_whole() {
     // The refused post left nothing behind, and the thread still fits.
     let kept = fixture
         .coordination
-        .thread(&**fixture, Caller::user(), full(&thread))
+        .thread(&**fixture, Caller::root(), full(&thread))
         .await
         .unwrap();
     assert_eq!(kept.posts.len(), posted);
@@ -841,7 +841,7 @@ async fn an_answer_takes_an_action_of_the_other_side_s_latest_surface() {
 async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.child)).await;
+    let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
     let watcher = SpaceSelector::id(&tree.beside.id);
     // A space reads the threads below it, so it links them.
     let parent = caller(&tree.parent);
@@ -862,10 +862,10 @@ async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     .unwrap();
     (fixture
         .coordination
-        .link_thread(&**fixture, Caller::user(), &watcher, thread.number, true))
+        .link_thread(&**fixture, Caller::root(), &watcher, thread.number, true))
     .await
     .unwrap();
-    send(fixture, Caller::user(), &thread, "Which port?").await;
+    send(fixture, Caller::root(), &thread, "Which port?").await;
     for linker in [&tree.beside, &tree.parent] {
         let linked = alerts(fixture, linker).await;
         assert!(
@@ -875,10 +875,10 @@ async fn a_space_that_linked_a_thread_receives_its_new_posts() {
     }
     (fixture
         .coordination
-        .link_thread(&**fixture, Caller::user(), &watcher, thread.number, false))
+        .link_thread(&**fixture, Caller::root(), &watcher, thread.number, false))
     .await
     .unwrap();
-    send(fixture, Caller::user(), &thread, "Any news?").await;
+    send(fixture, Caller::root(), &thread, "Any news?").await;
     let unlinked = alerts(fixture, &tree.beside).await;
     assert!(
         !unlinked.iter().any(|alert| alert.contains("Any news?")),
@@ -977,7 +977,7 @@ async fn a_participant_posts_to_both_sides_without_taking_a_turn() {
         "{told:?}"
     );
     // Posting linked the thread, so the participant hears the reply.
-    send(fixture, Caller::user(), &thread, "Take 8080").await;
+    send(fixture, Caller::root(), &thread, "Take 8080").await;
     let replies = alerts(fixture, &tree.beside).await;
     assert!(
         replies.iter().any(|alert| alert.contains("Take 8080")),
@@ -1004,7 +1004,7 @@ async fn a_bare_number_names_a_thread_of_the_callers_own_space() {
     assert!(
         fixture
             .coordination
-            .thread(&**fixture, Caller::user(), own)
+            .thread(&**fixture, Caller::root(), own)
             .await
             .is_err()
     );
@@ -1097,15 +1097,15 @@ async fn an_answer_run_posts_for_shoal_only_in_the_open_thread_it_answers() {
 async fn the_user_s_threads_list_past_larger_newer_threads() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let asked = open(fixture, Caller::user(), Some(&tree.beside)).await;
+    let asked = open(fixture, Caller::root(), Some(&tree.beside)).await;
     send(fixture, &caller(&tree.beside), &asked, "Which port?").await;
     // Newer threads that wait for spaces fill a response on their own.
     let long = "x".repeat(shoal_protocol::threads::MAX_POST_LEN);
     for space in [&tree.child, &tree.sibling] {
-        let thread = open(fixture, Caller::user(), Some(space)).await;
+        let thread = open(fixture, Caller::root(), Some(space)).await;
         while (fixture.coordination.post_to_thread(
             &**fixture,
-            Caller::user(),
+            Caller::root(),
             full(&thread),
             post(&long),
             Vec::new(),
@@ -1119,13 +1119,13 @@ async fn the_user_s_threads_list_past_larger_newer_threads() {
     let open = shoal_protocol::threads::ThreadState::Open;
     let all = fixture
         .coordination
-        .threads(&**fixture, Caller::user(), None, open, false)
+        .threads(&**fixture, Caller::root(), None, open, false)
         .await
         .unwrap();
     assert!(!all.threads.iter().any(|thread| thread.id == asked.id));
     let mine = fixture
         .coordination
-        .threads(&**fixture, Caller::user(), None, open, true)
+        .threads(&**fixture, Caller::root(), None, open, true)
         .await
         .unwrap();
     let numbers: Vec<_> = mine.threads.iter().map(|thread| thread.number).collect();
@@ -1136,14 +1136,14 @@ async fn the_user_s_threads_list_past_larger_newer_threads() {
 async fn a_thread_that_holds_its_posts_reaches_nobody_and_its_holder_takes_no_side() {
     let tree = tree().await;
     let fixture = &tree.fixture;
-    let thread = open(fixture, Caller::user(), Some(&tree.child)).await;
+    let thread = open(fixture, Caller::root(), Some(&tree.child)).await;
     let id = thread.id;
     fixture
         .store()
         .write(move |tx| Ok(tx.execute("UPDATE threads SET held=1 WHERE id=?1", [id])?))
         .await
         .unwrap();
-    let posted = send(fixture, Caller::user(), &thread, "Call it retries").await;
+    let posted = send(fixture, Caller::root(), &thread, "Call it retries").await;
     assert!(posted.held);
     assert!(alerts(fixture, &tree.child).await.is_empty());
     let child = caller(&tree.child);

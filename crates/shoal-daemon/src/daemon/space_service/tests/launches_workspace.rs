@@ -52,7 +52,7 @@ async fn a_workspace_on_an_unread_issue_is_refused() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         ))
         .await;
 

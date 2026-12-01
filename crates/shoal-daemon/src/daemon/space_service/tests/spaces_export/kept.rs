@@ -43,7 +43,7 @@ async fn another_machine_continues_a_kept_package_under_its_id() {
     let input = PackageInput::File(file);
     let imported = importing
         .spaces
-        .import_package(&*importing, &import, input, Caller::user())
+        .import_package(&*importing, &import, input, Caller::root())
         .await
         .unwrap();
     assert_eq!(imported.restored.id(), &plan.id);
@@ -95,7 +95,7 @@ async fn a_kept_package_carries_a_workspace_s_queued_review() {
         &*importing,
         &import,
         PackageInput::File(file),
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();

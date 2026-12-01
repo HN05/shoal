@@ -40,7 +40,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 "Stop the dev server".into(),
                 Vec::new(),
@@ -53,7 +53,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -64,7 +64,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Move:\n\tabc123 to api".into(),
             Vec::new(),
@@ -80,7 +80,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
                 .coordination
                 .send_space_message(
                     &*manager,
-                    Caller::user(),
+                    Caller::root(),
                     &SpaceSelector::id(&workspace.id),
                     rejected,
                     Vec::new(),
@@ -123,7 +123,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Stop the dev server".into(),
             Vec::new(),
@@ -207,7 +207,7 @@ async fn run_agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -254,7 +254,7 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
                 .coordination
                 .send_space_message(
                     &**manager,
-                    Caller::user(),
+                    Caller::root(),
                     &selector,
                     "Rebase".into(),
                     Vec::new(),
@@ -349,7 +349,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
     // The user reaches every space; a workspace's process only those below
     // its own, but its own.
     let send = |repository: Option<&RepositoryId>, below: Option<SpaceId>| {
-        let caller = below.map_or_else(|| Caller::user().clone(), scoped);
+        let caller = below.map_or_else(|| Caller::root().clone(), scoped);
         let manager = &manager;
         let repository = repository.cloned().map(Into::into);
         async move {
@@ -513,7 +513,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
             reattaching.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -580,7 +580,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         .coordination
         .send_all_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             None,
             "Rebase onto main".into(),
             Vec::new(),
@@ -643,7 +643,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 "See the log".into(),
                 vec![file.clone().into()],
@@ -655,7 +655,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![file.clone().into()],
@@ -728,7 +728,7 @@ async fn a_refused_message_leaves_no_copies() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 format!("message {n}"),
                 Vec::new(),
@@ -743,7 +743,7 @@ async fn a_refused_message_leaves_no_copies() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 "See the log".into(),
                 vec![file.into()],
@@ -779,7 +779,7 @@ async fn an_attached_send_waits_for_the_files_gate() {
                 .coordination
                 .send_space_message(
                     &*manager,
-                    Caller::user(),
+                    Caller::root(),
                     &SpaceSelector::id(&id),
                     "See the log".into(),
                     vec![file.into()],
@@ -838,7 +838,7 @@ async fn a_send_waiting_through_removal_leaves_no_files() {
                 .coordination
                 .send_space_message(
                     &*manager,
-                    Caller::user(),
+                    Caller::root(),
                     &SpaceSelector::id(&id),
                     "See the log".into(),
                     vec![file.into()],
@@ -893,7 +893,7 @@ async fn attachments_must_be_files() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 "See".into(),
                 vec![refused.clone().into()],
@@ -906,7 +906,7 @@ async fn attachments_must_be_files() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 String::new(),
                 Vec::new(),
@@ -949,7 +949,7 @@ async fn queue_until_refused(
     let mut sent = 0;
     while (manager.coordination.send_space_message(
         manager,
-        Caller::user(),
+        Caller::root(),
         &to,
         text(sent),
         files.clone(),
@@ -1023,7 +1023,7 @@ async fn an_alert_s_copied_files_count_toward_a_nearly_full_queue() {
     let to = SpaceSelector::id(&workspace.id);
     let attached = manager.coordination.send_space_message(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         &to,
         "logs".into(),
         files,
@@ -1040,7 +1040,7 @@ async fn a_repeated_alert_s_longer_titles_count_toward_a_nearly_full_queue() {
     let send = |files| {
         manager.coordination.send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &to,
             "logs".into(),
             files,

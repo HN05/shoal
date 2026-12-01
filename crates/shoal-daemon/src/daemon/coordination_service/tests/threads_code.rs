@@ -127,7 +127,7 @@ async fn followed(tree: &super::threads::Tree, number: ThreadNumber) -> (String,
     let thread = tree
         .manager
         .coordination
-        .thread(&*tree.manager, Caller::user(), number)
+        .thread(&*tree.manager, Caller::root(), number)
         .await
         .unwrap();
     let code = &thread.posts[0].code[0];

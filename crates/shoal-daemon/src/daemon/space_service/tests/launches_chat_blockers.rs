@@ -77,7 +77,7 @@ impl Forge {
         change(&mut launch);
         let daemon = self.manager.daemon();
         (self.manager.spaces)
-            .launch(&daemon, launch, LaunchSource::Manual, Caller::user())
+            .launch(&daemon, launch, LaunchSource::Manual, Caller::root())
             .await
     }
 
@@ -215,7 +215,7 @@ async fn a_chat_without_a_repository_starts_once_a_workspace_linking_its_issue_i
             Relation::Assigned,
             None,
             shoal_protocol::links::issue::Claim::Sole,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -256,7 +256,7 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
     };
     let daemon = manager.daemon();
     let launched = (manager.spaces)
-        .launch(&daemon, launch, LaunchSource::Manual, Caller::user())
+        .launch(&daemon, launch, LaunchSource::Manual, Caller::root())
         .await
         .unwrap();
     let entry = launched.entry.unwrap();
@@ -295,7 +295,7 @@ async fn a_check_leaves_a_numbered_blocker_to_the_repository_a_picker_chooses() 
     };
 
     let checked = (manager.spaces)
-        .check_launch(&*manager, launch, Caller::user())
+        .check_launch(&*manager, launch, Caller::root())
         .await;
 
     assert!(checked.unwrap().is_none());

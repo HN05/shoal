@@ -35,14 +35,14 @@ async fn a_check_without_a_mode_refuses_what_every_kind_refuses() {
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, unregistered, Caller::user())
+            .check_launch(&*manager, unregistered, Caller::root())
             .await
             .is_err()
     );
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, orphan, Caller::user())
+            .check_launch(&*manager, orphan, Caller::root())
             .await
             .is_err()
     );
@@ -66,7 +66,7 @@ async fn a_check_without_a_mode_answers_the_workspace_in_names() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch, Caller::user())
+        .check_launch(&*manager, launch, Caller::root())
         .await
         .unwrap();
 
@@ -95,7 +95,7 @@ async fn a_check_without_a_mode_refuses_an_unreadable_issue() {
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, launch, Caller::user())
+            .check_launch(&*manager, launch, Caller::root())
             .await
             .is_err()
     );

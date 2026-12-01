@@ -170,7 +170,7 @@ async fn a_request_no_active_trigger_takes_is_refused_without_a_run() {
         fixture.context(),
         "labelled",
         true,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -214,7 +214,7 @@ async fn a_delivery_accepted_before_a_pause_never_fires() {
         fixture.context(),
         "labelled",
         true,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -270,7 +270,7 @@ async fn a_sample_request_fires_unsigned_and_names_the_condition_that_drops_it()
             fixture.context(),
             "labelled",
             Some(request),
-            Caller::user(),
+            Caller::root(),
         )
     };
     let sample = |body: &str| WebhookRequest {

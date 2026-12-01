@@ -588,7 +588,7 @@ async fn built_in_restore_child() {
     let space = SpaceSelector::id(&workspace.id);
     let message = manager.coordination.send_space_message(
         &*manager,
-        shoal_daemon::test_daemon::Caller::user(),
+        shoal_daemon::test_daemon::Caller::root(),
         &space,
         "Review requested".into(),
         Vec::new(),
@@ -1002,7 +1002,7 @@ async fn a_waiting_wrapper_restores_its_agent_under_a_permission_change() {
         &*manager,
         targets,
         &change,
-        shoal_daemon::test_daemon::Caller::user(),
+        shoal_daemon::test_daemon::Caller::root(),
     ))
     .await
     .unwrap();
@@ -1111,7 +1111,7 @@ async fn an_idle_agent_waiting_for_an_update_lets_a_daemon_update_through() {
         .coordination
         .send_space_message(
             &*manager,
-            shoal_daemon::test_daemon::Caller::user(),
+            shoal_daemon::test_daemon::Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Review requested".into(),
             Vec::new(),

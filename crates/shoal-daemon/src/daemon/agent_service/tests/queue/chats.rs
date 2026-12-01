@@ -59,7 +59,7 @@ async fn a_launched_chat_whose_agent_waits_is_recorded_with_its_entry() {
         &manager.daemon(),
         launch,
         LaunchSource::Manual,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -90,7 +90,7 @@ async fn a_launched_chat_started_now_runs_past_the_limits() {
         &manager.daemon(),
         launch,
         LaunchSource::Manual,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();

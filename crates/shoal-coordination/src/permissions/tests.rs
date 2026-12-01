@@ -264,13 +264,13 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
     let registered =
         fixture
             .coordination
-            .ensure_agent_held(&**fixture, Caller::user(), &child, &WORKER, &wider);
+            .ensure_agent_held(&**fixture, Caller::root(), &child, &WORKER, &wider);
     registered.await.unwrap();
     fixture
         .coordination
         .ensure_agent_held(
             &**fixture,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&talk.id),
             &CHAT,
             &wider,
@@ -279,7 +279,7 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
         .unwrap();
     let restarted = fixture.coordination.ensure_change_held(
         &**fixture,
-        Caller::user(),
+        Caller::root(),
         &talk,
         &change,
         Some(&repo),
@@ -403,13 +403,13 @@ static WORKER: crate::config::modes::ModeName = crate::config::modes::ModeName::
 static CHAT: crate::config::modes::ModeName = crate::config::modes::ModeName::CHAT;
 
 #[tokio::test]
-async fn the_user_holds_every_permission_through_space_0_s_mode() {
+async fn the_root_holds_every_permission_through_space_0_s_mode() {
     let fixture = Fixture::in_no_hub(|_| {}).await;
     let repo = fixture.repository("repo").await;
     fixture.set_local_config(&repo, "[permissions]\nmerge = 'propose'\npush = 'deny'\n");
     let held = fixture
         .coordination
-        .caller_permissions(&*fixture, Caller::user(), Some(&repo))
+        .caller_permissions(&*fixture, Caller::root(), Some(&repo))
         .await
         .unwrap();
     assert_eq!(held.merge.value, Opening::Direct);

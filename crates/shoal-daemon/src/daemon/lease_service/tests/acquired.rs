@@ -173,7 +173,7 @@ async fn an_agents_permit_is_its_spaces_agents_and_the_users_the_users() {
     let (_, caller) = fixture.agent().await;
 
     fixture.acquire("agent", &caller).await;
-    fixture.acquire("user", Caller::user()).await;
+    fixture.acquire("user", Caller::root()).await;
 
     let agent = fixture.its_agent();
     assert_eq!(
@@ -230,7 +230,7 @@ async fn an_agents_leases_end_when_it_quits_and_the_users_stay() {
     let fixture = Fixture::new(POOL).await;
     let (execution_id, caller) = fixture.agent().await;
     fixture.acquire("agent", &caller).await;
-    fixture.acquire("user", Caller::user()).await;
+    fixture.acquire("user", Caller::root()).await;
     fixture.lease_simulator("agent", fixture.its_agent()).await;
     fixture.lease_simulator("user", Acquirer::User).await;
 
@@ -287,7 +287,7 @@ async fn the_users_acquire_keeps_an_agents_permit_past_its_exit() {
     let (execution_id, caller) = fixture.agent().await;
     fixture.acquire("shared", &caller).await;
 
-    fixture.acquire("shared", Caller::user()).await;
+    fixture.acquire("shared", Caller::root()).await;
     fixture
         .manager
         .agents
@@ -309,7 +309,7 @@ async fn leases_of_ended_agents_are_released_and_running_ones_kept() {
         fixture.workspace.id.as_str(),
         None,
         crate::daemon::executions::ExecutionKind::Command,
-        Caller::user(),
+        Caller::root(),
     );
     let demo = demo.await.unwrap().plan.id;
     let ended = Acquirer::Agent {

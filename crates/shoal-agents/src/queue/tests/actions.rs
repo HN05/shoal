@@ -26,7 +26,7 @@ async fn remove(fixture: &Fixture, name: &str) -> Result<QueueEntry> {
     let entry = queued(fixture, name).await;
     (fixture
         .agents
-        .queue_remove(&*fixture.daemon, &entry, Caller::user()))
+        .queue_remove(&*fixture.daemon, &entry, Caller::root()))
     .await
 }
 

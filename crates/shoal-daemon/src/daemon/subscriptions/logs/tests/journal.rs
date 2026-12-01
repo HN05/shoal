@@ -172,7 +172,7 @@ async fn branch_observations_preserve_ownership_and_scope_denies_events() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

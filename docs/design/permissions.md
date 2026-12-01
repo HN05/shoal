@@ -12,7 +12,7 @@ commands do.
 
 A workspace's processes and every chat's agent carry a scope token, which the
 daemon validates. A chat's token lasts as long as the chat. Only the user's own
-terminal sends none, and acts as a caller at space 0.
+terminal sends none, and acts as the root, the caller at space 0.
 [Spaces](spaces.md) says which spaces a scope reaches.
 Scope is cooperative, as
 [Scope is cooperative](overview.md#scope-is-cooperative) says.

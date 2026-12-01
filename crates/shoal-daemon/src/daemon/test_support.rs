@@ -27,7 +27,7 @@ pub async fn import_file(
     repository: Option<&crate::model::Repository>,
     bytes: &[u8],
 ) -> anyhow::Result<crate::transfer::ImportedPackage> {
-    import_file_as(manager, repository, bytes, Caller::user()).await
+    import_file_as(manager, repository, bytes, Caller::root()).await
 }
 
 /// [`import_file`] as `caller` asks for it.
@@ -155,7 +155,7 @@ pub(crate) async fn track_agent(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -355,7 +355,7 @@ impl Manager {
     ) -> anyhow::Result<crate::model::RestoredWorkspace> {
         match self
             .spaces
-            .restore_space(self, selector, Caller::user())
+            .restore_space(self, selector, Caller::root())
             .await?
         {
             crate::model::RestoredSpace::Workspace(restored) => Ok(*restored),
@@ -521,7 +521,7 @@ pub(crate) async fn answer(
     };
     (manager.coordination.post_to_thread(
         manager,
-        Caller::user(),
+        Caller::root(),
         ThreadNumber::Full(number),
         post,
         Vec::new(),

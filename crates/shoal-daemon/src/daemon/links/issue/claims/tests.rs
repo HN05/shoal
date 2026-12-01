@@ -131,7 +131,7 @@ async fn a_restore_links_the_issue_again_and_tells_both() {
 
     let manager = &fixture.manager;
     let warnings = (manager.links)
-        .relink_space(&**manager, &second.id, &links, Caller::user())
+        .relink_space(&**manager, &second.id, &links, Caller::root())
         .await;
 
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -169,7 +169,7 @@ async fn a_refused_start_records_no_space() {
         (&fixture.repository.id).into(),
         opening,
         preparing,
-        Caller::user(),
+        Caller::root(),
     );
 
     let error = started.await.unwrap_err();

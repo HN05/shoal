@@ -54,7 +54,7 @@ async fn the_sweep_releases_the_permits_of_ended_agents_alone() {
     let [ended, live] = [(); 2].map(|()| SpaceId::generate());
     acquire(&fixture, "ended", &agent(&ended)).await;
     acquire(&fixture, "live", &agent(&live)).await;
-    acquire(&fixture, "user", Caller::user()).await;
+    acquire(&fixture, "user", Caller::root()).await;
     *fixture.recorded.agents.lock().unwrap() = [live.clone()].into();
 
     (fixture
@@ -122,7 +122,7 @@ async fn a_release_decided_for_an_agent_leaves_a_lease_the_user_took_over_since(
     };
     acquire(&fixture, "permit", &agent(&space)).await;
     fixture.lease_simulator("sim", its_agent.clone()).await;
-    acquire(&fixture, "permit", Caller::user()).await;
+    acquire(&fixture, "permit", Caller::root()).await;
     let leases = &fixture.leases;
     leases
         .give_simulator_lease_to_user(&space, "sim")

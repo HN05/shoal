@@ -127,7 +127,7 @@ impl Hub {
     ) -> Result<Vec<Space>> {
         // Before the hub returns this machine's claims.
         self.settle_claims_before_dark(daemon).await;
-        let spaces = daemon.spaces().listed_spaces(Caller::user()).await?;
+        let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
         // The hub returns the pooled starts to its pool instead.
         let pooled = self.pooled_here(daemon).await;
         let spaces: Vec<Space> = (spaces.into_iter())

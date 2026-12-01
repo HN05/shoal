@@ -248,7 +248,7 @@ async fn a_waiting_command_is_listed_and_cancelled_in_the_queue() {
     assert_eq!(entry.space_id.as_ref(), Some(&workspace.id));
     let removed = fixture
         .agents
-        .queue_remove(daemon, entry.id.as_str(), Caller::user());
+        .queue_remove(daemon, entry.id.as_str(), Caller::root());
     removed.await.unwrap();
     assert!(matches!(wrapper.frame().await, AdmissionFrame::Stop { .. }));
 }

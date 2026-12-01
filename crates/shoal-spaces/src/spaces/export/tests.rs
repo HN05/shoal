@@ -207,7 +207,7 @@ async fn import_package(manager: &Fixture, repo: &Repository, bytes: &[u8]) -> V
         let selector = SpaceSelector::id(&space);
         (manager
             .spaces
-            .restore_space(&**manager, &selector, Caller::user()))
+            .restore_space(&**manager, &selector, Caller::root()))
         .await
         .unwrap();
         opened.push(space);
@@ -356,7 +356,7 @@ async fn an_import_under_the_id_of_a_space_here_is_refused_before_recording_it()
     let selector = SpaceSelector::id(&chat.id);
     manager
         .spaces
-        .restore_space(&*manager, &selector, Caller::user())
+        .restore_space(&*manager, &selector, Caller::root())
         .await
         .unwrap();
     let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();

@@ -60,7 +60,7 @@ async fn a_shared_workspace_keeps_the_turn_of_the_agent_that_reported_last() {
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();

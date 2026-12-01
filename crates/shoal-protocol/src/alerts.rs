@@ -210,8 +210,8 @@ states!(Sender {
 });
 
 impl Sender {
-    /// The sender the party `party` speaks as: the user for space 0, else
-    /// its space.
+    /// The sender the party `party` speaks as: the user for the root at
+    /// space 0, else its space.
     pub fn of_party(party: &SpaceId) -> Self {
         match party.is_root() {
             true => Self::User,

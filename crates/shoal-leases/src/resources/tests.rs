@@ -314,7 +314,7 @@ async fn queued_requests_take_freed_capacity_in_arrival_order() {
     };
     let acquire = async |name: &str, queue: bool| {
         let acquired =
-            leases.acquire_resource(daemon, &selector, request(name, queue), Caller::user());
+            leases.acquire_resource(daemon, &selector, request(name, queue), Caller::root());
         match acquired.await {
             Ok(Allocation::Granted(lease)) => Ok(lease.name),
             Ok(Allocation::Busy(message)) => Err(message),
@@ -327,7 +327,7 @@ async fn queued_requests_take_freed_capacity_in_arrival_order() {
         .await
         .unwrap();
     assert!(acquire("held", true).await.is_err());
-    let plain = leases.acquire_resource(daemon, &selector, request("plain", false), Caller::user());
+    let plain = leases.acquire_resource(daemon, &selector, request("plain", false), Caller::root());
     assert!(plain.await.is_err());
     hook.release().await.unwrap();
     assert_eq!(acquire("held", true).await.unwrap(), "held");

@@ -106,7 +106,7 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
         async move {
             manager
                 .coordination
-                .await_post(&*manager, Caller::user(), &selector, item, after)
+                .await_post(&*manager, Caller::root(), &selector, item, after)
                 .await
         }
     });

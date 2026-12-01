@@ -48,7 +48,7 @@ async fn about_parser(tree: &Tree, lines: &str) -> ThreadNumber {
 /// Where the first reference of the thread `number` is now, and its state.
 async fn followed(tree: &Tree, number: ThreadNumber) -> (String, CodeState) {
     let fixture = &tree.fixture;
-    let user = Caller::user();
+    let user = Caller::root();
     let thread = fixture.coordination.thread(&**fixture, user, number);
     let thread = thread.await.unwrap();
     let code = &thread.posts[0].code[0];
@@ -145,7 +145,7 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
     assert!(received[0].contains("Code: lexer.rs:2\n"), "{received:?}");
     let shown = fixture.coordination.thread(
         &**fixture,
-        Caller::user(),
+        Caller::root(),
         ThreadNumber::Full(opened.number),
     );
     assert_eq!(shown.await.unwrap().posts[0].code.len(), 1);
@@ -174,7 +174,7 @@ async fn a_reference_follows_its_code_through_edits_step_by_step() {
     let thread = tree
         .fixture
         .coordination
-        .thread(&*tree.fixture, Caller::user(), number)
+        .thread(&*tree.fixture, Caller::root(), number)
         .await
         .unwrap();
     assert_eq!(
@@ -221,7 +221,7 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
 
     let thread = fixture
         .coordination
-        .thread(&**fixture, Caller::user(), full(&thread))
+        .thread(&**fixture, Caller::root(), full(&thread))
         .await
         .unwrap();
     let [lexed, parsed] = &thread.posts[0].code[..] else {
@@ -258,7 +258,7 @@ async fn a_thread_whose_opening_post_is_refused_is_never_opened() {
     let state = shoal_protocol::threads::ThreadState::All;
     let listed = fixture
         .coordination
-        .threads(&**fixture, Caller::user(), Some(&selector), state, false)
+        .threads(&**fixture, Caller::root(), Some(&selector), state, false)
         .await
         .unwrap();
     assert!(listed.threads.is_empty(), "{:?}", listed.threads);
@@ -275,7 +275,7 @@ async fn a_listing_follows_only_the_threads_it_returns() {
     let for_user = tree
         .fixture
         .coordination
-        .threads(&*tree.fixture, Caller::user(), None, state, true)
+        .threads(&*tree.fixture, Caller::root(), None, state, true)
         .await
         .unwrap();
     assert!(for_user.threads.is_empty());
@@ -287,7 +287,7 @@ async fn a_listing_follows_only_the_threads_it_returns() {
     let listed = tree
         .fixture
         .coordination
-        .threads(&*tree.fixture, Caller::user(), None, state, false)
+        .threads(&*tree.fixture, Caller::root(), None, state, false)
         .await
         .unwrap();
     assert_eq!(

@@ -60,12 +60,12 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
     .unwrap();
     // The user and a master session give any value.
     assert_eq!(
-        urgent(Caller::user().clone()).await.unwrap().priority,
+        urgent(Caller::root().clone()).await.unwrap().priority,
         Priority::URGENT
     );
     (manager.spaces.set_priority(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         &SpaceSelector::id(&top.id),
         Priority::LOW,
     ))
@@ -114,7 +114,7 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
             (&repo.id).into(),
             opening("started"),
             bare(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -136,7 +136,7 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
             &SpaceSelector::id(&parent.id),
             split,
             bare(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -189,14 +189,14 @@ async fn a_scoped_caller_that_names_no_priority_gives_its_own_when_lower() {
     assert_eq!(given(&caller).await.unwrap(), None);
     (manager.spaces.set_priority(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         &SpaceSelector::id(&top.id),
         Priority::LOW,
     ))
     .await
     .unwrap();
     assert_eq!(given(&caller).await.unwrap(), Some(Priority::LOW));
-    assert_eq!(given(Caller::user()).await.unwrap(), None);
+    assert_eq!(given(Caller::root()).await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -217,7 +217,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
         .unwrap();
     (manager.spaces.set_priority(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         &SpaceSelector::id(&parent.id),
         Priority::LOW,
     ))
@@ -246,7 +246,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
                 Some("HEAD"),
             ),
             bare(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

@@ -66,7 +66,7 @@ impl Fixture {
     }
 
     async fn refresh(&self, workspace: &Workspace) -> Result<Refreshed> {
-        self.refresh_as(workspace, Caller::user()).await
+        self.refresh_as(workspace, Caller::root()).await
     }
 
     async fn refresh_as(&self, workspace: &Workspace, caller: &Caller) -> Result<Refreshed> {
@@ -253,7 +253,7 @@ async fn a_chat_has_nothing_to_refresh() {
         crate::daemon::test_support::chat(&f.manager, "talk", "chat", Some(&f.repo), None).await;
     let refused = (f.manager)
         .spaces
-        .refresh_workspace(&*f.manager, &SpaceSelector::id(&chat.id), Caller::user())
+        .refresh_workspace(&*f.manager, &SpaceSelector::id(&chat.id), Caller::root())
         .await
         .unwrap_err();
     assert!(refused.to_string().contains("has no worktree"), "{refused}");
@@ -271,7 +271,7 @@ async fn a_workspace_made_for_a_branch_moves_to_its_tip_and_one_at_a_tag_stays()
             .create_commit_workspace(
                 &*f.manager,
                 (&f.repo.id).into(),
-                (None, Caller::user()),
+                (None, Caller::root()),
                 start,
                 Default::default(),
             )
@@ -340,7 +340,7 @@ async fn a_prs_workspace_at_a_commit_moves_to_the_head_its_forge_reports() {
                 base: None,
             },
             Default::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

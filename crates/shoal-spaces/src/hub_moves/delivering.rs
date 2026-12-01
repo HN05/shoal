@@ -107,7 +107,7 @@ impl Spaces {
         ImportedMove::try_from(
             daemon
                 .relay()
-                .deliver_file(&machine, operation, Caller::user(), &file)
+                .deliver_file(&machine, operation, Caller::root(), &file)
                 .await?,
         )
     }

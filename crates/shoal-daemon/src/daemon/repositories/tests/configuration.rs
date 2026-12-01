@@ -122,7 +122,7 @@ async fn a_lease_is_kept_while_the_file_that_may_name_its_hooks_is_rejected() {
     };
     manager
         .leases
-        .acquire_resource(&*manager, &selector, request, Caller::user())
+        .acquire_resource(&*manager, &selector, request, Caller::root())
         .await
         .unwrap();
     std::fs::write(workspace.path.join(".shoal.toml"), "setup_cmd = \"x\"\n").unwrap();

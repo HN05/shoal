@@ -67,7 +67,7 @@ async fn the_users_start_of_a_workspaces_agent_engages_them() {
         &manager.daemon(),
         launch,
         LaunchSource::Manual,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -86,7 +86,7 @@ async fn the_users_new_chat_engages_them() {
         &manager.daemon(),
         chat_launch(&repo),
         LaunchSource::Manual,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -119,7 +119,7 @@ async fn a_trigger_or_scoped_start_leaves_the_user_unengaged() {
             &manager.daemon(),
             chat_launch(&repo),
             trigger,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
     let scoped = (manager.spaces.launch(

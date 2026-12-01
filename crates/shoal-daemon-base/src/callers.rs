@@ -1,6 +1,6 @@
 //! Who sends the daemon a request: the space, and the tracked execution if
 //! any, that its scope token belongs to. A request without a token comes
-//! from the user, a caller at space 0.
+//! from the root, the caller at space 0.
 mod requester;
 
 pub use requester::Requester;
@@ -90,12 +90,12 @@ impl Caller {
         }
     }
 
-    /// The user's own process, such as their terminal, which sends its
-    /// requests without a scope token: a caller at space 0, whose scope
-    /// reaches every space.
-    pub fn user() -> &'static Self {
-        static USER: LazyLock<Caller> = LazyLock::new(|| Caller::of_space(SpaceId::root()));
-        &USER
+    /// The root, the caller at space 0, which the user's own process, such
+    /// as their terminal, acts as by sending its requests without a scope
+    /// token. Its scope reaches every space.
+    pub fn root() -> &'static Self {
+        static ROOT: LazyLock<Caller> = LazyLock::new(|| Caller::of_space(SpaceId::root()));
+        &ROOT
     }
 
     pub fn execution_id(&self) -> Option<&ExecutionId> {

@@ -462,7 +462,7 @@ async fn scoped_lookups_find_items_and_leases_in_the_subtree() {
                     reason: None,
                     queue: false,
                 },
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -790,7 +790,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
                 workspace.id.as_str(),
                 None,
                 crate::daemon::executions::ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -944,7 +944,7 @@ async fn a_stopped_agent_keeps_its_workspaces_activity() {
             child.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -1213,7 +1213,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         .coordination
         .escalate_approval(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&parent.id),
             requested.number,
             None,
@@ -1226,7 +1226,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         .coordination
         .escalate_approval(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&root.id),
             requested.number,
             None,
@@ -1241,7 +1241,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
             .coordination
             .escalate_approval(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&root.id),
                 requested.number,
                 None
@@ -1351,7 +1351,7 @@ async fn a_request_passed_up_to_a_full_inbox_reports_the_user_deciding() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&root.id),
             format!("note {n}"),
             Vec::new(),
@@ -1365,7 +1365,7 @@ async fn a_request_passed_up_to_a_full_inbox_reports_the_user_deciding() {
         .coordination
         .escalate_approval(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&parent.id),
             requested.number,
             None,
@@ -1983,7 +1983,7 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&parent.id),
             format!("note {n}"),
             Vec::new(),

@@ -52,7 +52,7 @@ async fn another_agent(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -367,7 +367,7 @@ async fn rerun(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

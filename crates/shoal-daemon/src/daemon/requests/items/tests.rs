@@ -24,7 +24,7 @@ async fn item_waits_close_unanswered_while_an_update_restarts_the_daemon() {
         .coordination
         .send_space_message(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -182,7 +182,7 @@ async fn agents_approve_prs_as_the_review_account_as_pr_review_allows() {
     // a direct permission posts it at once.
     let decision = manager.coordination.decide_approval_as(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         request.number,
         true,
         None,

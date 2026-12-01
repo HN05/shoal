@@ -76,7 +76,7 @@ impl Spaces {
         to: AlertTarget,
         attachments: Vec<NewFile>,
     ) -> Result<ChatMarked> {
-        // Space 0, the user's, has no chat.
+        // Space 0, the root, has no chat.
         let own = (caller.space_id.clone().unless_root())
             .context("only an agent Shoal runs writes in its chat")?;
         let space = self.space(&SpaceSelector::id(&own)).await?;

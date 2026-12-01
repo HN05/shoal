@@ -170,7 +170,7 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

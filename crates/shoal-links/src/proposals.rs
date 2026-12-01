@@ -746,7 +746,7 @@ impl Links {
                     account,
                     target.clone(),
                     &comment,
-                    Caller::user(),
+                    Caller::root(),
                 )
                 .await
                 .map(|_| ()),

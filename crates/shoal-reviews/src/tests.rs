@@ -864,7 +864,7 @@ async fn a_gate_waits_for_a_review_of_head_with_every_finding_resolved() {
     let require = |gate, caller| reviews.require(daemon, workspace, gate, &head, caller);
     require(Gate::Pr, agent).await.unwrap();
     // "agents" leaves the user's own commands alone.
-    require(Gate::Ready, Caller::user()).await.unwrap();
+    require(Gate::Ready, Caller::root()).await.unwrap();
 
     let mut ended = reviews.ends();
     assert!(require(Gate::Ready, agent).await.is_err());

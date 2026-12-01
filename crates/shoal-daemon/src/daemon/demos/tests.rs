@@ -63,7 +63,7 @@ async fn demos_are_recorded_with_their_executions_and_end_with_them() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -75,7 +75,7 @@ async fn demos_are_recorded_with_their_executions_and_end_with_them() {
             second.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("tui")),
         )
         .await
@@ -105,7 +105,7 @@ async fn demos_are_recorded_with_their_executions_and_end_with_them() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -135,7 +135,7 @@ async fn demos_are_recorded_with_their_executions_and_end_with_them() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -160,7 +160,7 @@ async fn stopping_demos_asks_only_their_wrappers_to_stop() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -172,7 +172,7 @@ async fn stopping_demos_asks_only_their_wrappers_to_stop() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("tui")),
         )
         .await
@@ -184,7 +184,7 @@ async fn stopping_demos_asks_only_their_wrappers_to_stop() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -231,7 +231,7 @@ async fn completion_stops_the_workspaces_demos_unless_it_keeps_them() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -334,7 +334,7 @@ async fn a_chat_lists_no_demos_of_its_own() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -362,7 +362,7 @@ async fn a_demo_registers_its_next_run_once_the_exited_one_is_released() {
             first.id.as_str(),
             wrapper,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("tui")),
         )
         .await
@@ -443,7 +443,7 @@ async fn stopping_a_demo_whose_wrapper_is_away_stops_its_processes() {
             first.id.as_str(),
             wrapper,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -488,7 +488,7 @@ async fn stopping_an_away_demo_between_runs_ends_its_record() {
             first.id.as_str(),
             wrapper,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch("web")),
         )
         .await
@@ -553,7 +553,7 @@ async fn demos_journal_their_first_run_and_their_end() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(app),
         )
         .await
@@ -567,7 +567,7 @@ async fn demos_journal_their_first_run_and_their_end() {
             first.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(unrun),
         )
         .await

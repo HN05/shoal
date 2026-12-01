@@ -100,7 +100,7 @@ async fn busy_request(priority: u8, from_space: bool) -> (Fixture, bool) {
     };
     let caller = match from_space {
         true => crate::daemon::scope::Caller::of_space(other.id.clone()),
-        false => crate::daemon::scope::Caller::user().clone(),
+        false => crate::daemon::scope::Caller::root().clone(),
     };
     let selector = shoal_protocol::space_names::SpaceSelector::id(&other.id);
     let acquired = (manager.leases).acquire_resource(&**manager, &selector, request, &caller);

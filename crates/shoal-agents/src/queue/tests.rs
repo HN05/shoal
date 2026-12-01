@@ -138,7 +138,7 @@ pub(crate) async fn connected_agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -413,18 +413,18 @@ async fn only_waiting_entries_can_be_removed() {
 
     (fixture
         .agents
-        .queue_remove(daemon, &starting.name, Caller::user()))
+        .queue_remove(daemon, &starting.name, Caller::root()))
     .await
     .unwrap_err();
     let waiting_id = queued(&fixture, "waiting").await;
     let removed = fixture
         .agents
-        .queue_remove(daemon, &waiting_id, Caller::user())
+        .queue_remove(daemon, &waiting_id, Caller::root())
         .await;
     assert_eq!(removed.unwrap().name, "waiting");
     let again = fixture
         .agents
-        .queue_remove(daemon, &waiting_id, Caller::user())
+        .queue_remove(daemon, &waiting_id, Caller::root())
         .await;
     assert!(again.is_err());
     assert!(fixture.agents.queued_plan(&starting.id).await.is_ok());
@@ -1032,7 +1032,7 @@ async fn a_launch_waiting_for_setup_takes_a_permission_change() {
             launches,
         };
         (fixture.agents)
-            .change_stopped_permissions(daemon, targets, &change, Caller::user())
+            .change_stopped_permissions(daemon, targets, &change, Caller::root())
             .await
     };
 

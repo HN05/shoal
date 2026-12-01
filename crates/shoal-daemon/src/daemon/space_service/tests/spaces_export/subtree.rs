@@ -54,7 +54,7 @@ async fn import_package(manager: &Manager, repo: &Repository, bytes: &[u8]) -> V
         let selector = SpaceSelector::id(&space);
         manager
             .spaces
-            .restore_space(manager, &selector, Caller::user())
+            .restore_space(manager, &selector, Caller::root())
             .await
             .unwrap();
         opened.push(space);

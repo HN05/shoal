@@ -61,7 +61,7 @@ async fn started(
             workspace.id.as_str(),
             wrapper,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             Some(launch(viewer)),
         )
         .await
@@ -96,7 +96,7 @@ async fn reserve_free_port(manager: &Manager, workspace: &SpaceId) {
     };
     let workspace = SpaceSelector::id(workspace);
     (manager.leases)
-        .acquire_port(manager, &workspace, "app".into(), request, Caller::user())
+        .acquire_port(manager, &workspace, "app".into(), request, Caller::root())
         .await
         .unwrap();
 }
@@ -110,7 +110,7 @@ async fn reserve_viewer_port(manager: &Manager, demo: &Running) -> u16 {
         on_conflict: Some(ConflictPolicy::Auto),
     };
     let name = demo.launch.name.clone();
-    let reserved = manager.reserve_port(&demo.workspace_id, name, request, Caller::user());
+    let reserved = manager.reserve_port(&demo.workspace_id, name, request, Caller::root());
     match reserved.await.unwrap() {
         Reserved::Port(port) => port,
         _ => panic!("the viewer's port is not reserved"),
@@ -189,7 +189,7 @@ async fn the_viewer_outlives_the_demo_s_runs_and_ends_with_the_demo() {
     let (workspace, demo) = running(&manager, temp.path(), Some(ECHO_VIEWER)).await;
     let port = manager
         .demos
-        .open_viewer(&*manager, &demo, Caller::user())
+        .open_viewer(&*manager, &demo, Caller::root())
         .await
         .unwrap();
     // Between runs the daemon stops what the exited run left, which the
@@ -232,7 +232,7 @@ async fn a_run_that_ends_while_the_viewer_starts_spares_it() {
         tokio::spawn(async move {
             manager
                 .demos
-                .open_viewer(&*manager, &demo, Caller::user())
+                .open_viewer(&*manager, &demo, Caller::root())
                 .await
         })
     };
@@ -325,7 +325,7 @@ async fn forgetting_a_demo_s_execution_stops_its_viewer() {
     let (_, demo) = running(&manager, temp.path(), Some(ECHO_VIEWER)).await;
     manager
         .demos
-        .open_viewer(&*manager, &demo, Caller::user())
+        .open_viewer(&*manager, &demo, Caller::root())
         .await
         .unwrap();
     let process = viewer_process(&manager, &demo).await;
@@ -379,7 +379,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
         recover: false,
         reattach: true,
         job: false,
-        caller: Caller::user().clone(),
+        caller: Caller::root().clone(),
         queue_entry: None,
         demo: Some(launch(Some(ECHO_VIEWER))),
         origin: None,

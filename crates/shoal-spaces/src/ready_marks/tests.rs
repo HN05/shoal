@@ -49,7 +49,7 @@ async fn post_ready_hook_receives_marks_and_its_failure_keeps_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

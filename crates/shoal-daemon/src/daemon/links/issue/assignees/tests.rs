@@ -152,7 +152,7 @@ async fn a_scoped_relink_checks_its_related_items_as_links_do() {
     assert!(
         (manager
             .links
-            .relink_space(&**manager, &workspace.id, &links, Caller::user()))
+            .relink_space(&**manager, &workspace.id, &links, Caller::root()))
         .await
         .is_empty()
     );

@@ -73,7 +73,7 @@ impl Running {
                 demo: None,
                 origin: None,
                 merge: None,
-                caller: Caller::user().clone(),
+                caller: Caller::root().clone(),
             },
             manager.gates.owned_operation().await,
         ));
@@ -138,7 +138,7 @@ impl Running {
                 self.workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .expect_err("an execution registered while the daemon stops work");

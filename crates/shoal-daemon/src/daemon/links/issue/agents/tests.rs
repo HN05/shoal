@@ -264,7 +264,7 @@ async fn a_queued_launch_puts_the_agent_account_on_until_cancelled() {
     assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
     (manager
         .agents
-        .queue_remove(&**manager, entry.id.as_str(), Caller::user()))
+        .queue_remove(&**manager, entry.id.as_str(), Caller::root()))
     .await
     .unwrap();
     manager.links.settle_requested_agents(&**manager).await;

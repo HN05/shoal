@@ -44,7 +44,7 @@ async fn a_workspace_is_a_workspace_already() {
         .await
         .unwrap();
 
-    let refused = refusal(&manager, SpaceSelector::id(&workspace.id), Caller::user()).await;
+    let refused = refusal(&manager, SpaceSelector::id(&workspace.id), Caller::root()).await;
 
     assert!(refused.contains("is a workspace already"), "{refused}");
 }
@@ -67,7 +67,7 @@ async fn a_mode_no_config_defines_is_refused_before_anything_changes() {
             &SpaceSelector::id(&talk.id),
             conversion,
             None,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();

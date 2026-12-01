@@ -54,7 +54,7 @@ pub(super) async fn launch(
             &SpaceSelector::from(workspace.id.as_str()),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             request,
         )
         .await?;
@@ -623,7 +623,7 @@ pub(super) async fn hold_the_builds_permit(fixture: &Fixture) -> crate::model::W
             &**manager,
             &SpaceSelector::id(&other.id),
             request,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -834,7 +834,7 @@ async fn a_jobs_workspace_names_its_job_and_lists_with_its_branchs_workspace() {
 
     let listed = manager
         .spaces
-        .listed_spaces(&**manager, Caller::user())
+        .listed_spaces(&**manager, Caller::root())
         .await
         .unwrap();
     let job = (listed.into_iter())
@@ -1235,7 +1235,7 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
             claimed[0].workspace_id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -1381,7 +1381,7 @@ async fn connect_runner(
             demo: None,
             origin: None,
             merge: None,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
         },
         manager.gates.owned_operation().await,
     ));
@@ -1631,7 +1631,7 @@ async fn heavy_agent(manager: &Manager, repository: &RepositoryId) -> StartedExe
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -1840,7 +1840,7 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
             &**manager,
             &SpaceSelector::id(&workspace.id),
             request,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

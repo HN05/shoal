@@ -30,7 +30,7 @@ async fn resume(
     let space = SpaceSelector::id(&workspace.id);
     (manager
         .agents
-        .resume_space(manager, Caller::user(), &space, resume))
+        .resume_space(manager, Caller::root(), &space, resume))
     .await
 }
 
@@ -71,7 +71,7 @@ async fn placed_agent(manager: &Manager, workspace: &Workspace, session: &str) -
     let selector = SpaceSelector::id(&workspace.id);
     let kind = ExecutionKind::Command;
     let started = (manager.agents)
-        .begin_execution_placed(manager, &selector, None, kind, Caller::user(), request)
+        .begin_execution_placed(manager, &selector, None, kind, Caller::root(), request)
         .await
         .unwrap();
     let id = started.plan.id;

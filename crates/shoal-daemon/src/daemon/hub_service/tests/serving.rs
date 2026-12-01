@@ -77,7 +77,7 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()

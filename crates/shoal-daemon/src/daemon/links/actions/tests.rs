@@ -161,7 +161,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
                 &context.into(),
                 issue.clone(),
                 false,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap_err();
@@ -177,7 +177,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
             &SpaceSelector::id(&workspace.id),
             PullOptions::default(),
             false,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();

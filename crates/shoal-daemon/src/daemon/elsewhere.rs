@@ -217,7 +217,7 @@ pub(super) async fn write(
 async fn scoped_caller(manager: &Manager, scope: Option<&ScopeToken>) -> Result<Option<Caller>> {
     match scope {
         Some(token) => manager.coordination.caller(manager, token).await,
-        None => Ok(Some(Caller::user().clone())),
+        None => Ok(Some(Caller::root().clone())),
     }
 }
 

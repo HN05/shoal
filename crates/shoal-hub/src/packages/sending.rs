@@ -154,7 +154,7 @@ impl Hub {
         every_space: bool,
         turns: &mut HashMap<SpaceId, UnixTime>,
     ) -> Result<Vec<Space>> {
-        let spaces = daemon.spaces().listed_spaces(Caller::user()).await?;
+        let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
         Ok((spaces.into_iter())
             .filter(packageable)
             .filter(|space| {

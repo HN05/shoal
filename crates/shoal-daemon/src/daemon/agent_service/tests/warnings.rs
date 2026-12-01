@@ -31,7 +31,7 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
                     workspace.id.as_str(),
                     None,
                     ExecutionKind::Command,
-                    Caller::user(),
+                    Caller::root(),
                 )
                 .await
                 .unwrap();

@@ -35,7 +35,7 @@ fn a_request_that_names_no_space_by_id_acts_for_its_caller() {
         acted_for(&operation, &caller),
         Some(caller.space_id.clone())
     );
-    assert_eq!(acted_for(&operation, Caller::user()), None);
+    assert_eq!(acted_for(&operation, Caller::root()), None);
 }
 
 #[test]

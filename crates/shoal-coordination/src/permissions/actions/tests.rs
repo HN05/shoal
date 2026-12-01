@@ -54,7 +54,7 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     // The user and a direct permission act at once; deny refuses.
     fixture
         .coordination
-        .authorize_action(&**fixture, Caller::user(), restart())
+        .authorize_action(&**fixture, Caller::root(), restart())
         .await
         .unwrap();
     let direct = Caller::of_space(parent.id.clone());

@@ -22,7 +22,7 @@ fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> Execut
         demo: None,
         origin: None,
         merge: None,
-        caller: Caller::user().clone(),
+        caller: Caller::root().clone(),
     }
 }
 

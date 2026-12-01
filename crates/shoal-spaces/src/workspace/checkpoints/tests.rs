@@ -182,7 +182,7 @@ async fn the_archive_limit_caps_only_an_agents_checkpoint() {
             &**manager,
             &manager.named("topic").await,
             requested.number,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -314,7 +314,7 @@ async fn numbers_are_never_reused_after_checkpoints_expire() {
             &**manager,
             &manager.named("topic").await,
             second.number,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -347,7 +347,7 @@ async fn restore_returns_to_a_checkpoint_after_keeping_the_current_state() {
             &**manager,
             &manager.named("topic").await,
             checkpoint.number,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -367,7 +367,7 @@ async fn restore_returns_to_a_checkpoint_after_keeping_the_current_state() {
             &**manager,
             &manager.named("topic").await,
             restored.replaced.number,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -381,7 +381,7 @@ async fn restore_returns_to_a_checkpoint_after_keeping_the_current_state() {
             &**manager,
             &manager.named("topic").await,
             99.into(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -576,7 +576,7 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
 
     // Another execution runs; the caller's own does not count.
     let agent = manager.run_agent(&f.workspace.id).await;
-    refused(crate::scope::Caller::user()).await;
+    refused(crate::scope::Caller::root()).await;
     let own = crate::scope::Caller {
         space_id: f.workspace.id.clone(),
         execution: Some(shoal_coordination::scope::ScopedExecution {

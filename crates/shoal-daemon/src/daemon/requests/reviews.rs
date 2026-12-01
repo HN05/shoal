@@ -124,7 +124,7 @@ fn pieces<T: serde::Serialize>(shown: Result<T>) -> Result<Vec<ReviewPiece>> {
         .collect())
 }
 
-/// `review` as `caller`, the user at space 0 too, sees it: with only the
+/// `review` as `caller`, the root at space 0 too, sees it: with only the
 /// pending comments `caller` reads as threads.
 pub(in crate::daemon) async fn seen_by(
     manager: &Manager,

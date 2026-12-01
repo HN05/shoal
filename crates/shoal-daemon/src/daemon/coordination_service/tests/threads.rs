@@ -159,7 +159,7 @@ async fn users(manager: &Manager, kind: AlertKind) -> Vec<String> {
 async fn a_rename_keeps_a_full_thread_within_one_response() {
     let tree = tree().await;
     let manager = &tree.manager;
-    let thread = open(manager, Caller::user(), Some(&tree.beside)).await;
+    let thread = open(manager, Caller::root(), Some(&tree.beside)).await;
     let beside = caller(&tree.beside);
     // Short posts from the space, until the thread is full.
     for index in 0.. {
@@ -184,7 +184,7 @@ async fn a_rename_keeps_a_full_thread_within_one_response() {
     .unwrap();
     let kept = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     let bytes = serde_json::to_vec(&kept).unwrap().len();
@@ -241,8 +241,8 @@ async fn a_space_being_removed_starts_no_wait() {
 async fn a_marked_turn_posts_nothing_in_a_thread_that_went_elsewhere() {
     let tree = tree().await;
     let manager = &tree.manager;
-    let thread = open(manager, Caller::user(), Some(&tree.parent)).await;
-    send(manager, Caller::user(), &thread, "Which database?").await;
+    let thread = open(manager, Caller::root(), Some(&tree.parent)).await;
+    send(manager, Caller::root(), &thread, "Which database?").await;
     let selector = SpaceSelector::id(&tree.parent.id);
     let agent = Caller {
         execution: Some(ScopedExecution {
@@ -283,7 +283,7 @@ async fn a_marked_turn_posts_nothing_in_a_thread_that_went_elsewhere() {
     .unwrap();
     let kept = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     assert!(
@@ -297,8 +297,8 @@ async fn a_marked_turn_posts_nothing_in_a_thread_that_went_elsewhere() {
 async fn a_post_from_a_side_lost_meanwhile_is_refused() {
     let tree = tree().await;
     let manager = &tree.manager;
-    let thread = open(manager, Caller::user(), Some(&tree.child)).await;
-    send(manager, Caller::user(), &thread, "Which port?").await;
+    let thread = open(manager, Caller::root(), Some(&tree.child)).await;
+    send(manager, Caller::root(), &thread, "Which port?").await;
     // The child's side was checked while it held the thread, which then
     // went up before its post was recorded.
     let poster = shoal_coordination::threads::posting::Poster {
@@ -329,7 +329,7 @@ async fn a_post_from_a_side_lost_meanwhile_is_refused() {
     assert!(posted.is_err());
     let kept = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     assert!(!kept.posts.iter().any(|post| post.post.text == "8080"));
@@ -394,7 +394,7 @@ async fn restored_after_removals(child_first: bool) -> Thread {
     for id in order {
         (manager
             .spaces
-            .restore_space(&*manager, &SpaceSelector::id(id), Caller::user()))
+            .restore_space(&*manager, &SpaceSelector::id(id), Caller::root()))
         .await
         .unwrap();
     }
@@ -409,7 +409,7 @@ async fn restored_after_removals(child_first: bool) -> Thread {
     });
     manager
         .coordination
-        .thread(&*manager, Caller::user(), number)
+        .thread(&*manager, Caller::root(), number)
         .await
         .unwrap()
 }
@@ -418,8 +418,8 @@ async fn restored_after_removals(child_first: bool) -> Thread {
 async fn done_closes_the_threads_a_space_holds_and_its_undo_reopens_them() {
     let tree = tree().await;
     let manager = &tree.manager;
-    let thread = open(manager, Caller::user(), Some(&tree.beside)).await;
-    send(manager, Caller::user(), &thread, "How far along are you?").await;
+    let thread = open(manager, Caller::root(), Some(&tree.beside)).await;
+    send(manager, Caller::root(), &thread, "How far along are you?").await;
     let selector = SpaceSelector::id(&tree.beside.id);
 
     (manager
@@ -429,7 +429,7 @@ async fn done_closes_the_threads_a_space_holds_and_its_undo_reopens_them() {
     .unwrap();
     let closed = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     assert_eq!(
@@ -451,7 +451,7 @@ async fn done_closes_the_threads_a_space_holds_and_its_undo_reopens_them() {
         .unwrap();
     let reopened = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     assert!(reopened.is_open());
@@ -466,8 +466,8 @@ async fn done_closes_the_threads_a_space_holds_and_its_undo_reopens_them() {
 async fn a_thread_resolved_otherwise_stays_resolved_when_done_is_undone() {
     let tree = tree().await;
     let manager = &tree.manager;
-    let thread = open(manager, Caller::user(), Some(&tree.beside)).await;
-    send(manager, Caller::user(), &thread, "How far along are you?").await;
+    let thread = open(manager, Caller::root(), Some(&tree.beside)).await;
+    send(manager, Caller::root(), &thread, "How far along are you?").await;
     let selector = SpaceSelector::id(&tree.beside.id);
     (manager
         .spaces
@@ -477,7 +477,7 @@ async fn a_thread_resolved_otherwise_stays_resolved_when_done_is_undone() {
     let answered = Some(OutcomeKind::Answered);
     (manager.coordination.resolve_thread(
         &**manager,
-        Caller::user(),
+        Caller::root(),
         full(&thread),
         Resolving {
             outcome: answered,
@@ -493,7 +493,7 @@ async fn a_thread_resolved_otherwise_stays_resolved_when_done_is_undone() {
         .unwrap();
     let kept = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     assert_eq!(
@@ -506,8 +506,8 @@ async fn a_thread_resolved_otherwise_stays_resolved_when_done_is_undone() {
 async fn a_marked_turn_posts_its_final_message_which_a_reply_in_the_chat_answers() {
     let tree = tree().await;
     let manager = &tree.manager;
-    let thread = open(manager, Caller::user(), Some(&tree.parent)).await;
-    send(manager, Caller::user(), &thread, "Which database?").await;
+    let thread = open(manager, Caller::root(), Some(&tree.parent)).await;
+    send(manager, Caller::root(), &thread, "Which database?").await;
     let selector = SpaceSelector::id(&tree.parent.id);
     let agent = Caller {
         execution: Some(ScopedExecution {
@@ -544,7 +544,7 @@ async fn a_marked_turn_posts_its_final_message_which_a_reply_in_the_chat_answers
     end_turn("Still waiting.").await;
     let posted = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     let posts: Vec<_> = (posted.posts.iter())
@@ -569,7 +569,7 @@ async fn a_marked_turn_posts_its_final_message_which_a_reply_in_the_chat_answers
     .unwrap();
     let replied = manager
         .coordination
-        .thread(&**manager, Caller::user(), full(&thread))
+        .thread(&**manager, Caller::root(), full(&thread))
         .await
         .unwrap();
     let reply = replied.last_post().unwrap();
@@ -607,7 +607,7 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
     .unwrap();
     assert_eq!(opened.holder.label(), "90 away");
 
-    let given = open(manager, Caller::user(), Some(&tree.parent)).await;
+    let given = open(manager, Caller::root(), Some(&tree.parent)).await;
     let forwarded = (manager.coordination.forward_thread(
         &**manager,
         &parent,
@@ -781,7 +781,7 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
     // Nor does the user take its holder's side.
     let by_user = manager.coordination.post_to_thread(
         &**manager,
-        Caller::user(),
+        Caller::root(),
         full(&thread),
         post("Done"),
         Vec::new(),
@@ -811,14 +811,14 @@ async fn cancelling_a_pending_review_deletes_its_threads() {
     let tree = tree().await;
     let manager = &tree.manager;
     let review = start_review(manager, &tree.child, shoal_reviews::written::Writer::User).await;
-    let thread = open_kind(manager, Caller::user(), &tree.child, "Unclear name", None).await;
+    let thread = open_kind(manager, Caller::root(), &tree.child, "Unclear name", None).await;
     let child = SpaceSelector::id(&tree.child.id);
     let cancelled = (manager.reviews).cancel(&**manager, Some(&child), None, None);
     assert_eq!(cancelled.await.unwrap().id, review.id);
     assert!(
         manager
             .coordination
-            .thread(&**manager, Caller::user(), full(&thread))
+            .thread(&**manager, Caller::root(), full(&thread))
             .await
             .is_err()
     );
@@ -880,5 +880,5 @@ async fn a_pending_reviews_comments_show_in_the_review_to_its_writers_side_only(
     };
     assert_eq!(seen(caller(&tree.child)).await, 0);
     assert_eq!(seen(parent.clone()).await, 1);
-    assert_eq!(seen(Caller::user().clone()).await, 1);
+    assert_eq!(seen(Caller::root().clone()).await, 1);
 }

@@ -98,7 +98,7 @@ impl Forge {
         };
         let daemon = self.manager.daemon();
         (self.manager.spaces)
-            .create_placed_workspace(&daemon, launch, (None, None), Caller::user())
+            .create_placed_workspace(&daemon, launch, (None, None), Caller::root())
             .await
     }
 
@@ -188,7 +188,7 @@ fn server(origin: &Path) -> shoal_forge::test_support::Server {
 async fn a_run_on_the_default_branch_starts_a_chat_named_after_it() {
     let forge = Forge::new().await;
 
-    let launched = forge.start(1, |_| {}, Caller::user()).await.unwrap();
+    let launched = forge.start(1, |_| {}, Caller::root()).await.unwrap();
 
     let space = &launched.space;
     assert_eq!(space.kind(), SpaceKind::Chat);
@@ -203,7 +203,7 @@ async fn a_run_on_the_default_branch_starts_a_chat_named_after_it() {
 async fn a_run_on_a_tag_starts_a_chat_in_the_mode_named() {
     let forge = Forge::new().await;
 
-    let launched = forge.start(2, |l| l.mode = Some("plan".into()), Caller::user());
+    let launched = forge.start(2, |l| l.mode = Some("plan".into()), Caller::root());
     let launched = launched.await.unwrap();
 
     assert_eq!(launched.space.kind(), SpaceKind::Chat);
@@ -215,7 +215,7 @@ async fn a_run_on_a_tag_starts_a_chat_in_the_mode_named() {
 async fn a_run_on_a_branch_opens_its_workspace() {
     let forge = Forge::new().await;
 
-    let launched = forge.start(3, |_| {}, Caller::user()).await.unwrap();
+    let launched = forge.start(3, |_| {}, Caller::root()).await.unwrap();
 
     let workspace = launched.space.clone().into_workspace().unwrap();
     assert_eq!(
@@ -230,7 +230,7 @@ async fn a_run_on_a_branch_opens_its_workspace() {
 async fn a_chat_mode_starts_a_chat_on_a_branch_run() {
     let forge = Forge::new().await;
 
-    let launched = forge.start(3, |l| l.mode = Some("chat".into()), Caller::user());
+    let launched = forge.start(3, |l| l.mode = Some("chat".into()), Caller::root());
     let launched = launched.await.unwrap();
 
     assert_eq!(launched.space.kind(), SpaceKind::Chat);
@@ -245,7 +245,7 @@ async fn a_pr_run_reopens_the_workspace_of_the_prs_branch() {
         .create_workspace(&forge.repo.id, "topic".into(), None, None, None);
     let topic = topic.await.unwrap();
 
-    let launched = forge.start(4, |_| {}, Caller::user()).await.unwrap();
+    let launched = forge.start(4, |_| {}, Caller::root()).await.unwrap();
 
     assert_eq!(launched.space.id, topic.id);
     assert_eq!(forge.related(&launched).await, [forge.run(4)]);
@@ -263,7 +263,7 @@ async fn a_run_beside_another_repository_is_refused() {
     let refused = forge.start(
         1,
         |l| l.repository = Some(other.id.to_string()),
-        Caller::user(),
+        Caller::root(),
     );
 
     assert!(refused.await.is_err());
@@ -311,7 +311,7 @@ async fn ci_names_the_run_as_a_positional_link_does() {
         launch.ci = Some(ItemChoice::Named(run.into()));
     };
 
-    let launched = forge.start(1, flagged, Caller::user()).await.unwrap();
+    let launched = forge.start(1, flagged, Caller::root()).await.unwrap();
 
     assert_eq!(launched.space.kind(), SpaceKind::Chat);
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
@@ -349,9 +349,9 @@ async fn ci_names_a_run_by_its_number_in_the_repository_the_start_names() {
         }
     };
 
-    let launched = forge.start(1, numbered(Some(forge.repo.id.to_string())), Caller::user());
+    let launched = forge.start(1, numbered(Some(forge.repo.id.to_string())), Caller::root());
     let launched = launched.await.unwrap();
-    let unplaced = forge.start(1, numbered(None), Caller::user()).await;
+    let unplaced = forge.start(1, numbered(None), Caller::root()).await;
 
     assert_eq!(launched.space.name, "release.yml run 1 on main");
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);

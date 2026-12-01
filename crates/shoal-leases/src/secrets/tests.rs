@@ -60,7 +60,7 @@ async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
         Some(false)
     );
     assert_eq!(
-        granted(request(&fixture, Caller::user(), "GATED", None).await?),
+        granted(request(&fixture, Caller::root(), "GATED", None).await?),
         Some(false)
     );
     let Err(unexplained) = request(&fixture, scoped, "GATED", None).await else {

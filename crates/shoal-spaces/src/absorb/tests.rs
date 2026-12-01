@@ -151,7 +151,7 @@ async fn a_chat_in_the_absorbed_worktree_goes_with_its_whole_removal_tree() {
 
     manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::root())
         .await
         .unwrap();
 

@@ -90,7 +90,7 @@ impl Fixture {
         };
         crate::git::repo::finish_merge(
             (self.manager.spaces)
-                .prepare_merge(&*self.manager, &selector, &options, Caller::user())
+                .prepare_merge(&*self.manager, &selector, &options, Caller::root())
                 .await?,
         )
         .await
@@ -1145,7 +1145,7 @@ async fn unpushed_commits_count_against_a_remapped_upstream() {
                 push: Some(true),
                 ..Default::default()
             },
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -1174,7 +1174,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
                         push: Some(true),
                         ..Default::default()
                     },
-                    Caller::user(),
+                    Caller::root(),
                 )
                 .await
                 .unwrap()
@@ -1188,7 +1188,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
                 &*f.manager,
                 &f.manager.named("worker").await,
                 options,
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .is_err()
@@ -1222,7 +1222,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
                 &*f.manager,
                 &f.manager.named("worker").await,
                 &options,
-                Caller::user()
+                Caller::root()
             )
             .await
             .is_ok()
@@ -1243,7 +1243,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
             &*f.manager,
             &f.manager.named("worker").await,
             &confirmed().await,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
     assert!(plan.unwrap().push.is_some());

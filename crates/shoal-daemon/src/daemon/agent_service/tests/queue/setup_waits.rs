@@ -65,7 +65,7 @@ async fn a_start_whose_setup_failed_keeps_its_entry_while_its_preparation_runs()
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, Caller::user())
+        .start_operation(spec, None, Caller::root())
         .await
         .unwrap();
     let _worker = crate::daemon::operations::fake::take(&operation);

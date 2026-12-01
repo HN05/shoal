@@ -65,7 +65,7 @@ impl Coordination {
             "a review thread joins a pending review: start one with shoal review start <space>, \
              then open threads towards that space without --kind"
         );
-        // The user's space 0 numbers no threads of its own.
+        // Space 0, the root, numbers no threads of its own.
         let opened = match (caller.space_id.clone().unless_root(), to) {
             // Numbered in the space it is opened with, on that space's
             // machine, which takes a request for a space this one lacks.
@@ -119,7 +119,7 @@ impl Coordination {
         let opened = Opened {
             opener: Some(self.speaker(daemon, caller).await?),
             only_comment: true,
-            ..Opened::by(Caller::user(), holder.id.clone(), Some(holder))
+            ..Opened::by(Caller::root(), holder.id.clone(), Some(holder))
         };
         self.record_opened(daemon, caller, opened, opening).await
     }

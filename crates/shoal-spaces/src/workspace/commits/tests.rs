@@ -25,7 +25,7 @@ async fn create(
         .create_commit_workspace(
             &**manager,
             repo.into(),
-            (parent.cloned(), Caller::user()),
+            (parent.cloned(), Caller::root()),
             start,
             Default::default(),
         )
@@ -380,7 +380,7 @@ async fn a_prs_workspace_is_reused_and_moved_to_its_new_head_unless_it_has_work(
                 base: Some("refs/remotes/origin/main".into()),
             },
             Default::default(),
-            Caller::user(),
+            Caller::root(),
         )
     };
     let first = push_head("first");
@@ -526,7 +526,7 @@ async fn reopening_a_prs_workspace_records_the_prs_base() {
                 base: base.map(str::to_owned),
             },
             Default::default(),
-            Caller::user(),
+            Caller::root(),
         )
     };
     let opened = open(None).await.unwrap();
@@ -586,7 +586,7 @@ async fn a_restored_prs_workspace_drops_a_base_that_is_gone() {
                 base: Some("refs/remotes/origin/release".into()),
             },
             Default::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

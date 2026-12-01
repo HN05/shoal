@@ -89,7 +89,7 @@ async fn a_copy_takes_a_ready_workspace_s_files_or_any_one_s_checkpoint_even_rem
             &*f.manager,
             copying(None).target_check(),
             copying(None).target(),
-            Caller::user(),
+            Caller::root(),
         )
         .await;
     assert_eq!(Reason::of(&files.unwrap_err()), Some(Reason::NotReady));
@@ -100,7 +100,7 @@ async fn a_copy_takes_a_ready_workspace_s_files_or_any_one_s_checkpoint_even_rem
             &*f.manager,
             kept.target_check(),
             kept.target(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

@@ -80,7 +80,7 @@ impl Launches for Manager {
         Box::pin(async move {
             let launched = self
                 .spaces
-                .launch(&self.daemon(), launch, source, Caller::user())
+                .launch(&self.daemon(), launch, source, Caller::root())
                 .await?;
             Ok(launched.space.id)
         })

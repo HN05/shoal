@@ -359,7 +359,7 @@ impl Forge for Manager {
             let action = Action::Review(review);
             (self
                 .links
-                .item_action(self, &target, ItemKind::Pr, pull, action, Caller::user()))
+                .item_action(self, &target, ItemKind::Pr, pull, action, Caller::root()))
             .await?;
             Ok(())
         })

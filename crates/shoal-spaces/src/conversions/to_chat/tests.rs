@@ -28,7 +28,7 @@ async fn refusal(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> Strin
             &SpaceSelector::id(id),
             crate::model::chat_mode(),
             Default::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();
@@ -527,7 +527,7 @@ async fn converting_a_chat_refuses_it_as_no_workspace() {
             &SpaceSelector::id(&talk.id),
             crate::model::chat_mode(),
             Default::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap_err();

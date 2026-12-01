@@ -70,12 +70,12 @@ Space 0 holds no work of its own. Lists and `shoal status` show no row for
 it, no selector names it, and cleanup, removal, moves and conversions never
 reach it. A space restored where its parent is gone goes below it.
 
-A request without a scope token comes from the user, a caller at space 0.
-Its scope and permissions come from space 0 as any caller's come from its
-space: its scope reaches every space, and its `root` mode holds every
+A request without a scope token comes from the user, and acts as the root,
+the caller at space 0. Its scope and permissions come from space 0 as any
+caller's come from its space: its scope reaches every space, and its `root` mode holds every
 permission at `direct`. What the user does that no space's process does, such
 as confirming on a terminal or managing the hub's machines, the daemon asks
-of the caller by name.
+of the root by name.
 
 Records still name the user as a party apart from the spaces. The daemon
 writes space 0's ID where a column names the user as a party, and reads it
@@ -107,7 +107,7 @@ discarded has none, until another starts there.
 
 ### Scope through the tree
 
-A scope reaches its space and every space below it. Space 0's, the user's,
+A scope reaches its space and every space below it. Space 0's, the root's,
 and a chat's without a repository reach every space. One operation names the spaces a scope reaches,
 for every check.
 

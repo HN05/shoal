@@ -619,7 +619,7 @@ async fn the_reviewer_answers_its_workspace_s_post_in_a_finding_s_thread_with_sh
         loop {
             let thread = manager
                 .coordination
-                .thread(&**manager, Caller::user(), number);
+                .thread(&**manager, Caller::root(), number);
             let thread = thread.await.unwrap();
             if thread.posts.len() >= count {
                 return thread.posts;
@@ -708,7 +708,7 @@ async fn a_later_review_reopens_only_a_fixed_finding_of_its_workspace() {
     };
     (manager.coordination.resolve_thread(
         &**manager,
-        Caller::user(),
+        Caller::root(),
         ThreadNumber::Full(number),
         fixed,
     ))
@@ -718,7 +718,7 @@ async fn a_later_review_reopens_only_a_fixed_finding_of_its_workspace() {
     let thread =
         (manager
             .coordination
-            .thread(&**manager, Caller::user(), ThreadNumber::Full(number)))
+            .thread(&**manager, Caller::root(), ThreadNumber::Full(number)))
         .await
         .unwrap();
     assert!(thread.is_open());
@@ -736,7 +736,7 @@ async fn a_later_review_reopens_only_a_fixed_finding_of_its_workspace() {
     };
     (manager.coordination.resolve_thread(
         &**manager,
-        Caller::user(),
+        Caller::root(),
         ThreadNumber::Full(number),
         wont,
     ))
@@ -746,7 +746,7 @@ async fn a_later_review_reopens_only_a_fixed_finding_of_its_workspace() {
     let thread =
         (manager
             .coordination
-            .thread(&**manager, Caller::user(), ThreadNumber::Full(number)))
+            .thread(&**manager, Caller::root(), ThreadNumber::Full(number)))
         .await
         .unwrap();
     assert!(matches!(
@@ -765,7 +765,7 @@ async fn all_holds_the_users_own_commands_too() {
         .unwrap();
     let refused = manager
         .reviews
-        .require(manager.as_ref(), workspace, Gate::Pr, &head, Caller::user())
+        .require(manager.as_ref(), workspace, Gate::Pr, &head, Caller::root())
         .await
         .unwrap_err()
         .to_string();
@@ -774,7 +774,7 @@ async fn all_holds_the_users_own_commands_too() {
     let selector = SpaceSelector::id(&workspace.id);
     (manager
         .spaces
-        .mark_ready(&**manager, &selector, Default::default(), Caller::user()))
+        .mark_ready(&**manager, &selector, Default::default(), Caller::root()))
     .await
     .unwrap();
 }
@@ -956,7 +956,7 @@ async fn a_pr_review_reads_the_head_its_workspace_moved_to_while_it_waited() {
         .create_commit_workspace(
             &*manager,
             (&repo.id).into(),
-            (None, Caller::user()),
+            (None, Caller::root()),
             crate::protocol::CommitStart::Revision(None),
             Default::default(),
         )

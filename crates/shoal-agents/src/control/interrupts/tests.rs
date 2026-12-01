@@ -18,7 +18,7 @@ async fn agent(fixture: &Arc<Fixture>, workspace: &Workspace, name: &str) -> Exe
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap()

@@ -116,7 +116,7 @@ async fn request_lock(fixture: &Fixture, name: &str, mode: Option<LockMode>) -> 
     };
     let selector = fixture.selector();
     let acquired =
-        (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, Caller::user());
+        (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, Caller::root());
     matches!(
         acquired.await.unwrap(),
         crate::allocation::Allocation::Granted(_)
@@ -236,7 +236,7 @@ async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it()
     let given = (fixture.leases).give_to_request(
         &fixture.daemon,
         &fixture.workspace,
-        Caller::user(),
+        Caller::root(),
         freeing,
         Device::ForRequest,
     );

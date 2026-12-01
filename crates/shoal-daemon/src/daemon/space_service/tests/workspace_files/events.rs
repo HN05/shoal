@@ -59,7 +59,7 @@ async fn every_route_records_one_added_event_per_file() {
             .coordination
             .send_space_message(
                 &*manager,
-                Caller::user(),
+                Caller::root(),
                 &SpaceSelector::id(&workspace.id),
                 "See".into(),
                 vec![log.clone().into(), shot.clone().into()],

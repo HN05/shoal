@@ -59,7 +59,7 @@ async fn a_failed_launch_takes_a_permission_change() {
 
     (fixture
         .agents
-        .change_stopped_permissions(daemon, targets, &change, Caller::user()))
+        .change_stopped_permissions(daemon, targets, &change, Caller::root()))
     .await
     .unwrap();
 

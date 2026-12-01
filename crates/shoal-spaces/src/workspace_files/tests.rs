@@ -585,7 +585,7 @@ async fn files_from_outside_any_agent_are_the_users() {
     let temp = &manager.root;
     let workspace = workspace(temp, &manager).await;
     assert_eq!(
-        manager.spaces.attacher(&*manager, Caller::user()).await,
+        manager.spaces.attacher(&*manager, Caller::root()).await,
         Attacher::User
     );
     // A workspace terminal or a command, scoped without an agent.
@@ -615,7 +615,7 @@ async fn files_from_outside_any_agent_are_the_users() {
 
     let file = temp.path().join("notes.md");
     std::fs::write(&file, "plan").unwrap();
-    let attacher = manager.spaces.attacher(&*manager, Caller::user()).await;
+    let attacher = manager.spaces.attacher(&*manager, Caller::root()).await;
     let [added] = manager
         .spaces
         .add_attached_files(

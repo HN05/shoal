@@ -76,7 +76,7 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
 
     let restored = manager
         .spaces
-        .restore_space(&*manager, &chat, Caller::user())
+        .restore_space(&*manager, &chat, Caller::root())
         .await
         .unwrap();
     assert!(matches!(restored, crate::model::RestoredSpace::Chat(_)));
@@ -84,7 +84,7 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
     let restored =
         (manager
             .spaces
-            .restore_space(&*manager, &SpaceSelector::id(&record), Caller::user()))
+            .restore_space(&*manager, &SpaceSelector::id(&record), Caller::root()))
         .await
         .unwrap();
     let crate::model::RestoredSpace::Workspace(restored) = restored else {
@@ -205,7 +205,7 @@ async fn a_removed_space_s_threads_lose_its_number_until_a_restore_and_follow_it
 
     (manager
         .spaces
-        .restore_space(&*manager, &SpaceSelector::id(&chat), Caller::user()))
+        .restore_space(&*manager, &SpaceSelector::id(&chat), Caller::root()))
     .await
     .unwrap();
     let number = space_number(&manager, &chat).await;

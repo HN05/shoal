@@ -22,7 +22,7 @@ impl Coordination {
         caller: &Caller,
         number: ThreadNumber,
     ) -> Result<ItemNumber> {
-        // Space 0, the user's, numbers no threads of its own.
+        // Space 0, the root, numbers no threads of its own.
         let own = match number {
             ThreadNumber::Own(_) => daemon
                 .spaces()

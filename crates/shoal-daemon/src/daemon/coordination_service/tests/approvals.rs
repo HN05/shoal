@@ -601,7 +601,7 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
         let selected = SpaceSelector::id(&worker.id);
         let passed = manager.coordination.escalate_approval(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             &selected,
             requested.number,
             None,

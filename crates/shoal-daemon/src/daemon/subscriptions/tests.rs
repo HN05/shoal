@@ -117,5 +117,5 @@ async fn a_scoped_snapshot_holds_the_users_alerts_as_notifications_allows() {
     let (master, below) = (Caller::of_space(master.id), Caller::of_space(below.id));
     assert_eq!(users_alerts_seen(&manager, &master).await, 1);
     assert_eq!(users_alerts_seen(&manager, &below).await, 0);
-    assert_eq!(users_alerts_seen(&manager, Caller::user()).await, 1);
+    assert_eq!(users_alerts_seen(&manager, Caller::root()).await, 1);
 }

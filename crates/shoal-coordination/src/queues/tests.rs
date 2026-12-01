@@ -115,7 +115,7 @@ fn a_machine_in_no_hub_lists_its_own_entries_without_a_machine() {
 async fn an_offline_machine_is_unreachable_without_being_asked() {
     // `Absent` fails the test should the hub be asked.
     let fixture = Fixture::new().await;
-    let answer = other_queue(&*fixture.daemon, &member("mac", false), Caller::user()).await;
+    let answer = other_queue(&*fixture.daemon, &member("mac", false), Caller::root()).await;
     let error = answer.unwrap_err();
     assert!(error.contains("machine mac is offline"), "{error}");
 }
@@ -181,7 +181,7 @@ impl Relay for Silent {
 async fn a_machine_that_does_not_answer_in_time_is_unreachable() {
     let fixture = Fixture::supplying(|daemon| daemon.relay = Box::new(Silent)).await;
     tokio::time::pause();
-    let answer = other_queue(&*fixture.daemon, &member("fedora", true), Caller::user()).await;
+    let answer = other_queue(&*fixture.daemon, &member("fedora", true), Caller::root()).await;
     let error = answer.unwrap_err();
     assert!(error.contains("fedora did not answer within 5"), "{error}");
 }

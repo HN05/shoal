@@ -362,7 +362,7 @@ impl StandIn {
         };
         (self.coordination.post_to_thread(
             self,
-            Caller::user(),
+            Caller::root(),
             ThreadNumber::Full(number),
             post,
             Vec::new(),
@@ -627,7 +627,7 @@ impl StandIn {
         let input = crate::restore::packages::PackageInput::File(file);
         (self
             .spaces
-            .import_package(self, &import, input, Caller::user()))
+            .import_package(self, &import, input, Caller::root()))
         .await
     }
 
@@ -659,7 +659,7 @@ impl StandIn {
     ) -> Result<shoal_protocol::model::RestoredWorkspace> {
         match self
             .spaces
-            .restore_space(self, selector, Caller::user())
+            .restore_space(self, selector, Caller::root())
             .await?
         {
             shoal_protocol::model::RestoredSpace::Workspace(restored) => Ok(*restored),

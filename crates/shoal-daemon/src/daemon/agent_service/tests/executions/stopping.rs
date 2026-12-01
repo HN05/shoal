@@ -22,7 +22,7 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await?;
     let child = process::capture(std::process::id())?.context("test process identity")?;
@@ -35,7 +35,7 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                Caller::user(),
+                Caller::root(),
             )
             .await?;
         manager
@@ -107,7 +107,7 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await?;
     let id = starter.plan.id.clone();
@@ -122,7 +122,7 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
             workspace.id.as_str(),
             Some(identity.clone()),
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await?;
     let agent_id = agent.plan.id.clone();

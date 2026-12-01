@@ -78,7 +78,7 @@ async fn a_list_of_every_branchs_runs_names_no_branch() {
         &target,
         RunsOf::EveryBranch,
         filter,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();

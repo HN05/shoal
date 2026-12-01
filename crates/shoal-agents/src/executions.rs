@@ -283,7 +283,7 @@ impl Agents {
             &selector,
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
             request,
         )
         .await

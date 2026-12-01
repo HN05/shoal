@@ -53,7 +53,7 @@ async fn a_checkout_without_an_origin_selects_an_item_by_its_url() {
             &ItemContext::Checkout(repo.id).into(),
             &selection,
             true,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -89,7 +89,7 @@ async fn a_view_of_nothing_needs_no_forge_behind_a_local_origin() {
             &target,
             &Selection::default(),
             false,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

@@ -139,7 +139,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
                 &SpaceSelector::id(&workspace.id),
                 "web".into(),
                 PortRequest::default(),
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -157,7 +157,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
                     reason: None,
                     queue: false,
                 },
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -530,7 +530,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             lease("test-lock", None),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -560,7 +560,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 lease("cache", Some(mode)),
-                Caller::user(),
+                Caller::root(),
             )
             .await
             .unwrap();
@@ -591,7 +591,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
                 reason: Some("cleanup test".into()),
                 ..Default::default()
             },
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -613,7 +613,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

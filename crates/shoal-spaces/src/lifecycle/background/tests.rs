@@ -32,7 +32,7 @@ async fn returns_before_the_removal_finishes() {
             &manager.daemon(),
             &selector,
             NOTHING.clone(),
-            Caller::user(),
+            Caller::root(),
             true,
         )
         .await
@@ -58,7 +58,7 @@ async fn refuses_unconfirmed_work_before_returning() {
             &manager.daemon(),
             &selector,
             NOTHING.clone(),
-            Caller::user(),
+            Caller::root(),
             true,
         )
         .await
@@ -76,7 +76,7 @@ async fn refuses_unconfirmed_work_before_returning() {
             &manager.daemon(),
             &selector,
             everything(),
-            Caller::user(),
+            Caller::root(),
             true,
         )
         .await
@@ -95,7 +95,7 @@ async fn a_failure_retains_the_workspace_and_tells_the_user() {
             &manager.daemon(),
             &selector,
             NOTHING.clone(),
-            Caller::user(),
+            Caller::root(),
             true,
         )
         .await

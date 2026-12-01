@@ -35,7 +35,7 @@ async fn prepared_here(fixture: &Fixture, now: bool) -> QueueEntry {
 async fn state(fixture: &Fixture, id: &QueueEntryId) -> QueueState {
     let selected = fixture
         .agents
-        .selected_entry(&*fixture.daemon, id.as_str(), Caller::user());
+        .selected_entry(&*fixture.daemon, id.as_str(), Caller::root());
     selected.await.unwrap().state
 }
 

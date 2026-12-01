@@ -27,7 +27,7 @@ async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
 async fn restore_chat(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> RestoredChat {
     match manager
         .spaces
-        .restore_space(manager, &SpaceSelector::id(id), Caller::user())
+        .restore_space(manager, &SpaceSelector::id(id), Caller::root())
         .await
     {
         Ok(RestoredSpace::Chat(restored)) => *restored,

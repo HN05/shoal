@@ -32,7 +32,7 @@ async fn a_chat_launch_queues_its_agent_with_its_prompt() {
         &manager.daemon(),
         launch,
         LaunchSource::Manual,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -78,7 +78,7 @@ async fn a_chat_run_here_leaves_its_starting_agent_to_its_caller() {
         &manager.daemon(),
         launch,
         LaunchSource::Manual,
-        Caller::user(),
+        Caller::root(),
     ))
     .await
     .unwrap();
@@ -139,7 +139,7 @@ async fn a_launched_chat_is_recorded_with_its_issue_before_its_agent_starts() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -183,7 +183,7 @@ async fn a_chat_without_a_repository_links_nothing_and_warns_of_nothing() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -226,7 +226,7 @@ async fn a_chat_on_an_issue_nothing_can_resolve_is_refused() {
             &manager.daemon(),
             launch,
             LaunchSource::Manual,
-            Caller::user(),
+            Caller::root(),
         )
         .await;
 

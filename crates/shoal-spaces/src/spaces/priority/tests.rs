@@ -24,7 +24,7 @@ async fn a_workspace_at_a_commit_records_the_priority_it_is_given() {
         .create_commit_workspace(
             &*manager,
             (&repo.id).into(),
-            (None, Caller::user()),
+            (None, Caller::root()),
             CommitStart::Revision(None),
             options,
         )

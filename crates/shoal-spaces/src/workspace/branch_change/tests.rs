@@ -40,7 +40,7 @@ async fn pr_workspace(manager: &Fixture) -> anyhow::Result<Workspace> {
         .create_commit_workspace(
             &**manager,
             (&repo.id).into(),
-            (None, Caller::user()),
+            (None, Caller::root()),
             start,
             Default::default(),
         )
@@ -60,7 +60,7 @@ async fn create(
             &selector,
             &NewBranch::Named(branch.into()),
             None,
-            Caller::user(),
+            Caller::root(),
         )
         .await
 }
@@ -249,7 +249,7 @@ async fn create_at_head(manager: &Fixture, workspace: &Workspace) -> anyhow::Res
             &selector,
             &NewBranch::PullHead,
             None,
-            Caller::user(),
+            Caller::root(),
         )
         .await
 }
@@ -353,7 +353,7 @@ async fn opening_the_pr_again_records_its_head_where_the_branch_pushes() {
                 base: None,
             },
             Default::default(),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -382,7 +382,7 @@ async fn a_refresh_fast_forwards_to_the_prs_head_through_origin() {
     let selector = SpaceSelector::id(&branched.id);
     manager
         .spaces
-        .refresh_workspace(&*manager, &selector, Caller::user())
+        .refresh_workspace(&*manager, &selector, Caller::root())
         .await
         .unwrap();
 

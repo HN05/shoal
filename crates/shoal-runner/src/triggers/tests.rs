@@ -99,7 +99,7 @@ async fn pause(
 ) -> shoal_protocol::triggers::TriggerStatus {
     let daemon = fixture.daemon();
     (fixture.runner)
-        .pause_trigger(&*daemon, fixture.context(), name, paused, Caller::user())
+        .pause_trigger(&*daemon, fixture.context(), name, paused, Caller::root())
         .await
         .unwrap()
 }

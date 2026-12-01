@@ -45,7 +45,7 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
         &selector,
         None,
         kind,
-        Caller::user(),
+        Caller::root(),
         at("busy", false),
     ))
     .await
@@ -55,7 +55,7 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
         &selector,
         None,
         kind,
-        Caller::user(),
+        Caller::root(),
         at("resumed", true),
     );
     let restored = restored.await.unwrap();

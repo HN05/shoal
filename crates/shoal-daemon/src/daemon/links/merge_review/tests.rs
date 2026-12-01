@@ -126,7 +126,7 @@ impl Fixture {
         let created = (self.manager).spaces.create_commit_workspace(
             &*self.manager,
             repository,
-            (None, Caller::user()),
+            (None, Caller::root()),
             start,
             Default::default(),
         );
@@ -148,7 +148,7 @@ impl Fixture {
             relation,
             title,
             shoal_protocol::links::issue::Claim::Sole,
-            Caller::user(),
+            Caller::root(),
         );
         linked.await.unwrap();
         workspace
@@ -193,7 +193,7 @@ fn merge(head: Option<CommitId>) -> Action {
 async fn an_agents_pr_merge_waits_for_its_owners_review_of_the_head_it_names() {
     let f = Fixture::new("agents", "topic").await;
     // "agents" leaves the user's merge, and the head it names, alone.
-    assert_eq!(f.gate(None, Caller::user()).await.unwrap(), None);
+    assert_eq!(f.gate(None, Caller::root()).await.unwrap(), None);
     let agent = f.agent();
     let refused = f.gate(None, &agent).await.unwrap_err().to_string();
     assert!(refused.contains(f.head.short()), "{refused}");
@@ -241,13 +241,13 @@ async fn all_holds_the_users_pr_merge_and_binds_it_to_the_reviewed_head() {
         pull(),
         None,
         None,
-        Caller::user(),
+        Caller::root(),
     );
     warning.await.unwrap_err();
-    f.gate(None, Caller::user()).await.unwrap_err();
+    f.gate(None, Caller::root()).await.unwrap_err();
     f.reviewed().await;
     assert_eq!(
-        f.gate(None, Caller::user()).await.unwrap(),
+        f.gate(None, Caller::root()).await.unwrap(),
         Some(f.head.clone())
     );
 }
@@ -345,7 +345,7 @@ async fn a_held_auto_merge_needs_a_forge_that_keeps_it_at_the_reviewed_head() {
     let gated =
         f.manager
             .links
-            .gate_pull_merge(&*f.manager, &context, pull(), &mut auto, Caller::user());
+            .gate_pull_merge(&*f.manager, &context, pull(), &mut auto, Caller::root());
     gated.await.unwrap();
 }
 
@@ -361,7 +361,7 @@ async fn the_global_config_holds_a_pr_of_an_unregistered_repository() {
         Some(elsewhere),
         None,
         None,
-        Caller::user(),
+        Caller::root(),
     );
     let refused = gated.await.unwrap_err().to_string();
     assert!(refused.contains("not registered"), "{refused}");

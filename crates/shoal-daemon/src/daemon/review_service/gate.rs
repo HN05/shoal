@@ -29,7 +29,7 @@ impl Links for Manager {
                 input: None,
             };
             self.links
-                .view_items(self, &target, &selection, false, Caller::user())
+                .view_items(self, &target, &selection, false, Caller::root())
                 .await
         })
     }

@@ -146,7 +146,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
     worker.exit(0);
     let theirs = manager
         .spaces
-        .start_operation(setup(&other), None, Caller::user())
+        .start_operation(setup(&other), None, Caller::root())
         .await
         .unwrap();
     fake::take(&theirs);
@@ -155,7 +155,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
         refused.is_err(),
         "another workspace's operation was followed"
     );
-    let missing = operation(&manager, "missing", Caller::user())
+    let missing = operation(&manager, "missing", Caller::root())
         .await
         .err()
         .unwrap();
@@ -175,25 +175,25 @@ async fn an_operation_named_with_its_space_is_found_here_after_its_space_left() 
     let spec = setup(&other);
     let id = (manager
         .operations
-        .spawn(gone.clone(), spec, None, Caller::user()))
+        .spawn(gone.clone(), spec, None, Caller::root()))
     .await
     .unwrap();
     fake::take(&id);
     let named = OperationRef::in_space(id.clone(), SpaceSelector::id(&gone));
-    let entry = named_operation(&manager, &named, Caller::user())
+    let entry = named_operation(&manager, &named, Caller::root())
         .await
         .unwrap();
     assert_eq!(entry.workspace, gone);
     // Named with another space, it is not that space's.
     let elsewhere = OperationRef::in_space(id, SpaceSelector::id(&other.id));
-    let Err(refused) = named_operation(&manager, &elsewhere, Caller::user()).await else {
+    let Err(refused) = named_operation(&manager, &elsewhere, Caller::root()).await else {
         panic!("another space's operation was found");
     };
     assert_eq!(Reason::of(&refused), Some(Reason::NotFound), "{refused:#}");
     // One this machine does not run is refused as the absent space's, which
     // that space's machine answers instead.
     let there = OperationRef::in_space("unknown".into(), SpaceSelector::id(&gone));
-    let Err(refused) = named_operation(&manager, &there, Caller::user()).await else {
+    let Err(refused) = named_operation(&manager, &there, Caller::root()).await else {
         panic!("an unknown operation was found");
     };
     let absent = Refusal::absent_space(&refused);

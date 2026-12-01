@@ -38,7 +38,7 @@ async fn only_the_agent_of_a_space_marks_its_turn() {
     let user =
         manager
             .spaces
-            .mark_chat_alert(&*manager, Caller::user(), AlertTarget::Up, Vec::new());
+            .mark_chat_alert(&*manager, Caller::root(), AlertTarget::Up, Vec::new());
     assert!(user.await.is_err());
     // A process of the space that runs no agent.
     let command = Caller::of_space(parent.id.clone());
@@ -74,7 +74,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
     let holder = SpaceSelector::id(&child.id);
     let thread = manager.coordination.open_thread(
         &*manager,
-        Caller::user(),
+        Caller::root(),
         ThreadOpening::named("Which database?"),
         Some(ThreadKind::Question),
         Some(&holder),
@@ -88,7 +88,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
     (manager.coordination)
         .post_to_thread(
             &*manager,
-            Caller::user(),
+            Caller::root(),
             number,
             post,
             Vec::new(),

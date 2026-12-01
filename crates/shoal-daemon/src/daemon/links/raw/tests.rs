@@ -230,7 +230,7 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
             &*manager,
             &context,
             &request(HttpMethod::Get),
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();

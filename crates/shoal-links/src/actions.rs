@@ -222,7 +222,7 @@ impl Links {
                     &account,
                     target,
                     &action,
-                    Caller::user(),
+                    Caller::root(),
                 ))
                 .await?;
             }

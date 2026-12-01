@@ -49,7 +49,7 @@ async fn start_agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
@@ -98,7 +98,7 @@ async fn kept(manager: &Manager, workspace: &Workspace) -> Option<CleanupReason>
 async fn parent_working(manager: &Manager, workspace: &Workspace) -> bool {
     let listed = manager
         .spaces
-        .listed_spaces(manager, Caller::user())
+        .listed_spaces(manager, Caller::root())
         .await
         .unwrap();
     let found = (listed.into_iter())

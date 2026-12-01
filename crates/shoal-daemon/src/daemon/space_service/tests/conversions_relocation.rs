@@ -612,7 +612,7 @@ async fn exit_before_reporting(
             recover: false,
             reattach: true,
             job: false,
-            caller: Caller::user().clone(),
+            caller: Caller::root().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -748,7 +748,7 @@ async fn record_preparation(
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, Caller::user())
+        .start_operation(spec, None, Caller::root())
         .await
         .unwrap();
     let (id, recorded) = (workspace.id.clone(), operation.clone());
@@ -805,7 +805,7 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
         &manager,
         &operation,
         Report::Ended(failed),
-        Caller::user(),
+        Caller::root(),
     )
     .await
     .unwrap();
@@ -813,7 +813,7 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
     let entry = crate::daemon::requests::operations::entries::operation(
         &manager,
         &operation,
-        Caller::user(),
+        Caller::root(),
     )
     .await
     .unwrap();

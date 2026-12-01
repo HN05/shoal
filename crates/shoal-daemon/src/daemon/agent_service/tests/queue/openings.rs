@@ -48,7 +48,7 @@ async fn an_admitted_agent_starts_on_its_untouched_branch_brought_up_to_date() {
         let entry = starting(&manager, workspace, fix_the_login()).await;
         let opened = manager
             .agents
-            .open_queued_start(&*manager, &entry.id, Caller::user())
+            .open_queued_start(&*manager, &entry.id, Caller::root())
             .await
             .unwrap();
         assert_eq!(opened.start.launch.prompt.as_deref(), Some("Fix the login"));
@@ -82,7 +82,7 @@ async fn a_pr_the_start_cannot_link_warns_its_starter_and_the_agent_starts() {
 
     manager
         .agents
-        .open_queued_start(&*manager, &entry.id, Caller::user())
+        .open_queued_start(&*manager, &entry.id, Caller::root())
         .await
         .unwrap();
 
@@ -110,7 +110,7 @@ async fn a_moved_worktree_refuses_its_admitted_agent() {
     assert!(
         manager
             .agents
-            .open_queued_start(&*manager, &entry.id, Caller::user())
+            .open_queued_start(&*manager, &entry.id, Caller::root())
             .await
             .is_err()
     );

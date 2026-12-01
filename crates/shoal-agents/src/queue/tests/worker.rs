@@ -349,7 +349,7 @@ async fn an_agent_without_a_launch_waits_out_one_queued_in_its_workspace() {
     // Once it leaves the queue, the restore may go ahead.
     (fixture
         .agents
-        .queue_remove(daemon, entry.id.as_str(), Caller::user()))
+        .queue_remove(daemon, entry.id.as_str(), Caller::root()))
     .await
     .unwrap();
     reserve().await.unwrap();

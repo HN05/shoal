@@ -138,8 +138,8 @@ async fn a_reservation_takes_its_preferred_port_and_repeating_it_returns_the_sam
     let port = free_port();
     let fixture = fixture(port, false).await;
 
-    let first = granted(acquire(&fixture, Caller::user()).await);
-    let again = granted(acquire(&fixture, Caller::user()).await);
+    let first = granted(acquire(&fixture, Caller::root()).await);
+    let again = granted(acquire(&fixture, Caller::root()).await);
 
     assert_eq!(
         (first.port, first.env_var.as_str()),
@@ -158,7 +158,7 @@ async fn a_taken_preferred_port_is_only_suggested_and_the_conflict_notified() {
     let port = listener.local_addr().unwrap().port();
     let fixture = fixture(port, false).await;
 
-    let Acquisition::Suggested(suggestion) = acquire(&fixture, Caller::user()).await else {
+    let Acquisition::Suggested(suggestion) = acquire(&fixture, Caller::root()).await else {
         panic!("a taken port was reserved");
     };
 
@@ -197,5 +197,5 @@ async fn a_scoped_reservation_waits_for_its_approval_and_the_user_needs_none() {
         .decide(&target, "web", DecisionStatus::Approved);
     assert_eq!(granted(acquire(&fixture, &caller).await).port, port);
     release(&fixture).await;
-    assert_eq!(granted(acquire(&fixture, Caller::user()).await).port, port);
+    assert_eq!(granted(acquire(&fixture, Caller::root()).await).port, port);
 }

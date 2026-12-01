@@ -66,7 +66,7 @@ impl Hub {
         if !hands_over && leaving == Leaving::Away {
             return None;
         }
-        let spaces = match daemon.spaces().listed_spaces(Caller::user()).await {
+        let spaces = match daemon.spaces().listed_spaces(Caller::root()).await {
             Ok(spaces) => spaces,
             Err(error) => {
                 log!("hub: could not list the spaces to hand over: {error:#}");

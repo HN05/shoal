@@ -155,7 +155,7 @@ impl Tree {
         let parent = SpaceSelector::id(&self.parent.space);
         (self.manager.coordination.open_thread(
             &*self.manager,
-            Caller::user(),
+            Caller::root(),
             ThreadOpening::named(name),
             Some(ThreadKind::Question),
             Some(&parent),
@@ -182,7 +182,7 @@ impl Tree {
         let thread = self
             .manager
             .coordination
-            .thread(&*self.manager, Caller::user(), number)
+            .thread(&*self.manager, Caller::root(), number)
             .await
             .unwrap();
         (thread.posts.into_iter())

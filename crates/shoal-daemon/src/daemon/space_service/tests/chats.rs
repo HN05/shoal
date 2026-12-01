@@ -732,7 +732,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
         .create_commit_workspace(
             &*manager,
             repo.id.clone().into(),
-            (Some(chat.id.clone()), Caller::user()),
+            (Some(chat.id.clone()), Caller::root()),
             crate::protocol::CommitStart::Revision(None),
             Default::default(),
         )

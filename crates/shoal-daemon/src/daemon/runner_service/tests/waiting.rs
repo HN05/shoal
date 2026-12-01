@@ -161,7 +161,7 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
         .queue_remove(
             &*manager,
             &manager.queued("ci-rust-4").await,
-            Caller::user(),
+            Caller::root(),
         )
         .await
         .unwrap();
