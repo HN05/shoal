@@ -270,7 +270,28 @@ fn a_start_that_reopens_a_workspace_here_stays_whatever_mode_it_names() {
     let started = started(&machines, &[&args[..], &["--add-blocker", &child]].concat());
     assert!(!started.status.success(), "{}", printed(&started));
     let refusal = printed(&started).to_string();
-    assert!(refusal.contains("with --machine"), "{refusal}");
+    assert!(
+        refusal.contains("goes into a workspace of this machine"),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn a_start_this_machine_refuses_for_its_workspace_is_refused_whatever_its_blockers() {
+    let machines = machines("machine.max_heavy_agents = 2\n");
+    placed(&machines, &["--branch", "child"]);
+    let child = created_on_server(&machines, "child");
+    let repo = machines.hub.repo.to_str().unwrap();
+    let parent = ["--parent", &machines.coordinator];
+    machines
+        .hub
+        .ok(&[&["create", repo, "--branch", "topic"][..], &parent].concat());
+    // A new name applies to a new workspace only.
+    let args = ["--branch", "topic", "--name", "other"];
+    let started = started(&machines, &[&args[..], &["--add-blocker", &child]].concat());
+    assert!(!started.status.success(), "{}", printed(&started));
+    let refusal = printed(&started).to_string();
+    assert!(refusal.contains("already has branch topic"), "{refusal}");
 }
 
 /// The ID of the space `name` once the hub lists it on the server.

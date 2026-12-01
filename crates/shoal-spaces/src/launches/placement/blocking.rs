@@ -53,11 +53,18 @@ impl Spaces {
             return Ok(());
         }
         let chosen = self.chosen_machine(daemon, launch, caller).await?;
-        if let Some(machine) = machine_for_blockers(&chosen, &held)? {
-            launch.machine = Some(machine.id.to_string());
-            // That machine starts the agent detached, as placement's would.
-            launch.here = false;
+        let Some(machine) = machine_for_blockers(&chosen, &held)? else {
+            return Ok(());
+        };
+        if self
+            .opens_existing_here(daemon, launch, &machine, caller)
+            .await?
+        {
+            bail!(reopen_refusal(&held));
         }
+        launch.machine = Some(machine.id.to_string());
+        // That machine starts the agent detached, as placement's would.
+        launch.here = false;
         Ok(())
     }
 
@@ -105,44 +112,38 @@ impl Spaces {
             && !(launch.here && caller.is_some())
             && launch.in_workspace.is_none()
             && launch.path.is_none()
-            && launch.setup.is_none()
-            && !self.opens_existing_here(daemon, launch, caller).await;
+            && launch.setup.is_none();
         Ok(if open { Chosen::Open } else { Chosen::Here })
     }
 
-    /// Whether the launch goes into a workspace here, the one with the
-    /// branch it names, its CI run's or the one its issue reopens, whatever
-    /// mode it names. Not for one this machine cannot settle, such as one in
-    /// a repository only the blockers' machine has, which that machine
-    /// checks itself; nor yet for one whose mode a terminal has yet to pick,
-    /// which the launch decides once it is picked.
+    /// Whether the launch, in the mode and kind of space `machine` gives it,
+    /// goes into a workspace here: the one with the branch it names, its CI
+    /// run's or the one its issue reopens. Not for one in a repository this
+    /// machine has not registered, which has none here; nor yet for one
+    /// whose mode a terminal has yet to pick, which the launch decides once
+    /// it is picked. Refused where this machine refuses the start, as one
+    /// that stays here would be.
     async fn opens_existing_here(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
-    ) -> bool {
-        let found = self.existing_workspace_here(daemon, launch, caller);
-        found.await.unwrap_or(false)
-    }
-
-    async fn existing_workspace_here(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &Launch,
+        machine: &Member,
         caller: Option<&Caller>,
     ) -> Result<bool> {
         let mut launch = launch.clone();
         self.select_launch_spaces(daemon, &mut launch).await?;
+        if self.inherits_unregistered(daemon, &launch).await? {
+            return Ok(false);
+        }
         self.settle_launch_run(daemon, &mut launch, caller).await?;
-        let workspace = match self.checked_shape(daemon, &launch, caller).await {
-            Ok(Some(shape)) => shape.kind == SpaceKind::Workspace,
-            Ok(None) => return Ok(false),
-            // A mode only another machine defines: the workspace a branch or
-            // issue opens here is found without it.
-            Err(_) => true,
+        let there = Launch {
+            machine: Some(machine.id.to_string()),
+            ..launch.clone()
         };
-        if !workspace {
+        let Some(shape) = self.checked_shape(daemon, &there, caller).await? else {
+            return Ok(false);
+        };
+        if shape.kind != SpaceKind::Workspace {
             return Ok(false);
         }
         let existing = self.check_workspace_creation(daemon, &launch, caller);
@@ -222,6 +223,14 @@ fn refusal(held: &[(String, Holder)], one: Option<&Member>) -> String {
         }
         None => format!("{rule}, and its blockers run on several: {wheres}"),
     }
+}
+
+/// For a start that goes into a workspace of this machine.
+fn reopen_refusal(held: &[(String, Holder)]) -> String {
+    format!(
+        "the start goes into a workspace of this machine, but {}, and a start waits only for the spaces of the machine it starts on",
+        wheres(held)
+    )
 }
 
 fn wheres(held: &[(String, Holder)]) -> String {

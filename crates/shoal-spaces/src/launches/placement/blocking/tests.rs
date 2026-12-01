@@ -1,6 +1,6 @@
 use shoal_protocol::hub::Member;
 
-use super::{Chosen, Holder, machine_for_blockers};
+use super::{Chosen, Holder, machine_for_blockers, reopen_refusal};
 
 /// The connected machine `name`.
 fn machine(name: &str) -> Member {
@@ -87,4 +87,12 @@ fn a_start_whose_blocking_spaces_run_on_several_machines_is_refused() {
         assert!(refused.contains("s1 runs on machine desk"), "{refused}");
         assert!(!refused.contains("--machine"), "{refused}");
     }
+}
+
+#[test]
+fn a_start_into_a_workspace_here_is_refused_without_a_machine_to_start_on() {
+    let blocking = held(vec![("s1", on(&machine("desk")))]);
+    let refused = reopen_refusal(&blocking);
+    assert!(refused.contains("s1 runs on machine desk"), "{refused}");
+    assert!(!refused.contains("--machine"), "{refused}");
 }

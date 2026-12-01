@@ -378,7 +378,13 @@ impl Spaces {
         }))
     }
 
-    async fn inherits_unregistered(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {
+    /// Whether it names no repository and goes below a parent in one this
+    /// machine has not registered.
+    pub(super) async fn inherits_unregistered(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+    ) -> Result<bool> {
         Ok(
             !launches::names_repository(launch)?
                 && self.parent_unregistered(daemon, launch).await?,
