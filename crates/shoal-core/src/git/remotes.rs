@@ -293,14 +293,17 @@ pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget>
 
 /// `refspec`, a push refspec, with a short source or destination read as a
 /// branch, as Git reads a branch's: `topic:review` as
-/// `refs/heads/topic:refs/heads/review`.
+/// `refs/heads/topic:refs/heads/review`, and `topic`, which pushes it under
+/// its own name, as `refs/heads/topic:refs/heads/topic`.
 pub(crate) fn qualified_push_refspec(refspec: &str) -> String {
     let (force, rest) = match refspec.strip_prefix('+') {
         Some(rest) => ("+", rest),
         None => ("", refspec),
     };
-    let Some((source, destination)) = rest.split_once(':') else {
-        return refspec.to_owned();
+    let (source, destination) = match rest.split_once(':') {
+        Some(pair) => pair,
+        None if rest == "HEAD" => return refspec.to_owned(),
+        None => (rest, rest),
     };
     let full = |name: &str| match name {
         "" | "HEAD" => name.to_owned(),

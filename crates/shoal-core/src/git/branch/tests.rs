@@ -134,3 +134,16 @@ async fn a_rename_leaves_an_included_push_refspec_alone() -> anyhow::Result<()> 
     assert!(text.contains("push = topic:review-topic"), "{text}");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_rename_keeps_a_source_only_push_refspec_pushing_where_it_did() -> anyhow::Result<()> {
+    use crate::test_support::{git, repository};
+    let root = tempfile::tempdir()?;
+    let repo = repository(root.path(), "repo");
+    git(&repo, &["branch", "topic"]);
+    git(&repo, &["config", "remote.origin.push", "topic"]);
+    super::rename(&repo, &"topic".into(), &"fix".into()).await?;
+    let refspecs = git(&repo, &["config", "--get-all", "remote.origin.push"]);
+    assert_eq!(refspecs.trim(), "refs/heads/fix:refs/heads/topic");
+    Ok(())
+}
