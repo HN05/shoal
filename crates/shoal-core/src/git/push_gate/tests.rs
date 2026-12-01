@@ -157,7 +157,7 @@ fn the_gate_includes_the_system_config_git_reads_without_it() {
                 .find(|(set, _)| set == name)
                 .map(|(_, value)| value.clone())
         };
-        ungated_system_config_of(variable, own).unwrap()
+        ungated_system_config_of(variable, Path::new("/work"), own).unwrap()
     };
     let etc = Some(PathBuf::from("/etc/gitconfig"));
     assert_eq!(ungated(&[]), etc);
@@ -167,6 +167,11 @@ fn the_gate_includes_the_system_config_git_reads_without_it() {
         ungated(&[("GIT_CONFIG_SYSTEM", "/opt/gitconfig")]),
         Some(PathBuf::from("/opt/gitconfig"))
     );
+    assert_eq!(
+        ungated(&[("GIT_CONFIG_SYSTEM", "conf/gitconfig")]),
+        Some(PathBuf::from("/work/conf/gitconfig"))
+    );
+    assert_eq!(ungated(&[("GIT_CONFIG_SYSTEM", "")]), None);
     // An enclosing gate's file names the one its own Git read.
     let enclosed = [
         ("GIT_CONFIG_SYSTEM", "/gate/gitconfig"),
@@ -182,6 +187,36 @@ fn the_gate_includes_the_system_config_git_reads_without_it() {
         Some(PathBuf::from("/opt/gitconfig"))
     );
     assert_eq!(inside(""), None);
+}
+
+#[test]
+fn the_gate_includes_the_system_config_the_commands_environment_names() {
+    let root = tempfile::tempdir().unwrap();
+    let config = SystemConfig {
+        rewrites: vec![Rewrite {
+            url: "https://forge/".to_owned(),
+            uses: Uses::Pushes,
+        }],
+    };
+    let file = root.path().join("gitconfig");
+    let mut command = Command::new("git");
+    command
+        .current_dir(root.path())
+        .env("GIT_CONFIG_SYSTEM", "space/gitconfig")
+        .env_remove(UNGATED_GIT_CONFIG_SYSTEM)
+        .env_remove("GIT_CONFIG_NOSYSTEM");
+
+    config.apply(&mut command, &file).unwrap();
+
+    let space = root.path().join("space/gitconfig");
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        written.contains(&format!("path = \"{}\"", space.display())),
+        "{written}"
+    );
+    let get = |name: &str| super::super::config_env::variable(&command, name);
+    assert_eq!(get("GIT_CONFIG_SYSTEM"), Some(file.into_os_string()));
+    assert_eq!(get(UNGATED_GIT_CONFIG_SYSTEM), Some(space.into_os_string()));
 }
 
 #[test]
@@ -234,8 +269,7 @@ async fn push_urls(repo: &Path, config: Option<&SystemConfig>, remote: &str) -> 
     let directory = tempfile::tempdir().unwrap();
     if let Some(config) = config {
         let file = directory.path().join("gitconfig");
-        std::fs::write(&file, config.contents()).unwrap();
-        config.apply(&mut command, &file);
+        config.apply(&mut command, &file).unwrap();
     }
     let output = command.output().await.unwrap();
     assert!(output.status.success(), "{output:?}");

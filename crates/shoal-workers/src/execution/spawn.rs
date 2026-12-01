@@ -287,10 +287,11 @@ impl AgentLaunch {
     /// Give `command` the agent's environment, over the workspace's
     /// `environment`, and, when its proxy runs, the defaults that go with it
     /// and the key the proxy wants. Its own `env_remove` still removes those
-    /// defaults.
-    fn apply(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) {
+    /// defaults. The push gate comes after it, so that no configured
+    /// variable removes the gate, and the gate includes the system config
+    /// file the rest names.
+    fn apply(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) -> Result<()> {
         self.git.apply(command.as_std_mut());
-        self.push_gate.apply(command);
         self.secrets.apply(command);
         command.envs(self.output);
         if self.proxy.is_some() {
@@ -300,6 +301,7 @@ impl AgentLaunch {
         if let Some(proxy) = &self.proxy {
             command.envs(self.proxy_environment(&proxy.key, environment));
         }
+        self.push_gate.apply(command)
     }
 
     /// The variables the agent gets through its proxy that its environment
@@ -347,7 +349,7 @@ pub(super) fn spawn(
     process.args(args).current_dir(&plan.space.path);
     configure_environment(&mut process, paths, plan);
     if let Some(auth) = auth {
-        auth.apply(&mut process, &plan.environment);
+        auth.apply(&mut process, &plan.environment)?;
     }
     // Shoal authorized these pushes itself, so an enclosing agent's push
     // rewrites would only ask again.

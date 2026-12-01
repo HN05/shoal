@@ -38,21 +38,24 @@ impl Launch {
         let Some(config) = git::push_gate::SystemConfig::of(worktree).await? else {
             return Ok(Self::default());
         };
-        let directory = write_helper(paths)?;
-        std::fs::write(directory.path().join(SYSTEM_CONFIG), config.contents())?;
         Ok(Self {
-            gate: Some(Gate { config, directory }),
+            gate: Some(Gate {
+                config,
+                directory: write_helper(paths)?,
+            }),
         })
     }
 
     /// Put the helper first on the child's PATH, and have its Git read the
-    /// gate's system config file.
-    pub fn apply(&self, command: &mut tokio::process::Command) {
-        if let Some(gate) = &self.gate {
-            env::prepend_path(command, gate.directory.path().as_os_str());
-            let file = gate.directory.path().join(SYSTEM_CONFIG);
-            gate.config.apply(command, &file);
-        }
+    /// gate's system config file, which includes the one its environment
+    /// names so far.
+    pub fn apply(&self, command: &mut tokio::process::Command) -> Result<()> {
+        let Some(gate) = &self.gate else {
+            return Ok(());
+        };
+        env::prepend_path(command, gate.directory.path().as_os_str());
+        let file = gate.directory.path().join(SYSTEM_CONFIG);
+        gate.config.apply(command, &file)
     }
 }
 
