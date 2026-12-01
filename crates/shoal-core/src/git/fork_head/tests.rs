@@ -211,6 +211,21 @@ async fn a_head_is_recorded_only_for_a_branch_that_pushes_to_that_prs_fork() -> 
 }
 
 #[tokio::test]
+async fn a_retry_accepts_the_remote_it_wrote_under_a_url_rewrite() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let url = head.url.clone();
+    git(
+        &repo,
+        &["config", "url.ssh://elsewhere/fork.git.insteadOf", &url],
+    );
+    let branch = "pr-7".into();
+    track_fork_head(&repo, &branch, &head).await?;
+    track_fork_head(&repo, &branch, &head).await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_cancelled_creation_leaves_the_name_free_of_the_forks_settings() -> Result<()> {
     let root = tempfile::tempdir()?;
     let (repo, head) = with_fork(root.path());

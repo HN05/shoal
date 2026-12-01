@@ -32,7 +32,9 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
         branch: fork_branch,
         commit,
     } = head;
-    if let Some(configured) = git::configured_remote_url(repo, remote).await? {
+    // The URL as configured, before any rewrite, which is what this writes.
+    let configured = git::config_value(repo, &format!("remote.{remote}.url")).await?;
+    if let Some(configured) = configured {
         ensure!(
             configured == *url,
             "the remote {remote} fetches from {configured}, not from the fork at {url}; remove it with git remote remove {remote}, then retry"
