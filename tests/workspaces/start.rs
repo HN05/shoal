@@ -8,41 +8,6 @@ use super::zmx::{created_zmx_session, wait_zmx_sessions_ended, zmx_calls};
 use super::*;
 
 #[test]
-fn a_scoped_start_refuses_a_detached_agent_without_zmx_before_creating_the_child() {
-    let fixture =
-        Fixture::with_config(Some("[agents.droid]\ncommand = ['fake-droid', '{args}']\n"));
-    let bin = fixture.root.path().join("bin");
-    install_test_script_with_mode(bin.join("fake-droid"), "#!/bin/sh\nexit 0\n", 0o700);
-    fixture.add("parent");
-    // Outside Herdr the daemon starts the parent agent's child agent in a
-    // detached zmx session.
-    let output = fixture
-        .command()
-        .args([
-            "run",
-            "--workspace",
-            &fixture.id("parent"),
-            "--",
-            support::shoal_binary(),
-            "start",
-            "--wait",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "child",
-            "--agent",
-            "droid",
-        ])
-        .env(
-            "PATH",
-            format!("{}:{}", bin.display(), fixture.system_path()),
-        )
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
-}
-
-#[test]
 fn start_refuses_an_unavailable_agent_before_creating_the_child() {
     let fixture = Fixture::new();
     fixture.add("parent");
@@ -506,7 +471,6 @@ exit 7
 
     // A missing executable is refused before any worktree is created.
     fs::remove_file(bin.join("codex")).unwrap();
-    fs::write(config_dir.join("config.toml"), "").unwrap();
     let add = |name: &str| {
         fixture
             .command()
@@ -533,11 +497,11 @@ exit 7
     );
 
     // A launch that fails only once it starts leaves the worktree for retry.
-    fs::write(
-        config_dir.join("config.toml"),
-        "[agents.codex]\ncommand = ['{path}/missing-codex']\n",
-    )
-    .unwrap();
+    let config = config_dir.join("config.toml");
+    let fixed = fs::read_to_string(&config).unwrap();
+    let agent = "\n[agents.codex]\ncommand = ['{path}/missing-codex']\n";
+    fs::write(&config, format!("{fixed}{agent}")).unwrap();
+    fixture.ok(&["config", "reload"]);
     let output = add("failed-agent");
     assert!(!output.status.success());
     let workspace = fixture.ok(&["status", &fixture.id("failed-agent")]);

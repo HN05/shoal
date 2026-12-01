@@ -18,13 +18,6 @@
 
 # Files whose decisions an issue moves into the daemon, under its number.
 [moves]
-# Let the daemon settle a start and the CLI only pick.
-4340 = [
-    "crates/shoal-cli/src/cli/commands/start/attach.rs",
-    "crates/shoal-cli/src/cli/commands/start/detached.rs",
-    "crates/shoal-cli/src/cli/commands/start/placement.rs",
-    "crates/shoal-cli/src/cli/commands/start/shown.rs",
-]
 # Move the CLI's remaining decisions into the daemon.
 4343 = [
     "crates/shoal-cli/src/cli/agents/mod.rs",

@@ -3,6 +3,7 @@
 //! `docs/design/spaces.md` (Settling a start) describes it.
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::launches::placing::Terminal;
 use shoal_protocol::launches::{
     Launch,
     settling::{Answer, Answers, Dialogue, OpenChoice, Settled, Settling, SpacePurpose, Starts},
@@ -24,13 +25,15 @@ pub(in crate::cli::commands) enum Outcome {
     Resume(SpaceId),
 }
 
-/// Settle `launch`, which takes each answer, as the daemon asks. Without a
-/// terminal the caller answers nothing, so the daemon takes the defaults or
-/// refuses; one without a picker answers only prompts.
+/// Settle `launch`, which takes each answer, as the daemon asks, and which
+/// the daemon places by what `terminal` reports. Without a terminal the
+/// caller answers nothing, so the daemon takes the defaults or refuses; one
+/// without a picker answers only prompts.
 pub(in crate::cli::commands) async fn settle(
     ctx: &Context,
     launch: &mut Launch,
     starts: Starts,
+    terminal: Terminal,
 ) -> Result<Outcome> {
     let answers = match (ui::can_pick(ctx), ctx.interactive()) {
         (true, _) => Answers::Picks,
@@ -40,6 +43,7 @@ pub(in crate::cli::commands) async fn settle(
     let mut dialogue = Dialogue {
         answers,
         starts,
+        terminal,
         ..Dialogue::default()
     };
     loop {

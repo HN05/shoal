@@ -4,56 +4,27 @@ use crate::cli::context::{CommandContext, Context};
 use anyhow::Result;
 use shoal_workers::starts::{self, Placed};
 
-use super::placement::{self, Attach, SettledStart};
-use crate::{
-    cli::{commands::links, commands::preparation},
-    config::Effective,
-};
+use super::placement::{self, Attach};
+use crate::cli::{commands::links, commands::preparation};
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::launches::{Launch, settling::Settled};
 use shoal_protocol::protocol::{Launched, Started};
 
-/// Place the agent of the start the daemon `settled`, under the settings
-/// it runs under.
+/// Carry out the start the daemon `settled`: show its agent through the
+/// other machine it runs on, or send it and run or attach to its agent as
+/// the daemon placed it.
 pub(in crate::cli::commands) async fn place_settled<C: super::Starts>(
     ctx: &CommandContext<C>,
-    launch: Launch,
+    mut launch: Launch,
     settled: Settled,
     options: &super::StartOptions,
 ) -> Result<i32> {
-    let settings = shoal_workers::settings::of(&ctx.paths, settled.target).await?;
-    let settled_start = SettledStart {
-        mode: &settled.mode,
-        issue_linked: settled.issue_linked,
-        agent: settled.agent.as_ref(),
-    };
-    place(ctx, launch, settled_start, &settings, options).await
-}
-
-pub(in crate::cli::commands) async fn place<C: super::Starts>(
-    ctx: &CommandContext<C>,
-    mut launch: Launch,
-    settled: SettledStart<'_>,
-    settings: &Effective,
-    options: &super::StartOptions,
-) -> Result<i32> {
-    let agent = (launch.agent.clone())
-        .or_else(|| settled.agent.cloned())
-        .or_else(|| settings.agent.default.clone());
-    let started = (&launch, settled);
-    if super::shown::shown_elsewhere(ctx, started, (agent.as_ref(), settings), options) {
+    let placing = &settled.placing;
+    if placing.elsewhere {
         return super::shown::start(ctx, launch).await;
     }
-    let attach = placement::attach(ctx, started, agent.as_ref(), settings, options);
-    let placed = (attach, agent.as_ref());
-    super::place_agent(ctx, (&mut launch, settled), placed, settings, options)?;
-    send(
-        ctx,
-        launch,
-        (options.wait, agent),
-        attach.zip(Some(settings)),
-    )
-    .await
+    placing.apply(&mut launch);
+    send(ctx, launch, (options.wait, settled.agent), placing.attach).await
 }
 
 /// The agent runs in this caller as `attach` says, unless the hub placed the
@@ -62,7 +33,7 @@ pub(in crate::cli::commands) async fn send<C: super::Starts>(
     ctx: &CommandContext<C>,
     launch: Launch,
     (wait, agent): (bool, Option<crate::agent::Agent>),
-    attach: Option<(Attach, &Effective)>,
+    attach: Option<Attach>,
 ) -> Result<i32> {
     let now = launch.now;
     let mut launched = launch_claimed(ctx, launch).await?;
@@ -95,7 +66,7 @@ pub(super) async fn launch_claimed(ctx: &Context, launch: Launch) -> Result<Laun
 async fn run_here<C: super::Starts>(
     ctx: &CommandContext<C>,
     launched: Launched,
-    attach: (Attach, &Effective),
+    attach: Attach,
     agent: Option<crate::agent::Agent>,
 ) -> Result<i32> {
     match &launched.start {

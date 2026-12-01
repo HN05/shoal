@@ -50,8 +50,8 @@ mod reports;
 mod settle;
 mod shown;
 
-pub(in crate::cli::commands) use attach::{place, place_settled};
-pub(in crate::cli::commands) use detached::{leaves_caller, place_agent};
-pub(in crate::cli::commands) use placement::{StartOptions, attach};
+pub(in crate::cli::commands) use attach::place_settled;
+pub(in crate::cli::commands) use detached::leaves_caller;
+pub(in crate::cli::commands) use placement::{StartOptions, terminal};
 pub(in crate::cli::commands) use reports::report_queued_in;
-pub(in crate::cli::commands) use settle::{launch_args, settle, starting};
+pub(in crate::cli::commands) use settle::{launch_args, settle, settle_new, starting};

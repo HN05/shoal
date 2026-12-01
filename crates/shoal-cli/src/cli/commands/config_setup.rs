@@ -49,12 +49,7 @@ pub(super) async fn start(
         focus: !start::leaves_caller(ctx, args.here),
         ..Default::default()
     };
-    let settled = start::placement::SettledStart {
-        mode: &modes::ModeName::DEFAULT,
-        issue_linked: false,
-        agent: None,
-    };
-    start::place(ctx, launch, settled, &settings, &options).await
+    start::settle_new(ctx, launch, &options).await
 }
 
 /// The global config file, in a directory that exists and is named as the

@@ -11,7 +11,6 @@ use super::{Starting, follow_preparation, run::run_entry, shell_in, unprepared};
 use crate::{
     agents::HomeRecords,
     client::output::{self, spaces::StartedBeside},
-    config::Effective,
     hosting,
     model::{QueueEntry, Space},
     start_plan::{PlaceHandoff, PlacePlan},
@@ -19,16 +18,7 @@ use crate::{
     terminal::{PlaceName, Placement},
 };
 
-/// Where the agent of a start runs when it runs in its caller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Attach {
-    /// In the caller's terminal, or in its process for an agent that runs
-    /// its own way, which leaves it at once.
-    Here,
-    /// In a new place beside the caller's terminal, `focused` or in the
-    /// background, else here.
-    Beside { focused: bool },
-}
+pub use shoal_protocol::launches::placing::Attach;
 
 /// The space a launch recorded for a caller that runs its agent: the
 /// operation preparing it, when it is a workspace that needs one, and its
@@ -55,17 +45,11 @@ impl Placed {
 }
 
 /// Run the agent of the space `placed`, or a workspace's shell without
-/// one, in this caller as `attach` says under `settings`.
-pub async fn run(
-    starting: &impl Starting,
-    placed: Placed,
-    (attach, settings): (Attach, &Effective),
-) -> Result<i32> {
+/// one, in this caller as `attach` says.
+pub async fn run(starting: &impl Starting, placed: Placed, attach: Attach) -> Result<i32> {
     match attach {
         Attach::Here => Box::pin(run_named(starting, placed, None)).await,
-        Attach::Beside { focused } => {
-            Box::pin(run_beside(starting, placed, settings, focused)).await
-        }
+        Attach::Beside { focused } => Box::pin(run_beside(starting, placed, focused)).await,
     }
 }
 
@@ -121,14 +105,11 @@ async fn run_named(
 
 /// Run the agent of `placed`, or a workspace's shell without one, in a new
 /// place beside this terminal, `focused` or in the background, where the
-/// host under `settings` opens one. That place follows a workspace's
-/// preparation. Otherwise run it here.
-async fn run_beside(
-    starting: &impl Starting,
-    placed: Placed,
-    settings: &Effective,
-    focused: bool,
-) -> Result<i32> {
+/// host under the space's settings opens one. That place follows a
+/// workspace's preparation. Otherwise run it here.
+async fn run_beside(starting: &impl Starting, placed: Placed, focused: bool) -> Result<i32> {
+    let target = crate::protocol::ConfigTarget::space(&placed.space);
+    let settings = &crate::settings::of(starting.caller().paths, target).await?;
     let entry = placed.entry.as_deref();
     if let Some(entry) = entry
         && placed.operation.is_none()

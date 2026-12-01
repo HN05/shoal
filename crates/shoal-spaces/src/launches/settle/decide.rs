@@ -14,6 +14,7 @@ use crate::{
     config::modes::{ModeName, ModeShape, ModeShapes},
     forge::items::link::ItemKind,
     model::{Repository, SpaceKind},
+    protocol::ConfigTarget,
 };
 use shoal_core::launches::{self, fit::ModeFit, source};
 
@@ -332,6 +333,40 @@ pub(super) fn configured<'a>(
 /// setup's mode, which its setup settles, does not here.
 pub(super) fn starts_workspace(configured: Option<&ModeShape>) -> bool {
     configured.is_some_and(|mode| mode.kind == SpaceKind::Workspace)
+}
+
+/// Whose settings a start runs under, as its launch's `home_settings`
+/// reads them, or that the branch it names decides.
+#[derive(Debug)]
+pub(super) enum StartTarget {
+    Settled(ConfigTarget),
+    /// The existing workspace that has the branch the launch names, else
+    /// its repository's, else the global config.
+    OfBranch,
+}
+
+/// The global config for a mode `without_repository`; the repository's for
+/// a chat `hosted` in a workspace's worktree; else the `workspace`'s the
+/// start goes into; else what its branch decides.
+pub(super) fn start_target(
+    without_repository: bool,
+    hosted: bool,
+    workspace: Option<SpaceSelector>,
+    found: Option<&RepositoryId>,
+) -> StartTarget {
+    if without_repository {
+        return StartTarget::Settled(ConfigTarget::Global);
+    }
+    if hosted {
+        return StartTarget::Settled(match found {
+            Some(repository) => ConfigTarget::Repository(repository.clone().into()),
+            None => ConfigTarget::Global,
+        });
+    }
+    match workspace {
+        Some(workspace) => StartTarget::Settled(ConfigTarget::Space(workspace)),
+        None => StartTarget::OfBranch,
+    }
 }
 
 /// Whether `launch` starts a chat in the worktree of the existing workspace

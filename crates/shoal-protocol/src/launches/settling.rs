@@ -8,7 +8,10 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 
-use super::{ItemChoice, Launch, SpaceChoice, StartTarget};
+use super::{
+    ItemChoice, Launch, SpaceChoice, StartTarget,
+    placing::{Placing, Terminal},
+};
 use crate::space_names::SpaceSelector;
 use crate::{
     agent::Agent,
@@ -22,7 +25,6 @@ use crate::{
         },
     },
     model::{Repository, SpaceKind},
-    protocol::ConfigTarget,
 };
 
 /// What a start that settles its launch goes on to start.
@@ -47,6 +49,10 @@ pub struct Dialogue {
     /// launch names nothing for yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<PickedSource>,
+    /// What the caller's terminal reports, which the settled start's
+    /// agent is placed by.
+    #[serde(default)]
+    pub terminal: Terminal,
 }
 
 /// A branch a caller picked as a new workspace's source.
@@ -94,25 +100,18 @@ pub enum Settling {
     Settled(Box<Settled>),
 }
 
-/// A settled start, with what its caller reads to run or attach to its
-/// agent. The launch keeps leaving unnamed the mode and agent its caller
-/// did not pick, which the machine the start goes to resolves.
+/// A settled start, with how its caller runs or attaches to its agent. The
+/// launch keeps leaving unnamed the mode and agent its caller did not pick,
+/// which the machine the start goes to resolves.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Settled {
-    /// Whose settings the start runs under: the existing workspace it goes
-    /// into, else its repository's, else the global config.
-    pub target: ConfigTarget,
     /// The mode its agent starts in.
     pub mode: ModeName,
-    /// The agent it starts, where this machine starts it, under the
-    /// settings its agent runs under, which differ from `target`'s for a
-    /// chat in a workspace's worktree.
+    /// The agent it starts, where this machine starts it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<Agent>,
-    /// The existing workspace it goes into links an issue, which prompts
-    /// the agent where the launch names nothing to start on.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub issue_linked: bool,
+    #[serde(default)]
+    pub placing: Placing,
 }
 
 /// What the daemon leaves open for the caller to pick, with the options it

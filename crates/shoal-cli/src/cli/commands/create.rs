@@ -76,7 +76,8 @@ async fn picked_creation(
     launch.path = (launch.path.take())
         .map(|path| super::repositories::absolute(ctx, path))
         .transpose()?;
-    match super::settling::settle(ctx, &mut launch, Starts::Workspace).await? {
+    let terminal = shoal_protocol::launches::placing::Terminal::default();
+    match super::settling::settle(ctx, &mut launch, Starts::Workspace, terminal).await? {
         super::settling::Outcome::Settled(_) => {}
         super::settling::Outcome::Resume(_) => bail!("a creation starts no agent to resume"),
     }

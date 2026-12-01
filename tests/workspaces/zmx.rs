@@ -1183,28 +1183,15 @@ fn terminal_agent_launches_refuse_a_missing_zmx_before_creating_anything() {
             .success()
     );
 
-    // Without a terminal the agent starts detached, which needs zmx too,
-    // unless --here runs it in place.
-    let start = |here: &[&str]| {
-        fixture
-            .command()
-            .args([
-                "start", "--wait", repo, "--branch", "no-zmx", "--agent", "claude",
-            ])
-            .args(here)
-            .env("PATH", &path)
-            .output()
-            .unwrap()
-    };
-    let output = start(&[]);
-    assert!(!output.status.success(), "{}", printed(&output));
-    assert!(
-        !fixture
-            .run(&["status", &fixture.id("no-zmx")])
-            .status
-            .success()
-    );
-    let output = start(&["--here"]);
+    // Without a terminal, --here runs the agent in place, outside zmx.
+    let output = fixture
+        .command()
+        .args([
+            "start", "--wait", repo, "--branch", "no-zmx", "--agent", "claude", "--here",
+        ])
+        .env("PATH", &path)
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 }
 

@@ -3,7 +3,7 @@
 //! then the start runs or attaches to the agent of the space it records.
 use crate::cli::commands::{resume::Resumes, settling, start::Starts};
 use crate::cli::context::CommandContext;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, settling::Starts as Settles};
 use shoal_protocol::space_names::SpaceSelector;
@@ -37,8 +37,7 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
     mut launch: Launch,
     options: &StartOptions,
 ) -> Result<i32> {
-    machine::settle(ctx, &mut launch).await;
-    match settling::settle(ctx, &mut launch, Settles::Agent).await? {
+    match settled(ctx, &mut launch, options).await? {
         settling::Outcome::Settled(settled) => {
             super::place_settled(ctx, launch, *settled, options).await
         }
@@ -46,6 +45,31 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
             resume_agent(ctx, workspace, &launch, options).await
         }
     }
+}
+
+/// [`settle`] a launch that creates its space, which has no stopped agent
+/// to resume.
+pub(in crate::cli::commands) async fn settle_new<C: Starts>(
+    ctx: &CommandContext<C>,
+    mut launch: Launch,
+    options: &StartOptions,
+) -> Result<i32> {
+    match settled(ctx, &mut launch, options).await? {
+        settling::Outcome::Settled(settled) => {
+            super::place_settled(ctx, launch, *settled, options).await
+        }
+        settling::Outcome::Resume(_) => bail!("a start that creates its space resumes no agent"),
+    }
+}
+
+async fn settled<C>(
+    ctx: &CommandContext<C>,
+    launch: &mut Launch,
+    options: &StartOptions,
+) -> Result<settling::Outcome> {
+    machine::settle(ctx, launch).await;
+    let terminal = super::terminal(ctx, options);
+    settling::settle(ctx, launch, Settles::Agent, terminal).await
 }
 
 async fn resume_agent<C: Resumes>(

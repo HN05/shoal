@@ -43,14 +43,17 @@ pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
         false => ConfigTarget::Repository(workspace.repository().into()),
     };
     let settings = &shoal_workers::settings::of(&ctx.paths, target).await?;
-    let options = StartOptions::default();
+    let terminal = start::terminal(ctx, &StartOptions::default());
     let mode = (launch.mode.clone()).unwrap_or(ModeName::DEFAULT);
-    let settled = start::placement::SettledStart {
+    let created = crate::launches::placing::Start {
+        launch,
         mode: &mode,
-        issue_linked: false,
         agent: None,
+        issue_linked: false,
     };
-    let Some(attach) = start::attach(ctx, (launch, settled), None, settings, &options) else {
+    let user = !crate::env::is_scoped();
+    let placing = crate::launches::placing::placing(settings, &terminal, created, user)?;
+    let Some(attach) = placing.attach else {
         return Ok(None);
     };
     links::print_warnings(&started.warnings);
@@ -59,7 +62,7 @@ pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
         operation: started.operation.clone(),
         entry: started.entry.clone(),
     };
-    let code = shoal_workers::starts::run(ctx, placed, (attach, settings)).await?;
+    let code = shoal_workers::starts::run(ctx, placed, attach).await?;
     Ok(Some(code))
 }
 

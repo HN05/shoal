@@ -2,25 +2,13 @@
 //! agent through that machine: one `--machine` names with `--here`, or one
 //! that would open focused here, which the user waits for, wherever
 //! `--machine` or the hub sent it.
-use crate::cli::context::{CommandContext, Context};
+use crate::cli::context::CommandContext;
 use crate::client::output::starts;
-use crate::config::Effective;
 use anyhow::{Result, ensure};
 use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::{Launched, Started};
 
-use super::StartOptions;
 use crate::cli::commands::{links, preparation, sessions};
-
-pub(in crate::cli::commands) fn shown_elsewhere(
-    ctx: &Context,
-    started: (&Launch, super::placement::SettledStart),
-    placed: (Option<&crate::agent::Agent>, &Effective),
-    options: &StartOptions,
-) -> bool {
-    started.0.machine.is_some()
-        && (options.here || super::placement::focuses_elsewhere(ctx, started, placed, options))
-}
 
 /// A scoped caller is refused, as `shoal attach` refuses it.
 pub(in crate::cli::commands) async fn start<C: super::Starts>(

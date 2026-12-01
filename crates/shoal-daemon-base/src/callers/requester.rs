@@ -107,6 +107,12 @@ pub trait Requester: Copy {
     /// none registered is, as the user's does. An agent leaves registering
     /// to the user.
     fn registers_repositories(self) -> bool;
+
+    /// Whether the terminal that runs its command keeps the agents it
+    /// starts: places them beside it, runs one that runs its own way, and
+    /// starts one the user waits for past the queue, as the user's does. A
+    /// space's process leaves its starts to the queue.
+    fn starts_in_its_terminal(self) -> bool;
 }
 
 impl Caller {
@@ -198,6 +204,10 @@ impl Requester for &Caller {
     }
 
     fn registers_repositories(self) -> bool {
+        self.is_root()
+    }
+
+    fn starts_in_its_terminal(self) -> bool {
         self.is_root()
     }
 }

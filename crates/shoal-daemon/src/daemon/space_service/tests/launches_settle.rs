@@ -17,7 +17,6 @@ use shoal_protocol::launches::{
         Starts,
     },
 };
-use shoal_protocol::protocol::ConfigTarget;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The dialogue of a caller on a terminal, which starts `starts`.
@@ -407,8 +406,6 @@ async fn a_chat_in_a_workspace_takes_its_repositorys_default_agent() {
         (settled.mode, settled.agent),
         (ModeName::CHAT, Some("claude".into()))
     );
-    let target = &settled.target;
-    assert!(matches!(target, ConfigTarget::Repository(_)), "{target:?}");
 }
 
 /// Below a master session, which takes children in any repository, the
@@ -554,4 +551,36 @@ async fn a_fork_made_in_no_space_is_picked_or_refused() {
     start.dialogue.answers = Answers::Nothing;
     let refusal = start.refusal().await;
     assert!(refusal.contains("--parent"), "{refusal}");
+}
+
+/// The daemon places a settled start's agent by what the caller's terminal
+/// reports: `--here` runs it in the caller, and a caller without a
+/// terminal leaves it to the daemon.
+#[tokio::test]
+async fn a_settled_start_is_placed_by_its_callers_terminal() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            branch: Some("fix".into()),
+            mode: Some(ModeName::DEFAULT),
+            agent: Some("claude".into()),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: Dialogue::default(),
+    };
+    let detached = start.settled().await.placing;
+    assert_eq!(detached.attach, None);
+    start.dialogue.terminal = shoal_protocol::launches::placing::Terminal {
+        here: true,
+        attended: true,
+        ..Default::default()
+    };
+    let here = start.settled().await.placing;
+    assert_eq!(
+        here.attach,
+        Some(shoal_protocol::launches::placing::Attach::Here)
+    );
+    assert!(here.here && here.needs_this_machine, "{here:?}");
 }

@@ -49,18 +49,18 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             vec!["list_repositories"],
             "shoal repo add http://other.example:3000/team/repo",
         ),
-        // A start without a terminal has the daemon settle it, reads the
-        // settings it settled under, and sends it.
+        // A start without a terminal has the daemon settle and place it,
+        // and sends it as placed.
         (
             vec!["start", "--wait", "test", "--branch", "new"],
-            vec!["settle", "layered_config id:test", "launch"],
+            vec!["settle", "launch"],
             "creation reached",
         ),
         (
             vec![
                 "start", "--wait", "test", "--branch", "new", "--here", "--agent", "codex",
             ],
-            vec!["settle", "layered_config id:test", "launch here now=false"],
+            vec!["settle", "launch here now=false"],
             "creation reached",
         ),
         // A contribution without a terminal registers its repository, then
@@ -77,7 +77,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             vec![
                 "register_contribution https://other.example/team/repo",
                 "settle",
-                "layered_config id:registered",
                 "launch",
             ],
             "creation reached",
@@ -143,7 +142,7 @@ fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
     assert!(!output.status.success(), "{}", printed(&output));
     assert_eq!(
         daemon.methods(),
-        ["settle", "layered_config id:test", "launch here now=false",],
+        ["settle", "launch here now=false"],
         "{}",
         printed(&output)
     );
@@ -151,15 +150,14 @@ fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
 
 /// The daemon offers to register a repository the start names that none
 /// is, which the terminal registers on confirmation before the daemon
-/// settles the start in it, whose missing agent placing it then refuses;
-/// declining refuses the start.
+/// settles the start in it; declining refuses the start.
 #[test]
 fn unregistered_repositories_are_registered_on_confirmation() {
     let registered = vec![
         "settle",
         "register_repository https://other.example/team/repo",
         "settle",
-        "layered_config id:registered",
+        "launch",
     ];
     let url_args: &[&str] = &[
         "start",
@@ -292,15 +290,6 @@ impl FakeDaemon {
                             "last_used": 0, "workspaces_dir": repo_path.join("shoal-registered")
                         }})
                     }
-                    "layered_config" => {
-                        let target = &request["method"]["layered_config"]["target"];
-                        method = format!("layered_config {}", selector(&target["repository"]));
-                        json!({"type": "layered_config", "data": {
-                            "worktree_file": {}, "local_config": {
-                                "agent": {"default": "custom"}, "agents": {"custom": {"command": ["false"]}}
-                            }
-                        }})
-                    }
                     "settle" => {
                         let settle = &request["method"]["settle"];
                         settled(settle, registered)
@@ -367,7 +356,7 @@ impl FakeDaemon {
 /// The fake daemon's answer to a round of `settle`: it offers to register
 /// a repository of other.example that is not `registered` yet, or refuses
 /// it without a terminal; refuses a repository named `missing`; else
-/// settles the start in the repository it names, under its ID.
+/// settles the start, run in its caller's terminal where `--here` asks.
 fn settled(settle: &Value, registered: bool) -> Value {
     let launch = &settle["launch"];
     let named = [
@@ -389,20 +378,10 @@ fn settled(settle: &Value, registered: bool) -> Value {
         return json!({"type": "settling", "data": {"settling": "open", "choice": "registration",
             "source": "https://other.example/team/repo", "refusal": unregistered}});
     }
-    let repository = match (other, launch["repository"].as_str()) {
-        (true, _) => "registered",
-        (false, Some(repository)) => repository,
-        (false, None) => launch["target"].as_str().unwrap_or("test"),
+    let placing = match settle["dialogue"]["terminal"]["here"] == true {
+        true => json!({"attach": {"attach": "here"}, "here": true, "needs_this_machine": true}),
+        false => json!({}),
     };
-    json!({"type": "settling", "data": {"settling": "settled",
-        "target": {"repository": {"id": repository}}, "mode": "worker"}})
-}
-
-/// A repository selector as the requests record it: its text, or a known
-/// ID as `id:<id>`.
-fn selector(value: &Value) -> String {
-    match value.as_str() {
-        Some(text) => text.to_owned(),
-        None => format!("id:{}", value["id"].as_str().unwrap()),
-    }
+    json!({"type": "settling", "data": {"settling": "settled", "mode": "worker",
+        "placing": placing}})
 }

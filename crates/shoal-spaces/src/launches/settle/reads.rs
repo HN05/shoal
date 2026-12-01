@@ -146,12 +146,16 @@ fn branch_option(
 /// The agents installed on the search path of the caller's environment,
 /// else of the daemon's.
 pub(super) fn installed_agents(settings: &Effective, launch: &Launch) -> Vec<Agent> {
-    let path = (launch.setup_env.as_ref())
-        .and_then(|env| env.get("PATH"))
-        .map(std::ffi::OsString::from)
+    let path = (caller_path(launch))
         .or_else(|| std::env::var_os("PATH"))
         .unwrap_or_default();
     crate::agents::installed_agents(settings, &path)
+}
+
+/// The search path of the caller whose environment the launch carries.
+pub(super) fn caller_path(launch: &Launch) -> Option<std::ffi::OsString> {
+    let env = launch.setup_env.as_ref()?;
+    env.get("PATH").map(std::ffi::OsString::from)
 }
 
 /// The repository `--repo` or the positional argument names.

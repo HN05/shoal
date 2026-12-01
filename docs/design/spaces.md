@@ -308,8 +308,16 @@ Only the user's own terminal registers a repository.
 
 The CLI puts each answer back into the launch, which leaves unnamed the mode
 and agent the user did not pick. The machine the start goes to thus resolves
-them under its own config. The settled start names the settings it runs under
-and the mode it settled, which placing its agent reads.
+them under its own config.
+
+The settled start also says how its caller runs the agent. Each round carries
+what the caller's terminal reports: `--here` and `--focus`, whether a user is
+on it, the hosts that serve it and those whose sessions it can attach to. The
+daemon places the agent from those facts under the settings it settled the
+start under, so the CLI reads no settings to place it. It refuses there an
+agent the caller would run whose programs the caller's `PATH` lacks, the
+session host's among them. An agent the daemon starts in the background needs
+its programs on the daemon's own `PATH`, which its queued start runs with.
 
 ### One sequence for every new space
 
@@ -386,8 +394,7 @@ The new agent holds its own space's scope, never the caller's.
 The CLI parses the start and picks on a terminal what the daemon leaves open as
 it [settles the start](#settling-a-start). It
 adds what only its process knows, such as its directory, its environment and
-the session `--fork` forks. It adds what only its terminal can check, such as a
-host to place the agent in.
+what its terminal reports, by which the daemon places the agent.
 
 The CLI keeps what attaches a terminal: a start here, a focused start that
 opens its place beside the terminal and shows the preparation there, and an

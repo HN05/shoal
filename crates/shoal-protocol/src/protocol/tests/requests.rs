@@ -163,7 +163,7 @@ const REQUESTS: &[&str] = &[
     r#"{"session_signalled":{"signal":"terminate"}}"#,
     // Chats.
     r#"{"launch":{"launch":{"target":"app","in":{"space":"3"},"mode":"chat","agent":"claude","task":["Read the build"]}}}"#,
-    r#"{"settle":{"launch":{"target":"app","issue":"pick"},"dialogue":{"answers":"picks","starts":"agent","source":"new_branch"}}}"#,
+    r#"{"settle":{"launch":{"target":"app","issue":"pick"},"dialogue":{"answers":"picks","starts":"agent","source":"new_branch","terminal":{"focus":true,"attended":true,"shows":true,"hosts":["tmux"],"attaching":["zmx"]}}}}"#,
     r#"{"launch_modes":{"launch":{"target":"app","machine":"laptop"}}}"#,
     r#"{"receive_session":{"origin":"https://forge.example/team/app","files":[{"agent":"claude","session":"s1","path":"p/s1.jsonl","size":12}]}}"#,
     r#""chat_root""#,

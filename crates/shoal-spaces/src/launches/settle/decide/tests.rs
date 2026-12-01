@@ -1,6 +1,8 @@
 use super::*;
 use crate::config::modes::ModeShape;
+use crate::protocol::ConfigTarget;
 use crate::refusal::{Reason, Refusal};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::settling::Answers;
 use shoal_protocol::launches::settling::PickedSource;
@@ -12,6 +14,7 @@ fn creating() -> Dialogue {
         answers: Answers::Picks,
         starts: Starts::Workspace,
         source: Some(PickedSource::NewBranch),
+        ..Dialogue::default()
     }
 }
 
@@ -426,4 +429,33 @@ fn a_fork_starts_from_the_space_the_start_relates_to() {
     );
     let picked = fork_source(&Launch::default(), SpaceChoice::Space(space("9")));
     assert_eq!(picked, named("9", false));
+}
+
+/// A start runs under the global config in a mode without a repository,
+/// under its repository's as a chat in a worktree, and under the
+/// workspace's it goes into; otherwise its branch decides.
+#[test]
+fn a_start_runs_under_the_settings_its_mode_and_workspace_decide() {
+    let repository: RepositoryId = "repo".into();
+    let workspace: SpaceSelector = "3".parse().unwrap();
+    let decided = |without, hosted, workspace: Option<&SpaceSelector>| {
+        start_target(without, hosted, workspace.cloned(), Some(&repository))
+    };
+    let global = decided(true, true, Some(&workspace));
+    assert!(
+        matches!(global, StartTarget::Settled(ConfigTarget::Global)),
+        "{global:?}"
+    );
+    let hosted = decided(false, true, Some(&workspace));
+    assert!(
+        matches!(hosted, StartTarget::Settled(ConfigTarget::Repository(_))),
+        "{hosted:?}"
+    );
+    let into = decided(false, false, Some(&workspace));
+    assert!(
+        matches!(into, StartTarget::Settled(ConfigTarget::Space(_))),
+        "{into:?}"
+    );
+    let branch = decided(false, false, None);
+    assert!(matches!(branch, StartTarget::OfBranch), "{branch:?}");
 }
