@@ -42,8 +42,9 @@ configured under `NAME`, it defines one, named `demo` when `NAME` is left out.
 replaces the configured `open` with a shell command.
 
 Starting a demo that runs already replaces it. The start returns once the demo
-runs and prints how to open it. A start from a workspace process also notifies
-the user.
+runs and prints how to open it. When the demo's command never runs, the start
+fails with the last lines its place shows. A start from an agent also tells
+its coordinator, or else the user, how to open the demo.
 
 ## Open a demo
 
@@ -116,8 +117,9 @@ drive the screen you are looking at.
 
 Each demo runs as a tracked command, in the place where queued agents start.
 That place is a background place of the host the demo was started from, such
-as a Herdr tab. Otherwise it is one of `terminal.default_host`, such as a
-detached zmx session named `<workspace>-<name>`.
+as a Herdr tab. Otherwise, as for a start from an app, it is one of
+`terminal.default_host`, such as a detached zmx session named
+`<workspace>-<name>`.
 
 A demo needs a [terminal host](terminals.md). Without one, such as when zmx is
 missing from `PATH`, `shoal demo start` fails, says why and starts nothing.

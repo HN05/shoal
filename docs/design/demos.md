@@ -19,9 +19,15 @@ quick exit, so a failing command keeps its error on screen.
 ## Where a demo runs
 
 The user opens and reads a demo, and the agent reads and types into it. A demo
-therefore needs a terminal. The CLI places the wrapper where queued agents
-start, through the [terminal hosts](terminals.md). A start that no host takes
-fails, since a demo without a terminal is of no use.
+therefore needs a terminal. The wrapper runs where queued agents start,
+through the [terminal hosts](terminals.md). A start that no host takes fails,
+since a demo without a terminal is of no use.
+
+The daemon places the wrapper through a detached worker, as the agent queue's
+start worker does, since terminal launch logic stays in the CLI's worker code.
+The worker carries the variables of the terminal that asked, so a demo opens
+beside it. A start from no terminal, such as an app's, opens where a queued
+agent from no terminal does.
 
 A demo's session closes once the demo's end is verified. That includes a
 disconnected wrapper the daemon stops. Shoal closes it only while the host
@@ -31,6 +37,55 @@ that another launch took over.
 The request to close commits with the deletion of the demo's execution. A
 failed close thus stays recorded, and Shoal retries it, even while the
 workspace remains.
+
+## Starting a demo
+
+One request starts a demo, so a client such as an app starts and replaces
+demos as the CLI does. The daemon decides everything the start needs: which
+demo to run from the space's config and the request's options, replacing the
+running demo of its name, its preset's ports and simulator, and the alert that
+tells an agent's coordinator. A port or simulator that needs approval answers
+the request as an acquisition does.
+
+A start is a record the daemon keeps by the launch ID its client picks, in
+one of these states:
+
+- `replacing`: it waits for the running demo of its name, which it asked to
+  stop, to end.
+- `placing`: its worker places its demo, and its wrapper has yet to run the
+  command.
+- `running`: its demo ran its command.
+- `failed`: it failed, as its error says.
+
+The request chooses the demo, reserves what its preset needs, then records
+the start in the state it begins in. A driver in the daemon moves each start
+on, as the agent queue's dispatcher moves its entries. On each change to the
+store, and at a start's deadline, the driver applies a transition decided
+from the start and the recorded demos in one transaction. It then starts that
+transition's effect: a stop, the worker that places the demo, or the alert to
+an agent's coordinator. Each event from elsewhere is a transition of the
+start too: the worker's failure, a wrapper that ends before its command runs,
+with what its place showed, and the forgetting of an execution in recovery.
+
+The request then waits for its start to run or fail, without a timer, and
+answers its demo or its error. Nothing of the start lives in the request. A
+request sent again after a daemon restart finds its start by its launch, and
+a hangup ends only the wait. A start that ran or failed stays for a while for
+such a request. One generous limit fails a start whose replaced demo never
+ends or whose demo never runs.
+
+A start in `replacing` or `placing` claims its demo's name. A later start of
+that name takes over, failing the earlier one, as starting a demo replaces
+the one that runs. A wrapper records its demo only while its own start
+places it and no other start claims the name, so a worker whose start ended
+never runs.
+
+A start holds the daemon's operation guard only while it stops, reserves or
+places, so an update need not wait for its demo.
+
+A start that waits for a busy simulator asks for it again each second. That
+keeps its place in the simulators' queue, which drops a waiter that stops
+asking.
 
 ## How a demo reaches the user
 
@@ -119,11 +174,13 @@ rebuild the URL.
 
 ## The crate's boundary
 
-The `Demos` service records each demo with its execution, lists demos, stops
-them and runs a demo's command again. It starts, reuses and retires the viewers
+The `Demos` service starts demos and drives their starts, records each with
+its execution, lists demos, stops them and runs a demo's command again. It starts, reuses and retires the viewers
 of simulator demos. Its locks keep a viewer's spawn and its demo's stop from
 overlapping.
 
-The crate's interface reaches the spaces demos run in, the executions that run
-them and stop their processes, and the ports their viewers lease. Relaying a
+The crate's interface reaches the spaces demos run in and their settings, the
+executions that run them and stop their processes, the ports and simulators
+they lease, the coordinators a start tells, and the terminal hosts that place
+demos and show their screens. Relaying a
 client's stream to a running demo stays with the daemon's connections.

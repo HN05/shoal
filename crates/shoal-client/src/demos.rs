@@ -3,13 +3,14 @@ mod forwarding;
 
 pub use forwarding::{Forward, forward, start_viewer};
 use shoal_protocol::attaching::Terminal;
-use shoal_protocol::demos::{Kind, Progress, Running};
+use shoal_protocol::demos::{Kind, Running, Start};
 
 use anyhow::{Result, bail};
 use tokio::{io::BufReader, net::UnixStream};
 
 use crate::attaching::{Keys, Screen, split};
-use crate::connection::{Daemon, open_buffered, request};
+use crate::connection::{Daemon, await_reply, open_buffered, request};
+use crate::leases::Acquisition;
 use shoal_protocol::protocol::DemoMethod;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -21,13 +22,36 @@ pub async fn running(
     request(daemon, DemoMethod::ListDemos { workspace }).await
 }
 
-/// How far `workspace`'s demo launch `launch` came.
-pub async fn progress(
+/// Start the demo `start` asks for in `workspace`, in place of the running
+/// demo of its name, once it runs or failed to start; busy or waiting for
+/// an approval when what its preset needs is. The request is sent again
+/// across a daemon restart, which finds the start it began.
+pub async fn start(
+    daemon: &impl Daemon,
+    workspace: SpaceSelector,
+    start: Start,
+) -> Result<Acquisition<Box<Running>>> {
+    let method = || DemoMethod::StartDemo {
+        workspace: workspace.clone(),
+        start: start.clone(),
+    };
+    Acquisition::try_from(await_reply(daemon, method, false).await?)
+}
+
+/// Tell the daemon that placing `workspace`'s demo start `launch` failed
+/// with `error`.
+pub async fn fail_start(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
     launch: String,
-) -> Result<Progress> {
-    request(daemon, DemoMethod::DemoProgress { workspace, launch }).await
+    error: String,
+) -> Result<()> {
+    let method = DemoMethod::FailDemoStart {
+        workspace,
+        launch,
+        error,
+    };
+    request(daemon, method).await
 }
 
 /// Stop `workspace`'s demo `name`, or all of them.

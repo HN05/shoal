@@ -13,6 +13,7 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_store::Write;
 use shoal_store::records::Json;
 
+use crate::starts::Step;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
@@ -109,14 +110,20 @@ pub fn execution_launch(db: &Connection, execution: &ExecutionId) -> Result<Opti
     Ok(launch)
 }
 
-/// The ID of the launch of the demo `execution` runs, while its command
-/// has not started.
-pub(crate) fn unrun_launch(db: &Connection, execution: &ExecutionId) -> Result<Option<String>> {
+/// The workspace and launch of the demo `execution` runs, while its
+/// command has not started.
+pub(crate) fn unrun_launch(
+    db: &Connection,
+    execution: &ExecutionId,
+) -> Result<Option<(SpaceId, Launch)>> {
     let launch = db
         .query_row(
-            "SELECT record FROM demos WHERE execution_id=?1 AND has_run=0",
+            "SELECT workspace_id,name,record FROM demos WHERE execution_id=?1 AND has_run=0",
             [execution],
-            |row| Ok(row.get::<_, Json<LaunchRecord>>(0)?.into_inner().id),
+            |row| {
+                let launch = row.get::<_, Json<LaunchRecord>>(2)?.into_inner();
+                Ok((row.get(0)?, launch.launch(row.get(1)?)))
+            },
         )
         .optional()?;
     Ok(launch)
@@ -124,7 +131,10 @@ pub(crate) fn unrun_launch(db: &Connection, execution: &ExecutionId) -> Result<O
 
 /// Record `launch` as the demo `execution` runs, in the transaction that
 /// registers the execution. A record lasts as long as its execution, so a
-/// name still recorded belongs to a demo that runs or is stopping.
+/// name still recorded belongs to a demo that runs or is stopping. A start
+/// of another launch that claims the name refuses it too, and so does its
+/// own start unless it places the demo, so a wrapper whose start ended never
+/// runs.
 pub fn record(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -142,6 +152,29 @@ pub fn record(
         "demo {} is already running; stop it before starting another",
         launch.name
     );
+    let claimed = shoal_store::exists(
+        tx,
+        "SELECT 1 FROM demo_starts
+         WHERE workspace_id=?1 AND name=?2 AND launch_id<>?3 AND state IN (?4,?5)",
+        params![
+            workspace,
+            launch.name,
+            launch.id,
+            Step::Replacing,
+            Step::Placing
+        ],
+    )?;
+    ensure!(
+        !claimed,
+        "another start of demo {} took its place",
+        launch.name
+    );
+    let ended = shoal_store::exists(
+        tx,
+        "SELECT 1 FROM demo_starts WHERE launch_id=?1 AND state<>?2",
+        params![launch.id, Step::Placing],
+    )?;
+    ensure!(!ended, "the start of demo {} ended already", launch.name);
     tx.execute(
         "INSERT INTO demos(execution_id,workspace_id,name,started_at,record) VALUES (?1,?2,?3,?4,?5)",
         params![

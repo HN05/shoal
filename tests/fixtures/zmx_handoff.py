@@ -3,10 +3,29 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 
 root = Path(os.environ.get("HANDOFF_TEST_ROOT", os.environ["HOME"]))
+
+
+def placing_demo():
+    """Whether the daemon's worker that places a demo runs this."""
+    parent = subprocess.run(
+        ["ps", "-o", "args=", "-p", str(os.getppid())], capture_output=True, text=True
+    ).stdout
+    return "place-demo" in parent.split()
+
+
+# The test gives a demo's handoff its settings as files, since the daemon's
+# worker places the demo; neither the daemon's sweep nor another start reads
+# them.
+settings = {
+    name: (root / file).read_text()
+    for name, file in (("HANDOFF_FAIL", "handoff-fail"), ("HANDOFF_AFTER", "handoff-after"))
+    if (root / file).exists()
+} if placing_demo() else os.environ
 record = root / "handoff-session.json"
 args = sys.argv[1:]
 with (root / "handoff-calls.jsonl").open("a") as calls:
@@ -16,7 +35,7 @@ if args[0] == "list":
         fields = json.loads(record.read_text())
         # Only the failed handoff's own cleanup pauses: the daemon's session
         # sweep lists sessions too, without the ownership lock the test checks.
-        if ("HANDOFF_FAIL" in os.environ and (root / "handoff-pause-cleanup").exists()
+        if ("HANDOFF_FAIL" in settings and (root / "handoff-pause-cleanup").exists()
                 and (root / "handoff-failed").exists()):
             (root / "handoff-pause-cleanup").unlink()
             (root / "handoff-cleanup-paused").touch()
@@ -31,12 +50,12 @@ elif args[0] == "version":
     print(f"socket_dir\t{root / 'zmx'}")
 elif args[0] == "run":
     fields = {"name": args[1], "pid": "100", "created": "1"}
-    if os.environ["HANDOFF_AFTER"] == "unknown":
+    if settings.get("HANDOFF_AFTER") == "unknown":
         fields.pop("created")
     record.write_text(json.dumps(fields))
-elif args[0] == os.environ.get("HANDOFF_FAIL"):
+elif args[0] == settings.get("HANDOFF_FAIL"):
     (root / "handoff-failed").touch()
-    after = os.environ["HANDOFF_AFTER"]
+    after = settings["HANDOFF_AFTER"]
     if after == "gone":
         record.unlink()
     elif after in ("pid", "created"):

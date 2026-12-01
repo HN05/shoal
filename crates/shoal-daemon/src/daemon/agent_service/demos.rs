@@ -28,11 +28,8 @@ impl Demos for Manager {
         Box::pin(self.demos.reported_end(execution, exit_code))
     }
 
-    fn unrun_demo_launch<'a>(
-        &'a self,
-        execution: &'a ExecutionId,
-    ) -> BoxFuture<'a, Result<Option<String>>> {
-        Box::pin(self.demos.unrun_launch(execution))
+    fn demo_execution_ending<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, ()> {
+        Box::pin(self.demos.execution_ending(self, execution))
     }
 
     fn restart_demo_command<'a>(

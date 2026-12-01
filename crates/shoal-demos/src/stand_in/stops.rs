@@ -18,6 +18,7 @@ impl Stops for Recorded {
         _: String,
     ) -> BoxFuture<'_, Vec<ExecutionId>> {
         self.0.asked_to_stop.lock().unwrap().extend(executions);
+        self.0.acted.notify_waiters();
         Box::pin(async { Vec::new() })
     }
 

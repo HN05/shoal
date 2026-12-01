@@ -13,7 +13,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet},
     sync::{
         Mutex as StdMutex, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -29,10 +29,6 @@ use crate::control::Renewals;
 use crate::control::forget_ended_renewals;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::ScopedExecution;
-
-/// Launches that ended unrun the daemon remembers; a start asks about its
-/// own within moments.
-const UNRUN_LAUNCHES: usize = 64;
 
 /// The step a connected execution's completion is on after its wrapper
 /// reported the exit, named when a stop times out waiting for it.
@@ -72,9 +68,6 @@ pub struct Executions {
     /// Connected executions whose wrapper reported its exit, by the
     /// completion step the daemon is on.
     completing: StdMutex<HashMap<ExecutionId, Completing>>,
-    /// Recent demo launches whose execution ended before their command ran,
-    /// for the start waiting on each.
-    unrun_demo_launches: StdMutex<VecDeque<String>>,
     /// Set once the daemon refuses new registrations.
     closed: AtomicBool,
     shutting_down: AtomicBool,
@@ -215,26 +208,6 @@ impl Executions {
             .unwrap_or_else(PoisonError::into_inner)
             .get(id)
             .copied()
-    }
-
-    /// Remember that `launch` ended before its command ran.
-    pub fn remember_unrun_launch(&self, launch: String) {
-        let mut launches = self
-            .unrun_demo_launches
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if launches.len() == UNRUN_LAUNCHES {
-            launches.pop_front();
-        }
-        launches.push_back(launch);
-    }
-
-    pub fn launch_ended_unrun(&self, launch: &str) -> bool {
-        self.unrun_demo_launches
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .any(|ended| ended == launch)
     }
 
     /// Bind a scope token to the execution it was issued to.

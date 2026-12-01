@@ -65,6 +65,7 @@ shoal-daemon-base = [
     "run_usage",
 ]
 shoal-demos = [
+    "demo_starts",
     "demo_viewers",
     "demos",
 ]

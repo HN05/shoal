@@ -138,6 +138,9 @@ pub enum InternalCommand {
     /// A demo's wrapper, restarting its command until the demo is stopped.
     #[command(name = workers::DEMO)]
     Demo(DemoWorkerArgs),
+    /// Place a demo the daemon starts through a terminal host.
+    #[command(name = workers::PLACE_DEMO)]
+    PlaceDemo(PlaceDemoArgs),
     /// Run the command a launch file carries, deleting the file first; hosts
     /// that cannot set a place's environment type it into the place.
     #[command(name = workers::LAUNCH)]
@@ -468,6 +471,16 @@ pub struct DemoWorkerArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct PlaceDemoArgs {
+    pub workspace: SpaceId,
+    /// The demo, as JSON.
+    #[arg(long)]
+    pub demo: String,
+    #[arg(last = true, required = true)]
+    pub command: Vec<OsString>,
+}
+
+#[derive(Debug, Args)]
 pub struct LaunchArgs {
     pub file: PathBuf,
 }
@@ -720,6 +733,11 @@ impl LeafCommand for SessionArgs {
 
 impl LeafCommand for DemoWorkerArgs {
     const PATH: &'static [&'static str] = internal!(workers::DEMO);
+    type Output = Text;
+}
+
+impl LeafCommand for PlaceDemoArgs {
+    const PATH: &'static [&'static str] = internal!(workers::PLACE_DEMO);
     type Output = Text;
 }
 

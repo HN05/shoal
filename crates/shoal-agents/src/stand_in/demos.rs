@@ -21,11 +21,10 @@ impl Demos for Recorded {
         Absent.reported_end(execution, exit_code)
     }
 
-    fn unrun_demo_launch<'a>(
-        &'a self,
-        execution: &'a ExecutionId,
-    ) -> BoxFuture<'a, Result<Option<String>>> {
-        Absent.unrun_demo_launch(execution)
+    fn demo_execution_ending<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, ()> {
+        let ended = &self.demo_executions_ended;
+        ended.lock().unwrap().push(execution.clone());
+        Box::pin(async {})
     }
 
     fn restart_demo_command<'a>(

@@ -228,17 +228,114 @@ impl Running {
     }
 }
 
-/// How far a launch the starting CLI waits on got.
+/// A demo the daemon starts, before a terminal host gives it its place.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum Progress {
-    /// Not recorded yet, or recorded before its command started.
-    Starting,
-    Running {
-        demo: Box<Running>,
-    },
-    /// Its execution ended before its command started.
-    Ended,
+pub struct Unplaced {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<Preset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheme: Option<Scheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer_command: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub environment: BTreeMap<String, String>,
+}
+
+impl Unplaced {
+    /// The demo's launch once it runs in `origin`.
+    pub fn placed(self, origin: crate::sessions::Origin) -> Launch {
+        let Self {
+            id,
+            name,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+        } = self;
+        Launch {
+            id,
+            name,
+            preset,
+            open,
+            scheme,
+            viewer_command,
+            environment,
+            origin,
+        }
+    }
+}
+
+/// What a start replaces of the demo's configured definition.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+pub struct Overrides {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<Preset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scheme: Option<Scheme>,
+    /// A shell command that opens the demo in place of the preset's way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<String>,
+    /// The ports to reserve in place of the preset's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<String>,
+}
+
+impl Overrides {
+    /// Refuse options that no demo takes, which the CLI checks before it
+    /// prompts and the daemon checks again.
+    pub fn validate(&self) -> Result<()> {
+        for port in &self.ports {
+            crate::validate::lowercase_name("port", port)?;
+        }
+        ensure!(
+            (self.open.as_ref()).is_none_or(|open| !open.trim().is_empty()),
+            "--open needs a command"
+        );
+        ensure!(
+            self.scheme.is_none() || self.preset.is_none_or(|preset| preset == Preset::Web),
+            "--scheme applies only to the web preset"
+        );
+        Ok(())
+    }
+}
+
+/// A demo to start in a workspace, in place of the running demo of its
+/// name.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+pub struct Start {
+    /// The demo's name. Without a command, it names the configured demo to
+    /// run, and the only configured demo stands in for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The command to run in place of the configured demo's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command: Vec<String>,
+    #[serde(default)]
+    pub overrides: Overrides,
+    /// Whether a start that needs a busy simulator waits for it.
+    #[serde(default)]
+    pub queue: bool,
+    /// Unique to this start, so the request sent again after a daemon
+    /// restart finds the start it began.
+    pub launch: String,
+    /// The variables of the terminal whose host opens the demo's place;
+    /// without them, the demo opens where queued agents start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<BTreeMap<String, String>>,
+}
+
+/// The last `count` lines `screen` shows, without its trailing blank
+/// lines; none when it shows nothing.
+pub fn last_lines(screen: &str, count: usize) -> Option<String> {
+    let lines: Vec<&str> = screen.trim_end().lines().collect();
+    let start = lines.len().saturating_sub(count);
+    let text = lines[start..].join("\n");
+    (!text.is_empty()).then_some(text)
 }
 
 /// The `shoal demo` subcommands, which `shoal demo NAME` could not tell

@@ -204,6 +204,15 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             )
             .await
         }
+        InternalCommand::PlaceDemo(PlaceDemoArgs {
+            workspace,
+            demo,
+            command,
+        }) => {
+            let demo = serde_json::from_str(&demo)
+                .map_err(|error| anyhow::anyhow!("invalid demo: {error}"))?;
+            shoal_workers::demo_starts::place(&ctx.paths, workspace, demo, command).await
+        }
         InternalCommand::Attach(args) => {
             let ctx = ctx.typed(&args);
             sessions::attach_for_viewer(&ctx, args.space, args.viewer, args.machine, args.report)

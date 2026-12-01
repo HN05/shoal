@@ -167,3 +167,34 @@ fn a_forwarded_simulator_demo_opens_its_viewer_at_the_local_port() {
         Some("http://localhost:4100")
     );
 }
+
+#[test]
+fn a_screen_keeps_its_last_lines_without_trailing_blanks() {
+    assert_eq!(
+        last_lines("one\ntwo\nthree\n\n\n", 2).as_deref(),
+        Some("two\nthree")
+    );
+    assert_eq!(last_lines("one\n", 5).as_deref(), Some("one"));
+    assert_eq!(last_lines("\n\n", 5), None);
+}
+
+#[test]
+fn start_options_that_no_demo_takes_are_refused() {
+    let overrides = |open: Option<&str>, ports: &[&str]| Overrides {
+        preset: None,
+        scheme: None,
+        open: open.map(str::to_owned),
+        ports: ports.iter().map(|port| (*port).to_owned()).collect(),
+    };
+    assert!(overrides(Some("echo"), &["web"]).validate().is_ok());
+    assert!(overrides(None, &["Web"]).validate().is_err());
+    assert!(overrides(Some(" "), &[]).validate().is_err());
+    let https = |preset| Overrides {
+        preset: Some(preset),
+        scheme: Some(Scheme::Https),
+        open: None,
+        ports: Vec::new(),
+    };
+    assert!(https(Preset::Web).validate().is_ok());
+    assert!(https(Preset::Server).validate().is_err());
+}

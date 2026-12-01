@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::Absent;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -15,10 +14,6 @@ use crate::{
 };
 
 impl Executions for Recorded {
-    fn launch_ended_unrun(&self, launch: &str) -> bool {
-        Absent.launch_ended_unrun(launch)
-    }
-
     fn completing(&self, execution: &ExecutionId) -> bool {
         self.0.completing.lock().unwrap().contains(execution)
     }

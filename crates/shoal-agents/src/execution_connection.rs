@@ -871,11 +871,7 @@ async fn finish(
     };
     // The record goes with the execution, so a start waiting on it learns
     // from the daemon that its command never ran.
-    let unrun = daemon
-        .demos()
-        .unrun_demo_launch(&execution_id)
-        .await
-        .unwrap_or_default();
+    daemon.demos().demo_execution_ending(&execution_id).await;
     agents
         .executions
         .set_completing(&execution_id, Completing::Verifying);
@@ -884,9 +880,6 @@ async fn finish(
         .await?;
     drop(spawning);
     daemon.viewers().end_viewer(&execution_id);
-    if let Some(launch) = unrun {
-        agents.executions.remember_unrun_launch(launch);
-    }
     // A wrapper that finished before the agent it resumed started failed to
     // restore it, so its record stays the agent's.
     let failed_restore = result.as_ref().ok().filter(|_| resuming).copied();

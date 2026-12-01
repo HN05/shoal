@@ -5,14 +5,18 @@ use std::ffi::OsString;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_core::config::Effective;
 use shoal_core::process::{execution::Processes, identity::Scan};
+use shoal_daemon_base::allocation::Allocation;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_interface_derive::interface;
 use shoal_protocol::approvals::ApprovalRequest;
+use shoal_protocol::demos::{Launch, Unplaced};
 use shoal_protocol::model::{Execution, ExecutionSpace, PortRequest, PortReservation, Space};
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_protocol::sim::{SimRequest, Simulator};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The rest of the daemon, which each operation that reaches beyond demos
@@ -22,6 +26,10 @@ pub trait Daemon: Send + Sync {
     fn executions(&self) -> &dyn Executions;
     fn stops(&self) -> &dyn Stops;
     fn ports(&self) -> &dyn Ports;
+    fn settings(&self) -> &dyn Settings;
+    fn simulators(&self) -> &dyn Simulators;
+    fn alerts(&self) -> &dyn Alerts;
+    fn hosts(&self) -> &dyn Hosts;
 }
 
 /// The spaces demos run in.
@@ -35,9 +43,6 @@ pub trait Spaces: Send + Sync {
 /// The executions that run demos.
 #[interface]
 pub trait Executions: Send + Sync {
-    /// Whether the launch `launch` ended before its command ran.
-    fn launch_ended_unrun(&self, launch: &str) -> bool;
-
     fn completing(&self, execution: &ExecutionId) -> bool;
 
     fn execution<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<Option<Execution>>>;
@@ -123,4 +128,52 @@ pub enum Reserved {
     Approval(Box<ApprovalRequest>),
     /// It reserved none.
     Unreserved,
+}
+
+/// The settings that configure a space's demos.
+#[interface]
+pub trait Settings: Send + Sync {
+    /// The settings of `space`, as its config layers resolve them.
+    fn space_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>>;
+}
+
+/// The simulators simulator demos run on.
+#[interface]
+pub trait Simulators: Send + Sync {
+    /// Lease a simulator to the workspace `workspace` as `request` asks, as
+    /// `caller` leases it.
+    fn lease_simulator<'a>(
+        &'a self,
+        workspace: &'a SpaceId,
+        request: SimRequest,
+        caller: Option<&'a Caller>,
+    ) -> BoxFuture<'a, Result<Allocation<Box<Simulator>>>>;
+}
+
+/// The alerts that tell coordinators of demos.
+#[interface]
+pub trait Alerts: Send + Sync {
+    /// Send `message` from `caller` to its coordinator, else the user.
+    fn send_up<'a>(&'a self, caller: &'a Caller, message: String) -> BoxFuture<'a, Result<()>>;
+}
+
+/// The terminal hosts demos run in.
+#[interface]
+pub trait Hosts: Send + Sync {
+    /// Start the worker that places `placement`'s demo through a terminal
+    /// host, apart from the daemon.
+    fn place_demo(&self, placement: Placement) -> Result<()>;
+
+    /// What the place of `launch` shows now.
+    fn demo_screen<'a>(&'a self, launch: &'a Launch) -> BoxFuture<'a, Result<String>>;
+}
+
+/// A demo to place in a workspace: what it runs, and the variables of the
+/// terminal whose host opens its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    pub workspace: SpaceId,
+    pub demo: Unplaced,
+    pub command: Vec<String>,
+    pub env: BTreeMap<String, String>,
 }

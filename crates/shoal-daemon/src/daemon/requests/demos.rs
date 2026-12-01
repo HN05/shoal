@@ -23,12 +23,33 @@ pub(super) async fn handle(
         DemoMethod::ListDemos { workspace } => {
             Body::Demos(listed(manager, workspace.as_ref(), scope).await?)
         }
-        DemoMethod::DemoProgress { workspace, launch } => Body::DemoProgress(
-            manager
-                .demos
-                .progress(&**manager, &workspace, &launch)
-                .await?,
-        ),
+        DemoMethod::StartDemo { workspace, start } => {
+            // The start runs apart from its request, so a hangup never cuts
+            // off a step that changes something; it ends at its next wait
+            // once the answer, which holds `connected`, drops. It waits
+            // without the operation guard, which those steps take.
+            let (connected, client) = tokio::sync::watch::channel(());
+            let (manager, caller) = (manager.clone(), caller.cloned());
+            let started = tokio::spawn(async move {
+                (manager.demos)
+                    .start(&*manager, caller.as_ref(), &workspace, start, client)
+                    .await
+            });
+            return Ok(Answer::wait(async move {
+                let _connected = connected;
+                Ok(started.await??.into_body(Body::Demo))
+            }));
+        }
+        DemoMethod::FailDemoStart {
+            workspace,
+            launch,
+            error,
+        } => {
+            (manager.demos)
+                .fail_start(&**manager, &workspace, launch, error)
+                .await?;
+            Body::Ok
+        }
         DemoMethod::StopDemos { workspace, name } => {
             manager.demos.stop(&**manager, &workspace, name).await?;
             Body::Ok
@@ -56,9 +77,10 @@ pub(super) async fn handle(
 impl Checked for DemoMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::DemoProgress { .. } | Self::StopDemos { .. } | Self::OpenDemoStream { .. } => {
+            Self::FailDemoStart { .. } | Self::StopDemos { .. } | Self::OpenDemoStream { .. } => {
                 Some(TargetCheck::Space)
             }
+            Self::StartDemo { .. } => Some(TargetCheck::ReadyWorkspace),
             Self::ListDemos { .. } => None,
         }
     }
@@ -68,7 +90,8 @@ impl Scoped for DemoMethod {
     async fn scope(&mut self, _: &Manager, caller: &Caller) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             DemoMethod::ListDemos { workspace } => Some(caller.own_by_default(workspace)),
-            DemoMethod::DemoProgress { workspace, .. }
+            DemoMethod::StartDemo { workspace, .. }
+            | DemoMethod::FailDemoStart { workspace, .. }
             | DemoMethod::StopDemos { workspace, .. }
             | DemoMethod::OpenDemoStream { workspace, .. } => Some(workspace),
         })

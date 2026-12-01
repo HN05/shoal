@@ -1159,6 +1159,9 @@ impl Agents {
         daemon.viewers().retire_execution_viewer(id).await?;
         self.keep_stopped_turn(id, None).await;
         daemon.leases().release_execution_leases(id).await;
+        // Before its record and its demo's session go, so a start waiting on
+        // the demo it never ran learns so, as on the wrapper's own end.
+        daemon.demos().demo_execution_ending(id).await;
         let demo = self.delete_execution_record(daemon, id).await?;
         self.close_demo_session(daemon, demo).await;
         Ok(())

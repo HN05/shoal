@@ -1,0 +1,315 @@
+//! Starting a demo in place of the running demo of its name, as
+//! `docs/design/demos.md` describes: a request chooses the demo, reserves
+//! what its preset needs and records the start, which the driver then moves
+//! on through its states until the demo runs or the start fails.
+mod changes;
+mod choice;
+mod decide;
+mod driver;
+mod provide;
+mod records;
+
+use anyhow::{Result, bail};
+use shoal_daemon_base::allocation::Allocation;
+use shoal_daemon_base::callers::{Caller, Requester as _};
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::demos::{Running, Start as Asked, Unplaced};
+use shoal_protocol::space_names::SpaceSelector;
+
+use crate::{
+    Demos,
+    daemon::{Daemon, Placement},
+    log,
+    time::UnixTime,
+};
+use changes::Changes;
+pub use changes::Client;
+use choice::Chosen;
+use decide::{Effect, Failure};
+use provide::Provider;
+pub(crate) use records::Step;
+use records::{Placed, Start, State};
+
+impl Demos {
+    /// Start the demo `asked` names in `selector`'s workspace, as `caller`
+    /// starts it, in place of the running demo of its name, and answer once
+    /// it runs; busy or waiting for an approval when what its preset needs
+    /// is. A request sent again finds the start it began, by its launch.
+    /// Once `client` says its client hung up, the request ends at its next
+    /// wait; a step that changes something finishes first, so the caller
+    /// runs it apart from the request.
+    pub async fn start(
+        &self,
+        daemon: &dyn Daemon,
+        caller: Option<&Caller>,
+        selector: &SpaceSelector,
+        asked: Asked,
+        client: Client,
+    ) -> Result<Allocation<Box<Running>>> {
+        let space = daemon.spaces().space(selector).await?;
+        if !self.started(daemon, &space.id, &asked.launch).await? {
+            let settings = daemon.settings().space_settings(&space).await?;
+            let chosen = choice::chosen(&settings.demos, &asked)?;
+            let provider = Provider {
+                daemon,
+                caller,
+                gates: &self.gates,
+                workspace: &space.id,
+                client: client.clone(),
+            };
+            let environment = match provider.provide(&chosen, asked.queue).await? {
+                Allocation::Granted(environment) => environment,
+                Allocation::Busy(message) => return Ok(Allocation::Busy(message)),
+                Allocation::Approval(request) => return Ok(Allocation::Approval(request)),
+            };
+            let placed = placed(caller, chosen, &asked, environment);
+            self.begin(daemon, &space.id, placed).await?;
+        }
+        let demo = self
+            .outcome(daemon, &space.id, &asked.launch, client)
+            .await?;
+        Ok(Allocation::Granted(demo))
+    }
+
+    /// Record that the worker placing the demo start `launch` failed with
+    /// `error`, which that start answers.
+    pub async fn fail_start(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        launch: String,
+        error: String,
+    ) -> Result<()> {
+        let workspace = daemon.spaces().space(selector).await?.id;
+        let Some(start) = self.find(&launch).await? else {
+            return Ok(());
+        };
+        if start.workspace != workspace {
+            return Ok(());
+        }
+        let error = format!("demo {} did not start: {error}", start.name);
+        self.fail(&launch, Step::Placing, error).await
+    }
+
+    /// Note that `execution` ends, before its record goes: when its demo's
+    /// command never ran, its start fails with what its place showed.
+    pub async fn execution_ending(&self, daemon: &dyn Daemon, execution: &ExecutionId) {
+        if let Err(error) = self.fail_unrun(daemon, execution).await {
+            log!("demo of execution {execution}: {error:#}");
+        }
+    }
+
+    /// Fail the start of the demo `execution` runs, while its command has
+    /// not run.
+    async fn fail_unrun(&self, daemon: &dyn Daemon, execution: &ExecutionId) -> Result<()> {
+        let id = execution.to_owned();
+        let unrun = (self.store)
+            .read(move |db| crate::records::unrun_launch(db, &id))
+            .await?;
+        let Some((_, launch)) = unrun else {
+            return Ok(());
+        };
+        let screen = daemon
+            .hosts()
+            .demo_screen(&launch)
+            .await
+            .unwrap_or_default();
+        let error = Failure::NotStarted.message(&launch.name, &screen);
+        self.fail(&launch.id, Step::Placing, error).await
+    }
+
+    /// Whether the launch `launch` began a start, recorded or running.
+    async fn started(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &SpaceId,
+        launch: &str,
+    ) -> Result<bool> {
+        if self.find(launch).await?.is_some() {
+            return Ok(true);
+        }
+        Ok(self.running(daemon, workspace, launch).await?.is_some())
+    }
+
+    /// Record the start of what `placed` places, in place of an earlier
+    /// start of its name, and start its first effect; a start of its launch
+    /// recorded before stays as it is.
+    async fn begin(&self, daemon: &dyn Daemon, workspace: &SpaceId, placed: Placed) -> Result<()> {
+        let workspace = workspace.clone();
+        let begun = (self.store)
+            .write(move |tx| {
+                let launch = placed.demo.id.clone();
+                if records::find(tx, &launch)?.is_some() {
+                    return Ok(None);
+                }
+                let name = placed.demo.name.clone();
+                let now = UnixTime::now();
+                if let Some(earlier) = records::claim(tx, &workspace, &name)? {
+                    let error = State::Failed(Failure::Superseded.message(&name, ""));
+                    records::transition(tx, &earlier.launch, earlier.state.step(), &error, now)?;
+                }
+                let running = (crate::records::list(tx, Some(&workspace))?.into_iter())
+                    .find(|demo| demo.launch.name == name)
+                    .map(|demo| demo.execution_id);
+                let (state, effect) = decide::begin(running);
+                let start = Start {
+                    launch,
+                    workspace,
+                    name,
+                    state,
+                    changed_at: now,
+                    placed,
+                };
+                records::begin(tx, &start)?;
+                Ok(Some((start, effect)))
+            })
+            .await?;
+        if let Some((start, effect)) = begun {
+            self.apply(daemon, &start, effect).await;
+        }
+        Ok(())
+    }
+
+    /// Wait until the start of `launch` runs its demo, which it answers
+    /// with, or fails.
+    async fn outcome(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &SpaceId,
+        launch: &str,
+        client: Client,
+    ) -> Result<Box<Running>> {
+        let mut changes = Changes::of(self, client);
+        loop {
+            changes.mark_seen();
+            let state = self.find(launch).await?.map(|start| start.state);
+            match state {
+                Some(State::Replacing(_) | State::Placing) => changes.wait().await?,
+                Some(State::Failed(error)) => bail!(error),
+                // A start forgotten after it ran answers with its demo too.
+                Some(State::Running) | None => {
+                    return match self.running(daemon, workspace, launch).await? {
+                        Some(demo) => Ok(Box::new(demo)),
+                        None => bail!("the demo this start began no longer runs"),
+                    };
+                }
+            }
+        }
+    }
+
+    /// Start `effect` of `start`, which a transition just recorded. A
+    /// failure to place the demo fails the start; others are logged.
+    async fn apply(&self, daemon: &dyn Daemon, start: &Start, effect: Effect) {
+        let _operation = self.gates.operation().await;
+        let applied = match effect {
+            Effect::Stop(execution) => {
+                let reason = format!("replaced by another start of demo {}", start.name);
+                self.stop_executions(daemon, vec![execution], reason).await
+            }
+            Effect::Place => {
+                if let Err(error) = daemon.hosts().place_demo(placement(start)) {
+                    let error = format!("demo {} did not start: {error:#}", start.name);
+                    self.fail(&start.launch, Step::Placing, error).await
+                } else {
+                    Ok(())
+                }
+            }
+            Effect::Announce => self.announce(daemon, start).await,
+        };
+        if let Err(error) = applied {
+            log!("demo {}: {error:#}", start.name);
+        }
+    }
+
+    /// Tell the space above the start's caller that its demo runs and how
+    /// to open it.
+    async fn announce(&self, daemon: &dyn Daemon, start: &Start) -> Result<()> {
+        let Some(tells) = &start.placed.tells else {
+            return Ok(());
+        };
+        let Some(space) = daemon.spaces().find_space(&start.workspace).await? else {
+            return Ok(());
+        };
+        let name = &start.name;
+        let message = format!(
+            "Demo {name} is running; open it with shoal demo {name} --workspace {}",
+            space.number
+        );
+        daemon
+            .alerts()
+            .send_up(&Caller::of_space(tells.clone()), message)
+            .await
+    }
+
+    /// Fail the start of `launch`, while it is in `from`, with `error`.
+    async fn fail(&self, launch: &str, from: Step, error: String) -> Result<()> {
+        let launch = launch.to_owned();
+        (self.store)
+            .write(move |tx| {
+                records::transition(tx, &launch, from, &State::Failed(error), UnixTime::now())
+            })
+            .await?;
+        Ok(())
+    }
+
+    async fn find(&self, launch: &str) -> Result<Option<Start>> {
+        let launch = launch.to_owned();
+        self.store.read(move |db| records::find(db, &launch)).await
+    }
+
+    /// The running demo of `launch` in `workspace`.
+    async fn running(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &SpaceId,
+        launch: &str,
+    ) -> Result<Option<Running>> {
+        let demos = self
+            .list(daemon, Some(&SpaceSelector::id(workspace)))
+            .await?;
+        Ok(demos.into_iter().find(|demo| demo.launch.id == launch))
+    }
+}
+
+/// What the start of `chosen`, which `asked` asks for, places, its preset
+/// giving its command `environment`. A start from no terminal opens where a
+/// queued agent from no terminal does, and only a caller whose space above
+/// hears of what it starts names that space.
+fn placed(
+    caller: Option<&Caller>,
+    chosen: Chosen,
+    asked: &Asked,
+    environment: std::collections::BTreeMap<String, String>,
+) -> Placed {
+    Placed {
+        demo: Unplaced {
+            id: asked.launch.clone(),
+            name: chosen.name,
+            preset: chosen.demo.preset,
+            open: chosen.demo.open.clone(),
+            scheme: chosen.demo.scheme,
+            viewer_command: chosen.demo.viewer_command(),
+            environment,
+        },
+        command: chosen.command,
+        env: (asked.env.clone())
+            .unwrap_or_else(|| crate::terminal::detached_start_environment(None)),
+        tells: caller
+            .filter(|_| caller.tells_above_what_it_starts())
+            .map(|caller| caller.space_id.clone()),
+    }
+}
+
+/// The placement of `start`'s demo.
+fn placement(start: &Start) -> Placement {
+    Placement {
+        workspace: start.workspace.clone(),
+        demo: start.placed.demo.clone(),
+        command: start.placed.command.clone(),
+        env: start.placed.env.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

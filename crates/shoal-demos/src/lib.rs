@@ -1,33 +1,40 @@
 //! Demos and the viewers of simulator demos, as `docs/design/demos.md`
 //! describes them.
-use shoal_core::{env, paths, process, refusal};
-use shoal_daemon_base::log;
+use shoal_core::{config, env, paths, process, refusal, terminal};
+use shoal_daemon_base::{gates::Gates, log};
 use shoal_protocol::{model, time};
 use shoal_store::Store;
+use std::sync::Arc;
 
 pub mod daemon;
 pub mod records;
 mod running;
 #[cfg(test)]
 mod stand_in;
+mod starts;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod viewers;
 
+pub use starts::Client;
 pub use viewers::connect;
 
 pub struct Demos {
     store: Store,
     paths: paths::Paths,
+    /// The operations a start's steps that change something hold, which
+    /// its waits release.
+    gates: Arc<Gates>,
     /// The locks of demos' viewers.
     viewers: viewers::Viewers,
 }
 
 impl Demos {
-    pub fn new(store: Store, paths: paths::Paths) -> Self {
+    pub fn new(store: Store, paths: paths::Paths, gates: Arc<Gates>) -> Self {
         Self {
             store,
             paths,
+            gates,
             viewers: viewers::Viewers::default(),
         }
     }

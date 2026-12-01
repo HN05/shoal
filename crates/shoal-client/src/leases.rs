@@ -85,6 +85,11 @@ impl Leased for Simulator {
     const BUSY: Option<RefusalCode> = Some(RefusalCode::SimulatorBusy);
 }
 
+/// A demo start is busy only for its simulator.
+impl Leased for Box<shoal_protocol::demos::Running> {
+    const BUSY: Option<RefusalCode> = Some(RefusalCode::SimulatorBusy);
+}
+
 impl Leased for ResourceLease {
     const BUSY: Option<RefusalCode> = Some(RefusalCode::ResourceBusy);
 }

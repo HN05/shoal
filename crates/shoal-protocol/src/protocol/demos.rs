@@ -10,18 +10,27 @@ use super::{Forwarding, Lifetime, Target};
 pub enum DemoMethod {
     /// Running demos, of one workspace or, unscoped, of every workspace.
     ListDemos { workspace: Option<SpaceSelector> },
-    /// How far the start of one demo launch in a workspace got.
-    DemoProgress {
-        workspace: SpaceSelector,
-        launch: String,
-    },
     /// Ask a workspace's demos to stop: the one named, or every one.
     StopDemos {
         workspace: SpaceSelector,
         name: Option<String>,
     },
+    /// Start a demo in a workspace, in place of the running demo of its
+    /// name. Answered once the demo runs, with [`super::Body::Demo`], or
+    /// once it failed to start.
+    StartDemo {
+        workspace: SpaceSelector,
+        start: crate::demos::Start,
+    },
+    /// Record that the worker placing the demo start `launch` failed with
+    /// `error`, which that start answers.
+    FailDemoStart {
+        workspace: SpaceSelector,
+        launch: String,
+        error: String,
+    },
     /// Open a stream to a workspace's running demo `name`, on whichever
-    /// machine it runs. Answered with [`super::Body::DemoStream`], after
+    /// machine it runs. Answered with [`super::Body::Demo`], after
     /// which the connection carries the demo's bytes both ways until either
     /// side closes it: one TCP connection's for a `server` or `web` demo,
     /// and [`crate::attaching`] frames for a terminal demo.
@@ -37,7 +46,8 @@ impl DemoMethod {
     pub fn lifetime(&self) -> Lifetime {
         match self {
             Self::OpenDemoStream { .. } => Lifetime::Open,
-            Self::ListDemos { .. } | Self::DemoProgress { .. } | Self::StopDemos { .. } => {
+            Self::StartDemo { .. } => Lifetime::Resumed,
+            Self::ListDemos { .. } | Self::StopDemos { .. } | Self::FailDemoStart { .. } => {
                 Lifetime::Reply
             }
         }
@@ -48,17 +58,21 @@ impl DemoMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
             Self::ListDemos { .. } => true,
-            Self::DemoProgress { .. } | Self::StopDemos { .. } | Self::OpenDemoStream { .. } => {
-                false
-            }
+            Self::StartDemo { .. }
+            | Self::FailDemoStart { .. }
+            | Self::StopDemos { .. }
+            | Self::OpenDemoStream { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListDemos { .. } | Self::DemoProgress { .. } | Self::OpenDemoStream { .. } => {
-                true
-            }
+            // A start sent again finds the start of its launch, and a
+            // failure fails only a start still placing.
+            Self::ListDemos { .. }
+            | Self::StartDemo { .. }
+            | Self::FailDemoStart { .. }
+            | Self::OpenDemoStream { .. } => true,
             Self::StopDemos { .. } => false,
         }
     }
@@ -66,13 +80,13 @@ impl DemoMethod {
 
 impl DemoMethod {
     /// A demo runs on its workspace's machine, whose stream carries its
-    /// bytes both ways; a start's progress is that of a start the caller
-    /// made.
+    /// bytes both ways; a start places the demo from the caller's terminal,
+    /// and its worker reports to the machine that started it.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::ListDemos { .. } | Self::StopDemos { .. } => Forwarding::Online,
             Self::OpenDemoStream { .. } => Forwarding::Duplex,
-            Self::DemoProgress { .. } => Forwarding::Never,
+            Self::StartDemo { .. } | Self::FailDemoStart { .. } => Forwarding::Never,
         }
     }
 
@@ -81,7 +95,8 @@ impl DemoMethod {
             Self::ListDemos {
                 workspace: Some(workspace),
             }
-            | Self::DemoProgress { workspace, .. }
+            | Self::StartDemo { workspace, .. }
+            | Self::FailDemoStart { workspace, .. }
             | Self::StopDemos { workspace, .. }
             | Self::OpenDemoStream { workspace, .. } => Some(Target::Space(workspace)),
             Self::ListDemos { workspace: None } => None,

@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "Preset": {
+      "enum": [
+        "server",
+        "web",
+        "simulator"
+      ],
+      "type": "string"
+    },
+    "Scheme": {
+      "enum": [
+        "http",
+        "https"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "command": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "env": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "environment": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "open": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "preset": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Preset"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "scheme": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scheme"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tells": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "viewer_command": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "command"
+  ],
+  "title": "StoredStart",
+  "type": "object"
+}

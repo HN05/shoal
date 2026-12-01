@@ -142,6 +142,7 @@ dependencies = [
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",
+    "shoal-states",
     "shoal-store",
 ]
 

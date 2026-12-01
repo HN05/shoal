@@ -201,3 +201,29 @@ async fn setup_releases_git_gate_after_registration_and_on_preparation_failure()
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_forgotten_execution_tells_the_demos_it_ends() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("demo").await;
+    let id = workspace.id.clone();
+    (fixture.agents.store)
+        .write(move |db| {
+            let state = crate::state::ExecutionState::Unknown;
+            shoal_store::test_support::seeds::bare_execution(db, "unrun", &id, state)
+        })
+        .await
+        .unwrap();
+    let execution = ExecutionId::from("unrun");
+    (fixture.agents)
+        .forget_execution(&*fixture.daemon, &execution)
+        .await
+        .unwrap();
+    let ended = fixture
+        .recorded
+        .demo_executions_ended
+        .lock()
+        .unwrap()
+        .clone();
+    assert_eq!(ended, [execution]);
+}

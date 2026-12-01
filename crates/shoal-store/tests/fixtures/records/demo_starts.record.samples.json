@@ -1,0 +1,50 @@
+[
+  {
+    "command": [
+      "npm",
+      "run",
+      "dev"
+    ],
+    "env": {
+      "SHOAL_ORIGIN": "null",
+      "SHOAL_OUTPUT": "text"
+    },
+    "environment": {
+      "PORT": "49200"
+    },
+    "open": [
+      "sh",
+      "-c",
+      "open $PORT"
+    ],
+    "preset": "web",
+    "scheme": "https",
+    "tells": "agent-space"
+  },
+  {
+    "command": [
+      "./run"
+    ],
+    "environment": {
+      "SHOAL_SIM_UDID": "UDID-1"
+    },
+    "preset": "simulator",
+    "viewer_command": [
+      "serve-sim",
+      "{udid}"
+    ]
+  },
+  {
+    "command": [
+      "./serve"
+    ],
+    "preset": "server",
+    "scheme": "http"
+  },
+  {
+    "command": [
+      "cargo",
+      "run"
+    ]
+  }
+]

@@ -86,8 +86,14 @@ impl Base {
     }
 
     pub fn restart(&mut self) {
-        self.daemon
-            .restart(self.root.path(), &mut support::cli(self.root.path()));
+        self.restart_with_env(&[]);
+    }
+
+    /// [`Self::restart`], with the daemon running with `env` added.
+    pub fn restart_with_env(&mut self, env: &[(&str, &str)]) {
+        let mut command = support::cli(self.root.path());
+        command.envs(env.iter().copied());
+        self.daemon.restart(self.root.path(), &mut command);
     }
 
     pub fn command(&self) -> Command {

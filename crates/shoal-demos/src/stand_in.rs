@@ -5,23 +5,30 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, Result};
+use shoal_daemon_base::Absent;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::demos::{Launch, Running};
+use shoal_protocol::demos::{Demo, Launch, Running};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_store::Store;
 use shoal_store::test_support::seeds;
+use tokio::sync::Notify;
 
 use crate::{
     Demos,
-    daemon::{Daemon, Executions, Ports, Spaces, Stops},
+    daemon::{
+        Alerts, Daemon, Executions, Hosts, Placement, Ports, Settings, Simulators, Spaces, Stops,
+    },
     model::{Space, Workspace},
     paths::{Paths, StateFiles as _},
     records,
 };
 
+mod alerts;
 mod executions;
+mod hosts;
 mod ports;
+mod settings;
 mod spaces;
 mod stops;
 
@@ -48,10 +55,17 @@ impl Fixture {
             completing: Mutex::default(),
             asked_to_stop: Mutex::default(),
             ports: Mutex::default(),
+            configured: Mutex::default(),
+            placements: Mutex::default(),
+            acted: Notify::new(),
+            screen: Mutex::default(),
+            placing_fails: Mutex::default(),
+            failed_placings: Mutex::default(),
+            sent_up: Mutex::default(),
         }));
         Self {
             root,
-            demos: Arc::new(Demos::new(store, paths.clone())),
+            demos: Arc::new(Demos::new(store, paths.clone(), Arc::default())),
             daemon: Arc::new(Supplied::recorded(&recorded)),
             paths,
             recorded,
@@ -111,6 +125,64 @@ impl Fixture {
     pub(crate) fn asked_to_stop(&self) -> Vec<ExecutionId> {
         self.recorded.0.asked_to_stop.lock().unwrap().clone()
     }
+
+    /// Configure the demo `name` as `demo`.
+    pub(crate) fn configure(&self, name: &str, demo: Demo) {
+        (self.recorded.0.configured.lock().unwrap()).insert(name.to_owned(), demo);
+    }
+
+    /// Configure no demo `name`.
+    pub(crate) fn unconfigure(&self, name: &str) {
+        self.recorded.0.configured.lock().unwrap().remove(name);
+    }
+
+    /// Make starting the worker that places a demo fail.
+    pub(crate) fn fail_placing(&self) {
+        *self.recorded.0.placing_fails.lock().unwrap() = true;
+    }
+
+    /// How many times starting that worker failed.
+    pub(crate) fn failed_placings(&self) -> usize {
+        *self.recorded.0.failed_placings.lock().unwrap()
+    }
+
+    /// Wait until the daemon has asked to place `count` demos, and return
+    /// them.
+    pub(crate) async fn placements(&self, count: usize) -> Vec<Placement> {
+        let placements = || self.recorded.0.placements.lock().unwrap().clone();
+        self.until(|| placements().len() >= count).await;
+        placements()
+    }
+
+    /// Wait until the daemon has asked `execution` to stop.
+    pub(crate) async fn stopping(&self, execution: &ExecutionId) {
+        self.until(|| self.asked_to_stop().contains(execution))
+            .await;
+    }
+
+    /// Wait until `done` holds, checking whenever the daemon asks to place
+    /// a demo or stop one, or sends a message up.
+    async fn until(&self, done: impl Fn() -> bool) {
+        loop {
+            let acted = self.recorded.0.acted.notified();
+            if done() {
+                return;
+            }
+            acted.await;
+        }
+    }
+
+    /// Make every demo's place show `screen`.
+    pub(crate) fn show(&self, screen: &str) {
+        *self.recorded.0.screen.lock().unwrap() = screen.to_owned();
+    }
+
+    /// Wait until `count` messages were sent up, and return them.
+    pub(crate) async fn told(&self, count: usize) -> Vec<String> {
+        let sent = || self.recorded.0.sent_up.lock().unwrap().clone();
+        self.until(|| sent().len() >= count).await;
+        sent()
+    }
 }
 
 /// What the fixture records of the rest of the daemon, which its own
@@ -128,6 +200,21 @@ struct State {
     asked_to_stop: Mutex<Vec<ExecutionId>>,
     /// The ports reserved, by name.
     ports: Mutex<BTreeMap<String, u16>>,
+    /// The demos configured, by name.
+    configured: Mutex<BTreeMap<String, Demo>>,
+    /// The demos asked to be placed.
+    placements: Mutex<Vec<Placement>>,
+    /// Notified once a demo is asked to be placed or to stop, or a message is
+    /// sent up.
+    acted: Notify,
+    /// What every demo's place shows.
+    screen: Mutex<String>,
+    /// Whether starting the worker that places a demo fails.
+    placing_fails: Mutex<bool>,
+    /// How many times starting that worker failed.
+    failed_placings: Mutex<usize>,
+    /// The messages sent up.
+    sent_up: Mutex<Vec<String>>,
 }
 
 impl Recorded {
@@ -151,6 +238,10 @@ pub(crate) struct Supplied {
     executions: Box<dyn Executions>,
     stops: Box<dyn Stops>,
     ports: Box<dyn Ports>,
+    settings: Box<dyn Settings>,
+    simulators: Box<dyn Simulators>,
+    alerts: Box<dyn Alerts>,
+    hosts: Box<dyn Hosts>,
 }
 
 impl Supplied {
@@ -161,6 +252,10 @@ impl Supplied {
             executions: Box::new(recorded.clone()),
             stops: Box::new(recorded.clone()),
             ports: Box::new(recorded.clone()),
+            settings: Box::new(recorded.clone()),
+            simulators: Box::new(Absent),
+            alerts: Box::new(recorded.clone()),
+            hosts: Box::new(recorded.clone()),
         }
     }
 }
@@ -180,5 +275,21 @@ impl Daemon for Supplied {
 
     fn ports(&self) -> &dyn Ports {
         &*self.ports
+    }
+
+    fn settings(&self) -> &dyn Settings {
+        &*self.settings
+    }
+
+    fn simulators(&self) -> &dyn Simulators {
+        &*self.simulators
+    }
+
+    fn alerts(&self) -> &dyn Alerts {
+        &*self.alerts
+    }
+
+    fn hosts(&self) -> &dyn Hosts {
+        &*self.hosts
     }
 }

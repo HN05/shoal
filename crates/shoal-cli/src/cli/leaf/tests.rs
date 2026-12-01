@@ -265,6 +265,7 @@ fn text() -> BTreeSet<String> {
         internal::MenuRowsArgs,
         internal::MergeWorkerArgs,
         internal::OperationArgs,
+        internal::PlaceDemoArgs,
         internal::PlaceSessionsArgs,
         internal::PlaceWatchArgs,
         internal::PlanArgs,

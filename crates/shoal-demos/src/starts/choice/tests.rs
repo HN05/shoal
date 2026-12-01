@@ -1,4 +1,5 @@
 use super::*;
+use shoal_protocol::demos::Preset;
 
 fn demo(cmd: &[&str]) -> Demo {
     Demo {
@@ -11,8 +12,8 @@ fn demo(cmd: &[&str]) -> Demo {
     }
 }
 
-fn words(args: &[&str]) -> Vec<OsString> {
-    args.iter().map(OsString::from).collect()
+fn words(args: &[&str]) -> Vec<String> {
+    args.iter().map(|arg| (*arg).to_owned()).collect()
 }
 
 #[test]
@@ -70,21 +71,40 @@ fn start_options_replace_the_configured_parts() {
 
 #[test]
 fn start_options_are_checked_before_anything_is_chosen() {
-    let overrides = |open: Option<&str>, ports: &[&str]| Overrides {
-        preset: None,
-        scheme: None,
-        open: open.map(str::to_owned),
-        ports: ports.iter().map(|port| (*port).to_owned()).collect(),
+    let start = Start {
+        name: None,
+        command: Vec::new(),
+        overrides: Overrides {
+            open: Some(" ".into()),
+            ..Overrides::default()
+        },
+        queue: false,
+        launch: "launch".into(),
+        env: None,
     };
-    assert!(overrides(Some("echo"), &["web"]).validate().is_ok());
-    assert!(overrides(None, &["Web"]).validate().is_err());
-    assert!(overrides(Some(" "), &[]).validate().is_err());
-    let https = |preset| Overrides {
-        preset: Some(preset),
-        scheme: Some(shoal_protocol::demos::Scheme::Https),
-        open: None,
-        ports: Vec::new(),
+    let error = chosen(&BTreeMap::new(), &start).unwrap_err().to_string();
+    assert!(error.contains("--open"), "{error}");
+}
+
+#[test]
+fn web_demos_reserve_a_port_named_after_them_unless_ports_are_configured() {
+    let chosen = |preset, ports: Option<Vec<String>>| Chosen {
+        name: "site".into(),
+        demo: Demo {
+            cmd: vec!["serve".into()],
+            preset,
+            open: None,
+            scheme: None,
+            viewer: None,
+            ports,
+        },
+        command: Vec::new(),
     };
-    assert!(https(Preset::Web).validate().is_ok());
-    assert!(https(Preset::Server).validate().is_err());
+    assert_eq!(chosen(Some(Preset::Web), None).port_names(), ["site"]);
+    assert_eq!(
+        chosen(Some(Preset::Web), Some(vec!["web".into()])).port_names(),
+        ["web"]
+    );
+    assert_eq!(chosen(Some(Preset::Server), None).port_names(), ["site"]);
+    assert!(chosen(None, None).port_names().is_empty());
 }

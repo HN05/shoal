@@ -44,6 +44,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::Place(_)
         | InternalCommand::Session(_)
         | InternalCommand::Demo(_)
+        | InternalCommand::PlaceDemo(_)
         | InternalCommand::Launch(_)
         | InternalCommand::TakeOver(_)
         | InternalCommand::CopyIgnored(_) => None,

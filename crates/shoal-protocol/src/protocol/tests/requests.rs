@@ -188,8 +188,9 @@ const REQUESTS: &[&str] = &[
     r#"{"admit_command":{"space":"fix","command":{"named":"test"},"now":true,"admit_as":"after_stop"}}"#,
     // Demos.
     r#"{"list_demos":{"workspace":null}}"#,
-    r#"{"demo_progress":{"workspace":"fix","launch":"l1"}}"#,
     r#"{"stop_demos":{"workspace":"fix","name":"web"}}"#,
+    r#"{"start_demo":{"workspace":"fix","start":{"name":"site","command":["npm","run","dev"],"overrides":{"preset":"web","scheme":"https","open":"open $PORT","ports":["api"]},"queue":true,"launch":"l1","env":{"SHOAL_ORIGIN":"null"}}}}"#,
+    r#"{"fail_demo_start":{"workspace":"fix","launch":"l1","error":"no terminal host can start demos"}}"#,
     r#"{"open_demo_stream":{"workspace":"fix","name":"tui","terminal":{"size":{"rows":24,"columns":80},"term":"xterm-256color"}}}"#,
     // Triggers.
     r#"{"list_triggers":{"context":{"checkout":"r1"}}}"#,

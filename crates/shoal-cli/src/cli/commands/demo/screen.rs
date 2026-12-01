@@ -9,6 +9,7 @@ use crate::cli::{
     leaf::LeafCommand,
 };
 use crate::client::output::demo::{Screen, Sent};
+use shoal_protocol::demos::last_lines;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for DemoScreenArgs {
@@ -49,13 +50,3 @@ pub(super) async fn send(
     ctx.emit(&format!("Sent to demo {name}"), Sent { sent: true })?;
     Ok(0)
 }
-
-pub(super) fn last_lines(screen: &str, count: usize) -> Option<String> {
-    let lines: Vec<&str> = screen.trim_end().lines().collect();
-    let start = lines.len().saturating_sub(count);
-    let text = lines[start..].join("\n");
-    (!text.is_empty()).then_some(text)
-}
-
-#[cfg(test)]
-mod tests;

@@ -3,7 +3,10 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
-use shoal_demos::daemon::{Daemon, Executions, Joining, Ports, Proof, Reserved, Spaces, Stops};
+use shoal_demos::daemon::{
+    Alerts, Daemon, Executions, Hosts, Joining, Ports, Proof, Reserved, Settings, Simulators,
+    Spaces, Stops,
+};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_leases::{allocation::Allocation, ports::Acquisition};
@@ -35,6 +38,22 @@ impl Daemon for Manager {
     fn ports(&self) -> &dyn Ports {
         self
     }
+
+    fn settings(&self) -> &dyn Settings {
+        self
+    }
+
+    fn simulators(&self) -> &dyn Simulators {
+        self
+    }
+
+    fn alerts(&self) -> &dyn Alerts {
+        self
+    }
+
+    fn hosts(&self) -> &dyn Hosts {
+        self
+    }
 }
 
 impl Spaces for Manager {
@@ -48,10 +67,6 @@ impl Spaces for Manager {
 }
 
 impl Executions for Manager {
-    fn launch_ended_unrun(&self, launch: &str) -> bool {
-        self.agents.executions().launch_ended_unrun(launch)
-    }
-
     fn completing(&self, execution: &ExecutionId) -> bool {
         self.agents.executions().completing(execution).is_some()
     }

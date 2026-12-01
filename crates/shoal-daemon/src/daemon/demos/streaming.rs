@@ -130,7 +130,7 @@ impl Manager {
         startup: OperationGuard,
     ) -> Result<()> {
         let OpenDemo { demo, shown } = open;
-        let answer = (id, Body::DemoStream(Box::new(demo)));
+        let answer = (id, Body::Demo(Box::new(demo)));
         let revoked = self.scope_revoked(scope.as_ref());
         match shown {
             Shown::Port(connection) => {

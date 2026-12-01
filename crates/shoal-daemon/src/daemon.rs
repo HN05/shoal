@@ -279,6 +279,14 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "agent queue", |manager| {
         queued_starts::run(manager.agents.clone(), manager)
     });
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "demo starts",
+        |manager| async move {
+            manager.demos.run_starts(&*manager).await;
+        },
+    );
     spawn_supervised(&mut background, &manager, "triggers", |manager| {
         shoal_runner::triggers::run(manager.runner.clone(), manager)
     });

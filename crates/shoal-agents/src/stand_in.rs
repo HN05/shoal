@@ -42,7 +42,7 @@ use std::{
 use anyhow::{Context, Result};
 use shoal_core::config::{Effective, repo::ConfigLayers};
 use shoal_daemon_base::{Absent, alerts::AlertKind};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     model::{Repository, Space},
     scope_tokens::ScopeToken,
@@ -99,6 +99,8 @@ pub(crate) struct State {
     /// The spaces each shutdown's announcement to the hub left out, and
     /// those it named as having something to do.
     pub(crate) shutdowns: Mutex<Vec<(HashSet<SpaceId>, HashSet<SpaceId>)>>,
+    /// The executions the demos heard end.
+    pub(crate) demo_executions_ended: Mutex<Vec<ExecutionId>>,
     /// What each stop of every CI job, to rerun, was for.
     pub(crate) job_stops: Mutex<Vec<String>>,
     /// Where the next hand-over says the spaces went.

@@ -208,6 +208,12 @@ pub fn execution(
     Ok(())
 }
 
+/// Delete the execution `id`'s records, as its finish does.
+pub fn ended_execution(db: &Connection, id: &ExecutionId) -> Result<()> {
+    db.execute("DELETE FROM executions WHERE id=?1", [id])?;
+    Ok(())
+}
+
 /// Record the execution `id` of the space `space` in `state`, which
 /// registered nothing of its processes or agent.
 pub fn bare_execution(

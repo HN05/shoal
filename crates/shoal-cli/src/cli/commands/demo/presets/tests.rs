@@ -1,5 +1,6 @@
 use super::*;
-use shoal_protocol::demos::Scheme;
+use shoal_protocol::demos::{PORT, Scheme};
+use std::collections::BTreeMap;
 
 fn launch(preset: Preset, variable: &str, value: &str) -> Launch {
     Launch {
@@ -95,27 +96,4 @@ fn simulator_demos_without_a_viewer_name_their_device_over_ssh() {
         matches!(over_ssh.as_slice(), [line] if line.contains("UDID-1")),
         "{over_ssh:?}"
     );
-}
-
-#[test]
-fn web_demos_reserve_a_port_named_after_them_unless_ports_are_configured() {
-    let chosen = |preset, ports: Option<Vec<String>>| Chosen {
-        name: "site".into(),
-        demo: shoal_protocol::demos::Demo {
-            cmd: vec!["serve".into()],
-            preset,
-            open: None,
-            scheme: None,
-            viewer: None,
-            ports,
-        },
-        command: Vec::new(),
-    };
-    assert_eq!(port_names(&chosen(Some(Preset::Web), None)), ["site"]);
-    assert_eq!(
-        port_names(&chosen(Some(Preset::Web), Some(vec!["web".into()]))),
-        ["web"]
-    );
-    assert_eq!(port_names(&chosen(Some(Preset::Server), None)), ["site"]);
-    assert!(port_names(&chosen(None, None)).is_empty());
 }

@@ -513,11 +513,9 @@ pub trait Demos: Send + Sync {
         exit_code: Option<i32>,
     ) -> BoxFuture<'a, Option<i32>>;
 
-    /// The launch of the demo `execution` never ran, which a start waits on.
-    fn unrun_demo_launch<'a>(
-        &'a self,
-        execution: &'a ExecutionId,
-    ) -> BoxFuture<'a, Result<Option<String>>>;
+    /// Note that `execution` ends, before its record goes, so a start
+    /// waiting on the demo it never ran learns so.
+    fn demo_execution_ending<'a>(&'a self, execution: &'a ExecutionId) -> BoxFuture<'a, ()>;
 
     /// Restart the command of the demo `execution` runs; whether it did.
     fn restart_demo_command<'a>(

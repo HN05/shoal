@@ -1,10 +1,10 @@
-//! The demos running now: listing them, how far a start got, stopping them
-//! and running a demo's command again.
+//! The demos running now: listing them, stopping them and running a demo's
+//! command again.
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_protocol::demos::{Progress, Running, validate_name};
+use shoal_protocol::demos::{Running, validate_name};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -54,37 +54,6 @@ impl Demos {
         Ok(demos)
     }
 
-    /// How far the start of `launch` in `selector`'s workspace got.
-    pub async fn progress(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-        launch: &str,
-    ) -> Result<Progress> {
-        let recorded = self
-            .list(daemon, Some(selector))
-            .await?
-            .into_iter()
-            .find(|demo| demo.launch.id == launch);
-        Ok(match recorded {
-            Some(demo) if demo.has_run => Progress::Running {
-                demo: Box::new(demo),
-            },
-            Some(_) => Progress::Starting,
-            None if daemon.executions().launch_ended_unrun(launch) => Progress::Ended,
-            None => Progress::Starting,
-        })
-    }
-
-    /// The launch of the demo `execution` runs, while its command has not
-    /// started; read before the execution finishes, which deletes it.
-    pub async fn unrun_launch(&self, execution: &ExecutionId) -> Result<Option<String>> {
-        let execution = execution.to_owned();
-        (self.store)
-            .read(move |db| records::unrun_launch(db, &execution))
-            .await
-    }
-
     /// Ask the space's demo `name`, or every demo there, to stop. Their
     /// records go once their wrappers finish; a demo whose wrapper has not
     /// reconnected since a daemon restart has its verified processes stopped
@@ -120,7 +89,7 @@ impl Demos {
 
     /// Ask the demos `executions` run to stop for `reason`, stopping the
     /// verified processes of those whose wrappers are away.
-    async fn stop_executions(
+    pub(crate) async fn stop_executions(
         &self,
         daemon: &dyn Daemon,
         executions: Vec<ExecutionId>,

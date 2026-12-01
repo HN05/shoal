@@ -10,31 +10,29 @@ use crate::{
     env,
     model::Workspace,
     sessions::Origin,
-    terminal::{
-        Demo, DemoWorker, Demos, Elsewhere, Host, Nested, current_origin, named, names_places,
-        place_env,
-    },
+    terminal::{Demo, DemoWorker, Demos, Elsewhere, Host, Nested, named, names_places, place_env},
 };
 use shoal_protocol::demos::Launch;
 
-/// Start a demo of `workspace` in the first host that runs queued starts and
-/// keeps demos, failing with the last host's reason when none does. `worker`
-/// gives the demo worker's argv for the place it runs in, which this returns.
+/// Start a demo of `workspace` in the first host that runs queued starts
+/// from `origin` and keeps demos, failing with the last host's reason when
+/// none does. `worker` gives the demo worker's argv for the place it runs
+/// in, which this returns.
 pub async fn start_demo(
     caller: Caller<'_>,
     settings: &Effective,
     workspace: &Workspace,
+    origin: Option<&Origin>,
     name: &str,
     launch: &str,
     worker: &DemoWorker<'_>,
 ) -> Result<Origin> {
-    let origin = current_origin();
     let repo = groups::Repo::Id(workspace.repository().as_str());
     let env = place_env(caller.paths)?;
     groups::first_queued(
         caller.paths,
         settings,
-        origin.as_ref(),
+        origin,
         &repo,
         &workspace.path,
         async |host, group| {
@@ -117,17 +115,6 @@ pub async fn open_demo(launch: &Launch) -> Result<()> {
         .places()
         .with_context(|| format!("{} cannot show demos", place.host))?
         .show(place, "the demo")
-        .await
-}
-
-/// What the demo `launch` describes shows, read where it runs: its place,
-/// or the session nested there, whether or not the place still shows it.
-pub async fn demo_screen(launch: &Launch) -> Result<String> {
-    let place = launch.origin.clone().into_typed();
-    named(place.host)
-        .demos()
-        .with_context(|| format!("{} cannot read demos", place.host))?
-        .demo_screen(&place)
         .await
 }
 

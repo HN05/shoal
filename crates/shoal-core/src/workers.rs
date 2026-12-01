@@ -24,6 +24,7 @@ pub const UNMERGE: &str = "unmerge";
 pub const DETACHED: &str = "detached";
 pub const SESSION: &str = "session";
 pub const DEMO: &str = "demo";
+pub const PLACE_DEMO: &str = "place-demo";
 pub const SECRET_TOOL: &str = "secret-tool";
 pub const PUSH_GATE: &str = "push-gate";
 pub const GIT_CREDENTIAL: &str = "git-credential";
@@ -108,6 +109,14 @@ pub enum Worker<'a> {
     Demo {
         workspace: &'a SpaceId,
         launch: &'a str,
+        command: &'a [OsString],
+    },
+    /// Place the demo `demo`, the JSON of its
+    /// [`Unplaced`](shoal_protocol::demos::Unplaced), of `workspace` through
+    /// a terminal host, running `command`, for the daemon's start of it.
+    PlaceDemo {
+        workspace: &'a SpaceId,
+        demo: &'a str,
         command: &'a [OsString],
     },
     /// Run the operation whose order the daemon writes to standard input.
@@ -417,6 +426,20 @@ pub(crate) fn internal_command_for(
                 workspace.as_str().into(),
                 "--launch".into(),
                 launch.into(),
+                "--".into(),
+            ]);
+            args.extend_from_slice(command);
+        }
+        Worker::PlaceDemo {
+            workspace,
+            demo,
+            command,
+        } => {
+            args.extend([
+                PLACE_DEMO.into(),
+                workspace.as_str().into(),
+                "--demo".into(),
+                demo.into(),
                 "--".into(),
             ]);
             args.extend_from_slice(command);

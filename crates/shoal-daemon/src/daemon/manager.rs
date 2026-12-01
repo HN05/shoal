@@ -122,7 +122,7 @@ impl Manager {
             paths.clone(),
         ));
         let apps = shoal_apps::Apps::new(store.clone(), config_state.clone());
-        let demos = shoal_demos::Demos::new(store.clone(), paths.clone());
+        let demos = shoal_demos::Demos::new(store.clone(), paths.clone(), gates.clone());
         let coordination = shoal_coordination::Coordination::new(
             store.clone(),
             gates.clone(),

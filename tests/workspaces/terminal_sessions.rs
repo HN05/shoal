@@ -250,11 +250,11 @@ fn failed_zmx_handoffs_exclude_cross_state_reassignment() -> anyhow::Result<()> 
             "#!/bin/sh\ntouch \"$HOME/new-agent-started\"\n",
         );
         fs::write(home.join("handoff-pause-cleanup"), "")?;
+        fs::write(home.join("handoff-fail"), stage)?;
+        fs::write(home.join("handoff-after"), "same")?;
         let mut handoff = PausedTerminalCall {
             child: original
                 .command()
-                .env("HANDOFF_FAIL", stage)
-                .env("HANDOFF_AFTER", "same")
                 .args([
                     "demo",
                     "start",

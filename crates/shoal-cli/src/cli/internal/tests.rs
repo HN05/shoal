@@ -172,6 +172,30 @@ fn demo_round_trips_its_launch_and_literal_command() {
 }
 
 #[test]
+fn placing_a_demo_round_trips_its_demo_and_literal_command() {
+    let demo = r#"{"id":"launch","name":"web"}"#;
+    let command = vec!["sh".into(), "-c".into(), "echo $PORT; --json".into()];
+    let InternalCommand::PlaceDemo(PlaceDemoArgs {
+        workspace,
+        demo: parsed_demo,
+        command: parsed_command,
+    }) = parse(
+        Worker::PlaceDemo {
+            workspace: &SpaceId::from("workspace-id"),
+            demo,
+            command: &command,
+        },
+        false,
+    )
+    else {
+        panic!("expected the demo placing worker");
+    };
+    assert_eq!(workspace, "workspace-id");
+    assert_eq!(parsed_demo, demo);
+    assert_eq!(parsed_command, command);
+}
+
+#[test]
 fn menu_workers_round_trip_their_view() {
     let InternalCommand::MenuRows(MenuRowsArgs { view }) =
         parse(Worker::MenuRows { view: "inbox" }, false)

@@ -39,10 +39,10 @@ fn failed_demo_handoffs_only_close_the_original_known_session(after: &str) -> an
             home.join("bin/zmx"),
             include_str!("../fixtures/zmx_handoff.py"),
         );
+        fs::write(home.join("handoff-fail"), stage)?;
+        fs::write(home.join("handoff-after"), after)?;
         let output = fixture
             .command()
-            .env("HANDOFF_FAIL", stage)
-            .env("HANDOFF_AFTER", after)
             .args([
                 "demo",
                 "start",
@@ -421,13 +421,15 @@ fn demos_refuse_cleared_scopes_and_commands_that_cannot_run() {
 
 #[test]
 fn a_demo_start_without_a_terminal_host_fails_and_records_no_demo() {
-    let fixture = Fixture::new();
+    let mut fixture = Fixture::new();
     fixture.add("tried");
-    // zmx, the default host, is missing from PATH.
+    // zmx, the default host, is missing from the PATH of the daemon, whose
+    // worker places the demo.
     let bin = fixture.root.path().join("bin");
+    let path = fixture.restricted_path(&bin);
+    fixture.restart_with_env(&[("PATH", &path)]);
     let output = fixture
         .command()
-        .env("PATH", fixture.restricted_path(&bin))
         .args(["demo", "start", "--workspace", &fixture.id("tried")])
         .args(["--", "sh", "-c", "exec sleep 600"])
         .output()
