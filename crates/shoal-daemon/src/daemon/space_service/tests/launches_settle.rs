@@ -14,6 +14,7 @@ use shoal_protocol::launches::{
     ItemChoice, Launch, SpaceChoice, StartTarget,
     settling::{Answer, Answers, Dialogue, OpenChoice, PickedSource, Settled, Settling, Starts},
 };
+use shoal_protocol::protocol::ConfigTarget;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// The dialogue of a caller on a terminal, which starts `starts`.
@@ -483,6 +484,8 @@ async fn a_chat_in_a_workspace_takes_its_repositorys_default_agent() {
         (settled.mode, settled.agent),
         (ModeName::CHAT, Some("claude".into()))
     );
+    let target = &settled.target;
+    assert!(matches!(target, ConfigTarget::Repository(_)), "{target:?}");
 }
 
 /// A round before the caller's own pickers refuses a mode the machine the
@@ -505,4 +508,35 @@ async fn a_check_of_the_arguments_refuses_an_unknown_mode() {
     };
     let refusal = start.refusal().await;
     assert!(refusal.contains("no mode missing"), "{refusal}");
+}
+
+/// A round before the caller's own pickers reads the modes of the workspace
+/// a bare `--in` made in it names, which may define modes of its own.
+#[tokio::test]
+async fn a_check_of_the_arguments_reads_the_modes_of_the_current_workspace() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let workspace =
+        manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
+    let workspace = workspace.await.unwrap();
+    std::fs::write(
+        workspace.path.join(".shoal.toml"),
+        "[modes.triage]\nkind = 'chat'\n",
+    )
+    .unwrap();
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            in_workspace: Some(SpaceChoice::Current),
+            mode: Some("triage".into()),
+            directory: Some(workspace.path.clone()),
+            ..Launch::default()
+        },
+        dialogue: Dialogue {
+            arguments_only: true,
+            ..Dialogue::default()
+        },
+    };
+    let checked = start.round().await.unwrap();
+    assert!(matches!(checked, Settling::Checked), "{checked:?}");
 }

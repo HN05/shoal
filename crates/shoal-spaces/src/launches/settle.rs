@@ -9,9 +9,10 @@ use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{
-    Launch,
+    Launch, SpaceChoice,
     settling::{Dialogue, OpenChoice, Settled, Settling, Starts},
 };
+use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     config::modes::{ModeName, ModeShapes},
@@ -110,6 +111,14 @@ impl Spaces {
         let Some(mode) = launch.mode.clone() else {
             return Ok(());
         };
+        // A bare `--in` outside a workspace leaves the workspace, and so
+        // its modes, to the caller's picker.
+        if launch.in_workspace == Some(SpaceChoice::Current) {
+            let Some(workspace) = self.launch_directory_workspace(launch).await? else {
+                return Ok(());
+            };
+            launch.in_workspace = Some(SpaceChoice::Space(SpaceSelector::Id(workspace)));
+        }
         self.route_to_blockers(daemon, launch, caller).await?;
         let modes = self.launch_modes(daemon, launch, caller).await?;
         decide::ensure_fits(launch, &mode, &modes)
@@ -193,7 +202,12 @@ impl Spaces {
                     .await?
             );
         }
-        let target = match settled_target(configured, workspace.as_ref()) {
+        // A request another machine forwarded here names this machine's
+        // repository by an ID only it knows.
+        let hosted_here = (decide::hosts_chat(&launch, &modes) && launch.forwarded.is_none())
+            .then_some(found.as_ref())
+            .flatten();
+        let target = match settled_target(configured, workspace.as_ref(), hosted_here) {
             Some(target) => target,
             None => {
                 self.launch_target(daemon, &launch, found.as_ref(), round)
@@ -540,15 +554,20 @@ fn chosen_mode(launch: &Launch, choice: ModeChoice, modes: &ModeShapes) -> Resul
 
 /// Whose settings place the settled start's agent where its mode or the
 /// existing workspace it goes into decide them: the global config for a
-/// mode without a repository, else the workspace's, a chat in its worktree
-/// included, which names the machine that has it. None leaves them to the
-/// launch.
+/// mode without a repository, the repository's of `hosted_here`, a chat in
+/// a worktree on this machine, which runs under them, else the
+/// workspace's, which names the machine that has it. None leaves them to
+/// the launch.
 fn settled_target(
     configured: Option<&crate::config::modes::ModeShape>,
     workspace: Option<&Workspace>,
+    hosted_here: Option<&RepositoryId>,
 ) -> Option<ConfigTarget> {
     if configured.is_some_and(|mode| !mode.repository) {
         return Some(ConfigTarget::Global);
+    }
+    if let Some(repository) = hosted_here {
+        return Some(ConfigTarget::Repository(repository.clone().into()));
     }
     let workspace = workspace?;
     Some(ConfigTarget::Space(

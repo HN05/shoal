@@ -11,8 +11,9 @@ fn shape(kind: SpaceKind, repository: bool) -> ModeShape {
 }
 
 /// A mode without a repository places its agent under the global config,
-/// and an existing workspace, a chat in its worktree included, under the
-/// workspace's settings; a start into neither leaves them to its launch.
+/// a chat in a worktree on this machine under its repository's settings,
+/// and another start into an existing workspace under the workspace's; a
+/// start into neither leaves them to its launch.
 #[test]
 fn a_settled_start_names_the_settings_its_mode_or_workspace_decides() {
     let workspace = shoal_protocol::test_support::workspace(
@@ -21,12 +22,22 @@ fn a_settled_start_names_the_settings_its_mode_or_workspace_decides() {
         "topic",
         std::path::Path::new("/tmp/topic"),
     );
+    let repository: RepositoryId = "repo".into();
     let worker = shape(SpaceKind::Workspace, true);
-    let into = settled_target(Some(&worker), Some(&workspace));
+    let into = settled_target(Some(&worker), Some(&workspace), None);
     assert!(matches!(into, Some(ConfigTarget::Space(_))), "{into:?}");
-    let hosted = settled_target(Some(&shape(SpaceKind::Chat, true)), Some(&workspace));
-    assert!(matches!(hosted, Some(ConfigTarget::Space(_))), "{hosted:?}");
-    assert!(settled_target(Some(&worker), None).is_none());
-    let master = settled_target(Some(&shape(SpaceKind::Chat, false)), None);
+    let chat = shape(SpaceKind::Chat, true);
+    let hosted = settled_target(Some(&chat), Some(&workspace), Some(&repository));
+    assert!(
+        matches!(hosted, Some(ConfigTarget::Repository(_))),
+        "{hosted:?}"
+    );
+    let forwarded = settled_target(Some(&chat), Some(&workspace), None);
+    assert!(
+        matches!(forwarded, Some(ConfigTarget::Space(_))),
+        "{forwarded:?}"
+    );
+    assert!(settled_target(Some(&worker), None, None).is_none());
+    let master = settled_target(Some(&shape(SpaceKind::Chat, false)), None, None);
     assert!(matches!(master, Some(ConfigTarget::Global)), "{master:?}");
 }
