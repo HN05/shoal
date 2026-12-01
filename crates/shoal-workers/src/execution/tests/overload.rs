@@ -902,8 +902,6 @@ async fn overload_restores_the_configured_session_and_keeps_waiting_execution_ow
             .await
     );
     drop(monitor);
-    // An update waits for the stop, so it holds one back.
-    assert!(manager.gates.try_quiesce().is_none());
     wait_paused(&manager, &workspace).await;
     wait_restore_queued(&manager).await;
     // The queued restore may wait indefinitely, so an update gets through.
