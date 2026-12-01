@@ -253,7 +253,7 @@ fn a_transcript_is_had_only_where_its_tool_kept_it() {
         ]),
         environments: Vec::new(),
     };
-    let environments = Environments::recorded(home.path(), &sessions.environments);
+    let environments = [isolated(home.path())];
     let has = |agent: &str, session: &str| {
         has_transcript_in(&environments, &sessions, &agent.into(), &session.into())
     };
@@ -263,6 +263,32 @@ fn a_transcript_is_had_only_where_its_tool_kept_it() {
     // agent with no reported session.
     assert_eq!(has("custom", "s1"), None);
     assert_eq!(has("codex", "s1"), None);
+}
+
+#[test]
+fn a_transcript_is_had_where_the_agents_own_environment_keeps_it() {
+    let home = tempfile::tempdir().unwrap();
+    // A chat without a repository records no environment, but its agent's
+    // profile moves the tool's files.
+    write(&home.path().join("profile/projects/-work/s1.jsonl"));
+    let sessions = SpaceSessions {
+        sessions: Vec::new(),
+        integrations: BTreeMap::from([("claude".into(), IntegrationKind::Claude)]),
+        environments: Vec::new(),
+    };
+    let configured = BTreeMap::from([(
+        crate::env::CLAUDE_CONFIG_DIR.to_owned(),
+        home.path().join("profile").into_os_string(),
+    )]);
+    let own = AgentEnvironment {
+        configured: &configured,
+        ..isolated(home.path())
+    };
+    let has = |environments: &[AgentEnvironment]| {
+        has_transcript_in(environments, &sessions, &"claude".into(), &"s1".into())
+    };
+    assert_eq!(has(&[isolated(home.path())]), Some(false));
+    assert_eq!(has(&[isolated(home.path()), own]), Some(true));
 }
 
 #[test]

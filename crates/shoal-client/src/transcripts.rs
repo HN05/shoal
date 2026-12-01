@@ -36,17 +36,20 @@ pub async fn space_transcripts(
 }
 
 /// Whether this machine has the transcript of `agent`'s session `session`
-/// of `space`, as [`has_transcript`] tells it.
+/// of `space`, as [`has_transcript`] tells it for an agent that launches
+/// with `configured`.
 pub async fn session_transcript(
     daemon: &impl Daemon,
     space: SpaceSelector,
+    configured: BTreeMap<String, std::ffi::OsString>,
     agent: &shoal_protocol::agent::Agent,
     session: &AgentSessionId,
 ) -> Result<Option<bool>> {
     let sessions = space_sessions(daemon, space).await?;
     let home = daemon.paths().home.clone();
     let (agent, session) = (agent.clone(), session.clone());
-    tokio::task::spawn_blocking(move || has_transcript(&home, &sessions, &agent, &session))
+    let had = move || has_transcript(&home, &sessions, &configured, &agent, &session);
+    tokio::task::spawn_blocking(had)
         .await
         .context("look for the session's transcript")
 }

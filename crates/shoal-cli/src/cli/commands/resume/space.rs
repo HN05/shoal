@@ -109,7 +109,7 @@ async fn restore<C: Prints<Started>>(
     }
     let selector = SpaceSelector::id(&space.id);
     let saved = session.session.as_ref();
-    if RestoreFrom::look_up(&ctx.paths, &selector, &session.agent, saved).await
+    if RestoreFrom::look_up_in(&ctx.paths, space, &session.agent, saved).await
         == RestoreFrom::FirstLaunch
     {
         return anew::start_anew(ctx, space, session, records, commands).await;

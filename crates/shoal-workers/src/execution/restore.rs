@@ -3,6 +3,7 @@ use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::executions::TrackedAgent;
 use std::{
     borrow::Cow,
+    collections::BTreeMap,
     ffi::{OsStr, OsString},
     path::Path,
 };
@@ -13,7 +14,7 @@ use crate::{
     agent::{Agent, ModelChoice},
     agents::{AgentHome, HomeRecords},
     client::connection::CommandPaths,
-    model::ExecutionSpace,
+    model::ExecutionPlan,
     protocol::ConfigTarget,
 };
 use shoal_core::execution::recovery::{
@@ -135,24 +136,51 @@ impl RestoreFrom {
         }
     }
 
-    /// What a restore of `agent` of `space`, which saved `session`, starts
-    /// from, as this machine's files say.
+    /// What a restore of `agent` of `space`, whose `[env]` is
+    /// `space_environment`, starts from when it saved `session`, as this
+    /// machine's files say.
     pub async fn look_up(
         paths: &CommandPaths,
         space: &SpaceSelector,
+        space_environment: &BTreeMap<String, OsString>,
         agent: &Agent,
         session: Option<&AgentSessionId>,
     ) -> Self {
         let Some(saved) = session else {
             return Self::Saved;
         };
-        let transcript =
-            crate::client::transcripts::session_transcript(paths, space.clone(), agent, saved);
+        let transcript = async {
+            let configured = launch_environment(paths, space, space_environment, agent).await?;
+            let transcripts = crate::client::transcripts::session_transcript;
+            transcripts(paths, space.clone(), configured, agent, saved).await
+        };
         let transcript = transcript.await.unwrap_or_else(|error| {
             eprintln!("warning: cannot tell whether session {saved} remains: {error:#}");
             None
         });
         Self::of(session, transcript)
+    }
+
+    /// [`Self::look_up`] in `space`, whose `[env]` it resolves; a restore
+    /// that cannot resolve it keeps the saved session.
+    pub async fn look_up_in(
+        paths: &CommandPaths,
+        space: &crate::model::Space,
+        agent: &Agent,
+        session: Option<&AgentSessionId>,
+    ) -> Self {
+        let Some(saved) = session else {
+            return Self::Saved;
+        };
+        let environment = match crate::settings::configured_environment(paths, space).await {
+            Ok(environment) => environment,
+            Err(error) => {
+                eprintln!("warning: cannot tell whether session {saved} remains: {error:#}");
+                return Self::Saved;
+            }
+        };
+        let selector = SpaceSelector::id(&space.id);
+        Self::look_up(paths, &selector, &environment, agent, session).await
     }
 }
 
@@ -316,12 +344,26 @@ async fn waking_prompt(
     }
 }
 
+/// The environment `agent` launches with in `space`: the space's `[env]`,
+/// `space_environment`, as the agent's profile changes it.
+async fn launch_environment(
+    paths: &CommandPaths,
+    space: &SpaceSelector,
+    space_environment: &BTreeMap<String, OsString>,
+    agent: &Agent,
+) -> Result<BTreeMap<String, OsString>> {
+    let settings = crate::settings::of(paths, ConfigTarget::Space(space.clone())).await?;
+    let mut configured = space_environment.clone();
+    (settings.launch(agent).environment).layer(&mut configured, &paths.home);
+    Ok(configured)
+}
+
 /// What a wrapper restores its stopped agent from: the restore its launch
 /// resolved, the `record` the stop saved, and the command of its first
 /// launch, when that began a new session.
 pub(super) struct Restoring<'a> {
     pub(super) recovery: &'a Recovery,
-    pub(super) space: &'a ExecutionSpace,
+    pub(super) plan: &'a ExecutionPlan,
     pub(super) record: Option<&'a Path>,
     pub(super) first_launch: Option<&'a [OsString]>,
 }
@@ -336,7 +378,7 @@ pub(super) async fn restore_command(
 ) -> (Vec<OsString>, Option<shoal_core::proxy::Proxy>) {
     let Restoring {
         recovery,
-        space,
+        plan,
         record,
         first_launch,
     } = restoring;
@@ -346,10 +388,11 @@ pub(super) async fn restore_command(
     else {
         return launched();
     };
-    let space = SpaceSelector::id(&space.id);
+    let space = SpaceSelector::id(&plan.space.id);
     let session = record.session.as_ref();
+    let environment = &plan.environment;
     if let Some(first_launch) = first_launch
-        && RestoreFrom::look_up(paths, &space, &recovery.agent, session).await
+        && RestoreFrom::look_up(paths, &space, environment, &recovery.agent, session).await
             == RestoreFrom::FirstLaunch
     {
         eprintln!("shoal: the agent's saved session is gone; starting it as it first started");

@@ -512,7 +512,7 @@ async fn prepare_taken_over_launch(
     );
     let restoring = super::restore::Restoring {
         recovery: &recovery,
-        space: &plan.space,
+        plan: &plan,
         record: record.as_deref(),
         first_launch: None,
     };

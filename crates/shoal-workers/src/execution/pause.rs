@@ -139,7 +139,7 @@ async fn await_restore(
             }
             let restored = super::restore::Restoring {
                 recovery: restores.recovery,
-                space: &plan.space,
+                plan,
                 record: record.as_deref(),
                 first_launch: restores.first_launch,
             };
