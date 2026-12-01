@@ -109,6 +109,28 @@ pub(super) fn due(
         .collect()
 }
 
+/// The groups of the machines dark their wait by `now`, their links down
+/// as `connected` says, that go to other machines as `directory` lists
+/// their spaces, each with its machine, recorded as tried. One
+/// transaction reads what decides them and records the tries, so a
+/// machine that came back meanwhile has none.
+fn try_takeovers(
+    tx: &Write<'_>,
+    directory: &Directory,
+    connected: &HashSet<MemberId>,
+    now: UnixTime,
+) -> Result<Vec<(DarkMachine, Group)>> {
+    let mut taking = Vec::new();
+    for machine in due(dark_machines(tx)?, connected, now) {
+        let kept = kept_starts(tx, &machine.member)?;
+        let held = drops::held(tx, &machine.member, machine.dark_at)?.spaces;
+        let groups = movable(directory, &machine, &kept, &held);
+        record_tried(tx, &machine.member, &group_spaces(&groups))?;
+        taking.extend(groups.into_iter().map(|group| (machine.clone(), group)));
+    }
+    Ok(taking)
+}
+
 /// Record that the hub tried to take the spaces `ids` of `member` over,
 /// which it does not try again while `member` is dark.
 fn record_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) -> Result<()> {
@@ -167,43 +189,25 @@ impl Hub {
         daemon: &Arc<dyn Daemon>,
         now: UnixTime,
     ) -> Result<()> {
+        let connected = self.links.connected();
         let dark = self.store.read(dark_machines).await?;
-        let dark_machines = due(dark, &self.links.connected(), now);
-        if dark_machines.is_empty() {
+        if due(dark, &connected, now).is_empty() {
             return Ok(());
         }
-        let directory = self.local_directory(&**daemon).await?;
-        for machine in dark_machines {
-            let (member, since) = (machine.member.clone(), machine.dark_at);
-            let (kept, held) = (self.store)
-                .read(move |tx| {
-                    Ok((
-                        kept_starts(tx, &member)?,
-                        drops::held(tx, &member, since)?.spaces,
-                    ))
-                })
-                .await?;
-            let groups = movable(&directory, &machine, &kept, &held);
-            if groups.is_empty() {
-                continue;
-            }
-            let (member, trying) = (machine.member.clone(), group_spaces(&groups));
-            (self.store)
-                .write(move |tx| record_tried(tx, &member, &trying))
-                .await?;
-            for group in groups {
-                let labels = group
-                    .spaces
-                    .iter()
-                    .map(|id| label(&directory, id))
-                    .collect();
-                let (hub, daemon, from) = (self.clone(), daemon.clone(), machine.member.clone());
-                let dark_at = machine.dark_at;
-                tokio::spawn(async move {
-                    let from = (&from, dark_at);
-                    hub.take_over_group(&*daemon, from, (group, labels)).await
-                });
-            }
+        let directory = Arc::new(self.local_directory(&**daemon).await?);
+        let listed = directory.clone();
+        let taking = (self.store)
+            .write(move |tx| try_takeovers(tx, &listed, &connected, now))
+            .await?;
+        for (machine, group) in taking {
+            let labels = (group.spaces.iter())
+                .map(|id| label(&directory, id))
+                .collect();
+            let (hub, daemon) = (self.clone(), daemon.clone());
+            tokio::spawn(async move {
+                let from = (&machine.member, machine.dark_at);
+                hub.take_over_group(&*daemon, from, (group, labels)).await
+            });
         }
         Ok(())
     }
