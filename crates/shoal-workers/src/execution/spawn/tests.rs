@@ -252,7 +252,7 @@ fn prompt_cache_1h(
     environment: &BTreeMap<String, OsString>,
 ) -> Option<Option<OsString>> {
     let mut command = Command::new("true");
-    launch.apply(&mut command, environment);
+    launch.apply(&mut command, environment).unwrap();
     command
         .as_std()
         .get_envs()
@@ -343,4 +343,34 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
     assert!(child.wait().await.unwrap().success());
     let launched = std::fs::read_to_string(directory.path().join("launched")).unwrap();
     assert_eq!(launched, "launcher");
+}
+
+#[tokio::test]
+async fn the_agents_environment_cannot_remove_its_push_gate() {
+    let directory = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(directory.path().join("state"));
+    std::fs::create_dir_all(&paths.state).unwrap();
+    let repo = shoal_core::test_support::repository(directory.path(), "repo");
+    shoal_core::test_support::git(
+        &repo,
+        &["remote", "add", "origin", "https://forge.test/o/r"],
+    );
+    let mut launch = launch(directory.path());
+    launch.push_gate = crate::execution::agent_git::push_gate::Launch::prepare(&paths, &repo)
+        .await
+        .unwrap();
+    launch
+        .environment
+        .remove
+        .insert("GIT_CONFIG_SYSTEM".to_owned());
+    let mut command = Command::new("git");
+    command.env("GIT_CONFIG_SYSTEM", "/space/gitconfig");
+
+    launch.apply(&mut command, &BTreeMap::new()).unwrap();
+
+    let system = shoal_core::git::config_env::variable(&command, "GIT_CONFIG_SYSTEM").unwrap();
+    let system = Path::new(&system);
+    assert!(system.starts_with(&paths.state), "{}", system.display());
+    let written = std::fs::read_to_string(system).unwrap();
+    assert!(written.contains("shoal::https://forge.test/"), "{written}");
 }

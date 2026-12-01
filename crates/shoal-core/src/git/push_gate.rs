@@ -29,10 +29,7 @@ const PREFIX: &str = "url.shoal::";
 /// user's own.
 #[derive(Debug)]
 pub struct SystemConfig {
-    contents: String,
-    /// The system config file Git reads without the gate, none where it
-    /// reads none.
-    ungated: Option<PathBuf>,
+    rewrites: Vec<Rewrite>,
 }
 
 impl SystemConfig {
@@ -40,27 +37,36 @@ impl SystemConfig {
     /// where it has no remotes.
     pub async fn of(worktree: &Path) -> Result<Option<Self>> {
         let rewrites = rewrites_of(&super::remote_urls(worktree).await?)?;
-        if rewrites.is_empty() {
-            return Ok(None);
-        }
-        let ungated = ungated_system_config()?;
-        let contents = render(&rewrites, ungated.as_deref())?;
-        Ok(Some(Self { contents, ungated }))
+        Ok((!rewrites.is_empty()).then_some(Self { rewrites }))
     }
 
-    pub fn contents(&self) -> &str {
-        &self.contents
-    }
-
-    /// Have `command`'s Git read the file at `path`, which holds
-    /// [`Self::contents`], as its system config, and tell [`strip`] the
-    /// file it includes.
-    pub fn apply(&self, command: &mut Command, path: &Path) {
-        let ungated = self.ungated.as_deref().map(Path::as_os_str);
+    /// Write the file to `path` and have `command`'s Git read it as its
+    /// system config. It includes the file `command`'s environment names
+    /// at this point, which [`strip`] restores.
+    pub fn apply(&self, command: &mut Command, path: &Path) -> Result<()> {
+        let ungated = ungated_system_config_of(
+            |name| super::config_env::variable(command, name),
+            command_directory(command)?.as_path(),
+            super::reader::system_config,
+        )?;
+        let contents = render(&self.rewrites, ungated.as_deref())?;
+        std::fs::write(path, contents)
+            .with_context(|| format!("write the push gate's {}", path.display()))?;
+        let ungated = ungated.as_deref().map(Path::as_os_str);
         command
             .env("GIT_CONFIG_SYSTEM", path)
             .env(UNGATED_GIT_CONFIG_SYSTEM, ungated.unwrap_or_default())
             .env_remove("GIT_CONFIG_NOSYSTEM");
+        Ok(())
+    }
+}
+
+/// The directory `command` runs in, which a relative `GIT_CONFIG_SYSTEM`
+/// starts from.
+fn command_directory(command: &Command) -> io::Result<PathBuf> {
+    match command.as_std().get_current_dir() {
+        Some(directory) => std::path::absolute(directory),
+        None => std::env::current_dir(),
     }
 }
 
@@ -148,17 +154,13 @@ fn competing_prefixes<'a>(
         .map(|(_, prefix)| prefix)
 }
 
-/// The system config file this process's Git reads, by
-/// [`ungated_system_config_of`].
-fn ungated_system_config() -> Result<Option<PathBuf>> {
-    ungated_system_config_of(|name| std::env::var_os(name), super::reader::system_config)
-}
-
-/// The system config file Git reads with the variables `variable` gives:
-/// the one an enclosing gate includes, none under `GIT_CONFIG_NOSYSTEM`, the
-/// one `GIT_CONFIG_SYSTEM` names, else Git's own, which `own` gives.
+/// The system config file Git reads with the variables `variable` gives,
+/// in `directory`: the one an enclosing gate includes, none under
+/// `GIT_CONFIG_NOSYSTEM` or an empty `GIT_CONFIG_SYSTEM`, the one
+/// `GIT_CONFIG_SYSTEM` names, else Git's own, which `own` gives.
 fn ungated_system_config_of(
     variable: impl Fn(&str) -> Option<OsString>,
+    directory: &Path,
     own: impl FnOnce() -> Option<&'static Path>,
 ) -> Result<Option<PathBuf>> {
     if let Some(ungated) = variable(UNGATED_GIT_CONFIG_SYSTEM) {
@@ -168,7 +170,7 @@ fn ungated_system_config_of(
         return Ok(None);
     }
     if let Some(named) = variable("GIT_CONFIG_SYSTEM") {
-        return Ok(Some(std::path::absolute(named)?));
+        return Ok((!named.is_empty()).then(|| directory.join(named)));
     }
     let own = own().context("Git names no system config file")?;
     Ok(Some(own.to_owned()))
