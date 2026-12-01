@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::model::{OpenedWorkspace, RemovedSpace, RestoredChat, RestoredSpace, RestoredWorkspace};
 use crate::refusal::{Reason, Refusal};
-use crate::scope::Caller;
+use crate::scope::{Caller, Requester};
 use crate::transfer::MoveLock;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
@@ -436,7 +436,7 @@ impl Spaces {
         };
         match taken {
             Ok(()) => Ok(Some(parent.id)),
-            Err(error) if caller.is_some() => Err(error.context(format!(
+            Err(error) if !caller.restores_at_top_level() => Err(error.context(format!(
                 "{} goes below {} only, which cannot take it",
                 removed.name, parent.name
             ))),

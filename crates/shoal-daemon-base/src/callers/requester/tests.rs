@@ -26,3 +26,25 @@ fn only_the_users_scope_reaches_every_space_unasked() {
     assert!(!Some(&agent()).reaches_every_space());
     assert!(USER.reaches_every_space());
 }
+
+/// Each question the user's own act answers otherwise than a scoped
+/// caller's, by name.
+fn users_own_acts(requester: Option<&Caller>) -> Vec<(&'static str, bool)> {
+    vec![
+        ("confirms_on_terminal", requester.confirms_on_terminal()),
+        ("removes_over_holds", requester.removes_over_holds()),
+        ("restores_at_top_level", requester.restores_at_top_level()),
+        ("interacts_as_user", requester.interacts_as_user()),
+        ("attaches_elsewhere", requester.attaches_elsewhere()),
+    ]
+}
+
+#[test]
+fn the_user_s_own_acts_hold_for_the_user_alone() {
+    for (question, answer) in users_own_acts(USER) {
+        assert!(answer, "the user's request: {question}");
+    }
+    for (question, answer) in users_own_acts(Some(&agent())) {
+        assert!(!answer, "a scoped caller's request: {question}");
+    }
+}

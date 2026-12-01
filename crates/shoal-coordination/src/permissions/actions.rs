@@ -50,7 +50,7 @@ impl Coordination {
         };
         let mut undecided = None;
         for action in actions.iter().cloned() {
-            match self.check_action(daemon, caller, action).await {
+            match self.check_action(daemon, Some(caller), action).await {
                 Ok(()) => {}
                 Err(error) if error.is::<Undecided>() => {
                     undecided.get_or_insert(error);
@@ -206,10 +206,10 @@ impl Coordination {
     pub async fn check_action(
         &self,
         daemon: &dyn Daemon,
-        caller: &Caller,
+        caller: Option<&Caller>,
         action: Action,
     ) -> Result<()> {
-        self.take_action(daemon, Some(caller), action, Use::Leave)
+        self.take_action(daemon, caller, action, Use::Leave)
             .await
             .map(drop)
     }

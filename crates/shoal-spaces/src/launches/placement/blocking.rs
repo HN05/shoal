@@ -10,7 +10,7 @@ use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::model::SpaceKind;
-use crate::scope::Caller;
+use crate::scope::{Caller, Requester};
 use shoal_ids::space_ids::SpaceId;
 
 /// The machine a launch starts on, as far as it is chosen before its
@@ -134,7 +134,7 @@ impl Spaces {
         }
         let open = launch.machine.is_none()
             && !launch.needs_this_machine
-            && !(launch.here && caller.is_some())
+            && (!launch.here || caller.attaches_elsewhere())
             && launch.in_workspace.is_none()
             && launch.path.is_none()
             && launch.setup.is_none();

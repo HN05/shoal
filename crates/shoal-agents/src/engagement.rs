@@ -9,7 +9,7 @@ use std::{collections::HashMap, time::Duration};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 
 use crate::{Agents, daemon::Daemon, log, state::AgentState, time::UnixTime};
 
@@ -231,7 +231,7 @@ impl Agents {
         caller: Option<&Caller>,
         selector: &SpaceSelector,
     ) {
-        if caller.is_none() {
+        if caller.interacts_as_user() {
             self.note_interaction(daemon, selector).await;
         }
     }

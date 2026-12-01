@@ -19,7 +19,10 @@ use shoal_schedule::placement::snapshot::{AgentStart, Lifetime, Request};
 
 use crate::{
     model::SpaceKind,
-    {log, scope::Caller},
+    {
+        log,
+        scope::{Caller, Requester},
+    },
 };
 
 pub(super) enum Placed {
@@ -305,7 +308,7 @@ pub fn placeable(launch: &Launch, caller: Option<&Caller>) -> bool {
     launch.machine.is_none()
         && launch.forwarded.is_none()
         && !launch.needs_this_machine
-        && !(launch.here && caller.is_some())
+        && (!launch.here || caller.attaches_elsewhere())
         && launch.in_workspace.is_none()
         && launch.copy.is_none()
         && launch.carried_copy.is_none()

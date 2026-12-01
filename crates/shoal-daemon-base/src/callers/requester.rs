@@ -26,6 +26,31 @@ pub trait Requester: Copy {
     /// the user's does. A scoped caller's reaches what its space reaches,
     /// which takes the daemon's state to tell.
     fn reaches_every_space(self) -> bool;
+
+    /// Whether the terminal that runs its command confirms what the command
+    /// does, as the user's does. An agent's command asks the user through
+    /// an approval request instead.
+    fn confirms_on_terminal(self) -> bool;
+
+    /// Whether its removal of a space goes ahead whatever holds the space,
+    /// as the user's does. A scoped caller's releases only the user's
+    /// holds, as its `user_holds` permission allows.
+    fn removes_over_holds(self) -> bool;
+
+    /// Whether a restore it asks for opens the space at the top level when
+    /// the space's parent cannot take it, as the user's does. A scoped
+    /// caller's is refused, since its scope ends below that parent.
+    fn restores_at_top_level(self) -> bool;
+
+    /// Whether what it sends an agent counts as the user's interaction
+    /// with that agent: the user's does, and a scoped caller's, such as a
+    /// coordinator's, does not.
+    fn interacts_as_user(self) -> bool;
+
+    /// Whether its terminal attaches to an agent that runs on another
+    /// machine, which lets placement start its `--here` launch there: the
+    /// user's does, and a space's process cannot.
+    fn attaches_elsewhere(self) -> bool;
 }
 
 impl Requester for Option<&Caller> {
@@ -41,6 +66,26 @@ impl Requester for Option<&Caller> {
     }
 
     fn reaches_every_space(self) -> bool {
+        self.is_none()
+    }
+
+    fn confirms_on_terminal(self) -> bool {
+        self.is_none()
+    }
+
+    fn removes_over_holds(self) -> bool {
+        self.is_none()
+    }
+
+    fn restores_at_top_level(self) -> bool {
+        self.is_none()
+    }
+
+    fn interacts_as_user(self) -> bool {
+        self.is_none()
+    }
+
+    fn attaches_elsewhere(self) -> bool {
         self.is_none()
     }
 }

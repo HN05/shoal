@@ -32,7 +32,7 @@ use crate::{
         MergeConfirmation, MergeOptions, MergePath, MergePlan, MergePreview, MergePush,
         PulledBranch, Repository, Workspace,
     },
-    scope::Caller,
+    scope::{Caller, Requester},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -339,7 +339,10 @@ async fn merge_push(
         return Ok((None, false));
     }
     let push = push_target(repo, default).await?;
-    Ok((Some(push), settings.confirm && caller.is_none()))
+    Ok((
+        Some(push),
+        settings.confirm && caller.confirms_on_terminal(),
+    ))
 }
 
 /// Refused for a method other than a squash, or when empty.

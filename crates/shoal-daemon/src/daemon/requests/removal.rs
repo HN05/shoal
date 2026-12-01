@@ -443,7 +443,7 @@ impl Scoped for RemovalMethod {
             RemovalMethod::CheckRemoval { space, .. } => {
                 manager
                     .coordination
-                    .authorize_held_removal(manager, caller, space, false)
+                    .authorize_held_removal(manager, Some(caller), space, false)
                     .await?;
                 Ok(Some(space))
             }
@@ -567,7 +567,7 @@ async fn moves_to_joined_machine(
             if joined {
                 manager
                     .coordination
-                    .authorize_held_removal(manager, caller, space, true)
+                    .authorize_held_removal(manager, Some(caller), space, true)
                     .await?;
             }
             Ok(joined)

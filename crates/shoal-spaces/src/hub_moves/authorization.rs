@@ -46,7 +46,12 @@ impl Spaces {
                 .await?;
             daemon
                 .coordination()
-                .authorize_held_removal(daemon.coordination_daemon(), caller, &selector, false)
+                .authorize_held_removal(
+                    daemon.coordination_daemon(),
+                    Some(caller),
+                    &selector,
+                    false,
+                )
                 .await?;
         }
         Ok(())

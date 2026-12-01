@@ -7,7 +7,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use std::collections::HashMap;
 
-use super::Caller;
+use super::{Caller, Requester};
 use crate::{
     config::permissions::PermissionKey,
     item_numbers::ItemNumber,
@@ -206,10 +206,10 @@ impl Coordination {
         caller: Option<&Caller>,
         selector: &SpaceSelector,
     ) -> Result<bool> {
-        match caller {
-            Some(caller) => (self.authorize_held_removal(daemon, caller, selector, true)).await,
-            None => Ok(true),
+        if caller.removes_over_holds() {
+            return Ok(true);
         }
+        (self.authorize_held_removal(daemon, caller, selector, true)).await
     }
 
     /// Let `caller` remove the space `selector` names, releasing the user's
@@ -221,7 +221,7 @@ impl Coordination {
     pub async fn authorize_held_removal(
         &self,
         daemon: &dyn Daemon,
-        caller: &Caller,
+        caller: Option<&Caller>,
         selector: &SpaceSelector,
         takes: bool,
     ) -> Result<bool> {
@@ -239,7 +239,7 @@ impl Coordination {
     pub async fn authorize_taking_holds(
         &self,
         daemon: &dyn Daemon,
-        caller: &Caller,
+        caller: Option<&Caller>,
         space: &crate::model::Space,
         takes: bool,
     ) -> Result<()> {
@@ -250,7 +250,7 @@ impl Coordination {
             ..Action::new(PermissionKey::UserHolds, removal)
         };
         match takes {
-            true => self.authorize_action(daemon, Some(caller), action).await?,
+            true => self.authorize_action(daemon, caller, action).await?,
             false => self.check_action(daemon, caller, action).await?,
         }
         Ok(())
