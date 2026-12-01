@@ -60,6 +60,9 @@ shoal_states::states! {
         /// Recording a space's agent state report, with what it changes,
         /// against its other reports, by space ID.
         ReportOrder => "report_order",
+        /// Closing a terminal place against moving its ownership to
+        /// another space, by the place's host, server and ID.
+        Place => "place",
     }
 }
 

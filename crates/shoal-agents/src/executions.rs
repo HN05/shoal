@@ -563,14 +563,11 @@ impl Agents {
             demo,
             place,
         } = record;
-        // A place's ownership moves only under the lock its closes hold.
-        let _ownership = match place {
-            Some(_) => Some(self.place_ownership.lock().await),
-            None => None,
-        };
+        // A place's ownership moves only once no close claims it.
+        let unclosed = crate::places::place_claim(place.iter().map(|place| &place.origin));
         let (caches, records) = (home.caches(), self.records.clone());
-        self.store
-            .write(move |tx| {
+        self.claims
+            .write_unclaimed(unclosed, move |tx| {
                 let space_id = home.id();
                 home.reserve(tx, &*records, kind, agent, parent_execution.as_ref())?;
                 // Under the write lock emptying caches takes, and undone with

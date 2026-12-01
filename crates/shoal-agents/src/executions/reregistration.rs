@@ -26,16 +26,13 @@ impl Agents {
         place: Option<ExecutionPlace>,
     ) -> Result<ExecutionPlan> {
         let home = self.execution_home(daemon, space_id).await?;
-        // A place's ownership moves only under the lock its closes hold.
-        let _ownership = match place {
-            Some(_) => Some(self.place_ownership.lock().await),
-            None => None,
-        };
+        // A place's ownership moves only once no close claims it.
+        let unclosed = crate::places::place_claim(place.iter().map(|place| &place.origin));
         let (home, scope_token, provisions) = {
             let id = id.to_owned();
             let caches = home.caches();
-            self.store
-                .write(move |tx| {
+            self.claims
+                .write_unclaimed(unclosed, move |tx| {
                     let (scope_token, provisions) = register_again(tx, &id, &home, place, &caches)?;
                     Ok((home, scope_token, provisions))
                 })

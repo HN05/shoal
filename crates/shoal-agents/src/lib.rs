@@ -92,9 +92,6 @@ pub struct Agents {
     restarts: restarts::Restarts,
     /// The hosts whose sessions the places of agents run in.
     session_hosts: Vec<Arc<dyn shoal_core::sessions::Host>>,
-    /// Held while the owner of a recorded place is read and its place
-    /// closed, or its ownership moves to another workspace.
-    place_ownership: tokio::sync::Mutex<()>,
     /// Held through a stop before a shutdown; true once one finished, until
     /// a system shutdown is cancelled, so later ones leave the work alone.
     shutdown_stopped: tokio::sync::Mutex<bool>,
@@ -160,7 +157,6 @@ impl Agents {
             executions: Default::default(),
             restarts: Default::default(),
             session_hosts,
-            place_ownership: Default::default(),
             shutdown_stopped: Default::default(),
             busy_cpu: Default::default(),
             agent_queue: Default::default(),

@@ -4,6 +4,7 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_core::sessions::OriginExt;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
@@ -24,6 +25,14 @@ pub struct ExecutionPlace {
     /// space, as a relabelled zmx session does, so the earlier space's end
     /// leaves it open. A command such as a nested `shoal run` takes nothing.
     pub agent: bool,
+}
+
+/// The claim over `places`, as the daemon keys its records of places: by
+/// host, server and ID.
+pub fn place_claim<'a>(places: impl IntoIterator<Item = &'a Origin>) -> Wanted {
+    let subjects = (places.into_iter())
+        .map(|place| format!("{}\t{}\t{}", place.host, place.server(), place.id()));
+    Wanted::exclusive(ClaimKind::Place, subjects)
 }
 
 /// Record `place` for `execution` of `workspace` in its registration, so
@@ -128,23 +137,31 @@ impl Agents {
             origin.host
         );
         origin.owned = true;
-        // A record that replaces an earlier instance's does so under the
-        // lock its closes hold.
-        let _ownership = self.place_ownership.lock().await;
-        self.store
-            .write(move |db| insert_owned(db, &id, &origin))
+        // A record that replaces an earlier instance's waits for the
+        // place's close.
+        (self.claims)
+            .write_unclaimed(place_claim([&origin]), move |db| {
+                insert_owned(db, &id, &origin)
+            })
             .await
     }
 
     /// Record `place`, which the started chat `chat` runs in, as the chat's,
-    /// under the lock place closes hold. Only a chat that started takes it,
-    /// so a start that fails leaves the place as it found it.
+    /// once no close claims it. Only a chat that started takes it, so a
+    /// start that fails leaves the place as it found it.
     pub async fn take_chat_place(&self, chat: &SpaceId, place: Origin) -> Result<()> {
         let id = chat.to_owned();
-        let _ownership = self.place_ownership.lock().await;
-        (self.store)
-            .write(move |db| record_chat_place(db, &id, &place))
+        (self.claims)
+            .write_unclaimed(place_claim([&place]), move |db| {
+                record_chat_place(db, &id, &place)
+            })
             .await
+    }
+
+    /// Claim `place`, so its ownership moves to no other space while a
+    /// close reads it and closes the place.
+    pub(crate) async fn claim_place(&self, place: &Origin) -> Result<Claim> {
+        self.claims.take(place_claim([place])).await
     }
 
     /// Whether a running chat or an agent of a space other than `space` is

@@ -75,10 +75,10 @@ impl Agents {
     }
 
     /// Close `place`, which the agent of `space` left, unless an execution
-    /// is recorded there now, read under the lock registrations take a
-    /// place under.
+    /// is recorded there now, read under the place's claim, which
+    /// registrations wait for.
     async fn close_left_place(&self, space: &SpaceId, place: &Origin) -> Result<()> {
-        let _ownership = self.place_ownership.lock().await;
+        let _closing = self.claim_place(place).await?;
         let lookup = place.clone();
         if (self.store)
             .read(move |db| places::occupied(db, &lookup))

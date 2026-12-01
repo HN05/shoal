@@ -116,12 +116,11 @@ impl Agents {
         space: &SpaceId,
         place: &Origin,
     ) -> Result<PlaceClose> {
-        let _ownership = self.place_ownership.lock().await;
+        let _closing = self.claim_place(place).await?;
         self.close_recorded(space, place).await
     }
 
-    /// [`Self::close_recorded_place`] once its caller holds the ownership
-    /// lock.
+    /// [`Self::close_recorded_place`] once its caller claims the place.
     async fn close_recorded(&self, space: &SpaceId, place: &Origin) -> Result<PlaceClose> {
         if self.place_runs_elsewhere(place, space).await? {
             return Ok(PlaceClose::OwnedElsewhere);
@@ -206,7 +205,7 @@ impl Agents {
     /// Close the session a host labelled as `space`'s, unless another space
     /// took it over: a chat or agent that starts in a session is recorded
     /// there, and records the session, before it relabels it. Both are read
-    /// under the lock takeovers hold.
+    /// under the place's claim, which takeovers wait for.
     async fn close_session(
         &self,
         daemon: &dyn Daemon,
@@ -215,13 +214,16 @@ impl Agents {
         space: SpaceId,
     ) {
         let place = Origin::created(host.name(), name.to_owned());
-        let _ownership = self.place_ownership.lock().await;
-        if let Err(error) = self.close_labelled(host, &place, space).await {
+        let closed = async {
+            let _closing = self.claim_place(&place).await?;
+            self.close_labelled(host, &place, space).await
+        };
+        if let Err(error) = closed.await {
             self.session_cleanup_failed(daemon, None, &error).await;
         }
     }
 
-    /// [`Self::close_session`] once its caller holds the ownership lock.
+    /// [`Self::close_session`] once its caller claims the place.
     async fn close_labelled(
         &self,
         host: &dyn shoal_core::sessions::Host,

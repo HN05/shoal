@@ -183,3 +183,26 @@ async fn a_place_closes_with_the_workspace_its_record_names() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_record_of_a_place_waits_for_its_close() -> Result<()> {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = fixture.workspace("tabbed").await;
+    let pane = Origin::created(HostName::Herdr, "w1:p9".into());
+    let closing = fixture.agents.claim_place(&pane).await?;
+
+    let selector = SpaceSelector::id(&workspace.id);
+    let recording = (fixture.agents).record_owned_place(&*fixture.daemon, &selector, pane.clone());
+    tokio::pin!(recording);
+    tokio::select! {
+        _ = &mut recording => panic!("recorded a place while its close claimed it"),
+        () = fixture.agents.claims.refused.notified() => {}
+    }
+    assert!(fixture.agents.place_owner(&pane).await?.is_none());
+    closing.release().await?;
+    recording.await?;
+
+    let (owner, _) = (fixture.agents.place_owner(&pane).await?).context("the record")?;
+    assert_eq!(owner, workspace.id);
+    Ok(())
+}
