@@ -1,4 +1,5 @@
 //! The daemon's answers to [`HubMethod`] requests, and who may send them.
+use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
 
@@ -89,20 +90,18 @@ async fn serve_placement(
 
 /// Refuse `caller` what `method` does that its space may not.
 async fn authorize(manager: &Manager, method: &HubMethod, caller: &Caller) -> Result<()> {
-    let Some(caller) = caller.scoped() else {
-        return Ok(());
-    };
     match method {
         HubMethod::HubMembers => Ok(()),
+        HubMethod::UpdateHub => {
+            let action = Action::new(PermissionKey::Daemon, "shoal hub update");
+            manager.coordination.authorize_action(manager, caller, action).await
+        }
+        _ if caller.manages_hub() => Ok(()),
         HubMethod::ServePlacement | HubMethod::AnswerPlacement { .. } => Err(Refusal::new(
             Reason::NotReady,
             "only an unscoped client, such as an app's server, registers as the placer and answers for it",
         )
         .into()),
-        HubMethod::UpdateHub => {
-            let action = Action::new(PermissionKey::Daemon, "shoal hub update");
-            manager.coordination.authorize_action(manager, caller, action).await
-        }
         HubMethod::PairHub
         | HubMethod::JoinHub { .. }
         | HubMethod::LeaveHub

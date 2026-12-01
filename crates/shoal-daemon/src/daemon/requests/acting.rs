@@ -2,6 +2,7 @@
 //! as its own space, and the user as the space a request names as `from`,
 //! as a session in it that Shoal did not start does, or else as the user.
 use anyhow::Result;
+use shoal_daemon_base::callers::Requester;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::super::{Manager, scope::Caller};
@@ -14,7 +15,8 @@ pub(super) async fn acting(
     caller: &Caller,
     from: Option<SpaceSelector>,
 ) -> Result<Caller> {
-    let (None, Some(from)) = (caller.scoped(), from) else {
+    // A process without a token names the space it runs in as `from`.
+    let (false, Some(from)) = (caller.carries_token(), from) else {
         return Ok(caller.clone());
     };
     // One the hub lists on another machine, as the chat of a request that

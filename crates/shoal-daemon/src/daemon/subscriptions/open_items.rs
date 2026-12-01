@@ -1,6 +1,7 @@
 //! The open issues and PRs of the repositories a subscription follows, with
 //! what Shoal does about each: the spaces that link it, the queued launches
 //! that start on it and the spaces it blocks.
+use shoal_daemon_base::callers::Requester;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -109,7 +110,7 @@ impl OpenItemFollows {
             queued: manager.agents.queued_items().await?,
             entries: &entries,
             blocking: manager.spaces.blocking_items().await?,
-            every_space: caller.scoped().is_none(),
+            every_space: caller.reaches_every_space(),
         };
         Ok(records(&self.current(), &state))
     }

@@ -120,10 +120,11 @@ should take another shape, change it now, while that is cheap.
 - A scope token is a `ScopeToken`, whose `Debug` redacts it, never a bare
   string. Code reads its text with `expose` only where it sends it.
 - The daemon decides what a caller may do, and which account it acts as, by
-  asking its `Option<&Caller>`, `None` for the user, a question that
+  asking its `&Caller`, a caller at space 0 for the user, a question that
   `shoal-daemon-base`'s `Requester` names. It never rebuilds the answer from
-  whether a caller is present, or from a `bool` that says whether it is
-  scoped. A question no method names yet gets a method that states its rule.
+  whether the caller's space is space 0, or from a `bool` that says whether
+  it is scoped. A question no method names yet gets a method that states its
+  rule.
 - The daemon checks the permission of each request it receives. The CLI asks
   the daemon before what a command does itself, and never decides a
   permission alone.

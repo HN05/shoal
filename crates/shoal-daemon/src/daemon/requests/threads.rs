@@ -2,7 +2,7 @@
 //! what each requires of the space it acts on.
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 
 use super::super::{
     Manager,
@@ -23,7 +23,7 @@ pub(super) async fn handle(
 ) -> Result<Answer> {
     let thread = |thread| Body::SpaceThread(Box::new(thread));
     // A review run's writes go to its review; its reads, as everyone's.
-    if let Some(review) = caller.scoped().and_then(|caller| caller.access.review())
+    if let Some(review) = caller.access.review()
         && writes_review(&method)
     {
         return Ok(Answer::Body(thread(
@@ -55,9 +55,6 @@ pub(super) async fn handle(
             thread(opened.await?)
         }
         ThreadMethod::OpenComment { workspace, opening } => {
-            let caller = caller
-                .scoped()
-                .context("the user's comments are opened as threads")?;
             let opened = manager
                 .coordination
                 .open_comment(&**manager, caller, &workspace, opening);
@@ -103,7 +100,7 @@ pub(super) async fn handle(
                 .await?,
         ),
         ThreadMethod::RepliedInChat { space, prompt } => {
-            let execution = caller.scoped().and_then(Caller::execution_id);
+            let execution = caller.execution_id();
             manager
                 .spaces
                 .reply_in_chat(&**manager, &space, execution, prompt)

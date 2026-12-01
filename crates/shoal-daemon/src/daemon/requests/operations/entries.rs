@@ -20,12 +20,10 @@ pub(in crate::daemon) async fn operation(
         .operations
         .get(id)
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("operation {id} does not exist")))?;
-    if let Some(caller) = caller.scoped() {
-        ensure!(
-            follows(manager, caller, &entry).await?,
-            "scoped processes can only follow operations their space started or that work in their own space or one below it"
-        );
-    }
+    ensure!(
+        follows(manager, caller, &entry).await?,
+        "scoped processes can only follow operations their space started or that work in their own space or one below it"
+    );
     Ok(entry)
 }
 

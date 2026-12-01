@@ -98,13 +98,6 @@ impl Caller {
         &USER
     }
 
-    /// This caller where it is not the user's: none for the user's.
-    // Transitional while code moves from `Option<&Caller>`, which named the
-    // user as none, to the caller at space 0.
-    pub fn scoped(&self) -> Option<&Self> {
-        (!self.space_id.is_root()).then_some(self)
-    }
-
     pub fn execution_id(&self) -> Option<&ExecutionId> {
         self.execution.as_ref().map(|execution| &execution.id)
     }

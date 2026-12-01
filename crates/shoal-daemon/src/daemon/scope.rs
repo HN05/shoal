@@ -6,6 +6,7 @@ use crate::{
     protocol::{ItemMethod, Operation, ThreadMethod},
 };
 use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::Requester;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
@@ -41,7 +42,8 @@ pub(crate) async fn authorize(
         Some(token) => caller_of(manager, token).await?,
         None => Caller::user().clone(),
     };
-    if caller.scoped().is_none() {
+    // A scope that reaches every space confines no request.
+    if caller.reaches_every_space() {
         return Ok(caller);
     }
     permitted(caller.access, method)?;
@@ -223,21 +225,19 @@ pub(super) fn denied() -> anyhow::Error {
     )
 }
 
-/// Refuse a scoped caller a record of a workspace outside its tree.
+/// Refuse `caller` a record of a workspace outside its scope.
 pub(super) async fn inspect_owner(
     manager: &Manager,
     caller: &Caller,
     workspace: &SpaceId,
     kind: &str,
 ) -> Result<()> {
-    if let Some(caller) = caller.scoped() {
-        ensure!(
-            manager
-                .coordination
-                .reaches(manager, caller, workspace)
-                .await?,
-            "workspace processes inspect only {kind} in their workspace tree"
-        );
-    }
+    ensure!(
+        manager
+            .coordination
+            .reaches(manager, caller, workspace)
+            .await?,
+        "workspace processes inspect only {kind} in their workspace tree"
+    );
     Ok(())
 }

@@ -2,7 +2,7 @@
 //! and what each requires of the space it acts on.
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use super::super::{
     Manager,
@@ -33,7 +33,6 @@ pub(super) async fn handle(
             )
         }
         PermissionMethod::HeldPermissions { repository } => {
-            let caller = caller.scoped().context("the user holds every permission")?;
             let repository = match repository {
                 Some(repository) => Some(manager.repositories.repository(repository).await?.id),
                 None => None,

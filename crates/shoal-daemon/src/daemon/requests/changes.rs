@@ -2,7 +2,7 @@
 //! what each requires of the space it acts on.
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use super::super::{
     Manager,
@@ -19,17 +19,12 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        ChangeMethod::RecordChange { change } => {
-            let caller = caller
-                .scoped()
-                .context("only an agent's hooks record its changes")?;
-            Body::Changes(
-                manager
-                    .coordination
-                    .record_tool_change(&**manager, caller, change)
-                    .await?,
-            )
-        }
+        ChangeMethod::RecordChange { change } => Body::Changes(
+            manager
+                .coordination
+                .record_tool_change(&**manager, caller, change)
+                .await?,
+        ),
         ChangeMethod::ListChanges { filter } => {
             let listed = manager
                 .coordination

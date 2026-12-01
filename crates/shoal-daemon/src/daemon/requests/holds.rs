@@ -1,5 +1,7 @@
 //! The daemon's answers to [`HoldMethod`] requests, who may send them, and what
 //! each requires of the space it acts on.
+use crate::model::Actor;
+use shoal_daemon_base::callers::Requester;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -21,10 +23,9 @@ pub(super) async fn handle(
     method: HoldMethod,
     caller: &Caller,
 ) -> Result<Answer> {
-    // A scoped process acts for its agent, anyone else for the user.
-    let placer = match caller.scoped() {
-        Some(_) => HoldPlacer::Agent,
-        None => HoldPlacer::User,
+    let placer = match caller.actor() {
+        Actor::Agent => HoldPlacer::Agent,
+        Actor::User => HoldPlacer::User,
     };
     Ok(Answer::Body(match method {
         // An agent asks to hold its own space.
@@ -32,16 +33,11 @@ pub(super) async fn handle(
             space,
             name,
             reason,
-        } if caller
-            .scoped()
-            .is_some_and(|caller| SpaceSelector::id(&caller.space_id) == space) =>
-        {
-            manager
-                .spaces
-                .request_hold(&**manager, &space, name, reason)
-                .await?
-                .into_body(Body::Hold)
-        }
+        } if SpaceSelector::id(&caller.space_id) == space => manager
+            .spaces
+            .request_hold(&**manager, &space, name, reason)
+            .await?
+            .into_body(Body::Hold),
         HoldMethod::HoldAcquire {
             space,
             name,

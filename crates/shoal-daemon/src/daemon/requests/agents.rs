@@ -264,11 +264,7 @@ pub(super) async fn handle(
         AgentMethod::AgentSession { space } => Body::AgentSession(
             manager
                 .agents
-                .agent_session(
-                    &**manager,
-                    &space,
-                    caller.scoped().and_then(Caller::execution_id),
-                )
+                .agent_session(&**manager, &space, caller.execution_id())
                 .await?,
         ),
         AgentMethod::GitCredential { host } => {
@@ -434,5 +430,5 @@ impl Scoped for AgentMethod {
 
 /// The tracked execution a report comes from.
 fn execution(caller: &Caller) -> Option<ExecutionId> {
-    caller.scoped().and_then(Caller::execution_id).cloned()
+    caller.execution_id().cloned()
 }

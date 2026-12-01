@@ -71,7 +71,7 @@ pub(super) fn owner(manager: Arc<Manager>, token: ScopeToken) -> Owner {
 /// caller's own, none for the user's request that names none by ID.
 pub(super) fn acted_for(operation: &Operation, caller: &Caller) -> Option<SpaceId> {
     let named = operation.named_space().cloned();
-    named.or_else(|| caller.scoped().map(|caller| caller.space_id.clone()))
+    named.or_else(|| caller.space_id.clone().unless_root())
 }
 
 #[cfg(test)]

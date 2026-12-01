@@ -70,10 +70,17 @@ Space 0 holds no work of its own. Lists and `shoal status` show no row for
 it, no selector names it, and cleanup, removal, moves and conversions never
 reach it. A space restored where its parent is gone goes below it.
 
-The daemon still names the user as no caller. It writes space 0's ID where a
-column names the user as a party, and reads it back as the user. The reads
-of a space's parent likewise give none for a top-level space, so every walk
-up the tree ends below space 0.
+A request without a scope token comes from the user, a caller at space 0.
+Its scope and permissions come from space 0 as any caller's come from its
+space: its scope reaches every space, and its `root` mode holds every
+permission at `direct`. What the user does that no space's process does, such
+as confirming on a terminal or managing the hub's machines, the daemon asks
+of the caller by name.
+
+Records still name the user as a party apart from the spaces. The daemon
+writes space 0's ID where a column names the user as a party, and reads it
+back as the user. The reads of a space's parent likewise give none for a
+top-level space, so every walk up the tree ends below space 0.
 
 Every space has one row in `spaces`, with what every space has. A
 `workspaces` row extends it with its worktree, as
@@ -100,8 +107,8 @@ discarded has none, until another starts there.
 
 ### Scope through the tree
 
-A scope reaches its space and every space below it. A chat without a
-repository reaches every space. One operation names the spaces a scope reaches,
+A scope reaches its space and every space below it. Space 0's, the user's,
+and a chat's without a repository reach every space. One operation names the spaces a scope reaches,
 for every check.
 
 The CLI resolves a scoped command, a workspace's or a chat's, to the workspace

@@ -126,7 +126,7 @@ impl Subscriber {
 
     /// A refresh of the subscription, as a unit of work of its caller.
     fn refresh_unit(&self) -> Unit {
-        let space = self.caller.scoped().map(|caller| caller.space_id.clone());
+        let space = self.caller.space_id.clone().unless_root();
         Unit::new(UnitKind::Refresh, "subscribe").acting_for(space)
     }
 

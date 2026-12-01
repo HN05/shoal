@@ -152,12 +152,7 @@ pub(super) async fn handle(
         WorkspaceMethod::RenameBranch { workspace, branch } => Body::Workspace(
             manager
                 .spaces
-                .rename_branch(
-                    &**manager,
-                    &workspace,
-                    &branch,
-                    caller.scoped().and_then(|c| c.execution_id()),
-                )
+                .rename_branch(&**manager, &workspace, &branch, caller.execution_id())
                 .await?,
         ),
         WorkspaceMethod::CreateBranch { workspace, branch } => Body::Workspace(
@@ -167,7 +162,7 @@ pub(super) async fn handle(
                     &**manager,
                     &workspace,
                     &branch,
-                    caller.scoped().and_then(|c| c.execution_id()),
+                    caller.execution_id(),
                     caller,
                 )
                 .await?,

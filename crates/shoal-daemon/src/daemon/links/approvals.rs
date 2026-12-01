@@ -106,10 +106,7 @@ impl Manager {
             return Err(error);
         }
         let at_head = current_head(owner).await.ok().as_ref() == Some(head);
-        let reached = match caller.scoped() {
-            Some(caller) => self.coordination.reaches(self, caller, &owner.id).await?,
-            None => true,
-        };
+        let reached = self.coordination.reaches(self, caller, &owner.id).await?;
         match at_head && reached {
             true => self.reviews.queue_unreviewed(self, Err(error)).await,
             false => bail!("{error}; shoal review run {url} reviews the PR"),
